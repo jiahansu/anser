@@ -152,13 +152,19 @@ async def test_migration_waits_for_the_database(database_url: str) -> None:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     process = await migrate(f"postgresql://{real.username}:{real.password}@127.0.0.1:{port}/{late}")
+    heard = b""
     try:
-        await asyncio.sleep(1.5)
+        # Its start alone takes seconds on a busy machine: it has asked once when it says so.
+        assert process.stderr
+        while b"not ready yet" not in heard:
+            line = await asyncio.wait_for(process.stderr.readline(), 30)
+            assert line, heard.decode()
+            heard += line
         async with await asyncio.start_server(serve, "127.0.0.1", port):
             await asyncio.sleep(1.5)
             assert process.returncode is None
             recovering = False
-            output = (await asyncio.wait_for(process.communicate(), 15))[1].decode()
+            output = (heard + (await asyncio.wait_for(process.communicate(), 30))[1]).decode()
         assert process.returncode == 0, output
         assert output.count("not ready yet") == 1 and "Running upgrade" in output and "Traceback" not in output
     finally:

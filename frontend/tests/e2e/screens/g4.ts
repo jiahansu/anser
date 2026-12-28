@@ -115,7 +115,10 @@ export const screens: Screen[] = [
     await fileCard(page, 'orders-v2-對照表.md').getByRole('button', { name: tr('file.delete.aria', { name: 'orders-v2-對照表.md' }) }).click()
     await opened(page, tr('common.confirm.delete', { name: 'orders-v2-對照表.md' }))
   } },
-  { name: 'group-file-picture', path: `/g/${API}`, before: (mock) => mock.do('shareBytes', 'codex-測試', { group: 'API v2 遷移' }, 'refunds-chart.png', png(900, 600).toString('base64'), '負數的案例都在左邊。'), after: (page) => drawn(fileCard(page, 'refunds-chart.png')) },
+  { name: 'group-file-picture', path: `/g/${API}`, before: (mock) => mock.do('shareBytes', 'codex-測試', { group: 'API v2 遷移' }, 'refunds-chart.png', png(900, 600).toString('base64'), '負數的案例都在左邊。'), after: async (page) => {
+    await fileCard(page, 'refunds-chart.png').scrollIntoViewIfNeeded() // drawn only in view
+    await drawn(fileCard(page, 'refunds-chart.png'))
+  } },
   { name: 'dialog-file-picture', path: `/g/${API}`, before: (mock) => mock.do('shareBytes', 'codex-測試', { group: 'API v2 遷移' }, 'refunds-chart.png', png(900, 600).toString('base64')), after: async (page) => {
     await fileCard(page, 'refunds-chart.png').getByRole('button', { name: tr('file.picture.aria', { name: 'refunds-chart.png' }) }).click()
     await opened(page, 'refunds-chart.png')

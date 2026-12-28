@@ -207,7 +207,7 @@ test('admins rename, re-key, disable and restore one', async ({ page, mock }) =>
   await expect(dialog(page)).toContainText('舊的金鑰會馬上失效')
   await expect(dialog(page)).toContainText('新的金鑰只顯示一次：先打開放金鑰的檔案。')
   await dialog(page).getByRole('button', { name: '更換金鑰' }).click()
-  await expect(dialog(page).getByRole('heading', { name: '小幫手 的金鑰' })).toBeVisible()
+  await expect(dialog(page).getByRole('heading', { name: '小幫手 的金鑰', exact: true })).toBeVisible()
   await expect(dialog(page).last()).toContainText('只顯示這一次')
   await dialog(page).getByRole('button', { name: '我已經存好了' }).click()
 

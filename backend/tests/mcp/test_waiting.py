@@ -438,6 +438,10 @@ async def test_no_database_connection_while_waiting(
     cli = clients.claude(served_hub.url, http, tasks=False)
     calls = [asyncio.create_task(cli.call("wait_for_messages", agent_key=a.key)) for a in agents]
     await asyncio.sleep(0.5)
+    for _ in range(100):  # a busy machine is slower to let twelve calls settle
+        if served_hub.connections_in_use == 0:
+            break
+        await asyncio.sleep(0.1)
     assert served_hub.connections_in_use == 0 and not any(c.done() for c in calls)
     await world.do(messages.send_by_user, ann.id, group.public_id, "all of you")
     for got in await asyncio.wait_for(asyncio.gather(*calls), 10):

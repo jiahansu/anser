@@ -132,6 +132,18 @@ mistakes (a stale, partial or hand-cut result), not against intent: whoever writ
 `.mp4`, HEVC, playable on a Mac; never converted to H.264). On the host each release has a file `API_TEST` that names its run, and
 `status` shows it.
 
+**Another checkout deploys than the one that tested** (another folder, computer or person). A clone brings no results, so `code` finds none there.
+Hand over the whole folder of the run with the commit, and put it into `api_test/` of the checkout that deploys:
+
+```sh
+cp -R <tested checkout>/api_test/<time>_<version> api_test/            # another computer: rsync -a, or an archive
+deploy/remote.sh code
+```
+
+The result is bound to the files and to the logo, not to the folder: `code` takes it when both checkouts hold the same files and the same
+`private/brand/`, and refuses it otherwise. The folder holds no key, but facts about the machine that ran the test: never into git. Without it,
+or in doubt: run the test in the checkout that deploys.
+
 The usual order: change, in-process suites, backend API test, commit, `code`, `up`, web end-to-end test.
 A feature added, changed or removed changes both plans and their test modules in the same commit.
 

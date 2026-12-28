@@ -311,6 +311,12 @@ sys.exit(picture_worker.main())"""
     assert len(found) >= 4 and set(found.values()) <= {"OSError", "BlockingIOError", "PermissionError"}, found
 
 
+def _kernel_closes_memory() -> bool:
+    """Ubuntu and others let no child read its parent's memory, whatever we do."""
+    scope = Path("/proc/sys/kernel/yama/ptrace_scope")
+    return scope.exists() and scope.read_text().strip() != "0"
+
+
 @pytest.mark.skipif(sys.platform != "linux", reason="/proc is Linux's")
 @pytest.mark.parametrize("kept_out", [False, True])
 def test_the_backend_shows_its_children_nothing(kept_out: bool) -> None:
@@ -328,7 +334,8 @@ subprocess.run([sys.executable, '-c', {child!r}, str(ctypes.addressof(secret))],
     found = json.loads(done.stdout)
     assert len(found) == 2
     for way, answer in found.items():
-        assert (answer in ("PermissionError", "OSError")) if kept_out else ("a-secret" in answer), way
+        closed = kept_out or ("memory" in way and _kernel_closes_memory())
+        assert (answer in ("PermissionError", "OSError")) if closed else ("a-secret" in answer), way
 
 
 def test_the_health_check_carries_no_secret() -> None:

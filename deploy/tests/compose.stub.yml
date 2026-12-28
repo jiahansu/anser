@@ -22,6 +22,8 @@ services:
       start_interval: 1s
     stop_grace_period: 1s
   web:
+    # Nothing answers there: a name Docker does not know is a failure, not "no such host", as on some hosts.
+    dns: [127.0.0.1]
     build:
       dockerfile_inline: |
         FROM nginx:1.30.9-alpine

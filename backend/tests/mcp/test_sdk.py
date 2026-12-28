@@ -135,7 +135,7 @@ async def test_progress_reaches_the_client(
     world: World, url: str, ann: User, group: Group, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(settings, "wait_tick_seconds", 0.1)
-    monkeypatch.setattr(waits, "_HOLD_OTHER", 0.5)
+    monkeypatch.setattr(waits, "_HOLD_OTHER", 2)
     agent = await world.agent(ann, group)
     for mode in ("legacy", "2026-07-28"):
         seen: list[tuple[float, float | None]] = []
@@ -145,4 +145,4 @@ async def test_progress_reaches_the_client(
 
         async with connect(url, mode, "claude-code") as client:
             await client.call_tool("wait_for_messages", {"agent_key": agent.key}, progress_callback=note)
-        assert len(seen) >= 2 and seen == sorted(seen) and seen[0][1] == 0.5, mode
+        assert len(seen) >= 2 and seen == sorted(seen) and seen[0][1] == 2, mode

@@ -21,9 +21,10 @@ export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  workers: process.env.CI ? 4 : 8,
-  timeout: 20_000,
-  expect: { timeout: 5_000 },
+  // The machines of GitHub are small and slow: one test per processor, and more patience.
+  workers: process.env.CI ? '100%' : 8,
+  timeout: process.env.CI ? 60_000 : 20_000,
+  expect: { timeout: process.env.CI ? 15_000 : 5_000 },
   reporter: [['list', { printSteps: false }]],
   use: {
     baseURL: `http://127.0.0.1:${port}`,

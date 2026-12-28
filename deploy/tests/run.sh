@@ -69,14 +69,14 @@ pins() { grep -hoE '[a-z0-9./-]+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}' "$ROOT/bac
 
 lint() {
   local out f d=$WORK/lint cache
-  out=$(docker run --rm -v "$ROOT/deploy:/mnt:ro" koalaman/shellcheck:v0.12.0 remote.sh host.sh snapshot.sh private.sh tests/run.sh tests/host/start.sh tests/host/docker.sh 2>&1); is "shellcheck" "" "$out"
-  out=$(docker run --rm -v "$ROOT/.githooks:/mnt:ro" koalaman/shellcheck:v0.12.0 guard setup 2>&1); is "shellcheck .githooks" "" "$out"
-  out=$(docker run --rm -i koalaman/shellcheck:v0.12.0 - < "$ROOT/backend/docker-entrypoint.sh" 2>&1); is "shellcheck entrypoint" "" "$out"
+  out=$(docker run -q --rm -v "$ROOT/deploy:/mnt:ro" koalaman/shellcheck:v0.12.0 remote.sh host.sh snapshot.sh private.sh tests/run.sh tests/host/start.sh tests/host/docker.sh 2>&1); is "shellcheck" "" "$out"
+  out=$(docker run -q --rm -v "$ROOT/.githooks:/mnt:ro" koalaman/shellcheck:v0.12.0 guard setup 2>&1); is "shellcheck .githooks" "" "$out"
+  out=$(docker run -q --rm -i koalaman/shellcheck:v0.12.0 - < "$ROOT/backend/docker-entrypoint.sh" 2>&1); is "shellcheck entrypoint" "" "$out"
   for f in backend frontend deploy/age; do
-    out=$(docker run --rm -i hadolint/hadolint:v2.17.0 < "$ROOT/$f/Dockerfile" 2>&1); is "hadolint $f" "" "$out"
+    out=$(docker run -q --rm -i hadolint/hadolint:v2.17.0 < "$ROOT/$f/Dockerfile" 2>&1); is "hadolint $f" "" "$out"
   done
   # The stand-in for the host takes Ubuntu's packages as they come.
-  out=$(docker run --rm -i hadolint/hadolint:v2.17.0 hadolint --ignore DL3008 - < "$TESTS_DIR/host/Dockerfile" 2>&1); is "hadolint tests/host" "" "$out"
+  out=$(docker run -q --rm -i hadolint/hadolint:v2.17.0 hadolint --ignore DL3008 - < "$TESTS_DIR/host/Dockerfile" 2>&1); is "hadolint tests/host" "" "$out"
   out=$(grep -hE '^FROM |^ +image: ' "$ROOT/backend/Dockerfile" "$ROOT/frontend/Dockerfile" "$ROOT/deploy/age/Dockerfile" "$ROOT/docker-compose.yml" |
     grep -vE '@sha256:[0-9a-f]{64}( AS [a-z]+)?$|image: \$\{COMPOSE_PROJECT_NAME\}-')
   is "every image from elsewhere is named by digest" "" "$out"
@@ -237,7 +237,8 @@ nginx() {
   out=$(curl -s -i "$url/files/dl/t0")
   has "a file link without a backend: 503 as JSON too" '^HTTP/1.1 503' "$out"; has "503 body" '"code":"UNAVAILABLE"' "$out"
   stubbed up -d --build --no-deps --wait backend >>"$WORK/nginx.log" 2>&1
-  reachable
+  t=$SECONDS; reachable; t=$((SECONDS - t))
+  is "nginx finds it within seconds, also where the name server fails while it is away" yes "$([ "$t" -le 8 ] && echo yes || echo "$t s")"
   out=$(curl -s -i $url/api/x)
   has "nginx finds the backend when it appears" '^HTTP/1.1 200' "$out"
   has "API is never cached" '^Cache-Control: no-store' "$out"

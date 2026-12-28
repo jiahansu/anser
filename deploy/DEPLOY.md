@@ -241,7 +241,8 @@ ssh <host> cat yanshu/.env | pbcopy                                    # the pas
 
 - The test writes `api_test/<time>_<version>/report.md` and `result.json`. `code` looks for the newest result of exactly the
   files of the commit and refuses when there is none, when it did not pass, and when files here are not committed. Git
-  ignores the results: they stay on your machine. Details: OPERATIONS.md, "Tests before a release".
+  ignores the results: they stay on your machine; whoever deploys from another checkout needs the folder of the run too. Details:
+  OPERATIONS.md, "Tests before a release".
 - A release is named by its commit, such as `1a2b3c4`; `status` shows which one runs and which test run let it through.
 - A logo of your own above the product's: put it into `private/brand/` before the test (OPERATIONS.md, "A logo of your own"). With a line
   `YANSHU_LOGO=required` in `private/deploy.env` nothing is tested or sent while it is missing.

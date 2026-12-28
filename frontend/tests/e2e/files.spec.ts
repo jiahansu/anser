@@ -210,8 +210,11 @@ test('a file deleted far back in a long conversation changes where it stands', a
   const file = card(page, 'batch-0.zip')
   // Further back than the newest page.
   await expect(file).toHaveCount(0)
-  await main(page).locator('.scroller').evaluate((el) => (el.scrollTop = 0))
-  await main(page).getByRole('button', { name: '載入更早的訊息' }).click()
+  // At the top older messages come by themselves, page by page, and the button goes with the last one.
+  await expect(async () => {
+    await main(page).locator('.scroller').evaluate((el) => (el.scrollTop = 0))
+    await expect(file).toHaveCount(1, { timeout: 500 })
+  }).toPass()
   await expect(file.getByRole('link', { name: '下載 batch-0.zip' })).toBeVisible()
   await mock.do('deleteFile', (await mock.user('lin@example.com')).id, id)
   await expect(file).toContainText('已由 lin 刪除')
