@@ -1,0 +1,74 @@
+# What belongs to one installation, never tracked and never uploaded (deploy/private.sh). A link of that name too, and "private 2".
+/private*
+# The rules of one developer's own agent; may import private/AGENTS.md.
+CLAUDE.local.md
+
+# secrets, data, keys
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+*.pfx
+*.p12
+*.crt
+*.age
+credentials*.json
+tunnel*.json
+id_ed25519*
+id_rsa*
+.cloudflared/
+*.dump
+*.sql.gz
+backups/
+compose.override.y*ml
+docker-compose.override.y*ml
+
+# evidence of the live-stack tests: reports, results, pictures, recordings
+/api_test/
+/e2e_test/
+# recordings never enter git, Git LFS included
+*.mp4
+*.webm
+*.mov
+*.mkv
+*.m4v
+*.wav
+*.m4a
+# no recordings: the small samples that the tests play
+!/frontend/tests/media/*
+
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+playwright-report/
+test-results/
+.playwright-mcp/
+
+*.log
+*.patch
+*.orig
+*.rej
+*.swp
+*.bak
+*conflicted copy*
+._*
+.DS_Store
+.vscode/
+.idea/
+
+# agent tooling state
+.claude/scheduled_tasks.lock
+.claude/settings.local.json
+.claude/worktrees/

@@ -1,0 +1,28 @@
+{
+  "notices": {
+    "preview": {
+      "join": {
+        "join": "{agent} wants to join “{name}”",
+        "create": "{agent} wants to create and join “{name}”",
+        "recognise": "{agent} wants to be recognized again"
+      },
+      "question": "{agent} asks: {text}",
+      "users": "{n} account is waiting for approval | {n} accounts are waiting for approval",
+      "backup_old": "The backup has not succeeded for too long",
+      "signin_secret": "The Microsoft sign-in credential expires soon",
+      "paused": "{name} is paused and waiting for you to confirm",
+      "leaderless": "{name} has no lead",
+      "leadOffline": "The lead of {name} is offline",
+      "unattended": "Nobody has spoken in {name} for a long time",
+      "offline": "{n} of your agents is offline | {n} of your agents are offline"
+    },
+    "raise": {
+      "join": "An agent is waiting for your approval",
+      "question": "{agent} asks you",
+      "message": "{agent} wrote to you in private",
+      "paused": "“{name}” is paused",
+      "needsConfirm": "Somebody has to confirm before it resumes."
+    },
+    "arrival": "{n} new message. The last one: {last} | {n} new messages. The last one: {last}"
+  }
+}

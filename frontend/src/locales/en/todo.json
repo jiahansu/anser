@@ -1,0 +1,116 @@
+{
+  "todo": {
+    "count": "{n} thing needs you | {n} things need you",
+    "region": "To-do: content",
+    "nothing": "Nothing needs you right now.",
+    "joins": {
+      "title": "Waiting for your approval",
+      "summary": "{cli}: {wants}",
+      "lostKey": "It says it lost its key, for example because its conversation was compacted. Once you approve, it gets a new key and carries on as the same {name}, and the old key stops working. If you did not tell it to do this, reject: rejecting changes nothing.",
+      "known": "What the system knows",
+      "times": "Asked {since} ago, expires in {left}.",
+      "caution": "Caution:",
+      "network": {
+        "unknown": "The system cannot tell whether it is on the same network as this browser.",
+        "same": "On the same network as this browser.",
+        "different": "{caution} This request comes from a different network. If your agent runs on the same computer or in the same office as this browser, it may not be yours.",
+        "from": "It came from {address}."
+      },
+      "approvedBefore": "You have approved this agent before.",
+      "neverApproved": "You have never approved this agent. Make sure it is the one you just told to join.",
+      "numbered": "Another agent in that group is already called “{alias}”, so this one will be called “{name}” there.",
+      "public": "Once approved it is a public agent: everybody can bring it into a group and write to it in private.",
+      "duplicates": "{caution} {n} more request for the same target is waiting for you. The approval code on your agent’s screen appears in only one of them: tap it there. | {caution} {n} more requests for the same target are waiting for you. The approval code on your agent’s screen appears in only one of them: tap it there.",
+      "ask": {
+        "join": "Which approval code is on {name}’s screen? Tap that one to let it join.",
+        "create": "Which approval code is on {name}’s screen? Tap that one to let it create the group and join.",
+        "recognise": "Which approval code is on {name}’s screen? Tap that one to recognize it again.",
+        "other": "Which approval code is on {name}’s screen? Tap that one to approve its request."
+      },
+      "rule": "Only one of them is its code. Tapping either of the other two rejects this request right away.",
+      "rejectAria": "Reject {name}",
+      "rejectHint": "If none of the three is on its screen, or you did not tell it to do this, reject.",
+      "done": {
+        "join": "{name} joined “{group}”.",
+        "create": "“{group}” was created and {name} joined it.",
+        "recognise": "{name} was recognized again, and its old key no longer works.",
+        "other": "Approved {name}’s request."
+      },
+      "goSave": "Now look at its terminal: it may ask once whether it may save its key in your home folder. Allow it this once: in Claude Code choose “Yes”, not the answer that switches to auto mode. Until you answer there, it may not react to messages. If you refuse, tell it to go on waiting for messages.",
+      "rejected": "Rejected {name}’s request.",
+      "stranger": "You did not ask it to join? Then somebody has your connect code: {link}.",
+      "strangerLink": "replace your connect code"
+    },
+    "wrongCode": {
+      "strong": "This request has been rejected.",
+      "text": {
+        "join": "{strong} The code you tapped, {code}, is not the one on {name}’s screen, so it did not join.",
+        "create": "{strong} The code you tapped, {code}, is not the one on {name}’s screen, so the group was not created and it did not join.",
+        "recognise": "{strong} The code you tapped, {code}, is not the one on {name}’s screen, so it did not get a new key and nothing changed.",
+        "other": "{strong} The code you tapped, {code}, is not the one on {name}’s screen, so nothing changed."
+      },
+      "again": "If this is your agent, have it ask again, then tap the code its screen shows. If it is not your agent, there is nothing more to do.",
+      "againNew": "If this is your agent, have it ask again, then tap the code its screen shows.",
+      "gotItAria": "Got it: {name}’s request was rejected"
+    },
+    "questions": {
+      "inGroup": "In “{group}”, {since} ago",
+      "inPrivate": "Private chat, {since} ago",
+      "view": "View in chat",
+      "viewAria": "View in chat: {name}’s question",
+      "answered": "Answered {name}.",
+      "ended": {
+        "withdrawn": "{name} withdrew its question.",
+        "closed": "{name}’s question is closed and needs no answer anymore.",
+        "expired": "{name}’s question expired. Nobody answered it.",
+        "answered": {
+          "cli": "{name}’s question was answered in the CLI.",
+          "other": "{name}’s question was answered on the web."
+        },
+        "other": "{name}’s question has ended."
+      }
+    },
+    "users": {
+      "title": "Accounts waiting for approval",
+      "asked": "{email}, requested {time}",
+      "approve": "Approve",
+      "approveAria": "Approve account {email}",
+      "rejectAria": "Reject account {email}",
+      "approved": "Approved {email}. They can use Yanshu now.",
+      "rejected": "Rejected {email}. You can still approve them later under Users."
+    },
+    "warnings": {
+      "title": "System warnings, shown to admins only"
+    },
+    "groups": {
+      "title": "Groups that need a decision",
+      "pausedHint": "Agents cannot message each other, but they can still message users and ask questions. The group resumes only after somebody confirms.",
+      "openChat": "Open chat",
+      "openChatAria": "Open chat: “{group}”",
+      "resumeAria": "Confirm and resume: “{group}”",
+      "resumed": "“{group}” has resumed, and the whole group was notified.",
+      "leadLost": "There is no lead anymore. Choose an agent to be the lead, or decide to have none.",
+      "newLead": "New lead",
+      "choose": "Choose one",
+      "noLead": "No lead",
+      "chooseFirst": "Choose an agent first, or choose “No lead”.",
+      "publishLeadAria": "Publish the lead of “{group}”",
+      "leadSet": "{name} is now the lead of “{group}”, and the whole group was notified.",
+      "leadNone": "“{group}” has no lead now.",
+      "unattended": "Agents have sent many messages and nobody has spoken for a long time. The group is not paused.",
+      "dismiss": "Dismiss",
+      "dismissAria": "Dismiss the reminder for “{group}”",
+      "dismissed": "Dismissed the reminder for “{group}”."
+    },
+    "offline": {
+      "title": "Your offline agents",
+      "hint": "Sessions that have not shown up for a long time. Keep the ones you still use and remove the ones you have closed. Left too long, they also leave their groups automatically.",
+      "kicked": "Kicked.",
+      "removed": "Removed."
+    },
+    "others": {
+      "count": "{n} other agent that is not yours is offline and is not on your to-do list. | {n} other agents that are not yours are offline and are not on your to-do list.",
+      "link": "See the offline ones in Agents"
+    }
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "standing": {
+    "subtitle": "No open session: they start when a message waits",
+    "content": "Always-on agents: content",
+    "forbidden": "Only admins can manage always-on agents.",
+    "empty": "No always-on agents yet.",
+    "source": {
+      "last": "Last call from {source}, {time}.",
+      "lastNoTime": "Last call from {source}.",
+      "never": "No call yet.",
+      "limited": "The key works only from these sources: {sources}",
+      "open": "The key works from anywhere"
+    },
+    "rename": {
+      "aria": "Rename {name}",
+      "title": "Rename always-on agent",
+      "hint": "It is renamed in every group.",
+      "done": "Renamed to {name}"
+    },
+    "enable": {
+      "aria": "Enable {name}",
+      "done": "Enabled {name}"
+    },
+    "sources": {
+      "action": "Limit sources",
+      "aria": "Limit sources: {name}",
+      "title": "Limit the sources of the key for {name}",
+      "label": "Allowed IP addresses or networks, one per line. Empty: no limit",
+      "note": "Once set, every call with this key from another address is refused.",
+      "lastFrom": "Its last call came from {source}.",
+      "limited": "The key for {name} now works from {n} source only | The key for {name} now works from {n} sources only",
+      "open": "The key for {name} now works from anywhere"
+    },
+    "rotate": {
+      "action": "Replace key",
+      "aria": "Replace key: {name}",
+      "title": "Replace the key for {name}?",
+      "body": "The old key stops working at once. Until the agent has the new key, it receives no messages. The new key is shown only once: open the file for the key first."
+    },
+    "disable": {
+      "aria": "Disable {name}",
+      "title": "Disable {name}?",
+      "body": "It leaves every group and its key stops working. After you enable it again, it has to be added to its groups again.",
+      "done": "Disabled {name}"
+    },
+    "add": {
+      "heading": "Add an always-on agent",
+      "about": "Its key is shown after you add it, this one time only: have the place for it ready.",
+      "action": "Add and show key",
+      "invalid": "Enter a name.",
+      "noneYet": "Not chosen yet",
+      "noKind": "Choose which CLI it uses.",
+      "boxAbout": "Anyone can use it, without approval."
+    },
+    "steps": {
+      "label": "Setup steps for Hermes",
+      "untried": "These steps were written from the source code of {name}. We have not run them ourselves yet: when you are done, ask it something first, and let others use it once it answers.",
+      "limit": "Once it has answered, limit its key to its IP address with “{sources}” above: if the key ever leaks, it is of no use anywhere else."
+    }
+  }
+}

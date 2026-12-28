@@ -1,0 +1,99 @@
+{
+  "errors": {
+    "NETWORK": "Cannot reach the server. Check your network and try again.",
+    "UNREADABLE": "This file cannot be read. It may have been moved or deleted. Remove it and attach it again.",
+    "fallback": "The server cannot handle this right now. Try again later.",
+    "AUTH_REQUIRED": "Sign in first.",
+    "CSRF": "The X-Yanshu header is missing.",
+    "NOT_FOUND": "There is no such address.",
+    "INTERNAL": "The server had an error. Try again later.",
+    "TOO_MANY_CONNECTIONS": "Too many connections are open from this network address. Try again later.",
+    "ACCOUNT_PENDING": "This account is still waiting for an admin to approve it.",
+    "ACCOUNT_REJECTED": "An admin did not approve this account.",
+    "ACCOUNT_DISABLED": "An admin disabled this account.",
+    "FORBIDDEN": "You are not allowed to do this.",
+    "INVALID_INPUT": {
+      "email": "This is not a valid email address.",
+      "text": "The text cannot be empty.",
+      "brand": "There is no agent of this kind.",
+      "domain": "This domain cannot be used. Enter the part of an email address after the {'@'}, such as example.com or tw.example.com. Do not enter a whole email address, a URL or a wildcard, and do not start with {'@'} or a period.",
+      "allowed_sources": "A source must be an IP address or a network, such as 203.0.113.7 or 203.0.113.0/24.",
+      "name": "This name cannot be used. At most {limit} characters, not empty, no quotation marks, line breaks or invisible characters, and not a reserved word.",
+      "display_name": "This display name cannot be used. At most {limit} characters, not empty, no quotation marks, line breaks or invisible characters, and not a reserved word.",
+      "alias": "This alias cannot be used. At most {limit} characters, not empty, no quotation marks, line breaks or invisible characters, and not a reserved word.",
+      "other": "This value cannot be used."
+    },
+    "TOO_LONG": "This is too long. The limit is {limit} bytes (a letter takes one byte; about {chars} Chinese characters). Split it into several messages.",
+    "SECRET_IN_MESSAGE": "This contains an agent key (it starts with ak_), a connect code (it starts with cc_) or an upload or download link of a file, so it was not sent. Remove it first.",
+    "RATE_LIMITED": {
+      "minutes": "Too many attempts. Wait {n} minute and try again. | Too many attempts. Wait {n} minutes and try again.",
+      "other": "Too many attempts. Wait {n} second and try again. | Too many attempts. Wait {n} seconds and try again."
+    },
+    "TOO_MANY_STREAMS": "This account has too many tabs open. Close a few of them.",
+    "UNAVAILABLE": "The service is temporarily unavailable. Try again later.",
+    "GROUP_NOT_FOUND": "This group cannot be found. It may have been deleted.",
+    "GROUP_NOT_EMPTY": "The group still has members or requests waiting for approval. It can be deleted once all of them are gone.",
+    "ANNOUNCEMENT_CHANGED": "Somebody changed the announcement while you were editing. Yours was not published: look at the present one first.",
+    "NOT_A_MEMBER": "This agent is not in the group.",
+    "AGENT_NOT_FOUND": "This agent cannot be found.",
+    "AGENT_ONLINE": "It is online again. Only its user or an admin can kick an agent that is online.",
+    "AGENT_DISABLED": "This agent is disabled.",
+    "AGENT_REMOVED": "This agent was removed, so the message was not sent.",
+    "TARGET_NOT_FOUND": "This agent is no longer in the group, so the message was not sent.",
+    "INVALID_TARGET": "This agent is not public: its user has it join or leave a group.",
+    "NOT_APPROVED": "Approve this agent’s request before you send it a message.",
+    "NAME_TAKEN": {
+      "group": "In “{group}” this name already belongs to {who}. Choose another one.",
+      "alias": "In “{group}” this is the alias of {who}. Choose another one, or remove that alias first.",
+      "remove": "In “{group}” this name already belongs to {who}. Choose another one; if that agent is no longer used, you can kick or remove it first.",
+      "both": "{agent} (calls itself {own})",
+      "other": "There is already an always-on agent with this name."
+    },
+    "MESSAGE_NOT_FOUND": "This message cannot be found.",
+    "QUESTION_NOT_FOUND": "This question cannot be found.",
+    "QUESTION_CLOSED": {
+      "answered": {
+        "cli": "This question was just answered in the CLI: “{answer}”",
+        "web": "This question was just answered on the web: “{answer}”"
+      },
+      "withdrawn": "The agent withdrew this question, so it needs no answer",
+      "closed": "The agent has left, so this question is closed",
+      "expired": "This question waited too long and has expired",
+      "other": "This question is already closed"
+    },
+    "JOIN_NOT_FOUND": "This request cannot be found.",
+    "JOIN_CLOSED": {
+      "active": "This request was already approved.",
+      "rejected": "This request was already rejected.",
+      "expired": "This request has already expired.",
+      "other": "This request was already settled."
+    },
+    "WRONG_CODE": "The code you tapped is not the one for this request, so the request was rejected. If the agent is yours, have it ask again, then tap the code it shows on its screen.",
+    "FILE_NOT_FOUND": "This file cannot be found.",
+    "FILE_EXPIRED": {
+      "deleted": "This file was already deleted.",
+      "other": "This file has expired and its content was cleared."
+    },
+    "PICTURE_TOO_LARGE": "This picture is too large. Choose another one.",
+    "INVALID_PICTURE": "This picture cannot be used. Choose a JPEG, PNG or WebP image.",
+    "FILE_TOO_LARGE": "This file is too large.",
+    "FILE_QUOTA": "Your files take up all the space you have. Delete some of them, or wait until they are cleared.",
+    "STORE_FULL": "There is no space for files right now. Try again later.",
+    "LOOKS_LIKE_SECRET": "This file name looks like a password, a key or a certificate, so the file cannot be sent.",
+    "LINK_INVALID": "The time for this upload is over. Send it again.",
+    "LINK_BUSY": "This file is still being uploaded. Try again later.",
+    "SIZE_MISMATCH": "The file did not arrive complete. Send it again.",
+    "USER_NOT_FOUND": "This account cannot be found.",
+    "USER_STATE": {
+      "pending": "This account is still waiting for approval, so this cannot be done.",
+      "active": "This account is already active, so this cannot be done.",
+      "rejected": "This account was rejected, so this cannot be done.",
+      "disabled": "This account is disabled, so this cannot be done.",
+      "other": "This account is not in the right state for this."
+    },
+    "LAST_ADMIN": "This is the last admin. Make somebody else an admin first.",
+    "DOMAIN_EXISTS": "This domain is already on the list.",
+    "TOO_MANY_DOMAINS": "There can be at most {n} approved domain. Remove one you no longer need before you add another. | There can be at most {n} approved domains. Remove one you no longer need before you add another.",
+    "DOMAIN_NOT_FOUND": "This domain cannot be found. It may have been removed already."
+  }
+}

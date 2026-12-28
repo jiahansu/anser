@@ -1,0 +1,66 @@
+# backend
+
+- `app/main.py` — `create_app()`; how `app.api` and `app.mcp_server` plug in
+- `app/runtime.py` — what both adapters get
+- `app/db.py` — transactions, row locks and THE lock order; a database that is away becomes `UNAVAILABLE`
+- `app/events.py` — LISTEN/NOTIFY: wake waits, hints for browsers; limits on streams and on waits of strangers
+- `app/waiting.py` — `hold()`: a wait that keeps the call open
+- `app/sweeper.py` — loop around `services/upkeep.py`
+- `app/watchdog.py` — ends a process whose event loop stands still
+- `app/texts.py` — system messages: English for agents, the event as data for the page; the reasons an event may carry; the names a search finds one by
+- `app/file_routes.py` — `/files`: the upload and download links of shared files, the link of a key file; `build(runtime)`
+- `app/storage.py` — the bytes of shared files on the disk
+- `app/pictures.py` — pictures of groups: size, and the way through `picture_worker.py`, a process of its own that decodes and draws
+- `app/sealed.py` — the session id of an agent at rest
+- `app/api/` — the web API; `build(runtime)`
+  - `http.py` — route class: transaction, CSRF, errors; who is signed in
+  - `shapes.py` — JSON output, and the queries behind it
+  - `wording.py` — refusals for the page: facts beside the code; the codes a page can get and those it cannot; no sentence
+  - `auth.py` / `microsoft.py` — sign-in; OpenID Connect client
+  - `chats.py` — also to-do, joins (the tapped code), questions
+  - `files.py` — shared files: announce one from the page, download, preview, early deletion
+  - `records.py` — search, operation log
+  - `connect.py` — setup facts per CLI, the lines of the universal prompt; what Hermes reads: block, script, persona line, job; `/connect/code`
+  - `help.py` — facts of the help page
+  - `stream.py` — server-sent events
+- `app/services/` — all domain rules; no HTTP or MCP
+  - `calls.py` — `begin()`: first step of every tool call; `wake_check()`
+  - `identity.py` — keys, callers, forks; a session id is a hint only
+  - `recognition.py` — `whoami()`; a lost key: where its file is, or back through the user, to the one call that asked
+  - `key_file.py` — an agent's file on its own machine: name, commands, link
+  - `whereabouts.py` — session id, computer's name and address of an agent: noted, who may see which, forgotten
+  - `connect_codes.py` — the code that a first request and a lost key need: made, checked, ended, refused; never stored
+  - `post.py` — only writer of messages and inbox numbers
+  - `announcements.py` — which version of a group's announcement holds; written in `messages.py`
+  - `inbox.py` — offer, re-offer, ack; one conversation per run for standing agents
+  - `waits.py` — hold limits, MCP tasks
+  - `history.py` — pages, search, receipts
+  - `directory.py` — groups, members, agents for lists
+  - `presence.py` — listening, idle, offline
+  - `joins.py` / `members.py` — begin / end of a membership; who may ask; removal of an agent; the three codes of a request
+  - `forms.py` — what a form of questions is, prints, reads and accepts; no database
+  - `files.py` — shared files: announce, arrive, links, expiry; `media.py`: what they are, by their bytes; `file_facts.py`: what their message says; `attachments.py`: those a person attaches on the web page
+  - `standing.py` — agents without a session: administration
+  - `sharing.py` — public agents: on and off, into and out of groups; `public.py` — the flag and what the agent is told
+  - `origin.py` — `from` and `to` of every message an agent sees
+  - `people.py` — which person an agent may write to; accounts by address, addresses of an account
+  - `domains.py` — e-mail domains that need no approval: the administrators' list; the rule at a first sign-in is in `users.py`
+  - `names.py` — free and reserved agent names; `aliases.py` — a person names an agent
+  - `ops.py` — warnings for administrators; `ops_status`; the sweeper's heartbeat: when the hub itself was away
+- `app/mcp_server/` — `/mcp`: tools, Tasks extension; `build(runtime)`
+  - `tools.py` — the tools; `waited()` words the end of every kind of wait
+  - `tasks.py` — Tasks extension over `wait_tasks`
+  - `texts.py` — all that models read: instructions, descriptions, next steps, rules for a run without a session
+  - `caller.py` — brand, session, key, address from a request
+  - `results.py` — form and size of results
+  - `repair.py` — half emojis in request bodies, before the SDK parses them
+  - `dump.py` — `YANSHU_DUMP_MCP`
+- `migrations/` — Alembic; `env.py` waits for the database
+- `tests/support.py` — builders, `FakeClock`, a database proxy that can be cut; for all backend tests
+- `tests/pictures.py` — picture files for tests, good and bad
+- `tests/api/contract.py` — reads the web UI's `types.ts` and `index.ts`, and says where its catalogues are; every API answer in tests is held against them
+- `tests/api/fake_microsoft.py` — OpenID provider for sign-in tests
+- `tests/api/served.py` — the application with the web API only, for a real server in tests
+- `tests/mcp/clients.py` — raw-HTTP stand-ins for each CLI
+- `tests/files/` — shared files without the adapters; `conftest.py`: `Shell` (an agent's curl), `Server` (a real process)
+- `tests/compose.yml` — throw-away PostgreSQL, started by `conftest.py`

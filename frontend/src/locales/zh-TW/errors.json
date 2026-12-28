@@ -1,0 +1,99 @@
+{
+  "errors": {
+    "NETWORK": "連不上伺服器，請檢查網路後再試一次。",
+    "UNREADABLE": "讀不到這個檔案，可能已經移動或刪除。請移除後重新附上。",
+    "fallback": "伺服器暫時無法處理，請稍後再試一次。",
+    "AUTH_REQUIRED": "請先登入。",
+    "CSRF": "缺少 X-Yanshu 標頭。",
+    "NOT_FOUND": "沒有這個網址。",
+    "INTERNAL": "伺服器發生錯誤，請稍後再試一次。",
+    "TOO_MANY_CONNECTIONS": "這個網路位址同時開啟的連線太多，請稍後再試。",
+    "ACCOUNT_PENDING": "這個帳號還在等管理員核准。",
+    "ACCOUNT_REJECTED": "管理員沒有核准這個帳號。",
+    "ACCOUNT_DISABLED": "這個帳號已被管理員停用。",
+    "FORBIDDEN": "你沒有權限這麼做。",
+    "INVALID_INPUT": {
+      "email": "這不是正確的 e-mail。",
+      "text": "內容不能空白。",
+      "brand": "沒有這個種類的 agent。",
+      "domain": "這不是可以用的網域。請填 e-mail 位址 {'@'} 後面的部分，例如 example.com 或 tw.example.com；不能填整個 e-mail、網址或萬用字元，開頭也不要有 {'@'} 或句點。",
+      "allowed_sources": "來源要填 IP 位址或網段，例如 203.0.113.7 或 203.0.113.0/24。",
+      "name": "這個名稱不能用。最多 {limit} 個字，不能空白，不能有引號、換行或看不見的字元，也不能是保留字。",
+      "display_name": "這個顯示名稱不能用。最多 {limit} 個字，不能空白，不能有引號、換行或看不見的字元，也不能是保留字。",
+      "alias": "這個別名不能用。最多 {limit} 個字，不能空白，不能有引號、換行或看不見的字元，也不能是保留字。",
+      "other": "這個內容不能用。"
+    },
+    "TOO_LONG": "內容太長了，最多 {limit} 位元組（約 {chars} 個中文字）。請分成幾則傳送。",
+    "SECRET_IN_MESSAGE": "內容裡有 agent 的金鑰（ak_ 開頭）、連接碼（cc_ 開頭）或檔案的上傳、下載連結，沒有送出。請先把它拿掉。",
+    "RATE_LIMITED": {
+      "minutes": "次數太多了，請等 {n} 分鐘再試。",
+      "other": "次數太多了，請等 {n} 秒再試。"
+    },
+    "TOO_MANY_STREAMS": "這個帳號開了太多分頁，請關掉幾個。",
+    "UNAVAILABLE": "服務暫時無法使用，請稍後再試。",
+    "GROUP_NOT_FOUND": "找不到這個群組，可能已經刪除了。",
+    "GROUP_NOT_EMPTY": "群組裡還有成員或待核准的申請，全部離開後才能刪除。",
+    "ANNOUNCEMENT_CHANGED": "你編輯的時候，有人改了公告。沒有發布，請先看過現在的公告。",
+    "NOT_A_MEMBER": "這個 agent 不在群組裡。",
+    "AGENT_NOT_FOUND": "找不到這個 agent。",
+    "AGENT_ONLINE": "它又上線了。線上的 agent 只有它的使用者或管理員可以踢出。",
+    "AGENT_DISABLED": "這個 agent 已停用。",
+    "AGENT_REMOVED": "這個 agent 已經被移除，訊息沒有送出。",
+    "TARGET_NOT_FOUND": "這個 agent 已經不在群組裡，訊息沒有送出。",
+    "INVALID_TARGET": "這個 agent 不是公用的：由它的使用者讓它加入或離開群組。",
+    "NOT_APPROVED": "先核准這個 agent 的申請，才能傳訊息給它。",
+    "NAME_TAKEN": {
+      "group": "在「{group}」裡，這個名稱已經有 agent 在用：{who}。請換一個。",
+      "alias": "在「{group}」裡，這個別名已經有 agent 在用：{who}。請換一個，或先移除它的別名。",
+      "remove": "在「{group}」裡，這個名稱已經有 agent 在用：{who}。請換一個；那個 agent 不再用了的話，可以先踢出或移除它。",
+      "both": "{agent}（原名 {own}）",
+      "other": "已經有同名的常駐 agent。"
+    },
+    "MESSAGE_NOT_FOUND": "找不到這則訊息。",
+    "QUESTION_NOT_FOUND": "找不到這個問題。",
+    "QUESTION_CLOSED": {
+      "answered": {
+        "cli": "這個問題剛剛已在 CLI 回答：「{answer}」",
+        "web": "這個問題剛剛已在網頁上回答：「{answer}」"
+      },
+      "withdrawn": "agent 已經收回這個問題，不需要回答了",
+      "closed": "agent 已經離開，這個問題已關閉",
+      "expired": "這個問題放太久，已經逾期",
+      "other": "這個問題已經結束了"
+    },
+    "JOIN_NOT_FOUND": "找不到這個申請。",
+    "JOIN_CLOSED": {
+      "active": "這個申請已經核准過了。",
+      "rejected": "這個申請已經拒絕過了。",
+      "expired": "這個申請已經逾期了。",
+      "other": "這個申請已經處理過了。"
+    },
+    "WRONG_CODE": "按下的確認碼不是這個申請的，申請已經被拒絕。如果是你的 agent，請它重新申請，再按它畫面上顯示的那一組。",
+    "FILE_NOT_FOUND": "找不到這個檔案。",
+    "FILE_EXPIRED": {
+      "deleted": "這個檔案已經被刪除了。",
+      "other": "這個檔案已經過期，內容已清除。"
+    },
+    "PICTURE_TOO_LARGE": "這張圖片太大了，請換一張。",
+    "INVALID_PICTURE": "這張圖片無法使用，請換一張 JPEG、PNG 或 WebP 圖片。",
+    "FILE_TOO_LARGE": "這個檔案太大了。",
+    "FILE_QUOTA": "你的檔案已達容量上限。請先刪除幾個，或等它們清除後再傳。",
+    "STORE_FULL": "放檔案的空間滿了，請稍後再試。",
+    "LOOKS_LIKE_SECRET": "這個檔名看起來是密碼、金鑰或憑證，不能傳送。",
+    "LINK_INVALID": "上傳的時限過了，請再傳一次。",
+    "LINK_BUSY": "這個檔案還在上傳，請稍後再試。",
+    "SIZE_MISMATCH": "檔案沒有完整送達，請再傳一次。",
+    "USER_NOT_FOUND": "找不到這個帳號。",
+    "USER_STATE": {
+      "pending": "這個帳號還在等待核准，不能這麼做。",
+      "active": "這個帳號使用中，不能這麼做。",
+      "rejected": "這個帳號已被拒絕，不能這麼做。",
+      "disabled": "這個帳號已停用，不能這麼做。",
+      "other": "這個帳號的狀態不對，不能這麼做。"
+    },
+    "LAST_ADMIN": "這是最後一位管理員，要先設另一位才能這麼做。",
+    "DOMAIN_EXISTS": "這個網域已經在清單裡了。",
+    "TOO_MANY_DOMAINS": "免核准的網域最多 {n} 個，要先移除用不到的才能再新增。",
+    "DOMAIN_NOT_FOUND": "找不到這個網域，可能已經被移除了。"
+  }
+}

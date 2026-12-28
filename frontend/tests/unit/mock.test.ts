@@ -1,0 +1,300 @@
+/** The mock keeps the rules of sections 3 and 9 that the page relies on; the backend has its own tests of them, and
+    `domain_samples.json` and `form_samples.json` are read by both sides. */
+import { describe, expect, it } from 'vitest'
+import { seed } from '../../mock/seed.ts'
+import type { Refusal, Stream } from '../../mock/world.ts'
+import type { Hint } from '../../src/api/types.ts'
+import { ruleDomain } from '../../src/lib/format.ts'
+import samples from './domain_samples.json'
+import { FORM_SAMPLES } from './samples.ts'
+
+const SAMPLES = samples as { stored: string[][]; refused: string[]; rule: (string | null)[][] }
+
+const refusal = (run: () => unknown): Pick<Refusal, 'status' | 'code' | 'extra'> | null => {
+  try {
+    run()
+    return null
+  } catch (error) {
+    const { status, code, extra } = error as Refusal
+    return { status, code, extra }
+  }
+}
+
+describe('connect codes in the mock', () => {
+  const scene = () => {
+    const world = seed()
+    return { world, lin: world.userByEmail('lin@example.com')!, chen: world.userByEmail('chen@example.com')! }
+  }
+  const half = 30 * 60_000
+
+  it('have the real shape, one per account and window, the same in every run', () => {
+    const { world, lin, chen } = scene()
+    const given = world.connectCode(lin.id)
+    expect(given.connect_code).toMatch(/^cc_[2-9a-hjkmnp-z]{20}$/)
+    expect(given.renew_after).toBe(1800)
+    expect(Math.abs(Date.parse(given.expires_at) - Date.now() - 2 * half)).toBeLessThan(2000)
+    expect(world.connectCode(lin.id).connect_code).toBe(given.connect_code)
+    expect(world.connectCode(chen.id).connect_code).not.toBe(given.connect_code)
+    const other = scene()
+    expect(other.world.connectCode(other.lin.id).connect_code).toBe(given.connect_code)
+    world.ageConnectCode('lin@example.com')
+    const next = world.connectCode(lin.id)
+    expect([next.connect_code === given.connect_code, next.connect_code.slice(0, 11) === given.connect_code.slice(0, 11), next.expires_at]).toEqual([false, true, given.expires_at])
+  })
+
+  it('replaced: another one, a row in the log, and what waits that may have been asked for with it is rejected', () => {
+    const { world, lin, chen } = scene()
+    const hints: Hint[] = []
+    world.streams.add({ user: lin.id, send: (hint) => hints.push(hint), end: () => {} })
+    const known = world.requestJoin('claude-後端', 'claude-code', lin.email, '前端改版')
+    world.requestRecognise('codex-測試')
+    const theirs = world.requestJoin('gemini-新', 'gemini', chen.email, '前端改版')
+    const before = world.connectCode(lin.id)
+    const after = world.replaceConnectCode(lin.id)
+    expect([after.connect_code === before.connect_code, after.renew_after]).toEqual([false, 1800])
+    expect(world.joins.map((join) => join.id)).toEqual([known.id, theirs.id])
+    expect(world.ops.slice(-3).map((op) => [op.action, op.actor.id, op.user?.id ?? null, op.agent?.name ?? null])).toEqual([
+      ['connect_code_replaced', lin.id, lin.id, null],
+      ['join_rejected', lin.id, null, 'codex-效能'],
+      ['join_rejected', lin.id, null, 'codex-測試'],
+    ])
+    expect(world.ops.at(-3)!.detail).toEqual({})
+    expect(hints).toContainEqual({ type: 'me' })
+    expect(JSON.stringify(world.ops)).not.toContain('cc_')
+  })
+
+  it('end with a disabled account', () => {
+    const { world, lin, chen } = scene()
+    const before = world.connectCode(chen.id).connect_code
+    world.decideUser(lin.id, chen.id, 'disable')
+    world.decideUser(lin.id, chen.id, 'enable')
+    expect(world.connectCode(chen.id).connect_code).not.toBe(before)
+  })
+
+  it('are refused inside a message, in every spelling the hub takes, and words that only look alike are not', () => {
+    const { world, lin } = scene()
+    const code = world.connectCode(lin.id).connect_code
+    const said = (text: string) => refusal(() => world.sendFromUser(lin.id, { group: world.groupNamed('API v2 遷移').id }, text))?.code ?? null
+    const wide = [...code].map((letter) => (letter === '_' ? '＿' : String.fromCharCode(letter.charCodeAt(0) + 0xfee0))).join('')
+    expect([code, code.toUpperCase(), wide, code.slice(0, 19), `「${code}」`].map(said)).toEqual(Array(5).fill('SECRET_IN_MESSAGE'))
+    expect(['cc_', 'cc_measurements', code.slice(0, 18), `x${code}`].map(said)).toEqual([null, null, null, null])
+  })
+})
+
+describe('the facts of the help page in the mock', () => {
+  it('are the four of the backend, and name nobody', () => {
+    const world = seed()
+    // `HelpOut` holds the types, this the values: ids as long as YouTube's are.
+    expect(world.help()).toEqual({ film_zh: expect.stringMatching(/^[\w-]{11}$/), film_en: expect.stringMatching(/^[\w-]{11}$/), file_max_mb: 50, files_per_message: 10, file_ttl_hours: 24 })
+    Object.assign(world, { filmZh: null, filmEn: null })
+    expect(world.help()).toMatchObject({ film_zh: null, film_en: null })
+    world.helpDown = true
+    expect(refusal(() => world.help())).toMatchObject({ status: 503, code: 'UNAVAILABLE' })
+  })
+})
+
+describe('question forms in the mock', () => {
+  it('are answered whole or not at all, by the rules both sides share', () => {
+    for (const { say, form, answers, missing } of FORM_SAMPLES) {
+      const world = seed()
+      const lin = world.userByEmail('lin@example.com')!
+      const question = world.askForm('codex-測試', 'API v2 遷移', 'Before I deploy', form.map((item) => ({ ...item, options: item.options.map(({ label }) => label) })))
+      const asked = () => world.questionOut(question, lin.id)
+      expect([say, asked().form]).toEqual([say, form])
+      const refused = refusal(() => world.answer(lin.id, question.id, answers))
+      if (missing.length) {
+        expect([say, refused]).toEqual([say, expect.objectContaining({ status: 422, code: 'INVALID_INPUT', extra: expect.objectContaining({ field: 'answers' }) })])
+        expect([asked().status, asked().answers]).toEqual(['open', null])
+      } else {
+        expect([say, refused, asked().status, asked().answers, asked().answer]).toEqual([say, null, 'answered', answers, null])
+        // Once it is settled that comes first, whatever is wrong with a second try.
+        expect(refusal(() => world.answer(lin.id, question.id, []))).toMatchObject({ status: 409, code: 'QUESTION_CLOSED', extra: { status: 'answered', answered_via: 'web', answer: null } })
+      }
+    }
+  })
+})
+
+describe('approved domains in the mock', () => {
+  it('activates the waiting accounts of a new domain and leaves the rejected and disabled ones', () => {
+    const world = seed()
+    const lin = world.userByEmail('lin@example.com')!
+    world.addUser('lee@tw.example.com')
+    const { domain, approved } = world.addDomain(lin.id, 'Example.COM')
+    expect([domain.domain, domain.added_by, approved]).toEqual(['example.com', { id: lin.id, name: 'lin', email: 'lin@example.com' }, 1])
+    const status = (email: string) => world.userByEmail(email)!.status
+    expect(['wang@example.com', 'intern@example.com', 'former@example.com', 'lee@tw.example.com'].map(status)).toEqual(['active', 'rejected', 'disabled', 'pending'])
+    const rows = world.ops.slice(-2).map((op) => [op.action, op.actor.type, op.user?.email ?? null, op.detail])
+    expect(rows).toEqual([
+      ['domain_added', 'user', null, { domain: 'example.com' }],
+      ['user_approved', 'system', 'wang@example.com', { email: 'wang@example.com', domain: 'example.com' }],
+    ])
+    expect(world.todo(lin.id).users).toEqual([expect.objectContaining({ email: 'lee@tw.example.com' })])
+  })
+
+  it('lets a first sign-in of a listed domain in, and only of exactly that domain', () => {
+    const world = seed()
+    world.signIn('amy@example.org')
+    world.signIn('bob@TW.example.org')
+    world.signIn('eve@mail.example.org')
+    world.signIn('dan@example.org.example.net')
+    expect(['amy@example.org', 'bob@tw.example.org', 'eve@mail.example.org', 'dan@example.org.example.net'].map((email) => world.userByEmail(email)!.status)).toEqual(['active', 'active', 'pending', 'pending'])
+    expect(world.ops.slice(-4).map((op) => [op.action, op.actor.type, op.detail.domain ?? null])).toEqual([
+      ['user_approved', 'system', 'example.org'],
+      ['user_approved', 'system', 'tw.example.org'],
+      ['user_requested', 'system', null],
+      ['user_requested', 'system', null],
+    ])
+  })
+
+  it('keeps a guest, as the tenant names one, waiting: at a first sign-in and when its domain is added', () => {
+    const world = seed()
+    const lin = world.userByEmail('lin@example.com')!
+    world.signIn('guest_example.net#EXT#@example.org')
+    world.addUser('other_example.net_ext_@example.com')
+    expect(world.addDomain(lin.id, 'example.com').approved).toBe(1)
+    expect(['guest_example.net#ext#@example.org', 'other_example.net_ext_@example.com'].map((email) => world.userByEmail(email)!.status)).toEqual(['pending', 'pending'])
+  })
+
+  it('tells the admins of an account the rule let in, though nothing waits for them', () => {
+    const world = seed()
+    const hints: Hint[] = []
+    const stream: Stream = { user: world.userByEmail('lin@example.com')!.id, send: (hint) => hints.push(hint), end: () => {} }
+    world.streams.add(stream)
+    world.signIn('amy@example.org')
+    expect(world.userByEmail('amy@example.org')!.status).toBe('active')
+    expect(hints).toEqual([{ type: 'todo' }])
+  })
+
+  it('answers as the backend does on what a domain is and whom the rule lets in', () => {
+    const add = (typed: string): string | null => {
+      const world = seed('empty')
+      try {
+        return world.addDomain(world.userByEmail('lin@example.com')!.id, typed).domain.domain
+      } catch (error) {
+        expect([typed, (error as Refusal).code]).toEqual([typed, 'INVALID_INPUT'])
+        return null
+      }
+    }
+    expect(SAMPLES.stored.map(([typed]) => [typed, add(typed!)])).toEqual(SAMPLES.stored)
+    expect(SAMPLES.refused.map((typed) => [typed, add(typed)])).toEqual(SAMPLES.refused.map((typed) => [typed, null]))
+    expect(SAMPLES.rule.map(([email]) => [email, ruleDomain(email!)])).toEqual(SAMPLES.rule)
+  })
+
+  it('changes no account when a domain goes, and makes later first sign-ins wait again', () => {
+    const world = seed()
+    const lin = world.userByEmail('lin@example.com')!
+    world.signIn('amy@example.org')
+    const [listed] = world.listDomains()
+    world.removeDomain(lin.id, listed!.id)
+    world.signIn('ann@example.org')
+    expect([world.userByEmail('amy@example.org')!.status, world.userByEmail('ann@example.org')!.status]).toEqual(['active', 'pending'])
+    expect(world.listDomains().map((item) => item.domain)).toEqual(['tw.example.org'])
+    expect(world.ops.at(-2)).toMatchObject({ action: 'domain_removed', actor: { type: 'user', id: lin.id }, detail: { domain: 'example.org' } })
+    expect(refusal(() => world.removeDomain(lin.id, listed!.id))).toMatchObject({ status: 404, code: 'DOMAIN_NOT_FOUND' })
+  })
+
+  it('refuses what is no domain, one that is there, and one more than the limit', () => {
+    const world = seed('empty')
+    const lin = world.userByEmail('lin@example.com')!
+    for (const text of ['', 'example', 'lin@example.com', '@example.com', '.example.com', '*.example.com', 'https://example.com', 'example.com/x', 'exam ple.com', `${'a'.repeat(64)}.com`, `${'a.'.repeat(126)}com`])
+      expect([text, refusal(() => world.addDomain(lin.id, text))]).toEqual([text, { status: 422, code: 'INVALID_INPUT', extra: { field: 'domain' } }])
+    expect(world.addDomain(lin.id, '例子.example').domain.domain).toBe('xn--fsqu00a.example')
+    expect(refusal(() => world.addDomain(lin.id, 'XN--FSQU00A.example'))).toMatchObject({ status: 409, code: 'DOMAIN_EXISTS' })
+    for (let n = 2; n <= 50; n++) world.addDomain(lin.id, `d${n}.example.net`)
+    expect(refusal(() => world.addDomain(lin.id, 'one-more.example.net'))).toMatchObject({ status: 409, code: 'TOO_MANY_DOMAINS' })
+    // Sorted by domain, as the page shows them.
+    expect(world.listDomains().slice(0, 3).map((item) => item.domain)).toEqual(['d10.example.net', 'd11.example.net', 'd12.example.net'])
+    expect(world.listDomains()).toHaveLength(50)
+  })
+})
+
+describe('what the mock says as the backend does', () => {
+  const scene = () => {
+    const world = seed()
+    const [lin, chen] = ['lin@example.com', 'chen@example.com'].map((email) => world.userByEmail(email)!)
+    return { world, lin: lin!, chen: chen! }
+  }
+
+  it('one question by its id: in every state, only to the person who was asked', () => {
+    const { world, lin, chen } = scene()
+    const { id } = world.askForm('codex-測試', '前端改版', '部署之前', [{ question: '計畫可以嗎？', template: 'agree_disagree' }, { question: '哪個埠？' }])
+    const owner = world.questions.find((item) => item.id === id)!.user
+    const other = owner === lin.id ? chen : lin
+    expect(world.askedOf(owner, id)).toMatchObject({ id, status: 'open', can_answer: true })
+    world.settleFormInCli(id, [{ picked: ['agree'], own_words: null }, { picked: [], own_words: '8443' }])
+    expect(world.askedOf(owner, id)).toMatchObject({ status: 'answered', answered_via: 'cli', can_answer: false })
+    // For the search: the hub's own choice in the words of both languages.
+    expect(world.reported(id)).toBe('1. 計畫可以嗎？\nagree / 同意\n2. 哪個埠？\n8443')
+    expect(refusal(() => world.askedOf(other.id, id))).toMatchObject({ status: 404, code: 'QUESTION_NOT_FOUND' })
+  })
+
+  it('tells an agent whose question nobody can answer any more', () => {
+    const { world, lin, chen } = scene()
+    const { id } = world.ask('codex-測試', '前端改版', '哪一個？', [], undefined, chen.email)
+    world.decideUser(lin.id, chen.id, 'disable')
+    expect(world.questions.find((item) => item.id === id)!.status).toBe('closed')
+    const told = world.messages.filter((message) => message.event?.type === 'question_closed')
+    expect(told.map((message) => message.event)).toEqual([{ type: 'question_closed', group: null, agent: null, old_name: null, lead: null, by: null, reason: null, limit: null, days: null }])
+  })
+
+  it('an agent that ended still has its key until it is removed', () => {
+    const { world, lin } = scene()
+    const agent = world.named('codex-測試')
+    expect(world.agentOut(agent)).toMatchObject({ ended: false, removed: false })
+    world.removeAgent(lin.id, agent.id)
+    expect(world.agentOut(agent)).toMatchObject({ ended: true, removed: true })
+  })
+
+  it('names that draw nothing are refused, and the name of an agent without a session is taken whatever its blanks and signs', () => {
+    const { world, lin } = scene()
+    const { name } = world.standing()[0]!
+    for (const wrong of ['\u3164', 'bot\u2800', '\ufe0f']) expect([wrong, refusal(() => world.addStanding(lin.id, wrong, 'other'))]).toMatchObject([wrong, { status: 422, code: 'INVALID_INPUT' }])
+    for (const isPublic of [true, false]) expect(refusal(() => world.addStanding(lin.id, `${name.toUpperCase()} .`, 'other', isPublic))).toMatchObject({ status: 409, code: 'NAME_TAKEN' })
+    for (const fine of ['\u{1f6e0}\ufe0f Build', '\u{1f916}']) expect(world.addStanding(lin.id, fine, 'other').name).toBe(fine)
+  })
+
+  it('an agent is made public by its user or an admin, and leaves what others brought it into when it is no more', () => {
+    const { world, lin } = scene()
+    const chen = world.userByEmail('chen@example.com')!
+    const [agent, web] = [world.named('codex-測試'), world.groupNamed('前端改版')]
+    const own = world.agentOut(agent).groups.length
+    expect(refusal(() => world.setPublic(chen.id, agent.id, true))).toMatchObject({ status: 403, code: 'FORBIDDEN' })
+    expect(refusal(() => world.addMember(chen.id, web.id, agent.id))).toMatchObject({ status: 409, code: 'INVALID_TARGET' })
+    world.setPublic(lin.id, agent.id, true)
+    world.addMember(chen.id, web.id, agent.id)
+    agent.presence = 'idle'
+    const hello = world.sendFromUser(chen.id, { agent: agent.id }, 'hello')
+    expect(world.agentOut(agent)).toMatchObject({ public: true, kind: 'session', owner: { id: lin.id } })
+    expect(world.agentOut(agent).groups).toHaveLength(own + 1)
+    world.setPublic(lin.id, agent.id, false)
+    expect([world.agentOut(agent).public, world.agentOut(agent).groups.length, world.chats(chen.id).directs.some((chat) => chat.agent.id === agent.id)]).toEqual([false, own, true])
+    expect(refusal(() => world.sendFromUser(chen.id, { agent: agent.id }, 'and now?'))).toMatchObject({ status: 403, code: 'FORBIDDEN' })
+    expect(world.ops.slice(-4).map(({ action }) => action)).toEqual(['made_public', 'member_added', 'member_removed', 'made_private'])
+    // It never gets what it had not seen, and its own user reads who switched it.
+    expect(world.messageOut(hello, chen.id).receipt).toEqual({ acked: 0, offered: 0, unconfirmed: 0, pending: 0 })
+    const told = world.messages.filter((message) => message.chat === agent.id && message.with === lin.id && message.kind === 'system')
+    expect(told.map(({ event }) => [event!.type, event!.by, event!.agent])).toEqual([['made_public', 'lin', 'codex-測試'], ['made_private', 'lin', 'codex-測試']])
+  })
+
+  it('others take a public session out where somebody else brought it in, and nowhere else while it is online', () => {
+    const { world, lin } = scene()
+    const chen = world.userByEmail('chen@example.com')!
+    const [agent, web] = [world.named('codex-測試'), world.groupNamed('前端改版')]
+    const own = world.agentOut(agent).groups[0]!.id
+    world.setPublic(lin.id, agent.id, true)
+    world.addMember(chen.id, web.id, agent.id)
+    const brought = (gid: string) => world.groupDetail(gid, chen.id).members.find(({ id }) => id === agent.id)?.brought_in
+    expect([brought(web.id), brought(own)]).toEqual([true, false])
+    expect(refusal(() => world.kick(chen.id, own, agent.id))).toMatchObject({ status: 409, code: 'AGENT_ONLINE' })
+    world.kick(chen.id, web.id, agent.id)
+    expect([brought(web.id), world.ops.at(-1)!.action]).toEqual([undefined, 'member_removed'])
+  })
+
+  it('a request with the code of the ticked box makes a public agent once it is approved, and not before', () => {
+    const { world, lin } = scene()
+    const join = world.requestJoin('公用助理', 'codex', lin.email, 'API v2 遷移', '', 'K7P-42N', true, undefined, true)
+    expect([world.joinOut(join).public, world.agent(join.agent).public, world.agent(join.agent).name]).toEqual([true, false, '公用助理-2'])
+    world.decideJoin(lin.id, join.id, true, 'K7P-42N')
+    expect(world.agentOut(world.agent(join.agent))).toMatchObject({ public: true, name: '公用助理-2' })
+  })
+})

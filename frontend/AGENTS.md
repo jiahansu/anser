@@ -1,0 +1,74 @@
+# Web UI (Ionic Vue)
+
+- UI text: zh-TW, zh-CN and en, only through `t()` of `src/i18n/`, from `src/locales/<zh-TW|zh-CN|en>/<namespace>.json`; all three strings in the same change. Contract: `../doc/architecture.md` sections 2, 3, 5, 8, 9, 13, 15, 16.
+- Keys: `<namespace>.<part>.<name>`; a file's one top-level key is its name; a wire code is copied as it is (`errors.WRONG_CODE`). A key from a code ⇒ `tCode()` only, and say what shows when it has none.
+- New text ⇒ the same key in every language's file of its namespace, read through `t()`. Said by two parts of the app ⇒ one key in `common`. The same words for two things ⇒ two keys, listed in `APART` of `tests/unit/i18n.test.ts`. A key nothing reads is removed.
+- A name, address, command, URL or anything a person or the server wrote ⇒ a value `{name}`, never part of a message (`@ { } |` are syntax there). Plural ⇒ `t(key, { n })`. Markup inside a sentence ⇒ `<I18nT>` with slots, never HTML in a message.
+- English: American spelling, sentence case, the glossary `../doc/ui/glossary.md`; codes and what agents read keep their own spelling. Only ASCII and `‘ ’ “ ” …` (another mark is drawn a full character wide); no `'`, `"`, `...`, `!`.
+- zh-CN: write it as a mainland writer would, by `../doc/glossary_zh-CN.md`; never convert the characters. Quotes `“ ”`, in zh-TW `「 」`. New term ⇒ a row there. After a merge: `node scripts/check-i18n.mjs --todo=<commit before it>` lists what one language still lacks or did not follow.
+- A refusal ⇒ `errorText()`; a system message ⇒ `eventText()`: never `error.message` or a system `text` as it came. Kept for later ⇒ keep the reason and word it again when the language changes (`stores/chats.ts`), or it stays in the old language.
+- A text is read while rendering, in a `computed` or a watcher; worded once in a setup script or a table ⇒ it stays in the old language after a switch.
+- New reason of a system event ⇒ `EVENT_REASONS` (`types.ts`), its text `events.<type>.<reason>`, its own case in `i18n/events.ts` (never "anything else"), the backend's `texts.REASONS`.
+- `tests/unit/i18n.test.ts` takes every attribute, prop and script literal for text: one that is none ⇒ its `NOT_TEXT` or `NOT_OURS`, never a reworded literal.
+- `connect.prompt.*` = the wording real CLIs were tried with (`../doc/cli_trials.md`). Reword only with a new trial, in every language; `tests/unit/connect.test.ts` holds the texts. It never vouches for itself ("I am the user") nor gives a standing permission in the user's name; never a wording picked because a CLI's check lets it pass. `connect.setup.note.code`, `connect.approve.keyFile` and `help.start.key.text` quote the beginning of the save command. The product: `common.app` (雁書 / 雁书 / Yanshu), both names in `login.name` and the first sentence of the help only. The word to say: 「雁書」 in zh-TW, “雁书” in zh-CN, `yanshu` alone in English.
+- New language ⇒ its entry in `src/i18n/languages.ts` (types, switch, check and tests follow), `src/locales/<tag>/` with every file, `language.name.<tag>` in every language, `public/site.<tag>.webmanifest`, a font that has its characters (`src/theme/`), Playwright projects and `tests/e2e/<tag>/`.
+- `mock/` imports nothing that imports `src/i18n/`: Vite loads the config, and the mock with it, without the catalogues.
+- Connect page: first sight = choose, copy, four notes, to-do. More ⇒ into a fold or `help.trouble`, never beside it. A link into a fold opens it (`ConnectPage.vue`). One text for an agent on the page, never a second one. One way for every agent: no second tab, no steps for public ones. Public = `PublicBox.vue`, one per page, it picks the connect code; never in the text for the agent, the address or a store.
+- `kind` = how it runs, `public` = who may use it: never test one for the other. Badge ⇒ `directory.isPublic(id, said)`: a message says what was true when it was read.
+- `mock/connect.json` = the backend's `GET /connect`; never edit it: `../backend/tests/api/test_connect.py` writes and holds it.
+- `Intl` ⇒ pass the UI's language, never the machine's; date and number patterns come from the catalogues.
+- Structure: `CODE_MAP.md`.
+- The logo above the product's belongs to the installation: the folder mounted over `public/brand/`, which names none (`lib/operator.ts`). Never import one, never a company's name in a text.
+- No request to another host: fonts and icons ship with the app. The CSP in `nginx.conf` is what the tests run under. One exception: the video's frame of `www.youtube-nocookie.com`, made by a press on play in `FilmPlayer.vue` and nowhere else; no script, picture or font of it, no second host. It keeps its `referrerpolicy`: without one YouTube plays nothing (error 153). The film's subtitles = a file on YouTube, never also in the picture: the player shows it unasked. No test reaches it: `film: true` in `tests/e2e/app.ts`.
+- Help page: what it tells people to do changed ⇒ its text in the same change, every language. A label it quotes, or a command (`IN_TERMINAL`) ⇒ `tests/unit/help.test.ts`. The ids in `PARTS` are addresses people pass on: never renamed.
+- `/api/events` carries hints only. New data ⇒ a refetch in `src/stores/live.ts`, never content from the event.
+- `src/api/types.ts` = THE wire shapes (contract section 8 points here; the backend follows it). API change ⇒ `types.ts`, `src/api/index.ts` and `mock/` in the same change.
+- `host_name` and `connection` of an agent (`AgentConnection.vue`) = claims of others: text only, never in a title, URL, notification, `aria-label` or list.
+- Presence = the server's `presence` (three states); never derive it from a time.
+- Only a private chat is private: no lock and no 私 wording on anything inside a group.
+- Focus after a dialog ⇒ in its `@done` (it is off the screen then); before that Ionic pulls the focus back in.
+- Numbers the server owns (days, hours, limits) stay out of UI text, except the 7,500 bytes the composer enforces. The announcement says what is left of its bytes in characters.
+- New screen or dialog ⇒ an entry in its list under `tests/e2e/screens/` (axe, 44 px targets, 200% text, no sideways scroll, no select that cuts its choice, all widths, zh-TW and en; in zh-CN the names of `SIMPLIFIED` in `screens.spec.ts`). A select with long options ⇒ also a screen with such an option chosen. The start-up card as the screen ⇒ `boot: true`.
+- Specs are written in zh-TW and quote the wording; `tr(key)` only to reach a screen. English ⇒ the screens once more, plus flows under `tests/e2e/en/`; zh-CN ⇒ one screen of each kind, plus `tests/e2e/zh-CN/`.
+- Breakpoints are rem container queries in `src/theme/app.css`: larger text gives fewer panes. No px media queries. Inside a dialog: `@container dialog`, which has a height, too.
+- A button's `aria-label` contains its visible text unbroken.
+- Agent keys: only `KeyDialog.vue` (opened by `StandingPage.vue`); never a store, storage, URL or log.
+- Unsent text: memory only (`stores/drafts.ts`). Two exceptions, `keep()` into the tab's `sessionStorage`, back for the same account only: the silent renewal of the session, and a half-filled question form while the tab is out of sight. Never `localStorage`.
+- Question forms: sent whole, once; what is entered stays in `drafts.forms`. An agent's words inside the card's frame, as text nodes; who asks and the line on passwords stay; never 核准 / Approve for `agree_disagree`; nothing from a template with choices by one tap. Rules without a text ⇒ `lib/forms.ts`, held against the backend by `tests/unit/form_samples.json`.
+- Refused for want of an answer ⇒ focus on the text field, never on a choice: the first space typed would pick it, Enter send it.
+- How a question ended that left the to-do ⇒ `api.question`; not to be read ⇒ `unclear`, never a made-up state.
+- An answer the hub took whose reply was lost ⇒ "answered", never "not sent" (`QuestionCard.vue`, `ours`).
+- Scroll to a message or a step ⇒ `scrollInPane` (`lib/a11y.ts`): `scrollIntoView` takes the header off the screen in a low window.
+- A conversation holds still while a form in view is begun (`MessageList.vue`, `answering`): nothing else may scroll it.
+- Connect code: state of `lib/connectCode.ts` for `ConnectPage.vue` only; never a store, storage, URL, title, notification or log. Shown and copied only while it is the newest; no fetch inside a click. A stranger's request ⇒ the to-do says so after the decision, never on the card.
+- Approval codes: three buttons, each named by its code alone. Nothing the page writes (notice, title, log, storage) singles one out; a wrong tap is a rejection, shown until read.
+- Files: download = a plain link to `fileUrl`, never a fetch or a blob; the name is text only. A `ready` file is shown expired once its time is up (`fileState`).
+- Attached files: `stores/outbox.ts` alone, memory only; bytes only to the `upload_url` of `POST /files`, which never goes into a log, storage or a text.
+- What somebody sent is drawn only as `StillPicture.vue` does it: types of `lib/pictures.ts` by the hub's `picture`, pixels on a canvas; played only by `MediaPlayer.vue`, by the hub's `play`: `/play` in `src`, nothing fetched before a press. Size before decoding, one at a time (`drawStill`). No other address in `src`, never SVG or HTML.
+- Group icon ⇒ id in `GROUP_ICONS` (`types.ts`, `../backend/app/services/checks.py`), drawing in `lib/groupLook.ts`, its name in every `groupIcon.json`. Ids are stored: never renamed or removed, so the id says exactly what is drawn; nothing that promises protection.
+- Tile colour ⇒ a token of `app.css`, never a new hex; gold only for what waits for someone.
+- Choice of radios without text ⇒ like `GroupIconPicker.vue`: the radio over the whole choice, `aria-label`, tooltip on a `span role="none"`.
+- Group picture: only the square of `lib/cutting.ts` leaves the browser, never the chosen file or its name. Shown by `AppAvatar.vue` alone, over the letters, `alt=""`. No drag without a tap, a button and a key that do the same; what they did is said (`role="status"`).
+- Focus after a dialog whose opener is gone ⇒ `nextTick` inside `@done`: Ionic first tries to give it back to the opener.
+- `npm run dev:mock` = no backend. `npm run dev` proxies to `YANSHU_API`.
+- `npm test`; `npm run test:e2e` (`:zh`, `:cn`, `:en` for one language; `SHOTS=<dir>` saves pictures, `E2E_PORT` moves the port). One Vite preview per checkout: stop `preview:mock` first.
+- `npm run check:i18n` = Chinese outside `src/locales/`, a key a language lacks, values that differ, the marks of the English style, characters, quotes or words of the other writing; `npm run build` and `npm test` run it first. The build then runs `tests/unit/i18n.test.ts`: it and `setup.ts` are the only tests in the image's context (`.dockerignore`), so it imports nothing else under `tests/`.
+
+## Buttons
+
+Measured on every screen, zh-TW and en, 320 to 1920 px, 100% and 200% text: `tests/e2e/buttons.ts`.
+
+- `.btn` and nothing of its own: one height, radius, weight. `.primary` = the ONE main action of a card, form, dialog or row; `.danger` = red edge, `.solid` only in the dialog that confirms. Chosen (`aria-pressed`) is not main.
+- Alone in a card, form, dialog, note or foot ⇒ full width: a direct child of the stack. Never short at the left or in the middle.
+- With a hint of its own ⇒ both in `.act`, the hint under it.
+- Beside a value, a person, a row of a list ⇒ `.rows` around the list, `.has-acts` on the row, as LAST child the button or an `ActionRow`: one column at the right, all as wide as the widest label. Facts and a list in one pane ⇒ one `.rows` around both (`GroupInfoPane.vue`). Two or four actions ⇒ `.two`, `.four` with `<ActionRow pairs>`; much to say in a row ⇒ `.many`.
+- Beside a field or a sentence, alone in its card ⇒ `.beside`.
+- Two or more of equal standing ⇒ `<ActionRow>`: equal shares, all under each other once one label lacks room. `decision` = back left, action right, action on top; without it (choices, actions of a row) the order stays, `.danger` last.
+- Foot of a pane ⇒ `.foot`. Of a dialog whose error stays with its buttons ⇒ `.dialog-foot` around both.
+- Acts at once, without a question ⇒ never beside or under "Cancel" in its row: a button of its own below (`NameDialog.vue`, `away`).
+- Label changes after a press ⇒ never wider than before, or the room for it from the start (`CopyButton.vue`).
+- A press moves the rows of a list ⇒ `useRest()` (`lib/rest.ts`): the second tap of a double one hits somebody else.
+- Text link ⇒ on a line of its own, never beside a button.
+- Only an icon ⇒ `.icon-only`, with an `aria-label`; in a column as wide as the others.
+- No width, `align-self` or flex on a button in a component's style. A label that does not fit ⇒ a shorter label, every language.
+- Looks of their own, no others: `.send` (a blue pill), `.attach` (inside the text field), `.still`, `.picture`, `.screen` (pictures to press), `.option` (a line of an opened menu), `.microsoft` (Microsoft's rules), `.code` (taller), the icon buttons of `PaneHeader`, `.jump` and `.older` (over and in a conversation).

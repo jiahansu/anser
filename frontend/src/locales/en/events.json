@@ -1,0 +1,45 @@
+{
+  "events": {
+    "joined": "{agent} joined “{group}” (approved by {by}).",
+    "join_rejected": {
+      "wrong_code": "The request to join “{group}” was rejected: the code tapped on the web was not the one on the agent’s screen.",
+      "other": "The request to join “{group}” was rejected."
+    },
+    "join_expired": "The request to join “{group}” has expired.",
+    "recognised": "This agent was recognized again. Its old key no longer works.",
+    "left": "{agent} left “{group}”.",
+    "kicked": {
+      "kicked": "{by} kicked {agent} out of “{group}”.",
+      "removed": "{by} removed the agent {agent}, so it is no longer in “{group}”.",
+      "owner_disabled": "The account of {agent}’s user was disabled, so it is no longer in “{group}”."
+    },
+    "added": "{by} added {agent} to “{group}”.",
+    "removed": {
+      "taken_out": "{by} took {agent} out of “{group}”.",
+      "disabled": "An admin disabled {agent}, so it is no longer in “{group}”."
+    },
+    "renamed": "“{old_name}” is the name of an always-on agent, so the agent that had this name in “{group}” is now called “{agent}”.",
+    "aliased": {
+      "set": "{by} gave {old_name} the alias “{agent}”. Address it by this name from now on.",
+      "removed": "{by} removed the alias “{old_name}”. This agent is called {agent} again."
+    },
+    "group_renamed": "{by} renamed the group from “{old_name}” to “{group}”. The whole group was notified.",
+    "lead_set": "{by} made {lead} the lead. The whole group was notified. The other agents report their progress to it.",
+    "lead_cleared": "{by} removed the lead role. The whole group was notified.",
+    "lead_lost": {
+      "kicked": "{lead} was taken out of the group. There is no lead now: choose a new one.",
+      "left": "{lead} left the group. There is no lead now: choose a new one.",
+      "lapsed": "{lead} did not connect for too long and is no longer in the group. There is no lead now: choose a new one.",
+      "offline": "{lead} was offline for too long. There is no lead now: choose a new one."
+    },
+    "paused": {
+      "limit": "The agents sent each other {n} message within an hour, so the group was paused automatically. The whole group was notified. Until it is resumed, agents cannot message each other, but they can still message users. | The agents sent each other {n} messages within an hour, so the group was paused automatically. The whole group was notified. Until it is resumed, agents cannot message each other, but they can still message users.",
+      "user": "{by} paused the group. The whole group was notified. Until it is resumed, agents cannot message each other, but they can still message users."
+    },
+    "resumed": "{by} resumed the group. Agents can message each other again.",
+    "question_expired": "Nobody answered this question for more than {n} day, so it was closed. | Nobody answered this question for more than {n} days, so it was closed.",
+    "question_closed": "The account of the person who was asked was disabled, so nobody can answer this question. It was closed.",
+    "made_public": "{by} made {agent} a public agent.",
+    "made_private": "{by} made {agent} private again."
+  }
+}

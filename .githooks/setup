@@ -1,0 +1,64 @@
+#!/bin/bash
+# Switches the checks of .githooks/guard on. Once per clone, and again after a change of guard or .gitleaks.toml.
+#   .githooks/setup                     a clone with private/ beside it, or a contributor's clone without one
+#   .githooks/setup <private folder>    another clone of the one who has such a folder
+# Copies them: with links, a branch without these files, or with other ones, would switch the checks off unseen.
+set -euo pipefail
+die() { echo "ERROR: $*" >&2; exit 1; }
+[ $# = 0 ] || private=$(cd "$1" && pwd)
+cd "$(dirname "$0")/.."
+common=$(git rev-parse --path-format=absolute --git-common-dir)
+hooks=$common/hooks
+mkdir -p "$hooks"
+other=$(git config --get core.hooksPath || true)
+if [ -n "$other" ] && [ "$(cd "$other" 2>/dev/null && pwd -P)" != "$(cd "$hooks" && pwd -P)" ]; then
+  [ ! -x "$other/guard" ] || { echo "On already: this machine's own settings of git name the hooks in $other"; exit 0; }
+  die "core.hooksPath is set: git would not run the hooks of this repository. Take it out where this says: git config --show-origin core.hooksPath"
+fi
+if [ -z "${private:-}" ]; then
+  private=$(deploy/private.sh)
+  # The folder of somebody who only runs a hub (deploy/DEPLOY.md) holds none of the three, and is checked by its name only.
+  [ -n "$(git config --get yanshu.private)" ] || [ -n "$(cd "${private:-/}" && ls gitleaks.toml author old_history 2>/dev/null)" ] || private=
+fi
+for hook in pre-commit commit-msg pre-push; do
+  [ ! -e "$hooks/$hook" ] || grep -qE '/guard|gitleaks|git lfs pre-push' "$hooks/$hook" || die "$hooks/$hook is a hook of yours. Move it away first."
+done
+if [ -n "$private" ]; then
+  for file in gitleaks.toml author old_history; do [ -s "$private/$file" ] || die "$private/$file is missing: see README.md there"; done
+  git config yanshu.private "$private"
+  # Otherwise git takes the name and address of the whole machine.
+  git config user.name "$(sed -n 's/ *<.*//p' "$private/author")"
+  git config user.email "$(sed -n 's/.*<\(.*\)>.*/\1/p' "$private/author")"
+  if [ "$private" -ef "$(dirname "$common")/private" ]; then
+    # The same for every other clone on this machine, where ~/.gitconfig includes this file for the address of the repository.
+    for key in user.name user.email yanshu.private; do git config -f "$private/gitconfig" $key "$(git config $key)"; done
+    git config -f "$private/gitconfig" core.hooksPath "$hooks"
+  fi
+fi
+hook() { # name, arguments of guard
+  rm -f "$hooks/$1"  # a link would be written through
+  # shellcheck disable=SC2016
+  printf '#!/bin/sh\n# Written by .githooks/setup.\nexec "$(dirname "$0")/guard" %s\n' "$2" > "$hooks/$1"
+  chmod +x "$hooks/$1"
+}
+cp .githooks/guard .gitleaks.toml "$hooks/"
+hook pre-commit staged
+# shellcheck disable=SC2016
+hook commit-msg 'message "$1"'
+# Git LFS's own hook of this name is called from guard.
+# shellcheck disable=SC2016
+hook pre-push 'push "$@"'
+command -v gitleaks >/dev/null || echo "gitleaks is not installed: https://github.com/gitleaks/gitleaks. Without it no secret is found before it is public."
+if [ -d "$private/.git/hooks" ]; then  # its own repository has none of the checks above, and one place at most to go to
+  cat > "$private/.git/hooks/pre-push" <<'HOOK'
+#!/bin/sh
+# Written by .githooks/setup of the public repository.
+case "$2" in /* | file://*) exit 0 ;; esac
+[ "$2" = "$(git config yanshu.backup)" ] && exit 0
+echo "STOPPED: private/ goes to no other place than the one in: git config yanshu.backup <address>" >&2
+exit 1
+HOOK
+  chmod +x "$private/.git/hooks/pre-push"
+fi
+if [ -n "$private" ]; then echo "On. Internal words: $private/gitleaks.toml. Commits are made by $(cat "$private/author")"
+else echo "On: secrets, and nothing named private/."; fi

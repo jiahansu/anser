@@ -1,0 +1,186 @@
+{
+  "ops": {
+    "group": {
+      "joins": "Membership",
+      "groups": "Groups",
+      "questions": "Questions",
+      "files": "Files"
+    },
+    "action": {
+      "join_requested": "Join requested",
+      "join_approved": "Join approved",
+      "join_rejected": "Join rejected",
+      "join_expired": "Request expired",
+      "join_withdrawn": "Request withdrawn",
+      "recognised": "Recognized again",
+      "member_left": "Left a group",
+      "member_lapsed": "Left after a long absence",
+      "member_kicked": "Kicked",
+      "agent_removed": "Agent removed",
+      "alias_set": "Alias set",
+      "alias_removed": "Alias removed",
+      "member_added": "Agent brought into a group",
+      "member_removed": "Agent taken out of a group",
+      "made_public": "Made public",
+      "made_private": "Made private",
+      "group_created": "Group created",
+      "group_renamed": "Group renamed",
+      "group_icon_changed": "Group icon changed",
+      "group_picture_set": "Group picture uploaded",
+      "group_deleted": "Group deleted",
+      "group_paused": "Group paused",
+      "group_resumed": "Group resumed",
+      "announcement_changed": "Announcement updated",
+      "announcement_removed": "Announcement removed",
+      "warning_dismissed": "Reminder dismissed",
+      "lead_set": "Lead set",
+      "lead_cleared": "Lead role removed",
+      "lead_lost": "Lead lost",
+      "question_asked": "Question asked",
+      "question_answered": "Question answered",
+      "question_withdrawn": "Question withdrawn",
+      "question_closed": "Question closed",
+      "question_expired": "Question expired",
+      "file_shared": "File shared",
+      "file_downloaded": "File downloaded",
+      "file_expired": "File expired",
+      "file_deleted": "File deleted",
+      "signed_in": "Signed in",
+      "connect_code_replaced": "Connect code replaced",
+      "user_requested": "Account requested",
+      "user_added": "Account pre-approved",
+      "user_approved": "Account approved",
+      "user_rejected": "Account rejected",
+      "user_disabled": "Account disabled",
+      "user_enabled": "Account enabled",
+      "admin_granted": "Made admin",
+      "admin_revoked": "Admin role removed",
+      "domain_added": "Domain added",
+      "domain_removed": "Domain removed",
+      "standing_created": "Always-on: created",
+      "standing_renamed": "Always-on: renamed",
+      "standing_disabled": "Always-on: disabled",
+      "standing_enabled": "Always-on: enabled",
+      "standing_taken_over": "Always-on: taken over",
+      "standing_sources": "Key sources limited",
+      "key_rotated": "Agent key replaced"
+    },
+    "unnamed": {
+      "agent": "an agent",
+      "group": "a group",
+      "user": "a user"
+    },
+    "text": {
+      "join_requested": {
+        "join": "{agent} asked to join “{group}”",
+        "create": "{agent} asked to create and join “{group}”",
+        "recognise": "{agent} asked to be recognized again"
+      },
+      "join_approved": {
+        "join": "{who} approved {agent}’s request to join “{group}”",
+        "create": "{who} approved {agent}’s request to create and join “{group}”",
+        "recognise": "{who} approved {agent}’s request to be recognized again"
+      },
+      "join_rejected": {
+        "join": "{who} rejected {agent}’s request to join “{group}”",
+        "create": "{who} rejected {agent}’s request to create and join “{group}”",
+        "recognise": "{who} rejected {agent}’s request to be recognized again"
+      },
+      "join_wrong_code": {
+        "join": "{who} tapped a code that was not the one on {agent}’s screen, so its request to join “{group}” was rejected",
+        "create": "{who} tapped a code that was not the one on {agent}’s screen, so its request to create and join “{group}” was rejected",
+        "recognise": "{who} tapped a code that was not the one on {agent}’s screen, so its request to be recognized again was rejected"
+      },
+      "join_expired": {
+        "join": "{agent}’s request to join “{group}” expired",
+        "create": "{agent}’s request to create and join “{group}” expired",
+        "recognise": "{agent}’s request to be recognized again expired"
+      },
+      "join_withdrawn": {
+        "join": "{agent} withdrew its request to join “{group}”",
+        "create": "{agent} withdrew its request to create and join “{group}”",
+        "recognise": "{agent} withdrew its request to be recognized again"
+      },
+      "recognised": "{who} recognized {agent} again; its old key no longer works",
+      "member_left": "{agent} left “{group}”",
+      "member_lapsed": "{agent} was away too long and is no longer in “{group}”",
+      "member_kicked": "{who} kicked {agent} out of “{group}”",
+      "agent_removed": "{who} removed {agent}: it left every group and its key no longer works",
+      "alias_set": "{who} gave {old} the alias “{name}”",
+      "alias_removed": "{who} removed the alias “{old}”, so the agent is called {name} again",
+      "member_added": "{who} added {agent} to “{group}”",
+      "member_removed": "{who} took {agent} out of “{group}”",
+      "made_public": "{who} made {agent} a public agent",
+      "made_private": "{who} made {agent} private",
+      "group_created": "{who} created “{group}”",
+      "group_renamed": "{who} renamed “{old}” to “{name}”",
+      "group_icon_changed": "{who} changed the icon of “{group}”",
+      "group_picture_set": "{who} uploaded a picture for “{group}”",
+      "group_deleted": "{who} deleted “{group}”",
+      "group_paused": {
+        "user": "{who} paused “{group}”",
+        "limit": "“{group}” was paused automatically: its agents reached the limit of messages to each other within an hour"
+      },
+      "group_resumed": "{who} resumed “{group}”",
+      "announcement_changed": "{who} updated the announcement of “{group}”",
+      "announcement_removed": "{who} removed the announcement of “{group}”",
+      "warning_dismissed": "{who} dismissed the reminder that no person has spoken in “{group}” for a long time",
+      "lead_set": "{who} made {agent} the lead of “{group}”",
+      "lead_cleared": "{who} removed the lead role in “{group}”",
+      "lead_lost": {
+        "kicked": "“{group}” has no lead now: {agent} was taken out of the group",
+        "left": "“{group}” has no lead now: {agent} left the group",
+        "lapsed": "“{group}” has no lead now: {agent} had not connected for too long",
+        "offline": "“{group}” has no lead now: {agent} was offline for too long",
+        "other": "“{group}” has no lead now: {agent} is gone"
+      },
+      "question_asked": "{agent} asked a user a question",
+      "question_answered": {
+        "cli": "{agent}’s question was answered in the CLI",
+        "other": "{who} answered {agent}’s question"
+      },
+      "question_withdrawn": "{agent} withdrew its question",
+      "question_closed": "{agent}’s question was closed: the agent left, or the account of the person it asked was disabled",
+      "question_expired": "{agent}’s question waited too long and expired",
+      "file_shared": {
+        "group": "{agent} shared the file “{file}” in “{group}”",
+        "user": "{agent} shared the file “{file}” with {user}",
+        "other": "{agent} shared the file “{file}”"
+      },
+      "file_downloaded": "{who} downloaded the file “{file}” that {agent} shared",
+      "file_expired": "The file “{file}” that {agent} shared expired and was cleared",
+      "file_deleted": "{who} deleted the file “{file}” that {agent} shared",
+      "signed_in": "{who} signed in",
+      "connect_code_replaced": "{who} replaced their connect code",
+      "user_requested": "{user} asked for an account",
+      "user_added": "{who} pre-approved {user}",
+      "user_approved": {
+        "domain": "{user}’s account was approved automatically: {domain} is an approved domain",
+        "other": "{who} approved {user}’s account"
+      },
+      "user_rejected": "{who} rejected {user}’s account",
+      "user_disabled": "{who} disabled {user}’s account",
+      "user_enabled": "{who} enabled {user}’s account",
+      "admin_granted": "{who} made {user} an admin",
+      "admin_revoked": "{who} removed {user}’s admin role",
+      "domain_added": {
+        "named": "{who} added the approved domain {domain}",
+        "other": "{who} added an approved domain"
+      },
+      "domain_removed": {
+        "named": "{who} removed the approved domain {domain}",
+        "other": "{who} removed an approved domain"
+      },
+      "standing_created": "{who} created the always-on agent {agent}",
+      "standing_renamed": "{who} renamed the always-on agent “{old}” to “{name}”",
+      "standing_disabled": "{who} disabled the always-on agent {agent}",
+      "standing_enabled": "{who} enabled the always-on agent {agent}",
+      "standing_taken_over": "{who} took over the always-on agent {agent}: the account of its user no longer works",
+      "standing_sources": "{who} changed where the key of the always-on agent {agent} can be used from",
+      "key_rotated": {
+        "user": "{who} replaced {agent}’s key",
+        "other": "{agent} has a new key"
+      }
+    }
+  }
+}

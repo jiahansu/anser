@@ -1,0 +1,11 @@
+{
+  "language": {
+    "label": "语言",
+    "name": {
+      "zh-TW": "繁體中文",
+      "zh-CN": "简体中文",
+      "en": "English"
+    },
+    "changed": "界面语言已改为简体中文。"
+  }
+}

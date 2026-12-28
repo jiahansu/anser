@@ -1,0 +1,18 @@
+# A throw-away PostgreSQL for the tests; conftest.py starts and removes it.
+services:
+  db:
+    image: postgres:18.7-trixie
+    environment:
+      POSTGRES_USER: yanshu
+      POSTGRES_PASSWORD: test
+      POSTGRES_DB: yanshu
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale-provider=builtin --locale=C.UTF-8
+    # Real locks and isolation, no real disk.
+    command: ["postgres", "-c", "fsync=off", "-c", "full_page_writes=off", "-c", "max_connections=400"]
+    tmpfs: [/var/lib/postgresql]
+    ports: ["127.0.0.1::5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "yanshu"]
+      interval: 1s
+      timeout: 3s
+      retries: 60

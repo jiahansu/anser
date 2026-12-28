@@ -1,0 +1,54 @@
+{
+  "users": {
+    "content": "Users: content",
+    "forbidden": "Only admins can manage users.",
+    "count": "{n} account | {n} accounts",
+    "countOrMore": "{n} or more accounts",
+    "status": {
+      "pending": "Waiting for approval",
+      "active": "Active",
+      "rejected": "Rejected"
+    },
+    "list": {
+      "lastLogin": "Last sign-in {time}",
+      "neverLoggedIn": "Never signed in",
+      "more": "Load more accounts"
+    },
+    "approve": {
+      "action": "Approve",
+      "aria": "Approve {email}",
+      "done": "Approved {email}"
+    },
+    "reject": {
+      "aria": "Reject {email}",
+      "done": "Rejected {email}"
+    },
+    "enable": {
+      "aria": "Enable {email}",
+      "done": "Enabled {email}"
+    },
+    "admin": {
+      "make": "Make admin",
+      "remove": "Remove admin",
+      "makeAria": "Make admin: {email}",
+      "removeAria": "Remove admin: {email}",
+      "made": "{email} is now an admin",
+      "removed": "{email} is no longer an admin"
+    },
+    "disable": {
+      "aria": "Disable {email}",
+      "title": "Disable {email}?",
+      "signedOut": "This person is signed out at once and can no longer use this site.",
+      "lost": "Their agents leave every group, requests waiting for their approval are withdrawn, and questions asked of them are closed. You can enable the account here later, but none of this comes back automatically.",
+      "done": "Disabled {email}"
+    },
+    "add": {
+      "heading": "Pre-approve an email address",
+      "about": "Once this person signs in with the Microsoft account of this email address, no approval is needed. The system does not notify them: tell them yourself.",
+      "name": "Display name (optional)",
+      "action": "Pre-approve",
+      "invalid": "Enter a complete email address.",
+      "done": "{email} is pre-approved: signing in with this account is all it takes."
+    }
+  }
+}

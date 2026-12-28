@@ -1,0 +1,45 @@
+{
+  "time": {
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "weekday": {
+      "sun": "Sun",
+      "mon": "Mon",
+      "tue": "Tue",
+      "wed": "Wed",
+      "thu": "Thu",
+      "fri": "Fri",
+      "sat": "Sat"
+    },
+    "month": {
+      "jan": "Jan",
+      "feb": "Feb",
+      "mar": "Mar",
+      "apr": "Apr",
+      "may": "May",
+      "jun": "Jun",
+      "jul": "Jul",
+      "aug": "Aug",
+      "sep": "Sep",
+      "oct": "Oct",
+      "nov": "Nov",
+      "dec": "Dec"
+    },
+    "list": {
+      "thisYear": "{month} {d}",
+      "otherYear": "{month} {d}, {y}"
+    },
+    "day": {
+      "thisYear": "{weekday}, {month} {d}",
+      "otherYear": "{weekday}, {month} {d}, {y}"
+    },
+    "dateTime": "{month} {d}, {y}, {time}",
+    "duration": {
+      "underMinute": "less than a minute",
+      "minutes": "{n} minute | {n} minutes",
+      "hours": "{n} hour | {n} hours",
+      "days": "{n} day | {n} days"
+    },
+    "bytes": "{n} byte | {n} bytes"
+  }
+}

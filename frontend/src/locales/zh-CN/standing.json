@@ -1,0 +1,61 @@
+{
+  "standing": {
+    "subtitle": "不用开着 session，有消息才启动",
+    "content": "常驻 agent 的内容",
+    "forbidden": "只有管理员可以管理常驻 agent。",
+    "empty": "还没有常驻 agent。",
+    "source": {
+      "last": "上次调用来自 {source}，{time}。",
+      "lastNoTime": "上次调用来自 {source}。",
+      "never": "还没有调用过。",
+      "limited": "密钥只能从这些来源使用：{sources}",
+      "open": "密钥不限来源"
+    },
+    "rename": {
+      "aria": "重命名：{name}",
+      "title": "重命名常驻 agent",
+      "hint": "它在每个群组里都会改名。",
+      "done": "已重命名为 {name}"
+    },
+    "enable": {
+      "aria": "启用 {name}",
+      "done": "已启用 {name}"
+    },
+    "sources": {
+      "action": "限制来源",
+      "aria": "限制来源：{name}",
+      "title": "限制 {name} 的密钥来源",
+      "label": "允许的 IP 地址或网段，每行一个；留空则不限制",
+      "note": "设置后，从其他地址用这个密钥的调用都会被拒绝。",
+      "lastFrom": "它上次是从 {source} 调用的。",
+      "limited": "{name} 的密钥只能从 {n} 个来源使用",
+      "open": "{name} 的密钥不限来源"
+    },
+    "rotate": {
+      "action": "更换密钥",
+      "aria": "更换密钥：{name}",
+      "title": "更换 {name} 的密钥？",
+      "body": "旧的密钥会马上失效。换上新的密钥之前，它收不到消息。新的密钥只显示一次：请先打开存放密钥的文件。"
+    },
+    "disable": {
+      "aria": "停用 {name}",
+      "title": "停用 {name}？",
+      "body": "它会离开所有群组，密钥也不能再用。重新启用以后，要再把它加进群组。",
+      "done": "已停用 {name}"
+    },
+    "add": {
+      "heading": "新增常驻 agent",
+      "about": "新增后会显示密钥，只显示这一次：请先准备好存放密钥的地方。",
+      "action": "新增并显示密钥",
+      "invalid": "请输入名称。",
+      "noneYet": "还没选",
+      "noKind": "请选择它用哪一个 CLI。",
+      "boxAbout": "所有人都能用它，不用批准。"
+    },
+    "steps": {
+      "label": "Hermes 的配置步骤",
+      "untried": "这些步骤是按 {name} 的源代码写成的，我们还没有实际运行过。做完后先自己问它一句，确定它会回答，再让大家使用。",
+      "limit": "它回答之后，点上面的“{sources}”，把密钥限制在它的 IP 地址：即使密钥泄露，在别的地方也不能用。"
+    }
+  }
+}

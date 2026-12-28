@@ -1,0 +1,68 @@
+{
+  "question": {
+    "label": "{name}’s question",
+    "announce": "{name}’s question: {state}",
+    "missing": "Write an answer, or choose an option.",
+    "answered": "Answered {name}",
+    "copyWhat": "what you wrote",
+    "options": "Options",
+    "answerTo": "Answer {name}",
+    "answer": "Answer",
+    "placeholder": {
+      "own": "Or write your own",
+      "plain": "Write an answer"
+    },
+    "public": "Everyone who can see this group can read your answer.",
+    "answerLabel": "Answer",
+    "cliAnswer": "Answer in the CLI, as reported by {name}",
+    "overtaken": {
+      "withdrawn": "It has just withdrawn this question. What you wrote was not sent.",
+      "closed": "This question has just been closed: the agent left, or the account of the person it asked was disabled. What you wrote was not sent.",
+      "expired": "This question waited too long and has expired. What you wrote was not sent.",
+      "cli": "This question has just been answered in the CLI. What you wrote was not sent.",
+      "cliAnswer": "This question has just been answered in the CLI: “{answer}”. What you wrote was not sent.",
+      "web": "This question has just been answered on the web. What you wrote was not sent.",
+      "webAnswer": "This question has just been answered on the web: “{answer}”. What you wrote was not sent.",
+      "other": "This question has ended. What you wrote was not sent.",
+      "refused": "{reason}. What you wrote was not sent."
+    },
+    "ended": "Ended",
+    "asker": "An agent, {name}, asks this, not Yanshu.",
+    "noSecrets": "Do not write passwords, keys or sign-in codes here.",
+    "fixed": {
+      "yes": "Yes",
+      "no": "No",
+      "agree": "Agree",
+      "disagree": "Disagree"
+    },
+    "form": {
+      "step": "Question {no} of {total}",
+      "optional": "Optional",
+      "several": "Choose any that apply",
+      "none": "None of these: see what I write",
+      "own": "Your own answer, or a note",
+      "reason": "Why you disagree, or a note",
+      "text": "Your answer",
+      "write": "Write your answer in the field.",
+      "next": "Next",
+      "back": "Back",
+      "review": "Review answers",
+      "toReview": "Back to review",
+      "reviewTitle": "Check your answers before you send them",
+      "change": "Change",
+      "changeAria": "Change question {no}: {question}",
+      "answerAria": "Answer question {no}: {question}",
+      "missing": "Not answered yet",
+      "skipped": "Skipped",
+      "incomplete": "{n} question still needs an answer: {list}. | {n} questions still need an answer: {list}.",
+      "nth": "question {no}",
+      "unsent": "Not sent yet: until you choose “Send answers”, your answers stay in this tab only.",
+      "send": "Send answers",
+      "noApproval": "This only answers its question. It does not approve any request on Yanshu.",
+      "choice": "{letter}) {label}",
+      "showQuestions": "Show {n} question | Show {n} questions",
+      "showAnswers": "Show {n} answer | Show {n} answers",
+      "tooLong": "Your answers together are too long, so nothing was sent. Shorten them."
+    }
+  }
+}

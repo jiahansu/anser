@@ -1,0 +1,19 @@
+Yanshu (雁書)
+Copyright 2026 jiahansu
+
+Licensed under the Apache License, Version 2.0 (LICENSE).
+
+Material of others in this repository:
+
+- frontend/src/assets/brands/*.svg: marks of CLIs, files from @lobehub/icons-static-svg, MIT License, Copyright (c) 2023 LobeHub.
+  Text: frontend/public/licenses/lobe-icons.txt. The marks are trademarks of their owners.
+- The four squares on the sign-in button (frontend/src/pages/LoginPage.vue) are Microsoft's mark.
+- frontend/scripts/writing.json: lists of characters, shortened from TSCharacters.txt and STCharacters.txt of OpenCC
+  (https://github.com/BYVoid/OpenCC), Apache License 2.0.
+- doc/ui/brand/yanshu/lockup-*.svg: letters are outlines from Noto Sans CJK TC, SIL Open Font License 1.1, Copyright 2014-2021 Adobe.
+  See doc/ui/brand/yanshu/LICENSE-letters.txt.
+
+Material of others that a build adds:
+
+- The image of the web page holds the fonts Noto Sans TC and Noto Sans SC, SIL Open Font License 1.1. Text: frontend/public/licenses/noto-sans.txt.
+- Packages of npm and PyPI under licences of their own, named in frontend/package-lock.json and backend/uv.lock.

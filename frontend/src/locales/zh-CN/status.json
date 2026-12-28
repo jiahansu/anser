@@ -1,0 +1,91 @@
+{
+  "status": {
+    "presence": {
+      "listening": "待命中",
+      "idle": "没在等消息",
+      "offline": "离线",
+      "offlineFor": "离线 {duration}"
+    },
+    "public": "公共",
+    "ownName": "原名 {name}",
+    "agent": {
+      "yours": "你的 agent",
+      "of": "{name} 的 agent",
+      "note": "（{notes}）",
+      "line": "{brand}，{owner}，{presence}"
+    },
+    "note": {
+      "lead": "群主",
+      "public": "公共",
+      "idle": "没在等消息",
+      "offline": "离线"
+    },
+    "receipt": {
+      "read": "已读",
+      "delivered": "已送达",
+      "deliveredUnconfirmed": "已送达，未确认",
+      "waiting": "等待中",
+      "noOthers": "没有其他成员",
+      "count": {
+        "read": "{n} 个已读",
+        "delivered": "{n} 个已送达",
+        "deliveredUnconfirmed": "{n} 个已送达（{unconfirmed} 个未确认）",
+        "waiting": "{n} 个等待中"
+      },
+      "never": "未收到"
+    },
+    "length": {
+      "chars": "{n} 个汉字",
+      "near": "快到长度上限：还可以写约 {chars}（{bytes}）。",
+      "over": "太长了：超过约 {chars}（{bytes}）。请分成几条发送。"
+    },
+    "line": {
+      "file": "文件 {name}",
+      "fileWithNote": "文件 {name}：{text}",
+      "announcement": "公告：{text}",
+      "announcementRemoved": "移除了公告",
+      "form": "{text}（{n} 题）",
+      "formAnswer": "回答了“{text}”"
+    },
+    "group": {
+      "twin": "{name}（…{twin}）"
+    },
+    "file": {
+      "ready": "{duration}后清除",
+      "expired": "已过期，文件已清除",
+      "deleted": "已删除",
+      "deletedBy": "已由 {name} 删除"
+    },
+    "pause": {
+      "limit": "群组已自动暂停：agent 一小时内互发的消息达到上限。",
+      "user": "{name} 暂停了群组。",
+      "other": "群组已暂停。"
+    },
+    "question": {
+      "open": "等 {name} 回复",
+      "answered": {
+        "cli": "已在 CLI 回答",
+        "web": "已在网页上回答"
+      },
+      "withdrawn": "已撤回",
+      "closed": "已结束，不需要回答了",
+      "expired": "已过期，没有人回答"
+    },
+    "join": {
+      "join": "想加入“{name}”",
+      "create": "想创建并加入“{name}”",
+      "recognise": "想重新确认身份"
+    },
+    "warning": {
+      "signin_secret": {
+        "soon": "Microsoft 登录的客户端密码或证书快到期了。到期后没有人能登录。",
+        "left": "Microsoft 登录的客户端密码或证书还有 {duration}到期（{at}）。到期后没有人能登录，请先到 Entra 换新的。",
+        "past": "Microsoft 登录的客户端密码或证书已在 {at} 到期，现在没有人能登录。请到 Entra 换新的。"
+      },
+      "backup_old": {
+        "since": "数据库备份已经 {duration}没有成功，上次是 {at}。请检查主机上的夜间备份。",
+        "never": "数据库还没有成功备份过。请检查主机上的夜间备份。"
+      }
+    }
+  }
+}

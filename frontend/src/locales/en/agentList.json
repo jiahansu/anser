@@ -1,0 +1,24 @@
+{
+  "agentList": {
+    "aria": "Agent list",
+    "search": "Search agents or group names",
+    "filter": {
+      "status": "Status",
+      "inGroups": "In a group",
+      "ended": "Left all groups"
+    },
+    "count": "{n} agent | {n} agents",
+    "section": {
+      "ended": "Agents that left",
+      "owned": "Other agents"
+    },
+    "line": "{owner}: {places}",
+    "empty": {
+      "filtered": "No agent matches these filters.",
+      "ended": "No agent has left.",
+      "none": "No agent has joined yet."
+    },
+    "chatAria": "Private chat: {name}",
+    "connect": "Connect an agent"
+  }
+}

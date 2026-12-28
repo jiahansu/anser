@@ -1,0 +1,183 @@
+"""Agents and private chats, "public" on or off, agents without a session and their administration, and their wake check."""
+
+from typing import Annotated, Self
+from uuid import UUID
+
+from fastapi import APIRouter, Query, Request, Response
+from fastapi.responses import JSONResponse
+from pydantic import model_validator
+
+from app.api import shapes
+from app.api.http import Admin, AgentId, Body, Me, Page, Route, Session, client_ip, refusal
+from app.api.shapes import AgentDetail, AgentOut, Listing, MessageOut, MessagePage, NewKey, NewStanding, StandingOut
+from app.errors import Code, DomainError
+from app.models import AgentKind, Presence
+from app.services import aliases, attachments, calls, directory, history, members, messages, reads, sharing, standing
+from app.services.identity import Credentials, bearer_key
+
+router = APIRouter(route_class=Route)
+
+
+class NewText(Body):
+    text: str
+
+
+class NewFiles(Body):
+    file_ids: list[str]
+    text: str = ""
+
+
+class ReadUpTo(Body):
+    message_id: UUID
+
+
+class Attributes(Body):
+    """At least one. `alias` null: without one again."""
+
+    alias: str | None = None
+    public: bool | None = None
+
+    @model_validator(mode="after")
+    def _says_something(self) -> Self:
+        if not self.model_fields_set or ("public" in self.model_fields_set and self.public is None):
+            raise ValueError("Say what to change: alias, public or both.")
+        return self
+
+
+class NewAgent(Body):
+    name: str
+    brand: str
+    public: bool = False
+
+
+class AgentChange(Body):
+    name: str | None = None
+    disabled: bool | None = None
+    allowed_sources: list[str] | None = None
+
+
+@router.get("/agents")
+async def all_agents(
+    me: Me,
+    session: Session,
+    q: str = "",
+    presence: Annotated[Presence | None, Query()] = None,
+    kind: Annotated[AgentKind | None, Query()] = None,
+    ended: bool = False,
+) -> Listing[AgentOut]:
+    """One complete page. `ended`: also the sessions that are in no group any more."""
+    found = await directory.list_agents(session, text=q, state=presence, kind=kind, ended=ended)
+    return Listing(items=[shapes.agent(view) for view in found])
+
+
+@router.get("/agents/{aid}")
+async def one_agent(me: Me, aid: AgentId, session: Session) -> AgentDetail:
+    return shapes.agent_detail(await directory.agent_view(session, aid), me)
+
+
+@router.get("/agents/{aid}/messages")
+async def messages_of(me: Me, aid: AgentId, session: Session, at: Page) -> MessagePage:
+    agent = (await directory.agent_view(session, aid)).agent
+    found = await history.agent_page(session, agent.id, me.id, **at.where)
+    return await shapes.page(session, found, me, after=at.after, around=at.around)
+
+
+@router.patch("/agents/{aid}", status_code=204)
+async def edit(me: Me, aid: AgentId, body: Attributes, session: Session) -> None:
+    """By its own user or an administrator. Only what is sent changes."""
+    # In this order: it is that of their locks.
+    if "alias" in body.model_fields_set:
+        await aliases.set_alias(session, me.id, aid, body.alias)
+    if body.public is not None:
+        await sharing.set_public(session, me.id, aid, body.public)
+
+
+@router.post("/agents/{aid}/remove", status_code=204)
+async def remove(me: Me, aid: AgentId, session: Session) -> None:
+    await members.remove_agent(session, me.id, aid)
+
+
+# --- the caller's private chat ---
+
+
+@router.get("/agents/{aid}/direct")
+async def chat(me: Me, aid: AgentId, session: Session, at: Page) -> MessagePage:
+    """Reading moves no marker: the page says what was seen with `/direct/read`."""
+    agent = await messages.private_agent(session, me.id, aid)
+    found = await history.private_page(session, agent.id, me.id, **at.where)
+    return await shapes.page(session, found, me, after=at.after, around=at.around)
+
+
+@router.post("/agents/{aid}/direct", status_code=201)
+async def write(me: Me, aid: AgentId, body: NewText, session: Session) -> MessageOut:
+    return await shapes.one_message(session, await messages.send_directly(session, me.id, aid, body.text), me)
+
+
+@router.post("/agents/{aid}/direct/files", status_code=201)
+async def send_files(me: Me, aid: AgentId, body: NewFiles, session: Session) -> Listing[MessageOut]:
+    return await shapes.sent(session, await attachments.send_to_agent(session, me, aid, body.file_ids, body.text), me)
+
+
+@router.post("/agents/{aid}/direct/read", status_code=204)
+async def read(me: Me, aid: AgentId, body: ReadUpTo, session: Session) -> None:
+    await reads.mark(session, me.id, body.message_id, agent=await messages.private_agent(session, me.id, aid))
+
+
+# --- agents that run without a session ---
+
+
+@router.get("/standing-agents")
+async def standing_agents(me: Me, session: Session) -> Listing[StandingOut]:
+    return Listing(items=[shapes.standing(view, me) for view in await directory.list_standing(session)])
+
+
+@router.post("/admin/standing-agents", status_code=201)
+async def create(admin: Admin, body: NewAgent, session: Session) -> NewStanding:
+    """One of the two answers that carry a key."""
+    agent, key = await standing.create(session, admin.id, body.name, body.brand, body.public)
+    view = await directory.agent_view(session, agent.public_id)
+    return NewStanding(**shapes.standing(view, admin).model_dump(), agent_key=key)
+
+
+@router.patch("/admin/standing-agents/{aid}", status_code=204)
+async def change(admin: Admin, aid: AgentId, body: AgentChange, session: Session) -> None:
+    if body.name is not None:
+        await standing.rename(session, admin.id, aid, body.name)
+    if body.allowed_sources is not None:
+        await standing.set_sources(session, admin.id, aid, body.allowed_sources)
+    if body.disabled is not None:
+        await standing.set_disabled(session, admin.id, aid, body.disabled)
+
+
+@router.post("/admin/standing-agents/{aid}/rotate-key")
+async def rotate_key(admin: Admin, aid: AgentId, session: Session) -> NewKey:
+    """The other one."""
+    _, key = await standing.rotate_key(session, admin.id, aid)
+    return NewKey(agent_key=key)
+
+
+# --- for agents, not browsers ---
+
+
+@router.get("/agent/wake")
+async def wake(request: Request, session: Session, host: str | None = None) -> Response:
+    """Is there a reason to start a run? `next` names the conversation that `check_messages` would return.
+
+    `wake` comes first in the answer: the shell script of /connect looks at the beginning only.
+    """
+    try:
+        key = bearer_key(request.headers.get("authorization"))
+        if key is None:
+            raise DomainError(Code.KEY_REQUIRED, "Send the key of the agent: Authorization: Bearer ak_...")
+        # No client version: this is the script, not the agent.
+        check = await calls.wake_check(session, Credentials(header_key=key, client_ip=client_ip(request)), host)
+    except DomainError as error:
+        return refusal(error)
+    waiting = check.next
+    return JSONResponse(
+        {
+            "wake": check.wake,
+            "unread": check.unread.waiting + check.unread.unacked,
+            "next": {"conversation": waiting.place, "from": waiting.sender.as_dict()} if waiting else None,
+        }
+    )

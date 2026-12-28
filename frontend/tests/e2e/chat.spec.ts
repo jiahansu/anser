@@ -1,0 +1,732 @@
+import { announced, API, bubble, composer, dialog, expect, info, list, main, openInfo, test, updated } from './app.ts'
+
+const text = (page: Parameters<typeof composer>[0]) => composer(page).getByLabel('訊息內容')
+const paused = (page: Parameters<typeof composer>[0]) => main(page).getByRole('region', { name: '群組已暫停' })
+
+test('a broadcast goes to everybody and shows who has read it', async ({ page }) => {
+  await page.goto(`/g/${API}`)
+  await expect(composer(page).getByRole('button', { name: '廣播' })).toBeVisible()
+  await text(page).fill('下午三點先停一下。')
+  await composer(page).getByRole('button', { name: '廣播' }).click()
+  const mine = bubble(page, '下午三點先停一下。')
+  await expect(mine).toBeInViewport()
+  await expect(mine).toContainText('你')
+  await expect(mine).not.toContainText('只傳給')
+  // Two agents wait for mail and take it at once; one is busy and one is offline.
+  await expect(mine).toContainText('2 個已讀，2 個等待中')
+  await expect(text(page)).toHaveValue('')
+  await expect(text(page)).toBeFocused()
+})
+
+test('a message to one agent is marked, never locked: every user of the group can read it', async ({ page, mock, browser, baseURL }) => {
+  await page.goto(`/g/${API}`)
+  const shade = () => composer(page).evaluate((el) => getComputedStyle(el).backgroundColor)
+  const open = await shade()
+  await expect(composer(page)).not.toContainText('看得到')
+  await composer(page).getByLabel('傳給').selectOption({ label: '只傳給 claude-文件（離線）' })
+  await expect(text(page)).toHaveAttribute('placeholder', '只傳給 claude-文件')
+  // Said before anything is written, and tied to the box for a screen reader.
+  await expect(text(page)).toHaveAccessibleDescription('只有 claude-文件 會收到，但這個群組的使用者都看得到。不想讓別人看到，請改用私下對話。')
+  await expect(composer(page)).toContainText('這個群組的使用者都看得到')
+  expect(await shade()).not.toBe(open)
+  await text(page).fill('回來以後更新版本說明。')
+  await expect(composer(page).getByRole('button', { name: '廣播' })).toHaveCount(0)
+  await composer(page).getByRole('button', { name: '傳送' }).click()
+  const sent = bubble(page, '回來以後更新版本說明。')
+  await expect(sent).toContainText('只傳給 claude-文件')
+  await expect(sent).toContainText('等待中')
+  // No word and no picture that promises privacy.
+  await expect(main(page)).not.toContainText(/私訊|只給 /)
+  await expect(sent.locator('header svg')).toHaveCount(0)
+  await expect(main(page).locator('article path[d^="M6 11h12v9H6z"]')).toHaveCount(0)
+
+  // A colleague opens the same group and reads it.
+  const other = await browser.newContext({ baseURL })
+  await mock.enter(other, baseURL!)
+  await mock.signIn('chen@example.com', other)
+  const theirs = await other.newPage()
+  await theirs.goto(`/g/${API}`)
+  await expect(bubble(theirs, '回來以後更新版本說明。')).toContainText('只傳給 claude-文件')
+  await other.close()
+})
+
+test('an agent that leaves is never replaced by "everyone"', async ({ page, mock }) => {
+  await page.goto(`/g/${API}`)
+  await composer(page).getByLabel('傳給').selectOption({ label: '只傳給 claude-文件（離線）' })
+  await text(page).fill('只給你看的內容')
+  await mock.do('kick', (await mock.user('lin@example.com')).id, API, (await mock.agent('claude-文件')).id)
+  await expect(composer(page).getByRole('alert')).toContainText('claude-文件 已不在這個群組')
+  await expect(composer(page).getByRole('button', { name: '傳送' })).toBeDisabled()
+  await expect(text(page)).toHaveValue('只給你看的內容')
+})
+
+test('the limit is 7,500 bytes: a counter near it, and no send beyond it', async ({ page }) => {
+  await page.goto(`/g/${API}`)
+  const send = composer(page).getByRole('button', { name: '廣播' })
+  await text(page).fill('字'.repeat(1900))
+  await expect(composer(page).getByRole('status')).toHaveCount(0)
+  await text(page).fill('字'.repeat(2400))
+  await expect(composer(page).getByRole('status')).toHaveText('快到長度上限：還可以寫約 100 個中文字（300 位元組）。')
+  await expect(send).toBeEnabled()
+  // 2,501 Chinese characters would pass a limit counted in characters; they are 7,503 bytes.
+  await text(page).fill('字'.repeat(2501))
+  await expect(composer(page).getByRole('status')).toHaveText('太長了：超過約 1 個中文字（3 位元組）。請分成幾則傳送。')
+  await expect(send).toBeDisabled()
+  await expect(text(page)).toHaveAttribute('aria-invalid', 'true')
+  const refused = await page.request.post(`/api/groups/${API}/messages`, { data: { text: '字'.repeat(2501) }, headers: { 'X-Yanshu': '1' } })
+  expect([refused.status(), ((await refused.json()) as { error: { code: string } }).error.code]).toEqual([422, 'TOO_LONG'])
+  await text(page).fill('字'.repeat(2500))
+  await expect(send).toBeEnabled()
+  await send.click()
+  await expect(main(page).getByRole('article').last()).toContainText('字字字')
+  await expect(composer(page).getByRole('status')).toHaveCount(0)
+})
+
+test('Enter sends on a computer, but not while an input method is composing', async ({ page, isMobile }) => {
+  test.skip(!!isMobile, 'touch keyboards use Enter for a new line')
+  await page.goto(`/g/${API}`)
+  await text(page).fill('ㄋㄧˇ')
+  await text(page).dispatchEvent('keydown', { key: 'Enter', isComposing: true })
+  await expect(text(page)).toHaveValue('ㄋㄧˇ')
+  await text(page).fill('第一行')
+  await text(page).press('Shift+Enter')
+  await text(page).pressSequentially('第二行')
+  await text(page).press('Enter')
+  await expect(bubble(page, '第二行')).toBeVisible()
+  await expect(text(page)).toHaveValue('')
+})
+
+test('a failed send keeps the text and says why', async ({ page, mock }) => {
+  await page.goto(`/g/${API}`)
+  await text(page).fill('不要弄丟')
+  await mock.set({ down: true })
+  await composer(page).getByRole('button', { name: '廣播' }).click()
+  await expect(composer(page).getByRole('alert')).toContainText('服務暫時無法使用')
+  await expect(text(page)).toHaveValue('不要弄丟')
+})
+
+test('a key of an agent never goes out with a message, but words that only look like one do', async ({ page }) => {
+  await page.goto(`/g/${API}`)
+  await text(page).fill(`用這個：ak_2345abcd${'x'.repeat(43)}`)
+  await composer(page).getByRole('button', { name: '廣播' }).click()
+  await expect(composer(page).getByRole('alert')).toContainText('內容裡有 agent 的金鑰（ak_ 開頭）、連接碼（cc_ 開頭）或檔案的上傳、下載連結，沒有送出')
+  await expect(main(page).getByRole('article').filter({ hasText: '用這個' })).toHaveCount(0)
+  await text(page).fill('設 break_on_first_error_in_suite，再看 peak_memory_usage_bytes。')
+  await composer(page).getByRole('button', { name: '廣播' }).click()
+  await expect(bubble(page, 'break_on_first_error_in_suite')).toBeVisible()
+})
+
+test('messages arrive by themselves, are announced, and count as unread elsewhere', async ({ page, mock, phone }) => {
+  await page.goto(`/g/${API}`)
+  await expect(bubble(page, '合約測試')).toBeVisible()
+  await mock.do('say', 'agy-前端', { group: 'API v2 遷移' }, '結帳頁已改用整數。')
+  await expect(bubble(page, '結帳頁已改用整數。')).toBeInViewport()
+  await expect(announced(page)).toContainText('agy-前端：結帳頁已改用整數。')
+
+  if (phone) await main(page).getByRole('button', { name: /^返回/ }).click()
+  const web = list(page).getByRole('link', { name: /^前端改版/ })
+  await expect(web).toContainText('4 則未讀')
+  await mock.do('say', 'agy-前端', { group: '前端改版' }, '間距也合併了。')
+  await expect(web).toContainText('5 則未讀')
+  await web.click()
+  await expect(bubble(page, '間距也合併了。')).toBeVisible()
+  if (phone) await main(page).getByRole('button', { name: /^返回/ }).click()
+  else await list(page).getByRole('link', { name: /^API v2 遷移/ }).click()
+  await expect(web).not.toContainText('未讀')
+})
+
+test('after a lost connection it reconnects and catches up', async ({ page, mock }) => {
+  await page.goto(`/g/${API}`)
+  await expect(bubble(page, '合約測試')).toBeVisible()
+  await mock.set({ down: true })
+  await mock.do('dropStreams')
+  await expect(page.getByText('連線中斷，正在重新連線')).toBeVisible()
+  await mock.do('say', 'agy-前端', { group: 'API v2 遷移' }, '斷線時傳的訊息')
+  await mock.set({ down: false })
+  await expect(bubble(page, '斷線時傳的訊息')).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByText('連線中斷，正在重新連線')).toHaveCount(0)
+})
+
+test('after an update of the server it says that there is a new version, and what is being typed outlives the reload', async ({ page, mock }) => {
+  const notice = page.getByRole('status').filter({ hasText: '雁書有新版本。' })
+  await page.goto(`/g/${API}`)
+  await expect(bubble(page, '合約測試')).toBeVisible()
+  const box = composer(page).getByLabel('訊息內容')
+  await box.fill('寫到一半')
+  // A gap without an update: nothing to say.
+  await mock.do('dropStreams')
+  await mock.do('say', 'agy-前端', { group: 'API v2 遷移' }, '沒有更新')
+  await expect(bubble(page, '沒有更新')).toBeVisible({ timeout: 10_000 })
+  await expect(notice).toHaveCount(0)
+  await updated(page)
+  await mock.do('dropStreams')
+  await expect(notice).toBeVisible({ timeout: 10_000 })
+  await notice.getByRole('button', { name: '重新整理' }).click()
+  await expect(notice).toHaveCount(0)
+  await expect(box).toHaveValue('寫到一半')
+})
+
+test('a sixth tab of one account is told why it does not update', async ({ page, context }) => {
+  // Five streams per user: the server refuses one more, and "reconnecting" would never come true.
+  const tabs = await Promise.all(Array.from({ length: 5 }, () => context.newPage()))
+  for (const tab of tabs) {
+    await tab.goto('/me/profile')
+    await expect(tab.locator('main')).toContainText('顯示名稱')
+  }
+  await expect.poll(async () => (await page.request.get('/api/events', { timeout: 2000 }).catch(() => null))?.status()).toBe(429)
+  await page.goto('/chats')
+  await expect(page.getByRole('status').filter({ hasText: '這個帳號開了太多分頁，這一頁暫時不會自己更新。' })).toBeVisible()
+  await expect(page.getByText('連線中斷')).toHaveCount(0)
+  await Promise.all(tabs.map((tab) => tab.close()))
+  await expect(page.getByText('這個帳號開了太多分頁')).toHaveCount(0, { timeout: 10_000 })
+})
+
+test('older messages load while scrolling up, and reading there is not disturbed', async ({ page, mock }) => {
+  await page.goto(`/g/${(await mock.group('資料標註')).id}`)
+  const articles = main(page).getByRole('article')
+  await expect(articles.last()).toBeInViewport()
+  await expect(articles).toHaveCount(50)
+  await main(page).locator('.scroller').evaluate((el) => (el.scrollTop = 0))
+  await expect(articles).toHaveCount(100)
+  // What was at the top stays in view.
+  await expect(bubble(page, '第 1 批第 82 張完成。')).toBeInViewport()
+  await mock.do('say', 'claude-標註', { group: '資料標註' }, '新的一批開始了。')
+  await main(page).getByRole('button', { name: '1 則新訊息' }).click()
+  await expect(bubble(page, '新的一批開始了。')).toBeInViewport()
+  await main(page).locator('.scroller').evaluate((el) => (el.scrollTop = 0))
+  await expect(articles).toHaveCount(132)
+  await expect(main(page).getByRole('button', { name: '載入更早的訊息' })).toHaveCount(0)
+})
+
+test('the private chat reaches only this agent, and it alone carries a lock', async ({ page, mock }) => {
+  await page.goto(`/a/${(await mock.agent('claude-後端')).id}`)
+  await expect(main(page).locator('.pane-head')).toContainText('只有你和它看得到')
+  await expect(main(page).locator('.pane-head svg.lock')).toBeVisible()
+  await expect(composer(page).getByLabel('傳給')).toHaveCount(0)
+  await expect(composer(page)).not.toContainText('看得到')
+  await text(page).fill('先把備份做好。')
+  await composer(page).getByRole('button', { name: '傳送' }).click()
+  await expect(bubble(page, '先把備份做好。')).toContainText('已讀')
+  await mock.do('say', 'claude-後端', {}, '備份完成。')
+  await expect(bubble(page, '備份完成。')).toBeVisible()
+})
+
+test('mail that an agent took and never confirmed is shown as such', async ({ page, mock }) => {
+  await mock.do('setAcks', 'claude-後端', false)
+  await page.goto(`/a/${(await mock.agent('claude-後端')).id}`)
+  await text(page).fill('收到請回覆。')
+  await composer(page).getByRole('button', { name: '傳送' }).click()
+  await expect(bubble(page, '收到請回覆。')).toContainText('已送達，未確認')
+  await page.goto(`/g/${API}`)
+  await text(page).fill('大家看一下。')
+  await composer(page).getByRole('button', { name: '廣播' }).click()
+  await expect(bubble(page, '大家看一下。')).toContainText('1 個已讀，1 個已送達（1 個未確認），2 個等待中')
+})
+
+test('a private chat counts as read only when the user has seen it', async ({ page, mock, phone }) => {
+  const helper = await mock.agent('公用助理')
+  const { id: lin } = await mock.user('lin@example.com')
+  await page.goto(`/a/${helper.id}`)
+  await text(page).fill('這週的發版說明在哪裡？')
+  await composer(page).getByRole('button', { name: '傳送' }).click()
+  await expect(bubble(page, '這週的發版說明在哪裡？')).toBeVisible()
+  // It answers a minute later, when the user is somewhere else. The chat stays loaded and is fetched again in the background.
+  if (phone) await main(page).getByRole('button', { name: /^返回/ }).click()
+  await list(page).getByRole('link', { name: /^API v2 遷移/ }).click()
+  await expect(bubble(page, '合約測試')).toBeVisible()
+  const fetched = page.waitForResponse((response) => response.url().includes(`/api/agents/${helper.id}/direct`) && response.request().method() === 'GET')
+  await mock.do('say', '公用助理', { to: 'lin@example.com' }, '在 docs/release-notes.md。')
+  await fetched
+  if (phone) await main(page).getByRole('button', { name: /^返回/ }).click()
+  const entry = list(page).locator(`a[href="/a/${helper.id}"]`)
+  await expect(entry).toContainText('1 則未讀')
+  // Still unread after the list is read again: no GET has moved the marker.
+  await mock.do('say', 'agy-前端', { group: '前端改版' }, '再一則。')
+  await expect(list(page).getByRole('link', { name: /^前端改版/ })).toContainText('5 則未讀')
+  await expect(entry).toContainText('1 則未讀')
+  const unread = async () => ((await (await page.request.get('/api/chats')).json()) as { directs: { agent: { id: string }; unread: number }[] }).directs.find((chat) => chat.agent.id === helper.id)!.unread
+  expect(await unread()).toBe(1)
+
+  const marked = page.waitForRequest((request) => request.url().endsWith(`/api/agents/${helper.id}/direct/read`) && request.method() === 'POST')
+  await entry.click()
+  await expect(bubble(page, '在 docs/release-notes.md。')).toBeInViewport()
+  await marked
+  await expect.poll(unread).toBe(0)
+  expect(lin).toBeTruthy()
+})
+
+test('a group from creation to deletion, and readable afterwards through a search hit', async ({ page, narrow, phone }) => {
+  await page.goto('/chats')
+  await page.getByRole('button', { name: '建立群組' }).click()
+  // Typing right after pressing the button goes into the name.
+  await expect(dialog(page).getByLabel('群組名稱')).toBeFocused()
+  await page.keyboard.type('文件整理')
+  await dialog(page).getByRole('button', { name: '建立' }).click()
+  // The new group opens when the dialog is gone, and takes the focus.
+  await expect(main(page).getByRole('heading', { name: '文件整理' })).toBeFocused()
+  await expect(main(page)).toContainText('按下面的按鈕，把那段話貼給你的 agent，照它說的做，再到「待辦」核准。公用 agent 可以在群組資料直接加入。')
+  const gid = new URL(page.url()).pathname.split('/')[2]!
+  await composer(page).getByLabel('訊息內容').fill('刪除以前的最後一句話：鳳梨酥。')
+  await composer(page).getByRole('button', { name: '廣播' }).click()
+  await expect(bubble(page, '鳳梨酥')).toBeVisible()
+
+  const pane = await openInfo(page, narrow)
+  await pane.getByRole('button', { name: '改名，群組名稱' }).click()
+  await expect(dialog(page).getByLabel('群組名稱')).toHaveValue('文件整理')
+  await expect(dialog(page).getByLabel('群組名稱')).toBeFocused()
+  await dialog(page).getByLabel('群組名稱').fill('文件大整理')
+  await dialog(page).getByRole('button', { name: '改名' }).click()
+  await expect(pane.getByText('文件大整理')).toBeVisible()
+  await pane.getByRole('button', { name: '刪除群組' }).click()
+  await expect(dialog(page)).toContainText('用搜尋找到其中一則，就能打開整個對話來讀')
+  await dialog(page).getByRole('button', { name: '刪除群組' }).click()
+  await expect(page).toHaveURL('/chats')
+  await expect(list(page).getByText('文件大整理')).toHaveCount(0)
+
+  // What the dialog promised: found by search, opened, read.
+  await page.goto('/search?q=鳳梨酥')
+  await main(page).getByRole('list', { name: '搜尋結果' }).getByRole('link').click()
+  await expect(page).toHaveURL(new RegExp(`/g/${gid}\\?m=`))
+  await expect(bubble(page, '鳳梨酥')).toBeVisible()
+  await expect(main(page).getByRole('status').filter({ hasText: '這個群組已經刪除，只能閱讀' })).toBeVisible()
+  await expect(main(page).locator('.pane-head')).toContainText('已刪除，只能閱讀')
+  await expect(composer(page)).toHaveCount(0)
+  const gone = await openInfo(page, narrow)
+  await expect(gone).toContainText('這個群組已經刪除，只能閱讀')
+  await expect(gone.getByRole('button', { name: /改名|暫停|刪除|加入公用|發布/ })).toHaveCount(0)
+  expect(phone).toBeDefined()
+})
+
+test('a group somebody else deletes turns read-only at once', async ({ page, mock }) => {
+  const { id } = await mock.group('實驗沙盒')
+  await page.goto(`/g/${id}`)
+  await expect(composer(page)).toBeVisible()
+  await mock.do('deleteGroup', (await mock.user('lin@example.com')).id, id)
+  // No reload and no failed send: the hint about the group is enough.
+  await expect(main(page).getByRole('status').filter({ hasText: '這個群組已經刪除，只能閱讀' })).toBeVisible()
+  await expect(composer(page)).toHaveCount(0)
+  await page.reload()
+  await expect(main(page).locator('.pane-head')).toContainText('已刪除，只能閱讀')
+})
+
+test('groups of the same name are told apart, and the dialogs warn before making one', async ({ page, mock, narrow, phone }) => {
+  await page.goto('/chats')
+  await page.getByRole('button', { name: '建立群組' }).click()
+  await dialog(page).getByLabel('群組名稱').fill('實驗沙盒')
+  await expect(dialog(page).getByRole('status')).toContainText('已經有同名的群組。可以照用')
+  await dialog(page).getByLabel('群組名稱').fill('實驗沙盒 2')
+  await expect(dialog(page).getByRole('status')).toHaveCount(0)
+  await dialog(page).getByLabel('群組名稱').fill('實驗沙盒')
+  await dialog(page).getByRole('button', { name: '建立' }).click()
+  const second = new URL((await expect(page).toHaveURL(/\/g\/g-/), page.url())).pathname.split('/')[2]!
+  const first = (await mock.group('實驗沙盒')).id
+  expect(first).not.toBe(second)
+
+  await expect(main(page).getByRole('heading', { name: `實驗沙盒（…${second.slice(-4)}）` })).toBeVisible()
+  if (phone) await main(page).getByRole('button', { name: /^返回/ }).click()
+  for (const id of [first, second]) await expect(list(page).locator(`a[href="/g/${id}"]`)).toContainText(`…${id.slice(-4)}`)
+  await expect(list(page).getByRole('link', { name: /^API v2 遷移/ })).not.toContainText('…')
+  await page.goto('/me/connect')
+  await expect(main(page).getByLabel('要加入的群組').locator('option', { hasText: '實驗沙盒' })).toHaveText([`實驗沙盒（…${first.slice(-4)}）`, `實驗沙盒（…${second.slice(-4)}）`])
+
+  // Renaming one of them takes the marks away again.
+  await page.goto(`/g/${second}`)
+  const pane = await openInfo(page, narrow)
+  await pane.getByRole('button', { name: '改名，群組名稱' }).click()
+  await expect(dialog(page).getByRole('status')).toHaveCount(0)
+  await dialog(page).getByLabel('群組名稱').fill('API v2 遷移')
+  await expect(dialog(page).getByRole('status')).toContainText('已經有同名的群組')
+  await dialog(page).getByLabel('群組名稱').fill('另一個沙盒')
+  await dialog(page).getByRole('button', { name: '改名' }).click()
+  await expect(pane.getByText('另一個沙盒')).toBeVisible()
+  await expect(dialog(page)).toHaveCount(0)
+})
+
+test('a name is not called taken by the group that was just made or renamed with it', async ({ page, narrow }) => {
+  // The list learns of the group before the request is answered, as on a slow line.
+  let answer = (): void => {}
+  await page.route(/\/api\/groups(\/g-\w+)?$/, async (route) => {
+    if (route.request().method() === 'GET') return route.fallback()
+    const response = await route.fetch()
+    await new Promise<void>((resolve) => (answer = resolve))
+    await route.fulfill({ response })
+  })
+  await page.goto('/chats')
+  await page.getByRole('button', { name: '建立群組' }).click()
+  await dialog(page).getByLabel('群組名稱').fill('文件整理')
+  await dialog(page).getByRole('button', { name: '建立' }).click()
+  await expect(page.locator('a[href^="/g/"]', { hasText: '文件整理' })).toHaveCount(1)
+  await expect(dialog(page).getByText('已經有同名的群組')).toHaveCount(0)
+  answer()
+  await expect(main(page).getByRole('heading', { name: '文件整理' })).toBeFocused()
+
+  const pane = await openInfo(page, narrow)
+  await pane.getByRole('button', { name: '改名，群組名稱' }).click()
+  await dialog(page).getByLabel('群組名稱').fill('文件大整理')
+  await dialog(page).getByRole('button', { name: '改名' }).click()
+  await expect(page.locator('a[href^="/g/"]', { hasText: '文件大整理' })).toHaveCount(1)
+  await expect(dialog(page).getByText('已經有同名的群組')).toHaveCount(0)
+  answer()
+  await expect(dialog(page)).toHaveCount(0)
+})
+
+test('group info: id, lead, kick, pause and resume', async ({ page, context, narrow, mock }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto(`/g/${API}`)
+  const pane = await openInfo(page, narrow)
+  await pane.getByRole('button', { name: '複製群組 ID' }).click()
+  await expect(pane.getByRole('button', { name: '已複製群組 ID' })).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(API)
+  await expect(pane.getByRole('button', { name: '刪除群組' })).toBeDisabled()
+
+  // Choosing alone changes nothing: each change is told to the whole group, so it takes a second step.
+  const lead = pane.getByLabel(/^群主/)
+  const confirm = pane.getByRole('button', { name: '發布群主' })
+  await expect(confirm).toBeDisabled()
+  await expect(confirm).toHaveText('發布')
+  const [box, button] = [await lead.boundingBox(), await confirm.boundingBox()]
+  expect([button?.x, button?.width], 'as wide as the list above it').toEqual([box?.x, box?.width])
+  const patches: string[] = []
+  page.on('request', (request) => void (request.method() === 'PATCH' && patches.push(request.postData() ?? '')))
+  for (const label of ['codex-測試', 'claude-文件（離線）', 'agy-前端（沒在等訊息）']) await lead.selectOption({ label })
+  expect((await mock.group('API v2 遷移')).lead?.name).toBe('claude-後端')
+  expect(patches).toEqual([])
+  // A choice that waits for its confirmation is the user's, not the group's: the page reads the group again whenever
+  // an agent's state changes, and that must not take the choice back.
+  await mock.do('setPresence', 'codex-測試', 'idle')
+  await expect(pane.getByRole('listitem').filter({ hasText: 'codex-測試' })).toContainText('沒在等訊息')
+  await expect(lead.locator('option:checked')).toHaveText(/^agy-前端/)
+  await expect(confirm).toBeEnabled()
+  await confirm.click()
+  await expect(pane.getByRole('listitem').filter({ hasText: 'agy-前端' })).toContainText('群主')
+  expect(patches).toHaveLength(1)
+  await lead.selectOption({ label: '不指定' })
+  await confirm.click()
+  await expect(pane.locator('.tag.gold')).toHaveCount(0)
+  await expect(confirm).toBeDisabled()
+
+  await pane.getByRole('button', { name: '把 claude-文件 踢出' }).click()
+  await dialog(page).getByRole('button', { name: '踢出' }).click()
+  const members = pane.getByRole('heading', { name: '3 個成員' })
+  await expect(members).toBeVisible()
+  // The pressed button is gone with the member: the focus is not left on the empty page.
+  await expect(members).toBeFocused()
+
+  await pane.getByRole('button', { name: '暫停群組' }).click()
+  await expect(pane.getByRole('button', { name: '確認繼續' })).toBeVisible()
+  if (narrow) await pane.getByRole('button', { name: /^返回/ }).click()
+  for (const said of ['lin 把 agy-前端 設為群主', '取消了群主', '踢出「API v2 遷移」', '暫停了群組']) await expect(main(page).locator('.system').filter({ hasText: said })).toHaveCount(1)
+  await expect(paused(page)).toContainText('群組已暫停：lin 按了暫停。')
+  await paused(page).getByRole('button', { name: '確認繼續' }).click()
+  await expect(paused(page)).toHaveCount(0)
+  await expect(main(page).getByRole('heading', { name: 'API v2 遷移' })).toBeFocused()
+  await expect(main(page).locator('.system').last()).toContainText('lin 恢復了群組')
+})
+
+test('writing to a member from the group info', async ({ page, narrow }) => {
+  await page.goto(`/g/${API}`)
+  await (await openInfo(page, narrow)).getByRole('button', { name: '傳訊息給 codex-測試' }).click()
+  await expect(text(page)).toBeFocused()
+  await expect(composer(page).getByLabel('傳給')).toHaveValue(/^a-/)
+  await expect(composer(page)).toContainText('只有 codex-測試 會收到')
+})
+
+test.describe('as somebody who is no admin', () => {
+  test.use({ me: 'chen@example.com' })
+
+  test('an agent that is online can be kicked by its own user, not by others', async ({ page, mock, narrow }) => {
+    await page.goto(`/g/${API}`)
+    const pane = await openInfo(page, narrow)
+    const row = (name: string) => pane.getByRole('listitem').filter({ hasText: name })
+    // lin's agents: only the offline one can be kicked by chen.
+    await expect(row('claude-後端').getByRole('button', { name: /踢出/ })).toHaveCount(0)
+    await expect(row('codex-測試').getByRole('button', { name: /踢出/ })).toHaveCount(0)
+    await expect(row('claude-文件').getByRole('button', { name: /踢出/ })).toBeVisible()
+    // chen's own agent, wrongly approved into this group and still running.
+    await mock.do('setPresence', 'agy-前端', 'listening')
+    await row('agy-前端').getByRole('button', { name: '把 agy-前端 踢出' }).click()
+    await expect(dialog(page)).toContainText('它現在在線上，踢出後就收不到這個群組的訊息。')
+    await dialog(page).getByRole('button', { name: '踢出' }).click()
+    await expect(pane.getByRole('heading', { name: '3 個成員' })).toBeVisible()
+    expect((await mock.agent('agy-前端')).groups.map((group) => group.name)).toEqual(['前端改版'])
+
+    // The server keeps the rule too.
+    const refused = await page.request.post(`/api/groups/${API}/members/${(await mock.agent('claude-後端')).id}/kick`, { headers: { 'X-Yanshu': '1' } })
+    expect([refused.status(), ((await refused.json()) as { error: { code: string } }).error.code]).toEqual([409, 'AGENT_ONLINE'])
+  })
+
+  test('its own user removes a running agent: out of every group, key dead', async ({ page, mock, narrow }) => {
+    await mock.do('setPresence', 'agy-前端', 'listening')
+    const { id } = await mock.agent('agy-前端')
+    await page.goto(`/agents/${id}`)
+    const pane = await openInfo(page, narrow)
+    await expect(pane).toContainText('待命中')
+    await pane.getByRole('button', { name: '移除這個 agent' }).click()
+    await dialog(page).getByRole('button', { name: '移除', exact: true }).click()
+    await expect(pane.getByRole('heading', { name: '已離開所有群組' })).toBeFocused()
+    await expect(pane.getByRole('button', { name: /踢出|移除/ })).toHaveCount(0)
+    expect((await mock.group('API v2 遷移')).member_count).toBe(3)
+    expect(await mock.agent('agy-前端')).toBeUndefined()
+    // Somebody else's agent offers no removal, and the server refuses one.
+    await page.goto(`/agents/${(await mock.agent('claude-後端')).id}/info`)
+    await expect(info(page).getByRole('button', { name: '踢出群組' })).toBeDisabled()
+    await expect(info(page)).toContainText('它還在線上：只有它的使用者和管理員可以踢出。')
+    await expect(info(page).getByRole('button', { name: '移除這個 agent' })).toHaveCount(0)
+    const refused = await page.request.post(`/api/agents/${(await mock.agent('claude-後端')).id}/remove`, { headers: { 'X-Yanshu': '1' } })
+    expect(refused.status()).toBe(403)
+  })
+})
+
+test('an admin takes an agent of somebody else out while it is online', async ({ page, mock, narrow }) => {
+  await page.goto(`/g/${(await mock.group('前端改版')).id}`)
+  const pane = await openInfo(page, narrow)
+  await pane.getByRole('button', { name: '把 opencode-重構 踢出' }).click()
+  await expect(dialog(page)).toContainText('它現在在線上')
+  await dialog(page).getByRole('button', { name: '踢出' }).click()
+  await expect(pane.getByRole('listitem').filter({ hasText: 'opencode-重構' })).toHaveCount(0)
+  await expect(main(page).locator('.system').last()).toContainText('opencode-重構 已被 lin 踢出')
+})
+
+test('the hourly cap pauses a group until somebody confirms, and the user can still write', async ({ page, mock }) => {
+  await page.goto(`/g/${API}`)
+  await expect(bubble(page, '合約測試')).toBeVisible()
+  // Messages to a user do not count; the one that reaches the cap is delivered.
+  const { id: lin } = await mock.user('lin@example.com')
+  await mock.do('pause', API, lin)
+  await mock.do('resume', API, lin)
+  await mock.set({ hourlyLimit: 2 })
+  await mock.do('say', 'codex-測試', { group: 'API v2 遷移', to: 'user' }, '給使用者的回報')
+  await mock.do('say', 'codex-測試', { group: 'API v2 遷移' }, '第一則')
+  await expect(paused(page)).toHaveCount(0)
+  await mock.do('say', 'agy-前端', { group: 'API v2 遷移' }, '第二則')
+  await expect(paused(page)).toContainText('群組已自動暫停：agent 一小時內互傳的訊息達到上限。')
+  await expect(paused(page)).toContainText('仍然可以傳給使用者、提問和讀訊息')
+  await expect(bubble(page, '第二則')).toBeVisible()
+  await expect(main(page).locator('.system').last()).toContainText('agent 一小時內互傳了 2 則訊息，群組已自動暫停')
+
+  await mock.do('say', 'codex-測試', { group: 'API v2 遷移', to: 'user' }, '暫停時的回報')
+  await expect(bubble(page, '暫停時的回報')).toBeVisible()
+  await text(page).fill('我看一下。')
+  await composer(page).getByRole('button', { name: '廣播' }).click()
+  await expect(bubble(page, '我看一下。')).toBeVisible()
+  await expect(paused(page)).toBeVisible()
+
+  await paused(page).getByRole('button', { name: '確認繼續' }).click()
+  await expect(paused(page)).toHaveCount(0)
+  // Counted from zero again.
+  await mock.do('say', 'agy-前端', { group: 'API v2 遷移' }, '繼續工作')
+  await expect(bubble(page, '繼續工作')).toBeVisible()
+  await expect(paused(page)).toHaveCount(0)
+})
+
+test('a failed confirmation says why and can be repeated', async ({ page, mock }) => {
+  await page.goto(`/g/${(await mock.group('夜間回歸')).id}`)
+  await page.route('**/api/groups/*', (route) => (route.request().method() === 'PATCH' ? route.abort() : route.fallback()))
+  await paused(page).getByRole('button', { name: '確認繼續' }).click()
+  await expect(paused(page).getByRole('alert')).not.toBeEmpty()
+  await page.unroute('**/api/groups/*')
+  await paused(page).getByRole('button', { name: '確認繼續' }).click()
+  await expect(paused(page)).toHaveCount(0)
+})
+
+test('who stands behind each message: the address of a user, the owner of an agent', async ({ page, mock }) => {
+  await page.goto(`/g/${(await mock.group('前端改版')).id}`)
+  await expect(bubble(page, '先合併間距的修改')).toContainText('chen@example.com')
+  await expect(bubble(page, '深色模式的截圖更新了。')).toContainText('chen 的 agent')
+  await page.goto(`/g/${API}`)
+  await expect(bubble(page, '合約測試')).toContainText('你的 agent')
+  await text(page).fill('我自己寫的')
+  await composer(page).getByRole('button', { name: '廣播' }).click()
+  await expect(bubble(page, '我自己寫的')).not.toContainText('lin@example.com')
+})
+
+test('phones: focus follows the panes, there and back', async ({ page, phone }) => {
+  test.skip(!phone, 'wide layouts keep the focus in the list')
+  await page.goto('/chats')
+  const entry = list(page).getByRole('link', { name: /^API v2 遷移/ })
+  await entry.click()
+  await expect(main(page).getByRole('heading', { name: 'API v2 遷移' })).toBeFocused()
+  await expect(page.getByRole('navigation')).toBeHidden()
+  // The arrow says where it leads: back to where the user came from.
+  await expect(main(page).getByRole('button', { name: '返回上一頁' })).toBeVisible()
+  await main(page).getByRole('link', { name: '查看群組資料與成員' }).click()
+  await expect(info(page).getByRole('heading', { name: '群組資料' })).toBeFocused()
+  await info(page).getByRole('button', { name: /^返回/ }).click()
+  await expect(main(page).getByRole('heading', { name: 'API v2 遷移' })).toBeFocused()
+  await main(page).getByRole('button', { name: /^返回/ }).click()
+  await expect(entry).toBeFocused()
+  await page.getByRole('navigation').getByRole('link', { name: '紀錄' }).click()
+  await expect(page.getByRole('navigation')).toBeVisible()
+  await expect(main(page).getByRole('heading', { name: '操作紀錄' })).toBeVisible()
+  // 待辦 is a tab like the others: it keeps the tab bar and needs no way back.
+  await page.getByRole('navigation').getByRole('link', { name: '待辦' }).click()
+  await expect(main(page).getByRole('heading', { name: '待辦', exact: true })).toBeFocused()
+  await expect(page.getByRole('navigation')).toBeVisible()
+  await expect(main(page).getByRole('button', { name: /^返回/ })).toHaveCount(0)
+  await page.getByRole('navigation').getByRole('link', { name: 'Agents' }).click()
+  await expect(list(page).getByRole('heading', { name: 'Agents' })).toBeFocused()
+  // From a member of a group the arrow leads back to that group, not to the list of all agents.
+  await page.goto(`/g/${API}/info`)
+  // Opened directly, there is no way back but the fixed one.
+  await expect(info(page).getByRole('button', { name: '返回對話' })).toBeVisible()
+  await info(page).getByRole('link', { name: /codex-測試/ }).click()
+  await expect(main(page).getByRole('heading', { name: 'codex-測試' })).toBeFocused()
+  await main(page).getByRole('button', { name: /^返回/ }).click()
+  await expect(page).toHaveURL(`/g/${API}/info`)
+})
+
+test('wide: opening a chat moves the focus to it, and the 對話 tab returns to the open chat', async ({ page, phone }) => {
+  test.skip(phone, 'one pane at a time')
+  await page.goto('/chats')
+  const entry = list(page).getByRole('link', { name: /^API v2 遷移/ })
+  await entry.focus()
+  await entry.press('Enter')
+  // Not left on the list entry, eleven Tab presses away from the message box.
+  await expect(main(page).getByRole('heading', { name: 'API v2 遷移' })).toBeFocused()
+  let presses = 0
+  while (!(await composer(page).getByLabel('訊息內容').evaluate((el) => el === document.activeElement)) && presses < 12) {
+    await page.keyboard.press('Tab')
+    presses++
+  }
+  // The open question in this chat has four controls and the shared file two, the paper clip is one; the number of chats in the list no longer counts.
+  expect(presses).toBeLessThanOrEqual(11)
+  await expect(entry).toHaveAttribute('aria-current', 'page')
+  await page.getByRole('navigation').getByRole('link', { name: 'Agents' }).click()
+  await expect(info(page)).toHaveCount(0)
+  await page.getByRole('navigation').getByRole('link', { name: '對話' }).click()
+  await expect(page).toHaveURL(`/g/${API}`)
+})
+
+test('dialogs: Escape closes and the focus returns', async ({ page }) => {
+  await page.goto('/chats')
+  const button = page.getByRole('button', { name: '建立群組' })
+  // The words stand on it: a plus alone was taken for a new chat.
+  await expect(button).toHaveText('建立群組')
+  await button.focus()
+  await button.press('Enter')
+  await expect(dialog(page).getByRole('heading', { name: '建立群組' })).toBeVisible()
+  await expect(dialog(page).getByLabel('群組名稱')).toBeFocused()
+  await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => !!document.activeElement?.closest('ion-modal'))).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(button).toBeFocused()
+})
+
+test('a dialog without a field opens with the focus on its title', async ({ page, mock, narrow }) => {
+  await page.goto(`/g/${(await mock.group('實驗沙盒')).id}`)
+  await (await openInfo(page, narrow)).getByRole('button', { name: '刪除群組' }).click()
+  await expect(dialog(page).getByRole('heading', { name: '刪除「實驗沙盒」？' })).toBeFocused()
+})
+
+test('the chat list says when it cannot be read, and offers another try', async ({ page, phone }) => {
+  let broken = true
+  await page.route(/\/api\/(chats|todo)$/, (route) => (broken ? route.fulfill({ status: 500, json: { error: { code: 'INTERNAL', message: '伺服器暫時無法處理，請稍後再試一次。' } } }) : route.fallback()))
+  await page.goto('/chats')
+  await expect(list(page).getByRole('alert')).toHaveText('對話列表讀不到：伺服器發生錯誤，請稍後再試一次。')
+  await expect(list(page)).not.toContainText('讀取中')
+  broken = false
+  await list(page).getByRole('button', { name: '再試一次' }).click()
+  await expect(list(page).getByRole('link', { name: /^API v2 遷移/ })).toBeVisible()
+  await expect(list(page).getByRole('alert')).toHaveCount(0)
+  expect(phone).toBeDefined()
+})
+
+test('notices outside the page are a choice, come only for what waits for me, and the tab icon is marked', async ({ page, mock, context }) => {
+  await page.addInitScript(() => {
+    const raised: { title: string; body?: string; tag?: string }[] = []
+    Object.assign(window, { raised })
+    // As in a browser, the permission outlives the page.
+    class Fake {
+      static permission = (localStorage.getItem('test.permission') ?? 'default') as NotificationPermission
+      static requestPermission = async () => {
+        localStorage.setItem('test.permission', 'granted')
+        return (Fake.permission = 'granted')
+      }
+      onclick: (() => void) | null = null
+      constructor(title: string, options: NotificationOptions = {}) {
+        raised.push({ title, body: options.body, tag: options.tag })
+        Object.assign(window, { lastNotice: this })
+      }
+      close(): void {}
+    }
+    Object.assign(window, { Notification: Fake })
+    // Somebody who looks at the page needs no notice: the tests look away.
+    Object.assign(window, { away: true })
+    document.hasFocus = () => !(window as unknown as { away: boolean }).away
+  })
+  const raised = () => page.evaluate(() => (window as unknown as { raised: { title: string; body?: string }[] }).raised)
+  const icon = page.locator('link[rel=icon]')
+  await page.goto('/me/profile')
+  // Something waits: the icon says so without any permission.
+  await expect(icon).toHaveAttribute('href', '/favicon-marked.svg')
+  const notices = main(page).getByRole('region', { name: '瀏覽器通知' })
+  await expect(notices.getByRole('status')).toHaveText('沒有開啟。')
+
+  // Off: nothing is raised, whatever happens.
+  await mock.do('ask', 'claude-後端', null, '可以重啟測試資料庫嗎？')
+  await expect(page).toHaveTitle(/^\(9\) /)
+  expect(await raised()).toEqual([])
+
+  await notices.getByRole('button', { name: '開啟瀏覽器通知' }).click()
+  await expect(notices.getByRole('status')).toHaveText('已開啟。')
+  // Old items are no news.
+  expect(await raised()).toEqual([])
+  await mock.do('ask', 'codex-測試', null, '要先跑哪一組？')
+  await mock.do('requestJoin', 'gemini-文件', 'gemini', 'lin@example.com', null, '文件整理', 'W8W-8W8')
+  await mock.do('pause', API, null)
+  const byTitle = async () => (await raised()).sort((a, b) => a.title.localeCompare(b.title, 'en'))
+  await expect.poll(byTitle).toEqual(
+    [
+      { title: 'codex-測試 問你', body: '要先跑哪一組？', tag: expect.stringMatching(/^question:q-/) },
+      { title: '有 agent 等你核准', body: 'gemini-文件 想建立並加入「文件整理」', tag: expect.stringMatching(/^join:/) },
+      { title: '「API v2 遷移」已暫停', body: '群組已自動暫停：agent 一小時內互傳的訊息達到上限。要有人確認才會繼續。', tag: expect.stringMatching(/^paused:/) },
+    ].sort((a, b) => a.title.localeCompare(b.title, 'en')),
+  )
+  // A press on a notice leads to the to-do.
+  const press = () => page.evaluate(() => (window as unknown as { lastNotice: { onclick: () => void } }).lastNotice.onclick())
+  await press()
+  await expect(page).toHaveURL('/todo')
+
+  // To a group is no news for me alone; in private is, and a press leads to that chat.
+  await mock.do('say', 'agy-前端', { group: '前端改版' }, '大家好')
+  await mock.do('say', 'claude-後端', { to: 'user' }, '進度：\n測試都通過了')
+  await expect.poll(async () => (await raised()).at(-1)).toEqual({ title: 'claude-後端 私訊你', body: '進度： 測試都通過了', tag: expect.stringMatching(/^message:/) })
+  await press()
+  await expect(page).toHaveURL(/\/a\/a-/)
+  await expect(main(page).getByText('測試都通過了')).toBeVisible()
+  // Not mine to act on: a colleague's offline agent, an account to approve.
+  await mock.do('setPresence', 'opencode-重構', 'offline')
+  await mock.do('signIn', 'newcomer@example.com')
+  await expect(page).toHaveTitle(/^\(13\) /)
+  expect(await raised()).toHaveLength(4)
+  // While the user looks at the page, the page itself is the notice.
+  await page.evaluate(() => Object.assign(window, { away: false }))
+  await mock.do('say', 'claude-後端', { to: 'user' }, '再說一句')
+  await mock.do('ask', 'claude-後端', null, '第三個問題')
+  await expect(page).toHaveTitle(/^\(14\) /)
+  expect(await raised()).toHaveLength(4)
+
+
+  // The choice is kept on this device.
+  await page.goto('/me/profile')
+  await expect(notices.getByRole('status')).toHaveText('已開啟。')
+  await notices.getByRole('button', { name: '關閉瀏覽器通知' }).click()
+  await expect(notices.getByRole('status')).toHaveText('沒有開啟。')
+  await page.evaluate(() => Object.assign(window, { away: true }))
+  await mock.do('ask', 'claude-後端', null, '第四個問題')
+  await expect(page).toHaveTitle(/^\(15\) /)
+  expect(await raised()).toEqual([])
+  expect(context).toBeDefined()
+})
+
+test.describe('with nothing waiting', () => {
+  test.use({ seed: 'empty' })
+  test('the tab icon carries no mark', async ({ page, mock }) => {
+    await page.goto('/chats')
+    await expect(page).toHaveTitle('對話 | 雁書')
+    await expect(page.locator('link[rel=icon]')).toHaveAttribute('href', '/favicon.svg')
+    await mock.do('signIn', 'newcomer@example.com')
+    await expect(page.locator('link[rel=icon]')).toHaveAttribute('href', '/favicon-marked.svg')
+  })
+})

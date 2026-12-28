@@ -1,0 +1,68 @@
+{
+  "question": {
+    "label": "{name} 的問題",
+    "announce": "{name} 的問題：{state}",
+    "missing": "請輸入回覆，或選一個選項。",
+    "answered": "已回覆 {name}",
+    "copyWhat": "你寫的內容",
+    "options": "選項",
+    "answerTo": "回覆 {name}",
+    "answer": "回覆",
+    "placeholder": {
+      "own": "或自己寫回覆",
+      "plain": "寫下回覆"
+    },
+    "public": "這個群組的使用者都看得到你的回覆。",
+    "answerLabel": "回答",
+    "cliAnswer": "{name} 回報的 CLI 回答",
+    "overtaken": {
+      "withdrawn": "它剛剛撤回了這個問題。你寫的內容沒有送出。",
+      "closed": "這個問題剛剛結束了：它離開了，或被問的人已停用。你寫的內容沒有送出。",
+      "expired": "這個問題放太久，已經逾期。你寫的內容沒有送出。",
+      "cli": "這個問題剛剛已在 CLI 回答。你寫的內容沒有送出。",
+      "cliAnswer": "這個問題剛剛已在 CLI 回答：「{answer}」。你寫的內容沒有送出。",
+      "web": "這個問題剛剛已在平台回答。你寫的內容沒有送出。",
+      "webAnswer": "這個問題剛剛已在平台回答：「{answer}」。你寫的內容沒有送出。",
+      "other": "這個問題已經結束了。你寫的內容沒有送出。",
+      "refused": "{reason}。你寫的內容沒有送出。"
+    },
+    "ended": "已經結束",
+    "asker": "這是一個 agent（{name}）問的，不是雁書平台問的。",
+    "noSecrets": "不要在這裡寫密碼、金鑰或驗證碼。",
+    "fixed": {
+      "yes": "是",
+      "no": "否",
+      "agree": "同意",
+      "disagree": "不同意"
+    },
+    "form": {
+      "step": "第 {no} 題，共 {total} 題",
+      "optional": "選填",
+      "several": "可以選好幾個",
+      "none": "都不是，看我寫的",
+      "own": "自己寫，或補充說明",
+      "reason": "不同意的理由，或補充說明",
+      "text": "你的回答",
+      "write": "請在欄位裡寫下你的回答。",
+      "next": "下一題",
+      "back": "上一題",
+      "review": "檢查答案",
+      "toReview": "回到檢查",
+      "reviewTitle": "送出前，檢查你的答案",
+      "change": "修改",
+      "changeAria": "修改第 {no} 題：{question}",
+      "answerAria": "回覆第 {no} 題：{question}",
+      "missing": "還沒回答",
+      "skipped": "沒有回答",
+      "incomplete": "還有 {n} 題沒回答：{list}。",
+      "nth": "第 {no} 題",
+      "unsent": "還沒送出：在你按「送出答案」之前，答案只留在這個分頁。",
+      "send": "送出答案",
+      "noApproval": "這只是回答它的問題，不會核准平台上的任何申請。",
+      "choice": "{letter}) {label}",
+      "showQuestions": "看 {n} 個問題",
+      "showAnswers": "看 {n} 題的答案",
+      "tooLong": "所有答案加起來太長了，所以沒有送出。請寫短一點。"
+    }
+  }
+}

@@ -1,0 +1,384 @@
+"""The rule on migrations (backend/AGENTS.md) and what holds it: here before a release, in `migrate` on the host."""
+
+import asyncio
+import hashlib
+import os
+import re
+import subprocess
+import sys
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from urllib.parse import urlsplit
+from uuid import uuid4
+
+import asyncpg
+import pytest
+
+from app.models import Base
+
+BACKEND = Path(__file__).parents[2]
+VERSIONS = BACKEND / "migrations/versions"
+CONTRACT = BACKEND.parent / "doc/architecture.md"
+
+# Migrations that are published, so a host may have them: file name, SHA-256. Every release that brings a new one adds its line. A
+# line here is never changed.
+INSTALLED: dict[str, str] = {
+    "0001_initial_schema.py": "a522324e7154f75561b97d9b6a76cff35b7b8e6d192f5ef71d8c1b904a4e6338",
+    "0002_agent_alias.py": "1f36ba1b114ead74b0c040c95ac2f3abf16b77a681082f8b2ad3f8528eb58ba2",
+    "0003_group_look.py": "1a784838e72f058af5475d12ebc0c21e9fa90a8a3154adb0daa66ff1762499f5",
+    "0004_public_agents.py": "d71cff1b6062585d400fb9e24e32b52afe7cf9d5680fdcc70613fcfff6c10c92",
+    "0005_files_from_people.py": "1bcd2caf5ebcc66e9b18c738805a60ccf41696d5af6e0cc037bd4ced738b9464",
+    "0006_announcement.py": "bf687ed364673850d6281ea02b1351a0172a2d29fce2f8e851ad6631bea26531",
+    "0007_agent_details.py": "06a0def50ac01d1b5e2030e9ae4c7c30c40dd289499115a30bcd246e722efd71",
+    "0008_host_names_told_before.py": "b2a28db87a0c9543b728b4b8326d903be3aa8b6e74f0aa9156854fbe4f5060cd",
+}
+
+type Migrate = Callable[..., subprocess.CompletedProcess[str]]
+
+
+def test_a_published_migration_is_never_edited() -> None:
+    assert {name: hashlib.sha256((VERSIONS / name).read_bytes()).hexdigest() for name in INSTALLED} == INSTALLED
+
+
+def test_every_migration_is_listed() -> None:
+    assert {file.name for file in VERSIONS.glob("*.py")} == set(INSTALLED)
+
+
+def test_the_contract_names_every_table() -> None:
+    section = re.search(r"^## 10 Tables$(.*?)^## ", CONTRACT.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL)
+    assert section
+    assert set(Base.metadata.tables) - set(re.findall(r"`(\w+)`", section[1])) == set()
+
+
+async def _run(url: str, statement: str) -> None:
+    connection = await asyncpg.connect(url)
+    await connection.execute(statement)
+    await connection.close()
+
+
+@pytest.fixture
+def migrate(database_url: str) -> Iterator[tuple[str, Migrate]]:
+    """An empty database, and what `remote.sh up` runs on it: `docker-entrypoint.sh migrate`."""
+    url = urlsplit(database_url)._replace(path=f"{urlsplit(database_url).path}_migrate").geturl()
+    name = urlsplit(url).path[1:]
+    asyncio.run(_run(database_url, f'CREATE DATABASE "{name}"'))
+
+    def run(**more: str) -> subprocess.CompletedProcess[str]:
+        tools = f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}"
+        env = os.environ | {"PATH": tools, "YANSHU_DATABASE_URL": url} | more
+        call = ["sh", "docker-entrypoint.sh", "migrate"]
+        return subprocess.run(call, cwd=BACKEND, env=env, capture_output=True, text=True, check=False, timeout=120)
+
+    yield url, run
+    asyncio.run(_run(database_url, f'DROP DATABASE "{name}" WITH (FORCE)'))
+
+
+def test_migrate_notices_an_edited_migration(migrate: tuple[str, Migrate]) -> None:
+    """The database has the revision already, so `alembic upgrade head` does nothing and says that all is well."""
+    url, run = migrate
+    first = run()
+    assert first.returncode == 0, first.stderr
+    again = run()
+    assert again.returncode == 0, again.stderr
+    # As if 0001 had been generated anew with one more column, after this database was made.
+    asyncio.run(_run(url, "ALTER TABLE users DROP COLUMN display_name"))
+    edited = run()
+    assert edited.returncode != 0
+    assert "New upgrade operations detected" in edited.stdout + edited.stderr
+
+
+async def _with_hermes(url: str) -> dict[str, object]:
+    """As version 0003 left it: a public agent that belongs to nobody, in a group, beside somebody's own agent."""
+    connection = await asyncpg.connect(url)
+    ids = {name: uuid4() for name in ("first", "boss", "ann", "hermes", "lost", "own", "group")}
+    people = (("first", True), ("boss", True), ("ann", False))
+    for name, admin in people:
+        await connection.execute(
+            "INSERT INTO users (id, email, display_name, status, is_admin, connect_tag) VALUES ($1, $2, $3, 'active', $4, $5)",
+            ids[name],
+            f"{name}@example.com",
+            name.title(),
+            admin,
+            f"{name:2<8}",
+        )
+    for name, kind, owner in (("hermes", "standing", None), ("lost", "standing", None), ("own", "session", "ann")):
+        await connection.execute(
+            "INSERT INTO agents (id, public_id, kind, user_id, name, brand, key_epoch, key_issued, inbox_seq, wait_seq) "
+            "VALUES ($1, $2, $3, $4, $2, 'hermes', 3, 4, 17, 0)",
+            ids[name],
+            f"a-{name}",
+            kind,
+            ids[owner] if owner else None,
+        )
+    await connection.execute(
+        "INSERT INTO groups (id, public_id, name, unattended_count) VALUES ($1, 'g-1', 'Alpha', 0)", ids["group"]
+    )
+    await connection.execute(
+        "INSERT INTO memberships (id, group_id, agent_id, user_id, name, status) VALUES ($1, $2, $3, $4, 'a-hermes', 'active')",
+        uuid4(),
+        ids["group"],
+        ids["hermes"],
+        ids["ann"],
+    )
+    # Who made it stands in the log; of the other one nothing is known.
+    await connection.execute(
+        "INSERT INTO op_logs (id, action, actor_type, actor_user_id, agent_id, detail) VALUES "
+        "($1, 'standing_created', 'user', $2, $3, '{}')",
+        uuid4(),
+        ids["boss"],
+        ids["hermes"],
+    )
+    await connection.close()
+    return dict(ids)
+
+
+async def _agents(url: str) -> dict[str, asyncpg.Record]:
+    connection = await asyncpg.connect(url)
+    rows = await connection.fetch("SELECT * FROM agents")
+    await connection.close()
+    return {row["public_id"].removeprefix("a-"): row for row in rows}
+
+
+def test_a_hermes_of_the_first_version_goes_on(migrate: tuple[str, Migrate], monkeypatch: pytest.MonkeyPatch) -> None:
+    """0004: what was public stays so with the same key, and now belongs to the administrator who made it."""
+    url, run = migrate
+    tools = f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}"
+    env = os.environ | {"PATH": tools, "YANSHU_DATABASE_URL": url}
+
+    def alembic(*words: str) -> None:
+        subprocess.run(["alembic", *words], cwd=BACKEND, env=env, check=True, capture_output=True, timeout=120)
+
+    alembic("upgrade", "0003")
+    ids = asyncio.run(_with_hermes(url))
+    before = asyncio.run(_agents(url))
+    done = run()
+    assert done.returncode == 0, done.stderr
+    after = asyncio.run(_agents(url))
+    assert {name: (row["public"], row["user_id"]) for name, row in after.items()} == {
+        "hermes": (True, ids["boss"]),
+        "lost": (True, min(ids["first"], ids["boss"])),
+        "own": (False, ids["ann"]),
+    }
+    # The key is made of the id and the epoch: neither changes, so nothing has to be set up again on its machine.
+    for name, row in after.items():
+        same = ("id", "public_id", "key_epoch", "key_issued", "name", "kind", "inbox_seq")
+        assert [row[column] for column in same] == [before[name][column] for column in same]
+    assert after["hermes"]["approved_at"] == after["hermes"]["created_at"] and after["own"]["approved_at"] is None
+    # And back, for a release that has to be taken back.
+    alembic("downgrade", "0003")
+    assert {name: row["user_id"] for name, row in asyncio.run(_agents(url)).items()} == {
+        "hermes": None,
+        "lost": None,
+        "own": ids["ann"],
+    }
+
+
+def test_announcements_come_and_go_without_losing_words(migrate: tuple[str, Migrate]) -> None:
+    """0006 on a database in use, and back."""
+    url, _ = migrate
+
+    def alembic(*call: str) -> None:
+        env = os.environ | {"YANSHU_DATABASE_URL": url}
+        done = subprocess.run(
+            [sys.executable, "-m", "alembic", *call],
+            cwd=BACKEND,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
+        )
+        assert done.returncode == 0, done.stderr
+
+    def said(kind: str, body: str) -> str:
+        return (
+            "INSERT INTO messages (group_id, kind, audience, sender_type, sender_name, body) "
+            f"SELECT id, '{kind}', 'group', 'system', 'Ann', '{body}' FROM groups"
+        )
+
+    async def bodies() -> list[tuple[str, str]]:
+        connection = await asyncpg.connect(url)
+        rows = await connection.fetch("SELECT kind, body FROM messages ORDER BY id")
+        await connection.close()
+        return [(row["kind"], row["body"]) for row in rows]
+
+    alembic("upgrade", "0005")
+    asyncio.run(_run(url, "INSERT INTO groups (public_id, name, unattended_count) VALUES ('g-222222222222', 'Alpha', 0)"))
+    asyncio.run(_run(url, said("system", "before")))
+    alembic("upgrade", "head")
+    for body in ("the plan", ""):
+        asyncio.run(_run(url, said("announcement", body)))
+    alembic("check")
+    alembic("downgrade", "0005")
+    assert asyncio.run(bodies()) == [("system", "before"), ("message", "the plan"), ("message", "(announcement removed)")]
+    alembic("upgrade", "head")
+
+
+def test_migrate_names_a_refused_setting_once(migrate: tuple[str, Migrate]) -> None:
+    refused = migrate[1](YANSHU_KEY_IDLE_DAYS="90")
+    assert refused.returncode != 0
+    assert refused.stderr.count("validation error for Settings") == 1 and "key_idle_days" in refused.stderr
+
+
+def _down(url: str, to: str) -> None:
+    alembic = [Path(sys.executable).parent / "alembic", "downgrade", to]
+    env = os.environ | {"YANSHU_DATABASE_URL": url}
+    back = subprocess.run(alembic, cwd=BACKEND, env=env, capture_output=True, text=True, check=False)
+    assert back.returncode == 0, back.stderr
+
+
+def test_an_agent_from_before_the_aliases_has_none(migrate: tuple[str, Migrate]) -> None:
+    """Also one that the version before this one makes while `migrate` runs: it does not know the column."""
+    url, run = migrate
+    old = (
+        "INSERT INTO agents (public_id, kind, user_id, name, brand, key_epoch, key_issued, inbox_seq, wait_seq) "
+        "SELECT 'a-{0}', 'session', id, '{0}', 'codex', 1, 1, 0, 0 FROM users"
+    )
+    user = (
+        "INSERT INTO users (email, display_name, status, is_admin, connect_tag) "
+        "VALUES ('a@example.com', 'Ann', 'active', false, 'tag')"
+    )
+
+    async def agents() -> list[tuple[str, str | None]]:
+        connection = await asyncpg.connect(url)
+        rows = await connection.fetch("SELECT name, own_name FROM agents ORDER BY name")
+        await connection.close()
+        return [tuple(row) for row in rows]
+
+    assert run().returncode == 0
+    asyncio.run(_run(url, f"{user}; {old.format('alias')}; UPDATE agents SET own_name = 'own'"))
+    _down(url, "0001")
+    asyncio.run(_run(url, old.format("before")))
+    again = run()
+    assert again.returncode == 0, again.stderr
+    asyncio.run(_run(url, old.format("meanwhile")))
+    assert asyncio.run(agents()) == [("before", None), ("meanwhile", None), ("own", None)]
+
+
+def test_a_group_from_before_the_icons_keeps_its_letters(migrate: tuple[str, Migrate]) -> None:
+    """Also one that the version before this one makes while `migrate` runs. Going back takes icons and pictures away only."""
+    url, run = migrate
+
+    async def groups() -> list[tuple[str, str | None, str, str | None, bytes | None]]:
+        connection = await asyncpg.connect(url)
+        rows = await connection.fetch(
+            "SELECT name, icon, color, picture, image FROM groups LEFT JOIN group_pictures ON group_id = groups.id ORDER BY name"
+        )
+        await connection.close()
+        return [tuple(row) for row in rows]
+
+    old = "INSERT INTO groups (public_id, name, unattended_count) VALUES ('g-{0}', '{0}', 0)"
+    assert run().returncode == 0
+    asyncio.run(_run(url, old.format("dressed") + "; UPDATE groups SET color = 'navy', picture = 'p'"))
+    asyncio.run(_run(url, "INSERT INTO group_pictures (group_id, image) SELECT id, 'x' FROM groups"))
+    _down(url, "0002")
+    asyncio.run(_run(url, old.format("before")))
+    after = run()
+    assert after.returncode == 0, after.stderr
+    asyncio.run(_run(url, old.format("meanwhile")))
+    plain = (None, "slate", None, None)
+    assert asyncio.run(groups()) == [("before", *plain), ("dressed", *plain), ("meanwhile", *plain)]
+
+
+def test_files_of_people_and_the_way_back(migrate: tuple[str, Migrate]) -> None:
+    """What the version before writes while `migrate` runs fits, and going back keeps the messages of people's files as text."""
+    url, run = migrate
+    assert run().returncode == 0
+    made = """
+        INSERT INTO users (email, display_name, status, is_admin, connect_tag)
+            VALUES ('ann@example.com', 'Ann', 'active', false, 'abcdefgh');
+        INSERT INTO agents (public_id, kind, name, brand, user_id, key_epoch, key_issued, inbox_seq, wait_seq)
+            SELECT 'a-one', 'standing', 'one', 'hermes', id, 1, 1, 0, 0 FROM users;
+        INSERT INTO files (public_id, agent_id, to_ref, name, size, state, stored_as, ttl_hours, upload_until, expires_at)
+            SELECT 'f-agents', id, 'all', 'a.txt', 1, 'ready', 'x', 24, now(), now() FROM agents;
+        INSERT INTO file_links (token_hash, file_id, kind, agent_id, key_epoch, expires_at)
+            SELECT 'h', f.id, 'upload', f.agent_id, 1, now() FROM files f;
+        INSERT INTO files (public_id, user_id, to_ref, name, size, state, stored_as, ttl_hours, upload_until, expires_at)
+            SELECT 'f-anns', id, '', 'b.txt', 1, 'ready', 'y', 24, now(), now() FROM users;
+        INSERT INTO messages (chat_agent_id, chat_user_id, kind, audience, sender_type, sender_user_id, sender_name,
+                              sender_email, body, file_id)
+            SELECT a.id, u.id, 'file', 'direct', 'user', u.id, 'Ann', u.email, 'look', f.id FROM agents a, users u, files f;
+    """
+    asyncio.run(_run(url, made))
+    neither = "INSERT INTO files (public_id, to_ref, name, size, state, stored_as, ttl_hours, upload_until) "
+    with pytest.raises(asyncpg.CheckViolationError, match="one_sender"):
+        asyncio.run(_run(url, neither + "VALUES ('f-none', '', 'c', 1, 'pending', 'z', 24, now())"))
+    _down(url, "0004")
+
+    async def left() -> tuple[list[tuple[str, str]], list[str]]:
+        connection = await asyncpg.connect(url)
+        messages = await connection.fetch("SELECT kind, body FROM messages ORDER BY body")
+        files = await connection.fetch("SELECT public_id FROM files")
+        await connection.close()
+        return [tuple(row) for row in messages], [row[0] for row in files]
+
+    assert asyncio.run(left()) == ([("message", "[b.txt] look"), ("file", "look")], ["f-agents"])
+    again = run()
+    assert again.returncode == 0, again.stderr
+
+
+def test_where_an_agent_runs_comes_and_goes(migrate: tuple[str, Migrate]) -> None:
+    """0007 on a database in use, and back: nobody's row is touched, and the release before works on it again."""
+    url, run = migrate
+    assert run().returncode == 0
+    _down(url, "0006")
+    filled = r"""
+        INSERT INTO users (email, display_name, status, is_admin, connect_tag)
+            VALUES ('a@example.com', 'Ann', 'active', true, 'tag');
+        INSERT INTO agents (public_id, kind, user_id, name, brand, key_epoch, key_issued, inbox_seq, wait_seq,
+                            session_hash, last_source)
+            SELECT 'a-' || n, k, id, n, 'codex', 3, 4, 17, 2, h, s FROM users, (VALUES
+                ('own', 'session', '\x0102'::bytea, NULL),
+                ('bare', 'session', NULL, NULL),
+                ('hermes', 'standing', NULL, '203.0.113.7')
+            ) AS given (n, k, h, s);
+        INSERT INTO groups (public_id, name, unattended_count) VALUES ('g-1', 'Alpha', 0);
+        INSERT INTO memberships (group_id, agent_id, user_id, name, status, source_ip)
+            SELECT g.id, a.id, a.user_id, a.name, 'active', '198.51.100.9' FROM groups g, agents a;
+    """
+
+    async def rows() -> list[dict[str, object]]:
+        connection = await asyncpg.connect(url)
+        found = [dict(r) for t in ("agents", "memberships") for r in await connection.fetch(f"SELECT * FROM {t} ORDER BY id")]
+        await connection.close()
+        return found
+
+    asyncio.run(_run(url, filled))
+    before = asyncio.run(rows())
+    done = run()
+    assert done.returncode == 0, done.stderr
+    new = {"session_sealed": None, "host_name": None}
+    assert asyncio.run(rows()) == [row | (new if "inbox_seq" in row else {}) for row in before]
+    asyncio.run(
+        _run(url, "UPDATE agents SET host_name = '王小明的電腦', session_sealed = '\\x01' WHERE session_hash IS NOT NULL")
+    )
+    for refused in ("session_sealed = '\\x01'", f"host_name = '{'x' * 101}'"):
+        with pytest.raises(asyncpg.CheckViolationError):
+            asyncio.run(_run(url, f"UPDATE agents SET {refused} WHERE session_hash IS NULL"))
+    _down(url, "0006")
+    assert asyncio.run(rows()) == before
+    assert run().returncode == 0
+
+
+def test_names_told_under_the_old_promise_go(migrate: tuple[str, Migrate]) -> None:
+    """0008: until then the prompt said that only the agent's user and administrators see the name."""
+    url, run = migrate
+    assert run().returncode == 0
+    _down(url, "0007")
+    filled = r"""
+        INSERT INTO users (email, display_name, status, is_admin, connect_tag)
+            VALUES ('a@example.com', 'Ann', 'active', true, 'tag');
+        INSERT INTO agents (public_id, kind, user_id, name, brand, key_epoch, key_issued, inbox_seq, wait_seq,
+                            session_hash, session_sealed, last_source, host_name)
+            SELECT 'a-' || n, 'session', id, n, 'codex', 3, 4, 17, 2, n::bytea, '\x02', '203.0.113.7', h
+            FROM users, (VALUES ('named', 'desk-7'), ('bare', NULL)) AS given (n, h);
+    """
+    asyncio.run(_run(url, filled))
+    before = asyncio.run(_agents(url))
+    assert before["named"]["host_name"] == "desk-7"
+    done = run()
+    assert done.returncode == 0, done.stderr
+    after = asyncio.run(_agents(url))
+    assert {name: dict(row) for name, row in after.items()} == {n: dict(row) | {"host_name": None} for n, row in before.items()}
+    _down(url, "0007")
+    assert asyncio.run(_agents(url)) == after

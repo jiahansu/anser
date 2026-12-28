@@ -1,0 +1,50 @@
+{
+  "search": {
+    "content": "搜索消息的内容",
+    "field": {
+      "text": "关键词",
+      "from": "开始日期",
+      "to": "结束日期"
+    },
+    "submit": "搜索",
+    "kind": {
+      "message": "消息",
+      "progress": "进度汇报",
+      "question": "提问",
+      "answer": "回答",
+      "file": "文件",
+      "system": "系统消息"
+    },
+    "invalid": {
+      "range": "开始日期不能晚于结束日期。"
+    },
+    "hint": "输入关键词，或选择条件。最新的消息排在前面。",
+    "searching": "搜索中…",
+    "empty": "没有找到消息。可以换个关键词，或放宽条件。",
+    "results": "搜索结果",
+    "found": {
+      "some": "找到 {n} 条消息",
+      "more": "至少找到 {n} 条消息",
+      "none": "没有找到消息"
+    },
+    "place": {
+      "group": "在“{group}”",
+      "direct": "私聊"
+    },
+    "file": {
+      "text": "文件 {name}{details}",
+      "details": "（{size}，{note}）"
+    },
+    "whole": {
+      "show": "展开全文",
+      "hide": "收起全文",
+      "showAria": "展开全文：{sender} {time}",
+      "hideAria": "收起全文：{sender} {time}"
+    },
+    "download": {
+      "label": "下载文件",
+      "aria": "下载文件 {name}"
+    },
+    "more": "加载更早的结果"
+  }
+}

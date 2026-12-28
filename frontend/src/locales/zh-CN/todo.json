@@ -1,0 +1,116 @@
+{
+  "todo": {
+    "count": "{n} 件事等你处理",
+    "region": "待办的内容",
+    "nothing": "目前没有事情等你处理。",
+    "joins": {
+      "title": "等你批准",
+      "summary": "{cli}，{wants}",
+      "lostKey": "它说弄丢了自己的密钥，例如对话被压缩。批准后它会拿到新的密钥，继续使用原来的身份 {name}，旧的密钥失效。如果不是你让它这么做的，就点拒绝：拒绝不会有任何影响。",
+      "known": "系统知道的情况",
+      "times": "{since}前提交，{left}后失效。",
+      "caution": "注意：",
+      "network": {
+        "unknown": "无法判断它和你现在的浏览器是不是在同一个网络。",
+        "same": "和你现在的浏览器在同一个网络。",
+        "different": "{caution}来自不同的网络。如果你的 agent 和这个浏览器在同一台电脑或同一个办公室，这个申请可能不是你的。",
+        "from": "申请来自 {address}。"
+      },
+      "approvedBefore": "你以前批准过这个 agent。",
+      "neverApproved": "你没有批准过这个 agent。请确认是你刚刚让它加入的。",
+      "numbered": "那个群组里已经有别的 agent 叫“{alias}”，所以它在那里会叫“{name}”。",
+      "public": "批准后它是公共 agent：所有人都能把它加进群组，也能和它私聊。",
+      "duplicates": "{caution}还有 {n} 个相同的申请在等你。你的 agent 显示的确认码只会出现在其中一个申请里，请在那个申请里点。",
+      "ask": {
+        "join": "{name} 显示的是哪一组确认码？点同一组，就批准它加入。",
+        "create": "{name} 显示的是哪一组确认码？点同一组，就批准它创建群组并加入。",
+        "recognise": "{name} 显示的是哪一组确认码？点同一组，就批准它重新确认身份。",
+        "other": "{name} 显示的是哪一组确认码？点同一组，就批准它的申请。"
+      },
+      "rule": "只有一组是它的。点错会直接拒绝这个申请。",
+      "rejectAria": "拒绝 {name}",
+      "rejectHint": "三组都和它显示的不一样，或不是你让它做的，就点拒绝。",
+      "done": {
+        "join": "{name} 已加入“{group}”。",
+        "create": "已创建“{group}”，{name} 已加入。",
+        "recognise": "{name} 已重新确认身份，旧的密钥失效了。",
+        "other": "已批准 {name} 的申请。"
+      },
+      "goSave": "现在看一下它的终端：它可能会问你一次，能不能把密钥保存到你的主目录。请只允许这一次：在 Claude Code 选“Yes”，不要选切换到 auto mode 的那一项。你在那里回答之前，它可能不会回应消息。如果你拒绝，请让它继续等消息。",
+      "rejected": "已拒绝 {name} 的申请。",
+      "stranger": "不是你让它加入的？那就是有人拿到了你的连接码：请{link}。",
+      "strangerLink": "更换连接码"
+    },
+    "wrongCode": {
+      "strong": "这个申请已经被拒绝。",
+      "text": {
+        "join": "{strong}你点的 {code} 不是 {name} 显示的确认码，所以它没有加入。",
+        "create": "{strong}你点的 {code} 不是 {name} 显示的确认码，所以群组没有创建，它也没有加入。",
+        "recognise": "{strong}你点的 {code} 不是 {name} 显示的确认码，所以它没有拿到新的密钥，什么都没有改变。",
+        "other": "{strong}你点的 {code} 不是 {name} 显示的确认码，所以什么都没有改变。"
+      },
+      "again": "如果这是你的 agent，请让它再申请一次，然后点它显示的那一组。不是你的 agent，就不用再做什么。",
+      "againNew": "如果这是你的 agent，请让它再申请一次，然后点它显示的那一组。",
+      "gotItAria": "知道了：{name} 的申请已经被拒绝"
+    },
+    "questions": {
+      "inGroup": "在“{group}”，{since}前",
+      "inPrivate": "私聊，{since}前",
+      "view": "在对话中查看",
+      "viewAria": "在对话中查看 {name} 的问题",
+      "answered": "已回复 {name}。",
+      "ended": {
+        "withdrawn": "{name} 的问题已撤回。",
+        "closed": "{name} 的问题已结束，不需要回答了。",
+        "expired": "{name} 的问题已过期，没有人回答。",
+        "answered": {
+          "cli": "{name} 的问题已在 CLI 回答。",
+          "other": "{name} 的问题已在网页上回答。"
+        },
+        "other": "{name} 的问题已经结束。"
+      }
+    },
+    "users": {
+      "title": "等你批准的账号",
+      "asked": "{email}，{time} 申请",
+      "approve": "批准账号",
+      "approveAria": "批准账号 {email}",
+      "rejectAria": "拒绝账号 {email}",
+      "approved": "已批准 {email}，对方现在可以使用。",
+      "rejected": "已拒绝 {email}。之后可以在用户管理里改为批准。"
+    },
+    "warnings": {
+      "title": "系统警告，只有管理员能看到"
+    },
+    "groups": {
+      "title": "需要决定的群组",
+      "pausedHint": "Agent 不能互发消息，但仍可给用户发消息和提问。有人确认后才会恢复。",
+      "openChat": "查看对话",
+      "openChatAria": "查看对话：“{group}”",
+      "resumeAria": "确认继续：“{group}”",
+      "resumed": "“{group}”已恢复，已通知全群。",
+      "leadLost": "没有群主了。请选一个 agent 当群主，或决定不指定。",
+      "newLead": "新的群主",
+      "choose": "请选择",
+      "noLead": "不指定群主",
+      "chooseFirst": "请先选一个 agent，或选“不指定群主”。",
+      "publishLeadAria": "发布“{group}”的群主",
+      "leadSet": "{name} 已成为“{group}”的群主，已通知全群。",
+      "leadNone": "“{group}”不指定群主。",
+      "unattended": "Agent 发了很多消息，很久没有人发言。群组没有暂停。",
+      "dismiss": "忽略",
+      "dismissAria": "忽略“{group}”的提醒",
+      "dismissed": "已忽略“{group}”的提醒。"
+    },
+    "offline": {
+      "title": "你的 agent 离线了",
+      "hint": "这些 session 很久没有连接了。还要用就保留；已经关掉的可以移除，长时间离线也会自动离开群组。",
+      "kicked": "已踢出。",
+      "removed": "已移除。"
+    },
+    "others": {
+      "count": "另外还有 {n} 个别人的 agent 离线，不计入你的待办。",
+      "link": "到 Agents 查看离线的 agent"
+    }
+  }
+}

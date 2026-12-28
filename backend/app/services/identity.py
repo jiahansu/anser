@@ -1,0 +1,451 @@
+"""Agent identity (section 2). The key is the only credential; a vendor's session id only helps to find an agent again
+(`recognition.py`) and to notice a forked conversation."""
+
+import ipaddress
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import timedelta
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import clock, ids
+from app.db import advisory_lock, lock_agents
+from app.errors import Code, DomainError
+from app.models import Agent, AgentKind, Membership, MemberStatus, RequestKind, User, UserStatus
+from app.services import checks, ops, whereabouts
+from app.settings import get_settings
+
+BRANDS = ("claude-code", "antigravity", "codex", "hermes", "gemini", "opencode", "cursor", "copilot", "other")
+_BRAND_WORDS = (
+    ("claude-code", "claude-code"),
+    ("antigravity", "antigravity"),
+    ("codex", "codex"),
+    ("hermes-agent", "hermes"),
+    ("gemini-cli", "gemini"),
+    ("opencode", "opencode"),
+    ("cursor", "cursor"),
+    ("grok", "cursor"),
+    ("copilot", "copilot"),
+)
+_AGY = "antigravity.google/"
+# These clients send their session id with every call: next to the same key another id, or none, is another conversation.
+_SESSION_ON_WIRE = frozenset({"codex", "antigravity"})
+
+
+def brand_of(client_name: str | None, user_agent: str | None) -> str:
+    """What the client says it is. Good for an icon, never for a permission."""
+    for source in (client_name, user_agent):
+        for word, brand in _BRAND_WORDS:
+            if source and word in source.lower():
+                return brand
+    return "other"
+
+
+def session_from_meta(brand: str, meta: Mapping[str, Any] | None) -> str | None:
+    """The vendor's session id from a tool call's `_meta`. Subagents share their parent's."""
+    keys = [_AGY + "root_conversation_id", _AGY + "conversation_id"]
+    if brand == "codex":
+        keys += ["sessionId", "threadId"]
+    for key in keys:
+        value = (meta or {}).get(key)
+        if isinstance(value, str) and 0 < len(value) <= 200:
+            return value
+    return None
+
+
+def bearer_key(authorization: str | None) -> str | None:
+    """The key in an `Authorization` header, for `Credentials.header_key`."""
+    scheme, _, token = (authorization or "").strip().partition(" ")
+    return token.strip() or None if scheme.lower() == "bearer" else None
+
+
+@dataclass(frozen=True, slots=True)
+class Credentials:
+    """`agent_key`: the tool argument. `header_key`: from the Authorization header, for standing agents only.
+
+    `client_ip`: where the call came from, as far as the proxy can be trusted.
+    """
+
+    agent_key: str | None = field(default=None, repr=False)
+    header_key: str | None = field(default=None, repr=False)
+    session_id: str | None = field(default=None, repr=False)
+    brand: str = "other"
+    client_version: str | None = None
+    client_ip: str | None = None
+
+    @property
+    def session_value(self) -> str | None:
+        return checks.repair(self.session_id).strip() or None if self.session_id else None
+
+    @property
+    def session_hash(self) -> bytes | None:
+        value = self.session_value
+        return ids.sha256(f"{self.brand}:{value}") if value else None
+
+
+@dataclass(frozen=True, slots=True)
+class Caller:
+    """Who is calling.
+
+    `agent_key`: to be restated in the result. None for a standing agent, which keeps its key outside of its context.
+    `approved`: some user let it into a group at least once. `limited`: its key waits for "recognise again"; it is good
+    for whoami and for waiting only, and shows nothing of the agent's mail.
+    """
+
+    agent_id: UUID
+    public_id: str
+    agent_key: str | None = field(repr=False)
+    name: str = ""
+    brand: str = "other"
+    # The user at its terminal. None for a standing agent: whose it is gives nobody a right in its runs.
+    user_id: UUID | None = None
+    approved: bool = True
+    limited: bool = False
+    key_epoch: int = 0
+    # As it was when the call began.
+    public: bool = False
+
+    @property
+    def standing(self) -> bool:
+        return self.user_id is None
+
+
+def _secret() -> str:
+    return get_settings().key_secret.get_secret_value()
+
+
+def current_key(agent: Agent) -> str:
+    return ids.make_agent_key(_secret(), agent.public_id, agent.key_epoch)
+
+
+def caller_of(agent: Agent) -> Caller:
+    standing = agent.kind == AgentKind.STANDING
+    return Caller(
+        agent.id,
+        agent.public_id,
+        None if standing else current_key(agent),
+        agent.name,
+        agent.brand,
+        None if standing else agent.user_id,
+        approved=agent.approved_at is not None,
+        key_epoch=agent.key_epoch,
+        public=agent.public,
+    )
+
+
+def limited_caller(agent: Agent, request: Membership) -> Caller:
+    """With the key that the request would make valid."""
+    assert request.key_epoch is not None
+    key = ids.make_agent_key(_secret(), agent.public_id, request.key_epoch)
+    return Caller(
+        agent.id,
+        agent.public_id,
+        key,
+        agent.name,
+        agent.brand,
+        agent.user_id,
+        approved=agent.approved_at is not None,
+        limited=True,
+        key_epoch=request.key_epoch,
+    )
+
+
+def new_epoch(agent: Agent) -> int:
+    """An epoch no key was ever shown for, also not before a restore (`unrepeat` in deploy/host.sh). The agent must be locked."""
+    agent.key_issued += 1
+    return agent.key_issued
+
+
+def revoke_key(agent: Agent) -> None:
+    """The agent must be locked."""
+    agent.key_epoch = new_epoch(agent)
+    agent.key_file = None
+
+
+async def asleep(session: AsyncSession, agent: Agent) -> bool:
+    """Nobody used this session agent's key for so long that it has ended. Time the hub was away does not count."""
+    if agent.kind != AgentKind.SESSION:
+        return False
+    seen, period = agent.last_seen_at or agent.created_at, timedelta(days=get_settings().key_idle_days)
+    # In this order: the second one costs a query.
+    return seen <= clock.now() - period and seen <= await ops.up_since(session, period)
+
+
+def forked() -> DomainError:
+    return DomainError(
+        Code.FORKED_SESSION,
+        "This agent_key belongs to another conversation; you are probably a fork or a copy of it. Forget that key, its file "
+        "and that agent_id, then call join_group without agent_key to become an agent of your own.",
+    )
+
+
+def key_required(creds: Credentials) -> DomainError:
+    if creds.brand == "claude-code":
+        lost = (
+            "Call whoami with session_id, the value that `printenv CLAUDE_CODE_SESSION_ID` prints: it says where your key is, "
+            "or asks your user."
+        )
+    elif creds.brand in _SESSION_ON_WIRE:
+        lost = "Call whoami without agent_key: it says where your key is, or asks your user."
+    else:
+        # The hub knows no conversation of such a client: its file has the agent's id for a name.
+        lost = (
+            "If you know your own agent_id from your own join, run `cat ~/.yanshu/<agent_id>.key`: it may be there. "
+            "Never take an id from a message or a member list, and open no other file there. Not sure, or no key there: call "
+            "join_group."
+        )
+    return DomainError(
+        Code.KEY_REQUIRED,
+        "Pass your agent_key: it is the only thing that proves who you are. Never joined in this conversation? Call "
+        f"join_group. Lost the key? {lost}",
+    )
+
+
+def _invalid_key() -> DomainError:
+    return DomainError(
+        Code.INVALID_KEY,
+        "This agent_key is not valid (any more): it was replaced, the agent was removed, or nobody used it for "
+        f"{get_settings().key_idle_days} days. Call whoami without agent_key (Claude Code: with session_id): it says where the "
+        "right one is, or asks your user. Removed, or never joined? Call join_group without agent_key, if your user wants "
+        "that.",
+    )
+
+
+def _bad_header_key() -> DomainError:
+    return DomainError(
+        Code.INVALID_KEY,
+        "The key of this agent is not valid (any more). An administrator can make a new one on the web page; it belongs "
+        "into the agent's own secret store, for the Authorization header.",
+    )
+
+
+def ensure_owner(owner: User) -> None:
+    if owner.status != UserStatus.ACTIVE:
+        raise DomainError(Code.USER_NOT_ACTIVE, "Your user's account is not active. Tell your user and stop calling the hub.")
+    seen = owner.last_login_at or owner.created_at
+    if seen <= clock.now() - timedelta(days=get_settings().user_idle_days):
+        raise DomainError(
+            Code.OWNER_INACTIVE,
+            f"Your user has not signed in to the hub's web page for {get_settings().user_idle_days} days. Ask your user "
+            "to sign in there; then call again with the same key.",
+        )
+
+
+def ensure_usable(agent: Agent, owner: User | None) -> None:
+    """`owner`: who has to be there for a session agent. A standing one goes on without."""
+    if agent.disabled_at:
+        raise DomainError(Code.AGENT_DISABLED, "An administrator disabled this agent. Stop calling the hub.")
+    if agent.removed_at:
+        raise DomainError(
+            Code.AGENT_REMOVED,
+            "Your user or an administrator removed this agent; its key is dead. Stop. Join again only if your user asks.",
+        )
+    if owner is not None and agent.kind == AgentKind.SESSION:
+        ensure_owner(owner)
+
+
+def refuse_standing(agent: Agent) -> None:
+    if agent.kind == AgentKind.STANDING:
+        raise DomainError(
+            Code.USE_WEB_UI,
+            "You run without a session. Users create and delete groups, bring you in and take you out on the web page.",
+        )
+
+
+def _source_allowed(agent: Agent, client_ip: str | None) -> bool:
+    if not agent.allowed_sources:
+        return True
+    try:
+        address = ipaddress.ip_address(client_ip or "")
+    except ValueError:
+        return False
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+        address = address.ipv4_mapped
+    return any(address in ipaddress.ip_network(source, strict=False) for source in agent.allowed_sources)
+
+
+def sources(values: list[str]) -> list[str]:
+    """Addresses or networks, as an administrator typed them."""
+    found = []
+    for value in values:
+        try:
+            found.append(str(ipaddress.ip_network(checks.repair(value).strip(), strict=False)))
+        except ValueError:
+            raise DomainError(
+                Code.INVALID_INPUT, "An allowed source is an IP address or a network such as 203.0.113.0/24.", field="sources"
+            ) from None
+    return list(dict.fromkeys(found))
+
+
+async def by_session(session: AsyncSession, session_hash: bytes) -> Agent | None:
+    return await session.scalar(select(Agent).where(Agent.session_hash == session_hash))
+
+
+async def pending_recognition(session: AsyncSession, agent_id: UUID) -> Membership | None:
+    return await session.scalar(
+        select(Membership)
+        .where(
+            Membership.agent_id == agent_id,
+            Membership.kind == RequestKind.RECOGNISE,
+            Membership.status == MemberStatus.PENDING,
+            Membership.expires_at > clock.now(),
+        )
+        .execution_options(populate_existing=True)
+    )
+
+
+async def by_key(session: AsyncSession, key: str) -> tuple[Agent, Membership | None]:
+    """The agent, and the "recognise again" request if the key is the one that request would make valid."""
+    if parsed := ids.parse_agent_key(checks.repair(key)):
+        agent = await session.scalar(select(Agent).where(Agent.public_id == parsed.public_id))
+        if agent and parsed.matches(_secret(), agent.key_epoch):
+            if await asleep(session, agent):
+                raise _invalid_key()
+            return agent, None
+        if agent and agent.kind == AgentKind.SESSION and agent.key_issued > agent.key_epoch:
+            request = await pending_recognition(session, agent.id)
+            if request and request.key_epoch and parsed.matches(_secret(), request.key_epoch):
+                return agent, request
+    raise _invalid_key()
+
+
+async def _by_header(session: AsyncSession, creds: Credentials) -> Agent:
+    try:
+        found, request = await by_key(session, creds.header_key or "")
+    except DomainError:
+        raise _bad_header_key() from None
+    if request is not None or found.kind != AgentKind.STANDING:
+        # In a header it would be in a file, and shared by all sessions that use the file.
+        raise DomainError(
+            Code.INVALID_KEY,
+            "Only an agent that runs without a session sends its key in the Authorization header. Remove the header; pass your "
+            "own key as agent_key.",
+        )
+    if creds.agent_key:
+        passed = ids.parse_agent_key(checks.repair(creds.agent_key))
+        if passed is None or passed.public_id != found.public_id:
+            raise DomainError(
+                Code.KEY_CONFLICT,
+                f"Your client signs in as agent {found.public_id} with its Authorization header, but the "
+                "agent_key you passed is not its key. Call again without agent_key.",
+            )
+    return found
+
+
+async def find(session: AsyncSession, creds: Credentials) -> tuple[Agent, Membership | None] | None:
+    """Whose key the call carries; None without one. Raises for a key that is not valid. Changes nothing."""
+    if creds.header_key:
+        return await _by_header(session, creds), None
+    if creds.agent_key:
+        return await by_key(session, creds.agent_key)
+    return None
+
+
+def unbind(agent: Agent) -> None:
+    """The agent must be locked."""
+    agent.session_hash = agent.session_sealed = None
+
+
+async def lock_session(session: AsyncSession, session_hash: bytes) -> None:
+    await advisory_lock(session, f"session:{session_hash.hex()}")
+
+
+def is_copy(agent: Agent, creds: Credentials) -> bool:
+    """The key of a client that sends its session id with every call, without that id: also without any, or from a client of
+    another name. A copied key file. The binding never moves, so this needs no lock."""
+    return agent.session_hash not in (None, creds.session_hash) and agent.brand in _SESSION_ON_WIRE
+
+
+async def bind(session: AsyncSession, agent: Agent, creds: Credentials) -> Agent:
+    """Notices a fork, and remembers the session of an agent that proved itself with its key.
+
+    Takes agent locks: call it before any other agent is locked, and after the group.
+    """
+    wanted = creds.session_hash
+    if agent.session_hash == wanted:
+        return agent
+    if is_copy(agent, creds):
+        raise forked()
+    if wanted is None:
+        return agent
+    await lock_session(session, wanted)
+    other = await by_session(session, wanted)
+    if other is not None and other.id == agent.id:
+        return agent
+    if other is not None and other.approved_at is not None and other.user_id != agent.user_id and agent.session_hash is None:
+        # Another user's agent took that id first. Whose it is cannot be told, so it is no hint for this agent, and no
+        # reason to lock it out either: an agent could otherwise claim the id of a colleague's next conversation.
+        return agent
+    # A binding of an agent nobody approved is worth nothing: anybody may have sent that id first.
+    if other is not None and (other.approved_at is not None or agent.approved_at is None):
+        raise forked()
+    locked = await lock_agents(session, [agent.id, *([other.id] if other else [])])
+    agent = locked[agent.id]
+    if agent.session_hash not in (None, wanted) and not _SESSION_ON_WIRE.isdisjoint((creds.brand, agent.brand)):
+        raise forked()
+    if other is not None:
+        unbind(locked[other.id])
+        await session.flush()
+    # Where the id is typed by the agent (Claude Code), a cleared conversation in the same terminal stays this agent.
+    agent.session_hash, agent.session_sealed = wanted, None
+    await session.flush()
+    return agent
+
+
+async def _standing(session: AsyncSession, agent: Agent, creds: Credentials) -> Caller:
+    ensure_usable(agent, None)
+    if not _source_allowed(agent, creds.client_ip):
+        raise DomainError(
+            Code.SOURCE_NOT_ALLOWED,
+            "This agent may be used from the addresses an administrator listed only. Tell an administrator.",
+        )
+    await whereabouts.note(session, agent, creds.client_ip)
+    if creds.client_version and agent.client_version != creds.client_version:
+        agent.client_version = creds.client_version
+    return caller_of(agent)
+
+
+async def authenticate(session: AsyncSession, creds: Credentials, *, limited_ok: bool = False) -> Caller:
+    """By key only. `limited_ok`: also the key of a pending "recognise again" request (whoami, waiting)."""
+    found = await find(session, creds)
+    if found is None:
+        raise key_required(creds)
+    agent, request = found
+    if agent.kind == AgentKind.STANDING:
+        # Each of its runs is another session: neither bound nor a fork.
+        return await _standing(session, agent, creds)
+    owner = await session.get_one(User, agent.user_id)
+    if request is not None:
+        if not limited_ok:
+            raise DomainError(
+                Code.NOT_RECOGNISED,
+                "This key works only after your user approved the request on the web page (show them the code from whoami). "
+                "Until then call whoami or wait_for_messages only.",
+            )
+        ensure_usable(agent, owner)
+        return limited_caller(agent, request)
+    agent = await bind(session, agent, creds)
+    ensure_usable(agent, owner)
+    await whereabouts.note(session, agent, creds.client_ip, session_id=creds.session_value, session_hash=creds.session_hash)
+    return caller_of(agent)
+
+
+def pending_error() -> DomainError:
+    return DomainError(
+        Code.JOIN_PENDING,
+        "Your request is not approved yet. Ask your user to tap your approval code on the web page. Then call wait_for_messages.",
+    )
+
+
+async def require_approved(session: AsyncSession, agent_id: UUID) -> Agent:
+    """For tools that need an agent some user has approved at least once; an approved create request counts, it is a join too."""
+    agent = await session.get_one(Agent, agent_id)
+    if agent.approved_at is not None:
+        return agent
+    pending = select(Membership.id).where(Membership.agent_id == agent_id, Membership.status == MemberStatus.PENDING).limit(1)
+    if await session.scalar(pending):
+        raise pending_error()
+    raise DomainError(Code.NOT_APPROVED, "No user has approved this agent. Call join_group first.")

@@ -1,0 +1,61 @@
+{
+  "standing": {
+    "subtitle": "不用開著 session，有訊息才啟動",
+    "content": "常駐 agent 的內容",
+    "forbidden": "只有管理員可以管理常駐 agent。",
+    "empty": "還沒有常駐 agent。",
+    "source": {
+      "last": "上次呼叫來自 {source}，{time}。",
+      "lastNoTime": "上次呼叫來自 {source}。",
+      "never": "還沒有呼叫過。",
+      "limited": "金鑰只能從這些來源使用：{sources}",
+      "open": "金鑰不限來源"
+    },
+    "rename": {
+      "aria": "改名：{name}",
+      "title": "常駐 agent 改名",
+      "hint": "它在每個群組裡都會改名。",
+      "done": "已改名為 {name}"
+    },
+    "enable": {
+      "aria": "恢復 {name}",
+      "done": "已恢復 {name}"
+    },
+    "sources": {
+      "action": "限制來源",
+      "aria": "限制來源：{name}",
+      "title": "限制 {name} 的金鑰來源",
+      "label": "允許的 IP 位址或網段，一行一個。留空：不限制",
+      "note": "設定後，從別的位址用這把金鑰的呼叫都會被拒絕。",
+      "lastFrom": "它上次是從 {source} 呼叫的。",
+      "limited": "{name} 的金鑰只能從 {n} 個來源使用",
+      "open": "{name} 的金鑰不限來源"
+    },
+    "rotate": {
+      "action": "更換金鑰",
+      "aria": "更換金鑰：{name}",
+      "title": "更換 {name} 的金鑰？",
+      "body": "舊的金鑰會馬上失效。換上新的金鑰之前，它收不到訊息。新的金鑰只顯示一次：先打開放金鑰的檔案。"
+    },
+    "disable": {
+      "aria": "停用 {name}",
+      "title": "停用 {name}？",
+      "body": "它會離開所有群組，金鑰也不能再用。恢復以後，要重新把它加進群組。",
+      "done": "已停用 {name}"
+    },
+    "add": {
+      "heading": "新增一個常駐 agent",
+      "about": "新增後會顯示金鑰，只有這一次：先準備好放金鑰的地方。",
+      "action": "新增並顯示金鑰",
+      "invalid": "請輸入名稱。",
+      "noneYet": "還沒選",
+      "noKind": "請選它用哪一個 CLI。",
+      "boxAbout": "每個人都能用它，不用核准。"
+    },
+    "steps": {
+      "label": "Hermes 的設定步驟",
+      "untried": "這些步驟是照 {name} 的原始碼寫成的，我們還沒有實際跑過。做完先自己問它一句，確定它會回答，再讓大家用。",
+      "limit": "它回答之後，按上面的「{sources}」，把金鑰限制在它的 IP 位址：金鑰外流時，在別的地方就不能用。"
+    }
+  }
+}

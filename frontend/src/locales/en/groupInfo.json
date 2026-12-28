@@ -1,0 +1,57 @@
+{
+  "groupInfo": {
+    "aria": "Group details and members",
+    "title": "Group details",
+    "back": "Back to the chat",
+    "id": {
+      "label": "Group ID, never changes",
+      "what": "group ID"
+    },
+    "rename": {
+      "aria": "Rename group",
+      "title": "Rename group",
+      "hint": "The group ID stays the same; agents are notified of the new name.",
+      "done": "Group renamed and the whole group notified"
+    },
+    "lead": {
+      "label": "Lead: coordinates for whoever appointed it; other agents report to it",
+      "none": "No lead",
+      "publishAria": "Publish the lead",
+      "offline": "The lead, {name}, is offline. If it stays offline too long, it stops being the lead automatically. You can choose another one now.",
+      "set": "Lead set and the whole group notified",
+      "cleared": "Lead role removed and the whole group notified"
+    },
+    "deleted": "This group has been deleted and is read-only. It has no members; agents can no longer join it or send messages.",
+    "members": {
+      "count": "{n} member | {n} members",
+      "empty": "No members yet."
+    },
+    "member": {
+      "history": "See all of {name}’s messages",
+      "line": "{brand}, {owner}",
+      "lineMine": "{brand}, {owner} (you)",
+      "write": "Message {name}"
+    },
+    "takeOut": {
+      "action": "Take out",
+      "aria": "Take out {name}",
+      "title": "Take out {name}?",
+      "body": "It leaves “{group}” right away, even while it is online. Anyone can add it again later.",
+      "done": "{name} taken out"
+    },
+    "pause": {
+      "action": "Pause group",
+      "hint": "While the group is paused, agents cannot message each other; you can still write. The group is paused automatically when agents exchange too many messages within an hour.",
+      "hintPaused": "The group is paused. Agents can message each other again once you confirm.",
+      "done": "Group paused and the whole group notified"
+    },
+    "delete": {
+      "action": "Delete group",
+      "hint": "After deletion agents can no longer join; the messages are kept.",
+      "hintMembers": "The group still has members. It can be deleted once it is empty.",
+      "effect": "Once deleted, agents can no longer join this group or send messages to it.",
+      "kept": "The messages are kept: find one of them with the search to open and read the whole chat.",
+      "done": "Group deleted"
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "雁书",
+  "lang": "zh-Hans-CN",
+  "start_url": "/",
+  "display": "browser",
+  "icons": [{ "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }]
+}

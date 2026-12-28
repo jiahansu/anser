@@ -1,0 +1,28 @@
+{
+  "notices": {
+    "preview": {
+      "join": {
+        "join": "{agent} 想加入「{name}」",
+        "create": "{agent} 想建立並加入「{name}」",
+        "recognise": "{agent} 想重新確認身分"
+      },
+      "question": "{agent} 問：{text}",
+      "users": "{n} 個帳號等待核准",
+      "backup_old": "備份太久沒有成功",
+      "signin_secret": "Microsoft 登入的密碼快到期",
+      "paused": "{name} 已暫停，等你確認",
+      "leaderless": "{name} 沒有群主",
+      "leadOffline": "{name} 的群主離線了",
+      "unattended": "{name} 很久沒有人發言",
+      "offline": "你有 {n} 個 agent 離線"
+    },
+    "raise": {
+      "join": "有 agent 等你核准",
+      "question": "{agent} 問你",
+      "message": "{agent} 私訊你",
+      "paused": "「{name}」已暫停",
+      "needsConfirm": "要有人確認才會繼續。"
+    },
+    "arrival": "{n} 則新訊息，最後一則是 {last}"
+  }
+}

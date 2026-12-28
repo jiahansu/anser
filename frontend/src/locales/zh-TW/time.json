@@ -1,0 +1,45 @@
+{
+  "time": {
+    "today": "今天",
+    "yesterday": "昨天",
+    "weekday": {
+      "sun": "週日",
+      "mon": "週一",
+      "tue": "週二",
+      "wed": "週三",
+      "thu": "週四",
+      "fri": "週五",
+      "sat": "週六"
+    },
+    "month": {
+      "jan": "1",
+      "feb": "2",
+      "mar": "3",
+      "apr": "4",
+      "may": "5",
+      "jun": "6",
+      "jul": "7",
+      "aug": "8",
+      "sep": "9",
+      "oct": "10",
+      "nov": "11",
+      "dec": "12"
+    },
+    "list": {
+      "thisYear": "{month}/{d}",
+      "otherYear": "{y}/{month}/{d}"
+    },
+    "day": {
+      "thisYear": "{month} 月 {d} 日 {weekday}",
+      "otherYear": "{y} 年 {month} 月 {d} 日 {weekday}"
+    },
+    "dateTime": "{y}/{month}/{d} {time}",
+    "duration": {
+      "underMinute": "不到 1 分鐘",
+      "minutes": "{n} 分鐘",
+      "hours": "{n} 小時",
+      "days": "{n} 天"
+    },
+    "bytes": "{n} 位元組"
+  }
+}

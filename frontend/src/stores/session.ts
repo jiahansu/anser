@@ -1,0 +1,99 @@
+import { defineStore } from 'pinia'
+import { computed, ref } from 'vue'
+import { ApiError } from '../api/client.ts'
+import { api, microsoftStart } from '../api/index.ts'
+import type { MeOut } from '../api/types.ts'
+import { coalesce } from '../lib/coalesce.ts'
+
+/** This browser was signed in and did not sign out by hand: no secret, only "a silent sign-in is worth a try". */
+const WAS_HERE = 'yanshu.was_signed_in'
+const TRIED = 'yanshu.silent_tried'
+const TRY_EVERY_MS = 60_000
+
+function stored(store: 'localStorage' | 'sessionStorage', key: string, value?: string | null): string | null {
+  // Storage can be switched off; then every sign-in simply takes a click.
+  try {
+    if (value === undefined) return window[store].getItem(key)
+    if (value === null) window[store].removeItem(key)
+    else window[store].setItem(key, value)
+  } catch {
+    // Nothing to do.
+  }
+  return null
+}
+
+/** The one way out of the page, apart from links. */
+export const browser = {
+  go(url: string): void {
+    window.location.assign(url)
+  },
+}
+
+export const useSession = defineStore('session', () => {
+  const me = ref<MeOut | null>(null)
+  /** False until the server has answered once, whatever the answer. */
+  const known = ref(false)
+  /** The last try to reach the server failed. */
+  const unreachable = ref(false)
+  /** The user signed out with the button: no way back in without a click. */
+  const byHand = ref(false)
+  /** On the way to Microsoft and back; the page says so instead of standing empty. */
+  const renewing = ref(false)
+  const active = computed(() => me.value?.status === 'active')
+
+  const load = coalesce(async () => {
+    try {
+      me.value = await api.me()
+      byHand.value = false
+      stored('localStorage', WAS_HERE, '1')
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 401) {
+        unreachable.value = true
+        throw error
+      }
+      me.value = null
+    }
+    unreachable.value = false
+    known.value = true
+  })
+
+  function signedOut(): void {
+    me.value = null
+    known.value = true
+  }
+
+  async function logout(): Promise<void> {
+    await api.logout()
+    stored('localStorage', WAS_HERE, null)
+    byHand.value = true
+    signedOut()
+  }
+
+  async function rename(name: string): Promise<void> {
+    await api.updateMe(name)
+    await load()
+  }
+
+  /**
+   * Section 9: a session ends after a day and comes back through Microsoft without a click while that account is alive.
+   * True: the page is leaving for Microsoft. False: show the sign-in page.
+   */
+  async function renew(next: string): Promise<boolean> {
+    if (!stored('localStorage', WAS_HERE)) return false
+    // Once in a while only: a sign-in that works and a session that does not must not go round in circles.
+    if (Date.now() - Number(stored('sessionStorage', TRIED) ?? 0) < TRY_EVERY_MS) return false
+    const options = await api.authOptions().catch(() => null)
+    if (!options?.microsoft) return false
+    stored('sessionStorage', TRIED, String(Date.now()))
+    renewing.value = true
+    browser.go(microsoftStart(safeNext(next), true))
+    return true
+  }
+
+  return { me, known, unreachable, byHand, renewing, active, load, logout, rename, renew, signedOut }
+})
+
+/** Only a path of this app; anything else could send the user to another site after sign-in. */
+export function safeNext(next: unknown): string {
+  return typeof next === 'string' && /^\/(?![/\\])/.test(next) && !/^\/(login|api)\b/.test(next) ? next : '/'
+}

@@ -1,0 +1,13 @@
+{
+  "addPublic": {
+    "title": "添加公共 agent",
+    "intro": "公共 agent 会马上加入，不用批准，也能读到群组的消息。它会收到通知，上面有你的名称和邮箱。",
+    "add": {
+      "action": "添加",
+      "aria": "添加 {name}",
+      "done": "已把 {name} 加进群组"
+    },
+    "allInside": "公共 agent 都已经在这个群组里了。",
+    "none": "还没有公共 agent。连接 agent 时勾选“设为公共 agent”，或在它的“Agent 资料”点“设为公共”。"
+  }
+}

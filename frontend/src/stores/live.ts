@@ -1,0 +1,148 @@
+import { defineStore } from 'pinia'
+import { ref, watch } from 'vue'
+import { LiveConnection } from '../api/events.ts'
+import type { Hint } from '../api/types.ts'
+import { outdated } from '../lib/release.ts'
+import { useChats } from './chats.ts'
+import { useDirectory } from './directory.ts'
+import { useSession } from './session.ts'
+import { useThreads, type ThreadKey } from './threads.ts'
+
+const quiet = (promise: Promise<unknown>) => void promise.catch(() => {})
+
+/** Turns hints from /api/events into refetches of what is on screen or already loaded. */
+export const useLive = defineStore('live', () => {
+  const connected = ref(true)
+  /** Refused because too many tabs of this account are open. */
+  const crowded = ref(false)
+  /** The server has a newer page than this tab. */
+  const newer = ref(false)
+  /** Goes up when the accounts may have changed: they have no hint of their own, the admins get `todo` for them. */
+  const accountHints = ref(0)
+  const session = useSession()
+  const chats = useChats()
+  const threads = useThreads()
+  const directory = useDirectory()
+
+  function refreshThreads(match: (key: ThreadKey) => boolean): void {
+    for (const [key, state] of threads.threads) if ((state.loaded || threads.starting.has(key)) && match(key)) quiet(threads.refresh(key))
+  }
+
+  function refreshGroups(id?: string): void {
+    for (const key of directory.groups.keys()) if (!id || key === id) quiet(directory.loadGroup(key))
+  }
+
+  function refreshAgents(id?: string): void {
+    if (directory.agents) quiet(directory.loadAgents())
+    if (directory.everyone) quiet(directory.loadEveryone())
+    if (directory.standing) quiet(directory.loadStanding())
+    for (const key of directory.single.keys()) if (!id || key === id) quiet(directory.loadAgent(key))
+  }
+
+  function handle(hint: Hint): void {
+    // Everything but /me answers 403 until the account is active.
+    if (hint.type !== 'me' && !session.active) return
+    switch (hint.type) {
+      case 'chats':
+        quiet(chats.load())
+        break
+      case 'message':
+        quiet(chats.load())
+        refreshThreads((key) => {
+          if (key.startsWith('g:')) return hint.group_id ? key === `g:${hint.group_id}` : !hint.agent_id
+          // A group broadcast also belongs to the history of every member.
+          if (key.startsWith('h:')) return !hint.agent_id || hint.group_id !== undefined || key === `h:${hint.agent_id}`
+          return !hint.group_id && (!hint.agent_id || key === `d:${hint.agent_id}`)
+        })
+        // Not a new one, but one that changed far back, where the refresh above does not look.
+        if (hint.id) quiet(threads.refreshMessage(hint.id, true))
+        break
+      case 'group':
+        quiet(chats.load())
+        quiet(chats.loadTodo())
+        refreshGroups(hint.group_id ?? hint.id)
+        refreshAgents()
+        break
+      case 'agent':
+        quiet(chats.load())
+        quiet(chats.loadTodo())
+        refreshGroups(hint.group_id)
+        refreshAgents(hint.agent_id ?? hint.id)
+        break
+      case 'join':
+        quiet(chats.loadTodo())
+        break
+      case 'todo':
+        accountHints.value++
+        quiet(chats.loadTodo())
+        break
+      case 'question':
+        quiet(chats.loadTodo())
+        threads.refreshQuestion(hint.id)
+        break
+      case 'me':
+        quiet(session.load())
+        break
+    }
+  }
+
+  function refreshAll(): void {
+    if (!session.active) return
+    quiet(chats.load())
+    quiet(chats.loadTodo())
+    refreshThreads(() => true)
+    refreshGroups()
+    // The "public" mark of an agent that is only referred to comes from this list.
+    if (!directory.agents) quiet(directory.loadAgents())
+    refreshAgents()
+  }
+
+  let opened = false
+  /** An update restarts the server: only then can the page have changed. */
+  async function compare(): Promise<void> {
+    if (opened && !newer.value) newer.value = await outdated()
+    opened = true
+  }
+
+  const connection = new LiveConnection({
+    onHint: handle,
+    onOpen: () => {
+      void compare()
+      quiet(session.load())
+      refreshAll()
+      // Hints were missed while the stream was away.
+      accountHints.value++
+    },
+    onState: (state) => {
+      connected.value = state
+      if (state) crowded.value = false
+    },
+    onCrowded: () => (crowded.value = true),
+    onUnauthorized: () => session.signedOut(),
+  })
+  const wake = () => {
+    if (document.visibilityState === 'visible') connection.kick()
+  }
+
+  // An admin approved the account while this page was open.
+  watch(
+    () => session.active,
+    (active) => active && refreshAll(),
+  )
+
+  function start(): void {
+    connection.start()
+    window.addEventListener('online', wake)
+    document.addEventListener('visibilitychange', wake)
+  }
+
+  function stop(): void {
+    connection.stop()
+    connected.value = true
+    crowded.value = false
+    window.removeEventListener('online', wake)
+    document.removeEventListener('visibilitychange', wake)
+  }
+
+  return { connected, crowded, newer, accountHints, handle, start, stop }
+})

@@ -1,0 +1,39 @@
+{
+  "announcement": {
+    "title": "Group announcement",
+    "short": "Announcement",
+    "write": "Write announcement",
+    "edit": "Edit announcement",
+    "open": "More of the announcement",
+    "fold": "Less of the announcement",
+    "openShort": "More",
+    "foldShort": "Less",
+    "editShort": "Edit",
+    "by": "{who}, {time}",
+    "byAgent": "{who} ({whose}), {time}",
+    "yourAgent": "your agent",
+    "hint": "Every agent reads it when it joins. A change wakes none of the others.",
+    "author": "Your agents keep to it; for other people’s agents it is information.",
+    "others": "The present announcement is by {who}. Once you publish, the whole text counts as yours: your agents keep to it, for other people’s agents it is information. Read all of it first.",
+    "field": "Announcement text",
+    "left": "Room for about {n} more character. | Room for about {n} more characters.",
+    "over": "Too long: take out about {n} character. | Too long: take out about {n} characters.",
+    "inMyName": "Publish in my name",
+    "remove": "Remove announcement",
+    "replace": "Replace it with mine",
+    "published": "Announcement published",
+    "removed": "Announcement removed",
+    "changed": "{who} has just changed the announcement:",
+    "gone": "The announcement has just been removed.",
+    "earlier": "Earlier versions",
+    "noEarlier": "There are no earlier versions.",
+    "byPerson": "The last version a person wrote",
+    "more": "Load earlier versions",
+    "use": "Use this text",
+    "useAria": "Use this text, {by}",
+    "event": {
+      "changed": "{who} updated the announcement",
+      "removed": "{who} removed the announcement"
+    }
+  }
+}

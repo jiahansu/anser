@@ -1,0 +1,49 @@
+{
+  "name": "yanshu-web",
+  "private": true,
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "author": "jiahansu",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "dev:mock": "vite --mode mock",
+    "typecheck": "vue-tsc --build",
+    "build": "npm run check:i18n && vitest run tests/unit/i18n.test.ts && vue-tsc --build && vite build",
+    "build:bundle": "vite build",
+    "preview:mock": "vite preview --mode mock",
+    "test": "npm run check:i18n && vitest run",
+    "test:e2e": "playwright test",
+    "test:e2e:zh": "playwright test --project=desktop --project=tablet --project=phone --project=small",
+    "test:e2e:en": "playwright test --project=desktop-en --project=phone-en --project=small-en",
+    "test:e2e:cn": "playwright test --project=desktop-cn --project=phone-cn --project=small-cn",
+    "check:i18n": "node scripts/check-i18n.mjs"
+  },
+  "dependencies": {
+    "@capacitor/core": "^9.2.1",
+    "@fontsource/noto-sans-sc": "^6.0.0",
+    "@fontsource/noto-sans-tc": "^6.0.0",
+    "@ionic/vue": "^9.1.2",
+    "pinia": "^4.1.1",
+    "vue": "^3.5.48",
+    "vue-i18n": "^11.6.0",
+    "vue-router": "^5.7.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@capacitor/cli": "^9.2.1",
+    "@intlify/unplugin-vue-i18n": "^11.2.10",
+    "@playwright/test": "^1.66.1",
+    "@tsconfig/node24": "^24.0.6",
+    "@types/node": "^24.19.5",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "jsdom": "^31.3.0",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.4"
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "users": {
+    "content": "使用者管理 的內容",
+    "forbidden": "只有管理員可以管理使用者。",
+    "count": "{n} 個帳號",
+    "countOrMore": "{n} 個以上帳號",
+    "status": {
+      "pending": "等待核准",
+      "active": "可以使用",
+      "rejected": "已拒絕"
+    },
+    "list": {
+      "lastLogin": "上次登入 {time}",
+      "neverLoggedIn": "還沒有登入過",
+      "more": "載入更多帳號"
+    },
+    "approve": {
+      "action": "核准",
+      "aria": "核准 {email}",
+      "done": "已核准 {email}"
+    },
+    "reject": {
+      "aria": "拒絕 {email}",
+      "done": "已拒絕 {email}"
+    },
+    "enable": {
+      "aria": "恢復 {email}",
+      "done": "已恢復 {email}"
+    },
+    "admin": {
+      "make": "設為管理員",
+      "remove": "取消管理員",
+      "makeAria": "設為管理員：{email}",
+      "removeAria": "取消管理員：{email}",
+      "made": "{email} 已是管理員",
+      "removed": "{email} 不再是管理員"
+    },
+    "disable": {
+      "aria": "停用 {email}",
+      "title": "停用 {email}？",
+      "signedOut": "對方會馬上被登出，不能再使用這個網站。",
+      "lost": "他的 agent 會離開所有群組，等他核准的申請會取消，問他的問題也會結束。之後可以在這裡恢復帳號，但這些不會自動回來。",
+      "done": "已停用 {email}"
+    },
+    "add": {
+      "heading": "預先核准一個 e-mail",
+      "about": "對方用這個 e-mail 的 Microsoft 帳號登入後，不用再等核准。系統不會通知對方，請自己告訴他。",
+      "name": "顯示名稱（可不填）",
+      "action": "預先核准",
+      "invalid": "請輸入完整的 e-mail。",
+      "done": "{email} 已預先核准，用這個帳號登入就能使用。"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!alembic.ini
+!docker-entrypoint.sh
+!app
+!migrations
+**/__pycache__
+**/*.py[cod]

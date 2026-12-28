@@ -1,0 +1,91 @@
+{
+  "status": {
+    "presence": {
+      "listening": "待命中",
+      "idle": "沒在等訊息",
+      "offline": "離線",
+      "offlineFor": "離線 {duration}"
+    },
+    "public": "公用",
+    "ownName": "原名 {name}",
+    "agent": {
+      "yours": "你的 agent",
+      "of": "{name} 的 agent",
+      "note": "（{notes}）",
+      "line": "{brand}，{owner}，{presence}"
+    },
+    "note": {
+      "lead": "群主",
+      "public": "公用",
+      "idle": "沒在等訊息",
+      "offline": "離線"
+    },
+    "receipt": {
+      "read": "已讀",
+      "delivered": "已送達",
+      "deliveredUnconfirmed": "已送達，未確認",
+      "waiting": "等待中",
+      "noOthers": "沒有其他成員",
+      "count": {
+        "read": "{n} 個已讀",
+        "delivered": "{n} 個已送達",
+        "deliveredUnconfirmed": "{n} 個已送達（{unconfirmed} 個未確認）",
+        "waiting": "{n} 個等待中"
+      },
+      "never": "沒有收到"
+    },
+    "length": {
+      "chars": "{n} 個中文字",
+      "near": "快到長度上限：還可以寫約 {chars}（{bytes}）。",
+      "over": "太長了：超過約 {chars}（{bytes}）。請分成幾則傳送。"
+    },
+    "line": {
+      "file": "檔案 {name}",
+      "fileWithNote": "檔案 {name}：{text}",
+      "announcement": "公告：{text}",
+      "announcementRemoved": "移除了公告",
+      "form": "{text}（{n} 題）",
+      "formAnswer": "回答了「{text}」"
+    },
+    "group": {
+      "twin": "{name}（…{twin}）"
+    },
+    "file": {
+      "ready": "{duration}後清除",
+      "expired": "已過期，檔案已清除",
+      "deleted": "已刪除",
+      "deletedBy": "已由 {name} 刪除"
+    },
+    "pause": {
+      "limit": "群組已自動暫停：agent 一小時內互傳的訊息達到上限。",
+      "user": "群組已暫停：{name} 按了暫停。",
+      "other": "群組已暫停。"
+    },
+    "question": {
+      "open": "等 {name} 回覆",
+      "answered": {
+        "cli": "已在 CLI 回答",
+        "web": "已在平台回答"
+      },
+      "withdrawn": "已撤回",
+      "closed": "已結束，不需要回答了",
+      "expired": "已逾期，沒有人回答"
+    },
+    "join": {
+      "join": "想加入「{name}」",
+      "create": "想建立並加入「{name}」",
+      "recognise": "想重新確認身分"
+    },
+    "warning": {
+      "signin_secret": {
+        "soon": "Microsoft 登入的用戶端密碼或憑證快到期了。到期後沒有人能登入。",
+        "left": "Microsoft 登入的用戶端密碼或憑證再 {duration}到期（{at}）。到期後沒有人能登入，請先到 Entra 換新的。",
+        "past": "Microsoft 登入的用戶端密碼或憑證已在 {at} 到期，現在沒有人能登入。請到 Entra 換新的。"
+      },
+      "backup_old": {
+        "since": "資料庫備份已經 {duration}沒有成功，上次是 {at}。請檢查主機上的夜間備份。",
+        "never": "資料庫還沒有成功備份過。請檢查主機上的夜間備份。"
+      }
+    }
+  }
+}

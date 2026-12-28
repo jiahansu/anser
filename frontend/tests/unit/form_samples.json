@@ -1,0 +1,80 @@
+[
+  {
+    "say": "every kind, a remark, one left out",
+    "form": [
+      { "question": "DB?", "template": "pick_one", "options": ["PostgreSQL", "SQLite"], "optional": false },
+      { "question": "Checks?", "template": "pick_several", "options": ["Unit", "Browser"], "optional": false },
+      { "question": "Tonight?", "template": "yes_no", "options": ["yes", "no"], "optional": false },
+      { "question": "Port?", "template": "short_answer", "options": [], "optional": true }
+    ],
+    "letters": [true, true, true, false],
+    "answers": [
+      { "picked": ["SQLite"], "own_words": "for now" },
+      { "picked": ["Unit", "Browser"], "own_words": null },
+      { "picked": ["yes"], "own_words": null },
+      { "picked": [], "own_words": null }
+    ],
+    "missing": []
+  },
+  {
+    "say": "two needed ones are empty",
+    "form": [
+      { "question": "A1", "template": "short_answer", "options": [], "optional": false },
+      { "question": "A2", "template": "short_answer", "options": [], "optional": true },
+      { "question": "A3", "template": "yes_no", "options": ["yes", "no"], "optional": false }
+    ],
+    "letters": [false, false, true],
+    "answers": [
+      { "picked": [], "own_words": null },
+      { "picked": [], "own_words": "8080" },
+      { "picked": [], "own_words": null }
+    ],
+    "missing": [1, 3]
+  },
+  {
+    "say": "own words instead of a choice",
+    "form": [{ "question": null, "template": "agree_disagree", "options": ["agree", "disagree"], "optional": false }],
+    "letters": [true],
+    "answers": [{ "picked": [], "own_words": "ask me tomorrow" }],
+    "missing": []
+  },
+  {
+    "say": "all optional, none answered",
+    "form": [
+      { "question": "A1", "template": "short_answer", "options": [], "optional": true },
+      { "question": "A2", "template": "short_answer", "options": [], "optional": true }
+    ],
+    "letters": [false, false],
+    "answers": [
+      { "picked": [], "own_words": null },
+      { "picked": [], "own_words": null }
+    ],
+    "missing": [1, 2]
+  },
+  {
+    "say": "all optional, one answered",
+    "form": [
+      { "question": "A1", "template": "short_answer", "options": [], "optional": true },
+      { "question": "A2", "template": "short_answer", "options": [], "optional": true }
+    ],
+    "letters": [false, false],
+    "answers": [
+      { "picked": [], "own_words": null },
+      { "picked": [], "own_words": "8080" }
+    ],
+    "missing": []
+  },
+  {
+    "say": "a label that is a letter itself: no letters beside that question's choices",
+    "form": [
+      { "question": "Which team?", "template": "pick_one", "options": ["B", "Another"], "optional": false },
+      { "question": "Which plan?", "template": "pick_one", "options": ["A plan", "B plan"], "optional": false }
+    ],
+    "letters": [false, true],
+    "answers": [
+      { "picked": ["B"], "own_words": null },
+      { "picked": [], "own_words": "B or A, you decide" }
+    ],
+    "missing": []
+  }
+]

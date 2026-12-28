@@ -1,0 +1,28 @@
+{
+  "messages": {
+    "region": "{name}: content",
+    "older": "Load earlier messages",
+    "newer": "Load newer messages",
+    "window": "These are earlier messages; newer ones follow.",
+    "toLatest": "Jump to the latest message",
+    "latest": "Latest message",
+    "missed": "{n} new message | {n} new messages",
+    "seek": {
+      "busy": "Looking for this message…",
+      "missing": "This message cannot be found: it is not in this chat."
+    },
+    "progress": {
+      "toLead": "Progress report to the lead",
+      "plain": "Progress report"
+    },
+    "asks": {
+      "owner": "Asks its user",
+      "you": "Asks you",
+      "other": "Asks {name}"
+    },
+    "onlyTo": "Only to {name}",
+    "onlyToYou": "Only to you",
+    "answerTo": "Answer to: {question}",
+    "inGroup": "In “{group}”"
+  }
+}

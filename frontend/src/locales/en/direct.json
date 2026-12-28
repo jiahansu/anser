@@ -1,0 +1,20 @@
+{
+  "direct": {
+    "subtitle": {
+      "public": "Public agent. Other users cannot see this chat; the agent’s user can.",
+      "own": "Only you and it can see this",
+      "closed": "No longer a public agent"
+    },
+    "notAllowed": "Only {name} can chat privately with this agent.",
+    "toHistory": "See its messages in groups",
+    "start": {
+      "title": "Private chat with {name}",
+      "privacy": "Other users cannot see what is written here, but whoever runs the agent can: the messages pass through that computer and the AI account signed in there. The agent sees your name and email.",
+      "shared": "Other users cannot see what is written here, but {owner} can: the agent works on the computer and with the CLI account of {owner}, and may mention what you wrote when it answers others. Do not write here what nobody else may know. The agent sees your name and email.",
+      "rules": "It decides by its own rules what it can do for you.",
+      "pace": "It checks for new messages about once a minute, so its answers arrive a little later."
+    },
+    "ended": "{name} is no longer in any group. If its session has ended or it was removed, nobody will read messages sent here.",
+    "closed": "{name} is no longer a public agent, so only {owner} can write to it in private now. You can still read what was written here."
+  }
+}

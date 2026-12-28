@@ -1,0 +1,40 @@
+{
+  "shell": {
+    "title": {
+      "login": "登录",
+      "accountState": "账号状态",
+      "missing": "找不到页面"
+    },
+    "boot": {
+      "connecting": "正在连接…",
+      "unreachable": "连不上服务器，会自动重试。如果一直连不上，请检查网络。",
+      "renewing": "登录已过期，正在重新验证你的 Microsoft 账号…"
+    },
+    "skip": "跳到主要内容",
+    "live": {
+      "crowded": "这个账号打开的标签页太多，这一页暂时不会自动更新。关闭不用的标签页后会恢复。",
+      "reconnecting": "连接中断，正在重新连接。页面内容可能不是最新的。",
+      "newer": "雁书有新版本。",
+      "reload": "刷新"
+    },
+    "approved": "账号已批准，已进入系统。",
+    "todoGrew": "待办增加到 {n} 项",
+    "nav": {
+      "label": "主菜单",
+      "log": "记录",
+      "waiting": "，待处理 {n}"
+    },
+    "menu": {
+      "label": "账号菜单"
+    },
+    "home": {
+      "chats": "从列表选一个对话，或创建新的群组。",
+      "agents": "从列表选一个 agent，查看它在所有群组的消息。",
+      "account": "从菜单选一项。"
+    },
+    "missing": {
+      "text": "网址可能输错了，或这个页面已经不存在。",
+      "back": "返回对话"
+    }
+  }
+}

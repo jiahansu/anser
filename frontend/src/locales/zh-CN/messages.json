@@ -1,0 +1,28 @@
+{
+  "messages": {
+    "region": "{name} 的内容",
+    "older": "加载更早的消息",
+    "newer": "加载较新的消息",
+    "window": "这里是较早的消息，后面还有较新的消息。",
+    "toLatest": "跳到最新消息",
+    "latest": "最新消息",
+    "missed": "{n} 条新消息",
+    "seek": {
+      "busy": "正在找这条消息…",
+      "missing": "找不到这条消息，它不在这个对话里。"
+    },
+    "progress": {
+      "toLead": "向群主汇报进度",
+      "plain": "汇报进度"
+    },
+    "asks": {
+      "owner": "问它的用户",
+      "you": "问你",
+      "other": "问 {name}"
+    },
+    "onlyTo": "只发给 {name}",
+    "onlyToYou": "只发给你",
+    "answerTo": "回答：{question}",
+    "inGroup": "在“{group}”"
+  }
+}

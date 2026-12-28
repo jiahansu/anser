@@ -1,0 +1,43 @@
+{
+  "composer": {
+    "aria": "Send a message",
+    "to": {
+      "label": "To",
+      "all": "Whole group ({n} agent) | Whole group ({n} agents)",
+      "one": "Only to {name}{note}",
+      "gone": "Only to {name} (left)"
+    },
+    "gone": "{name} is no longer in this group. Choose a new recipient.",
+    "oneHint": "Only {name} receives this, but everyone who can see this group can read it. Use a private chat for what others should not see.",
+    "text": "Message",
+    "placeholder": {
+      "direct": "Message {name}",
+      "all": "To the whole group"
+    },
+    "send": {
+      "all": "Broadcast",
+      "one": "Send"
+    },
+    "sent": {
+      "all": "Broadcast sent",
+      "one": "Sent to {name}"
+    },
+    "files": {
+      "attach": "Attach files",
+      "list": "Attached files",
+      "attached": "{n} file attached | {n} files attached",
+      "drop": "Drop to attach",
+      "progress": "Upload progress",
+      "sending": "Uploading",
+      "stopped": "Upload stopped",
+      "failed": "The files for “{name}” were not sent",
+      "lost": "Attach these files again: {names}",
+      "refused": {
+        "large": "Larger than {size}, not attached: {names}",
+        "empty": "Empty, not attached: {names}",
+        "folder": "Folders cannot be sent, not attached: {names}",
+        "many": "At most {n} file at once, not attached: {names} | At most {n} files at once, not attached: {names}"
+      }
+    }
+  }
+}

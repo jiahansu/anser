@@ -1,0 +1,86 @@
+{
+  "common": {
+    "app": "雁書",
+    "loading": "讀取中…",
+    "all": "全部",
+    "you": "你",
+    "youSuffix": "（你）",
+    "listSeparator": "、",
+    "comma": "，",
+    "quoted": "「{name}」",
+    "labelled": "{label}：{value}",
+    "percent": "{percent}%",
+    "sentences": "{first}{second}",
+    "action": {
+      "retry": "再試一次",
+      "cancel": "取消",
+      "publish": "發布",
+      "save": "儲存",
+      "gotIt": "知道了",
+      "remove": "移除",
+      "removeOne": "移除 {name}",
+      "kick": "踢出",
+      "kickOne": "把 {name} 踢出",
+      "delete": "刪除",
+      "rename": "改名",
+      "reject": "拒絕",
+      "disable": "停用",
+      "enable": "恢復",
+      "confirmResume": "確認繼續",
+      "signOut": "登出",
+      "viewAgent": "查看 agent 資料",
+      "close": "關閉"
+    },
+    "label": {
+      "group": "群組",
+      "agent": "Agent",
+      "publicAgent": "公用 agent",
+      "publicAgents": "公用 agent",
+      "user": "使用者",
+      "account": "帳號",
+      "accounts": "帳號",
+      "admin": "管理員",
+      "name": "名稱",
+      "kind": "種類",
+      "email": "E-mail",
+      "cli": "CLI",
+      "system": "系統",
+      "lead": "群主",
+      "privateChat": "私下對話",
+      "messages": "訊息"
+    },
+    "page": {
+      "chats": "對話",
+      "todo": "待辦",
+      "agents": "Agents",
+      "log": "操作紀錄",
+      "search": "搜尋訊息",
+      "account": "帳號",
+      "profile": "個人資料",
+      "connect": "連接 agent",
+      "users": "使用者管理",
+      "standing": "常駐 agent",
+      "help": "使用說明"
+    },
+    "back": {
+      "chats": "返回對話列表",
+      "account": "返回帳號選單"
+    },
+    "empty": {
+      "messages": "還沒有訊息",
+      "members": "還沒有成員",
+      "todo": "沒有待辦事項",
+      "data": "沒有資料。"
+    },
+    "state": {
+      "disabled": "已停用",
+      "waitingForYou": "等你回覆",
+      "inNoGroup": "不在任何群組",
+      "leftAllGroups": "已離開所有群組",
+      "notFound": "找不到"
+    },
+    "confirm": {
+      "delete": "刪除「{name}」？"
+    }
+  }
+}

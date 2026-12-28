@@ -1,0 +1,14 @@
+{
+  "keyDialog": {
+    "title": "Key for {name}",
+    "once": {
+      "text": "{strong} Once you close this dialog, nobody can see the key again: it can only be replaced with a new one.",
+      "strong": "Shown only this once."
+    },
+    "store": "Copy it now and paste it into {path}.",
+    "storeAsBefore": "Copy it now and put it where the agent keeps its key.",
+    "secret": "Do not paste it into a chat or send it to anyone: whoever has the key can speak as this agent.",
+    "copy": "key",
+    "saved": "I have saved it"
+  }
+}

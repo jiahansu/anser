@@ -1,0 +1,408 @@
+"""The database side of waiting for mail: which wait is current, and the MCP tasks (section 4). The loop: app/waiting.py."""
+
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
+from uuid import UUID
+
+from sqlalchemy import delete, exists, func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import clock, ids
+from app.db import lock_agent
+from app.errors import Code, DomainError
+from app.events import wake_agents
+from app.models import QUIET, Agent, AgentKind, Delivery, DeliveryState, Message, MessageKind, TaskStatus, User, WaitTask
+from app.services import checks, identity, inbox, presence, whereabouts
+from app.services.identity import Caller
+from app.services.inbox import Batch
+from app.settings import get_settings
+
+# Longest hold by client (seconds); each is below what that client allows for a tool call.
+_HOLD = {"codex": 240, "hermes": 240, "antigravity": 150}
+_HOLD_OTHER = 45
+# With an open question, so that an answer typed in the CLI is not stuck behind the wait.
+_HOLD_WITH_QUESTION = 45
+# Nobody approved the caller yet: one join must not buy long held calls.
+HOLD_UNAPPROVED = 45
+_URL_HOLD = (20, 840)
+# A task counts as alive while its client polled within this many intervals.
+LIVE_POLLS = 3
+REPLACED = "replaced"
+
+
+def hold_seconds(brand: str, *, url_wait: int | None, open_questions: int, approved: bool = True) -> int:
+    """How long `wait_for_messages` may hold the call when it does not run as a task. `url_wait`: `?wait=` of the MCP URL,
+    for a client that runs the call in the background."""
+    if not approved:
+        return HOLD_UNAPPROVED
+    if url_wait is not None:
+        return min(max(url_wait, _URL_HOLD[0]), _URL_HOLD[1])
+    limit = _HOLD.get(brand, _HOLD_OTHER)
+    return min(limit, _HOLD_WITH_QUESTION) if open_questions else limit
+
+
+def _live_for() -> timedelta:
+    return timedelta(milliseconds=get_settings().task_poll_ms * LIVE_POLLS)
+
+
+async def live_task(session: AsyncSession, agent: Agent) -> WaitTask | None:
+    """The agent's open task, if its client still polls it. The agent must be locked."""
+    task = await session.scalar(
+        select(WaitTask)
+        .where(WaitTask.agent_id == agent.id, WaitTask.key_epoch == agent.key_epoch, WaitTask.status == TaskStatus.WORKING)
+        .execution_options(populate_existing=True)
+    )
+    now = clock.now()
+    alive = task is not None and task.expires_at > now and (task.polled_at or task.created_at) > now - _live_for()
+    return task if alive else None
+
+
+async def running(session: AsyncSession, agent_id: UUID) -> bool:
+    """Some wait of this agent goes on now: a task that its client polls, or a held call."""
+    agent = await lock_agent(session, agent_id)
+    if await live_task(session, agent):
+        return True
+    now = clock.now()
+    if agent.listen_until is None or agent.listen_until <= now:
+        return False
+    # The last poll of a task that brought something counts as listening for a few seconds more.
+    ended = exists().where(
+        WaitTask.agent_id == agent_id,
+        WaitTask.status == TaskStatus.COMPLETED,
+        WaitTask.reason != REPLACED,
+        WaitTask.updated_at > now - _live_for() * 2,
+    )
+    return not await session.scalar(select(ended))
+
+
+async def start(session: AsyncSession, agent_id: UUID) -> int | None:
+    """Makes the caller the agent's only wait and returns its ticket for `look` and `collect`.
+
+    None: a task of this agent is being polled right now, so the caller is a second wait and gets nothing.
+    An older held call, or a task that nobody polls, ends as replaced.
+    """
+    agent = await lock_agent(session, agent_id)
+    if await live_task(session, agent):
+        return None
+    agent.wait_seq += 1
+    await session.flush()
+    await session.execute(
+        update(WaitTask)
+        .where(WaitTask.agent_id == agent_id, WaitTask.key_epoch == agent.key_epoch, WaitTask.status == TaskStatus.WORKING)
+        .values(status=TaskStatus.COMPLETED, reason=REPLACED, updated_at=clock.now())
+        .execution_options(synchronize_session=False)
+    )
+    await wake_agents(session, [agent_id])
+    return agent.wait_seq
+
+
+async def drop_tasks(session: AsyncSession, agent: Agent) -> None:
+    """The agent was removed or got a new key: tasks of older keys are gone, and whoever polls one learns nothing.
+
+    The agent must be locked. Also ends a call that is held with the old key.
+    """
+    await session.execute(delete(WaitTask).where(WaitTask.agent_id == agent.id, WaitTask.key_epoch != agent.key_epoch))
+    agent.wait_seq += 1
+    agent.listen_until = None
+    await session.flush()
+    await wake_agents(session, [agent.id])
+
+
+@dataclass(frozen=True, slots=True)
+class Look:
+    current: bool
+    # Shown before this wait began and not confirmed: nothing to wait for. Not what was shown twice already, and not
+    # what another call of the agent was given meanwhile: that comes along with something new, or in the next wait.
+    again: bool
+    oldest_new: datetime | None
+    quiet: bool = False  # something of `QUIET` waits: it goes out with the result that ends this wait anyway
+
+    @property
+    def mail(self) -> bool:
+        return self.again or self.oldest_new is not None
+
+
+async def look(
+    session: AsyncSession, agent_id: UUID, since: datetime, ticket: int | None = None, *, listen_seconds: float | None = None
+) -> Look:
+    """`since`: when the wait began. Also keeps the agent listening and notices that it or its user is no longer welcome."""
+    agent, owner = (
+        await session.execute(select(Agent, User).outerjoin(User, User.id == Agent.user_id).where(Agent.id == agent_id))
+    ).one()
+    identity.ensure_usable(agent, owner)
+    shown = (Delivery.state == DeliveryState.OFFERED) & (Delivery.offers < inbox.LOUD_OFFERS) & (Delivery.offered_at <= since)
+    pending, quiet = Delivery.state == DeliveryState.PENDING, Message.kind.in_(QUIET)
+    query = (
+        select(
+            func.min(Delivery.created_at).filter(pending, ~quiet),
+            func.count().filter(shown, ~quiet),
+            func.count().filter(pending, quiet),
+        )
+        .join(Message, Message.id == Delivery.message_id)
+        .where(Delivery.agent_id == agent_id, Delivery.state != DeliveryState.ACKED)
+    )
+    # The hub's notices reach a standing agent, but are no reason to act; to any other the quiet ones are none.
+    acts = Message.kind != MessageKind.SYSTEM if agent.kind == AgentKind.STANDING else ~inbox.quiet()
+    query = query.where(acts)
+    oldest_new, shown_before, silent = (await session.execute(query)).one()
+    current = ticket is None or agent.wait_seq == ticket
+    if current:
+        await presence.touch(session, agent, listen_seconds=listen_seconds)
+    return Look(current, bool(shown_before), oldest_new, bool(silent))
+
+
+async def collect(session: AsyncSession, agent_id: UUID, ticket: int) -> Batch | None:
+    """None: a newer wait took over in the meantime and will deliver."""
+    agent = await lock_agent(session, agent_id)
+    if agent.wait_seq != ticket:
+        return None
+    batch = await inbox.take(session, agent_id)
+    if batch.items:
+        agent.idle_since = None
+    return batch
+
+
+async def finish(session: AsyncSession, agent_id: UUID, ticket: int, *, empty_since: datetime | None = None) -> bool:
+    """A held wait ended. `empty_since`: it began then and brought nothing, for a client that cannot be woken.
+
+    True: such waits have been empty for so long that the agent should stop waiting.
+    """
+    agent = await lock_agent(session, agent_id)
+    if agent.wait_seq != ticket:
+        return False
+    await presence.stop_listening(session, agent)
+    if empty_since is None:
+        return False
+    if agent.idle_since is None:
+        agent.idle_since = empty_since
+    return clock.now() - agent.idle_since >= timedelta(minutes=get_settings().idle_listen_minutes)
+
+
+def _not_recognised() -> DomainError:
+    return DomainError(
+        Code.INVALID_KEY,
+        "Your user did not approve the request to recognise you again (rejected, or no decision in time). Nothing changed. "
+        "Do not ask again unless your user tells you to: then call whoami with their connect code; or join_group without "
+        "agent_key for a new agent.",
+    )
+
+
+async def recognition(session: AsyncSession, caller: Caller) -> Caller | None:
+    """For a wait held with the key of a "recognise again" request. The same caller: still pending. The full caller:
+    approved. Raises when the request was rejected or ran out."""
+    agent, owner = (
+        await session.execute(select(Agent, User).join(User, User.id == Agent.user_id).where(Agent.id == caller.agent_id))
+    ).one()
+    identity.ensure_usable(agent, owner)
+    if agent.key_epoch == caller.key_epoch:
+        return identity.caller_of(agent)
+    request = await identity.pending_recognition(session, agent.id)
+    if request is not None and request.key_epoch == caller.key_epoch:
+        return None
+    # The approval may have been committed after the agent was read.
+    await session.refresh(agent)
+    if agent.key_epoch == caller.key_epoch:
+        return identity.caller_of(agent)
+    raise _not_recognised()
+
+
+# --- tasks ---
+
+
+@dataclass(frozen=True, slots=True)
+class TaskView:
+    """`batch` is set once the task completed with messages that are not confirmed yet.
+
+    `caller.agent_key` is set only where the result may restate it.
+    """
+
+    task_id: str
+    caller: Caller
+    status: TaskStatus
+    reason: str | None  # messages, replaced, expired, cancelled
+    created_at: datetime
+    updated_at: datetime
+    expires_at: datetime
+    batch: Batch | None
+    emptied: bool = False  # delivered and confirmed, or finished long ago: nothing is repeated
+
+
+@dataclass(frozen=True, slots=True)
+class AlreadyWaiting:
+    """The agent has a task that its client polls: a second wait creates nothing."""
+
+    since: datetime
+
+
+def _hash(task_id: str) -> bytes:
+    return ids.sha256(checks.repair(task_id))
+
+
+async def open_task(session: AsyncSession, caller: Caller) -> TaskView | AlreadyWaiting:
+    now = clock.now()
+    agent = await lock_agent(session, caller.agent_id)
+    if caller.limited:
+        # Waits for the user's decision only, and stays apart from the agent's own wait.
+        await session.execute(delete(WaitTask).where(WaitTask.agent_id == agent.id, WaitTask.key_epoch == caller.key_epoch))
+    elif alive := await live_task(session, agent):
+        return AlreadyWaiting(alive.created_at)
+    else:
+        await start(session, agent.id)
+    task_id = ids.new_token()
+    task = WaitTask(
+        task_hash=_hash(task_id),
+        agent_id=agent.id,
+        key_epoch=caller.key_epoch,
+        status=TaskStatus.WORKING,
+        created_at=now,
+        updated_at=now,
+        polled_at=now,
+        expires_at=now + timedelta(days=get_settings().task_ttl_days),
+    )
+    session.add(task)
+    await session.flush()
+    if not caller.limited:
+        await presence.touch(session, agent, listen_seconds=_live_for().total_seconds())
+    return _view(task_id, task, caller, None)
+
+
+def _unknown_task() -> DomainError:
+    return DomainError(Code.UNKNOWN_TASK, "There is no such task (any more). Call wait_for_messages again.")
+
+
+async def _find_task(session: AsyncSession, task_id: str) -> tuple[WaitTask, Agent, User | None]:
+    """The id proves nothing once the key it was opened with is dead."""
+    found = (
+        await session.execute(
+            select(WaitTask, Agent, User)
+            .join(Agent, Agent.id == WaitTask.agent_id)
+            .outerjoin(User, User.id == Agent.user_id)
+            .where(WaitTask.task_hash == _hash(task_id))
+            .execution_options(populate_existing=True)
+        )
+    ).first()
+    if found is None:
+        raise _unknown_task()
+    return found[0], found[1], found[2]
+
+
+async def poll_task(session: AsyncSession, task_id: str, source: str | None = None) -> TaskView:
+    """The task id is the credential. Completes the task when there is mail; later polls return the same result, until
+    the agent confirmed it or an hour has passed. `source`: where the poll came from."""
+    task, agent, owner = await _find_task(session, task_id)
+    identity.ensure_usable(agent, owner)
+    now = clock.now()
+    if task.key_epoch != agent.key_epoch:
+        request = await identity.pending_recognition(session, agent.id)
+        if request is not None and request.key_epoch == task.key_epoch and task.status != TaskStatus.COMPLETED:
+            return _view(task_id, task, identity.limited_caller(agent, request), None)
+        # The approval may have been committed after the agent was read.
+        await session.refresh(agent)
+        if task.key_epoch > agent.key_epoch and task.status == TaskStatus.WORKING:
+            raise _not_recognised()
+        if task.key_epoch != agent.key_epoch:
+            raise _unknown_task()
+    caller = identity.caller_of(agent)
+    batch = None
+    if task.status == TaskStatus.WORKING:
+        # Of one that listens all night no other call says where it is.
+        await whereabouts.note(session, agent, source, poll=True)
+        seen = await look(session, agent.id, task.created_at, listen_seconds=_live_for().total_seconds())
+        if task.polled_at is None or task.polled_at <= now - _live_for() / LIVE_POLLS:
+            task.polled_at = now
+        settled = seen.oldest_new is not None and now - seen.oldest_new >= timedelta(seconds=get_settings().coalesce_seconds)
+        if seen.again or settled or task.expires_at <= now:
+            await lock_agent(session, agent.id)
+            await session.refresh(task)
+            if task.status == TaskStatus.WORKING:
+                batch = await _complete(session, task)
+    elif task.status == TaskStatus.COMPLETED and not await _empty(session, task) and task.inbox_nos:
+        batch = await inbox.reread(session, agent.id, task.inbox_nos, task.more)
+    return _view(task_id, task, caller, batch)
+
+
+async def cancel_task(session: AsyncSession, task_id: str) -> TaskView:
+    """A task that is already finished stays as it is."""
+    task, agent, _ = await _find_task(session, task_id)
+    await lock_agent(session, agent.id)
+    await session.refresh(task)
+    if task.status == TaskStatus.WORKING:
+        task.status = TaskStatus.CANCELLED
+        task.reason = "cancelled"
+        task.updated_at = clock.now()
+        await session.flush()
+        if task.key_epoch == agent.key_epoch:
+            await presence.stop_listening(session, agent)
+    return await poll_task(session, task_id)
+
+
+async def sweep_tasks(session: AsyncSession) -> None:
+    now = clock.now()
+    await session.execute(
+        update(WaitTask)
+        .where(WaitTask.status == TaskStatus.WORKING, WaitTask.expires_at <= now)
+        .values(status=TaskStatus.COMPLETED, reason="expired", updated_at=now)
+        .execution_options(synchronize_session=False)
+    )
+    keep = timedelta(minutes=get_settings().task_keep_minutes)
+    # Not at once: the client of a task that ended just now has yet to read that it ended.
+    await session.execute(delete(WaitTask).where(WaitTask.status != TaskStatus.WORKING, WaitTask.expires_at <= now - keep))
+    await session.execute(
+        update(WaitTask)
+        .where(WaitTask.status != TaskStatus.WORKING, WaitTask.emptied_at.is_(None), WaitTask.updated_at <= now - keep)
+        .values(emptied_at=now, inbox_nos=None)
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def _complete(session: AsyncSession, task: WaitTask) -> Batch | None:
+    """What it completed with: here `Item.again` is still about the time before. The agent must be locked."""
+    now = clock.now()
+    batch = await inbox.take(session, task.agent_id)
+    if batch.items:
+        task.inbox_nos, task.more = [i.no for i in batch.items], batch.more
+    elif task.expires_at > now:
+        return None  # confirmed by another call in the meantime
+    task.status = TaskStatus.COMPLETED
+    task.reason = "messages" if batch.items else "expired"
+    task.updated_at = now
+    await session.flush()
+    return batch if batch.items else None
+
+
+async def _empty(session: AsyncSession, task: WaitTask) -> bool:
+    """A finished task repeats its result for a client that lost the answer, but not for ever: the id is shown in
+    transcripts. Emptied once the agent confirmed the batch, or after an hour."""
+    if task.emptied_at is None:
+        confirmed = False
+        if task.inbox_nos:
+            left = select(Delivery.inbox_no).where(
+                Delivery.agent_id == task.agent_id, Delivery.inbox_no.in_(task.inbox_nos), Delivery.state != DeliveryState.ACKED
+            )
+            confirmed = await session.scalar(left.limit(1)) is None
+        old = task.updated_at <= clock.now() - timedelta(minutes=get_settings().task_keep_minutes)
+        if not confirmed and not old:
+            return False
+        task.emptied_at, task.inbox_nos = clock.now(), None
+        await session.flush()
+    return True
+
+
+def _view(task_id: str, task: WaitTask, caller: Caller, batch: Batch | None) -> TaskView:
+    emptied = task.emptied_at is not None
+    # A fresh result gives a compacted context its key back. A replaced, cancelled or old one may be read by another
+    # conversation, and a limited caller has no key yet.
+    restate = task.status == TaskStatus.COMPLETED and task.reason in ("messages", "expired") and not emptied
+    if not restate or caller.limited:
+        caller = replace(caller, agent_key=None)
+    return TaskView(
+        task_id=task_id,
+        caller=caller,
+        status=TaskStatus(task.status),
+        reason=task.reason,
+        created_at=task.created_at,
+        updated_at=task.updated_at,
+        expires_at=task.expires_at,
+        batch=batch,
+        emptied=emptied,
+    )

@@ -1,0 +1,57 @@
+{
+  "groupInfo": {
+    "aria": "群組資料與成員",
+    "title": "群組資料",
+    "back": "返回對話",
+    "id": {
+      "label": "群組 ID，不會改變",
+      "what": "群組 ID"
+    },
+    "rename": {
+      "aria": "改名，群組名稱",
+      "title": "群組改名",
+      "hint": "群組 ID 不變；agent 會收到改名的通知。",
+      "done": "群組已改名，並通知全群組"
+    },
+    "lead": {
+      "label": "群主，代表指定它的人協調，其他 agent 向它回報",
+      "none": "不指定",
+      "publishAria": "發布群主",
+      "offline": "群主 {name} 離線了。離線太久會自動取消群主，可以先換一個。",
+      "set": "已設為群主，並通知全群組",
+      "cleared": "已取消群主，並通知全群組"
+    },
+    "deleted": "這個群組已經刪除，只能閱讀。沒有成員，agent 不能再加入，也不能再傳訊息。",
+    "members": {
+      "count": "{n} 個成員",
+      "empty": "還沒有成員。"
+    },
+    "member": {
+      "history": "看 {name} 的所有訊息",
+      "line": "{brand}，{owner}",
+      "lineMine": "{brand}，{owner}（你）",
+      "write": "傳訊息給 {name}"
+    },
+    "takeOut": {
+      "action": "移出",
+      "aria": "把 {name} 移出",
+      "title": "把 {name} 移出？",
+      "body": "它會馬上離開「{group}」，在線上也可以移出。之後每個人都能再把它加進來。",
+      "done": "已把 {name} 移出"
+    },
+    "pause": {
+      "action": "暫停群組",
+      "hint": "暫停後 agent 不能互傳訊息，你仍然可以寫。一小時內互傳太多時，群組會自動暫停。",
+      "hintPaused": "群組已暫停，確認後 agent 才能再互傳訊息。",
+      "done": "群組已暫停，並通知全群組"
+    },
+    "delete": {
+      "action": "刪除群組",
+      "hint": "刪除後 agent 不能再加入，訊息紀錄會保留。",
+      "hintMembers": "還有成員，清空後才能刪除。",
+      "effect": "刪除後 agent 不能再加入這個群組，也不能再傳訊息。",
+      "kept": "訊息紀錄會保留：用搜尋找到其中一則，就能打開整個對話來讀。",
+      "done": "群組已刪除"
+    }
+  }
+}

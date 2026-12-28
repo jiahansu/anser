@@ -1,0 +1,162 @@
+/** Every route the web UI calls (doc/architecture.md, section 8). Shapes: `./types.ts`. */
+import { http, withQuery } from './client.ts'
+import type {
+  AgentDetail,
+  AgentOut,
+  ApprovedDomainOut,
+  AuthOptions,
+  Brand,
+  ChatsOut,
+  ConnectCodeOut,
+  ConnectOut,
+  DomainAdded,
+  FormAnswer,
+  GroupColor,
+  GroupDetail,
+  GroupIcon,
+  GroupOut,
+  HelpOut,
+  List,
+  MeOut,
+  MessageOut,
+  MessagePage,
+  NewKey,
+  NewStanding,
+  OpOut,
+  QuestionOut,
+  StandingOut,
+  TodoOut,
+  UploadOut,
+  UserOut,
+} from './types.ts'
+
+const enc = encodeURIComponent
+
+/** Which page of a message list: none of the three is the newest page. */
+export interface Cursor {
+  before?: string | null
+  after?: string | null
+  around?: string | null
+}
+const paged = (cursor: Cursor = {}) => ({ ...cursor, limit: 50 })
+
+/** A page load, not a fetch. `silent`: no click while the Microsoft account is alive; `/login?error=LOGIN_REQUIRED` otherwise. */
+export const microsoftStart = (next: string, silent = false) => withQuery('/api/auth/microsoft/start', { next, silent: silent ? 1 : null })
+
+/** For a link, not a fetch: the browser saves what comes (section 13), as large as it is. */
+export const fileUrl = (fid: string) => `/api/files/${enc(fid)}`
+/** For the preview of a file with a `picture`: fetched as a blob, never a link. */
+export const pictureUrl = (fid: string) => `/api/files/${enc(fid)}/picture`
+/** For the `src` of a `<video>` or `<audio>` of a file with `play`, and nothing else. */
+export const playUrl = (fid: string) => `/api/files/${enc(fid)}/play`
+
+export interface SearchQuery {
+  q?: string
+  group?: string
+  agent?: string
+  kind?: string
+  /** ISO instants; `to` is exclusive. */
+  from?: string
+  to?: string
+  before?: string | null
+}
+
+export interface OpsQuery {
+  group?: string
+  agent?: string
+  user?: string
+  action?: string
+  before?: string | null
+}
+
+export const api = {
+  authOptions: () => http.get<AuthOptions>('/auth/options'),
+  devLogin: (email: string) => http.post('/auth/dev', { email }),
+  logout: () => http.post('/auth/logout'),
+  me: () => http.get<MeOut>('/me'),
+  updateMe: (display_name: string) => http.patch('/me', { display_name }),
+
+  users: (before?: string | null) => http.get<List<UserOut>>('/admin/users', { before }),
+  addUser: (body: { email: string; display_name?: string; is_admin?: boolean }) => http.post('/admin/users', body),
+  decideUser: (id: string, action: 'approve' | 'reject' | 'disable' | 'enable') =>
+    http.post(`/admin/users/${enc(id)}/${action}`),
+  setAdmin: (id: string, is_admin: boolean) => http.patch(`/admin/users/${enc(id)}`, { is_admin }),
+
+  /** One complete page (`next` is null), sorted by domain. */
+  domains: () => http.get<List<ApprovedDomainOut>>('/admin/domains'),
+  /** Also makes the waiting accounts of that domain active. 422 `INVALID_INPUT`, 409 `DOMAIN_EXISTS` or `TOO_MANY_DOMAINS`. */
+  addDomain: (domain: string) => http.post<DomainAdded>('/admin/domains', { domain }),
+  /** Changes no existing account. 404 `DOMAIN_NOT_FOUND`. */
+  removeDomain: (id: string) => http.delete(`/admin/domains/${enc(id)}`),
+
+  chats: () => http.get<ChatsOut>('/chats'),
+  todo: () => http.get<TodoOut>('/todo'),
+  /** `code`: the one of the card's three that the user tapped. Another one than the agent's: 409 `WRONG_CODE`, and the request is rejected. */
+  approveJoin: (id: string, code: string) => http.post(`/joins/${enc(id)}/approve`, { code }),
+  rejectJoin: (id: string) => http.post(`/joins/${enc(id)}/reject`),
+  /** One the caller was asked, whatever became of it: it left the to-do when it ended. */
+  question: (id: string) => http.get<QuestionOut>(`/questions/${enc(id)}`),
+  answerQuestion: (id: string, text: string) => http.post(`/questions/${enc(id)}/answer`, { text }),
+  /** A question with a `form`: one per question, in order, all at once. */
+  answerForm: (id: string, answers: FormAnswer[]) => http.post(`/questions/${enc(id)}/answer`, { answers }),
+
+  createGroup: (body: { name: string; icon?: GroupIcon | null; color?: GroupColor }) => http.post<GroupOut>('/groups', body),
+  group: (gid: string) => http.get<GroupDetail>(`/groups/${enc(gid)}`),
+  updateGroup: (gid: string, patch: { name?: string; icon?: GroupIcon | null; color?: GroupColor; lead_agent_id?: string | null; paused?: boolean }) =>
+    http.patch(`/groups/${enc(gid)}`, patch),
+  /** The square that `lib/cutting.ts` made: never the file as it was chosen. */
+  setGroupPicture: (gid: string, image: Blob) => http.put(`/groups/${enc(gid)}/picture`, image),
+  /** `replaces`: the version the writer saw, null for none. Empty `text`: there shall be none. */
+  announce: (gid: string, text: string, replaces: string | null) => http.put(`/groups/${enc(gid)}/announcement`, { text, replaces }),
+  dismissWarning: (gid: string) => http.post(`/groups/${enc(gid)}/dismiss-warning`),
+  deleteGroup: (gid: string) => http.delete(`/groups/${enc(gid)}`),
+  groupMessages: (gid: string, cursor?: Cursor) => http.get<MessagePage>(`/groups/${enc(gid)}/messages`, paged(cursor)),
+  sendToGroup: (gid: string, text: string, to_agent_id?: string) =>
+    http.post<MessageOut>(`/groups/${enc(gid)}/messages`, to_agent_id ? { text, to_agent_id } : { text }),
+  markRead: (gid: string, message_id: string) => http.post(`/groups/${enc(gid)}/read`, { message_id }),
+  /** An offline agent: any user. Its own user or an admin: also while online. Else 409 `AGENT_ONLINE`. */
+  kick: (gid: string, aid: string) => http.post(`/groups/${enc(gid)}/members/${enc(aid)}/kick`),
+  /** Its user or an admin: on or off, at once for everybody. A name that another public agent has gets a number. */
+  setPublic: (aid: string, isPublic: boolean) => http.patch(`/agents/${enc(aid)}`, { public: isPublic }),
+  /** Its user or an admin, at any time: every membership ends and its key dies. */
+  removeAgent: (aid: string) => http.post(`/agents/${enc(aid)}/remove`),
+
+  standing: () => http.get<List<StandingOut>>('/standing-agents'),
+  addStanding: (name: string, brand: Brand, isPublic: boolean) => http.post<NewStanding>('/admin/standing-agents', { name, brand, public: isPublic }),
+  updateStanding: (aid: string, patch: { name?: string; disabled?: boolean; allowed_sources?: string[] }) =>
+    http.patch(`/admin/standing-agents/${enc(aid)}`, patch),
+  rotateKey: (aid: string) => http.post<NewKey>(`/admin/standing-agents/${enc(aid)}/rotate-key`),
+  addMember: (gid: string, agent_id: string) => http.post(`/groups/${enc(gid)}/members`, { agent_id }),
+  removeMember: (gid: string, aid: string) => http.delete(`/groups/${enc(gid)}/members/${enc(aid)}`),
+
+  /** One complete page (`next` is null). Also takes `q`, `presence` and `kind`; the page filters by itself. */
+  agents: (ended = false) => http.get<List<AgentOut>>('/agents', { ended: ended ? 'true' : null }),
+  agent: (aid: string) => http.get<AgentDetail>(`/agents/${enc(aid)}`),
+  /** Its own user or an admin. Null: without an alias again. 409 `NAME_TAKEN`, with who has it where one of its groups has
+      the name; 409 `INVALID_TARGET` for one without a session, which has one name only; 429 after 20 in an hour. */
+  setAlias: (aid: string, alias: string | null) => http.patch(`/agents/${enc(aid)}`, { alias }),
+  agentMessages: (aid: string, cursor?: Cursor) => http.get<MessagePage>(`/agents/${enc(aid)}/messages`, paged(cursor)),
+  direct: (aid: string, cursor?: Cursor) => http.get<MessagePage>(`/agents/${enc(aid)}/direct`, paged(cursor)),
+  sendDirect: (aid: string, text: string) => http.post<MessageOut>(`/agents/${enc(aid)}/direct`, { text }),
+  markDirectRead: (aid: string, message_id: string) => http.post(`/agents/${enc(aid)}/direct/read`, { message_id }),
+
+  /** Its sender, the sending agent's user or an admin: the bytes go at once, the message stays. Before it is sent: its sender,
+      and nothing stays. */
+  deleteFile: (fid: string) => http.delete(`/files/${enc(fid)}`),
+  /** Before its bytes go to `upload_url` (`./upload.ts`). 413 `FILE_TOO_LARGE`, 422 `LOOKS_LIKE_SECRET`, 409 `FILE_QUOTA`, 507 `STORE_FULL`, 429. */
+  announceFile: (name: string, size: number) => http.post<UploadOut>('/files', { name, size }),
+  /** All of them with the text, or nothing. Repeated after a lost answer: the same messages. 404 `FILE_NOT_FOUND`: upload again. */
+  sendFilesToGroup: (gid: string, file_ids: string[], text: string, to_agent_id?: string) =>
+    http.post<List<MessageOut>>(`/groups/${enc(gid)}/files`, { file_ids, text, ...(to_agent_id ? { to_agent_id } : {}) }),
+  sendFilesDirect: (aid: string, file_ids: string[], text: string) =>
+    http.post<List<MessageOut>>(`/agents/${enc(aid)}/direct/files`, { file_ids, text }),
+
+  search: (query: SearchQuery) => http.get<List<MessageOut>>('/search', { ...query }),
+  ops: (query: OpsQuery) => http.get<List<OpOut>>('/ops', { ...query }),
+  help: () => http.get<HelpOut>('/help'),
+  connect: () => http.get<ConnectOut>('/connect'),
+  connectCode: () => http.get<ConnectCodeOut>('/connect/code'),
+  /** Every earlier code is dead at once, and so is what waits that may have been asked for with one: requests of agents this
+      user never approved, and of agents that lost their key. */
+  replaceConnectCode: () => http.post<ConnectCodeOut>('/connect/code'),
+}

@@ -1,0 +1,572 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
+import type { ChatsOut, MeOut, MessageOut, MessagePage } from '../../src/api/types.ts'
+import { useChats } from '../../src/stores/chats.ts'
+import { useDirectory } from '../../src/stores/directory.ts'
+import { useDrafts } from '../../src/stores/drafts.ts'
+import { useLive } from '../../src/stores/live.ts'
+import { browser, useSession } from '../../src/stores/session.ts'
+import { mergeMessages, useThreads } from '../../src/stores/threads.ts'
+import { agent, fakeFetch, file, group, message, person, Reply, todo } from './samples.ts'
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5))
+beforeEach(() => setActivePinia(createPinia()))
+
+/** A thread on a fake server, as types.ts words it: newest first, pages of `size`, `before`, `after` and `around`. */
+function server(all: MessageOut[], size = 3) {
+  return (url: URL): MessagePage | Reply => {
+    const at = (key: string) => all.findIndex((item) => item.id === url.searchParams.get(key))
+    let [from, to] = [Math.max(0, all.length - size), all.length]
+    if (url.searchParams.has('around')) {
+      if (at('around') < 0) return new Reply(404, { error: { code: 'MESSAGE_NOT_FOUND', message: '找不到這則訊息。' } })
+      from = Math.max(0, at('around') - Math.floor(size / 2))
+      to = Math.min(all.length, from + size)
+    } else if (url.searchParams.has('after')) {
+      from = at('after') + 1
+      to = Math.min(all.length, from + size)
+    } else if (url.searchParams.has('before')) {
+      to = at('before')
+      from = Math.max(0, to - size)
+    }
+    const items = all.slice(from, to)
+    return { items: [...items].reverse(), next: items.length && from > 0 ? items[0]!.id : null, later: items.length && to < all.length ? items.at(-1)!.id : null }
+  }
+}
+
+describe('threads', () => {
+  it('merges by id, in time order, taking the newer copy', () => {
+    const [a, b, c] = [message(), message(), message()]
+    expect(mergeMessages([a, c], [{ ...a, text: 'new' }, b]).map((m) => m.text)).toEqual(['new', b.text, c.text])
+  })
+
+  it('pages back and shares a load between callers', async () => {
+    const all = Array.from({ length: 8 }, () => message())
+    const { calls } = fakeFetch({ 'GET /groups/g-1/messages': server(all) })
+    const threads = useThreads()
+    await threads.refresh('g:g-1')
+    const state = threads.thread('g:g-1')
+    expect(state.items).toEqual(all.slice(5))
+    await Promise.all([threads.older('g:g-1'), threads.older('g:g-1')])
+    await threads.older('g:g-1')
+    expect([state.items.length, state.next, calls.length]).toEqual([8, null, 3])
+    await threads.older('g:g-1')
+    expect(calls).toHaveLength(3)
+  })
+
+  it('closes the gap after a disconnect and reports only what is new', async () => {
+    const all = Array.from({ length: 4 }, () => message())
+    fakeFetch({ 'GET /groups/g-1/messages': server(all) })
+    const threads = useThreads()
+    const arrived: string[][] = []
+    threads.onArrival((_key, messages) => arrived.push(messages.map((m) => m.id)))
+    await threads.refresh('g:g-1')
+    expect(arrived).toEqual([])
+    const fresh = Array.from({ length: 7 }, () => message())
+    all.push(...fresh)
+    await threads.refresh('g:g-1')
+    expect(threads.thread('g:g-1').items.map((m) => m.id)).toEqual(all.slice(1).map((m) => m.id))
+    expect(arrived).toEqual([fresh.map((m) => m.id)])
+  })
+
+  it('starts over when the gap is too long, without a hole in the middle', async () => {
+    const all = Array.from({ length: 3 }, () => message())
+    fakeFetch({ 'GET /groups/g-1/messages': server(all) })
+    const threads = useThreads()
+    await threads.refresh('g:g-1')
+    all.push(...Array.from({ length: 60 }, () => message()))
+    await threads.refresh('g:g-1')
+    const state = threads.thread('g:g-1')
+    expect(state.items).toEqual(all.slice(-30))
+    expect(state.next).toBe(state.items[0]!.id)
+  })
+
+  it('opens a window around one message with a single request, however far back it is', async () => {
+    const all = Array.from({ length: 1200 }, () => message())
+    const hit = all[40]!
+    const { calls } = fakeFetch({ 'GET /groups/g-1/messages': server(all, 5) })
+    const threads = useThreads()
+    await threads.around('g:g-1', hit.id)
+    const state = threads.thread('g:g-1')
+    expect(calls).toEqual([`GET /groups/g-1/messages?around=${hit.id}&limit=50`])
+    expect(state.items).toEqual(all.slice(38, 43))
+    expect([state.next, state.later, state.anchor]).toEqual([all[38]!.id, all[42]!.id, hit.id])
+  })
+
+  it('does not let new messages join a window, and walks forward page by page until it follows again', async () => {
+    const all = Array.from({ length: 12 }, () => message())
+    fakeFetch({ 'GET /groups/g-1/messages': server(all, 5) })
+    const threads = useThreads()
+    const arrived: string[] = []
+    threads.onArrival((_key, messages) => arrived.push(...messages.map((m) => m.id)))
+    await threads.around('g:g-1', all[3]!.id)
+    const state = threads.thread('g:g-1')
+    all.push(message())
+    // A receipt changed inside the window; the new message is elsewhere.
+    all[3] = { ...all[3]!, text: 'edited' }
+    await threads.refresh('g:g-1')
+    expect([state.items.length, state.items[2]!.text, arrived]).toEqual([5, 'edited', []])
+    await Promise.all([threads.newer('g:g-1'), threads.newer('g:g-1')])
+    expect([state.items.length, state.later]).toEqual([10, all[10]!.id])
+    await threads.newer('g:g-1')
+    expect([state.items.map((m) => m.id), state.later]).toEqual([all.slice(1).map((m) => m.id), null])
+    all.push(message())
+    await threads.refresh('g:g-1')
+    expect(arrived).toEqual([all.at(-1)!.id])
+  })
+
+  it('leaves a window for the newest page when the user sends from inside it', async () => {
+    const all = Array.from({ length: 12 }, () => message())
+    fakeFetch({ 'GET /groups/g-1/messages': server(all, 5) })
+    const threads = useThreads()
+    await threads.around('g:g-1', all[3]!.id)
+    const sent = message({ mine: true })
+    all.push(sent)
+    threads.add('g:g-1', sent)
+    await settle()
+    expect(threads.thread('g:g-1')).toMatchObject({ later: null, anchor: '', items: all.slice(-5) })
+  })
+
+  it('reads a message that changed far back again with one request, and only where it is shown', async () => {
+    const shared = message({ kind: 'file', text: '', file: file() })
+    const all = [message(), shared, ...Array.from({ length: 8 }, () => message())]
+    const { calls } = fakeFetch({ 'GET /groups/g-1/messages': server(all), 'GET /groups/g-2/messages': server([message()]) })
+    const threads = useThreads()
+    for (const key of ['g:g-1', 'g:g-2'] as const) await threads.refresh(key)
+    while (threads.thread('g:g-1').next) await threads.older('g:g-1')
+    all[1] = { ...shared, file: file({ state: 'deleted', deleted_by: person('u-1', 'lin'), deleted_at: '2026-03-18T10:00:00+08:00' }) }
+    all.push(message())
+    calls.length = 0
+    await threads.refreshFile('f-1')
+    expect(calls).toEqual([`GET /groups/g-1/messages?around=${shared.id}&limit=50`])
+    const state = threads.thread('g:g-1')
+    expect(state.items.find((item) => item.id === shared.id)?.file).toMatchObject({ state: 'deleted', deleted_by: { name: 'lin' } })
+    // Only the answer about what is on screen is taken: the new message comes with the next refresh, announced.
+    expect(state.items).toHaveLength(10)
+    await threads.refreshFile('f-none')
+    expect(calls).toHaveLength(1)
+  })
+
+  it('says so when the message is not in this conversation', async () => {
+    fakeFetch({ 'GET /groups/g-1/messages': server([message()]) })
+    await expect(useThreads().around('g:g-1', 'm-none')).rejects.toMatchObject({ status: 404, code: 'MESSAGE_NOT_FOUND' })
+  })
+
+  it('keeps an error of the first load and clears it on success', async () => {
+    let down = true
+    fakeFetch({ 'GET /agents/a-1/direct': (url) => (down ? new Reply(503, { error: { code: 'X', message: '壞了' } }) : server([message()])(url)) })
+    const threads = useThreads()
+    await threads.refresh('d:a-1').catch(() => {})
+    expect(threads.thread('d:a-1')).toMatchObject({ error: '壞了', loaded: false })
+    down = false
+    await threads.refresh('d:a-1')
+    expect(threads.thread('d:a-1')).toMatchObject({ error: '', loaded: true })
+  })
+})
+
+const me: MeOut = { id: 'u-1', email: 'lin@example.com', display_name: 'lin', status: 'active', is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, admins: null }
+const noChats = (): ChatsOut => ({ todo_count: 0, groups: [], directs: [] })
+
+describe('chats', () => {
+  it('sorts by last message, chats without one last', async () => {
+    const [old, recent] = [message(), message()]
+    fakeFetch({
+      'GET /chats': (): ChatsOut => ({
+        todo_count: 2,
+        groups: [group('empty', { member_count: 0 }), group('old', { last_message: old }), group('quiet')],
+        directs: [{ agent: agent('a-1', { name: 'one' }), last_message: recent, unread: 4 }],
+      }),
+    })
+    const chats = useChats()
+    await chats.load()
+    expect(chats.count).toBe(2)
+    expect(chats.entries.map((entry) => [entry.name, entry.last])).toEqual([
+      ['one', recent.text],
+      ['old', `claude-one：${old.text}`],
+      ['empty', '還沒有成員'],
+      ['quiet', '還沒有訊息'],
+    ])
+    chats.clearUnread('d:a-1')
+    expect(chats.entries[0]!.unread).toBe(0)
+  })
+
+  it('tells groups of the same name apart by the end of their id', async () => {
+    fakeFetch({ 'GET /chats': (): ChatsOut => ({ ...noChats(), groups: [group('g-aaaaaaaa1111', { name: '測試' }), group('g-bbbbbbbb2222', { name: ' 測試' }), group('g-cccccccc3333', { name: '其他' })] }) })
+    const chats = useChats()
+    await chats.load()
+    expect(chats.entries.map((entry) => entry.twin).sort()).toEqual(['', '1111', '2222'])
+    expect([chats.label({ id: 'g-aaaaaaaa1111', name: '測試' }), chats.label({ id: 'g-cccccccc3333', name: '其他' })]).toEqual(['測試（…1111）', '其他'])
+    // A new group, and a group that keeps its own name.
+    expect([chats.taken('測試'), chats.taken('新的'), chats.taken('其他', 'g-cccccccc3333'), chats.taken('其他', 'g-aaaaaaaa1111')]).toEqual([true, false, false, true])
+  })
+
+  it('says why the left column is empty, and stops saying it once it is not', async () => {
+    let down = true
+    fakeFetch({ 'GET /chats': () => (down ? new Reply(500, { error: { code: 'X', message: '壞了' } }) : noChats()), 'GET /todo': () => (down ? new Reply(500, {}) : todo()) })
+    const chats = useChats()
+    await chats.load().catch(() => {})
+    expect([chats.chats, chats.error]).toEqual([null, '壞了'])
+    down = false
+    await chats.load()
+    expect([chats.chats, chats.error]).toEqual([noChats(), ''])
+    // With something to show a later failure stays quiet: the banner about the connection covers it.
+    down = true
+    await chats.load().catch(() => {})
+    expect(chats.error).toBe('')
+  })
+
+  it('counts the to-do as the server does', async () => {
+    fakeFetch({ 'GET /todo': () => todo({ offline_agents: [agent('a-1', { presence: 'offline' })], others_offline_count: 7, warnings: [{ kind: 'backup_old', at: null }], users: [] }) })
+    const chats = useChats()
+    await chats.loadTodo()
+    expect(chats.count).toBe(2)
+  })
+})
+
+describe('directory', () => {
+  it('takes the reason of a pause from the group, with no second request', async () => {
+    const paused = group('g-1', { paused: true, paused_at: '2026-01-01T00:00:00Z', pause_reason: 'user', paused_by: person('u-2', 'chen') })
+    const { calls } = fakeFetch({ 'GET /groups/g-1': () => ({ ...paused, members: [] }) })
+    const directory = useDirectory()
+    await directory.loadGroup('g-1')
+    expect(calls).toEqual(['GET /groups/g-1'])
+    expect(directory.groups.get('g-1')).toMatchObject({ pause_reason: 'user', paused_by: { name: 'chen' } })
+  })
+
+  it('drops a group that is gone and keeps a deleted one for reading', async () => {
+    let answer: unknown = { ...group('g-1'), members: [agent('a-1')] }
+    fakeFetch({ 'GET /groups/g-1': () => answer })
+    const directory = useDirectory()
+    await directory.loadGroup('g-1')
+    answer = { ...group('g-1', { deleted: true }), members: [] }
+    await directory.loadGroup('g-1')
+    expect(directory.groups.get('g-1')).toMatchObject({ deleted: true, members: [] })
+    answer = new Reply(404, { error: { code: 'GROUP_NOT_FOUND', message: '找不到這個群組。' } })
+    await directory.loadGroup('g-1').catch(() => {})
+    // Worded from the code by the page's own catalogue, not the server's sentence.
+    expect([directory.groups.has('g-1'), directory.failures.get('g:g-1')]).toEqual([false, '找不到這個群組，可能已經刪除了。'])
+    // A server that is only down leaves what was on screen.
+    answer = { ...group('g-1'), members: [] }
+    await directory.loadGroup('g-1')
+    answer = new Reply(503, {})
+    await directory.loadGroup('g-1').catch(() => {})
+    expect(directory.groups.has('g-1')).toBe(true)
+  })
+
+  it('shows the true state after a confirmation that failed', async () => {
+    fakeFetch({
+      'PATCH /groups/g-1': () => new Reply(409, { error: { code: 'X', message: '不行' } }),
+      'GET /groups/g-1': () => ({ ...group('g-1'), members: [] }),
+      'GET /chats': noChats,
+      'GET /todo': () => todo(),
+    })
+    const directory = useDirectory()
+    await expect(directory.setPaused('g-1', false)).rejects.toMatchObject({ code: 'X' })
+    expect(directory.groups.get('g-1')?.paused).toBe(false)
+  })
+
+  it('lists ended agents only when they are asked for', async () => {
+    const [here, gone] = [agent('a-1'), agent('a-2', { groups: [], ended: true })]
+    const { calls } = fakeFetch({ 'GET /agents': (url) => ({ items: url.searchParams.get('ended') === 'true' ? [here, gone] : [here], next: null }) })
+    const directory = useDirectory()
+    await directory.loadAgents()
+    expect([directory.agents!.map((item) => item.id), directory.agent('a-2')]).toEqual([['a-1'], undefined])
+    await directory.loadEveryone()
+    expect([calls, directory.agent('a-2')?.ended]).toEqual([['GET /agents', 'GET /agents?ended=true'], true])
+  })
+
+  it('knows who is public now, whatever a message said when it was sent', async () => {
+    fakeFetch({ 'GET /agents': () => ({ items: [agent('a-1', { public: true }), agent('a-2')], next: null }) })
+    const directory = useDirectory()
+    // Nothing read yet: what the message says.
+    expect([directory.isPublic('a-2', true), directory.isPublic('a-1'), directory.isPublic(null)]).toEqual([true, false, false])
+    await directory.loadAgents()
+    expect([directory.isPublic('a-1', false), directory.isPublic('a-2', true), directory.isPublic('a-gone', true)]).toEqual([true, false, true])
+  })
+})
+
+describe('session', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+  })
+
+  it('knows signed-out from unreachable, and that nothing has failed before the first answer', async () => {
+    let reply = new Reply(503, {})
+    fakeFetch({ 'GET /me': () => reply })
+    const session = useSession()
+    expect([session.known, session.unreachable]).toEqual([false, false])
+    await expect(session.load()).rejects.toMatchObject({ status: 503 })
+    expect([session.known, session.unreachable, session.me]).toEqual([false, true, null])
+    reply = new Reply(401, {})
+    await session.load()
+    expect([session.known, session.unreachable, session.me]).toEqual([true, false, null])
+    reply = new Reply(200, { ...me, status: 'pending', admins: ['lin'] })
+    await session.load()
+    expect([session.active, session.me?.admins]).toEqual([false, ['lin']])
+  })
+
+  it('renews through Microsoft without a click, but only where somebody was signed in', async () => {
+    let options = { microsoft: true, dev: false }
+    fakeFetch({ 'GET /me': () => me, 'GET /auth/options': () => options, 'POST /auth/logout': () => undefined })
+    const go = vi.spyOn(browser, 'go').mockImplementation(() => {})
+    const session = useSession()
+    // A browser that never signed in gets the sign-in page.
+    expect([await session.renew('/g/g-1?m=2'), go.mock.calls]).toEqual([false, []])
+    await session.load()
+    expect(session.renewing).toBe(false)
+    expect(await session.renew('/g/g-1?m=2')).toBe(true)
+    expect(go.mock.calls).toEqual([['/api/auth/microsoft/start?next=%2Fg%2Fg-1%3Fm%3D2&silent=1']])
+    // The page says what is going on until the browser has left.
+    expect(session.renewing).toBe(true)
+    // Straight again would be a loop: a sign-in that works and a session that does not.
+    expect(await session.renew('/chats')).toBe(false)
+    sessionStorage.clear()
+    options = { microsoft: false, dev: true }
+    expect(await session.renew('/chats')).toBe(false)
+    options = { microsoft: true, dev: false }
+    expect(await session.renew('//evil.example.com')).toBe(true)
+    expect(go.mock.calls.at(-1)).toEqual(['/api/auth/microsoft/start?next=%2F&silent=1'])
+    // Signing out by hand is a wish to stay out.
+    sessionStorage.clear()
+    await session.logout()
+    expect(await session.renew('/chats')).toBe(false)
+    go.mockRestore()
+  })
+})
+
+describe('live hints', () => {
+  async function ready(status: MeOut['status'] = 'active') {
+    const seen = fakeFetch({
+      'GET /me': () => ({ ...me, status }),
+      'GET /chats': noChats,
+      'GET /todo': () => todo(),
+      'GET /standing-agents': () => ({ items: [], next: null }),
+      'GET /groups/g-1/messages': server([message()]),
+      'GET /agents/a-1/messages': server([message()]),
+      'GET /agents/a-2/messages': server([message()]),
+      'GET /agents/a-1/direct': server([message()]),
+      'GET /groups/g-1': () => ({ ...group('g-1'), members: [] }),
+      'GET /agents': () => ({ items: [], next: null }),
+      'GET /agents/a-1': () => agent('a-1'),
+    })
+    const live = useLive()
+    await useSession().load()
+    await nextTick()
+    await settle()
+    const threads = useThreads()
+    if (status === 'active') for (const key of ['g:g-1', 'h:a-1', 'h:a-2', 'd:a-1'] as const) await threads.refresh(key)
+    seen.calls.length = 0
+    const after = async (hint: Parameters<typeof live.handle>[0]) => {
+      seen.calls.length = 0
+      live.handle(hint)
+      await settle()
+      return seen.calls.map((call) => call.replace('GET ', '').replace('?limit=50', '')).sort()
+    }
+    return after
+  }
+
+  it('refetch what a message can touch and nothing else', async () => {
+    const after = await ready()
+    expect(await after({ type: 'message', group_id: 'g-1' })).toEqual(['/agents/a-1/messages', '/agents/a-2/messages', '/chats', '/groups/g-1/messages'])
+    expect(await after({ type: 'message', agent_id: 'a-1' })).toEqual(['/agents/a-1/direct', '/agents/a-1/messages', '/chats'])
+    expect(await after({ type: 'message', group_id: 'g-other' })).toEqual(['/agents/a-1/messages', '/agents/a-2/messages', '/chats'])
+  })
+  it('refresh a loaded group and agent, and only the to-do for joins', async () => {
+    const after = await ready()
+    await useDirectory().loadGroup('g-1')
+    await useDirectory().loadAgent('a-1')
+    await useDirectory().loadAgents()
+    expect(await after({ type: 'group', group_id: 'g-1' })).toEqual(['/agents', '/agents/a-1', '/chats', '/groups/g-1', '/todo'])
+    expect(await after({ type: 'group', group_id: 'g-other' })).toEqual(['/agents', '/agents/a-1', '/chats', '/todo'])
+    expect(await after({ type: 'agent', agent_id: 'a-2' })).toEqual(['/agents', '/chats', '/groups/g-1', '/todo'])
+    expect(await after({ type: 'join' })).toEqual(['/todo'])
+  })
+  it('reach a conversation that is still being loaded: its answer may be older than the hint', async () => {
+    const all = [message()]
+    let answer: (() => void) | undefined
+    const slow = server(all)
+    fakeFetch({
+      'GET /me': () => me,
+      'GET /chats': noChats,
+      'GET /todo': () => todo(),
+      'GET /standing-agents': () => ({ items: [], next: null }),
+      'GET /groups/g-1/messages': async (url) => {
+        const page = structuredClone(slow(url))
+        if (!answer) await new Promise<void>((resolve) => (answer = resolve))
+        return page
+      },
+    })
+    const live = useLive()
+    await useSession().load()
+    const threads = useThreads()
+    const first = threads.refresh('g:g-1')
+    await settle()
+    all.push(message({ text: 'meanwhile' }))
+    live.handle({ type: 'message', group_id: 'g-1' })
+    answer!()
+    await first
+    await settle()
+    expect(threads.thread('g:g-1').items.at(-1)!.text).toBe('meanwhile')
+  })
+  it('reach a message that changed further back than a refresh looks', async () => {
+    const old = message({ kind: 'file', text: '', file: file() })
+    const all = [old, ...Array.from({ length: 60 }, () => message())]
+    const seen = fakeFetch({ 'GET /me': () => me, 'GET /chats': noChats, 'GET /todo': () => todo(), 'GET /standing-agents': () => ({ items: [], next: null }), 'GET /groups/g-1/messages': server(all, 50) })
+    const live = useLive()
+    await useSession().load()
+    const threads = useThreads()
+    await threads.refresh('g:g-1')
+    await threads.older('g:g-1')
+    const hinted = async (id: string) => {
+      seen.calls.length = 0
+      live.handle({ type: 'message', id, group_id: 'g-1' })
+      await settle()
+      return seen.calls.filter((call) => call.includes('/messages'))
+    }
+    // Among the newest: the ordinary refresh brings it.
+    expect(await hinted(all.at(-1)!.id)).toEqual(['GET /groups/g-1/messages?limit=50'])
+    all[0] = { ...old, file: file({ state: 'deleted' }) }
+    expect((await hinted(old.id)).sort()).toEqual([`GET /groups/g-1/messages?around=${old.id}&limit=50`, 'GET /groups/g-1/messages?limit=50'])
+    expect(threads.thread('g:g-1').items[0]!.file?.state).toBe('deleted')
+    // A message nobody has on screen costs nothing more.
+    expect(await hinted('m-elsewhere')).toEqual(['GET /groups/g-1/messages?limit=50'])
+  })
+  it('read a private chat again without moving its read marker', async () => {
+    const after = await ready()
+    // The answer of a public agent arrives while the user is somewhere else: only a POST may mark it read.
+    expect(await after({ type: 'message', agent_id: 'a-1' })).toEqual(['/agents/a-1/direct', '/agents/a-1/messages', '/chats'])
+  })
+  it('count the hints that may mean another account: the accounts have no hint of their own', async () => {
+    const after = await ready()
+    const live = useLive()
+    expect(live.accountHints).toBe(0)
+    expect(await after({ type: 'todo' })).toEqual(['/todo'])
+    expect(live.accountHints).toBe(1)
+    for (const type of ['join', 'agent', 'group', 'question', 'message', 'chats', 'me'] as const) await after({ type })
+    expect(live.accountHints).toBe(1)
+  })
+  it('ask for nothing but /me while the account is not active', async () => {
+    const after = await ready('pending')
+    expect(await after({ type: 'todo' })).toEqual([])
+    expect(await after({ type: 'message' })).toEqual([])
+    expect(await after({ type: 'me' })).toEqual(['/me'])
+  })
+})
+
+describe('drafts', () => {
+  const half = () => ({ at: 1, reviewed: false, answers: [{ picked: ['staging'], none: false, own_words: '' }, { picked: [], none: false, own_words: 'half' }] })
+  const kept = () => JSON.parse(sessionStorage.getItem('yanshu.drafts') ?? 'null') as unknown
+
+  it('keeps a half-filled form while the tab is out of sight, and nothing else', () => {
+    sessionStorage.clear()
+    const drafts = useDrafts()
+    drafts.message('g:1').text = 'half a sentence'
+    drafts.answers.set('q-1', 'yes, but')
+    drafts.forms.set('q-2', half())
+    // Opened and left as it was: nothing to keep.
+    drafts.forms.set('q-3', { at: 1, reviewed: false, answers: [{ picked: [], none: false, own_words: ' ' }] })
+    drafts.keep('user-1', false)
+    expect(kept()).toEqual({ owner: 'user-1', messages: [], answers: [], forms: [['q-2', half()]] })
+    expect(localStorage.getItem('yanshu.drafts')).toBeNull()
+
+    // The phone dropped the tab: a new page for the same account.
+    drafts.reset()
+    expect(drafts.forms.size).toBe(0)
+    drafts.restore('user-1')
+    expect([...drafts.forms]).toEqual([['q-2', half()]])
+    expect(kept()).toBeNull()
+    // For anybody else it is gone.
+    drafts.keep('user-1', false)
+    drafts.reset()
+    drafts.restore('user-2')
+    expect([drafts.forms.size, kept()]).toEqual([0, null])
+
+    // Sent: what was put away at the last look goes with it, also when the tab dies without another one.
+    drafts.forms.set('q-2', half())
+    drafts.keep('user-1', false)
+    drafts.drop('q-2')
+    expect(kept()).toBeNull()
+    // Emptied by hand: nothing stays from last time.
+    drafts.forms.set('q-2', half())
+    drafts.keep('user-1', false)
+    drafts.forms.clear()
+    drafts.keep('user-1', false)
+    expect(kept()).toBeNull()
+  })
+
+  it('carries a half-filled form over the renewal of the session with everything else, and trusts nothing it finds', () => {
+    sessionStorage.clear()
+    const drafts = useDrafts()
+    drafts.answers.set('q-1', 'yes, but')
+    drafts.forms.set('q-2', half())
+    drafts.keep('user-1')
+    expect(kept()).toEqual({ owner: 'user-1', messages: [], answers: [['q-1', 'yes, but']], forms: [['q-2', half()]] })
+    sessionStorage.setItem('yanshu.drafts', JSON.stringify({ owner: 'user-1', forms: [['q-4', half()], ['q-5', { ...half(), at: 7 }], ['q-6', null], 'x', [7, half()]] }))
+    drafts.reset()
+    drafts.restore('user-1')
+    expect([...drafts.forms.keys()]).toEqual(['q-4'])
+  })
+
+  it('knows whether something stands in a question that would be lost with it', () => {
+    const drafts = useDrafts()
+    drafts.answers.set('q-1', ' ')
+    drafts.answers.set('q-2', 'x')
+    drafts.forms.set('q-3', half())
+    // "None of these" alone is no text to give back.
+    drafts.forms.set('q-4', { at: 0, reviewed: false, answers: [{ picked: [], none: true, own_words: ' ' }] })
+    expect(['q-0', 'q-1', 'q-2', 'q-3', 'q-4'].map(drafts.written)).toEqual([false, false, true, true, false])
+  })
+
+  it('keeps text per chat and starts with everyone', () => {
+    const drafts = useDrafts()
+    drafts.message('g:1').text = 'half a sentence'
+    expect(drafts.message('g:2')).toEqual({ text: '', to: 'all', toName: '' })
+    expect(drafts.message('g:1').text).toBe('half a sentence')
+    drafts.reset()
+    expect(drafts.message('g:1').text).toBe('')
+  })
+
+  it('carries what was being typed over the renewal of the session, in the tab only and for the same account', () => {
+    sessionStorage.clear()
+    const drafts = useDrafts()
+    Object.assign(drafts.message('g:1'), { text: 'half a sentence', to: 'a-22222222', toName: 'codex' })
+    drafts.message('g:2')
+    drafts.answers.set('q-1', 'yes, but')
+    drafts.answers.set('q-2', '  ')
+    drafts.keep('user-1')
+    // Only what holds text, and nowhere a closed tab would leave it.
+    expect(JSON.parse(sessionStorage.getItem('yanshu.drafts')!)).toEqual({
+      owner: 'user-1',
+      messages: [['g:1', { text: 'half a sentence', to: 'a-22222222', toName: 'codex' }]],
+      answers: [['q-1', 'yes, but']],
+    })
+    expect(localStorage.getItem('yanshu.drafts')).toBeNull()
+    // The reload: a new page, the same account.
+    drafts.reset()
+    drafts.restore('user-1')
+    expect(drafts.message('g:1')).toEqual({ text: 'half a sentence', to: 'a-22222222', toName: 'codex' })
+    expect([...drafts.answers]).toEqual([['q-1', 'yes, but']])
+    expect(sessionStorage.getItem('yanshu.drafts')).toBeNull()
+
+    // Another account comes back: nothing is put in front of it, and nothing is left behind.
+    drafts.keep('user-1')
+    drafts.reset()
+    drafts.restore('user-2')
+    expect([drafts.messages.size, drafts.answers.size, sessionStorage.getItem('yanshu.drafts')]).toEqual([0, 0, null])
+    // Nothing typed: nothing is written. Signed out by hand: what was put away goes.
+    drafts.keep('user-1')
+    expect(sessionStorage.getItem('yanshu.drafts')).toBeNull()
+    drafts.answers.set('q-1', 'x')
+    drafts.keep('user-1')
+    drafts.forget()
+    expect(sessionStorage.getItem('yanshu.drafts')).toBeNull()
+    // What is there is not ours to trust.
+    for (const stored of ['{', '[]', '{"owner":"user-1","messages":[["g:1",{"text":7}],"x"],"answers":{"q":1}}']) {
+      sessionStorage.setItem('yanshu.drafts', stored)
+      drafts.reset()
+      drafts.restore('user-1')
+      expect([drafts.messages.size, drafts.answers.size]).toEqual([0, 0])
+    }
+  })
+})

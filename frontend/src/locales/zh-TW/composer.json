@@ -1,0 +1,43 @@
+{
+  "composer": {
+    "aria": "傳送訊息",
+    "to": {
+      "label": "傳給",
+      "all": "全群組（{n} 個 agent）",
+      "one": "只傳給 {name}{note}",
+      "gone": "只傳給 {name}（已離開）"
+    },
+    "gone": "{name} 已不在這個群組，請重新選擇要傳給誰。",
+    "oneHint": "只有 {name} 會收到，但這個群組的使用者都看得到。不想讓別人看到，請改用私下對話。",
+    "text": "訊息內容",
+    "placeholder": {
+      "direct": "傳給 {name}",
+      "all": "對全群組說"
+    },
+    "send": {
+      "all": "廣播",
+      "one": "傳送"
+    },
+    "sent": {
+      "all": "已廣播",
+      "one": "已傳給 {name}"
+    },
+    "files": {
+      "attach": "附加檔案",
+      "list": "附上的檔案",
+      "attached": "已附上 {n} 個檔案",
+      "drop": "放開就附上",
+      "progress": "上傳進度",
+      "sending": "正在上傳",
+      "stopped": "已停止上傳",
+      "failed": "傳給「{name}」的檔案沒有傳出去",
+      "lost": "請重新附上這些檔案：{names}",
+      "refused": {
+        "large": "超過 {size}，沒有附上：{names}",
+        "empty": "檔案是空的，沒有附上：{names}",
+        "folder": "資料夾不能傳，沒有附上：{names}",
+        "many": "一次最多 {n} 個檔案，沒有附上：{names}"
+      }
+    }
+  }
+}

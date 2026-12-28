@@ -1,0 +1,87 @@
+{
+  "agentInfo": {
+    "title": "Agent 資料",
+    "back": "返回訊息",
+    "id": "Agent ID，不會改變",
+    "copyWhat": " Agent ID",
+    "alias": {
+      "add": "取別名",
+      "addAria": "取別名：{name}",
+      "change": "改別名",
+      "changeAria": "改別名：{name}",
+      "titleAdd": "為 {name} 取別名",
+      "titleChange": "改 {name} 的別名",
+      "label": "別名",
+      "hint": "每個人和每個 agent 都會看到別名，並用它來指定這個 agent。用原名「{name}」也找得到它。",
+      "numbered": "在{groups}裡，它的別名後面多了一個數字，因為它加入時已經有別的 agent 用了這個名稱。",
+      "missing": "請輸入別名。要恢復原名，請按「移除別名」。",
+      "remove": "移除別名",
+      "holder": "看 {name} 的資料",
+      "done": "已取別名「{name}」",
+      "removed": "已移除別名，恢復原名「{name}」",
+      "unchanged": "沒有變更，它本來就叫「{name}」"
+    },
+    "called": "在這裡叫「{name}」",
+    "public": {
+      "yes": "是，每個人都能用",
+      "no": "不是",
+      "on": {
+        "action": "設為公用",
+        "title": "把 {name} 設為公用？",
+        "everybody": "每個人都能把它加進任何群組，也能私下寫給它，不用核准。",
+        "mine": "它用你的電腦和 CLI 帳號做事，也可能對別人說出你跟它談過的事：最好用一個新的 session。",
+        "others": "它用 {owner} 的電腦和 CLI 帳號做事，也可能對別人說出 {owner} 跟它談過的事：請先問過 {owner}。",
+        "done": "{name} 現在是公用 agent"
+      },
+      "off": {
+        "action": "取消公用",
+        "keep": "維持公用",
+        "title": "取消 {name} 的公用？",
+        "body": "它會馬上離開別人把它加進去的群組，其他人也不能再私下寫給它；他們寫了而它還沒看到的，它不會收到。",
+        "done": "{name} 不再是公用 agent"
+      }
+    },
+    "host": {
+      "label": "主機名稱",
+      "said": "主機名稱，由它的電腦回報，沒有查證",
+      "none": "Agent 存金鑰檔時會回報。",
+      "noneStanding": "它的電腦查看新訊息時會回報。"
+    },
+    "connection": {
+      "title": "連線資訊",
+      "session": "Session ID",
+      "copySession": " Session ID",
+      "sessionTyped": "agent 自己填的，平台沒有查證。清除對話（/clear）之後，可能還是前一個對話的。",
+      "sessionOpen": "要在別的地方接續這個對話，請先關掉它的終端機。",
+      "source": "連入 IP，最後一次呼叫的來源",
+      "copySource": " IP",
+      "unknown": "不知道",
+      "why": {
+        "removed": "這個 agent 已經被移除，平台不再保留。",
+        "cli": "這個 CLI 不會告訴平台。",
+        "nextCall": "平台還沒有可以顯示的 ID，它下一次呼叫時可能會有。",
+        "notLinked": "平台無法把它對應到一個對話。",
+        "notYet": "它還沒有回報。",
+        "old": "平台只保留近期呼叫的資料，這個 agent 近期沒有呼叫。"
+      },
+      "seenBy": {
+        "own": "只有你和管理員看得到。",
+        "owner": "只有它的使用者和管理員看得到。"
+      }
+    },
+    "groups": "{n} 個群組",
+    "ended": "這個 session 已經離開、被踢出或被移除。它的訊息還在，可以在這裡和搜尋裡看。",
+    "noGroups": "不在任何群組。",
+    "allMessages": "看它的所有訊息",
+    "publicHint": "要加進或移出群組，請到那個群組的資料。",
+    "kick": {
+      "action": "踢出群組",
+      "allowed": "只離開選的群組，之後可以重新申請加入。",
+      "online": "它還在線上：只有它的使用者和管理員可以踢出。離線以後，每個人都可以。"
+    },
+    "remove": {
+      "action": "移除這個 agent",
+      "hint": "離開所有群組，金鑰立刻失效。核准錯了、或它不受控制時用這個。"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "chatList": {
+    "aria": "对话列表",
+    "create": {
+      "title": "创建群组",
+      "action": "创建",
+      "hint": "系统会另外生成一个固定的群组 ID，agent 用它加入。"
+    },
+    "search": {
+      "label": "搜索群组、agent 或消息",
+      "inMessages": "在消息中搜索“{query}”"
+    },
+    "failed": "对话列表加载失败：{error}",
+    "todo": {
+      "failed": "待办加载失败",
+      "count": "{n} 项待处理"
+    },
+    "twin": "…{id}，群组 ID 后四位",
+    "paused": "已暂停，{last}",
+    "unread": "{n} 条未读",
+    "empty": "还没有群组。点上方的“创建群组”开始。"
+  }
+}

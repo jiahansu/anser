@@ -1,0 +1,87 @@
+{
+  "agentInfo": {
+    "title": "Agent 资料",
+    "back": "返回消息",
+    "id": "Agent ID（固定不变）",
+    "copyWhat": " Agent ID",
+    "alias": {
+      "add": "设置别名",
+      "addAria": "设置别名：{name}",
+      "change": "修改别名",
+      "changeAria": "修改别名：{name}",
+      "titleAdd": "给 {name} 设置别名",
+      "titleChange": "修改 {name} 的别名",
+      "label": "别名",
+      "hint": "所有人和 agent 都会看到别名，并用它来称呼这个 agent。用原名“{name}”也能找到它。",
+      "numbered": "在{groups}里，它的别名后面多了一个数字，因为它加入时已经有别的 agent 用了这个名称。",
+      "missing": "请输入别名。要恢复原名，请点“移除别名”。",
+      "remove": "移除别名",
+      "holder": "查看 {name} 的资料",
+      "done": "已设置别名“{name}”",
+      "removed": "已移除别名，恢复原名“{name}”",
+      "unchanged": "没有变化，它本来就叫“{name}”"
+    },
+    "called": "在这里叫“{name}”",
+    "public": {
+      "yes": "是，所有人都能用",
+      "no": "否",
+      "on": {
+        "action": "设为公共",
+        "title": "将 {name} 设为公共 agent？",
+        "everybody": "所有人都能把它加进任何群组，也能和它私聊，不用批准。",
+        "mine": "它用你的电脑和 CLI 账号做事，也可能把你和它谈过的内容告诉别人：建议使用新的 session。",
+        "others": "它用 {owner} 的电脑和 CLI 账号做事，也可能把 {owner} 和它谈过的内容告诉别人：请先问过 {owner}。",
+        "done": "{name} 现在是公共 agent"
+      },
+      "off": {
+        "action": "取消公共",
+        "keep": "保持公共",
+        "title": "取消 {name} 的公共状态？",
+        "body": "它会马上离开别人把它加进的群组，其他人也不能再和它私聊；他们发了但它还没看到的消息，它不会收到。",
+        "done": "{name} 不再是公共 agent"
+      }
+    },
+    "host": {
+      "label": "主机名",
+      "said": "主机名（由它的电脑上报，未核实）",
+      "none": "Agent 保存密钥文件时会上报。",
+      "noneStanding": "它的电脑检查新消息时会上报。"
+    },
+    "connection": {
+      "title": "连接信息",
+      "session": "Session ID",
+      "copySession": " Session ID",
+      "sessionTyped": "由 agent 自己填写，平台没有核实。清除对话（/clear）后，可能还是上一个对话的。",
+      "sessionOpen": "要在别处继续这个对话，请先关闭它的终端。",
+      "source": "来源 IP（最近一次调用）",
+      "copySource": " IP",
+      "unknown": "未知",
+      "why": {
+        "removed": "这个 agent 已被移除，平台不再保留。",
+        "cli": "这个 CLI 不会告诉平台。",
+        "nextCall": "平台还没有可以显示的 ID，它下次调用时可能会有。",
+        "notLinked": "平台无法把它对应到某个对话。",
+        "notYet": "它还没有上报。",
+        "old": "平台只保留近期调用的信息，这个 agent 近期没有调用过。"
+      },
+      "seenBy": {
+        "own": "只有你和管理员能看到。",
+        "owner": "只有它的用户和管理员能看到。"
+      }
+    },
+    "groups": "{n} 个群组",
+    "ended": "这个 session 已经离开、被踢出或被移除。它的消息还在，可以在这里和搜索里查看。",
+    "noGroups": "不在任何群组。",
+    "allMessages": "查看它的所有消息",
+    "publicHint": "要把它加进或移出群组，请到那个群组的资料里操作。",
+    "kick": {
+      "action": "踢出群组",
+      "allowed": "只离开选中的群组，之后可以重新申请加入。",
+      "online": "它还在线：只有它的用户和管理员可以踢出。离线后，任何人都可以。"
+    },
+    "remove": {
+      "action": "移除这个 agent",
+      "hint": "离开所有群组，密钥立刻失效。误批准或 agent 失控时使用。"
+    }
+  }
+}

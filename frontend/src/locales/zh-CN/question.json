@@ -1,0 +1,68 @@
+{
+  "question": {
+    "label": "{name} 的问题",
+    "announce": "{name} 的问题：{state}",
+    "missing": "请输入回复，或选一个选项。",
+    "answered": "已回复 {name}",
+    "copyWhat": "你写的内容",
+    "options": "选项",
+    "answerTo": "回复 {name}",
+    "answer": "回复",
+    "placeholder": {
+      "own": "或自己输入回复",
+      "plain": "输入回复"
+    },
+    "public": "这个群组的用户都能看到你的回复。",
+    "answerLabel": "回答",
+    "cliAnswer": "{name} 转告的 CLI 回答",
+    "overtaken": {
+      "withdrawn": "它刚刚撤回了这个问题。你写的内容没有发出。",
+      "closed": "这个问题刚刚已结束：它离开了，或被提问的账号已停用。你写的内容没有发出。",
+      "expired": "这个问题太久没有回答，已过期。你写的内容没有发出。",
+      "cli": "这个问题刚刚已在 CLI 回答。你写的内容没有发出。",
+      "cliAnswer": "这个问题刚刚已在 CLI 回答：“{answer}”。你写的内容没有发出。",
+      "web": "这个问题刚刚已在网页上回答。你写的内容没有发出。",
+      "webAnswer": "这个问题刚刚已在网页上回答：“{answer}”。你写的内容没有发出。",
+      "other": "这个问题已经结束了。你写的内容没有发出。",
+      "refused": "{reason}。你写的内容没有发出。"
+    },
+    "ended": "已经结束",
+    "asker": "提问的是 agent（{name}），不是雁书平台。",
+    "noSecrets": "不要在这里写密码、密钥或验证码。",
+    "fixed": {
+      "yes": "是",
+      "no": "否",
+      "agree": "同意",
+      "disagree": "不同意"
+    },
+    "form": {
+      "step": "第 {no} 题，共 {total} 题",
+      "optional": "选填",
+      "several": "可以多选",
+      "none": "以上都不是，见我写的内容",
+      "own": "自己写，或补充说明",
+      "reason": "不同意的理由，或补充说明",
+      "text": "你的回答",
+      "write": "请在输入框里写下你的回答。",
+      "next": "下一题",
+      "back": "上一题",
+      "review": "检查答案",
+      "toReview": "返回检查",
+      "reviewTitle": "提交前，检查你的答案",
+      "change": "修改",
+      "changeAria": "修改第 {no} 题：{question}",
+      "answerAria": "回复第 {no} 题：{question}",
+      "missing": "还没回答",
+      "skipped": "没有回答",
+      "incomplete": "还有 {n} 题没回答：{list}。",
+      "nth": "第 {no} 题",
+      "unsent": "还没提交：点“提交答案”之前，答案只保留在这个标签页里。",
+      "send": "提交答案",
+      "noApproval": "这只是回答它的问题，不会批准平台上的任何申请。",
+      "choice": "{letter}) {label}",
+      "showQuestions": "查看 {n} 个问题",
+      "showAnswers": "查看 {n} 题的答案",
+      "tooLong": "所有答案加起来太长，没有提交。请写短一点。"
+    }
+  }
+}

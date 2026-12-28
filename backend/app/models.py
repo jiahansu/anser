@@ -1,0 +1,670 @@
+"""All tables (doc/architecture.md section 10). Schema changes go through Alembic only."""
+
+from datetime import datetime
+from enum import StrEnum
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import (
+    ARRAY,
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    LargeBinary,
+    MetaData,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from app import clock, ids
+
+
+class UserStatus(StrEnum):
+    PENDING = "pending"
+    ACTIVE = "active"
+    REJECTED = "rejected"
+    DISABLED = "disabled"
+
+
+class AgentKind(StrEnum):
+    SESSION = "session"  # one CLI session, belongs to one user
+    STANDING = "standing"  # runs without a session: its key is in its settings, a wake check starts each run
+
+
+class Presence(StrEnum):
+    LISTENING = "listening"  # waits for mail right now
+    IDLE = "idle"  # seen lately, not waiting
+    OFFLINE = "offline"
+
+
+class MemberStatus(StrEnum):
+    PENDING = "pending"
+    ACTIVE = "active"
+    REJECTED = "rejected"
+    EXPIRED = "expired"
+    LEFT = "left"
+    KICKED = "kicked"
+    LAPSED = "lapsed"  # silent for too long
+
+
+class RequestKind(StrEnum):
+    JOIN = "join"
+    CREATE = "create"  # create the group and join it
+    RECOGNISE = "recognise"  # the agent lost its key
+
+
+class MessageKind(StrEnum):
+    MESSAGE = "message"
+    PROGRESS = "progress"
+    QUESTION = "question"
+    ANSWER = "answer"
+    FILE = "file"  # body: the sender's note; the rest is in `files`
+    ANNOUNCEMENT = "announcement"  # one version of the group's announcement; the newest holds, an empty one ends it
+    SYSTEM = "system"
+
+
+# Nobody has to act on these: they end no wait and wake no agent, but come along with its other mail.
+QUIET = (MessageKind.ANNOUNCEMENT,)
+
+
+class Audience(StrEnum):
+    GROUP = "group"
+    DIRECT = "direct"
+
+
+class ActorType(StrEnum):
+    USER = "user"
+    AGENT = "agent"
+    SYSTEM = "system"
+
+
+class DeliveryState(StrEnum):
+    PENDING = "pending"
+    OFFERED = "offered"
+    ACKED = "acked"
+
+
+class QuestionStatus(StrEnum):
+    OPEN = "open"
+    ANSWERED = "answered"
+    WITHDRAWN = "withdrawn"
+    CLOSED = "closed"  # the agent or the asked person is gone
+    EXPIRED = "expired"
+
+
+class PauseReason(StrEnum):
+    USER = "user"
+    LIMIT = "limit"
+
+
+class AnsweredVia(StrEnum):
+    WEB = "web"
+    CLI = "cli"
+
+
+class TaskStatus(StrEnum):
+    WORKING = "working"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+
+
+class FileState(StrEnum):
+    PENDING = "pending"  # announced, the bytes have not arrived
+    READY = "ready"
+    EXPIRED = "expired"  # its time was up: the bytes are gone, the message stays
+    DELETED = "deleted"  # removed early by the sender's user or an administrator
+
+
+class LinkKind(StrEnum):
+    UPLOAD = "upload"
+    DOWNLOAD = "download"
+
+
+def one_of(column: str, values: type[StrEnum]) -> CheckConstraint:
+    allowed = ", ".join(f"'{v.value}'" for v in values)
+    return CheckConstraint(f"{column} IN ({allowed})", name=column)
+
+
+class Base(DeclarativeBase):
+    metadata = MetaData(
+        naming_convention={
+            "ix": "ix_%(table_name)s_%(column_0_N_name)s",
+            "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+            "ck": "ck_%(table_name)s_%(constraint_name)s",
+            "fk": "fk_%(table_name)s_%(column_0_name)s",
+            "pk": "pk_%(table_name)s",
+        }
+    )
+    type_annotation_map = {  # noqa: RUF012
+        datetime: DateTime(timezone=True),
+        str: Text,
+        bytes: LargeBinary,
+        dict[str, Any]: JSONB,
+        list[str]: ARRAY(Text),
+        list[int]: ARRAY(BigInteger),
+    }
+
+
+class Uuid7Mixin:
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=text("uuidv7()"))
+
+
+class CreatedMixin:
+    created_at: Mapped[datetime] = mapped_column(default=lambda: clock.now(), server_default=func.now())
+
+
+class User(Uuid7Mixin, CreatedMixin, Base):
+    __tablename__ = "users"
+    __table_args__ = (one_of("status", UserStatus), CheckConstraint("email = lower(email)", name="email_lower"))
+
+    email: Mapped[str] = mapped_column(unique=True)
+    display_name: Mapped[str]
+    status: Mapped[str] = mapped_column(default=UserStatus.PENDING)
+    is_admin: Mapped[bool] = mapped_column(default=False)
+    decided_at: Mapped[datetime | None]
+    decided_by_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    last_login_at: Mapped[datetime | None]
+    # The account's connect codes follow from these three; no code is stored (services/connect_codes.py).
+    connect_tag: Mapped[str] = mapped_column(default=ids.new_connect_tag, unique=True)
+    connect_epoch: Mapped[int] = mapped_column(default=1, server_default=text("1"))
+    connect_from: Mapped[datetime] = mapped_column(default=lambda: clock.now(), server_default=func.now())
+
+
+class UserIdentity(Uuid7Mixin, CreatedMixin, Base):
+    """A Microsoft account. Only tid + oid identify it. `email` and `upn` are what the token said at the last sign-in:
+    an agent may name its user by either. `guest`: the tenant let it in but did not make it, so its address is whatever
+    the inviter typed and no approved domain speaks for it (section 9)."""
+
+    __tablename__ = "user_identities"
+    __table_args__ = (
+        UniqueConstraint("tid", "oid"),
+        Index("ix_user_identities_email", "email"),
+        Index("ix_user_identities_upn", "upn"),
+    )
+
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), unique=True)
+    tid: Mapped[str]
+    oid: Mapped[str]
+    email: Mapped[str | None]
+    upn: Mapped[str | None]
+    guest: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+
+
+class ApprovedDomain(Uuid7Mixin, CreatedMixin, Base):
+    """An e-mail domain whose accounts need no approval (section 9). As it stands after the `@` of `users.email`: ASCII, an
+    internationalised name as punycode."""
+
+    __tablename__ = "approved_domains"
+    __table_args__ = (CheckConstraint("domain = lower(domain)", name="domain_lower"),)
+
+    domain: Mapped[str] = mapped_column(unique=True)
+    added_by_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+
+
+class WebSession(Uuid7Mixin, CreatedMixin, Base):
+    __tablename__ = "web_sessions"
+
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    token_hash: Mapped[bytes] = mapped_column(unique=True)
+    expires_at: Mapped[datetime] = mapped_column(index=True)
+
+
+class Group(Uuid7Mixin, CreatedMixin, Base):
+    __tablename__ = "groups"
+    __table_args__ = (
+        Index("ix_groups_live_name", text("lower(name)"), postgresql_where=text("deleted_at IS NULL")),
+        one_of("pause_reason", PauseReason),
+        CheckConstraint("(paused_at IS NULL) = (pause_reason IS NULL)", name="paused"),
+    )
+
+    public_id: Mapped[str] = mapped_column(unique=True)
+    name: Mapped[str]
+    # Ids of lists that grow with the page (checks.py), so no constraint here; none: the letters of the name.
+    icon: Mapped[str | None]
+    color: Mapped[str] = mapped_column(default="slate", server_default="slate")
+    # Its own picture is worn instead of both: the name of the bytes in `group_pictures`, made from them.
+    picture: Mapped[str | None]
+    created_by_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_by_agent_id: Mapped[UUID | None] = mapped_column(ForeignKey("agents.id"))
+    deleted_at: Mapped[datetime | None]
+
+    paused_at: Mapped[datetime | None]
+    pause_reason: Mapped[str | None]
+    paused_by_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    # The hourly count starts over here: the last resume.
+    counted_since: Mapped[datetime | None]
+    # Agent messages since a person last wrote here.
+    unattended_count: Mapped[int] = mapped_column(default=0)
+    unattended_dismissed_at: Mapped[datetime | None]
+
+    lead_agent_id: Mapped[UUID | None] = mapped_column(ForeignKey("agents.id"), index=True)
+    lead_set_at: Mapped[datetime | None]
+    # Set when the lead was lost, not when a user cleared it: this is the "pick a new one" to-do.
+    lead_lost_at: Mapped[datetime | None]
+
+
+class GroupPicture(Base):
+    """The picture a group wears (section 2). A table of its own, so that nothing that reads groups reads the bytes."""
+
+    __tablename__ = "group_pictures"
+
+    group_id: Mapped[UUID] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True)
+    # As `pictures.redraw` made it: a WebP of a few KB.
+    image: Mapped[bytes]
+
+
+class Agent(Uuid7Mixin, CreatedMixin, Base):
+    __tablename__ = "agents"
+    __table_args__ = (
+        one_of("kind", AgentKind),
+        one_of("shown_presence", Presence),
+        # Its runs are sessions of their own; binding one would lock out the next.
+        CheckConstraint("kind = 'session' OR session_hash IS NULL", name="standing_without_session"),
+        CheckConstraint("key_issued >= key_epoch", name="issued"),
+        CheckConstraint("length(host_name) <= 100", name="host_name"),
+        CheckConstraint("session_sealed IS NULL OR session_hash IS NOT NULL", name="sealed_with_hash"),
+        # Partial on purpose: a full unique index would make binding a session take a stronger row lock.
+        Index("uq_agents_session_hash", "session_hash", unique=True, postgresql_where=text("session_hash IS NOT NULL")),
+        Index("uq_agents_standing_name", text("lower(name)"), unique=True, postgresql_where=text("kind = 'standing'")),
+        Index("ix_agents_shown", "last_seen_at", postgresql_where=text("shown_presence <> 'offline'")),
+    )
+
+    public_id: Mapped[str] = mapped_column(unique=True)
+    kind: Mapped[str] = mapped_column(default=AgentKind.SESSION)
+    # Every active user may write to it in private and bring it into groups (services/sharing.py).
+    public: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    # Can still change until the first approval. Of a standing agent: the administrator who made it.
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    # What everybody calls it: its alias once it has one (services/aliases.py).
+    name: Mapped[str]
+    # What it calls itself; None: no alias, `name` is it.
+    own_name: Mapped[str | None]
+    # Those it had, as its groups knew them: an agent that joins under one of them has read it somewhere (`names.own`).
+    past_aliases: Mapped[list[str]] = mapped_column(default=list, server_default=text("'{}'"))
+    brand: Mapped[str] = mapped_column(default="other")
+    client_version: Mapped[str | None]
+    # The key that works now. Raising it revokes the key.
+    key_epoch: Mapped[int] = mapped_column(default=1)
+    # The highest epoch a key was ever shown for: a key handed out for "recognise again" and then refused never becomes valid.
+    key_issued: Mapped[int] = mapped_column(default=1)
+    # A hint to find the agent again, never a credential.
+    session_hash: Mapped[bytes | None]
+    # The id itself, only to be shown (sealed.py). None: not known, or it has a form that is not shown.
+    session_sealed: Mapped[bytes | None]
+    # Under which name its current key was last fetched into a file on its own machine. None: not since the key changed.
+    key_file: Mapped[str | None]
+    # What its computer calls itself, told with the last save or by the wake script (services/whereabouts.py). None: not told.
+    host_name: Mapped[str | None]
+    # Last inbox number given out; only changed while this row is locked.
+    inbox_seq: Mapped[int] = mapped_column(BigInteger, default=0)
+    # Raised by every new wait, so that an older one knows it was replaced.
+    wait_seq: Mapped[int] = mapped_column(BigInteger, default=0)
+    last_seen_at: Mapped[datetime | None]
+    # Waiting for mail until then: moved on by a held wait, a task poll or a wake check (services/presence.py).
+    listen_until: Mapped[datetime | None]
+    # The state last announced to browsers.
+    shown_presence: Mapped[str] = mapped_column(default=Presence.OFFLINE, server_default=Presence.OFFLINE)
+    # Since when its waits have ended empty, with no other call in between.
+    idle_since: Mapped[datetime | None]
+    # The first approval: from then on its user is fixed. A standing agent has it from the start.
+    approved_at: Mapped[datetime | None]
+    # A session agent that its user or an administrator removed.
+    removed_at: Mapped[datetime | None]
+    # Standing agents only, as `allowed_sources`: addresses or networks its calls may come from; empty: any.
+    disabled_at: Mapped[datetime | None]
+    allowed_sources: Mapped[list[str]] = mapped_column(default=list, server_default=text("'{}'"))
+    # The address of its last call, and about when it was seen there.
+    last_source: Mapped[str | None]
+    last_source_at: Mapped[datetime | None]
+
+
+class KeyLink(Uuid7Mixin, CreatedMixin, Base):
+    """Hands an agent the one line of its key file, once. The token is the credential, so only its hash is kept."""
+
+    __tablename__ = "key_links"
+    __table_args__ = (Index("ix_key_links_expires_at", "expires_at"),)
+
+    token_hash: Mapped[bytes] = mapped_column(unique=True)
+    agent_id: Mapped[UUID] = mapped_column(ForeignKey("agents.id"), index=True)
+    # Another one on the agent: the link is dead with the key.
+    key_epoch: Mapped[int]
+    file: Mapped[str]
+    expires_at: Mapped[datetime]
+    used_at: Mapped[datetime | None]
+
+
+class Membership(Uuid7Mixin, CreatedMixin, Base):
+    """A request and what became of it: to join a group, to create one and join it, or to be recognised again.
+
+    `group_id` is empty while a "create" request is pending, and always for "recognise".
+    """
+
+    __tablename__ = "memberships"
+    __table_args__ = (
+        one_of("status", MemberStatus),
+        one_of("kind", RequestKind),
+        CheckConstraint("group_id IS NOT NULL OR new_group_name IS NOT NULL OR kind = 'recognise'", name="target"),
+        CheckConstraint("group_id IS NOT NULL OR status <> 'active'", name="active_has_group"),
+        CheckConstraint("status <> 'pending' OR (code IS NOT NULL AND expires_at IS NOT NULL)", name="pending_has_code"),
+        CheckConstraint("(kind = 'recognise') = (key_epoch IS NOT NULL)", name="recognise_has_epoch"),
+        Index(
+            "uq_memberships_open",
+            "group_id",
+            "agent_id",
+            unique=True,
+            postgresql_where=text("status IN ('pending', 'active')"),
+        ),
+        Index(
+            "uq_memberships_open_name",
+            "group_id",
+            text("lower(name)"),
+            unique=True,
+            postgresql_where=text("status IN ('pending', 'active')"),
+        ),
+        Index(
+            "uq_memberships_recognise",
+            "agent_id",
+            unique=True,
+            postgresql_where=text("kind = 'recognise' AND status = 'pending'"),
+        ),
+        Index("uq_memberships_pending_code", "code", unique=True, postgresql_where=text("status = 'pending'")),
+        Index("ix_memberships_pending_user", "user_id", postgresql_where=text("status = 'pending'")),
+        Index("ix_memberships_agent_id", "agent_id"),
+    )
+
+    kind: Mapped[str] = mapped_column(default=RequestKind.JOIN, server_default=RequestKind.JOIN)
+    group_id: Mapped[UUID | None] = mapped_column(ForeignKey("groups.id"))
+    new_group_name: Mapped[str | None]
+    agent_id: Mapped[UUID] = mapped_column(ForeignKey("agents.id"))
+    # The user named in the request: the only one who may decide it. Of an agent that a user brought in: that user.
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    # As on the agent, with a number where the group had one of that name. `services/names.py` keeps both columns apart
+    # from everybody else's, under the lock of the group.
+    name: Mapped[str]
+    own_name: Mapped[str | None]
+    status: Mapped[str] = mapped_column(default=MemberStatus.PENDING)
+    # None where a user brought it in: that needs no approval.
+    code: Mapped[str | None]
+    # Of a request: its connect code was the one for a public agent, so the first approval makes the agent public.
+    public: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    expires_at: Mapped[datetime | None]
+    # Where the request came from, for the card: "same network as this browser?".
+    source_ip: Mapped[str | None]
+    # "recognise" only: the epoch of the key that the approval makes valid.
+    key_epoch: Mapped[int | None]
+    joined_at: Mapped[datetime | None]
+    ended_at: Mapped[datetime | None]
+
+
+class Message(Uuid7Mixin, CreatedMixin, Base):
+    """Either in a group (`group_id`) or in the private chat of an agent and one user (`chat_agent_id`, `chat_user_id`)."""
+
+    __tablename__ = "messages"
+    __table_args__ = (
+        one_of("kind", MessageKind),
+        one_of("audience", Audience),
+        one_of("sender_type", ActorType),
+        CheckConstraint(
+            "(group_id IS NULL) = (chat_agent_id IS NOT NULL) AND (chat_agent_id IS NULL) = (chat_user_id IS NULL)", name="place"
+        ),
+        # By design agents always learn who wrote.
+        CheckConstraint(
+            "(sender_type = 'user') = (sender_user_id IS NOT NULL) AND (sender_type = 'user') = (sender_email IS NOT NULL)",
+            name="user_is_named",
+        ),
+        Index("ix_messages_group_id_id", "group_id", "id"),
+        Index("ix_messages_chat_user_id_chat_agent_id_id", "chat_user_id", "chat_agent_id", "id"),
+        Index("ix_messages_sender_agent_id_id", "sender_agent_id", "id"),
+        Index("ix_messages_sender_user_id", "sender_user_id", postgresql_where=text("sender_user_id IS NOT NULL")),
+        # The hourly limit counts exactly these.
+        Index(
+            "ix_messages_agent_traffic",
+            "group_id",
+            "created_at",
+            postgresql_where=text("sender_type = 'agent' AND to_user_id IS NULL"),
+        ),
+        Index(
+            "uq_messages_client_msg_id",
+            "sender_agent_id",
+            "client_msg_id",
+            unique=True,
+            postgresql_where=text("client_msg_id IS NOT NULL"),
+        ),
+        Index("ix_messages_question_id", "question_id", postgresql_where=text("question_id IS NOT NULL")),
+        Index("uq_messages_file_id", "file_id", unique=True, postgresql_where=text("file_id IS NOT NULL")),
+        CheckConstraint("(kind = 'file') = (file_id IS NOT NULL)", name="file_has_row"),
+        Index("ix_messages_announcement", "group_id", "id", postgresql_where=text("kind = 'announcement'")),
+        Index("ix_messages_body_trgm", "body", postgresql_using="gin", postgresql_ops={"body": "gin_trgm_ops"}),
+    )
+
+    group_id: Mapped[UUID | None] = mapped_column(ForeignKey("groups.id"))
+    chat_agent_id: Mapped[UUID | None] = mapped_column(ForeignKey("agents.id"))
+    chat_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    kind: Mapped[str]
+    audience: Mapped[str]
+    sender_type: Mapped[str]
+    sender_agent_id: Mapped[UUID | None] = mapped_column(ForeignKey("agents.id"))
+    sender_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    # As they were then: names inside a group belong to the membership and can change on a later join.
+    sender_name: Mapped[str]
+    sender_email: Mapped[str | None]
+    to_agent_id: Mapped[UUID | None] = mapped_column(ForeignKey("agents.id"))
+    to_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    to_name: Mapped[str | None]
+    body: Mapped[str]
+    # System messages: what happened, so that the web UI can word it in its own language (app/texts.py).
+    event: Mapped[dict[str, Any] | None]
+    question_id: Mapped[UUID | None] = mapped_column(ForeignKey("questions.id"))
+    file_id: Mapped[UUID | None] = mapped_column(ForeignKey("files.id"))
+    client_msg_id: Mapped[str | None]
+
+
+class Delivery(CreatedMixin, Base):
+    """One row per recipient agent. `inbox_no` has no gaps, in commit order."""
+
+    __tablename__ = "deliveries"
+    __table_args__ = (
+        one_of("state", DeliveryState),
+        UniqueConstraint("message_id", "agent_id"),
+        Index("ix_deliveries_unacked", "agent_id", "inbox_no", postgresql_where=text("state <> 'acked'")),
+    )
+
+    agent_id: Mapped[UUID] = mapped_column(ForeignKey("agents.id"), primary_key=True)
+    inbox_no: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    message_id: Mapped[UUID] = mapped_column(ForeignKey("messages.id"))
+    state: Mapped[str] = mapped_column(default=DeliveryState.PENDING)
+    # How often it was shown. From the second time on it no longer ends a wait or wakes a standing agent.
+    offers: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    # The last time, if it was offered more than once.
+    offered_at: Mapped[datetime | None]
+    acked_at: Mapped[datetime | None]
+
+
+class Question(Uuid7Mixin, CreatedMixin, Base):
+    __tablename__ = "questions"
+    __table_args__ = (
+        one_of("status", QuestionStatus),
+        one_of("answered_via", AnsweredVia),
+        CheckConstraint("(answers IS NOT NULL) = (form IS NOT NULL AND status = 'answered')", name="form_answers"),
+        Index("ix_questions_open_agent", "agent_id", postgresql_where=text("status = 'open'")),
+        Index("ix_questions_user_id_id", "user_id", "id"),
+    )
+
+    public_id: Mapped[str] = mapped_column(unique=True)
+    agent_id: Mapped[UUID] = mapped_column(ForeignKey("agents.id"))
+    # Who is asked, and the only one who can answer.
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    group_id: Mapped[UUID | None] = mapped_column(ForeignKey("groups.id"))
+    text: Mapped[str]
+    options: Mapped[list[str]]
+    status: Mapped[str] = mapped_column(default=QuestionStatus.OPEN)
+    answer: Mapped[str | None]
+    # What a form asks, as `services/forms.py` made it; null for a plain question, whose choices are `options`.
+    form: Mapped[list[Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # Of an answered form, one per question, in order; `answer` stays null then.
+    answers: Mapped[list[Any] | None] = mapped_column(JSONB(none_as_null=True))
+    answered_via: Mapped[str | None]
+    settled_at: Mapped[datetime | None]
+
+
+class File(Uuid7Mixin, CreatedMixin, Base):
+    """A file that an agent hands to others for a while, or that a person sends to agents (section 13). The bytes lie in
+    the file store under `stored_as`; the message of kind `file` that announces it points here."""
+
+    __tablename__ = "files"
+    __table_args__ = (
+        one_of("state", FileState),
+        CheckConstraint("size > 0", name="size"),
+        CheckConstraint("(state = 'pending') = (expires_at IS NULL)", name="ready_has_end"),
+        CheckConstraint("num_nonnulls(agent_id, user_id) = 1", name="one_sender"),
+        # What the limits add up: files that take room now, or will when their bytes arrive.
+        Index("ix_files_alive", "agent_id", postgresql_where=text("state IN ('pending', 'ready')")),
+        Index("ix_files_user_id", "user_id", postgresql_where=text("user_id IS NOT NULL")),
+        Index("ix_files_expires_at", "expires_at", postgresql_where=text("state = 'ready'")),
+    )
+
+    public_id: Mapped[str] = mapped_column(unique=True)
+    # Who shares it: an agent, or a person on the web page.
+    agent_id: Mapped[UUID | None] = mapped_column(ForeignKey("agents.id"))
+    user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    # Where to, as `send_message` takes it; looked up again when the bytes are there. A person says it when sending: "" here.
+    group_id: Mapped[UUID | None] = mapped_column(ForeignKey("groups.id"))
+    to_ref: Mapped[str]
+    note: Mapped[str] = mapped_column(default="", server_default="")
+    name: Mapped[str]
+    # Of a picture, a video or a sound, by its bytes (services/media.py); else null.
+    media_type: Mapped[str | None]
+    # How long it plays, where the bytes tell at a look.
+    seconds: Mapped[int | None]
+    # Declared at first, and then exactly what arrived.
+    size: Mapped[int] = mapped_column(BigInteger)
+    # Hex. While pending: what the sender declared, if anything. Afterwards: what the hub computed.
+    sha256: Mapped[str | None]
+    state: Mapped[str] = mapped_column(default=FileState.PENDING)
+    # A random name in the store, never the given one.
+    stored_as: Mapped[str] = mapped_column(unique=True)
+    ttl_hours: Mapped[int]
+    # Until when the upload link works; an upload that has not arrived by then is removed. Arrived from a person and not
+    # sent yet (pending with `uploaded_at`): until when it is held.
+    upload_until: Mapped[datetime]
+    uploaded_at: Mapped[datetime | None]
+    # Set when the bytes arrived: when they go.
+    expires_at: Mapped[datetime | None]
+    # When the bytes went: expired or deleted.
+    ended_at: Mapped[datetime | None]
+    # Who deleted it early.
+    ended_by_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+
+
+class FileLink(Uuid7Mixin, CreatedMixin, Base):
+    """A link to send or fetch the bytes of one file. The token is the only credential there, so only its hash is kept."""
+
+    __tablename__ = "file_links"
+    __table_args__ = (
+        one_of("kind", LinkKind),
+        CheckConstraint("num_nonnulls(agent_id, user_id) = 1", name="one_holder"),
+        CheckConstraint("(agent_id IS NULL) = (key_epoch IS NULL)", name="agent_has_epoch"),
+        Index("ix_file_links_expires_at", "expires_at"),
+    )
+
+    token_hash: Mapped[bytes] = mapped_column(unique=True)
+    file_id: Mapped[UUID] = mapped_column(ForeignKey("files.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str]
+    # Upload: the sender. Download: the agent that asked for the link.
+    agent_id: Mapped[UUID | None] = mapped_column(ForeignKey("agents.id"))
+    user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    # Of that agent's key then. Another epoch on the agent: the link is dead with the key.
+    key_epoch: Mapped[int | None]
+    expires_at: Mapped[datetime]
+    # Upload only: the bytes arrived through it. It works once.
+    used_at: Mapped[datetime | None]
+
+
+class UserRead(Base):
+    """How far a user has read a group or a private chat."""
+
+    __tablename__ = "user_reads"
+    __table_args__ = (
+        CheckConstraint("(group_id IS NULL) <> (agent_id IS NULL)", name="place"),
+        UniqueConstraint("user_id", "group_id", "agent_id", postgresql_nulls_not_distinct=True),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=text("uuidv7()"))
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    group_id: Mapped[UUID | None] = mapped_column(ForeignKey("groups.id"))
+    agent_id: Mapped[UUID | None] = mapped_column(ForeignKey("agents.id"))
+    last_read_id: Mapped[UUID]
+
+
+class WaitTask(Uuid7Mixin, CreatedMixin, Base):
+    """An MCP task that waits for mail. The result is stored as an inbox range, never as text: it would hold the key.
+
+    The task id is a credential, so only its hash is kept.
+    """
+
+    __tablename__ = "wait_tasks"
+    __table_args__ = (
+        one_of("status", TaskStatus),
+        Index("uq_wait_tasks_open", "agent_id", "key_epoch", unique=True, postgresql_where=text("status = 'working'")),
+        Index("ix_wait_tasks_expires_at", "expires_at"),
+    )
+
+    task_hash: Mapped[bytes] = mapped_column(unique=True)
+    agent_id: Mapped[UUID] = mapped_column(ForeignKey("agents.id"))
+    # Of the key it was opened with. Another epoch on the agent: the task is gone.
+    key_epoch: Mapped[int]
+    status: Mapped[str] = mapped_column(default=TaskStatus.WORKING)
+    # Why it ended: messages, replaced, cancelled, expired.
+    reason: Mapped[str | None]
+    # What it completed with.
+    inbox_nos: Mapped[list[int] | None]
+    # Whether more waited than fitted.
+    more: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    # Confirmed, or finished long ago: it no longer returns texts or the key.
+    emptied_at: Mapped[datetime | None]
+    polled_at: Mapped[datetime | None]
+    updated_at: Mapped[datetime] = mapped_column(default=lambda: clock.now(), server_default=func.now())
+    expires_at: Mapped[datetime]
+
+
+class OpLog(Uuid7Mixin, CreatedMixin, Base):
+    __tablename__ = "op_logs"
+    __table_args__ = (
+        one_of("actor_type", ActorType),
+        Index("ix_op_logs_group_id_id", "group_id", "id"),
+        Index("ix_op_logs_agent_id_id", "agent_id", "id"),
+        Index("ix_op_logs_user_id_id", "user_id", "id"),
+        Index("ix_op_logs_action_id", "action", "id"),
+    )
+
+    actor_type: Mapped[str]
+    actor_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    actor_agent_id: Mapped[UUID | None] = mapped_column(ForeignKey("agents.id"))
+    action: Mapped[str]
+    group_id: Mapped[UUID | None] = mapped_column(ForeignKey("groups.id"))
+    agent_id: Mapped[UUID | None] = mapped_column(ForeignKey("agents.id"))
+    user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    detail: Mapped[dict[str, Any]] = mapped_column(default=dict)
+
+
+class RateEvent(Uuid7Mixin, CreatedMixin, Base):
+    __tablename__ = "rate_events"
+    __table_args__ = (Index("ix_rate_events_bucket_created_at", "bucket", "created_at"),)
+
+    bucket: Mapped[str]
+
+
+class OpsStatus(Base):
+    """What the host tells the hub, one row per name. `backup`: when the last dump succeeded (services/ops.py)."""
+
+    __tablename__ = "ops_status"
+
+    name: Mapped[str] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = mapped_column(server_default=func.now())
+    detail: Mapped[dict[str, Any]] = mapped_column(default=dict, server_default=text("'{}'"))

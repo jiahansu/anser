@@ -1,0 +1,197 @@
+"""Groups: settings, picture, members, messages. A deleted group still answers what only reads."""
+
+import asyncio
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Request, Response
+from starlette.requests import ClientDisconnect
+
+from app import file_routes, pictures
+from app.api import shapes
+from app.api.http import AgentId, Body, GroupId, Me, Page, Route, Session, agent_ref, no_such_address
+from app.api.shapes import GroupDetail, GroupOut, Listing, MessageOut, MessagePage
+from app.models import User
+from app.services import attachments, directory, groups, history, members, messages, oplog, reads, sharing, users
+
+router = APIRouter(route_class=Route)
+
+
+class NewGroup(Body):
+    name: str
+    icon: str | None = None
+    color: str | None = None
+
+
+class GroupChange(Body):
+    """Only what is sent changes; `lead_agent_id: null` clears the lead, `icon: null` brings back the letters of the name. Any
+    `icon` ends the group's own picture."""
+
+    name: str | None = None
+    icon: str | None = None
+    color: str | None = None
+    lead_agent_id: str | None = None
+    paused: bool | None = None
+
+
+class NewMessage(Body):
+    text: str
+    to_agent_id: str | None = None
+
+
+class NewAnnouncement(Body):
+    """`replaces`: id of the announcement that the writer saw; null: there was none. An empty `text` removes it."""
+
+    text: str
+    replaces: UUID | None = None
+
+
+class NewFiles(Body):
+    file_ids: list[str]
+    text: str = ""
+    to_agent_id: str | None = None
+
+
+class ReadUpTo(Body):
+    message_id: UUID
+
+
+class NewMember(Body):
+    agent_id: str
+
+
+@router.get("/groups")
+async def all_groups(me: Me, session: Session) -> Listing[GroupOut]:
+    activity = await shapes.activity(session, me)
+    return Listing(items=activity.groups(await directory.list_groups(session)))
+
+
+@router.post("/groups", status_code=201)
+async def create(me: Me, body: NewGroup, session: Session) -> GroupOut:
+    group = await groups.create_by_user(session, me.id, body.name, icon=body.icon, color=body.color)
+    return (await shapes.activity(session, me)).group(await directory.group_view(session, group.public_id))
+
+
+@router.get("/groups/{gid}")
+async def one_group(me: Me, gid: GroupId, session: Session) -> GroupDetail:
+    view = await directory.group_view(session, gid, deleted_ok=True)
+    activity = await shapes.activity(session, me, view.group if view.group.deleted_at else None)
+    # Only an empty group can be deleted, so a deleted one has no members.
+    return await activity.detail(session, view, me)
+
+
+@router.patch("/groups/{gid}", status_code=204)
+async def change(me: Me, gid: GroupId, body: GroupChange, session: Session) -> None:
+    if body.name is not None:
+        await groups.rename(session, me.id, gid, body.name)
+    if look := body.model_dump(include={"icon", "color"}, exclude_unset=True):
+        await groups.set_look(session, me.id, gid, look)
+    if "lead_agent_id" in body.model_fields_set:
+        await groups.set_lead(session, me.id, gid, agent_ref(body.lead_agent_id) if body.lead_agent_id else None)
+    if body.paused is not None:
+        await groups.set_paused(session, me.id, gid, body.paused)
+
+
+@router.put("/groups/{gid}/announcement", status_code=204)
+async def announce(me: Me, gid: GroupId, body: NewAnnouncement, session: Session) -> None:
+    await messages.announce_by_user(session, me.id, gid, body.text, str(body.replaces) if body.replaces else None)
+
+
+@router.delete("/groups/{gid}", status_code=204)
+async def delete(me: Me, gid: GroupId, session: Session) -> None:
+    await groups.delete(session, oplog.by_user(me.id), gid)
+
+
+@router.post("/groups/{gid}/dismiss-warning", status_code=204)
+async def dismiss_warning(me: Me, gid: GroupId, session: Session) -> None:
+    await groups.dismiss_warning(session, me.id, gid)
+
+
+# --- its own picture ---
+
+# Its address holds a name made from its bytes, so what lies behind one never changes. For this browser alone.
+PICTURE_HEADERS = file_routes.SAFE_HEADERS | {"Cache-Control": "private, max-age=31536000, immutable"}
+# The bytes come from nginx, which has them all by then.
+ARRIVE_SECONDS = 30
+
+
+async def _bytes_of(request: Request) -> bytes:
+    """The body of an upload, and never more of it than a picture may have."""
+    found = bytearray()
+    try:
+        async with asyncio.timeout(ARRIVE_SECONDS):
+            async for chunk in request.stream():
+                found += chunk
+                if len(found) > pictures.MAX_BYTES:
+                    raise pictures.too_large()
+    except ClientDisconnect:
+        raise HTTPException(400) from None
+    return bytes(found)
+
+
+@router.put("/groups/{gid}/picture", status_code=204)
+async def set_picture(request: Request, me: Me, gid: GroupId, session: Session) -> None:
+    """The body is the picture itself. What it says of its type is not asked: the bytes tell."""
+    if int(request.headers.get("content-length") or 0) > pictures.MAX_BYTES:
+        raise pictures.too_large()
+    await groups.admit_picture(session, me.id, gid)
+    # It counts whatever comes of it; and no connection to the database is held while it arrives and is drawn.
+    await session.commit()
+    raw = await _bytes_of(request)
+    async with pictures.turn(me.id):
+        drawn = await pictures.redraw(raw)
+    # Up to a minute has gone by: the account may have been disabled meanwhile.
+    users.require_active(await session.get_one(User, me.id, populate_existing=True))
+    await groups.set_picture(session, me.id, gid, drawn)
+
+
+@router.get("/groups/{gid}/picture/{name}")
+async def picture(me: Me, gid: GroupId, name: str, session: Session) -> Response:
+    image = await groups.picture(session, gid, name)
+    if image is None:
+        raise no_such_address()
+    return Response(image, media_type=pictures.MEDIA_TYPE, headers=PICTURE_HEADERS)
+
+
+# --- messages ---
+
+
+@router.get("/groups/{gid}/messages")
+async def messages_of(me: Me, gid: GroupId, session: Session, at: Page) -> MessagePage:
+    group = await groups.resolve(session, gid, deleted_ok=True)
+    found = await history.group_page(session, group.id, **at.where)
+    return await shapes.page(session, found, me, after=at.after, around=at.around)
+
+
+@router.post("/groups/{gid}/messages", status_code=201)
+async def send(me: Me, gid: GroupId, body: NewMessage, session: Session) -> MessageOut:
+    message = await messages.send_by_user(session, me.id, gid, body.text, to_agent=body.to_agent_id)
+    return await shapes.one_message(session, message, me)
+
+
+@router.post("/groups/{gid}/files", status_code=201)
+async def send_files(me: Me, gid: GroupId, body: NewFiles, session: Session) -> Listing[MessageOut]:
+    sent = await attachments.send_to_group(session, me, gid, body.file_ids, body.text, to_agent=body.to_agent_id)
+    return await shapes.sent(session, sent, me)
+
+
+@router.post("/groups/{gid}/read", status_code=204)
+async def read(me: Me, gid: GroupId, body: ReadUpTo, session: Session) -> None:
+    await reads.mark(session, me.id, body.message_id, group=await groups.resolve(session, gid, deleted_ok=True))
+
+
+# --- members ---
+
+
+@router.post("/groups/{gid}/members/{aid}/kick", status_code=204)
+async def kick(me: Me, gid: GroupId, aid: AgentId, session: Session) -> None:
+    await members.kick(session, me.id, gid, aid)
+
+
+@router.post("/groups/{gid}/members", status_code=204)
+async def add_public_agent(me: Me, gid: GroupId, body: NewMember, session: Session) -> None:
+    await sharing.add_to_group(session, me.id, gid, agent_ref(body.agent_id))
+
+
+@router.delete("/groups/{gid}/members/{aid}", status_code=204)
+async def take_out_public_agent(me: Me, gid: GroupId, aid: AgentId, session: Session) -> None:
+    await sharing.take_out(session, me.id, gid, aid)

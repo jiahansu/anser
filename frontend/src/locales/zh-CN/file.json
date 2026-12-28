@@ -1,0 +1,27 @@
+{
+  "file": {
+    "facts": "{size}，{note}",
+    "factsPlay": "{length}，{size}，{note}",
+    "factsDeleted": "{size}，{note}，{when}",
+    "picture": {
+      "gif": "GIF",
+      "aria": "放大 {name}",
+      "actual": "原始大小",
+      "fit": "适合窗口"
+    },
+    "play": {
+      "aria": "播放 {name}",
+      "impossible": "这个浏览器无法播放，请下载。"
+    },
+    "download": {
+      "action": "下载",
+      "aria": "下载 {name}"
+    },
+    "delete": {
+      "aria": "删除 {name}",
+      "effect": "文件会马上从系统清除：用户不能再下载，agent 也拿不到。",
+      "final": "删除后无法恢复。这条消息会保留，并标明文件已删除。",
+      "done": "已删除 {name}"
+    }
+  }
+}

@@ -1,0 +1,69 @@
+# frontend
+
+- `src/App.vue` — boot, account gate, pane grid, focus after navigation, live region
+- `src/router.ts` — routes; `meta` decides the panes
+- `src/i18n/languages.ts` — the one list of the languages, and which one a browser's tag means; `catalogues.ts` their texts
+- `src/i18n/index.ts` — which language a visit gets, the switch, `t()`; `schema.ts` every key; `errors.ts` refusals in words; `events.ts` system messages in words; `connect.ts` the universal setup prompt and step titles from the facts of `/connect`; what a person meets in the terminal
+- `src/locales/<zh-TW|zh-CN|en>/<namespace>.json` — every UI text; zh-TW is the source of the keys
+- `src/api/client.ts` — fetch wrapper, `ApiError`, 401/403 handlers
+- `src/api/events.ts` — `LiveConnection`: SSE over fetch, watchdog, backoff
+- `src/api/types.ts` — wire types, the contract's source of shapes
+- `src/api/index.ts` — every route the UI calls
+- `src/api/upload.ts` — bytes of an attached file to its upload link, with progress
+- `src/stores/live.ts` — hints to refetches
+- `src/stores/session.ts` — who is signed in; silent renewal
+- `src/stores/outbox.ts` — files attached in the message box: announce, upload, send at once, what is left after a failure
+- `src/stores/drafts.ts` — unsent text and half-filled forms; what the tab's own storage carries over
+- `src/stores/threads.ts` — message lists: `g:` group, `d:` private chat, `h:` agent history; windows around a search hit
+- `src/stores/directory.ts` — groups, agents (ended ones on demand), those without a session
+- `src/stores/chats.ts` — left column and to-do
+- `src/panes/` — left and right columns
+- `src/pages/` — main column; `AccountPage` (waiting, rejected, disabled), `HelpPage`, `HomePage` (nothing chosen), `StandingPage` (agents without a session), `TodoPage` (join cards with the three codes)
+- `src/components/ProductLogo.vue` — the product's mark beside its name; `OperatorLogo.vue`, the installation's, stands above it
+- `src/components/QuestionCard.vue` — agent question: states, who asks, answer to a plain one, lost race, lost reply
+- `src/components/QuestionForm.vue` — steps and review of a question form; `FormAnswers.vue` its questions with their answers, or choices
+- `src/components/FilmPlayer.vue` — video of the help page: still, then YouTube's frame
+- `src/components/FileCard.vue` — shared file in a message: states, preview, player, download link, delete with confirm
+- `src/components/StillPicture.vue` — the one way a sent picture is drawn; `PictureDialog.vue` it large
+- `src/components/MediaPlayer.vue` — the one way a sent video or sound is played
+- `src/components/AttachmentTray.vue` — attached files above the message box, progress of their upload
+- `src/components/KeyDialog.vue` — agent key, shown once
+- `src/components/PublicBox.vue` — the option "public" for a new agent; `PublicDialog.vue` the question before the switch in `AgentInfoPane`
+- `src/components/StandingSetup.vue` — steps for a CLI without a session, on `StandingPage`; `AddPublicDialog.vue` a public agent into a group
+- `src/components/SetupStep.vue` — one step with its copy button; `CliPicker.vue` the CLIs to choose from
+- `src/components/FoldBox.vue` — folded part, opened by a press or a link
+- `src/components/ApprovedDomains.vue` — e-mail domains that need no approval: the admins' card on `UsersPage`
+- `src/components/GroupIconPicker.vue` — icon, colour, own picture: in the creation dialog and in `GroupIconDialog.vue`; `PictureCutter.vue` the frame
+- `src/components/AgentConnection.vue` — where an agent runs, in `AgentInfoPane`: its computer for everybody, the rest folded; why a fact is not known
+- `src/components/OwnName.vue` — beside an alias: what the agent calls itself
+- `src/components/AppDialog.vue` — base of every dialog: focus on open, `closed`
+- `src/components/ActionRow.ts` — actions of equal standing: equal shares, or all under each other
+- `src/components/LanguageSwitch.vue` — the choice of language: sign-in, account state, profile
+- `src/lib/notify.ts` — browser notifications, mark on the tab icon
+- `src/lib/forms.ts` — rules of a question form, without a text; the mock shares them
+- `src/lib/format.ts` — wording of API data; who may kick or remove
+- `src/lib/drop.ts` — files dragged onto a conversation
+- `src/lib/release.ts` — has the server a newer page than this tab
+- `src/lib/again.ts` — a picture that did not come is asked for again
+- `src/lib/pictures.ts` — which files get a preview, and its bytes
+- `src/lib/media.ts` — what this browser plays, one player at a time, why one stopped
+- `src/lib/ops.ts` — wording of operation log rows
+- `src/lib/groupLook.ts` — drawings and tile colours of groups; what a group wears
+- `src/lib/cutting.ts` — geometry of the picture cutter; reads, draws and cuts the picture
+- `src/lib/brand.ts` — brand marks and colours of the CLIs
+- `src/lib/operator.ts` — the installation's own logo, from `/brand/`; `public/brand/` names none
+- `src/lib/connectCode.ts` — the page's connect code: read, renewed, replaced
+- `src/lib/rest.ts` — no second tap on what has just moved
+- `src/lib/domains.ts` — approved-domain rules the mock shares; no text
+- `src/lib/announcement.ts` — an announcement's text as the server stores it; the mock shares it
+- `src/theme/app.css` — tokens, layout, shared classes; `fonts.ts` the slices of the font, `fonts.zh-CN.ts` those fetched for zh-CN alone
+- `mock/` — typed mock backend as a Vite plugin (`--mode mock`): `world.ts` state and agents' side, `server.ts` routes and test controls, `seed.ts` scene, `picture.ts` drawn PNGs, `connect.json` the backend's own answer of `GET /connect`
+- `scripts/check-i18n.mjs` — the catalogues against each other and the style of each language, and no Chinese outside them; `--todo` lists what is still to be worded; `writing.json` the characters of one writing of Chinese only
+- `tests/unit/` — Vitest; `setup.ts` every test starts in zh-TW; `i18n.test.ts` catalogues, raw text in templates, styles and scripts, calls against their messages, keys against their uses, codes against `types.ts`; part of `npm run build`
+- `tests/media/` — small real videos, sounds and pictures, for every suite; a video is 2 s blue, 2 s gold
+- `tests/e2e/` — Playwright; `app.ts` fixtures, `tr`, `checkScreen`; `attached.ts` files to attach, drop and paste; `buttons.ts` the rules for buttons as a measure; `pictures.ts` picture files and the cutter; `screens/` the screens that `screens.spec.ts` walks, a list per part of the app; `en/`, `zh-CN/` flows in these
+- `tests/unit/domain_samples.json` — approved domains: answers the mock and the backend must both give; read by the tests of each
+- `tests/unit/form_samples.json` — question forms, their answers and what is missing: the same for page, mock and backend
+- `public/site.<language>.webmanifest` — name and icon on a phone's home screen; `setLocale` points to one
+- `nginx.conf` — template: proxy, headers, CSP
+- `capacitor.config.ts` — prepared, no native projects

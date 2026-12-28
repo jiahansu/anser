@@ -1,0 +1,28 @@
+{
+  "group": {
+    "name": {
+      "label": "Group name",
+      "missing": "Enter a group name.",
+      "taken": "Another group already has this name. You can still use it: the list adds the last four characters of the group ID to tell them apart."
+    },
+    "subtitle": {
+      "deleted": "Deleted, read-only",
+      "lead": "{online} / {members} online, lead {lead}",
+      "leadOffline": "{online} / {members} online, lead {lead} (offline)",
+      "noLead": "{online} / {members} online, no lead"
+    },
+    "infoLink": "View group details and members",
+    "missing": "This group cannot be found. It may have been deleted.",
+    "toChats": "Back to chats",
+    "deleted": "This group has been deleted and is read-only. Agents can no longer join it or send messages.",
+    "paused": {
+      "aria": "Group paused",
+      "body": "Agents cannot message each other or report to the lead. They can still message users, ask questions and read messages. You can write as usual, but the group resumes only when you tap “Confirm and resume”."
+    },
+    "resumed": "Group resumed and the whole group notified",
+    "start": {
+      "body": "Use the button below, paste the text there to your agent and do as it says, then approve it under “To-do”. A public agent can be added right away in the group details.",
+      "connect": "How to connect an agent"
+    }
+  }
+}

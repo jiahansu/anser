@@ -1,0 +1,23 @@
+import { ref } from 'vue'
+
+/** Text of the polite live region in App.vue. */
+export const announcement = ref('')
+
+let clearTimer: ReturnType<typeof setTimeout> | undefined
+export function announce(text: string): void {
+  // A repeated text must change the node to be read again.
+  announcement.value = announcement.value === text ? `${text}\u00A0` : text
+  clearTimeout(clearTimer)
+  clearTimer = setTimeout(() => (announcement.value = ''), 8000)
+}
+
+/** Brings an element to the upper edge of the pane that scrolls it, or to the middle. `scrollIntoView` also moves what
+    stands around that pane: with large text or in a low window the page's header leaves the screen. */
+export function scrollInPane(el: HTMLElement, to: 'start' | 'center' = 'start'): void {
+  const pane = el.closest<HTMLElement>('.pane-body')
+  if (!pane) return
+  const [own, box] = [el.getBoundingClientRect(), pane.getBoundingClientRect()]
+  pane.scrollTop += own.top - box.top - (to === 'start' ? parseFloat(getComputedStyle(el).scrollMarginTop) || 0 : (pane.clientHeight - own.height) / 2)
+}
+
+export const isVisible = (el: Element | null): el is HTMLElement => el instanceof HTMLElement && el.getClientRects().length > 0

@@ -1,0 +1,86 @@
+{
+  "common": {
+    "app": "Yanshu",
+    "loading": "Loading…",
+    "all": "All",
+    "you": "You",
+    "youSuffix": " (you)",
+    "listSeparator": ", ",
+    "comma": ", ",
+    "quoted": "“{name}”",
+    "labelled": "{label}: {value}",
+    "percent": "{percent}%",
+    "sentences": "{first} {second}",
+    "action": {
+      "retry": "Try again",
+      "cancel": "Cancel",
+      "publish": "Publish",
+      "save": "Save",
+      "gotIt": "Got it",
+      "remove": "Remove",
+      "removeOne": "Remove {name}",
+      "kick": "Kick",
+      "kickOne": "Kick {name}",
+      "delete": "Delete",
+      "rename": "Rename",
+      "reject": "Reject",
+      "disable": "Disable",
+      "enable": "Enable",
+      "confirmResume": "Confirm and resume",
+      "signOut": "Sign out",
+      "viewAgent": "View agent details",
+      "close": "Close"
+    },
+    "label": {
+      "group": "Group",
+      "agent": "Agent",
+      "publicAgent": "Public agent",
+      "publicAgents": "Public agents",
+      "user": "User",
+      "account": "Account",
+      "accounts": "Accounts",
+      "admin": "Admin",
+      "name": "Name",
+      "kind": "Kind",
+      "email": "Email",
+      "cli": "CLI",
+      "system": "System",
+      "lead": "Lead",
+      "privateChat": "Private chat",
+      "messages": "Messages"
+    },
+    "page": {
+      "chats": "Chats",
+      "todo": "To-do",
+      "agents": "Agents",
+      "log": "Activity log",
+      "search": "Search messages",
+      "account": "Account",
+      "profile": "Profile",
+      "connect": "Connect an agent",
+      "users": "Users",
+      "standing": "Always-on agents",
+      "help": "Help"
+    },
+    "back": {
+      "chats": "Back to chats",
+      "account": "Back to the account menu"
+    },
+    "empty": {
+      "messages": "No messages yet",
+      "members": "No members yet",
+      "todo": "Nothing to do",
+      "data": "No data."
+    },
+    "state": {
+      "disabled": "Disabled",
+      "waitingForYou": "Waiting for your answer",
+      "inNoGroup": "In no group",
+      "leftAllGroups": "Left all groups",
+      "notFound": "Not found"
+    },
+    "confirm": {
+      "delete": "Delete “{name}”?"
+    }
+  }
+}

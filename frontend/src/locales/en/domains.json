@@ -1,0 +1,33 @@
+{
+  "domains": {
+    "heading": "Approved domains",
+    "about": {
+      "who": "People whose email address is in one of these domains can use the site as soon as they sign in with their company Microsoft 365 account, without waiting for approval by an admin.",
+      "guests": "External accounts invited into the company Microsoft 365 (guests) do not count: even with an email address in one of these domains, they wait for approval by an admin.",
+      "exact": "Only the part after the {'@'} counts, and it must match exactly: example.com does not include tw.example.com, so a subdomain has to be added separately.",
+      "adding": "When you add a domain, the accounts of that domain that are waiting for approval can use the site at once.",
+      "removing": "Removing a domain does not affect accounts that can already use the site: only people who sign in for the first time after that wait for approval."
+    },
+    "add": {
+      "form": "Add an approved domain",
+      "label": "Domain (for example, example.com)",
+      "action": "Add domain",
+      "done": "{domain} is now an approved domain.",
+      "doneWithAccounts": "{domain} is now an approved domain, and the {n} account that was waiting for approval can now use the site. | {domain} is now an approved domain, and the {n} accounts that were waiting for approval can now use the site."
+    },
+    "empty": "No approved domains yet.",
+    "addedBy": "Added by {who} on {time}",
+    "offer": {
+      "title": "Add {domain}?",
+      "waiting": "{n} {'@'}{domain} account is waiting for approval. Once you add this domain, it no longer waits for an admin and can use the site at once (invited external guests excepted). | {n} {'@'}{domain} accounts are waiting for approval. Once you add this domain, they no longer wait for an admin and can use the site at once (invited external guests excepted).",
+      "kept": "Even if you remove the domain later, these accounts can still use the site. To take that back, you have to disable them one by one in the account list."
+    },
+    "remove": {
+      "aria": "Remove {domain}",
+      "title": "Remove {domain}?",
+      "later": "From now on, people who sign in for the first time with an {'@'}{domain} account wait for approval by an admin.",
+      "kept": "Accounts that can already use the site are not affected: they are neither disabled nor signed out.",
+      "done": "Removed {domain}"
+    }
+  }
+}

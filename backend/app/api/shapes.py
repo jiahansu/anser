@@ -1,0 +1,715 @@
+"""The JSON of section 8 and how it is made from what the services return.
+
+Field for field what `frontend/src/api/types.ts` declares (tests/api/test_shapes.py reads that file): every field is
+always there, "nothing" is null. `id` is the public id where there is one.
+
+No answer depends on a language (section 15): what the hub itself says travels as a code or as data, and a text here is
+what somebody typed, or the stored English one that agents got too.
+"""
+
+from collections.abc import Collection, Iterable, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import texts
+from app.errors import Code, DomainError
+from app.models import (
+    ActorType,
+    Agent,
+    AgentKind,
+    ApprovedDomain,
+    FileState,
+    Group,
+    Message,
+    MessageKind,
+    OpLog,
+    Presence,
+    Question,
+    QuestionStatus,
+    User,
+)
+from app.services import announcements, directory, file_facts, history, media, post, reads, whereabouts
+from app.services.directory import AgentView, GroupView, MemberView
+from app.services.history import MessageView
+from app.services.joins import JoinView
+from app.services.members import may_manage
+from app.services.ops import Warning
+from app.services.questions import QuestionView
+from app.services.todo import Todo
+
+# Messages that no agent is meant to receive, or to act on, carry no receipt.
+_NO_RECEIPT = (MessageKind.SYSTEM, MessageKind.QUESTION, MessageKind.ANNOUNCEMENT)
+_WARNING_KINDS = {
+    "backup_missing": "backup_old",
+    "backup_old": "backup_old",
+    "secret_expiring": "signin_secret",
+    "secret_expired": "signin_secret",
+}
+
+
+class Listing[T](BaseModel):
+    items: list[T]
+    next: UUID | None = None
+
+
+class GroupRef(BaseModel):
+    id: str
+    name: str
+
+
+class PlaceRef(GroupRef):
+    called: str
+
+
+class AgentRef(BaseModel):
+    id: str
+    name: str
+    brand: str
+
+
+class UserRef(BaseModel):
+    id: UUID
+    name: str
+    email: str
+
+
+class UserOut(BaseModel):
+    id: UUID
+    email: str
+    display_name: str
+    status: str
+    is_admin: bool
+    created_at: datetime
+    last_login_at: datetime | None
+
+
+class MeOut(UserOut):
+    admins: list[str] | None
+
+
+class ApprovedDomainOut(BaseModel):
+    id: UUID
+    domain: str
+    added_by: UserRef
+    created_at: datetime
+
+
+class DomainAdded(BaseModel):
+    domain: ApprovedDomainOut
+    approved: int
+
+
+class Sender(BaseModel):
+    type: str
+    id: str | UUID | None = None
+    name: str
+    brand: str | None = None
+    is_lead: bool = False
+    public: bool = False
+    email: str | None = None
+    owner: UserRef | None = None
+
+
+class Receipt(BaseModel):
+    acked: int
+    offered: int
+    unconfirmed: int
+    pending: int
+
+
+class FormOption(BaseModel):
+    label: str
+    description: str | None
+
+
+class FormQuestion(BaseModel):
+    question: str | None
+    template: str
+    options: list[FormOption]
+    optional: bool
+
+
+class FormAnswer(BaseModel):
+    picked: list[str]
+    own_words: str | None
+
+
+class QuestionOut(BaseModel):
+    id: str
+    agent: AgentRef
+    to: UserRef
+    group: GroupRef | None
+    text: str
+    options: list[str]
+    status: str
+    answer: str | None
+    answered_via: str | None
+    answered_at: datetime | None
+    created_at: datetime
+    can_answer: bool
+    form: list[FormQuestion] | None
+    answers: list[FormAnswer] | None
+
+
+class UploadOut(BaseModel):
+    id: str
+    upload_url: str
+
+
+class Playable(BaseModel):
+    type: str
+    seconds: int | None
+
+
+class FileOut(BaseModel):
+    id: str
+    name: str
+    picture: str | None
+    play: Playable | None
+    size: int
+    sha256: str
+    state: str
+    expires_at: datetime
+    deleted_at: datetime | None
+    deleted_by: UserRef | None
+    can_delete: bool
+
+
+class SystemEvent(BaseModel):
+    """What a system message reports, for the page to word: `texts.for_page`."""
+
+    type: str
+    group: str | None
+    agent: str | None
+    old_name: str | None
+    lead: str | None
+    by: str | None
+    reason: str | None
+    limit: int | None
+    days: int | None
+
+
+class MessageOut(BaseModel):
+    id: UUID
+    group: GroupRef | None
+    kind: str
+    audience: str
+    sender: Sender
+    to: AgentRef | UserRef | None
+    text: str
+    event: SystemEvent | None
+    created_at: datetime
+    receipt: Receipt | None
+    mine: bool
+    question: QuestionOut | None
+    file: FileOut | None
+
+
+class MessagePage(Listing[MessageOut]):
+    later: UUID | None = None
+
+
+class GroupOut(BaseModel):
+    id: str
+    name: str
+    # As stored, also an id that this version does not know: the page draws the letters then.
+    icon: str | None
+    color: str
+    # The address of its own picture, another one for every picture.
+    picture: str | None
+    paused: bool
+    paused_at: datetime | None
+    paused_by: UserRef | None
+    pause_reason: str | None
+    created_at: datetime
+    member_count: int
+    online_count: int
+    lead: AgentRef | None
+    lead_offline: bool
+    last_message: MessageOut | None
+    unread: int
+    deleted: bool
+
+
+class AgentOut(BaseModel):
+    id: str
+    name: str
+    own_name: str | None
+    brand: str
+    kind: str
+    public: bool
+    client_version: str | None
+    owner: UserRef
+    presence: str
+    last_seen_at: datetime | None
+    groups: list[PlaceRef]
+    ended: bool
+    removed: bool
+
+
+class Connection(BaseModel):
+    """Null: not known."""
+
+    session_id: str | None
+    session_linked: bool
+    last_source: str | None
+
+
+class AgentDetail(AgentOut):
+    """`GET /agents/{aid}` alone: where it runs (section 2)."""
+
+    host_name: str | None
+    connection: Connection | None
+
+
+class MemberOut(AgentOut):
+    is_lead: bool
+    # Another user than its own brought it in.
+    brought_in: bool
+    joined_at: datetime
+
+
+class GroupDetail(GroupOut):
+    members: list[MemberOut]
+    announcement: MessageOut | None  # of kind `announcement`; its id is the version
+
+
+class StandingOut(AgentOut):
+    disabled: bool
+    last_source: str | None
+    last_source_at: datetime | None
+    allowed_sources: list[str] | None
+
+
+class NewKey(BaseModel):
+    agent_key: str
+
+
+class NewStanding(StandingOut):
+    agent_key: str
+
+
+class JoinOut(BaseModel):
+    id: UUID
+    kind: str
+    codes: list[str]
+    agent: AgentRef
+    alias: str | None
+    group: GroupRef | None
+    new_group_name: str | None
+    requested_at: datetime
+    expires_at: datetime
+    same_network: bool | None
+    source: str | None
+    approved_before: bool
+    duplicates: int
+    public: bool
+
+
+class AdminWarning(BaseModel):
+    kind: str
+    at: datetime | None
+
+
+class TodoOut(BaseModel):
+    joins: list[JoinOut]
+    questions: list[QuestionOut]
+    offline_agents: list[AgentOut]
+    others_offline_count: int
+    lead_offline_groups: list[GroupOut]
+    leaderless_groups: list[GroupOut]
+    paused_groups: list[GroupOut]
+    unattended_groups: list[GroupOut]
+    users: list[UserOut] | None
+    warnings: list[AdminWarning] | None
+
+
+class DirectChat(BaseModel):
+    agent: AgentOut
+    last_message: MessageOut
+    unread: int
+
+
+class ChatsOut(BaseModel):
+    todo_count: int
+    groups: list[GroupOut]
+    directs: list[DirectChat]
+
+
+class OpOut(BaseModel):
+    id: UUID
+    created_at: datetime
+    actor: Sender
+    action: str
+    group: GroupRef | None
+    agent: AgentRef | None
+    user: UserRef | None
+    detail: dict[str, Any]
+
+
+# --- references ---
+
+
+def group_ref(group: Group) -> GroupRef:
+    return GroupRef(id=group.public_id, name=group.name)
+
+
+def agent_ref(agent: Agent, name: str | None = None) -> AgentRef:
+    """`name`: the one in the group, or when the message was sent."""
+    return AgentRef(id=agent.public_id, name=name or agent.name, brand=agent.brand)
+
+
+def user_ref(user: User, name: str | None = None) -> UserRef:
+    return UserRef(id=user.id, name=name or user.display_name, email=user.email)
+
+
+def user(row: User) -> UserOut:
+    return UserOut.model_validate(row, from_attributes=True)
+
+
+def me(row: User, admins: list[str] | None) -> MeOut:
+    return MeOut(**user(row).model_dump(), admins=admins)
+
+
+async def domains(session: AsyncSession, rows: Sequence[ApprovedDomain]) -> list[ApprovedDomainOut]:
+    """In the same order."""
+    people = await _rows(session, User, {row.added_by_id for row in rows})
+    return [
+        ApprovedDomainOut(id=row.id, domain=row.domain, added_by=user_ref(people[row.added_by_id]), created_at=row.created_at)
+        for row in rows
+    ]
+
+
+# --- messages and questions ---
+
+
+async def messages(session: AsyncSession, views: Sequence[MessageView], viewer: User) -> list[MessageOut]:
+    """In the same order. One query more, whatever their number: the people who were written to or asked."""
+    wanted = {v.message.to_user_id for v in views} | {v.question.user_id for v in views if v.question}
+    wanted |= {v.file.ended_by_user_id for v in views if v.file}
+    people = await _rows(session, User, wanted - {viewer.id}) | {viewer.id: viewer}
+    return [_message(view, viewer, people) for view in views]
+
+
+async def page(
+    session: AsyncSession, found: history.Page, viewer: User, *, after: UUID | None = None, around: UUID | None = None
+) -> MessagePage:
+    """One page of a message list, as it was asked for. `around` must be a message of that list."""
+    if around is not None and all(view.message.id != around for view in found.items):
+        raise DomainError(Code.MESSAGE_NOT_FOUND, "There is no such message in this conversation.")
+    items = await messages(session, found.items, viewer)
+    # Towards newer ones the page starts right after a message the reader has, so there always is an older one.
+    forward = after is not None and around is None
+    return MessagePage(items=items, next=items[-1].id if forward and items else found.next, later=found.newer)
+
+
+async def one_message(session: AsyncSession, row: Message, viewer: User) -> MessageOut:
+    return (await messages(session, await history.describe(session, [row]), viewer))[0]
+
+
+async def sent(session: AsyncSession, rows: Sequence[Message], viewer: User) -> Listing[MessageOut]:
+    """What one call sent, in the order of every list: newest first."""
+    return Listing(items=await messages(session, await history.describe(session, rows[::-1]), viewer))
+
+
+def _message(view: MessageView, viewer: User, people: dict[UUID, User]) -> MessageOut:
+    m = view.message
+    group = group_ref(view.group) if view.group else None
+    to: AgentRef | UserRef | None = None
+    if view.to_agent:
+        to = agent_ref(view.to_agent, m.to_name)
+    elif m.to_user_id:
+        to = user_ref(people[m.to_user_id], m.to_name)
+    counts = view.receipt or history.Receipt()
+    return MessageOut(
+        id=m.id,
+        group=group,
+        kind=m.kind,
+        audience=m.audience,
+        sender=_sender(view),
+        to=to,
+        # Of a system message: the sentence the agents got. The page words `event`.
+        text=m.body,
+        event=SystemEvent(**texts.for_page(m.event)) if m.event else None,
+        created_at=m.created_at,
+        receipt=None if m.kind in _NO_RECEIPT else Receipt(**counts._asdict()),
+        mine=m.sender_user_id == viewer.id,
+        question=_question_of(view, group, viewer, people),
+        file=_file(view, viewer, people),
+    )
+
+
+def _file(view: MessageView, viewer: User, people: dict[UUID, User]) -> FileOut | None:
+    """As it is now: a file whose time is up counts as expired, swept or not."""
+    file = view.file
+    if file is None:
+        return None
+    assert file.sha256 is not None and file.expires_at is not None  # a file with a message has arrived
+    state = file_facts.state_of(file)
+    deleted = state == FileState.DELETED
+    own = file.user_id == viewer.id or (view.sender_owner is not None and view.sender_owner.id == viewer.id)
+    return FileOut(
+        id=file.public_id,
+        name=file.name,
+        picture=file.media_type if file.media_type in media.PICTURES else None,
+        play=Playable(type=file.media_type, seconds=file.seconds) if media.is_playable(file.media_type) else None,
+        size=file.size,
+        sha256=file.sha256,
+        state=state,
+        expires_at=file.expires_at,
+        deleted_at=file.ended_at if deleted else None,
+        deleted_by=user_ref(people[file.ended_by_user_id]) if deleted and file.ended_by_user_id else None,
+        can_delete=state == FileState.READY and (viewer.is_admin or own),
+    )
+
+
+def _sender(view: MessageView) -> Sender:
+    m = view.message
+    if view.sender_agent:
+        agent = view.sender_agent
+        return Sender(
+            type=m.sender_type,
+            id=agent.public_id,
+            name=m.sender_name,
+            brand=agent.brand,
+            is_lead=view.sender_is_lead,
+            public=agent.public,
+            owner=user_ref(view.sender_owner) if view.sender_owner else None,
+        )
+    if m.sender_type == ActorType.SYSTEM:
+        return Sender(type=m.sender_type, name=m.sender_name)
+    return Sender(type=m.sender_type, id=m.sender_user_id, name=m.sender_name, email=m.sender_email)
+
+
+def _question_of(view: MessageView, group: GroupRef | None, viewer: User, people: dict[UUID, User]) -> QuestionOut | None:
+    """A question and its answer are in the same place, and the agent that asked is one end of both."""
+    if view.question is None:
+        return None
+    ends = (view.sender_agent, view.to_agent, view.chat_agent)
+    asking = next(agent for agent in ends if agent and agent.id == view.question.agent_id)
+    asked = people[view.question.user_id]
+    return _question(view.question, agent_ref(asking, view.question_agent_name), asked, group, viewer)
+
+
+def question(view: QuestionView, asked: User, viewer: User) -> QuestionOut:
+    group = group_ref(view.group) if view.group else None
+    return _question(view.question, agent_ref(view.agent, view.agent_name), asked, group, viewer)
+
+
+def _question(q: Question, agent: AgentRef, asked: User, group: GroupRef | None, viewer: User) -> QuestionOut:
+    return QuestionOut(
+        id=q.public_id,
+        agent=agent,
+        to=user_ref(asked),
+        group=group,
+        text=q.text,
+        options=q.options,
+        status=q.status,
+        answer=q.answer,
+        answered_via=q.answered_via,
+        answered_at=q.settled_at if q.status == QuestionStatus.ANSWERED else None,
+        created_at=q.created_at,
+        can_answer=q.status == QuestionStatus.OPEN and q.user_id == viewer.id,
+        form=q.form,
+        answers=q.answers,
+    )
+
+
+def join(view: JoinView) -> JoinOut:
+    row = view.membership
+    assert row.expires_at is not None  # every pending request has one
+    return JoinOut(
+        id=row.id,
+        kind=view.kind,
+        codes=view.codes,
+        agent=agent_ref(view.agent, row.name),
+        alias=view.agent.name if row.own_name is not None and row.name != view.agent.name else None,
+        group=group_ref(view.group) if view.group else None,
+        new_group_name=row.new_group_name,
+        requested_at=row.created_at,
+        expires_at=row.expires_at,
+        same_network=view.same_network,
+        source=None if view.same_network else row.source_ip,
+        approved_before=view.approved_before,
+        duplicates=view.duplicates,
+        public=view.public,
+    )
+
+
+def warning(found: Warning) -> AdminWarning:
+    return AdminWarning(kind=_WARNING_KINDS[found.code], at=found.at)
+
+
+# --- agents ---
+
+
+def agent(view: AgentView) -> AgentOut:
+    return AgentOut(**_agent_fields(view))
+
+
+def agent_detail(view: AgentView, viewer: User) -> AgentDetail:
+    """Its computer's name is for everybody; its session and its address are for its own user and administrators."""
+    known = whereabouts.of(view.agent) if may_manage(viewer, view.agent) else None
+    connection = Connection.model_validate(known, from_attributes=True) if known else None
+    return AgentDetail(**_agent_fields(view), host_name=view.agent.host_name, connection=connection)
+
+
+def standing(view: AgentView, viewer: User) -> StandingOut:
+    """Where its key is used from is for administrators."""
+    a, admin = view.agent, viewer.is_admin
+    return StandingOut(
+        **_agent_fields(view),
+        disabled=a.disabled_at is not None,
+        last_source=a.last_source if admin else None,
+        last_source_at=a.last_source_at if admin else None,
+        allowed_sources=list(a.allowed_sources) if admin else None,
+    )
+
+
+def _agent_fields(view: AgentView) -> dict[str, Any]:
+    a = view.agent
+    return {
+        "id": a.public_id,
+        "name": a.name,
+        "own_name": a.own_name,
+        "brand": a.brand,
+        "kind": a.kind,
+        "public": a.public,
+        "client_version": a.client_version,
+        "owner": user_ref(view.owner),
+        "presence": view.presence,
+        "last_seen_at": a.last_seen_at,
+        "groups": [PlaceRef(**group_ref(group).model_dump(), called=name) for group, name in view.groups],
+        "ended": view.ended,
+        "removed": a.removed_at is not None,
+    }
+
+
+async def members(session: AsyncSession, group_id: UUID) -> list[MemberOut]:
+    found = await directory.members(session, group_id)
+    views = {view.agent.id: view for view in await directory.list_agents(session, only=[m.agent.id for m in found])}
+
+    def member(m: MemberView) -> MemberOut:
+        fields = _agent_fields(views[m.agent.id])
+        # Called as it is in this group.
+        fields |= {"name": m.name, "own_name": m.own_name}
+        return MemberOut(**fields, is_lead=m.is_lead, brought_in=m.brought_in, joined_at=m.joined_at)
+
+    return [member(m) for m in found]
+
+
+async def others_offline(session: AsyncSession, user_id: UUID, found: Todo) -> int:
+    """Offline members of other people, those that run without a session included. One's own of these is no to-do."""
+    standing = await directory.list_agents(session, state=Presence.OFFLINE, kind=AgentKind.STANDING)
+    return found.others_offline_count + sum(1 for view in standing if view.groups and view.agent.user_id != user_id)
+
+
+# --- groups ---
+
+
+@dataclass(frozen=True, slots=True)
+class Activity:
+    """The newest message and the unread count of every group and private chat of one user."""
+
+    last: dict[UUID, MessageOut]  # by group id or agent id
+    unread: dict[UUID, int]
+    chats: list[UUID]  # agents with a private chat, the newest first
+
+    def group(self, view: GroupView) -> GroupOut:
+        return GroupOut(**self._fields(view))
+
+    def groups(self, views: Iterable[GroupView]) -> list[GroupOut]:
+        return [self.group(view) for view in views]
+
+    async def detail(self, session: AsyncSession, view: GroupView, viewer: User) -> GroupDetail:
+        held = await announcements.newest(session, view.group.id)
+        return GroupDetail(
+            **self._fields(view),
+            members=await members(session, view.group.id),
+            announcement=await one_message(session, held, viewer) if held and held.body else None,
+        )
+
+    def _fields(self, view: GroupView) -> dict[str, Any]:
+        g = view.group
+        return {
+            "id": g.public_id,
+            "name": g.name,
+            "icon": g.icon,
+            "color": g.color,
+            "picture": f"/api/groups/{g.public_id}/picture/{g.picture}" if g.picture else None,
+            "paused": g.paused_at is not None,
+            "paused_at": g.paused_at,
+            "paused_by": user_ref(view.paused_by) if view.paused_by and g.paused_at else None,
+            "pause_reason": g.pause_reason,
+            "created_at": g.created_at,
+            "member_count": view.member_count,
+            "online_count": view.online_count,
+            "lead": agent_ref(view.lead.agent, view.lead.name) if view.lead else None,
+            "lead_offline": view.lead_offline,
+            "last_message": self.last.get(g.id),
+            "unread": self.unread.get(g.id, 0),
+            "deleted": g.deleted_at is not None,
+        }
+
+
+async def activity(session: AsyncSession, viewer: User, deleted: Group | None = None) -> Activity:
+    """`deleted`: a deleted group that is shown too; the lists leave those out."""
+    in_groups, in_chats = await history.newest_ids(session, viewer.id)
+    newest = in_groups | in_chats
+    if deleted is not None and (last := (await history.group_page(session, deleted.id, limit=1)).items):
+        newest[deleted.id] = last[0].message.id
+    views = await history.views(session, list(newest.values()))
+    shown = dict(zip(views, await messages(session, list(views.values()), viewer), strict=True))
+    unread_groups, unread_chats = await reads.unread_counts(session, viewer.id)
+    return Activity(
+        last={place: shown[message_id] for place, message_id in newest.items()},
+        unread=unread_groups | unread_chats,
+        # Message ids are in order of time.
+        chats=sorted(in_chats, key=lambda agent_id: in_chats[agent_id], reverse=True),
+    )
+
+
+# --- operation log ---
+
+
+async def ops(session: AsyncSession, rows: Sequence[OpLog]) -> list[OpOut]:
+    groups = await _rows(session, Group, {row.group_id for row in rows})
+    agents = await _rows(session, Agent, {i for row in rows for i in (row.agent_id, row.actor_agent_id)})
+    acting = {agents[row.actor_agent_id].user_id for row in rows if row.actor_agent_id}
+    users = await _rows(session, User, {i for row in rows for i in (row.user_id, row.actor_user_id)} | acting)
+
+    def actor(row: OpLog) -> Sender:
+        if row.actor_agent_id:
+            agent = agents[row.actor_agent_id]
+            owner = user_ref(users[agent.user_id])
+            who = {"id": agent.public_id, "name": agent.name, "brand": agent.brand, "public": agent.public, "owner": owner}
+            return Sender(type=row.actor_type, **who)
+        if row.actor_user_id:
+            person = users[row.actor_user_id]
+            return Sender(type=row.actor_type, id=person.id, name=person.display_name, email=person.email)
+        return Sender(type=row.actor_type, name=post.HUB.name)
+
+    return [
+        OpOut(
+            id=row.id,
+            created_at=row.created_at,
+            actor=actor(row),
+            action=row.action,
+            group=group_ref(groups[row.group_id]) if row.group_id else None,
+            agent=agent_ref(agents[row.agent_id]) if row.agent_id else None,
+            user=user_ref(users[row.user_id]) if row.user_id else None,
+            detail=row.detail,
+        )
+        for row in rows
+    ]
+
+
+async def _rows[T: (Agent, Group, User)](session: AsyncSession, model: type[T], wanted: Collection[UUID | None]) -> dict[UUID, T]:
+    ids = [i for i in wanted if i]
+    return {row.id: row for row in await session.scalars(select(model).where(model.id.in_(ids)))} if ids else {}

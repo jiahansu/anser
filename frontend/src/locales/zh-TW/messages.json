@@ -1,0 +1,28 @@
+{
+  "messages": {
+    "region": "{name} 的內容",
+    "older": "載入更早的訊息",
+    "newer": "載入更新的訊息",
+    "window": "這裡是較早的訊息，後面還有更新的。",
+    "toLatest": "跳到最新訊息",
+    "latest": "最新訊息",
+    "missed": "{n} 則新訊息",
+    "seek": {
+      "busy": "正在找這則訊息…",
+      "missing": "找不到這則訊息，它不在這個對話裡。"
+    },
+    "progress": {
+      "toLead": "向群主回報進度",
+      "plain": "回報進度"
+    },
+    "asks": {
+      "owner": "問它的使用者",
+      "you": "問你",
+      "other": "問 {name}"
+    },
+    "onlyTo": "只傳給 {name}",
+    "onlyToYou": "只傳給 你",
+    "answerTo": "回答：{question}",
+    "inGroup": "在「{group}」"
+  }
+}

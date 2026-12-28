@@ -1,0 +1,22 @@
+{
+  "components": {
+    "back": "返回上一頁",
+    "name": {
+      "missing": "請輸入{label}。",
+      "rule": "最多 {n} 個字，不能有引號或換行。"
+    },
+    "copy": {
+      "idle": "複製",
+      "done": "已複製",
+      "failed": "未複製",
+      "what": {
+        "idle": "複製{what}",
+        "done": "已複製{what}",
+        "failed": "未複製{what}"
+      }
+    },
+    "brand": {
+      "other": "其他 CLI"
+    }
+  }
+}

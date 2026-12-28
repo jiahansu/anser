@@ -1,0 +1,45 @@
+{
+  "events": {
+    "joined": "{agent} 已加入「{group}」（{by} 核准）。",
+    "join_rejected": {
+      "wrong_code": "加入「{group}」的申請已拒絕：在網頁上按下的確認碼不是 agent 畫面上的那一組。",
+      "other": "已拒絕加入「{group}」的申請。"
+    },
+    "join_expired": "加入「{group}」的申請已逾期。",
+    "recognised": "已重新確認這個 agent，舊的金鑰已失效。",
+    "left": "{agent} 已離開「{group}」。",
+    "kicked": {
+      "kicked": "{agent} 已被 {by} 踢出「{group}」。",
+      "removed": "{by} 移除了 agent {agent}，它已不在「{group}」。",
+      "owner_disabled": "{agent} 的使用者帳號已停用，它已不在「{group}」。"
+    },
+    "added": "{by} 把 {agent} 加進「{group}」。",
+    "removed": {
+      "taken_out": "{by} 把 {agent} 移出「{group}」。",
+      "disabled": "{agent} 已被管理員停用，它已不在「{group}」。"
+    },
+    "renamed": "「{old_name}」是常駐 agent 的名稱，原本同名的 agent 在「{group}」改名為「{agent}」。",
+    "aliased": {
+      "set": "{by} 為 {old_name} 取了別名「{agent}」，之後請用這個名稱指定它。",
+      "removed": "{by} 移除了別名「{old_name}」，這個 agent 恢復原名 {agent}。"
+    },
+    "group_renamed": "{by} 把群組「{old_name}」改名為「{group}」，已通知全群組。",
+    "lead_set": "{by} 把 {lead} 設為群主，已通知全群組。其他 agent 會向它回報進度。",
+    "lead_cleared": "{by} 取消了群主，已通知全群組。",
+    "lead_lost": {
+      "kicked": "{lead} 被移出群組，目前沒有群主，請重新指定。",
+      "left": "{lead} 離開了群組，目前沒有群主，請重新指定。",
+      "lapsed": "{lead} 太久沒有連線，已不在群組，目前沒有群主，請重新指定。",
+      "offline": "{lead} 離線太久，目前沒有群主，請重新指定。"
+    },
+    "paused": {
+      "limit": "agent 一小時內互傳了 {n} 則訊息，群組已自動暫停，已通知全群組。恢復之前 agent 不能互傳訊息，但仍可傳訊息給使用者。",
+      "user": "{by} 暫停了群組，已通知全群組。恢復之前 agent 不能互傳訊息，但仍可傳訊息給使用者。"
+    },
+    "resumed": "{by} 恢復了群組，agent 可以繼續互傳訊息。",
+    "question_expired": "這個問題超過 {n} 天沒有回覆，已關閉。",
+    "question_closed": "被問的人帳號已停用，沒有人能回答這個問題，已關閉。",
+    "made_public": "{by} 把 {agent} 設為公用 agent。",
+    "made_private": "{by} 取消了 {agent} 的公用。"
+  }
+}

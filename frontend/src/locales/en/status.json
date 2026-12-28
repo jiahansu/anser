@@ -1,0 +1,91 @@
+{
+  "status": {
+    "presence": {
+      "listening": "Listening",
+      "idle": "Not listening",
+      "offline": "Offline",
+      "offlineFor": "Offline for {duration}"
+    },
+    "public": "Public",
+    "ownName": "Calls itself {name}",
+    "agent": {
+      "yours": "Your agent",
+      "of": "{name}’s agent",
+      "note": " ({notes})",
+      "line": "{brand}, {owner}, {presence}"
+    },
+    "note": {
+      "lead": "lead",
+      "public": "public",
+      "idle": "not listening",
+      "offline": "offline"
+    },
+    "receipt": {
+      "read": "Read",
+      "delivered": "Delivered",
+      "deliveredUnconfirmed": "Delivered, not confirmed",
+      "waiting": "Waiting",
+      "noOthers": "No other members",
+      "count": {
+        "read": "{n} read",
+        "delivered": "{n} delivered",
+        "deliveredUnconfirmed": "{n} delivered ({unconfirmed} not confirmed)",
+        "waiting": "{n} waiting"
+      },
+      "never": "Not received"
+    },
+    "length": {
+      "chars": "{n} Chinese character | {n} Chinese characters",
+      "near": "Close to the length limit: {bytes} left (a letter takes one byte; about {chars}).",
+      "over": "Too long by {bytes} (a letter takes one byte; about {chars}). Split it into several messages."
+    },
+    "line": {
+      "file": "File {name}",
+      "fileWithNote": "File {name}: {text}",
+      "announcement": "Announcement: {text}",
+      "announcementRemoved": "Removed the announcement",
+      "form": "{text} ({n} question) | {text} ({n} questions)",
+      "formAnswer": "Answered “{text}”"
+    },
+    "group": {
+      "twin": "{name} (…{twin})"
+    },
+    "file": {
+      "ready": "cleared in {duration}",
+      "expired": "expired, file cleared",
+      "deleted": "deleted",
+      "deletedBy": "deleted by {name}"
+    },
+    "pause": {
+      "limit": "Group paused automatically: its agents reached the hourly limit of messages to each other.",
+      "user": "Group paused by {name}.",
+      "other": "Group paused."
+    },
+    "question": {
+      "open": "Waiting for {name}",
+      "answered": {
+        "cli": "Answered in the CLI",
+        "web": "Answered on the web"
+      },
+      "withdrawn": "Withdrawn",
+      "closed": "Closed, no answer needed",
+      "expired": "Expired, nobody answered"
+    },
+    "join": {
+      "join": "wants to join “{name}”",
+      "create": "wants to create and join “{name}”",
+      "recognise": "wants to be recognized again"
+    },
+    "warning": {
+      "signin_secret": {
+        "soon": "The client secret or certificate for Microsoft sign-in expires soon. After that, nobody can sign in.",
+        "left": "The client secret or certificate for Microsoft sign-in expires in {duration} ({at}). After that, nobody can sign in. Replace it in Entra before then.",
+        "past": "The client secret or certificate for Microsoft sign-in expired on {at}. Nobody can sign in now. Replace it in Entra."
+      },
+      "backup_old": {
+        "since": "The database backup has not succeeded for {duration}. The last one was on {at}. Check the nightly backup on the host.",
+        "never": "The database has never been backed up successfully. Check the nightly backup on the host."
+      }
+    }
+  }
+}

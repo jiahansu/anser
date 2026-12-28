@@ -1,0 +1,114 @@
+"""What the user sees first and has to act on: chats, to-do, requests to join, questions."""
+
+from typing import Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Request
+from pydantic import Field
+
+from app import ids
+from app.api import shapes
+from app.api.http import Body, Me, Route, Session, client_ip
+from app.api.shapes import ChatsOut, DirectChat, JoinOut, Listing, QuestionOut, TodoOut
+from app.errors import Code, DomainError
+from app.models import QuestionStatus
+from app.services import directory, forms, joins, questions, todo
+
+router = APIRouter(route_class=Route)
+
+
+class FormAnswer(Body):
+    picked: list[str]
+    own_words: str | None
+
+
+class Answer(Body):
+    """A text for a plain question, one answer per question for a form."""
+
+    text: str | None = None
+    answers: list[FormAnswer] | None = None
+
+
+class Tapped(Body):
+    # One of the card's three. Something that cannot be a code is a broken request, not a wrong choice.
+    code: str = Field(min_length=1, max_length=20)
+
+
+@router.get("/chats")
+async def chats(request: Request, me: Me, session: Session) -> ChatsOut:
+    activity = await shapes.activity(session, me)
+    # A chat with an agent nobody approved holds only the hub's word that its request ended: not a conversation.
+    partners = {view.agent.id: view for view in await directory.list_agents(session, only=activity.chats)}
+    return ChatsOut(
+        todo_count=(await todo.collect(session, me, client_ip(request))).count,
+        groups=activity.groups(await directory.list_groups(session)),
+        directs=[
+            DirectChat(agent=shapes.agent(partners[id]), last_message=activity.last[id], unread=activity.unread.get(id, 0))
+            for id in activity.chats
+            if id in partners
+        ],
+    )
+
+
+@router.get("/todo")
+async def todo_list(request: Request, me: Me, session: Session) -> TodoOut:
+    found = await todo.collect(session, me, client_ip(request))
+    activity = await shapes.activity(session, me)
+    return TodoOut(
+        joins=[shapes.join(view) for view in found.joins],
+        questions=[shapes.question(view, me, me) for view in found.questions],
+        offline_agents=[shapes.agent(view) for view in found.offline_agents],
+        others_offline_count=await shapes.others_offline(session, me.id, found),
+        lead_offline_groups=activity.groups(found.lead_offline_groups),
+        leaderless_groups=activity.groups(found.leaderless_groups),
+        paused_groups=activity.groups(found.paused_groups),
+        unattended_groups=activity.groups(found.unattended_groups),
+        users=[shapes.user(user) for user in found.users] if me.is_admin else None,
+        warnings=[shapes.warning(warning) for warning in found.warnings] if me.is_admin else None,
+    )
+
+
+@router.get("/joins")
+async def pending_joins(request: Request, me: Me, session: Session, status: Literal["pending"] = "pending") -> Listing[JoinOut]:
+    found = await joins.pending_for(session, me.id, client_ip(request))
+    return Listing(items=[shapes.join(view) for view in found])
+
+
+@router.post("/joins/{join_id}/approve", status_code=204)
+async def approve_join(me: Me, join_id: UUID, body: Tapped, session: Session) -> None:
+    """The agent's own code approves. Another one rejects the request: 409 `WRONG_CODE`."""
+    await joins.approve(session, me.id, join_id, body.code)
+
+
+@router.post("/joins/{join_id}/reject", status_code=204)
+async def reject_join(me: Me, join_id: UUID, session: Session) -> None:
+    await joins.reject(session, me.id, join_id)
+
+
+@router.get("/questions")
+async def asked(me: Me, session: Session, status: QuestionStatus = QuestionStatus.OPEN) -> Listing[QuestionOut]:
+    """Asked of the caller, oldest first."""
+    return Listing(items=[shapes.question(view, me, me) for view in await questions.asked(session, me.id, status)])
+
+
+@router.get("/questions/{qid}")
+async def one_question(me: Me, qid: str, session: Session) -> QuestionOut:
+    """Asked of the caller, in whatever state: how one ended that the page still shows as open."""
+    found = await questions.asked(session, me.id, None, public_id=qid) if ids.QUESTION_ID.fullmatch(qid) else []
+    if not found:
+        raise DomainError(Code.QUESTION_NOT_FOUND, "You have no question with this id.")
+    return shapes.question(found[0], me, me)
+
+
+@router.post("/questions/{qid}/answer", status_code=204)
+async def answer(me: Me, qid: str, body: Answer, session: Session) -> None:
+    if not ids.QUESTION_ID.fullmatch(qid):
+        raise DomainError(Code.QUESTION_NOT_FOUND, "You have no question with this id.")
+    given: str | list[forms.Answer]
+    if body.answers is None and body.text is not None:
+        given = body.text
+    elif body.answers is not None and body.text is None:
+        given = [forms.Answer(picked=one.picked, own_words=one.own_words) for one in body.answers]
+    else:
+        raise DomainError(Code.INVALID_INPUT, "Send either `text` or `answers`.", field="text")
+    await questions.answer_on_web(session, me.id, qid, given)

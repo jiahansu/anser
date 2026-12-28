@@ -1,0 +1,43 @@
+{
+  "composer": {
+    "aria": "发送消息",
+    "to": {
+      "label": "发给",
+      "all": "全群（{n} 个 agent）",
+      "one": "只发给 {name}{note}",
+      "gone": "只发给 {name}（已离开）"
+    },
+    "gone": "{name} 已不在这个群组，请重新选择要发给谁。",
+    "oneHint": "只有 {name} 会收到，但这个群组的用户都能看到。不想让别人看到，请改用私聊。",
+    "text": "消息内容",
+    "placeholder": {
+      "direct": "发给 {name}",
+      "all": "发给全群"
+    },
+    "send": {
+      "all": "广播",
+      "one": "发送"
+    },
+    "sent": {
+      "all": "已广播",
+      "one": "已发给 {name}"
+    },
+    "files": {
+      "attach": "添加附件",
+      "list": "附件",
+      "attached": "已添加 {n} 个附件",
+      "drop": "松开即可添加",
+      "progress": "上传进度",
+      "sending": "正在上传",
+      "stopped": "已停止上传",
+      "failed": "发给“{name}”的文件没有发出去",
+      "lost": "请重新添加这些文件：{names}",
+      "refused": {
+        "large": "超过 {size}，未添加：{names}",
+        "empty": "文件是空的，未添加：{names}",
+        "folder": "不能发送文件夹，未添加：{names}",
+        "many": "一次最多 {n} 个文件，未添加：{names}"
+      }
+    }
+  }
+}

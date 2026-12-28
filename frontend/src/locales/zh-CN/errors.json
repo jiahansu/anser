@@ -1,0 +1,99 @@
+{
+  "errors": {
+    "NETWORK": "连不上服务器，请检查网络后重试。",
+    "UNREADABLE": "无法读取这个文件，可能已被移动或删除。请移除后重新添加。",
+    "fallback": "服务器暂时无法处理，请稍后重试。",
+    "AUTH_REQUIRED": "请先登录。",
+    "CSRF": "缺少 X-Yanshu 请求头。",
+    "NOT_FOUND": "这个地址不存在。",
+    "INTERNAL": "服务器出错，请稍后重试。",
+    "TOO_MANY_CONNECTIONS": "这个网络地址同时打开的连接太多，请稍后再试。",
+    "ACCOUNT_PENDING": "这个账号还在等管理员批准。",
+    "ACCOUNT_REJECTED": "管理员没有批准这个账号。",
+    "ACCOUNT_DISABLED": "这个账号已被管理员停用。",
+    "FORBIDDEN": "你没有权限执行这个操作。",
+    "INVALID_INPUT": {
+      "email": "邮箱格式不正确。",
+      "text": "内容不能为空。",
+      "brand": "没有这个类型的 agent。",
+      "domain": "这个域名不能用。请填写邮箱 {'@'} 后面的部分，例如 example.com 或 tw.example.com；不能填整个邮箱、网址或通配符，开头也不要有 {'@'} 或点号。",
+      "allowed_sources": "来源要填 IP 地址或网段，例如 203.0.113.7 或 203.0.113.0/24。",
+      "name": "这个名称不能用。最多 {limit} 个字符，不能为空，不能有引号、换行或不可见字符，也不能是保留字。",
+      "display_name": "这个显示名称不能用。最多 {limit} 个字符，不能为空，不能有引号、换行或不可见字符，也不能是保留字。",
+      "alias": "这个别名不能用。最多 {limit} 个字符，不能为空，不能有引号、换行或不可见字符，也不能是保留字。",
+      "other": "这个内容不能用。"
+    },
+    "TOO_LONG": "内容太长了，最多 {limit} 字节（约 {chars} 个汉字）。请分成几条发送。",
+    "SECRET_IN_MESSAGE": "内容里有 agent 的密钥（ak_ 开头）、连接码（cc_ 开头）或文件的上传、下载链接，没有发出。请先把它去掉。",
+    "RATE_LIMITED": {
+      "minutes": "操作太频繁，请 {n} 分钟后再试。",
+      "other": "操作太频繁，请 {n} 秒后再试。"
+    },
+    "TOO_MANY_STREAMS": "这个账号打开的标签页太多，请关闭几个。",
+    "UNAVAILABLE": "服务暂时无法使用，请稍后再试。",
+    "GROUP_NOT_FOUND": "找不到这个群组，可能已经删除了。",
+    "GROUP_NOT_EMPTY": "群组里还有成员或待批准的申请，全部离开后才能删除。",
+    "ANNOUNCEMENT_CHANGED": "你编辑的时候，有人修改了公告。没有发布，请先看看现在的公告。",
+    "NOT_A_MEMBER": "这个 agent 不在群组里。",
+    "AGENT_NOT_FOUND": "找不到这个 agent。",
+    "AGENT_ONLINE": "它又上线了。在线的 agent 只能由它的用户或管理员踢出。",
+    "AGENT_DISABLED": "这个 agent 已停用。",
+    "AGENT_REMOVED": "这个 agent 已经被移除，消息没有发出。",
+    "TARGET_NOT_FOUND": "这个 agent 已经不在群组里，消息没有发出。",
+    "INVALID_TARGET": "这不是公共 agent：由它的用户让它加入或离开群组。",
+    "NOT_APPROVED": "先批准这个 agent 的申请，才能发消息给它。",
+    "NAME_TAKEN": {
+      "group": "在“{group}”里，这个名称已经有 agent 在用：{who}。请换一个。",
+      "alias": "在“{group}”里，这个别名已经有 agent 在用：{who}。请换一个，或先移除它的别名。",
+      "remove": "在“{group}”里，这个名称已经有 agent 在用：{who}。请换一个；如果那个 agent 不再使用，可以先踢出或移除它。",
+      "both": "{agent}（原名 {own}）",
+      "other": "已经有同名的常驻 agent。"
+    },
+    "MESSAGE_NOT_FOUND": "找不到这条消息。",
+    "QUESTION_NOT_FOUND": "找不到这个问题。",
+    "QUESTION_CLOSED": {
+      "answered": {
+        "cli": "这个问题刚刚已在 CLI 回答：“{answer}”",
+        "web": "这个问题刚刚已在网页上回答：“{answer}”"
+      },
+      "withdrawn": "agent 已经撤回这个问题，不需要回答了",
+      "closed": "agent 已经离开，这个问题已关闭",
+      "expired": "这个问题太久没有回答，已过期",
+      "other": "这个问题已经结束了"
+    },
+    "JOIN_NOT_FOUND": "找不到这个申请。",
+    "JOIN_CLOSED": {
+      "active": "这个申请已经批准过了。",
+      "rejected": "这个申请已经拒绝过了。",
+      "expired": "这个申请已经过期了。",
+      "other": "这个申请已经处理过了。"
+    },
+    "WRONG_CODE": "你点的确认码不对，申请已被拒绝。如果是你的 agent，请让它重新申请，再点它显示的那一组。",
+    "FILE_NOT_FOUND": "找不到这个文件。",
+    "FILE_EXPIRED": {
+      "deleted": "这个文件已经被删除了。",
+      "other": "这个文件已经过期，内容已清除。"
+    },
+    "PICTURE_TOO_LARGE": "这张图片太大了，请换一张。",
+    "INVALID_PICTURE": "这张图片无法使用，请换一张 JPEG、PNG 或 WebP 图片。",
+    "FILE_TOO_LARGE": "这个文件太大了。",
+    "FILE_QUOTA": "你的文件已达到容量上限。请先删除几个，或等它们清除后再发。",
+    "STORE_FULL": "存放文件的空间已满，请稍后再试。",
+    "LOOKS_LIKE_SECRET": "这个文件名看起来像密码、密钥或证书，不能发送。",
+    "LINK_INVALID": "上传已超时，请重新发送。",
+    "LINK_BUSY": "这个文件还在上传，请稍后再试。",
+    "SIZE_MISMATCH": "文件没有完整送达，请重新发送。",
+    "USER_NOT_FOUND": "找不到这个账号。",
+    "USER_STATE": {
+      "pending": "这个账号还在等待批准，无法执行这个操作。",
+      "active": "这个账号正常使用中，无法执行这个操作。",
+      "rejected": "这个账号已被拒绝，无法执行这个操作。",
+      "disabled": "这个账号已停用，无法执行这个操作。",
+      "other": "这个账号当前的状态无法执行这个操作。"
+    },
+    "LAST_ADMIN": "这是最后一位管理员，请先设置另一位管理员。",
+    "DOMAIN_EXISTS": "这个域名已经在列表里了。",
+    "TOO_MANY_DOMAINS": "免审批的域名最多 {n} 个，请先移除不用的，再添加。",
+    "DOMAIN_NOT_FOUND": "找不到这个域名，可能已经被移除了。"
+  }
+}

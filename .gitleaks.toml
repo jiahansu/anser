@@ -1,0 +1,17 @@
+# Secrets anywhere: the rules gitleaks comes with. Used by .githooks/guard; in a clone with a private/ folder it also looks for the words
+# that are internal there (private/gitleaks.toml).
+title = "secrets"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "claude-session"
+description = "A link to somebody's Claude session: opens the whole conversation if it is ever shared"
+regex = '''claude\.ai/code/session_\w+'''
+keywords = ["session_"]
+
+[[allowlists]]
+description = "made-up values of the tests"
+regexTarget = "match"
+regexes = ['''cut-off-secret-of-31-characters''', '''g-7qk2m9xd4tfa''', '''0123456789abcdef0123456789abcdef0123''']

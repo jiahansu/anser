@@ -1,0 +1,363 @@
+"""Builders for tests. Everything goes through the services, as in production."""
+
+import asyncio
+import contextlib
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any, Concatenate
+from uuid import UUID
+
+import pytest
+from sqlalchemy import select, text, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import clock, storage
+from app.db import Database
+from app.errors import Code, DomainError
+from app.models import Agent, Delivery, DeliveryState, File, Group, Membership, Message, Question, User, UserStatus
+from app.services import (
+    attachments,
+    calls,
+    connect_codes,
+    files,
+    groups,
+    inbox,
+    joins,
+    media,
+    messages,
+    ops,
+    questions,
+    recognition,
+    sharing,
+    standing,
+    upkeep,
+)
+from app.services.identity import Credentials
+from app.services.inbox import Batch
+from app.services.messages import Sent
+
+# Small real files of every kind that the page shows or plays; the page's tests use them, too.
+MEDIA = Path(__file__).parents[2] / "frontend/tests/media"
+
+# What the page's sentence for a system message needs, by type and reason (frontend/src/locales, `events`).
+EVENT_FACTS: dict[tuple[str, str | None], tuple[str, ...]] = {
+    ("joined", None): ("agent", "group", "by"),
+    ("join_rejected", None): ("group",),
+    ("join_rejected", "wrong_code"): ("group",),
+    ("join_expired", None): ("group",),
+    ("recognised", None): (),
+    ("left", None): ("agent", "group"),
+    ("kicked", "kicked"): ("agent", "by", "group"),
+    ("kicked", "removed"): ("agent", "by", "group"),
+    ("kicked", "owner_disabled"): ("agent", "group"),
+    ("added", None): ("agent", "by", "group"),
+    ("removed", "taken_out"): ("agent", "by", "group"),
+    ("removed", "disabled"): ("agent", "group"),
+    ("renamed", None): ("old_name", "group", "agent"),
+    ("aliased", "set"): ("by", "old_name", "agent"),
+    ("aliased", "removed"): ("by", "old_name", "agent"),
+    ("group_renamed", None): ("by", "old_name", "group"),
+    ("lead_set", None): ("by", "lead"),
+    ("lead_cleared", None): ("by",),
+    ("lead_lost", "kicked"): ("lead",),
+    ("lead_lost", "left"): ("lead",),
+    ("lead_lost", "lapsed"): ("lead",),
+    ("lead_lost", "offline"): ("lead",),
+    ("paused", "limit"): ("limit",),
+    ("paused", "user"): ("by",),
+    ("resumed", None): ("by",),
+    ("question_expired", None): ("days",),
+    ("question_closed", None): (),
+    ("made_public", None): ("by", "agent"),
+    ("made_private", None): ("by", "agent"),
+}
+
+
+def page_event(kind: str, **facts: object) -> dict[str, object]:
+    """A system message as a page gets it (`texts.for_page`): these facts, null for the rest."""
+    return dict.fromkeys(("group", "agent", "old_name", "lead", "by", "reason", "limit", "days")) | {"type": kind, **facts}
+
+
+def has_no_han(value: object) -> bool:
+    """Nothing in Chinese in it: Han characters, their punctuation, full-width forms."""
+    return not any("\u3400" <= c <= "\u9fff" or "\u3000" <= c <= "\u303f" or "\uff00" <= c <= "\uffef" for c in str(value))
+
+
+# For `code=`: the user's own connect code, as the text of their page carries it.
+THEIR_OWN = "their own"
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self.offset = timedelta()
+
+    def now(self) -> datetime:
+        return datetime.now(UTC) + self.offset
+
+    def advance(self, **by: float) -> None:
+        self.offset += timedelta(**by)
+
+
+@dataclass(frozen=True)
+class TestAgent:
+    __test__ = False
+    id: UUID
+    public_id: str
+    key: str
+    name: str
+    creds: Credentials
+
+
+@dataclass(frozen=True)
+class World:
+    db: Database
+
+    async def do[**P, T](
+        self, action: Callable[Concatenate[AsyncSession, P], Awaitable[T]], /, *args: P.args, **kwargs: P.kwargs
+    ) -> T:
+        """One service call in its own transaction."""
+        async with self.db.transaction() as session:
+            return await action(session, *args, **kwargs)
+
+    async def sweep(self, *, away: bool = False) -> None:
+        """One round of the sweeper. The time a test let pass since the round before: the hub was up, or `away`."""
+        if not away:
+            await self.do(ops.record, ops.SWEEP)
+        await upkeep.run_all(self.db)
+
+    async def user(self, name: str = "ann", *, status: UserStatus = UserStatus.ACTIVE, admin: bool = False) -> User:
+        async with self.db.transaction() as session:
+            user = User(email=f"{name}@example.com", display_name=name.title(), status=status, is_admin=admin)
+            session.add(user)
+        return user
+
+    async def group(self, user: User, name: str = "Alpha") -> Group:
+        return await self.do(groups.create_by_user, user.id, name)
+
+    async def connect_code(self, user: User, *, public: bool = False) -> str:
+        """The one the user's page shows now; with the box ticked: `public`."""
+        issued = connect_codes.issue(await self.reload(user))
+        return issued.public_code if public else issued.code
+
+    async def request(
+        self,
+        user: User,
+        group: Group | None,
+        name: str,
+        creds: Credentials | None = None,
+        *,
+        code: str | None = THEIR_OWN,
+        **more: Any,
+    ) -> joins.JoinResult:
+        """A join; without a group and with `new_group=` a "create and join". `code=None`: no connect code."""
+        wanted = {"email": user.email, "group_ref": group.public_id if group else None} | more
+        code = await self.connect_code(user) if code == THEIR_OWN else code
+        return await self.do(joins.request, creds or Credentials(), name=name, connect_code=code, **wanted)
+
+    async def ask_again(self, user: User, lost: Credentials) -> recognition.WhoAmI:
+        """An agent without its key asks to be recognised again, with its user's connect code."""
+        asked = await self.do(recognition.whoami, lost, None, await self.connect_code(user))
+        assert isinstance(asked, recognition.WhoAmI)
+        return asked
+
+    async def approve(self, user_id: UUID, join_id: UUID) -> Membership:
+        """The user taps, of the card's three codes, the one the agent showed."""
+        async with self.db.transaction() as session:
+            code = (await session.get_one(Membership, join_id)).code
+            return await joins.approve(session, user_id, join_id, code or "")
+
+    async def join_id(self, result: joins.JoinResult) -> UUID:
+        async with self.db.transaction() as session:
+            found = await session.scalar(
+                select(Membership.id).where(Membership.code == result.code).order_by(Membership.id.desc())
+            )
+        assert found
+        return found
+
+    async def agent(
+        self, user: User, *in_groups: Group, name: str = "bot", brand: str = "claude-code", session_id: str | None = None
+    ) -> TestAgent:
+        """Joined, approved, seen just now, and with an empty inbox. The others have read that it came."""
+        creds = Credentials(session_id=session_id, brand=brand)
+        for group in in_groups:
+            result = await self.request(user, group, name, creds)
+            await self.approve(user.id, await self.join_id(result))
+            creds = Credentials(agent_key=result.caller.agent_key, session_id=session_id, brand=brand)
+        assert result.caller.agent_key
+        agent = TestAgent(result.caller.agent_id, result.caller.public_id, result.caller.agent_key, result.name, creds)
+        await self.drain(agent)
+        await self._others_know(agent.id)
+        return agent
+
+    async def publish(self, user: User, agent: TestAgent) -> None:
+        """The switch in its details is on, and it has read so."""
+        await self.do(sharing.set_public, user.id, agent.public_id, True)
+        await self.drain(agent)
+
+    async def standing(
+        self, admin: User, *in_groups: Group, name: str = "Helper", brand: str = "hermes", public: bool = True
+    ) -> TestAgent:
+        """An agent without a session, which signs in with the header; public, added to the groups by `admin`; empty inbox."""
+        row, key = await self.do(standing.create, admin.id, name, brand, public)
+        agent = TestAgent(row.id, row.public_id, key, name, Credentials(header_key=key, brand=brand))
+        for group in in_groups:
+            await self.do(sharing.add_to_group, admin.id, group.public_id, agent.public_id)
+        await self.drain(agent)
+        await self._others_know(agent.id)
+        return agent
+
+    async def _others_know(self, newcomer: UUID) -> None:
+        """So that a test's first message is the first thing in every inbox. Nothing else is touched."""
+        came = select(Message.id).where(Message.event["type"].astext.in_(["joined", "added"]))
+        async with self.db.transaction() as session:
+            await session.execute(
+                update(Delivery)
+                .where(Delivery.agent_id != newcomer, Delivery.state != DeliveryState.ACKED, Delivery.message_id.in_(came))
+                .values(state=DeliveryState.ACKED, acked_at=clock.now(), offers=1)
+            )
+
+    async def begin(self, agent: TestAgent, last_seen: int | None = None) -> None:
+        await self.do(calls.begin, agent.creds, last_seen)
+
+    async def take(self, agent: TestAgent, last_seen: int | None = None, **limits: Any) -> Batch:
+        """What `check_messages(last_seen)` does."""
+        await self.begin(agent, last_seen)
+        return await self.do(inbox.take, agent.id, **limits)
+
+    async def drain(self, agent: TestAgent) -> list[inbox.Item]:
+        """Reads and confirms everything."""
+        items: list[inbox.Item] = []
+        while (batch := await self.take(agent, items[-1].no if items else None)).items:
+            items += batch.items
+        return items
+
+    async def send(self, agent: TestAgent, group: Group | None, text: str = "hello", to: str = "all", **options: Any) -> Sent:
+        ref = group.public_id if group else None
+        return await self.do(messages.send_by_agent, agent.id, group_ref=ref, text=text, to=to, **options)
+
+    async def file(self, agent: TestAgent, group: Group | None, data: bytes = b"hello", **options: Any) -> File:
+        """Announced and uploaded, as `share_file` and the upload link do it (app/file_routes.py): its receivers are told."""
+        wanted = {"name": "report.txt", "size": len(data), "to": "all", "group_ref": group.public_id if group else None}
+        shared = await self.do(files.share, agent.id, **(wanted | options))
+        incoming = storage.store().receive(shared.file.stored_as)
+        incoming.write(data)
+        incoming.sync()
+        async with self.db.transaction() as session:
+            seen = media.look(incoming.path)
+            done = await files.arrived(session, shared.upload_url.rsplit("/", 1)[1], incoming.size, incoming.sha256, seen)
+            incoming.keep()
+        return done.file
+
+    async def hold(self, user: User, data: bytes = b"hello", name: str = "report.txt") -> str:
+        """Attached on the page and uploaded, not sent yet: its public id."""
+        file, path = await self.do(attachments.announce, user, name=name, size=len(data))
+        incoming = storage.store().receive(file.stored_as)
+        incoming.write(data)
+        incoming.sync()
+        async with self.db.transaction() as session:
+            seen = media.look(incoming.path)
+            await files.arrived(session, path.rsplit("/", 1)[1], incoming.size, incoming.sha256, seen)
+            incoming.keep()
+        return file.public_id
+
+    async def expire(self, question: Question) -> None:
+        """Its days are over and the sweeper comes to it."""
+        async with self.db.transaction() as session:
+            await session.execute(
+                update(Question).where(Question.id == question.id).values(created_at=clock.now() - timedelta(days=8))
+            )
+        assert await self.do(questions.expire, question.id)
+
+    async def somebody_waits_for_a_lock(self) -> None:
+        """Until another transaction on this database stands still for one."""
+        # `pg_locks` names no database where a row is waited for.
+        waiting = "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()"
+        for _ in range(500):
+            if await self.do(lambda s: s.scalar(text(waiting))):
+                return
+            await asyncio.sleep(0.01)
+        raise AssertionError("nobody waits")
+
+    async def go_offline(self, *agents: TestAgent, minutes: float = 31) -> None:
+        """Not heard of for that long: offline after 30 minutes."""
+        async with self.db.transaction() as session:
+            gone = update(Agent).where(Agent.id.in_([a.id for a in agents]))
+            await session.execute(gone.values(last_seen_at=clock.now() - timedelta(minutes=minutes), listen_until=None))
+
+    async def inbox_rows(self, agent: TestAgent) -> list[Delivery]:
+        async with self.db.transaction() as session:
+            return list(await session.scalars(select(Delivery).where(Delivery.agent_id == agent.id).order_by(Delivery.inbox_no)))
+
+    async def reload[T: (Agent, Group, Membership, User)](self, row: T) -> T:
+        async with self.db.transaction() as session:
+            return await session.get_one(type(row), row.id)
+
+    async def row(self, agent: TestAgent) -> Agent:
+        async with self.db.transaction() as session:
+            return await session.get_one(Agent, agent.id)
+
+
+class Proxy:
+    """A TCP relay in front of the database that can be cut and restored, as a restart of PostgreSQL does."""
+
+    def __init__(self, host: str, port: int) -> None:
+        self._target = (host, port)
+        self._server: asyncio.Server | None = None
+        self._open: set[asyncio.StreamWriter] = set()
+        self.port = 0
+
+    async def start(self) -> None:
+        self._server = await asyncio.start_server(self._relay, "127.0.0.1", self.port)
+        self.port = self._server.sockets[0].getsockname()[1]
+
+    async def cut(self) -> None:
+        """Refuses new connections and drops the open ones."""
+        assert self._server
+        self._server.close()
+        for writer in list(self._open):
+            writer.close()
+        await self._server.wait_closed()
+        self._server = None
+
+    async def _relay(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            up_reader, up_writer = await asyncio.open_connection(*self._target)
+        except OSError:
+            writer.close()
+            return
+        self._open |= {writer, up_writer}
+
+        async def pump(source: asyncio.StreamReader, sink: asyncio.StreamWriter) -> None:
+            with contextlib.suppress(OSError):
+                while data := await source.read(65536):
+                    sink.write(data)
+                    await sink.drain()
+            sink.close()
+
+        try:
+            await asyncio.gather(pump(reader, up_writer), pump(up_reader, writer))
+        finally:
+            self._open -= {writer, up_writer}
+
+
+class refused:
+    """`async with refused(Code.X) as error:` and then `error.data`."""
+
+    def __init__(self, code: Code) -> None:
+        self.code = code
+        self._raises = pytest.raises(DomainError)
+
+    async def __aenter__(self) -> "refused":
+        self._info = self._raises.__enter__()
+        return self
+
+    async def __aexit__(self, *exc: Any) -> bool | None:
+        handled = self._raises.__exit__(*exc)
+        assert self._info.value.code == self.code, self._info.value
+        return handled
+
+    @property
+    def error(self) -> DomainError:
+        return self._info.value

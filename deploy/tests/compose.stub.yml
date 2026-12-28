@@ -1,0 +1,39 @@
+# Added to docker-compose.yml by run.sh: the real nginx.conf and database, without building the application.
+# Paths are relative to the project folder: the repo, or a release on the pretended host.
+services:
+  backend:
+    build:
+      context: ./deploy/tests
+      dockerfile_inline: |
+        FROM python:3.13.18-slim-trixie
+        # As in the real image: an ordinary user, who owns the folder for files and nothing else.
+        RUN install -d -o 10001 -g 10001 -m 700 /data/files
+        COPY stub_backend.py /stub_backend.py
+        USER 10001
+        ENTRYPOINT ["python", "/stub_backend.py"]
+        ARG VERSION=dev
+        LABEL org.opencontainers.image.version=$$VERSION
+    env_file: !reset null
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 2s
+      retries: 2
+      start_period: 4s
+      start_interval: 1s
+    stop_grace_period: 1s
+  web:
+    build:
+      dockerfile_inline: |
+        FROM nginx:1.30.9-alpine
+        RUN rm -rf /usr/share/nginx/html/* /etc/nginx/conf.d/* && mkdir /usr/share/nginx/html/assets \
+          && echo '<!doctype html><div id=app>page</div>' > /usr/share/nginx/html/index.html \
+          && echo '<svg/>' > /usr/share/nginx/html/favicon.svg \
+          && echo '{}' > /usr/share/nginx/html/site.en.webmanifest \
+          && echo 'picture' > /usr/share/nginx/html/apple-touch-icon.png \
+          && echo 'console.log(1)' > /usr/share/nginx/html/assets/index-abc123.js
+        COPY nginx.conf /etc/nginx/templates/nginx.conf.template
+        ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp NGINX_ENVSUBST_FILTER=^YANSHU_ YANSHU_API_TIMEOUT=4s
+        USER nginx
+        CMD ["nginx", "-c", "/tmp/nginx.conf"]
+        ARG VERSION=dev
+        LABEL org.opencontainers.image.version=$$VERSION

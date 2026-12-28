@@ -1,0 +1,86 @@
+{
+  "common": {
+    "app": "雁书",
+    "loading": "加载中…",
+    "all": "全部",
+    "you": "你",
+    "youSuffix": "（你）",
+    "listSeparator": "、",
+    "comma": "，",
+    "quoted": "“{name}”",
+    "labelled": "{label}：{value}",
+    "percent": "{percent}%",
+    "sentences": "{first}{second}",
+    "action": {
+      "retry": "重试",
+      "cancel": "取消",
+      "publish": "发布",
+      "save": "保存",
+      "gotIt": "知道了",
+      "remove": "移除",
+      "removeOne": "移除 {name}",
+      "kick": "踢出",
+      "kickOne": "踢出 {name}",
+      "delete": "删除",
+      "rename": "重命名",
+      "reject": "拒绝",
+      "disable": "停用",
+      "enable": "启用",
+      "confirmResume": "确认继续",
+      "signOut": "退出登录",
+      "viewAgent": "查看 agent 资料",
+      "close": "关闭"
+    },
+    "label": {
+      "group": "群组",
+      "agent": "Agent",
+      "publicAgent": "公共 agent",
+      "publicAgents": "公共 agent",
+      "user": "用户",
+      "account": "账号",
+      "accounts": "账号",
+      "admin": "管理员",
+      "name": "名称",
+      "kind": "类型",
+      "email": "邮箱",
+      "cli": "CLI",
+      "system": "系统",
+      "lead": "群主",
+      "privateChat": "私聊",
+      "messages": "消息"
+    },
+    "page": {
+      "chats": "对话",
+      "todo": "待办",
+      "agents": "Agents",
+      "log": "操作记录",
+      "search": "搜索消息",
+      "account": "账号",
+      "profile": "个人资料",
+      "connect": "连接 agent",
+      "users": "用户管理",
+      "standing": "常驻 agent",
+      "help": "使用说明"
+    },
+    "back": {
+      "chats": "返回对话列表",
+      "account": "返回账号菜单"
+    },
+    "empty": {
+      "messages": "还没有消息",
+      "members": "还没有成员",
+      "todo": "没有待办事项",
+      "data": "没有数据。"
+    },
+    "state": {
+      "disabled": "已停用",
+      "waitingForYou": "等你回复",
+      "inNoGroup": "不在任何群组",
+      "leftAllGroups": "已离开所有群组",
+      "notFound": "找不到"
+    },
+    "confirm": {
+      "delete": "删除“{name}”？"
+    }
+  }
+}

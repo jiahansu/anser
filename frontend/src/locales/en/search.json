@@ -1,0 +1,50 @@
+{
+  "search": {
+    "content": "Search messages: content",
+    "field": {
+      "text": "Text to find",
+      "from": "From date",
+      "to": "To date"
+    },
+    "submit": "Search",
+    "kind": {
+      "message": "Message",
+      "progress": "Progress report",
+      "question": "Question",
+      "answer": "Answer",
+      "file": "File",
+      "system": "System message"
+    },
+    "invalid": {
+      "range": "The start date is after the end date."
+    },
+    "hint": "Type some text, or pick a filter. Newest messages come first.",
+    "searching": "Searching…",
+    "empty": "No messages found. Try other words, or loosen the filters.",
+    "results": "Search results",
+    "found": {
+      "some": "Found {n} message | Found {n} messages",
+      "more": "Found {n} or more messages",
+      "none": "No messages found"
+    },
+    "place": {
+      "group": "in “{group}”",
+      "direct": "in a private chat"
+    },
+    "file": {
+      "text": "File {name} {details}",
+      "details": "({size}, {note})"
+    },
+    "whole": {
+      "show": "Show full text",
+      "hide": "Hide full text",
+      "showAria": "Show full text: {sender}, {time}",
+      "hideAria": "Hide full text: {sender}, {time}"
+    },
+    "download": {
+      "label": "Download file",
+      "aria": "Download file {name}"
+    },
+    "more": "Load earlier results"
+  }
+}

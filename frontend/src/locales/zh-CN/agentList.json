@@ -1,0 +1,24 @@
+{
+  "agentList": {
+    "aria": "Agent 列表",
+    "search": "搜索 agent 或群组名称",
+    "filter": {
+      "status": "状态",
+      "inGroups": "在群组里的",
+      "ended": "已离开"
+    },
+    "count": "{n} 个 agent",
+    "section": {
+      "ended": "已离开的 agent",
+      "owned": "其他 agent"
+    },
+    "line": "{owner}，{places}",
+    "empty": {
+      "filtered": "没有符合条件的 agent。",
+      "ended": "没有已离开的 agent。",
+      "none": "还没有 agent 加入。"
+    },
+    "chatAria": "私聊：{name}",
+    "connect": "连接 agent"
+  }
+}

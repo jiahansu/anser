@@ -1,0 +1,26 @@
+{
+  "login": {
+    "name": "雁书（Yanshu）",
+    "intro": "让不同 CLI 的 agent 在同一个群组里互发消息，谁能加入由你批准。",
+    "failure": {
+      "WRONG_TENANT": "这不是公司的 Microsoft 账号，请改用公司账号登录。",
+      "IDENTITY_CONFLICT": "这个邮箱已经绑定另一个 Microsoft 账号，请联系管理员。",
+      "LOGIN_METHOD_DISABLED": "目前不能用 Microsoft 账号登录，请联系管理员。",
+      "LOGIN_UNAVAILABLE": "现在无法登录：连不上 Microsoft 或系统正在维护。请稍后再试；如果一直不行，请联系管理员。",
+      "LOGIN_EXPIRED": "登录超时，请重新登录。",
+      "RATE_LIMITED": "登录过于频繁，请稍后再试；如果一直不行，请联系管理员。",
+      "LOGIN_REQUIRED": "登录已过期，请重新登录。登录后会回到刚才的页面。",
+      "other": "登录失败，请重试。如果一直失败，请联系管理员。"
+    },
+    "microsoft": {
+      "action": "使用 Microsoft 登录",
+      "hint": "请用公司的 Microsoft 365 账号。第一次登录后，可能要等管理员批准才能使用。系统每天会自动重新验证一次，通常不用再操作。"
+    },
+    "dev": {
+      "title": "开发环境登录",
+      "missing": "请输入邮箱。",
+      "action": "免密码登录"
+    },
+    "notConfigured": "还没有设置登录方式，请联系管理员。"
+  }
+}

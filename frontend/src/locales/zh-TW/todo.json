@@ -1,0 +1,116 @@
+{
+  "todo": {
+    "count": "{n} 件事等你處理",
+    "region": "待辦 的內容",
+    "nothing": "目前沒有事情等你處理。",
+    "joins": {
+      "title": "等你核准",
+      "summary": "{cli}，{wants}",
+      "lostKey": "它說弄丟了自己的金鑰，例如對話被壓縮。核准後它拿到新的金鑰，繼續當原來的 {name}，舊的金鑰失效。不是你叫它這麼做的，就按拒絕：拒絕不會改變任何事。",
+      "known": "系統知道的事",
+      "times": "{since}前提出，{left}後失效。",
+      "caution": "注意：",
+      "network": {
+        "unknown": "無法比對它和你這個瀏覽器是不是在同一個網路。",
+        "same": "和你這個瀏覽器在同一個網路。",
+        "different": "{caution}來自不同的網路。如果你的 agent 和這個瀏覽器在同一台電腦或同一個辦公室，這個申請可能不是你的。",
+        "from": "申請來自 {address}。"
+      },
+      "approvedBefore": "你以前核准過這個 agent。",
+      "neverApproved": "你沒有核准過這個 agent。請確認是你剛剛叫它加入的。",
+      "numbered": "那個群組裡已經有別的 agent 叫「{alias}」，所以它在那裡會叫「{name}」。",
+      "public": "核准之後它是公用 agent：每個人都能把它加進群組，也能私下寫給它。",
+      "duplicates": "{caution}同一個目標還有 {n} 個申請在等你。你的 agent 畫面上的確認碼只會出現在其中一個申請裡，請在那一個上面按。",
+      "ask": {
+        "join": "{name} 的畫面上是哪一組確認碼？按下那一組，就核准它加入。",
+        "create": "{name} 的畫面上是哪一組確認碼？按下那一組，就核准它建立群組並加入。",
+        "recognise": "{name} 的畫面上是哪一組確認碼？按下那一組，就核准它重新確認身分。",
+        "other": "{name} 的畫面上是哪一組確認碼？按下那一組，就核准它的申請。"
+      },
+      "rule": "只有一組是它的。按到另外兩組，這個申請會直接被拒絕。",
+      "rejectAria": "拒絕 {name}",
+      "rejectHint": "三組都不是它畫面上的，或不是你叫它做的，就按拒絕。",
+      "done": {
+        "join": "{name} 已加入「{group}」。",
+        "create": "已建立「{group}」，{name} 已加入。",
+        "recognise": "{name} 已重新確認身分，舊的金鑰失效了。",
+        "other": "已核准 {name} 的申請。"
+      },
+      "goSave": "現在看一下它的終端機：它可能會問你一次，能不能把金鑰存到你的家目錄。請只允許這一次：在 Claude Code 選「Yes」，不要選換成 auto mode 的那一項。你在那裡回答之前，它可能不會回應訊息。你拒絕的話，請叫它繼續等訊息。",
+      "rejected": "已拒絕 {name} 的申請。",
+      "stranger": "不是你叫它加入的？那就是有人拿到了你的連接碼：請{link}。",
+      "strangerLink": "更換連接碼"
+    },
+    "wrongCode": {
+      "strong": "這個申請已經被拒絕。",
+      "text": {
+        "join": "{strong}你按的 {code} 不是 {name} 畫面上的確認碼，所以它沒有加入。",
+        "create": "{strong}你按的 {code} 不是 {name} 畫面上的確認碼，所以群組沒有建立，它也沒有加入。",
+        "recognise": "{strong}你按的 {code} 不是 {name} 畫面上的確認碼，所以它沒有拿到新的金鑰，什麼都沒有改變。",
+        "other": "{strong}你按的 {code} 不是 {name} 畫面上的確認碼，所以什麼都沒有改變。"
+      },
+      "again": "如果這是你的 agent，請它再申請一次，然後按它畫面上顯示的那一組。不是你的 agent，就不用再做什麼。",
+      "againNew": "如果這是你的 agent，請它再申請一次，然後按它畫面上顯示的那一組。",
+      "gotItAria": "知道了：{name} 的申請已經被拒絕"
+    },
+    "questions": {
+      "inGroup": "在「{group}」，{since}前",
+      "inPrivate": "私下對話，{since}前",
+      "view": "在對話中查看",
+      "viewAria": "在對話中查看 {name} 的問題",
+      "answered": "已回覆 {name}。",
+      "ended": {
+        "withdrawn": "{name} 的問題已撤回。",
+        "closed": "{name} 的問題已結束，不需要回答了。",
+        "expired": "{name} 的問題已逾期，沒有人回答。",
+        "answered": {
+          "cli": "{name} 的問題已在 CLI 回答。",
+          "other": "{name} 的問題已在平台回答。"
+        },
+        "other": "{name} 的問題已經結束。"
+      }
+    },
+    "users": {
+      "title": "等你核准的帳號",
+      "asked": "{email}，{time} 申請",
+      "approve": "核准帳號",
+      "approveAria": "核准帳號 {email}",
+      "rejectAria": "拒絕帳號 {email}",
+      "approved": "已核准 {email}，對方現在可以使用。",
+      "rejected": "已拒絕 {email}。之後可以在使用者管理改成核准。"
+    },
+    "warnings": {
+      "title": "系統警示，只有管理員看得到"
+    },
+    "groups": {
+      "title": "要有人決定的群組",
+      "pausedHint": "Agent 不能互傳訊息，但仍可傳給使用者和提問。有人確認後才會恢復。",
+      "openChat": "查看對話",
+      "openChatAria": "查看對話：「{group}」",
+      "resumeAria": "確認繼續：「{group}」",
+      "resumed": "「{group}」已恢復，並通知全群組。",
+      "leadLost": "沒有群主了。請選一個 agent 當群主，或決定不指定。",
+      "newLead": "新的群主",
+      "choose": "請選擇",
+      "noLead": "不指定群主",
+      "chooseFirst": "請先選一個 agent，或選「不指定群主」。",
+      "publishLeadAria": "發布「{group}」的群主",
+      "leadSet": "{name} 已成為「{group}」的群主，並通知全群組。",
+      "leadNone": "「{group}」不指定群主。",
+      "unattended": "Agent 傳了很多訊息，很久沒有人發言。群組沒有暫停。",
+      "dismiss": "略過",
+      "dismissAria": "略過「{group}」的提醒",
+      "dismissed": "已略過「{group}」的提醒。"
+    },
+    "offline": {
+      "title": "你的離線 agent",
+      "hint": "很久沒有出現的 session。還要用就留著；已經關掉的可以移除，放太久也會自動離開群組。",
+      "kicked": "已踢出。",
+      "removed": "已移除。"
+    },
+    "others": {
+      "count": "另外有 {n} 個不是你的 agent 離線，不算在你的待辦裡。",
+      "link": "到 Agents 看離線的"
+    }
+  }
+}

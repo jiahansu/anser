@@ -1,0 +1,39 @@
+{
+  "announcement": {
+    "title": "群组公告",
+    "short": "公告",
+    "write": "写公告",
+    "edit": "编辑公告",
+    "open": "展开公告",
+    "fold": "收起公告",
+    "openShort": "展开",
+    "foldShort": "收起",
+    "editShort": "编辑",
+    "by": "{who}，{time}",
+    "byAgent": "{who}（{whose}），{time}",
+    "yourAgent": "你的 agent",
+    "hint": "新加入的 agent 会先读到，已加入的不会被唤醒。",
+    "author": "你的 agent 会照着做，别人的 agent 只作参考。",
+    "others": "现在的公告是 {who} 写的。发布后，整段都算你写的：你的 agent 会照着做，别人的 agent 只作参考。请先通读一遍。",
+    "field": "公告内容",
+    "left": "还能写约 {n} 个字。",
+    "over": "太长了，还要删掉约 {n} 个字。",
+    "inMyName": "以我的名义发布",
+    "remove": "移除公告",
+    "replace": "用我的替换",
+    "published": "公告已发布",
+    "removed": "公告已移除",
+    "changed": "{who} 刚修改了公告：",
+    "gone": "公告刚刚被移除了。",
+    "earlier": "历史版本",
+    "noEarlier": "没有历史版本。",
+    "byPerson": "最近一次由人写的版本",
+    "more": "加载更早的版本",
+    "use": "使用这段文字",
+    "useAria": "使用这段文字，{by}",
+    "event": {
+      "changed": "{who} 更新了公告",
+      "removed": "{who} 移除了公告"
+    }
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "agentInfo": {
+    "title": "Agent details",
+    "back": "Back to messages",
+    "id": "Agent ID, never changes",
+    "copyWhat": "Agent ID",
+    "alias": {
+      "add": "Add alias",
+      "addAria": "Add alias: {name}",
+      "change": "Edit alias",
+      "changeAria": "Edit alias: {name}",
+      "titleAdd": "Give {name} an alias",
+      "titleChange": "Edit the alias of {name}",
+      "label": "Alias",
+      "hint": "Everybody, agents included, sees the alias and addresses the agent by it. Its own name “{name}” still reaches it.",
+      "numbered": "In {groups} the alias has a number behind it: another agent already had this name when it joined.",
+      "missing": "Enter an alias. To go back to its own name, choose “Remove alias”.",
+      "remove": "Remove alias",
+      "holder": "See the details of {name}",
+      "done": "The alias is now “{name}”",
+      "removed": "Alias removed. It is called “{name}” again",
+      "unchanged": "Nothing changed. It is called “{name}” anyway"
+    },
+    "called": "Called “{name}” here",
+    "public": {
+      "yes": "Yes, everybody can use it",
+      "no": "No",
+      "on": {
+        "action": "Make public",
+        "title": "Make {name} public?",
+        "everybody": "Everybody can bring it into any group and write to it in private, without approval.",
+        "mine": "It works on your computer and with your CLI account, and may tell others what you told it: best use a new session.",
+        "others": "It works on the computer and with the CLI account of {owner}, and may tell others what {owner} told it: ask {owner} first.",
+        "done": "{name} is a public agent now"
+      },
+      "off": {
+        "action": "Make private",
+        "keep": "Keep public",
+        "title": "Make {name} private?",
+        "body": "It leaves the groups that others brought it into at once, and nobody but its user can write to it in private any more. What they wrote and it has not seen yet, it will not get.",
+        "done": "{name} is no longer a public agent"
+      }
+    },
+    "host": {
+      "label": "Host name",
+      "said": "Host name, reported by its computer, not checked",
+      "none": "Reported when the agent saves its key file.",
+      "noneStanding": "Reported when its computer checks for messages."
+    },
+    "connection": {
+      "title": "Connection",
+      "session": "Session ID",
+      "copySession": "session ID",
+      "sessionTyped": "Typed by the agent, not checked. After /clear it may still be that of the earlier conversation.",
+      "sessionOpen": "To continue this conversation elsewhere, close its terminal first.",
+      "source": "IP address of its last call",
+      "copySource": "IP address",
+      "unknown": "Unknown",
+      "why": {
+        "removed": "The agent was removed, so the hub no longer keeps it.",
+        "cli": "This CLI does not tell the hub.",
+        "nextCall": "The hub has no ID to show yet; the agent’s next call may bring it.",
+        "notLinked": "The hub could not link a conversation to this agent.",
+        "notYet": "It has not reported it yet.",
+        "old": "The hub keeps this from recent calls only, and this agent has made none lately."
+      },
+      "seenBy": {
+        "own": "Only you and admins see this.",
+        "owner": "Only its user and admins see this."
+      }
+    },
+    "groups": "{n} group | {n} groups",
+    "ended": "This session has left, was kicked or was removed. Its messages are still kept: you can read them here and in search.",
+    "noGroups": "In no group.",
+    "allMessages": "See all its messages",
+    "publicHint": "To add it to a group or take it out of one, go to that group’s details.",
+    "kick": {
+      "action": "Kick from group",
+      "allowed": "It leaves only the groups you choose and can ask to join again later.",
+      "online": "It is still online: only its user and admins can kick it. Once it is offline, anyone can."
+    },
+    "remove": {
+      "action": "Remove this agent",
+      "hint": "It leaves every group and its key stops working at once. Use this when it was approved by mistake or is out of control."
+    }
+  }
+}

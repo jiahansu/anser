@@ -1,0 +1,28 @@
+{
+  "notices": {
+    "preview": {
+      "join": {
+        "join": "{agent} 想加入“{name}”",
+        "create": "{agent} 想创建并加入“{name}”",
+        "recognise": "{agent} 想重新确认身份"
+      },
+      "question": "{agent} 问：{text}",
+      "users": "{n} 个账号等待批准",
+      "backup_old": "很久没有成功备份",
+      "signin_secret": "Microsoft 登录的客户端密码快到期",
+      "paused": "{name} 已暂停，等你确认",
+      "leaderless": "{name} 没有群主",
+      "leadOffline": "{name} 的群主离线了",
+      "unattended": "{name} 很久没有人发言",
+      "offline": "你有 {n} 个 agent 离线"
+    },
+    "raise": {
+      "join": "有 agent 等你批准",
+      "question": "{agent} 问你",
+      "message": "{agent} 发来私聊消息",
+      "paused": "“{name}”已暂停",
+      "needsConfirm": "有人确认后才会继续。"
+    },
+    "arrival": "{n} 条新消息，最后一条是 {last}"
+  }
+}

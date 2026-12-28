@@ -1,0 +1,23 @@
+{
+  "chatList": {
+    "aria": "對話列表",
+    "create": {
+      "title": "建立群組",
+      "action": "建立",
+      "hint": "系統會另外給一個不會改變的群組 ID，讓 agent 用它加入。"
+    },
+    "search": {
+      "label": "搜尋群組、agent 或訊息",
+      "inMessages": "在訊息中搜尋「{query}」"
+    },
+    "failed": "對話列表讀不到：{error}",
+    "todo": {
+      "failed": "讀不到待辦",
+      "count": "{n} 件待處理"
+    },
+    "twin": "…{id}，群組 ID 末四碼",
+    "paused": "已暫停，{last}",
+    "unread": "{n} 則未讀",
+    "empty": "還沒有群組。按上方的「建立群組」開始。"
+  }
+}

@@ -1,0 +1,49 @@
+# What Dependabot proposes, once a month and in few pull requests: every merged one changes the files, so the backend API test runs again
+# before the next deployment (deploy/OPERATIONS.md, "Every quarter"). Fixes of known weaknesses come at once and do not wait for the month.
+# Left out are the steps that are a decision or a move of data, not an update: each stands beside its "ignore".
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /backend
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups:
+      backend: { patterns: ["*"], update-types: [minor, patch] }
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups:
+      frontend: { patterns: ["*"], update-types: [minor, patch] }
+    ignore:
+      # With the Node of frontend/Dockerfile.
+      - { dependency-name: "@types/node", update-types: ["version-update:semver-major"] }
+
+  - package-ecosystem: docker
+    directories: [/backend, /frontend, /deploy/age, /deploy/tests/host]
+    schedule: { interval: monthly }
+    groups:
+      images: { patterns: ["*"] }
+    ignore:
+      # With requires-python of backend/pyproject.toml.
+      - { dependency-name: python, update-types: ["version-update:semver-major", "version-update:semver-minor"] }
+      # Long-term support: even versions only.
+      - { dependency-name: node, update-types: ["version-update:semver-major"] }
+      # The stable line: even second numbers only.
+      - { dependency-name: nginx, update-types: ["version-update:semver-major", "version-update:semver-minor"] }
+
+  - package-ecosystem: docker-compose
+    directories: [/, /backend/tests]
+    schedule: { interval: monthly }
+    groups:
+      stack: { patterns: ["*"] }
+    ignore:
+      # Another major version does not read the data folder: a dump and "restore --fresh".
+      - { dependency-name: postgres, update-types: ["version-update:semver-major"] }
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ["*"] }

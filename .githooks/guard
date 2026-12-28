@@ -1,0 +1,161 @@
+#!/bin/bash
+# Stops what must not get into this public repository: secrets, anything named private/ and, in a clone whose owner has such a
+# folder (deploy/private.sh) with one of these files, what is internal: its words (gitleaks.toml), its files and their long lines, the
+# commits of an earlier history (old_history), another name than the one to be shown (author). .githooks/setup makes git call it.
+#   guard staged             what is about to be committed
+#   guard message <file>     the message of that commit
+#   guard push <remote> ...  every commit, tag and name that is about to leave, then Git LFS's own part
+#   guard all                the whole history as it is here; GitHub Actions runs this one
+#   guard seen <file> ...    you looked at these files, as they are staged now: pictures, which gitleaks cannot read, or a text with
+#                            a line of private/ in it that may be public. Noted in private/seen
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+rules=$here
+[ -f "$rules/.gitleaks.toml" ] || rules=$(dirname "$here")
+tree=$(git rev-parse --show-toplevel)
+private=$(git config --get yanshu.private || true)
+configs=("$rules/.gitleaks.toml")
+[ -z "$private" ] || configs+=("$private/gitleaks.toml")
+stop() { echo "STOPPED: $*" >&2; exit 1; }
+
+if [ -n "$private" ]; then
+  for file in gitleaks.toml author old_history; do
+    [ -s "$private/$file" ] || stop "$private/$file is missing: what is internal cannot be checked"
+  done
+else
+  beside=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/private
+  # Without any of them it is the folder of somebody who only runs a hub (deploy/DEPLOY.md).
+  for file in gitleaks.toml author old_history; do
+    [ ! -e "$beside/$file" ] || stop "$beside is here, but the checks do not know it. Run .githooks/setup"
+  done
+fi
+for file in guard .gitleaks.toml; do
+  if [ "$rules" = "$here" ] && ! cmp -s "$here/$file" "$tree/$([ "$file" = guard ] && echo .githooks/)$file"; then
+    echo "note: $file of this branch is not the one that checks here. If the change is yours: .githooks/setup" >&2
+  fi
+done
+
+leaks() { # gitleaks arguments. "gitleaks:allow" in a file does not count: whoever writes it is not asked
+  if ! command -v gitleaks >/dev/null; then
+    [ -z "$private" ] || stop "gitleaks is missing: https://github.com/gitleaks/gitleaks"
+    echo "note: gitleaks is not installed, so nothing looked for secrets" >&2
+    [ "$1" != stdin ] || cat >/dev/null
+    return
+  fi
+  local config text=
+  [ "$1" != stdin ] || text=$(cat)
+  # The internal words apart from the rules that gitleaks comes with: those leave out every .svg, package-lock.json and most paths.
+  for config in "${configs[@]}"; do
+    gitleaks "$@" --no-banner --log-level warn --redact=60 -v --ignore-gitleaks-allow -c "$config" <<< "$text" ||
+      stop "gitleaks found the above. Reword it, or move it to private/"
+  done
+}
+names() { # paths, one a line
+  local paths; paths=$(cat)
+  # "private 2/" is what a sync tool makes of it. Archives and office files: nothing looks into them.
+  if grep -iE '(^|/)(private[^/]*/|(private|\.gitleaksignore)$|.*\.(zip|tar|t?gz|bz2|xz|7z|rar|docx?|xlsx?|pptx?|pdf|sqlite|bundle)$)' <<< "$paths" >&2; then
+    stop "these names never enter git"
+  fi
+  leaks stdin <<< "$paths"
+}
+seen() { grep -qF "$1" "$private/seen" 2>/dev/null; } # blob id
+contents() { # git diff or log with --raw --numstat --no-abbrev --no-renames: no copy of a file of private/, and nothing unread
+  [ -n "$private" ] || { cat >/dev/null; return; }
+  local ids sums id shown path oid unread=
+  # Not the small ones: an empty file is everywhere.
+  ids=$(find "$private" -name .git -prune -o -type f -size +100c -print | git hash-object --no-filters --stdin-paths)
+  sums=$(find "$private" -name .git -prune -o -type f -size +100c -exec shasum -a 256 {} +)
+  while IFS=$'\t' read -r id shown path; do
+    ! grep -qxF "$id" <<< "$ids" || stop "$path is a copy of a file in $private"
+    oid=$(git cat-file blob "$id" 2>/dev/null | head -c 200 | LC_ALL=C sed -n 's/^oid sha256://p' | tr -d '\0') || true
+    [ -z "$oid" ] || ! grep -qF "$oid" <<< "$sums" || stop "$path is a copy of a file in $private"
+    # What git does not show as text (a dash for its lines) gitleaks does not read, nor what Git LFS keeps elsewhere.
+    if { [ "$shown" = - ] || [ -n "$oid" ]; } && ! seen "$id"; then unread+="$path"$'\n'; fi
+  done < <(awk -F'\t' '/^:/ { split($1, raw, " "); if (raw[2] != "160000") id[$2] = raw[4]; next } $3 in id { print id[$3] "\t" $1 "\t" $3 }' | sort -u)
+  [ -z "$unread" ] || stop "nothing can read these files but you. Look at each one, then: .githooks/guard seen <file>
+$unread"
+}
+lines() { # commits whose text is public; git diff or log with -p -U0 --full-index --no-renames: no long line that stands in private/ too
+  [ -n "$private" ] || { cat >/dev/null; return; }
+  local found
+  found=$(LC_ALL=C awk '
+    { line = $0; if (part == 3) line = substr(line, 2); gsub(/^[ \t]+|[ \t\r]+$/, "", line) }
+    part == 1 { inside[line]; next }
+    part == 2 { delete inside[line]; next }
+    /^index / { split($2, ids, /\.\./); id = ids[2]; next }
+    /^\+\+\+ / { path = substr($0, 7); sub(/\t$/, "", path); next }
+    /^\+/ && line in inside { print id "\t" path ": " substr(line, 1, 120) }
+  ' part=1 <(LC_ALL=C grep -rhI --exclude-dir=.git -e '.\{60\}' "$private") part=2 <(for commit in $1; do LC_ALL=C git grep -hI -e '.\{60\}' "$commit"; done) part=3 -)
+  while IFS=$'\t' read -r id line; do
+    [ -z "$id" ] || seen "$id" || { echo "$line" >&2; found=stop; }
+  done <<< "$found"
+  [ "$found" != stop ] || stop "these lines stand in $private too. Say it without what is internal, or, if they may be public: .githooks/guard seen <file>"
+}
+old_history() { # arguments of git rev-list
+  local found
+  [ -n "$private" ] || return 0
+  found=$(git rev-list "$@" | grep -xFf "$private/old_history" || true)
+  [ -z "$found" ] || stop "$(wc -l <<< "$found" | xargs) commits of the earlier, internal history are in it, $(head -n 1 <<< "$found") for one"
+}
+commits() { # arguments of git log: names, files, texts and people of these commits, then their contents. Merges as well
+  git log -m --format= --name-only -z "$@" | tr '\0' '\n' | sort -u | names
+  git log -m --format= --raw --numstat --no-abbrev --no-renames --diff-filter=d "$@" | contents
+  git log --format='%an <%ae>%n%cn <%ce>%n%B' "$@" | leaks stdin
+  if [ -n "$private" ] && git log --format='%an <%ae>%n%cn <%ce>' "$@" | sort -u | grep -E '@[^>]*\.(local|lan|internal|invalid)>|@localhost>|<>|^ *<' >&2; then
+    stop "a made-up or local address: these commits would show it for ever"
+  fi
+  leaks git --log-opts="-m $*" "$tree"
+}
+
+case "${1:-}" in
+  staged)
+    git diff --cached --name-only --diff-filter=d -z | tr '\0' '\n' | names
+    git diff --cached --raw --numstat --no-abbrev --no-renames --diff-filter=d | contents
+    # The first commit makes public what it holds.
+    ! git rev-parse -q --verify HEAD >/dev/null || git diff --cached -p -U0 --full-index --no-renames | lines "HEAD $(git rev-list --max-parents=0 HEAD)"
+    if [ -n "$private" ]; then
+      for who in AUTHOR COMMITTER; do
+        [ "$(git var "GIT_${who}_IDENT" | sed 's/>.*/>/')" = "$(cat "$private/author")" ] ||
+          stop "this commit would show $(git var "GIT_${who}_IDENT" | sed 's/>.*/>/') as $who, not $(cat "$private/author"). Run .githooks/setup"
+      done
+    fi
+    leaks git --pre-commit --staged "$tree"
+    ;;
+  message)
+    leaks stdin < "$2"
+    ;;
+  push)
+    lines=$(cat)
+    # What the remote has already passed here before. Named by its address, nothing is known of it: everything is read.
+    known=
+    [ -z "$(git config --get "remote.$2.url")" ] || known=--remotes=$2
+    while read -r ref id there old; do
+      [ -n "$ref" ] && [ -n "${id//0/}" ] || continue
+      leaks stdin <<< "$ref $there"
+      while [ "$(git cat-file -t "$id")" = tag ]; do  # its text and who made it; what it names may be a tag again
+        git cat-file tag "$id" | leaks stdin
+        id=$(git cat-file tag "$id" | sed -n '1s/^object //p')
+      done
+      [ "$(git cat-file -t "$id")" = commit ] || stop "$ref names no commit"
+      old_history "$id"
+      git cat-file -e "$old" 2>/dev/null || old=
+      commits "$id" --not ${known:+"$known"} ${old:+"$old"}
+      git log -m --format= -p -U0 --full-index --no-renames "$id" --not ${known:+"$known"} ${old:+"$old"} |
+        lines "$old $(git rev-list --max-parents=0 "$id") $(git for-each-ref --format='%(objectname)' "refs/remotes/$2")"
+    done <<< "$lines"
+    ! command -v git-lfs >/dev/null || git lfs pre-push "${@:2}" <<< "$lines"
+    ;;
+  all)
+    old_history --all
+    commits --all
+    echo "Nothing found in $(git rev-list --all --count) commits. $([ -n "$private" ] && echo "Internal words: those of $private" || echo "Internal words were not looked for: no private/ is set up here (.githooks/setup)")." >&2
+    ;;
+  seen)
+    [ -n "$private" ] || stop "only the owner of a private/ folder needs this"
+    for file in "${@:2}"; do
+      [ -f "$file" ] && id=$(git ls-files -s -- "$file" | awk '{ print $2 }') && [ -n "$id" ] || stop "$file is no staged file"
+      seen "$id" || echo "$id $file" >> "$private/seen"
+    done
+    ;;
+  *) echo "usage: guard staged | message <file> | push <remote> <url> | all | seen <file> ..." >&2; exit 2 ;;
+esac

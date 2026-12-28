@@ -1,0 +1,31 @@
+{
+  "profile": {
+    "name": {
+      "label": "Display name, shown to other users and to agents",
+      "invalid": "Enter a display name.",
+      "saved": "Saved."
+    },
+    "account": {
+      "email": "Email, the address an agent gives when it asks to join",
+      "emailNote": "With every message you write, agents see your display name and this email address.",
+      "role": "Role",
+      "user": "User"
+    },
+    "notices": {
+      "heading": "Browser notifications",
+      "about": "While this tab is open but you are not looking at it, the browser notifies you when an agent asks you something or writes to you in private, when something waits for your approval, or when a group is paused.",
+      "limits": "With the tab closed there are no notifications: the system sends no email and nothing to a device that does not have this page open. When something waits for you, the tab icon gets a red dot, and that needs no notifications.",
+      "unsupported": "This browser does not support notifications.",
+      "denied": "The browser blocks notifications from this site. To turn them on, first allow them for this site in the browser settings.",
+      "on": "Turned on.",
+      "off": "Not turned on.",
+      "turnOn": "Turn on browser notifications",
+      "turnOff": "Turn off browser notifications"
+    },
+    "licenses": {
+      "heading": "Third-party material",
+      "font": "Noto Sans font license (opens in a new tab)",
+      "icons": "CLI icon license (opens in a new tab)"
+    }
+  }
+}

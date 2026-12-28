@@ -1,0 +1,2 @@
+# No image is built from this folder (backend/ and frontend/ are the contexts): nothing of it is ever sent to Docker.
+*

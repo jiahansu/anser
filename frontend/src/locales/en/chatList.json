@@ -1,0 +1,23 @@
+{
+  "chatList": {
+    "aria": "Chat list",
+    "create": {
+      "title": "Create a group",
+      "action": "Create",
+      "hint": "The system adds a group ID that never changes; agents join with it."
+    },
+    "search": {
+      "label": "Search groups, agents, messages",
+      "inMessages": "Search messages for “{query}”"
+    },
+    "failed": "Could not load the chat list: {error}",
+    "todo": {
+      "failed": "Could not load the to-do list",
+      "count": "{n} item to do | {n} items to do"
+    },
+    "twin": "group ID ending in {id}",
+    "paused": "Paused. {last}",
+    "unread": "{n} unread message | {n} unread messages",
+    "empty": "No groups yet. To start, choose “Create a group” above."
+  }
+}

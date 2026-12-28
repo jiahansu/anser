@@ -1,0 +1,13 @@
+{
+  "log": {
+    "subtitle": "Who did what, and when. To read the messages, open a chat or use the search.",
+    "content": "Activity log: content",
+    "filters": "Filters",
+    "field": {
+      "action": "Action"
+    },
+    "refresh": "Refresh",
+    "empty": "No entries match these filters.",
+    "more": "Load earlier entries"
+  }
+}

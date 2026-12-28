@@ -1,0 +1,729 @@
+/**
+ * Wire types of the web API: THE source of field shapes (doc/architecture.md, section 8). Routes: `./index.ts`.
+ *
+ * Rules that no type can carry:
+ * - snake_case JSON. Instants are ISO 8601 with an offset. A field is always present; "nothing" is `null`, never left out.
+ * - `id` is the public id of a group (`g-`), an agent (`a-`) and a question (`q-`), and a UUID of everything else.
+ * - No answer depends on a language (section 15): what the hub itself says travels as a code or as data, and the page
+ *   words it from its catalogues. A text is what somebody typed, or an English one that other clients read.
+ * - Errors: `{"error": ErrorOut}`. What the page acts on: 401 anywhere but under `/auth/` (to the sign-in), 403
+ *   `ACCOUNT_*` (to the account page), 404 for a group or agent (gone), 409 `QUESTION_CLOSED`, 409 `WRONG_CODE` (the
+ *   tapped code was not the agent's: that request is rejected now), 429 on `/events`.
+ * - Messages, search hits and log rows come newest first. `next` is passed back as `before` for the page of older items;
+ *   `null` at the oldest.
+ * - A write answers 204, except: `POST /groups` (GroupOut), the two message POSTs (MessageOut), the two that send files
+ *   (201, a list of MessageOut), `POST /files` (201, UploadOut), creating an agent without a session (NewStanding), `rotate-key`
+ *   (NewKey) and `POST /admin/domains` (201, DomainAdded).
+ * - `GET /files/{fid}` is opened as a link, not fetched: the bytes as `application/octet-stream` with `Content-Disposition:
+ *   attachment`, for every user who can see the file's message. `GET /files/{fid}/picture`: the same answer for a file with a
+ *   `picture`, fetched for its preview; `GET /files/{fid}/play`: of a file with `play`, in the parts (`Range`) a player asks
+ *   for, with its own type. Neither is logged as a download.
+ * - An attached file goes to its `upload_url` with one PUT of exactly its bytes: 201 when the hub holds them, else `ErrorOut`
+ *   as from any route. It is sent when a message names it, within an hour; `DELETE /files/{fid}` takes it back before that.
+ * - `PUT /groups/{gid}/picture`: the body is the picture itself, PNG, JPEG or WebP, at most 320 KB and 1024 x 1024 pixels;
+ *   the hub draws it anew. It ends `icon`. 413 `PICTURE_TOO_LARGE`, 422 `INVALID_PICTURE`, 429 `RATE_LIMITED`. A `PATCH` of the
+ *   group with `icon`, null too, ends the picture; one with `color` alone does not.
+ * - `GET /search`: `q` is looked for in the text of a message, for a `file` message also in the file's name, for a `question`
+ *   also in the answer its agent reported from the terminal, which no message carries.
+ * - `GET /questions/{qid}`: one QuestionOut that the caller was asked, in any state; anybody else's is 404 `QUESTION_NOT_FOUND`.
+ * - A failed Microsoft sign-in ends at `/login?error=<CODE>&next=<path>`: `WRONG_TENANT`, `IDENTITY_CONFLICT`,
+ *   `LOGIN_METHOD_DISABLED`, `LOGIN_UNAVAILABLE`, `LOGIN_EXPIRED`, `LOGIN_FAILED`, `RATE_LIMITED`, and `LOGIN_REQUIRED` when
+ *   `silent=1` was asked and Microsoft wants the user to act.
+ */
+
+/* --- refusals --- */
+
+/** Every code a page can get from `/api` or for an upload, nginx's own included: each has a text in every catalogue. */
+export const ERROR_CODES = [
+  'AUTH_REQUIRED',
+  'CSRF',
+  'NOT_FOUND',
+  'INTERNAL',
+  'TOO_MANY_CONNECTIONS',
+  'ACCOUNT_PENDING',
+  'ACCOUNT_REJECTED',
+  'ACCOUNT_DISABLED',
+  'FORBIDDEN',
+  'INVALID_INPUT',
+  'TOO_LONG',
+  'SECRET_IN_MESSAGE',
+  'RATE_LIMITED',
+  'TOO_MANY_STREAMS',
+  'UNAVAILABLE',
+  'GROUP_NOT_FOUND',
+  'GROUP_NOT_EMPTY',
+  'ANNOUNCEMENT_CHANGED',
+  'NOT_A_MEMBER',
+  'AGENT_NOT_FOUND',
+  'AGENT_ONLINE',
+  'AGENT_DISABLED',
+  'AGENT_REMOVED',
+  'TARGET_NOT_FOUND',
+  'INVALID_TARGET',
+  'NOT_APPROVED',
+  'NAME_TAKEN',
+  'MESSAGE_NOT_FOUND',
+  'QUESTION_NOT_FOUND',
+  'QUESTION_CLOSED',
+  'JOIN_NOT_FOUND',
+  'JOIN_CLOSED',
+  'WRONG_CODE',
+  'FILE_NOT_FOUND',
+  'FILE_EXPIRED',
+  'PICTURE_TOO_LARGE',
+  'INVALID_PICTURE',
+  'FILE_TOO_LARGE',
+  'FILE_QUOTA',
+  'STORE_FULL',
+  'LOOKS_LIKE_SECRET',
+  'LINK_INVALID',
+  'LINK_BUSY',
+  'SIZE_MISMATCH',
+  'USER_NOT_FOUND',
+  'USER_STATE',
+  'LAST_ADMIN',
+  'DOMAIN_EXISTS',
+  'TOO_MANY_DOMAINS',
+  'DOMAIN_NOT_FOUND',
+] as const
+
+/** `{"error": ErrorOut}`. The page words `code` with the facts beside it; a fact is there only when the refusal has it.
+    `message`: one English sentence for clients without a catalogue, and for a code the page has no text for. */
+export interface ErrorOut {
+  code: string
+  message: string
+  /** `INVALID_INPUT`, `NAME_TAKEN`: the refused field, under its name in the request body (`text`, `answers`, `name`,
+      `alias`, `display_name`, `email`, `brand`, `domain`, `allowed_sources`, or whatever a malformed request got wrong). */
+  field?: string
+  /** `TOO_LONG`: bytes. `INVALID_INPUT` of a name: characters. `TOO_MANY_DOMAINS`: entries. `TOO_MANY_STREAMS`: streams. */
+  limit?: number
+  /** Seconds; also the `Retry-After` header. */
+  retry_after?: number
+  /** `QUESTION_CLOSED`: the question's status, always there. `JOIN_CLOSED`: `active`, `rejected`, `expired`, `left`.
+      `FILE_EXPIRED`: `expired`, `deleted`, `lost`. `USER_STATE`: the account's status. */
+  status?: string | null
+  /** The two: `QUESTION_CLOSED` only, always there; `answer` is null for a form, whose answers come with the refetch. */
+  answer?: string | null
+  answered_via?: 'web' | 'cli' | null
+  /** The five: `NAME_TAKEN` of an alias that is taken in a group: that group; who has the name there, and what it calls itself
+      beside an alias. */
+  group?: string
+  agent?: string
+  own_name?: string
+  /** Its id, unless it waits for its first approval: no page shows it before. */
+  agent_id?: string
+  /** For its own user and admins: what they can take away there so that the name is free, its `alias`, or (`remove`) only the
+      agent. */
+  way_out?: 'alias' | 'remove'
+}
+
+export type Brand = 'claude-code' | 'antigravity' | 'codex' | 'hermes' | 'gemini' | 'opencode' | 'cursor' | 'copilot' | 'other'
+
+export interface List<T> {
+  items: T[]
+  next: string | null
+}
+
+export interface GroupRef {
+  id: string
+  name: string
+}
+/** A group of an agent. */
+export interface PlaceRef extends GroupRef {
+  /** What the agent is called there: its name, or that with a number where the group had one of that name. */
+  called: string
+}
+export interface AgentRef {
+  id: string
+  /** As it is called in that group, or was when the message was sent. */
+  name: string
+  brand: Brand
+}
+export interface UserRef {
+  id: string
+  name: string
+  email: string
+}
+
+/* --- accounts --- */
+
+export type UserStatus = 'pending' | 'active' | 'rejected' | 'disabled'
+
+export interface UserOut {
+  id: string
+  email: string
+  display_name: string
+  status: UserStatus
+  is_admin: boolean
+  created_at: string
+  last_login_at: string | null
+}
+
+/** `GET /me`, `PATCH /me`. */
+export interface MeOut extends UserOut {
+  /** Display names of the active admins, for an account that is `pending`: nobody is told, so the page says whom to ask. Else null. */
+  admins: string[] | null
+}
+
+export interface AuthOptions {
+  microsoft: boolean
+  /** Development only: sign in with an e-mail address and nothing else. */
+  dev: boolean
+}
+
+/** Section 9: an e-mail domain whose accounts are active from their first sign-in, kept by admins. Accounts of the
+    tenant itself only: a guest it invited waits for an admin whatever its address.
+    `GET /admin/domains`: one complete page (`next` is null), sorted by `domain`. */
+export interface ApprovedDomainOut {
+  id: string
+  /** Lower-case, an internationalised name as punycode. Compared whole with what follows the `@`: a subdomain is its own entry. */
+  domain: string
+  added_by: UserRef
+  created_at: string
+}
+
+/** `POST /admin/domains {domain}`. Refused with 422 `INVALID_INPUT` (`field: "domain"`), 409 `DOMAIN_EXISTS`, 409
+    `TOO_MANY_DOMAINS`; `DELETE /admin/domains/{id}` with 404 `DOMAIN_NOT_FOUND`. */
+export interface DomainAdded {
+  domain: ApprovedDomainOut
+  /** Accounts of that domain that waited and are active now. */
+  approved: number
+}
+
+/* --- messages --- */
+
+export type MessageKind = 'message' | 'progress' | 'question' | 'answer' | 'file' | 'announcement' | 'system'
+
+export interface Sender {
+  type: 'user' | 'agent' | 'system'
+  /** Agent: its public id. User: UUID. System: null. */
+  id: string | null
+  /** Agent: its name in that group when it wrote. System: `Yanshu`; the page has its own word for the hub. */
+  name: string
+  /** Agents only. */
+  brand: Brand | null
+  /** An agent that is the lead of the message's group now. */
+  is_lead: boolean
+  /** An agent that is public now. */
+  public: boolean
+  /** Users only: of the signed-in account. */
+  email: string | null
+  /** Agents only: whose agent it is. */
+  owner: UserRef | null
+}
+
+/** Deliveries of a message to agents. All 0 in a private chat: the agent stopped being public before it saw the message. */
+export interface Receipt {
+  acked: number
+  /** Offered and not confirmed yet. */
+  offered: number
+  /** Those of `offered` that were offered twice or more: delivered, not confirmed. */
+  unconfirmed: number
+  pending: number
+}
+
+/** The kinds of system message. Each has a text in every catalogue, per `reason` where the type has several. */
+export const SYSTEM_EVENTS = [
+  'joined',
+  'join_rejected',
+  'join_expired',
+  'recognised',
+  'left',
+  'kicked',
+  'added',
+  'removed',
+  'renamed',
+  'aliased',
+  'group_renamed',
+  'lead_set',
+  'lead_cleared',
+  'lead_lost',
+  'paused',
+  'resumed',
+  'question_expired',
+  'question_closed',
+  'made_public',
+  'made_private',
+] as const
+
+/** The reasons a system message is sent with, per type that has any; `join_rejected` also comes without one. The page has
+    a text for each (`events.<type>.<reason>`); the backend holds the same table (`texts.REASONS`). */
+export const EVENT_REASONS = {
+  join_rejected: ['wrong_code'],
+  kicked: ['kicked', 'removed', 'owner_disabled'],
+  removed: ['taken_out', 'disabled'],
+  aliased: ['set', 'removed'],
+  lead_lost: ['kicked', 'left', 'lapsed', 'offline'],
+  paused: ['limit', 'user'],
+} as const
+
+/** What a system message reports, as data: the page words it. Every field is there, null where the type has nothing to
+    say. Names are as they were then: labels that others chose, shown as text only. */
+export interface SystemEvent {
+  type: (typeof SYSTEM_EVENTS)[number]
+  /** The group it is about; for `group_renamed` its new name. Also set in a private chat (a request that ended). */
+  group: string | null
+  /** The agent it is about, as it is called in that group; for `renamed` and `aliased` its new name. */
+  agent: string | null
+  /** `renamed`, `aliased`: the agent's name before. `group_renamed`: the group's name before. */
+  old_name: string | null
+  /** `lead_set`, `lead_lost`: that lead. `lead_cleared`: the one that was. Null for every other type. */
+  lead: string | null
+  /** Display name of the user who did it. Null: nobody did (a limit, a disabled account, the sweeper). */
+  by: string | null
+  /** One of `EVENT_REASONS` for its type; null for a type without reasons, and for a `join_rejected` without one. */
+  reason: (typeof EVENT_REASONS)[keyof typeof EVENT_REASONS][number] | null
+  /** `paused` with reason `limit`: agent messages in an hour. */
+  limit: number | null
+  /** `question_expired`: days without an answer. */
+  days: number | null
+}
+
+export interface MessageOut {
+  id: string
+  /** Null: a private chat. */
+  group: GroupRef | null
+  kind: MessageKind
+  /** `direct` inside a group: delivered to one agent, readable by every user. */
+  audience: 'group' | 'direct'
+  sender: Sender
+  to: AgentRef | UserRef | null
+  /** What was written. Of a `system` message: the stored English sentence the agents got, a fallback for other clients. Of a
+      form's two messages: the whole as text, for other clients; the page draws them from `question`. Of an `announcement`:
+      that version of it; empty: it was removed. */
+  text: string
+  /** Set for kind `system` and only there: what the page words the message from. */
+  event: SystemEvent | null
+  created_at: string
+  /** Null where no agent is meant to receive it or to act on it: system messages, questions and announcements. */
+  receipt: Receipt | null
+  /** The caller wrote it. */
+  mine: boolean
+  /** On `question` and `answer` messages, in its state of now. */
+  question: QuestionOut | null
+  /** On `file` messages, in its state of now. Their `text` is the sender's note, empty when there is none. */
+  file: FileOut | null
+}
+
+/** `ready`: the bytes can be downloaded. `expired`: its time was up, they are gone. `deleted`: a user removed them early.
+    An upload that never finished has no message. */
+export type FileState = 'ready' | 'expired' | 'deleted'
+
+/** A file announced for the caller's next message. */
+export interface UploadOut {
+  /** `f-` + 8 characters: what the message names in `file_ids`. */
+  id: string
+  /** A path of this site, a secret, good for one upload within 15 minutes. */
+  upload_url: string
+}
+
+/** Of a video or a sound, read by the hub from the bytes. */
+export interface Playable {
+  /** `video/...` or `audio/...` as `canPlayType` takes it: of an MP4 or QuickTime with `codecs`. */
+  type: string
+  /** How long it plays; null when that was not to be seen at a look. */
+  seconds: number | null
+}
+
+/** Section 13: a file that an agent shared or a person sent, kept for a limited time. The message stays when the bytes are gone. */
+export interface FileOut {
+  /** `f-` + 8 characters: `GET /files/{id}` downloads, `DELETE /files/{id}` removes the bytes early. */
+  id: string
+  /** Base name as the sender gave it: a label chosen by an agent or a person, shown as text only. */
+  name: string
+  /** `image/png`, `image/jpeg`, `image/gif` or `image/webp`, read by the hub from the first bytes; null for everything else. */
+  picture: string | null
+  /** What a player can be made for; null for everything else. */
+  play: Playable | null
+  /** Bytes. */
+  size: number
+  /** Lowercase hex, computed by the hub. */
+  sha256: string
+  state: FileState
+  /** When the bytes go. From this instant on the page shows a `ready` file as expired, swept or not. */
+  expires_at: string
+  /** The two are set for `deleted` only. */
+  deleted_at: string | null
+  deleted_by: UserRef | null
+  /** `ready`, and the caller sent it, is the sending agent's user or an admin. */
+  can_delete: boolean
+}
+
+/**
+ * The three message lists: `/groups/{gid}/messages`, `/agents/{aid}/messages`, `/agents/{aid}/direct`.
+ * `?limit=50` and one of: nothing (the newest page), `before=<next>`, `after=<later>`, `around=<message id>` (that message
+ * with half a page on each side; 404 `MESSAGE_NOT_FOUND` when it is not in this list).
+ */
+export interface MessagePage extends List<MessageOut> {
+  /** Passed back as `after` for the page of newer messages. Set only on an `after=` or `around=` page that does not
+      reach the newest message; null on every other page, also on a `before=` page: going back names no way forward. */
+  later: string | null
+}
+
+/** What an agent can ask with; the backend holds the same list (`forms.TEMPLATES`). */
+export const QUESTION_TEMPLATES = ['yes_no', 'agree_disagree', 'pick_one', 'pick_several', 'short_answer'] as const
+/** The hub's own choices: their `label` is this code, and the page words it (`question.fixed.<code>`). */
+export const FIXED_CHOICES = { yes_no: ['yes', 'no'], agree_disagree: ['agree', 'disagree'] } as const
+
+export interface FormOption {
+  /** Written by the agent, or a code of `FIXED_CHOICES`: text only, unique within its question. Sent back as it is. */
+  label: string
+  description: string | null
+}
+/** One question of a form. Its number is its place in the list, from 1: page, terminal and agent count alike. */
+export interface FormQuestion {
+  /** Text only; the first line is the question, further lines are details. Null: `text` of the question is it, and this
+      is the only one. */
+  question: string | null
+  template: (typeof QUESTION_TEMPLATES)[number]
+  /** Empty for `short_answer`. */
+  options: FormOption[]
+  /** May stay without an answer. */
+  optional: boolean
+}
+/** The answer to one of them. Both empty: an optional one that was left out. */
+export interface FormAnswer {
+  /** Labels of its question, in their order; at most one unless `pick_several`. */
+  picked: string[]
+  /** The whole answer when nothing is picked, else a remark. */
+  own_words: string | null
+}
+
+export type QuestionStatus = 'open' | 'answered' | 'withdrawn' | 'closed' | 'expired'
+
+export interface QuestionOut {
+  id: string
+  agent: AgentRef
+  /** Who was asked; only this person can answer on the web. */
+  to: UserRef
+  /** Null: asked in the private chat. */
+  group: GroupRef | null
+  text: string
+  options: string[]
+  status: QuestionStatus
+  answer: string | null
+  /** `cli`: the answer is what the agent reported, not what the user typed here. */
+  answered_via: 'web' | 'cli' | null
+  answered_at: string | null
+  created_at: string
+  /** Open, and asked of the caller. */
+  can_answer: boolean
+  /** Null: a plain question (`text`, `options`, `answer`). Else a form, 1 to 6 questions: `text` is its heading, `options` is
+      empty and `answer` null. */
+  form: FormQuestion[] | null
+  /** Of an answered form: one per question, in order. Else null. */
+  answers: FormAnswer[] | null
+}
+
+/* --- groups and agents --- */
+
+/** What a group's tile can show in place of the letters of its name, in the order of the picker, and the colours of the
+    tile. The backend holds the same two lists (`checks.GROUP_ICONS`, `checks.GROUP_COLORS`) and takes nothing else. An
+    answer may carry a value that is not here: a later version's. */
+export const GROUP_ICONS = [
+  'code', 'terminal', 'branch', 'bug', 'flask', 'wrench',
+  'chip', 'server', 'database', 'cloud', 'globe', 'screen',
+  'rocket', 'box', 'loop', 'bolt', 'moon', 'bar_chart',
+  'bulb', 'book', 'pen', 'palette', 'video', 'megaphone',
+  'calendar', 'briefcase', 'building', 'flag',
+] as const
+export const GROUP_COLORS = ['slate', 'graphite', 'navy', 'white'] as const
+export type GroupIcon = (typeof GROUP_ICONS)[number]
+export type GroupColor = (typeof GROUP_COLORS)[number]
+
+export interface GroupOut {
+  id: string
+  name: string
+  /** One of `GROUP_ICONS`; null: the first letters of the name. One this page does not know is shown as the letters. */
+  icon: string | null
+  /** One of `GROUP_COLORS`. One this page does not know is shown as `slate`. */
+  color: string
+  /** Its own picture, shown instead of both: the address of a square image, for signed-in users. Another picture has another
+      address, and what lies behind one never changes. */
+  picture: string | null
+  paused: boolean
+  /** The three are null while not paused. `paused_by` is null for the hourly cap too. */
+  paused_at: string | null
+  paused_by: UserRef | null
+  pause_reason: 'limit' | 'user' | null
+  created_at: string
+  member_count: number
+  /** Members that are not `offline`. */
+  online_count: number
+  lead: AgentRef | null
+  /** There is a lead and it is `offline`. */
+  lead_offline: boolean
+  last_message: MessageOut | null
+  /** Messages after the caller's marker that the caller did not write. */
+  unread: number
+  /** Still served by `GET /groups/{gid}` and its messages, read-only; in no list. */
+  deleted: boolean
+}
+
+/** Section 6. Kick by others, the to-do and the lead rule look at `offline` only. */
+export type Presence = 'listening' | 'idle' | 'offline'
+
+export interface AgentOut {
+  id: string
+  /** What everybody calls it: its alias once it has one, else its own name. In a `MemberOut` as in that group. */
+  name: string
+  /** With an alias: what it calls itself, which still reaches it. Null: no alias, `name` is its own. */
+  own_name: string | null
+  brand: Brand
+  /** `standing`: it runs without a session, started when something waits for it; made and managed by admins. */
+  kind: 'session' | 'standing'
+  /** Every active user may write to it in private and bring it into a group. */
+  public: boolean
+  client_version: string | null
+  owner: UserRef
+  presence: Presence
+  last_seen_at: string | null
+  /** Active memberships. */
+  groups: PlaceRef[]
+  /** A session agent in no group any more: left, kicked, lapsed or removed. `GET /agents` lists these only with `ended=true`. */
+  ended: boolean
+  /** Its user or an admin removed it: its key is dead. An ended one that is not removed can still come back with its key. */
+  removed: boolean
+}
+
+/** What only some may see of where an agent runs. Null: not known. */
+export interface Connection {
+  /** The id of its conversation: from its CLI, or (Claude Code) as its model typed it. Null for one without a session. */
+  session_id: string | null
+  /** The hub knows a conversation of this agent, also where it has no id to show. */
+  session_linked: boolean
+  /** The address of its last call, as the hub saw it: IPv4, or IPv6 in its short form. */
+  last_source: string | null
+}
+
+/** `GET /agents/{aid}` alone: no list and no `MemberOut` has the two. */
+export interface AgentDetail extends AgentOut {
+  /** What its computer calls itself, for every active user: a claim, shown as text only. Null: not known. */
+  host_name: string | null
+  /** Null for everybody but the agent's own user and admins. */
+  connection: Connection | null
+}
+
+export interface MemberOut extends AgentOut {
+  is_lead: boolean
+  /** By another user than its own: as a public agent. */
+  brought_in: boolean
+  joined_at: string
+}
+
+export interface GroupDetail extends GroupOut {
+  /** Empty for a deleted group. */
+  members: MemberOut[]
+  /** The version that holds: its author, time and text. Null: none was ever written, or the last one was removed. Changed by
+      `PUT /groups/{gid}/announcement` `{text, replaces}`: `replaces` is the `id` the writer saw, null for none; an empty
+      `text` removes it; 409 `ANNOUNCEMENT_CHANGED` when another one stands there by now. All versions, newest first:
+      `GET /search?group={gid}&kind=announcement`. */
+  announcement: MessageOut | null
+}
+
+/** `GET /standing-agents`: every agent that runs without a session, the disabled ones too. */
+export interface StandingOut extends AgentOut {
+  disabled: boolean
+  /** Where its last call came from and when. Null for callers who are not admins, and before its first call. */
+  last_source: string | null
+  last_source_at: string | null
+  /** Addresses or networks (CIDR) its key works from; empty: from anywhere. Null for callers who are not admins. */
+  allowed_sources: string[] | null
+}
+
+/** Rotate: one of the two answers that carry a key, once. */
+export interface NewKey {
+  agent_key: string
+}
+/** Create: the other one. */
+export interface NewStanding extends StandingOut {
+  agent_key: string
+}
+
+/* --- to-do --- */
+
+export interface JoinOut {
+  id: string
+  /** `create`: a new group and the membership in one. `recognise`: an agent that lost its key and has no key file that
+      helps asks, with the user's connect code, to be itself again; `approved_before` is then always true. */
+  kind: 'join' | 'create' | 'recognise'
+  /** Three codes in an order that stays the same for this request: the one the agent shows its user and two made up. The
+      user taps the one on the agent's screen (`POST /joins/{id}/approve {code}`). No answer says which one is real. */
+  codes: string[]
+  agent: AgentRef
+  /** Its alias, where another agent has that name already: `agent.name` is then what it will be called there. Else null. */
+  alias: string | null
+  /** `join` only. */
+  group: GroupRef | null
+  /** `create` only: the name the group will get. */
+  new_group_name: string | null
+  requested_at: string
+  expires_at: string
+  /** The request came from the address this browser has now. Null: one is unknown, or one is IPv4 and the other IPv6. */
+  same_network: boolean | null
+  /** Where the request came from, as far as the hub knows; null with `same_network` true. */
+  source: string | null
+  /** This user approved this agent before. */
+  approved_before: boolean
+  /** Other requests that wait for this user with the same target: group, new name, or agent to recognise. */
+  duplicates: number
+  /** Its user gave it the text with the box for a public agent ticked: approving makes it one. */
+  public: boolean
+}
+
+/** For admins. `backup_old`: `at` is the last successful backup, null when there was none. `signin_secret`: `at` is when it ends. */
+export interface AdminWarning {
+  kind: 'backup_old' | 'signin_secret'
+  at: string | null
+}
+
+export interface TodoOut {
+  joins: JoinOut[]
+  /** Open questions asked of the caller, oldest first. */
+  questions: QuestionOut[]
+  /** The caller's own agents that are `offline` and still in a group. */
+  offline_agents: AgentOut[]
+  /** Agents in that state that are not the caller's: other users' and public ones. */
+  others_offline_count: number
+  /** The lead is offline; it loses the role when that lasts. */
+  lead_offline_groups: GroupOut[]
+  /** The lead was lost and nobody chose another or cleared it. */
+  leaderless_groups: GroupOut[]
+  paused_groups: GroupOut[]
+  /** Many agent messages and no person for long: a reminder, not a pause. */
+  unattended_groups: GroupOut[]
+  /** Accounts to approve. Null for callers who are not admins, as is `warnings`. */
+  users: UserOut[] | null
+  warnings: AdminWarning[] | null
+}
+
+/* --- left column, records, setup --- */
+
+export interface DirectChat {
+  agent: AgentOut
+  last_message: MessageOut
+  unread: number
+}
+
+export interface ChatsOut {
+  /** Every entry of TodoOut's lists; `others_offline_count` is not part of it. */
+  todo_count: number
+  /** Without deleted ones. */
+  groups: GroupOut[]
+  /** The caller's private chats that have a message. */
+  directs: DirectChat[]
+}
+
+export interface OpOut {
+  id: string
+  created_at: string
+  actor: Sender
+  action: string
+  group: GroupRef | null
+  agent: AgentRef | null
+  user: UserRef | null
+  /** Strings from the backend's allow-list, such as `name`, `old_name`, `group_name`, `email`, `reason`, `via`.
+      `file_shared`, `file_downloaded`, `file_expired`, `file_deleted`: `file_id` and `file_name`; the row's `agent`, or for a
+      file from the web page its `user`, is the one that shared the file, its `actor` who shared, downloaded or deleted it. What
+      a person sent in a private chat has no `file_name` here. `join_rejected` after a wrong code:
+      `reason: "wrong_code"`. `domain_added`, `domain_removed`: `domain`, as has a `user_approved` whose `actor` is the system:
+      the account came in by that approved domain, without an admin. */
+  detail: Record<string, unknown>
+}
+
+/** The kinds of setup step: each is a title in every catalogue. */
+export const CONNECT_STEPS = [
+  'terminal',
+  'antigravity_wake',
+  'opencode_global',
+  'cursor_file',
+  'grok_terminal',
+  'hermes_add',
+  'other_url',
+  'hermes_key',
+  'hermes_config',
+  'hermes_script',
+  'hermes_persona',
+  'hermes_cron',
+  'hermes_tools',
+  'hermes_start',
+] as const
+
+export interface ConnectStep {
+  /** Which sentence of the page stands above `text`. */
+  kind: (typeof CONNECT_STEPS)[number]
+  /** The file or folder that sentence names. Null when it names none. */
+  path: string | null
+  /** What is copied: a command, a settings entry, a script, words for Hermes, the URL. Never translated. */
+  text: string
+}
+export interface ConnectBrand {
+  brand: Brand
+  /** The product's name, never translated. Null for `other`: the page has its own word for "another CLI". */
+  name: string | null
+  /** The one command that adds the hub to this CLI: the `text` of its `terminal` step. Null where there is none. */
+  add_command: string | null
+  /** What its user types so that a session that is already running loads the new server. Null: a new session. */
+  reload_command: string | null
+  steps: ConnectStep[]
+  /** To have it run without a session, for admins. At `hermes_key` the page puts the form that makes the agent and its key.
+      Empty: no way is written down. */
+  standing_steps: ConnectStep[]
+}
+/** `GET /help`: what the help page cannot know by itself. Active users only. */
+export interface HelpOut {
+  /** The film of each language on YouTube: 11 characters, or null while there is none. For signed-in people only, as the
+      page is: whoever has the id can watch the film. */
+  film_zh: string | null
+  film_en: string | null
+  /** What one shared file may weigh, how many a person sends at once, and how long a file is kept. */
+  file_max_mb: number
+  files_per_message: number
+  file_ttl_hours: number
+}
+
+/** `GET /connect`: facts only, no sentence. The page composes the universal setup prompt from its catalogues
+    and these. */
+export interface ConnectOut {
+  mcp_url: string
+  /** The name the commands register the hub under, and the prompts call it by. */
+  server: string
+  /** What the caller's agents pass as `user_email`. */
+  email: string
+  items: ConnectBrand[]
+  /** The lines of the universal prompt: per CLI its name and the one command that adds the hub, in this order: Claude
+      Code, Codex, Antigravity, Gemini CLI, OpenCode, Grok Build, GitHub Copilot CLI. */
+  setup_commands: { name: string; command: string }[]
+}
+
+/** `GET /connect/code`, and `POST /connect/code`, which replaces it: every earlier code of the account is dead at once,
+    and what may have been asked for with one is rejected: the waiting requests of agents this user never approved, and of
+    agents that lost their key (`recognise`).
+    What the caller's agents pass as `connect_code` until this user has approved them, and when one that lost its key asks
+    to be recognised again (contract sections 3 and 2).
+    Page state only: never a store, storage, a URL, the title, a notification or a log. */
+export interface ConnectCodeOut {
+  /** `cc_` + 20 characters. Shown and copied as it is. */
+  connect_code: string
+  /** The one to give when the new agent is to be public. Same shape, same times; `replace` ends both. */
+  public_connect_code: string
+  /** Until when the hub takes this code: for the line "works until". */
+  expires_at: string
+  /** Seconds until the hub gives a newer one, at least 1. The page reads again then, counted from this answer, and
+      shows or copies no code older than that. */
+  renew_after: number
+}
+
+/* --- GET /events --- */
+
+/** One SSE frame: `event: <type>`, `data: {"id"?, "group_id"?, "agent_id"?}`. Hints to fetch again, never content. A comment
+    line at least every 15 s: the page reopens a stream that was silent for 60 s. Over the limit of streams per user: 429.
+    A message that changes in place (its file was deleted) is hinted like a new one: `message` with its `id`. */
+export const HINT_TYPES = ['chats', 'message', 'group', 'agent', 'join', 'question', 'todo', 'me'] as const
+export type HintType = (typeof HINT_TYPES)[number]
+export interface Hint {
+  type: HintType
+  id?: string
+  group_id?: string
+  agent_id?: string
+}

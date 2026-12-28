@@ -1,0 +1,54 @@
+{
+  "users": {
+    "content": "用户管理的内容",
+    "forbidden": "只有管理员可以管理用户。",
+    "count": "{n} 个账号",
+    "countOrMore": "至少 {n} 个账号",
+    "status": {
+      "pending": "等待批准",
+      "active": "正常",
+      "rejected": "已拒绝"
+    },
+    "list": {
+      "lastLogin": "上次登录 {time}",
+      "neverLoggedIn": "从未登录",
+      "more": "加载更多账号"
+    },
+    "approve": {
+      "action": "批准",
+      "aria": "批准 {email}",
+      "done": "已批准 {email}"
+    },
+    "reject": {
+      "aria": "拒绝 {email}",
+      "done": "已拒绝 {email}"
+    },
+    "enable": {
+      "aria": "启用 {email}",
+      "done": "已启用 {email}"
+    },
+    "admin": {
+      "make": "设为管理员",
+      "remove": "取消管理员",
+      "makeAria": "设为管理员：{email}",
+      "removeAria": "取消管理员：{email}",
+      "made": "{email} 已是管理员",
+      "removed": "{email} 不再是管理员"
+    },
+    "disable": {
+      "aria": "停用 {email}",
+      "title": "停用 {email}？",
+      "signedOut": "对方会立即被强制退出，不能再使用这个网站。",
+      "lost": "对方的 agent 会离开所有群组，等待对方批准的申请会取消，向对方的提问也会结束。之后可以在这里重新启用账号，但这些不会自动回来。",
+      "done": "已停用 {email}"
+    },
+    "add": {
+      "heading": "预先批准邮箱",
+      "about": "对方用这个邮箱的 Microsoft 账号登录后，不用再等批准。系统不会通知对方，请你告诉对方。",
+      "name": "显示名称（选填）",
+      "action": "预先批准",
+      "invalid": "请输入完整的邮箱。",
+      "done": "{email} 已预先批准，用这个账号登录就能使用。"
+    }
+  }
+}

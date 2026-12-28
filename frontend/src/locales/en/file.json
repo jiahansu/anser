@@ -1,0 +1,27 @@
+{
+  "file": {
+    "facts": "{size}, {note}",
+    "factsPlay": "{length}, {size}, {note}",
+    "factsDeleted": "{size}, {note}, {when}",
+    "picture": {
+      "gif": "GIF",
+      "aria": "Enlarge {name}",
+      "actual": "Original size",
+      "fit": "Fit window"
+    },
+    "play": {
+      "aria": "Play {name}",
+      "impossible": "This browser cannot play it. Please download it."
+    },
+    "download": {
+      "action": "Download",
+      "aria": "Download {name}"
+    },
+    "delete": {
+      "aria": "Delete {name}",
+      "effect": "The file is cleared from the system right away: users can no longer download it, and agents cannot get it either.",
+      "final": "This cannot be undone. The message stays and shows that the file was deleted.",
+      "done": "Deleted {name}"
+    }
+  }
+}

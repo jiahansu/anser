@@ -1,0 +1,65 @@
+# Added to docker-compose.yml by services.sh, for the backend API test only (doc/backend_api_test_plan.md, section 2).
+# The stack itself is the one that ships; these are the two doors the test comes in by.
+services:
+  web:
+    ports:
+      # The developer's door: plain http, the caller's address is whatever Docker gives. The only one that takes the
+      # development sign-in.
+      - "127.0.0.1:${API_TEST_PORT:?}:8080"
+
+  # Stands where cloudflared stands in production, at the one address whose CF-Connecting-IP web believes and whose
+  # traffic it takes as https. It only passes bytes on, so each test client can be "a machine somewhere" of its own.
+  edge:
+    image: ${COMPOSE_PROJECT_NAME}-backend:${YANSHU_VERSION:-dev}
+    pull_policy: never
+    restart: "no"
+    entrypoint:
+      - python
+      - -c
+      - |
+        import asyncio
+
+        async def pipe(reader, writer):
+            try:
+                while data := await reader.read(65536):
+                    writer.write(data)
+                    await writer.drain()
+            except Exception:
+                pass
+            finally:
+                writer.close()
+
+        async def handle(reader, writer):
+            try:
+                up_reader, up_writer = await asyncio.open_connection("web", 8080)
+            except Exception:
+                writer.close()
+                return
+            await asyncio.gather(pipe(reader, up_writer), pipe(up_reader, writer))
+
+        async def main():
+            server = await asyncio.start_server(handle, "0.0.0.0", 8080)
+            async with server:
+                await server.serve_forever()
+
+        asyncio.run(main())
+    environment:
+      PYTHONUNBUFFERED: "1"
+    networks:
+      edge:
+        ipv4_address: ${NET_PREFIX:?}.10
+    ports:
+      - "127.0.0.1:${API_TEST_EDGE_PORT:?}:8080"
+    depends_on: [web]
+    # Through itself to web and the backend: healthy means the whole way works.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/healthz', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 2s

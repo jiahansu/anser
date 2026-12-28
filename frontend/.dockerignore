@@ -1,0 +1,19 @@
+node_modules
+dist
+coverage
+playwright-report
+test-results
+tests
+# The build runs this file (package.json, `build`): raw text in a template must not reach an image.
+!tests/unit/i18n.test.ts
+!tests/unit/setup.ts
+e2e
+ios
+android
+.env
+.env.*
+.vscode
+.DS_Store
+*.log
+Dockerfile
+.dockerignore

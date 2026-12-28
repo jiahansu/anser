@@ -1,0 +1,32 @@
+# Backend (FastAPI, MCP SDK, PostgreSQL 18)
+
+- Contract: `../doc/architecture.md`; change it first, then the code. Structure: `CODE_MAP.md`.
+- State = PostgreSQL only. Nothing about an agent, a membership or a wait lives in process memory or an MCP transport session: the process may restart at any moment.
+- One use case = one `async with db.transaction()`; services never commit. Row locks in THE order of `app/db.py`.
+- Every tool call starts with `calls.begin()` in a transaction of its own.
+- The key of a "recognise again" request goes to the call that opened it, and to no other caller with the session id (`services/recognition.py`).
+- A period that blames an agent for staying away counts from `ops.up_since()`, never from the process start.
+- A key is the only credential; a session id is a hint. A bound Codex or Antigravity key works with its session id only. Keys, approval codes, file links: never in a log, an operation-log row or another agent's result. The DB stores a key's epoch only.
+- Connect code: derived in `services/connect_codes.py`, never stored, logged or restated; in SQL its tag only. No lookup of an account by an address that a caller without an approved key named. One refusal for every reason but a missing argument; its wording depends on the call alone. A join without proof only reads until `joins.refused` counts it: nothing written before that. Only an agent its user approved is recognised again, and only with that user's connect code.
+- Names: compared with `checks.look` (in a group) or `checks.bare` (the hub's, standing agents'), never with `lower()` alone. What gets normalized passes `checks.bounded` first.
+- `kind` = how it runs (`standing`: no session); `public` = who may use it. Never test one for the other.
+- A standing or public agent reads no private chat of another person but the one it was just given something of (`history._in_hand`); a public session not even its owner's while it has only others' words in hand.
+- A public session reserves no name and is given nothing that a member lacks: anybody can make one and bring it anywhere.
+- Key file (`services/key_file.py`): `save_with` = in the agent's own result only, at its top level, never stored, never in `Item`; the key is in no command, the command holds no `&`, `<`, `>`. `whoami` names a file only if the hub saw it fetched. The prompt's step 3d and `save_note` name everything the command does: change both together, in every language, only with a trial.
+- Session id and address of an agent: only in `connection` of `GET /agents/{aid}`, for its own user and admins. Its computer's name: `host_name` there for every user, and in `group_info` for members. None of them in a list, hint, stored message, log row or other tool result; nothing about access rests on them. A binding ends through `identity.unbind`: the sealed id goes with the hash.
+- The sender comes from the credential, never from an argument.
+- No rule for agents in the server instructions alone: it stands in a tool description or in the result where it applies (`app/mcp_server/texts.py`). What a model has to do next goes into `next`: small models read past a `note`. Sizes are held by `tests/mcp/test_server.py`: trim, never raise the bound.
+- `join_next`, `not_approved`, `recognise_next`, the `join_group` description = the wording real CLIs followed (`../doc/cli_trials.md`): reword only with a new trial.
+- `READ_NOTE`, `READ_NOTE_CC`, `WHOAMI`, the text of `Event.RECOGNISED` = the way back to a user's rule after a lost context (`../doc/cli_trials.md`): reword only with a new trial.
+- Trigger words (`yanshu`, 「雁書」, the product's names): `DESCRIPTIONS["send_message"]`, `TRIGGER_WORDS` (`app/texts.py`) and the prompt's step 3e say one rule: change together, only with a trial.
+- Question forms: rules in `services/forms.py`, the same as the page's `lib/forms.ts` (both read `form_samples.json`). `ask_user`, `resolve_question`, `asked_form`, the arguments `template`, `questions`, `answers`, the words of `print`: reword only with a trial with real CLIs. A tool's input schema stays under 4,000 bytes.
+- The page's language never reaches the backend: a refusal is a code plus facts, a system message an event plus fields. New code ⇒ `ERROR_CODES` in `../frontend/src/api/types.ts` and every catalogue, or `NOT_PAGE_CODES` (`app/api/wording.py`). New event or reason ⇒ `texts.REASONS` and `EVENT_REASONS` there.
+- Wire shapes: `../frontend/src/api/types.ts` is their source; every answer in `tests/api` is held against it (`tests/api/contract.py`). Change both sides together.
+- `../frontend/mock/connect.json` = this backend's `GET /connect`: after a change there, `WRITE_CONNECT_ANSWER=1 .venv/bin/pytest tests/api/test_connect.py -n 0`.
+- Pictures: Pillow only in `picture_worker.py`, which imports nothing of the application and gets no environment; never in the backend's process. All it needs is loaded before `_shut`: no lazy import after it. What was sent is never kept or served. Another process in the backend's container ⇒ none of its secrets in the environment (`Dockerfile`, health check). Tests of this on Linux only: also run `tests/core/test_pictures.py` in the image. An amd64 image on an Apple Silicon Mac refuses every picture (Rosetta needs more than the worker's memory limit): no fault.
+- No per-request, per-message or per-poll log line by default: `YANSHU_DUMP_MCP`, `YANSHU_DUMP_ACCESS`, with keys, codes and query strings removed.
+- Migration listed in `INSTALLED` (`tests/core/test_migrations.py`) ⇒ published, a host may have it: never edit it, every schema change = a new revision with its line there. `alembic check` must find no difference.
+- A new counter from which a key, code or link follows ⇒ also in `unrepeat` (`../deploy/host.sh`): a restored dump must not give one out twice (`tests/core/test_restore.py`).
+- Tests run against a real PostgreSQL 18: `.venv/bin/pytest` starts and removes its own container (`tests/compose.yml`). Builders: `tests/support.py`. No mocked database.
+- A limit is a setting in `app/settings.py` with the contract's default; `../.env.example` names the ones a deployment sets (`../deploy/tests/run.sh` holds the two together).
+- Dependencies through `uv` (`uv sync --locked`); `ruff check . && ruff format --check .` before handing over.

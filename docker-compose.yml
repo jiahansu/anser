@@ -1,0 +1,154 @@
+# Production stack. Host commands: deploy/remote.sh, runbooks: deploy/DEPLOY.md, OPERATIONS.md. Settings: .env (see .env.example).
+# The host may be shared with other projects: no host port (the tunnel reaches web on the Docker network; a run on a
+# developer's machine adds deploy/compose.local.yml), no fixed container name, every name starts with the project's.
+# deploy/host.sh sets YANSHU_VERSION (the release id), YANSHU_ENV_FILE, YANSHU_SECRETS_DIR and YANSHU_HOST_GID.
+# Another project name, when this one is taken on the host: COMPOSE_PROJECT_NAME in .env.
+name: yanshu
+
+x-service: &service
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  # Image updaters on the same host leave these containers alone.
+  labels: &labels
+    com.centurylinklabs.watchtower.enable: "false"
+    wud.watch: "false"
+    diun.enable: "false"
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+services:
+  db:
+    <<: *service
+    # Raising a pin: OPERATIONS.md, "Every quarter". The digest decides; the tag says which version it is.
+    image: postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+    environment:
+      POSTGRES_DB: yanshu
+      POSTGRES_USER: yanshu
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale-provider=builtin --locale=C.UTF-8
+    volumes:
+      - db:/var/lib/postgresql
+    networks: [app]
+    healthcheck:
+      # Over TCP: during the first start a temporary server answers on the socket only.
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "yanshu", "-d", "yanshu"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 60s
+      start_interval: 1s
+    stop_grace_period: 60s
+
+  backend:
+    <<: *service
+    image: ${COMPOSE_PROJECT_NAME}-backend:${YANSHU_VERSION:-dev}
+    build:
+      context: ./backend
+      args: { VERSION: "${YANSHU_VERSION:-dev}" }
+    # Every YANSHU_ setting in .env reaches the backend; TUNNEL_TOKEN is none of its business.
+    # The developer sign-in never runs behind the tunnel: with both set this names a file that does not exist. Not
+    # ${...:?}: Compose before 5.0.2 fails on one inside ${...:+} always.
+    env_file: ${YANSHU_DEV_LOGIN:+${TUNNEL_TOKEN:+YANSHU_DEV_LOGIN and TUNNEL_TOKEN are both set, remove YANSHU_DEV_LOGIN from }}${YANSHU_ENV_FILE:-.env}
+    environment:
+      TUNNEL_TOKEN: ""
+      BACKUP_AGE_RECIPIENT: ""
+      YANSHU_DATABASE_URL: postgresql+asyncpg://yanshu:${POSTGRES_PASSWORD}@db:5432/yanshu
+      YANSHU_KEY_SECRET: ${YANSHU_KEY_SECRET:?set it in .env}
+      YANSHU_PUBLIC_URL: ${YANSHU_PUBLIC_URL:?set it in .env}
+      YANSHU_ADMIN_EMAIL: ${YANSHU_ADMIN_EMAIL:?set it in .env}
+      # uvicorn believes X-Forwarded-* only from this network.
+      FORWARDED_ALLOW_IPS: ${NET_PREFIX:-10.213.71}.128/25
+    networks: [app]
+    depends_on:
+      db: { condition: service_healthy }
+    volumes:
+      # For settings that name a file: the Microsoft certificate or client secret.
+      - ${YANSHU_SECRETS_DIR:-./secrets}:/run/yanshu:ro
+      # What agents hand each other, until it expires. In no backup.
+      - files:/data/files
+    # On Linux the files in secrets/ keep their owner, who is not the user of this container: it reads them as a member
+    # of that owner's group (deploy/host.sh, open_secrets). Without the variable: the container's own group.
+    group_add: ["${YANSHU_HOST_GID:-10001}"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    # Longer than uvicorn's own limit for finishing held calls.
+    stop_grace_period: 20s
+
+  web:
+    <<: *service
+    image: ${COMPOSE_PROJECT_NAME}-web:${YANSHU_VERSION:-dev}
+    build:
+      context: ./frontend
+      args: { VERSION: "${YANSHU_VERSION:-dev}" }
+    environment:
+      YANSHU_TUNNEL_IP: ${NET_PREFIX:-10.213.71}.10
+      YANSHU_DUMP_ACCESS: ${YANSHU_DUMP_ACCESS:-0}
+      YANSHU_LIMIT_MCP: ${MCP_CONNECTIONS_PER_ADDRESS:-100}
+      YANSHU_LIMIT_EVENTS: ${EVENT_CONNECTIONS_PER_ADDRESS:-100}
+      # The backend reads the same line of .env: nginx lets through what the backend accepts.
+      YANSHU_FILE_MAX_MB: ${YANSHU_FILE_MAX_MB:-50}
+    volumes:
+      # The logo of whoever runs this hub (brand.json and a picture). Mounted, never copied: no image holds it.
+      - ${BRAND_DIR:-./frontend/public/brand}:/usr/share/nginx/html/brand:ro
+    networks: [edge, app]
+    depends_on: [backend]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/favicon.svg"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
+      start_interval: 1s
+
+  tunnel:
+    <<: *service
+    profiles: [tunnel]
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    command: tunnel run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+      # For a tunnel made by command, which has no routes at Cloudflare; a route set there wins.
+      TUNNEL_URL: http://web:8080
+      TUNNEL_METRICS: 127.0.0.1:2000
+    networks:
+      edge:
+        # web trusts CF-Connecting-IP from this address only.
+        ipv4_address: ${NET_PREFIX:-10.213.71}.10
+    depends_on: [web]
+    read_only: true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:2000", "ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+      start_interval: 2s
+
+  # Not part of the running stack: host.sh pipes a dump through it when BACKUP_AGE_RECIPIENT is set.
+  age:
+    profiles: [tools]
+    image: ${COMPOSE_PROJECT_NAME}-age:1.4.0
+    build: ./deploy/age
+    labels: *labels
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: { driver: none }
+
+networks:
+  # Outside Docker's automatic address pools. Two networks: the tunnel reaches web and nothing else.
+  edge:
+    ipam: { config: [{ subnet: "${NET_PREFIX:-10.213.71}.0/25" }] }
+  app:
+    ipam: { config: [{ subnet: "${NET_PREFIX:-10.213.71}.128/25" }] }
+
+volumes:
+  db:
+  files:

@@ -1,0 +1,8 @@
+{
+  "removeAgent": {
+    "title": "Remove {name}?",
+    "effect": "It leaves every group right away and its key stops working at once: even if it is still online, it can no longer read or send any message.",
+    "final": "This cannot be undone. To use the same session again, it has to ask to join again and you have to approve it again. Its earlier messages are kept.",
+    "done": "Removed {name}"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "shell": {
+    "title": {
+      "login": "登入",
+      "accountState": "帳號狀態",
+      "missing": "找不到頁面"
+    },
+    "boot": {
+      "connecting": "正在連線…",
+      "unreachable": "連不上伺服器，會自動重試。如果一直連不上，請檢查網路。",
+      "renewing": "登入過期了，正在重新確認你的 Microsoft 帳號…"
+    },
+    "skip": "跳到主要內容",
+    "live": {
+      "crowded": "這個帳號開了太多分頁，這一頁暫時不會自己更新。關掉不用的分頁，它就會恢復。",
+      "reconnecting": "連線中斷，正在重新連線。畫面可能不是最新的。",
+      "newer": "雁書有新版本。",
+      "reload": "重新整理"
+    },
+    "approved": "帳號已核准，已進入系統。",
+    "todoGrew": "待辦增加為 {n} 件",
+    "nav": {
+      "label": "主選單",
+      "log": "紀錄",
+      "waiting": "，待處理 {n}"
+    },
+    "menu": {
+      "label": "帳號選單"
+    },
+    "home": {
+      "chats": "從列表選一個對話，或建立新的群組。",
+      "agents": "從列表選一個 agent，看它在所有群組的訊息。",
+      "account": "從選單選一項。"
+    },
+    "missing": {
+      "text": "網址可能打錯了，或這個頁面已經不存在。",
+      "back": "回到對話"
+    }
+  }
+}

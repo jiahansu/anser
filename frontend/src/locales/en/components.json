@@ -1,0 +1,22 @@
+{
+  "components": {
+    "back": "Back",
+    "name": {
+      "missing": "{label} is required.",
+      "rule": "At most {n} character, with no quotation marks or line breaks. | At most {n} characters, with no quotation marks or line breaks."
+    },
+    "copy": {
+      "idle": "Copy",
+      "done": "Copied",
+      "failed": "Failed",
+      "what": {
+        "idle": "Copy {what}",
+        "done": "Copied {what}",
+        "failed": "Failed to copy {what}"
+      }
+    },
+    "brand": {
+      "other": "Other CLI"
+    }
+  }
+}

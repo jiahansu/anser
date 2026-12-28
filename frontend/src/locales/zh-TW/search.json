@@ -1,0 +1,50 @@
+{
+  "search": {
+    "content": "搜尋訊息 的內容",
+    "field": {
+      "text": "要找的文字",
+      "from": "從這天",
+      "to": "到這天"
+    },
+    "submit": "搜尋",
+    "kind": {
+      "message": "訊息",
+      "progress": "進度回報",
+      "question": "提問",
+      "answer": "回答",
+      "file": "檔案",
+      "system": "系統訊息"
+    },
+    "invalid": {
+      "range": "開始的日期比結束的日期晚。"
+    },
+    "hint": "輸入文字，或選一個條件。新的訊息排在前面。",
+    "searching": "搜尋中…",
+    "empty": "沒有找到訊息。可以換個說法，或放寬條件。",
+    "results": "搜尋結果",
+    "found": {
+      "some": "找到 {n} 則訊息",
+      "more": "找到 {n} 則以上訊息",
+      "none": "沒有找到訊息"
+    },
+    "place": {
+      "group": "在「{group}」",
+      "direct": "私下對話"
+    },
+    "file": {
+      "text": "檔案 {name}{details}",
+      "details": "（{size}，{note}）"
+    },
+    "whole": {
+      "show": "顯示全文",
+      "hide": "收起全文",
+      "showAria": "顯示全文：{sender} {time}",
+      "hideAria": "收起全文：{sender} {time}"
+    },
+    "download": {
+      "label": "下載檔案",
+      "aria": "下載檔案 {name}"
+    },
+    "more": "載入更早的結果"
+  }
+}
