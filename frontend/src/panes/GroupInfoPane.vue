@@ -14,7 +14,7 @@ import CopyButton from '../components/CopyButton.vue'
 import GroupIconDialog from '../components/GroupIconDialog.vue'
 import KickDialog, { type KickTarget } from '../components/KickDialog.vue'
 import LeadBadge from '../components/LeadBadge.vue'
-import NameDialog from '../components/NameDialog.vue'
+import NameInPlace from '../components/NameInPlace.vue'
 import OnlineStatus from '../components/OnlineStatus.vue'
 import OwnName from '../components/OwnName.vue'
 import PaneHeader from '../components/PaneHeader.vue'
@@ -55,7 +55,6 @@ function about(member: MemberOut): string {
 
 const reload = () => Promise.allSettled([directory.loadGroup(props.gid), chats.load(), chats.loadTodo()])
 
-const renaming = ref(false)
 const announcing = ref(false)
 /** The pressed button went away with the first announcement. */
 const announced = () => nextTick(() => void (group.value?.announcement && document.querySelector<HTMLElement>('.info .pane-head h2')?.focus()))
@@ -75,6 +74,7 @@ async function rename(name: string): Promise<void> {
 const leadChoice = ref('')
 const leadBusy = ref(false)
 const leadError = ref('')
+const leadField = ref<HTMLElement>()
 const leadChanged = computed(() => leadChoice.value !== (group.value?.lead?.id ?? ''))
 // Two sources, not one getter that makes an array: that one differs at every fetch of the group (any agent's change of
 // state brings one), and a choice that waits for its confirmation would be taken back.
@@ -96,6 +96,9 @@ async function setLead(): Promise<void> {
   } finally {
     await reload()
     leadBusy.value = false
+    // The pressed button went away with what it had to say.
+    await nextTick()
+    if (document.activeElement === document.body) leadField.value?.focus()
   }
 }
 
@@ -159,35 +162,47 @@ watch(() => props.gid, () => (leadError.value = pauseError.value = ''))
     <template v-if="group">
       <!-- One column of actions for the facts and the members. -->
       <div class="details rows" :class="{ both: anyOut }">
-        <div class="facts rows">
-          <div class="row">
-            <AppAvatar :group="group" />
-            <div class="grow wrap">
-              <div class="tiny muted">{{ t('common.label.name') }}</div>
-              <strong>{{ group.name }}</strong>
+        <div class="facts">
+          <div class="row top">
+            <div class="dressed">
+              <AppAvatar :group="group" />
+              <button v-if="!group.deleted" type="button" class="dress" :aria-label="t('groupIcon.change')" :title="t('groupIcon.change')" @click="dressing = true"><AppIcon name="pencil" :size="20" /></button>
             </div>
+            <NameInPlace
+              v-if="!group.deleted"
+              :key="group.id"
+              :shown="group.name"
+              :action="t('common.action.renameOne', { name: group.name })"
+              :label="t('group.name.label')"
+              :hint="t('groupInfo.rename.hint')"
+              :missing="t('group.name.missing')"
+              :initial="group.name"
+              :warn="sameName"
+              :run="rename"
+            />
+            <strong v-else class="grow wrap">{{ group.name }}</strong>
           </div>
-          <ActionRow v-if="!group.deleted">
-            <button type="button" class="btn" :aria-label="t('groupInfo.rename.aria')" @click="renaming = true">{{ t('common.action.rename') }}</button>
-            <button type="button" class="btn" @click="dressing = true">{{ t('groupIcon.change') }}</button>
-          </ActionRow>
-          <div class="has-acts">
-            <div class="wrap">
-              <div class="tiny muted">{{ t('groupInfo.id.label') }}</div>
-              <strong class="id">{{ group.id }}</strong>
-            </div>
-            <CopyButton :text="group.id" :what="t('groupInfo.id.what')" />
+          <div>
+            <div class="tiny muted">{{ t('groupInfo.id.label') }}</div>
+            <div class="value"><strong class="wrap id">{{ group.id }}</strong><CopyButton small :text="group.id" :what="t('groupInfo.id.what')" /></div>
+          </div>
+          <!-- A person; the lead below is an agent. -->
+          <div v-if="group.owner">
+            <div class="tiny muted">{{ t('groupInfo.owner') }}</div>
+            {{ group.owner.name }}{{ group.owner.id === session.me?.id ? t('common.youSuffix') : '' }}
+            <span class="small muted wrap">{{ group.owner.email }}</span>
           </div>
           <!-- Once there is one, it stands above the conversation, with its own button. -->
-          <button v-if="!group.deleted && !group.announcement" type="button" class="btn" @click="announcing = true">{{ t('announcement.write') }}</button>
+          <button v-if="!group.deleted && !group.announcement" type="button" class="line-btn" @click="announcing = true"><AppIcon name="megaphone" :size="20" />{{ t('announcement.write') }}</button>
           <form v-if="!group.deleted" class="stack lead" novalidate @submit.prevent="setLead">
             <label class="field"
-              >{{ t('groupInfo.lead.label') }}<select v-model="leadChoice" class="input" :disabled="leadBusy">
+              >{{ t('groupInfo.lead.label') }}<select ref="leadField" v-model="leadChoice" class="input" :disabled="leadBusy">
                 <option value="">{{ t('groupInfo.lead.none') }}</option>
                 <option v-for="member in members" :key="member.id" :value="member.id">{{ member.name }}{{ agentNote(member) }}</option>
               </select></label
             >
-            <button type="submit" class="btn primary" :disabled="leadBusy || !leadChanged" :aria-label="t('groupInfo.lead.publishAria')">{{ t('common.action.publish') }}</button>
+            <!-- Only with something to publish. -->
+            <button v-if="leadChanged" type="submit" class="btn primary" :disabled="leadBusy" :aria-label="t('groupInfo.lead.publishAria')">{{ t('common.action.publish') }}</button>
             <p v-if="group.lead_offline" class="small note">{{ t('groupInfo.lead.offline', { name: group.lead?.name }) }}</p>
             <p v-if="leadError" class="error small" role="alert">{{ leadError }}</p>
           </form>
@@ -249,17 +264,6 @@ watch(() => props.gid, () => (leadError.value = pauseError.value = ''))
           <span id="delete-hint" class="tiny muted">{{ members.length ? t('groupInfo.delete.hintMembers') : t('groupInfo.delete.hint') }}</span>
         </div>
       </div>
-      <NameDialog
-        v-model:open="renaming"
-        :title="t('groupInfo.rename.title')"
-        :label="t('group.name.label')"
-        :action="t('common.action.rename')"
-        :hint="t('groupInfo.rename.hint')"
-        :missing="t('group.name.missing')"
-        :initial="group.name"
-        :warn="sameName"
-        :run="rename"
-      />
       <AnnouncementDialog v-if="!group.deleted" v-model:open="announcing" :group="group" @closed="announced" />
       <GroupIconDialog v-model:open="dressing" :group="group" @saved="dressed" />
       <KickDialog v-model:target="kicking" @done="settle" />
@@ -278,8 +282,9 @@ watch(() => props.gid, () => (leadError.value = pauseError.value = ''))
 
 <style scoped>
 .facts {
-  flex: none;
-  row-gap: 0.875rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
   padding: 0.875rem 1rem;
   border-bottom: 1px solid var(--line);
 }
@@ -316,9 +321,6 @@ h3 {
 @container pane (width >= 22rem) {
   .details.both {
     --beside: minmax(0, 1fr) auto minmax(4rem, auto);
-  }
-  .both .facts > .has-acts > .wrap {
-    grid-column: 1 / -2;
   }
   .both .members .actions {
     grid-column: 2 / -1;

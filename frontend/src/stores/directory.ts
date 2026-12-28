@@ -69,7 +69,7 @@ export const useDirectory = defineStore('directory', () => {
   const listed = computed(
     () => new Map([...[...groups.values()].flatMap((group) => group.members), ...(everyone.value ?? []), ...(agents.value ?? [])].map((item) => [item.id, item])),
   )
-  const agent = (id: string): AgentOut | undefined => single.get(id) ?? listed.value.get(id)
+  const agent = (id: string): (AgentOut & Partial<AgentDetail>) | undefined => single.get(id) ?? listed.value.get(id)
   /** As it is now: `said`, by a message or not at all, may be old. */
   const isPublic = (id: string | null | undefined, said = false) => (id ? agent(id)?.public : undefined) ?? said
 

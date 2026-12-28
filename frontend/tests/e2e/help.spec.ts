@@ -136,7 +136,7 @@ test('what it says of the private chat holds on every width: with a public agent
   const part = (title: string) => main(page).getByRole('region', { name: title, exact: true })
   await expect(part('公用 agent')).toContainText('想單獨問它，在「Agents」的列表，按它名字旁邊的「私下對話」。')
   const item = part('群組、群主、暫停和檔案').getByRole('listitem').filter({ has: page.getByRole('heading', { name: '私下對話', exact: true }) })
-  await expect(item).toContainText('在「Agents」選你的 agent，再按「私下對話」；視窗比較窄或用手機時，按右上角的對話框圖示。只有你和它看得到。和別人的公用 agent 私下對話，它的使用者也看得到。')
+  await expect(item).toContainText('在「Agents」選你的 agent，再按「私下對話」；視窗比較窄或用手機時，按右上角的對話框圖示。其他使用者看不到；能登入主機或備份那台機器的人看得到。和別人的 agent 私下對話，它的使用者也看得到。')
   await expect(part('公用 agent')).toContainText('你私下寫給它的，其他使用者看不到，但它的使用者看得到，它回答別人時也可能提到。不想讓別人知道的，不要寫給它。')
   await item.getByRole('link', { name: '打開「Agents」' }).click()
   await list(page).getByRole('listitem').filter({ hasText: '公用助理' }).getByText('私下對話', { exact: true }).click()
@@ -153,7 +153,7 @@ test('what it says of the private chat holds on every width: with a public agent
     expect(box.x).toBeGreaterThan(width / 2)
     await icon.click()
   } else await info(page).getByRole('link', { name: '私下對話', exact: true }).click()
-  await expect(main(page).locator('.pane-head')).toContainText('只有你和它看得到')
+  await expect(main(page).locator('.pane-head')).toContainText('只有你和能登入主機的人看得到')
 })
 
 test('a sentence is copied as it stands', async ({ page, context }) => {
@@ -259,7 +259,10 @@ test('without an answer of the hub every other part stands, and a second try bri
   // What only the hub knows is left out, without a hole in a sentence.
   await expect(part(page, '群組、群主、暫停和檔案')).not.toContainText('一個檔案最大')
   const retry = button(page, '再試一次')
+  // Refused before the hub is back: else a slow machine lets this try through, and there is no button left for the second.
+  const refused = page.waitForResponse('**/api/help')
   await retry.click()
+  expect((await refused).status()).toBe(503)
   await expect(retry).toBeFocused()
   await mock.set({ helpDown: false })
   await retry.click()

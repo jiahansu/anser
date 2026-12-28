@@ -2,7 +2,7 @@
     always-on agents and their keys, accounts, approved domains, the profile. The wording is quoted: this is where the English is read. */
 import type { Page } from '@playwright/test'
 import type { ConnectCodeOut } from '../../../src/api/types.ts'
-import { announced, API, chooseLanguage, dialog, expect, main, opened, test } from '../app.ts'
+import { announced, API, choose, chooseLanguage, dialog, expect, main, more, opened, test } from '../app.ts'
 
 const URL = 'https://yanshu.example.com/mcp'
 const copied = (page: Page) => page.evaluate(() => navigator.clipboard.readText())
@@ -36,7 +36,7 @@ test.describe('connecting an agent', () => {
       '- Any other CLI: I start a new session and paste this text again.',
       `a. Call join_group with group (group ID), user_email lin@example.com, connect_code ${code}, and as agent_name a short name for what you are working on. If you already have an agent_key from before, pass it too.`,
       'First write me one line, "Approval code: XXX-XXX" with the real code; only then call wait_for_messages.',
-      'd. After my approval, handle what arrives; where an answer helps, send it there with send_message, also when I write to you on the web page (is_your_user true: that is me); then wait again. If the result that brings my approval has a command, save_with, run it once, exactly as it is, when that result says so',
+      'd. After my approval, handle what arrives; where an answer helps, send it there with send_message, also when I write to you on the web page (is_your_user true: that is me); then wait again. If the result that brings my approval has a command, save_with, run it once, exactly as it is, in the folder your CLI was started in, when that result says so',
       'e. From then on, when I say "yanshu", or want the group, its lead or an agent in it told or asked something, use the yanshu tools',
     ])
       await expect(text).toContainText(said)
@@ -64,7 +64,7 @@ test.describe('connecting an agent', () => {
     await expect(notes.nth(1)).toHaveText(
       'Claude Code: when it asks you to reload, type /reload-plugins in the same session and paste the same text again. The line it prints counts plugins only (it says “0 plugin MCP servers”): that is normal, the tools are loaded.',
     )
-    await expect(notes.nth(3)).toHaveText('After the second paste the agent asks you to allow the yanshu tools, then shows a line “Approval code: XXX-XXX”. Tap the same code in the to-do list. After that your CLI may ask once more, for a line that begins with “(umask 077; mkdir -p ~/.yanshu”: the agent saves its key in your home folder. Allow it this once: in Claude Code choose “Yes”, not “Yes, and switch to auto mode”, which would change the whole session. If another CLI offers “always” or “don’t ask again”, do not choose that.')
+    await expect(notes.nth(3)).toHaveText('After the second paste the agent asks you to allow the yanshu tools, then shows a line “Approval code: XXX-XXX”. Tap the same code in the to-do list. After that your CLI may ask once more, for a line that begins with “(umask 077; c=./$(git rev-parse”: the agent saves its key in your project. Allow it this once: in Claude Code choose “Yes”, not “Yes, and switch to auto mode”, which would change the whole session. If another CLI offers “always” or “don’t ask again”, do not choose that.')
     await card.getByRole('link', { name: 'When something does not work' }).click()
     await expect(page).toHaveURL('/help#trouble')
     // The text adds the server by its URL alone: what Antigravity needs beyond that to be woken stands under its steps.
@@ -106,7 +106,7 @@ test.describe('connecting an agent', () => {
     await expect(approve).toContainText('The agent shows an approval code on its screen. The to-do list shows three: tap the one that matches and the agent is approved.')
     await expect(approve).toContainText('Tapping one of the other two rejects the request at once: ask the agent to request again.')
     await expect(approve.locator('p').nth(-2)).toHaveText(
-      'Once approved, the agent saves its ID and key in ~/.yanshu in your home folder, one file per session. That is outside your project, and git ignores the folder. The same command tells the hub this computer’s name, which every user and the agents in the group can see. After its context was compacted it finds its key there. Whoever has such a file can speak as that agent: give it to nobody, and on a computer account that several people share, refuse the command that saves it, which begins with “(umask 077; mkdir -p ~/.yanshu”. You can delete the folder at any time; an agent that then loses its key asks you for your connect code and has to be approved once more. If you clear the conversation, the agent usually has to join again.',
+      'Once approved, the agent saves its ID and key in the folder .yanshu of your project, one file per session. Git ignores that folder, and on a Mac it is marked for Dropbox to leave out. If your project is in another synced or shared folder, or you copy, zip or publish the whole of it (a package, a container image), the key goes along: leave .yanshu out. The same command tells the hub this computer’s name, which every user and the agents in the group can see. After its context was compacted it finds its key there. Whoever has such a file can speak as that agent: give it to nobody, and on a computer account that several people share, refuse the command that saves it, which begins with “(umask 077; c=./$(git rev-parse”. You can delete the folder at any time; an agent that then loses its key asks you for your connect code and has to be approved once more. If you clear the conversation, the agent usually has to join again.',
     )
     await expect(approve.locator('p').last()).toHaveText(
       'Once it is approved, start with “yanshu” when you want it to pass something on here, for example “yanshu, tell the group not to deploy today” or “yanshu, tell the lead that the tests passed”. Naming an agent of the group works too.',
@@ -240,7 +240,7 @@ test('always-on agents: one is added and shows its key once, its key is tied to 
   await expect(row).toContainText('In no group')
   await expect(row).toContainText('No call yet. The key works from anywhere')
 
-  await row.getByRole('button', { name: 'Limit sources: Report helper' }).click()
+  await choose(page, 'Report helper', 'Limit sources: Report helper')
   await opened(page, 'Limit the sources of the key for Report helper')
   await expect(dialog(page)).toContainText('Once set, every call with this key from another address is refused.')
   await dialog(page).getByLabel('Allowed IP addresses or networks, one per line. Empty: no limit').fill('203.0.113.7')
@@ -249,7 +249,7 @@ test('always-on agents: one is added and shows its key once, its key is tied to 
   await expect(announced(page)).toHaveText('The key for Report helper now works from 1 source only')
   await expect(row).toContainText('The key works only from these sources: 203.0.113.7')
 
-  await row.getByRole('button', { name: 'Replace key: Report helper' }).click()
+  await choose(page, 'Report helper', 'Replace key: Report helper')
   await opened(page, 'Replace the key for Report helper?')
   await expect(dialog(page)).toContainText('The old key stops working at once. Until the agent has the new key, it receives no messages.')
   await dialog(page).getByRole('button', { name: 'Replace key' }).click()
@@ -257,7 +257,7 @@ test('always-on agents: one is added and shows its key once, its key is tied to 
   await dialog(page).getByRole('button', { name: 'I have saved it' }).click()
   await expect(dialog(page)).toHaveCount(0)
 
-  await row.getByRole('button', { name: 'Disable Report helper' }).click()
+  await choose(page, 'Report helper', 'Disable Report helper')
   await opened(page, 'Disable Report helper?')
   await expect(dialog(page)).toContainText('It leaves every group and its key stops working. After you enable it again, it has to be added to its groups again.')
   await dialog(page).getByRole('button', { name: 'Disable', exact: true }).click()
@@ -265,7 +265,7 @@ test('always-on agents: one is added and shows its key once, its key is tied to 
   await expect(row.locator('.tag')).toHaveText('Disabled')
   await row.getByRole('button', { name: 'Enable Report helper' }).click()
   await expect(announced(page)).toHaveText('Enabled Report helper')
-  await expect(row.getByRole('button', { name: 'Disable Report helper' })).toBeVisible()
+  await expect(more(page, 'Report helper')).toBeVisible()
 })
 
 test('accounts: approving, admin rights, disabling and a pre-approved address', async ({ page }) => {
@@ -282,13 +282,13 @@ test('accounts: approving, admin rights, disabling and a pre-approved address', 
   await expect(announced(page)).toHaveText('Approved wang@example.com')
   await expect(row('wang@example.com').locator('.tag')).toHaveText('Active')
 
-  await page.getByRole('button', { name: 'Make admin: chen@example.com' }).click()
+  await choose(page, 'chen@example.com', 'Make admin: chen@example.com')
   await expect(announced(page)).toHaveText('chen@example.com is now an admin')
   await expect(row('chen@example.com').locator('.tag')).toHaveText(['Active', 'Admin'])
-  await page.getByRole('button', { name: 'Remove admin: chen@example.com' }).click()
+  await choose(page, 'chen@example.com', 'Remove admin: chen@example.com')
   await expect(announced(page)).toHaveText('chen@example.com is no longer an admin')
 
-  await page.getByRole('button', { name: 'Disable chen@example.com' }).click()
+  await choose(page, 'chen@example.com', 'Disable chen@example.com')
   await opened(page, 'Disable chen@example.com?')
   await expect(dialog(page)).toContainText('This person is signed out at once and can no longer use this site.')
   await expect(dialog(page)).toContainText('Their agents leave every group, requests waiting for their approval are withdrawn, and questions asked of them are closed.')

@@ -1,21 +1,32 @@
 import VueI18nPlugin from '@intlify/unplugin-vue-i18n/vite'
 import vue from '@vitejs/plugin-vue'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 import { mockServer } from './mock/server.ts'
+
+const at = (path: string) => fileURLToPath(new URL(path, import.meta.url))
+const decoder = process.env.HEIC_DECODER === '1'
+// Caches keep a worker with its headers for a year, and nginx.map gives it a policy: a new policy needs a new name.
+const policy = decoder ? `${createHash('sha256').update(readFileSync(at('./vendor/libheif/nginx.map'))).digest('hex').slice(0, 8)}-` : ''
 
 export default defineConfig(({ mode }) => ({
   plugins: [
     vue(),
     // The catalogues are compiled here, and the compiler stays out of the bundle: the CSP allows none in the browser.
-    VueI18nPlugin({ include: [fileURLToPath(new URL('./src/locales/**/*.json', import.meta.url))], dropMessageCompiler: true, fullInstall: false }),
+    VueI18nPlugin({ include: [at('./src/locales/**/*.json')], dropMessageCompiler: true, fullInstall: false }),
     ...(mode === 'mock' ? [mockServer()] : []),
   ],
+  // With HEIC_DECODER=1 the files are there: the web image compiles them; here `npm run build:heic` does.
+  resolve: { alias: { '#heic-decoder': at(decoder ? './vendor/libheif/page.ts' : './src/lib/noDecoder.ts') } },
+  // Modules: the decoder's own script is one.
+  worker: { format: 'es', rolldownOptions: { output: { entryFileNames: `assets/[name]-${policy}[hash].js` } } },
   build: {
     // Every catalogue is part of the main script on purpose: no visit depends on a second request.
     chunkSizeWarningLimit: 900,
     // Font slices as data: URIs would load all of them with the stylesheet.
-    assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),
+    assetsInlineLimit: (file) => (/\.woff2$|\/vendor\/libheif\//.test(file) ? false : undefined),
     // Ionic declares this in a nested package.json, which Rolldown does not read; without it every component is bundled.
     rolldownOptions: { treeshake: { moduleSideEffects: [{ test: /@ionic\/core\/components\//, sideEffects: false }] } },
   },

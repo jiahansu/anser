@@ -1,0 +1,29 @@
+HEIC DECODER
+
+This web page shows HEIC pictures with two libraries that are not ours, compiled to WebAssembly, unchanged:
+
+  libheif 1.23.7    Copyright (c) 2017-2026 Dirk Farin and contributors    https://github.com/strukturag/libheif
+  libde265 1.1.3    Copyright (c) 2013-2026 struktur AG, Dirk Farin        https://github.com/strukturag/libde265
+
+Both are free software under the GNU Lesser General Public License, version 3 (LGPL-3.0). They come WITHOUT ANY WARRANTY.
+The compiler, Emscripten 6.0.13, adds parts of its own, of musl and of LLVM's libc++, libc++abi and compiler-rt. All license
+texts follow below. Only the decoder of HEVC is in here: no encoder, no other codec.
+
+THE FILES
+  libheif-<hash>.js and libheif-<hash>.wasm, in the folder /assets/ of this site. Nothing of the libraries is in another file.
+
+THE SOURCE
+  https://github.com/strukturag/libheif/releases/download/v1.23.7/libheif-1.23.7.tar.gz
+    SHA-256 f7483e818503ea6224c8863e4a56ac02c7089021a98472c811c12aa19faf2475
+  https://github.com/strukturag/libde265/releases/download/v1.1.3/libde265-1.1.3.tar.gz
+    SHA-256 554228bd17788c99a7e63b37ab5634722190e6e2bf60c1dcb01cef328e133905
+  The compiler: the container image emscripten/emsdk:6.0.13. The recipe is the last part of this text; it takes the two archives
+  from its own folder. If an address no longer answers, whoever runs this site gives you the source on request.
+
+A BUILD OF YOUR OWN IN ITS PLACE
+  Change the libraries and compile them with the recipe, or with one that exports the same functions. Then either replace the
+  two files in /assets/ of the web container, under the same names, or put yours into frontend/vendor/libheif/built/page/ and
+  build the page with HEIC_DECODER=1. The page takes them as they are: it checks no signature and no hash. You may modify the
+  libraries for your own use and reverse engineer this page to debug such changes.
+
+

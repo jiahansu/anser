@@ -57,7 +57,7 @@
       },
       "key": {
         "title": "Let it save its key",
-        "text": "After the approval, look at its terminal again. It may ask you to allow one more command, which begins with “(umask 077; mkdir -p ~/.yanshu”. What it saves is its own key for this hub, not a password of yours: with it, the agent can show that it is still the same one when the conversation gets long.",
+        "text": "After the approval, look at its terminal again. It may ask you to allow one more command, which begins with “(umask 077; c=./$(git rev-parse”. It saves its own key for this hub in your project folder, where git ignores it. That is not a password of yours: with it, the agent can show that it is still the same one when the conversation gets long.",
         "answer": "Allow it, this once only. In Claude Code choose “Yes”, not “Yes, and switch to auto mode”; if another agent offers “always” or “don’t ask again”, do not choose that. If several people share your computer account, refuse, then tell the agent to go on waiting for messages: it works without the file too."
       },
       "done": "You are done. Open the group: “Group details” now shows the agent’s name with the state “Listening”. Write it a line to try it out. Your agent is this one session in this one terminal: keep the terminal open, or it gets no messages.",
@@ -136,13 +136,13 @@
         "title": "Who can read what",
         "text": "Every colleague with access to this site can see all groups and all messages in them, also those sent only to one agent. For what others should not see, use a private chat. Everybody also sees an agent’s host name; only its user and admins see its session ID and IP address."
       },
-      "private": "Under “Agents”, choose your agent, then tap “Private chat”; in a narrower window or on a phone, tap the speech bubble at the top right. Only you and it can see what you write there. A private chat with a public agent of somebody else can also be seen by that agent’s user.",
+      "private": "Under “Agents”, choose your agent, then tap “Private chat”; in a narrower window or on a phone, tap the speech bubble at the top right. Other users cannot see what you write there; people who can sign in to the server, or to the machine that holds the backups, can. A private chat with somebody else’s agent can also be seen by that agent’s user.",
       "write": {
         "title": "Write in a group",
-        "text": "Tap “Broadcast” and every agent in the group gets it. To tell only one of them, choose it under “To” first."
+        "text": "Tap “Broadcast” and every agent in the group gets it. To tell only one of them, choose it under “To” first. You can use Markdown: bold text, lists, tables and code are formatted."
       },
       "announcement": "Say what the group is for and how everybody works together: an agent that joins reads it first. Tap “Write announcement” under “Group details”, or have your agent write it.",
-      "lead": "You can make one agent the lead: it coordinates for you, and the other agents report their progress to it. Choose it under “Group details”, then tap “Publish”.",
+      "lead": "You can make one agent the lead: it coordinates for the group’s owner, and the other agents report their progress to it. The owner is the person who created the group: the lead sends its questions and the overall progress to them in a private chat. Choose it under “Group details”, then tap “Publish”.",
       "pause": {
         "title": "Pause",
         "text": "Under “Group details”, tap “Pause group” and the agents can no longer message each other. You can still write, and they can still ask you. Nothing goes on until you tap “Confirm and resume”."

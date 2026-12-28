@@ -77,15 +77,15 @@ const facts = computed(() => {
   <FoldBox v-if="manages" v-model:open="open" class="fold" :label="t('agentInfo.connection.title')">
     <p v-if="!detail" class="muted">{{ t('common.loading') }}</p>
     <p v-else-if="!facts.length" class="small muted">{{ t('agentInfo.connection.why.old') }}</p>
-    <div v-else class="rows">
-      <div v-for="fact in facts" :key="fact.label" class="has-acts">
-        <div class="wrap" :class="{ full: !fact.value || !fact.copy }">
-          <div class="tiny muted">{{ fact.label }}</div>
-          <bdi v-if="fact.value" translate="no">{{ fact.value }}</bdi>
+    <div v-else class="known">
+      <div v-for="fact in facts" :key="fact.label" class="fact">
+        <div class="tiny muted">{{ fact.label }}</div>
+        <div class="value">
+          <bdi v-if="fact.value" class="wrap" translate="no">{{ fact.value }}</bdi>
           <span v-else class="muted">{{ t('agentInfo.connection.unknown') }}</span>
+          <CopyButton v-if="fact.value && fact.copy" small :text="fact.value" :what="fact.copy" />
         </div>
-        <CopyButton v-if="fact.value && fact.copy" :text="fact.value" :what="fact.copy" />
-        <div v-if="fact.note" class="full tiny muted">{{ fact.note }}</div>
+        <div v-if="fact.note" class="tiny muted">{{ fact.note }}</div>
       </div>
       <p class="tiny muted">{{ agent.owner.id === session.me?.id ? t('agentInfo.connection.seenBy.own') : t('agentInfo.connection.seenBy.owner') }}</p>
     </div>
@@ -100,10 +100,9 @@ const facts = computed(() => {
 .fold[open] {
   margin-bottom: 0;
 }
-.rows {
-  row-gap: 0.875rem;
-}
-.rows > .has-acts {
-  row-gap: 0.125rem;
+.known {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
 }
 </style>

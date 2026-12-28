@@ -9,7 +9,7 @@ description: >-
   account states, connect page with the universal prompt, connect code and join card, group chat, questions and
   question forms, lead, pause, kick and remove, public agents, files, agents, search, operation log, accounts and
   approved e-mail domains, to-do, live updates, restart, phone layout, the three UI languages with the app in
-  English, the help page with its video).
+  English, the help page with its video, the administrators' backup page).
 ---
 
 # Web end-to-end test
@@ -42,6 +42,7 @@ after an error or Ctrl-C. Exit code 0 only when every sub-item passed. A complet
 | `E2E_SLOWMO_MS` | 250 | Playwright's slow motion: a recording nobody can follow is no evidence |
 | `E2E_HEVC_ENCODER` | chosen | Force `libx265` or `hevc_videotoolbox` |
 | `E2E_DUMP_ANSWERS` | off | A folder: every JSON answer of `/api` that a page got, as lines of `<pid>.jsonl`, to hold against `frontend/src/api/types.ts`; `[removed]` in place of a connect code |
+| `HEIC_DECODER` | 0 | 1: the stack is built with the decoder for HEIC pictures, and 9.18 and 13.1 expect it (compiled once, some minutes) |
 | `E2E_PROJECT`, `E2E_WEB_PORT`, `E2E_NET_PREFIX`, `E2E_STATE_DIR` | see `services.sh` | Where the stack lives |
 
 ## Stack
@@ -84,10 +85,11 @@ PASS/FAIL, number and title. Never convert to H.264.
 | 13 | Account page and user administration | |
 | 14 | To-do | yes |
 | 15 | Live updates | |
-| 16 | Backend restart | yes, last |
+| 16 | Backend restart | yes, last (`last: true`) |
 | 17 | Phone layout | |
 | 18 | Languages: zh-TW, zh-CN and English, the switch, the app in English, a journey in zh-CN (recorded in English) | |
 | 19 | Help page: the way in, the video, the links to the real pages, contents and addresses | |
+| 20 | Backup: the administrators' page, its settings, destinations, failures and warnings; the host is played | yes |
 
 ## Add or change a sub-item
 
@@ -131,20 +133,20 @@ Rules of a sub-item:
 
 - **Sign-ins are counted**: 60 per ten minutes and address, in the hub's code. One session per user and run
   (`scenario().user()`), the first administrator's is handed down by the runner. `ensure` forgets the count of earlier
-  runs on a kept stack. A complete run makes 58 (plan 2.3 has the table; the report prints what the run made): a new
+  runs on a kept stack. A complete run makes 59 (plan 2.3 has the table; the report prints what the run made): a new
   sub-item that signs somebody in changes that table, and at 60 everything after it fails.
 - **Connect codes**: `join` and `createGroup` pass the user's own, read anew from a session the item holds; a fourth
   argument is another code, `null` none. `tool("join_group", …)`, `refused("join_group", …)` and `whoami` add nothing.
   `CONNECT_CODE_REQUIRED` where none was expected: the item holds no live session of that address. Sign-out,
   `POST /connect/code` and `hook.connectCodeAged` end codes and replacing also rejects waiting new agents: only for an
   account of the item itself. A text is compared after `newestCode(user)`, which waits when the next code is due.
-- **Key file**: `agent.saveWith` is the command an agent was given. Compare it, never run it: `~/.yanshu` of this
-  machine is a person's own. So a lost key here always needs `whoami` with `connect_code`.
+- **Key file**: `agent.saveWith` is the command an agent was given. Compare it, never run it: it would write into
+  this repository, and the home folder of this machine is a person's own. So a lost key here always needs `whoami` with `connect_code`.
 - **No test reaches YouTube**: the browser finds no host but the stack's own (`launchBrowser`), and a request to another one
   fails the sub-item. One that presses play on the help page calls `filmStandIn(page)` first: it answers the player until the
   sub-item ends, and `page.film` holds each request with its `Referer`; compare it before the press (`[]`) and after
   (`filmAsked`). That YouTube itself plays: DEPLOY.md step 7.
-- **One language per item**: the browser's locale decides while nothing is stored. Items 01 to 17 and 19 get `LOCALE`
+- **One language per item**: the browser's locale decides while nothing is stored. Every item gets `LOCALE`
   (zh-TW); only a module whose `look` has a `locale` gets another (18: `en-US`). `settled`, `rail`, `composer` and
   `say` find their part in any language; every other lookup quotes a text, so a zh-TW item in an English browser
   fails loudly or, with a negative assertion, passes without checking anything.
@@ -169,6 +171,8 @@ Rules of a sub-item:
   Without it 13.2 and 14.8 fail.
 - **A request while the backend's container is stopped takes up to 5 s** (nginx tries that long to connect to an
   address that is gone) before the 503, or fails at once: major item 16 holds both.
+- **Backups**: `hook.backupHost` replaces all the host said before, generations included; `hook.backupRun` with the same `id` writes
+  over a run. The page reads again every 5 s while something is under way, else every 60 s: reload it (`signInAs`).
 - **Parallel items share one hub**: every user sees every group and every agent. Find your own by name; never assert a
   whole list or an exact global count outside an `exclusive` item.
 - **`E2E_KEEP=1` during development**; a final run is on a fresh stack (`services.sh down` first).

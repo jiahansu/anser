@@ -27,6 +27,7 @@
       "list": "附件",
       "attached": "已添加 {n} 个附件",
       "drop": "松开即可添加",
+      "turning": "正在转换为 JPEG…",
       "progress": "上传进度",
       "sending": "正在上传",
       "stopped": "已停止上传",

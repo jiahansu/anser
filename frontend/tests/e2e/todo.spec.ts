@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { announced, API, bubble, dialog, expect, info, list, main, test, type Mock } from './app.ts'
+import { askOne } from './screens/g6.ts'
 
 const card = (page: Parameters<typeof main>[0], title: string) => main(page).getByRole('region', { name: title, exact: true })
 /** The three code buttons of one request: a group named by its question, which says whose codes they are and what a tap does. */
@@ -9,7 +10,36 @@ const pending = async (page: Page) => ((await (await page.request.get('/api/todo
 const decoy = async (page: Page, agent: string, real: string) => (await pending(page)).find((join) => join.agent.name === agent)!.codes.find((code) => code !== real)!
 const members = async (mock: Mock) => (await mock.group('API v2 遷移')).member_count
 /** Said once an agent got a new key: its terminal may ask whether it may save it. */
-const SAVE = '現在看一下它的終端機：它可能會問你一次，能不能把金鑰存到你的家目錄。請只允許這一次：在 Claude Code 選「Yes」，不要選換成 auto mode 的那一項。你在那裡回答之前，它可能不會回應訊息。你拒絕的話，請叫它繼續等訊息。'
+const SAVE = '現在看一下它的終端機：它可能會問你一次，能不能把金鑰存到專案的資料夾。請只允許這一次：在 Claude Code 選「Yes」，不要選換成 auto mode 的那一項。你在那裡回答之前，它可能不會回應訊息。你拒絕的話，請叫它繼續等訊息。'
+
+test('the number on the tab stands on one line, whole, with two and with three digits', async ({ page, mock }) => {
+  await page.goto('/todo')
+  const badge = page.getByRole('navigation', { name: '主選單' }).locator('.badge')
+  await expect(badge).toHaveText('8')
+  const room = await badge.evaluate((el) => el.clientHeight)
+  /** The lines its digits stand on. */
+  const lines = () => badge.evaluate((el) => {
+    const digits = document.createRange()
+    digits.selectNodeContents(el)
+    return new Set([...digits.getClientRects()].map(({ top }) => Math.round(top))).size
+  })
+  for (const [count, more] of [['12', 4], ['100', 88]] as const) {
+    for (let n = 0; n < more; n++) await askOne(mock, `第 ${n + 1} 件`, { template: 'yes_no' })
+    await expect(badge).toHaveText(count)
+    expect([await lines(), await badge.evaluate((el) => el.clientHeight)], count).toEqual([1, room])
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
+    expect(await lines(), `${count} at 200% text`).toBe(1)
+    await page.evaluate(() => (document.documentElement.style.fontSize = ''))
+  }
+  // The tab beside it is the current one: it paints over nothing of the number, and no edge cuts it.
+  await page.getByRole('navigation', { name: '主選單' }).getByRole('link', { name: 'Agents' }).click()
+  await expect(page).toHaveURL(/\/agents/)
+  const seen = () => badge.evaluate((el) => {
+    const [own, rail] = [el.getBoundingClientRect(), el.closest('nav')!.getBoundingClientRect()]
+    return [document.elementFromPoint(own.right - 3, own.top + own.height / 2) === el, own.right <= rail.right]
+  })
+  expect(await seen()).toEqual([true, true])
+})
 
 test('approves a join with one tap on the code the terminal shows', async ({ page, mock, phone }) => {
   await page.goto('/todo')
@@ -335,7 +365,7 @@ test('admins are warned about an old backup and a sign-in secret that ends soon;
     { kind: 'signin_secret', at: soon },
   ])
   const warnings = card(page, '系統警示，只有管理員看得到')
-  await expect(warnings.locator('[data-kind=backup_old]')).toContainText(/^資料庫備份已經 1 天沒有成功，上次是 .*。請檢查主機上的夜間備份。$/)
+  await expect(warnings.locator('[data-kind=backup_old]')).toContainText(/^資料庫備份已經 1 天沒有成功，上次是 .*。請到「備份」頁面看原因。$/)
   await expect(warnings.locator('[data-kind=signin_secret]')).toContainText('Microsoft 登入的用戶端密碼或憑證再 12 天到期')
   await expect(main(page)).toContainText('10 件事等你處理')
 
@@ -390,7 +420,7 @@ test('answers a question from the to-do with a choice', async ({ page }) => {
   const asked = main(page).getByRole('article').filter({ has: page.getByRole('group', { name: 'codex-測試 的問題' }) })
   await expect(asked).toContainText('已在平台回答')
   await expect(asked).toContainText('合法，退款用負數')
-  await expect(asked.getByRole('button')).toHaveCount(0)
+  await expect(asked.locator('.question').getByRole('button')).toHaveCount(0)
   await expect(bubble(page, '回答：refunds 的負數金額是否合法？')).toContainText('只傳給 codex-測試')
 })
 

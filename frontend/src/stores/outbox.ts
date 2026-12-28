@@ -9,15 +9,19 @@ import { ApiError } from '../api/client.ts'
 import { api } from '../api/index.ts'
 import type { HelpOut, List, MessageOut } from '../api/types.ts'
 import { putFile } from '../api/upload.ts'
+import { isHeic, jpegOf } from '../lib/heic.ts'
 import { hasThumb, keepPicture } from '../lib/pictures.ts'
 import { useDrafts } from './drafts.ts'
 import { useThreads, type ThreadKey } from './threads.ts'
 
 export interface Attachment {
   readonly key: number
-  readonly file: File
+  /** A HEIC becomes a JPEG here, a moment after it was chosen: only that is sent. */
+  file: File
   /** As it is sent: no two of one message are called the same. */
-  readonly name: string
+  name: string
+  /** Becoming one. */
+  turning: boolean
   /** On the hub, once announced. */
   id: string
   url: string
@@ -52,6 +56,8 @@ export const useOutbox = defineStore('outbox', () => {
   const stops = new Map<ThreadKey, AbortController>()
   /** Chosen, not in the box yet: a press of Send in this moment means them, too. */
   const coming = new Map<ThreadKey, Promise<number>>()
+  /** By the attachment's key: pictures that become a JPEG. None of these fails: what cannot be turned is sent as it is. */
+  const turns = new Map<number, Promise<void>>()
   /** The server's numbers. Null: not known (yet); then the server refuses what is too much. */
   const limits = ref<Pick<HelpOut, 'file_max_mb' | 'files_per_message'> | null>(null)
   let asking: Promise<void> | null = null
@@ -88,25 +94,40 @@ export const useOutbox = defineStore('outbox', () => {
     return all
   }
   async function take(key: ThreadKey, files: File[], folders: string[]): Promise<number> {
-    await learn()
+    const [heic] = await Promise.all([Promise.all(files.map(isHeic)), learn()])
     const box = parcel(key)
     if (box.phase) return 0
     const before = box.items.length
     const no: Record<Refused['why'], string[]> = { folder: folders, empty: [], large: [], many: [] }
     const taken = new Set(box.items.map((item) => item.name))
-    for (const file of files) {
+    for (const [at, file] of files.entries()) {
       if (!file.size) no.empty.push(file.name)
       else if (limits.value && file.size > limits.value.file_max_mb * 1024 * 1024) no.large.push(file.name)
       else if (limits.value && box.items.length >= limits.value.files_per_message) no.many.push(file.name)
       else {
         const name = nameFor(file.name, taken)
         taken.add(name)
-        box.items.push({ key: ++last, file: markRaw(file), name, id: '', url: '', held: false, sent: 0 })
+        box.items.push({ key: ++last, file: markRaw(file), name, turning: heic[at]!, id: '', url: '', held: false, sent: 0 })
+        if (heic[at]) turns.set(last, turn(box, box.items.at(-1)!))
       }
     }
     box.failed = null
     box.refused = (Object.keys(no) as Refused['why'][]).filter((why) => no[why].length).map((why) => ({ why, names: no[why] }))
     return box.items.length - before
+  }
+
+  async function turn(box: Parcel, item: Attachment): Promise<void> {
+    try {
+      const jpeg = await jpegOf(item.file)
+      const others = new Set(box.items.filter((other) => other !== item).map((other) => other.name))
+      item.name = nameFor(`${item.name.replace(/\.[^.]*$/, '')}.jpg`, others)
+      item.file = markRaw(new File([jpeg], item.name, { type: jpeg.type }))
+    } catch {
+      // A file like any other.
+    } finally {
+      item.turning = false
+      turns.delete(item.key)
+    }
   }
 
   /** The hub forgets it now, not when its time is up. */
@@ -138,6 +159,8 @@ export const useOutbox = defineStore('outbox', () => {
     const check = () => {
       if (signal.aborted) throw aborted()
     }
+    await Promise.race([Promise.all(box.items.map((item) => turns.get(item.key))), new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }))])
+    check()
     // All of them first: what the hub refuses it refuses before anything travels.
     for (const item of box.items) {
       at.item = item

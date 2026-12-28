@@ -4,9 +4,9 @@
 export function uneven(): string[] {
   const found = new Set<string>()
   /** What a button is measured against: a card, a dialog, a part of a pane. */
-  const SCOPE = '.card, .announcement, .dialog-foot, .dialog-body, .facts, .foot, .members, .entries, .bubble, .box, .code-box, .note, .thread, .pane-body, .pane'
+  const SCOPE = '.card, .program, .announcement, .dialog-foot, .dialog-body, .facts, .foot, .members, .entries, .bubble, .box, .code-box, .note, .thread, .pane-body, .pane'
   /** Looks of their own, listed in frontend/AGENTS.md, "Buttons". */
-  const OWN_LOOK = '.btn, .link-btn, .entry, .option, .send, .still, .picture, .screen'
+  const OWN_LOOK = '.btn, .link-btn, .entry, .option, .send, .still, .picture, .screen, .in-place, .dress, .line-btn'
   const near = (a: number, b: number) => Math.abs(a - b) <= 1
   // `checkVisibility`: what a closed fold holds still has a place.
   const shown = (el: Element) => el.checkVisibility() && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('.sr-only')
@@ -82,6 +82,21 @@ export function uneven(): string[] {
         const gap = inner(place.closest('.has-acts, .beside') ?? card).right - end
         if (beside.some(({ boxes }) => boxes.some((rect) => rect.left > end - 1))) found.add(`words at the right of ${line.map(name).join(', ')}`)
         else if (!line.every((el) => el.matches('.icon-only')) && Math.abs(gap) > (place.closest('.entries') ? 0.5 * rem + 1 : 1)) found.add(`${line.map(name).join(', ')} beside a value, ${Math.round(gap)} px from the right edge`)
+        // What opens the rest of a row's actions stands at the end of that row, and is not of the column either.
+        if (line.every((el) => el.matches('.more > .btn'))) {
+          const left = inner(line[0]!.closest('li')!).right - end
+          if (!near(left, 0)) found.add(`${line.map(name).join(', ')} opens the rest of its row, ${Math.round(left)} px from the edge`)
+          continue
+        }
+        // What copies a value belongs to that value, not to the column: right behind it.
+        if (line.every((el) => el.matches('.value > .icon-only'))) {
+          const own = beside.filter(({ node }) => line[0]!.parentElement!.contains(node))
+          // Over two lines it stands behind the block of them.
+          const words = Math.max(...own.flatMap(({ node, boxes }) => (boxes.length > 1 ? [text(node).getBoundingClientRect().right] : boxes.map((rect) => rect.right))))
+          // In a bubble its empty edge may lie over the time: the picture stands nearer.
+          if (!near(words, rects[0]!.left) && !(line[0]!.closest('.bubble') && Math.abs(words - 0.375 * rem - rects[0]!.left) <= 1)) found.add(`${line.map(name).join(', ')} ${Math.round(rects[0]!.left - words)} px behind its value`)
+          continue
+        }
         if (beside.every(({ node }) => text(node).closest('a:not(.entry, .who)'))) found.add(`only a link beside ${line.map(name).join(', ')}`)
         columns.set(scope, [...(columns.get(scope) ?? []), ...line])
         continue
@@ -108,8 +123,7 @@ export function uneven(): string[] {
   for (const group of document.querySelectorAll('.actions')) {
     const all = buttons.filter((el) => group.contains(el))
     const rows = lines(all)
-    const pairs = group.matches('.has-acts > .pairs') && all.length === 4 && rows.every((row) => row.length === 2)
-    if (rows.length > 1 && rows.length < all.length && !pairs) found.add(`some side by side, some under each other: ${all.map(name).join(', ')}`)
+    if (rows.length > 1 && rows.length < all.length) found.add(`some side by side, some under each other: ${all.map(name).join(', ')}`)
     const { columnGap, rowGap } = getComputedStyle(group)
     if (all.length > 1 && !(near(parseFloat(columnGap), 0.5 * rem) && near(parseFloat(rowGap), 0.5 * rem))) found.add(`${columnGap} and ${rowGap} between, not 0.5rem: ${all.map(name).join(', ')}`)
     for (const [n, el] of all.slice(1).entries()) if (level(at(el), at(all[n]!)) ? at(el).left < at(all[n]!).left : at(el).top < at(all[n]!).top) found.add(`read in another order than seen: ${name(all[n]!)}, ${name(el)}`)

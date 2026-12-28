@@ -263,7 +263,7 @@ async def test_names(world: World, ann: Browser, group: Group) -> None:
         await ann.post("/files", {"name": given, "size": 1})
         [row] = await world.do(lambda s: s.scalars(select(File).order_by(File.id.desc()).limit(1)))
         assert row.name == stored_name, given
-    for secret in (".env", "id_rsa", "server.PEM", "credentials.json"):
+    for secret in (".env", "id_rsa", "server.PEM", "credentials.json", ".yanshu.tar.gz"):
         await ann.refused(422, "LOOKS_LIKE_SECRET", "POST", "/files", {"name": secret, "size": 1})
 
 
@@ -485,6 +485,7 @@ async def test_who_may_attach(browser: OpenBrowser, world: World, ann: Browser, 
         (b"\xff\xd8\xff\xe0" + bytes(20), "image/jpeg"),
         (b"GIF89a" + bytes(20), "image/gif"),
         (b"RIFF\x10\0\0\0WEBPVP8 ", "image/webp"),
+        (b"\0\0\0\x18ftypheic\0\0\0\0mif1heic", "image/heic"),
         (b"RIFF\x10\0\0\0WAVEfmt ", None),
         (b"<svg xmlns='http://www.w3.org/2000/svg'>", None),
         (b"<html>", None),

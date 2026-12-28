@@ -20,9 +20,15 @@
       "you": "Asks you",
       "other": "Asks {name}"
     },
+    "copyWhat": "the message",
     "onlyTo": "Only to {name}",
     "onlyToYou": "Only to you",
     "answerTo": "Answer to: {question}",
-    "inGroup": "In “{group}”"
+    "inGroup": "In “{group}”",
+    "code": {
+      "name": "Code",
+      "what": "code"
+    },
+    "table": "Table"
   }
 }

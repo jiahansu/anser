@@ -64,8 +64,10 @@ async def test_where_an_agent_runs(browser: OpenBrowser, world: World) -> None:
     assert await shown(ann) == await shown(boss) == (None, facts) and await shown(bob) == (None, None)
     await world.do(calls.begin, replace(agent.creds, client_ip="::ffff:203.0.113.7"))
     host = "mbp-of-ann.local"
-    await world.do(lambda s: s.execute(update(Agent).where(Agent.id == agent.id).values(host_name=host)))
     facts |= {"last_source": "203.0.113.7"}
+    for noted, told in (("", None), (host, host)):  # "": a save told no name
+        await world.do(lambda s, n=noted: s.execute(update(Agent).where(Agent.id == agent.id).values(host_name=n)))
+        assert await shown(ann) == (told, facts)
     assert await shown(ann) == await shown(boss) == (host, facts) and await shown(bob) == (host, None)
 
     # One without a session: its user is the administrator who made it. That everybody may use it changes nothing.
@@ -165,6 +167,37 @@ async def test_a_private_chat(browser: OpenBrowser, world: World) -> None:
     window = await ann.get(path, around=sent["id"], limit=1)
     assert [m["text"] for m in window["items"]] == ["hello"] and (window["next"], window["later"]) == (None, sent["id"])
     assert [m["text"] for m in (await ann.get(path, after=window["later"]))["items"]] == ["hi"]
+
+
+async def test_the_private_chat_with_the_lead_of_ones_group(browser: OpenBrowser, world: World) -> None:
+    ann_user, bob_user, cat_user = await world.user("ann"), await world.user("bob"), await world.user("cat")
+    ann, bob, cat = [await browser(user) for user in (ann_user, bob_user, cat_user)]
+    group = await world.group(ann_user)
+    lead = await world.agent(bob_user, group, name="chief")
+    path = f"/agents/{lead.public_id}"
+
+    async def leads_for() -> list[bool]:
+        return [(await reader.get(path))["leads_for_you"] for reader in (ann, bob, cat)]
+
+    assert await leads_for() == [False, False, False]
+    await ann.refused(403, "FORBIDDEN", "POST", f"{path}/direct", {"text": "how is it going?"})
+    await bob.patch(f"/groups/{group.public_id}", {"lead_agent_id": lead.public_id})
+    assert await leads_for() == [True, False, False]
+    await world.do(messages.send_by_agent, lead.id, group_ref=None, to="ann@example.com", text="half done", kind="progress")
+    late = await ann.post(f"{path}/direct", {"text": "and the rest?"})
+    told = (await ann.get(f"{path}/direct"))["items"]
+    assert sorted(item["text"] for item in told) == ["and the rest?", "half done"]
+    assert [chat["agent"]["id"] for chat in (await ann.get("/chats"))["directs"]] == [lead.public_id]
+    # Not even its own user reads it on the page.
+    assert (await bob.get(f"{path}/direct"))["items"] == [] == (await bob.get("/chats"))["directs"]
+    await cat.refused(403, "FORBIDDEN", "GET", f"{path}/direct")
+
+    # With the role goes the right to write, not what was written.
+    await bob.patch(f"/groups/{group.public_id}", {"lead_agent_id": None})
+    assert await leads_for() == [False, False, False]
+    await ann.refused(403, "FORBIDDEN", "POST", f"{path}/direct", {"text": "still there?"})
+    kept = {item["id"]: item for item in (await ann.get(f"{path}/direct"))["items"]}
+    assert len(kept) == 2 and kept[late["id"]]["receipt"] == {"acked": 0, "offered": 0, "unconfirmed": 0, "pending": 0}
 
 
 async def test_reading_a_private_chat_moves_no_marker(browser: OpenBrowser, world: World) -> None:

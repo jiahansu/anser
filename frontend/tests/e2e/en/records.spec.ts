@@ -14,7 +14,7 @@ test('the operation log in English: the filter by heading, a sentence per row, p
   await expect(rows).toHaveCount(79)
 
   const action = main(page).getByLabel(/^Action/)
-  expect(await action.locator('optgroup').evaluateAll((groups) => groups.map((group) => (group as HTMLOptGroupElement).label))).toEqual(['Membership', 'Groups', 'Questions', 'Files', 'Accounts', 'Always-on agents'])
+  expect(await action.locator('optgroup').evaluateAll((groups) => groups.map((group) => (group as HTMLOptGroupElement).label))).toEqual(['Membership', 'Groups', 'Questions', 'Files', 'Accounts', 'Always-on agents', 'Backup'])
   await expect(action.locator('optgroup[label=Files] option')).toHaveText(['File shared', 'File downloaded', 'File expired', 'File deleted'])
   // No action is offered by its code.
   expect((await action.locator('option').allTextContents()).filter((label) => /_|[\u3400-\u9FFF]/.test(label))).toEqual([])
@@ -24,7 +24,7 @@ test('the operation log in English: the filter by heading, a sentence per row, p
   await action.selectOption({ label: 'File shared' })
   await expect(rows).toHaveText([
     /agy-前端 shared the file “dark-mode-shots\.zip” in “前端改版”/,
-    /claude-後端 shared the file “refunds-plan\.pdf” with lin/,
+    /claude-後端 shared the file “f-[a-z0-9]{8}” with lin/,
     /claude-後端 shared the file “orders-v2-對照表\.md” in “API v2 遷移”/,
     /codex-測試 shared the file “refunds-cases\.csv” in “API v2 遷移”/,
   ])

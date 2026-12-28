@@ -95,6 +95,35 @@ describe('messages', () => {
     expect(receipt('direct', 0, 0, 1)).toBe('等待中')
     expect(f.receiptText({ audience: 'group', receipt: null })).toBe('')
   })
+  it('says that an agent without a session looks soon, while it does and the message is new', () => {
+    const waits = { audience: 'direct' as const, receipt: { acked: 0, offered: 0, unconfirmed: 0, pending: 1 } }
+    expect(f.receiptText(waits, true)).toBe('等待中，大約一分鐘內會看到')
+    expect(f.receiptText({ ...waits, receipt: { ...waits.receipt, pending: 0, offered: 1 } }, true)).toBe('已送達')
+    expect(f.receiptText({ ...waits, receipt: { ...waits.receipt, pending: 0, acked: 1 } }, true)).toBe('已讀')
+    const minutes = (n: number) => ({ created_at: new Date(now.getTime() - n * 60_000).toISOString() })
+    const helper = { kind: 'standing', presence: 'listening' } as const
+    expect([minutes(0), minutes(4.9), minutes(5)].map((sent) => f.readSoon(sent, helper, now))).toEqual([true, true, false])
+    expect([{ ...helper, presence: 'idle' }, { ...helper, presence: 'offline' }, { ...helper, kind: 'session' }, undefined].map((to) => f.readSoon(minutes(0), to as typeof helper, now))).toEqual([false, false, false, false])
+  })
+  it('copies what was written, of a form every question with its choices, and nothing the hub says', () => {
+    const text = '## 結論\n\n1. **先不要**部署\n   - 範例'
+    expect(f.copiedText(message({ text }))).toBe(text)
+    expect(f.copiedText(message({ kind: 'file', text: '對照表' }))).toBe('對照表')
+    expect(f.copiedText(message({ text: '可以\u200b\u{e0041}\u{e0042}合併 👩\u200d💻  好' }))).toBe('可以合併 👩\u200d💻  好')
+    expect(['system', 'announcement'].map((kind) => f.copiedText(message({ kind: kind as MessageOut['kind'], text })))).toEqual(['', ''])
+    const asked = (over: Parameters<typeof question>[0]) => f.copiedText(message({ kind: 'question', text: 'for other clients', question: question(over) }))
+    expect(asked({ text: '要合併嗎？', options: [] })).toBe('要合併嗎？')
+    expect(asked({ text: '要合併嗎？', options: ['合併', '再等等'] })).toBe('要合併嗎？\n\n- 合併\n- 再等等')
+    const form = [
+      { ...formQuestion({ question: '哪一個環境？\n設定相同。', options: ['staging', 'production'] }) },
+      formQuestion({ question: '可以嗎？', template: 'yes_no', options: ['yes', 'no'] }),
+      formQuestion({ question: '還有嗎？' }),
+    ]
+    form[0]!.options[0]!.description = '沒有客戶在用。'
+    expect(asked({ text: '部署前確認', options: [], form })).toBe('部署前確認\n\n1. 哪一個環境？\n設定相同。\nA) staging：沒有客戶在用。\nB) production\n\n2. 可以嗎？\nA) 是\nB) 否\n\n3. 還有嗎？')
+    const answers = [{ picked: ['staging'], own_words: null }, { picked: ['yes'], own_words: null }, { picked: [], own_words: null }]
+    expect(f.copiedText(message({ kind: 'answer', text: 'yes', question: question({ form, answers }) }))).toBe('1. 哪一個環境？\nstaging\n2. 可以嗎？\n是')
+  })
   it('says when mail was taken twice and never confirmed', () => {
     expect(receipt('direct', 0, 1, 0, 1)).toBe('已送達，未確認')
     expect(receipt('group', 1, 2, 0, 1)).toBe('1 個已讀，2 個已送達（1 個未確認）')
@@ -197,10 +226,11 @@ describe('questions and to-do', () => {
     expect(f.questionState(question({ status: 'expired' }))).toBe('已逾期，沒有人回答')
   })
 
-  it('opens a private chat to the own user, and to everybody for a public agent', () => {
+  it('opens a private chat to the own user, to everybody for a public agent, and to a group’s owner for its lead', () => {
     const own = { public: false, owner: person('u-1', 'lin') }
     const shared = { ...own, public: true }
     expect([f.canChat(own, 'u-1'), f.canChat(own, 'u-2'), f.canChat(own, undefined), f.canChat(shared, 'u-2')]).toEqual([true, false, false, true])
+    expect([true, false].map((leads_for_you) => f.canChat({ ...own, leads_for_you }, 'u-2'))).toEqual([true, false])
     expect([f.whose(own.owner, 'u-1'), f.whose(own.owner, 'u-2')]).toEqual(['你的 agent', 'lin 的 agent'])
   })
 
@@ -217,8 +247,13 @@ describe('questions and to-do', () => {
   })
 
   it('tells admins what is wrong and until when', () => {
-    expect(f.warningText({ kind: 'backup_old', at: '2026-03-17T03:30:00+08:00' }, now)).toBe('資料庫備份已經 1 天沒有成功，上次是 2026/3/17 03:30。請檢查主機上的夜間備份。')
+    expect(f.warningText({ kind: 'backup_old', at: '2026-03-17T03:30:00+08:00' }, now)).toBe('資料庫備份已經 1 天沒有成功，上次是 2026/3/17 03:30。請到「備份」頁面看原因。')
     expect(f.warningText({ kind: 'backup_old', at: null }, now)).toContain('還沒有成功備份過')
+    const at = '2026-03-17T03:30:00+08:00'
+    expect(f.warningText({ kind: 'backup_off', at }, now)).toBe('定期備份在 2026/3/17 03:30 被關閉了，資料庫不會自動備份。')
+    expect(f.warningText({ kind: 'backup_untested', at }, now)).toBe('2026/3/17 03:30 的還原測試沒有成功。成功之前，舊的備份都不會刪。請到「備份」頁面看原因。')
+    expect(f.warningText({ kind: 'backup_same_disk', at }, now)).toBe('備份從 2026/3/17 03:30 起放在和資料庫同一個磁碟上，磁碟壞了會一起不見，而另外有別的目的地可以用。請到「備份」頁面改回來。')
+    expect(f.warningText({ kind: 'backup_gone', at: null }, now)).toBe('目的地有備份不見了，不是系統刪的。請到「備份」頁面看看。')
     expect(f.warningText({ kind: 'signin_secret', at: '2026-04-01T00:00:00+08:00' }, now)).toContain('再 13 天到期（2026/4/1 00:00）')
     expect(f.warningText({ kind: 'signin_secret', at: '2026-03-01T00:00:00+08:00' }, now)).toContain('已在 2026/3/1 00:00 到期')
   })
@@ -235,7 +270,10 @@ describe('questions and to-do', () => {
     expect(f.todoPreview(list)).toBe('Night 的群主離線了')
     list.paused_groups = [night]
     expect(f.todoPreview(list)).toBe('Night 已暫停，等你確認')
-    list.warnings = [{ kind: 'backup_old', at: null }]
+    for (const [kind, said] of [['backup_old', '備份太久沒有成功'], ['backup_off', '定期備份已關閉'], ['backup_untested', '備份的還原測試沒有成功'], ['backup_same_disk', '備份和資料庫在同一個磁碟上'], ['backup_gone', '有備份不見了'], ['signin_secret', 'Microsoft 登入的密碼快到期']] as const) {
+      list.warnings = [{ kind, at: null }]
+      expect(f.todoPreview(list)).toBe(said)
+    }
     list.users = []
     list.questions = [question({ text: 'Go?' })]
     expect([f.todoCount(list), f.todoPreview(list)]).toEqual([6, 'claude-one 問：Go?'])

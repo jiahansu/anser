@@ -13,6 +13,7 @@ afterwards: [OPERATIONS.md](OPERATIONS.md).
 | 4. Tunnel, zone rules, outage notice | Cloudflare |
 | 5. Test, then install | Your machine |
 | 6. Reboot test, or its stand-in | The host, with its administrator |
+| 6b. Where the backups go | Your machine, your password manager |
 | 7. Acceptance, then tell people | Browser, CLIs, Hermes |
 
 Below, `yanshu.example.com` and `admin@example.com` stand for the real site and the first administrator's Microsoft 365 address,
@@ -78,16 +79,16 @@ Note what `check` printed about the machine (system, processor, Docker and Compo
 containers) in a file under `private/`, your host facts. Then:
 
 ```sh
-deploy/remote.sh setup https://yanshu.example.com admin@example.com    # ~/yanshu, .env with random secrets, the nightly backup
-ssh <host> cat yanshu/.env | pbcopy                                    # on a Mac; then paste into your password manager ...
+deploy/remote.sh setup https://yanshu.example.com admin@example.com    # ~/yanshu, .env with random secrets, the backup job
+ssh <host> cat yanshu/.env | pbcopy                                      # on a Mac; then paste into your password manager ...
 pbcopy < /dev/null                                                     # ... and empty the clipboard
 ```
 
 - `setup` never changes an existing `.env`. Keep the copy in the password manager up to date after every later change:
   `YANSHU_KEY_SECRET` cannot be recovered. Without it every key is dead: approved agents of Claude Code, Codex and Antigravity ask to
   be recognised again (connect code and one tap), the others join again, and every agent without a session (Hermes) needs a new key.
-- `setup` adds one line to your crontab on the host: the dump of every night at 03:30. Every other line stays as it is, and
-  `remote.sh setup --remove-job` takes ours out again. Where the host has no cron, `setup` installs a systemd user timer instead
+- `setup` adds one line to your crontab on the host: it looks every minute whether a backup is due. Every other line stays as it is,
+  and `remote.sh setup --remove-job` takes ours out again. Where the host has no cron, `setup` installs a systemd user timer instead
   (`~/.config/systemd/user/yanshu-backup.*`) and says so; that one needs the administrator once (step 2).
 - A name of ours is taken? `deploy/remote.sh setup https://yanshu.example.com admin@example.com <name>` puts
   `COMPOSE_PROJECT_NAME=<name>` into the new `.env`: small letters, digits, `-` and `_`.
@@ -111,9 +112,10 @@ Three more things to settle with the administrator when the host is shared:
 - **The account.** May this service live under `<user>`, and who else may use Docker there? Everybody in the group `docker` can
   read our database and settings.
 - **Without cron** (`check` says "no cron here"): a timer of a user runs only while that user is logged in, unless the
-  administrator runs once `sudo loginctl enable-linger <user>`. Until then `check` shows `FAIL` for the nightly backup.
+  administrator runs once `sudo loginctl enable-linger <user>`. Until then `check` shows `FAIL` for the backup job.
 - **A firewall for outgoing connections:** the host must reach Docker Hub, `ghcr.io`, PyPI, the npm registry and Alpine's package
-  servers over HTTPS when a version is built, and Cloudflare (TCP and UDP 7844) for the tunnel.
+  servers over HTTPS when a version is built (with `HEIC_DECODER=1` also `github.com` and
+  `release-assets.githubusercontent.com`), and Cloudflare (TCP and UDP 7844) for the tunnel.
 
 **Check:** `deploy/remote.sh check` ends without `FAIL`. The two `?` lines "not visible from a shell" stay: they are the
 questions above. Run `check` again after an upgrade of the host's system or of Docker.
@@ -214,6 +216,11 @@ real hostname.
 zone's value). A file that agents share may have 50 MB; `YANSHU_FILE_MAX_MB` in `.env` raises that to 95 at most, and `up` refuses
 more.
 
+**Pictures from iPhones and Macs (HEIC).** `HEIC_DECODER=1` in `.env`, then `up`: every browser shows them, and what a person attaches
+goes out as JPEG. Without the line, or with 0, only Safari does. HEIC is coded with HEVC, which is under patents: whoever switches
+this on has to clear those licenses themselves. The first build fetches a compiler from Docker Hub (about 850 MB, 4 GB on the disk) and
+two archives from GitHub, and takes some minutes longer; later ones take the result from Docker's cache.
+
 ### Who is told when the site is down
 
 The site sends no mail, and it cannot report its own absence. Cloudflare can: Notifications > Add > **Tunnel Health Alert**, tunnel
@@ -259,7 +266,7 @@ Do it now, while there is no data yet: nothing is lost if something goes wrong. 
 the other projects on the host for a moment: agree on a time.
 
 1. `deploy/remote.sh check`: no `FAIL`, now with the restart policy of every container. Then `deploy/remote.sh backup`, so that a
-   dump exists.
+   backup exists.
 2. **The real test:** the administrator restarts the machine (`sudo systemctl reboot`). Nobody logs in.
    **Its stand-in**, when a restart of the machine is not allowed: the administrator restarts Docker
    (`sudo systemctl restart docker`). That shows that our containers come back by themselves and in the right order. It does not
@@ -268,13 +275,38 @@ the other projects on the host for a moment: agree on a time.
    does.
 3. After about five minutes: `deploy/remote.sh status`. Everything is `ok`; every line under "Containers" says `since` a time after
    the restart, and after the real test "the machine runs since" says the same.
-4. If our database does not start after that: `deploy/remote.sh restore <dump> --fresh` with the dump of point 1 (OPERATIONS.md,
+4. If our database does not start after that: `deploy/remote.sh restore newest --fresh` (OPERATIONS.md,
    "The database does not start"). Better to have seen it once now than the first time with real messages.
 5. **Which of the two was done**, when, and by whom: write it into your host facts. After the stand-in
    the answers of step 2 about the passphrase and the power cut are all there is; say so in that entry.
 
 A power cut cannot be tried on a shared machine. If the site does not come back after one: `remote.sh check` names what is
 missing, and `remote.sh up` starts it.
+
+## 6b. Where the backups go
+
+Since `up` backups are made on the host itself. They have to go to another disk, better another machine: a folder on the host that lies on
+one, also a network mount, or a machine that the host reaches over SSH.
+
+```sh
+ssh <host> "grep ' <mount point> ' /proc/self/mountinfo"                  # a network mount: is it there? One line
+deploy/remote.sh backup target <name> <folder>                         # or <user>@<machine>:<folder>. Shows what it found, then asks
+deploy/remote.sh backup list                                           # one backup there
+deploy/remote.sh backup test                                           # it comes back, read from there
+deploy/remote.sh status
+```
+
+- Nobody has to be root, and nothing is prepared at the destination. "not mounted now": whoever runs the host brings the mount back
+  first.
+- Everybody who can read that folder can read every message, unless backups are encrypted: OPERATIONS.md, "Encryption".
+- An sshfs mount: ask for `ConnectTimeout=10` among its options. Without it the mount stays dead after a reset of the other
+  machine.
+- How often and how many: the page Backup. Every day at 03:30 and 5 are the defaults.
+- **What no plain backup holds:** `.env` and the files of `secrets/`. Both into the password manager, now and after every change
+  (`scp '<host>:yanshu/secrets/*' <a folder that is not synced>`, attach them, delete them there).
+
+**Check:** `status` shows a good backup at that destination and a trial restore that passed; the next morning's one says that most
+of it was there already. After the next restart of the host the next backup comes by itself, also when the mount came up later.
 
 ## 7. Acceptance
 
@@ -287,8 +319,9 @@ missing, and `remote.sh up` starts it.
 3. In the web UI, open the page with the connection instructions. Connect one session each of Claude Code, Antigravity (with the
    configuration entry from that page), Codex, and a second Antigravity with the address only. Let them join a group. Each request
    shows three codes on the web page: tap the one that agent printed in its terminal. Tap a wrong one once, on purpose: the
-   request is rejected and the agent has to ask again. After the first approval of each: `ls -la ~/.yanshu` on that person's
-   machine shows the folder as `drwx------` and one more `.key` file. Do it once with a Claude Code session in auto mode: its details on
+   request is rejected and the agent has to ask again. After the first approval of each: `ls -la .yanshu` in the project
+   that session works in shows one more folder, `drwx------`, with a file `agent.key` in it, and `git status` shows nothing of it. Do it
+   once with a Claude Code session in auto mode: its details on
    the web page show that computer's name at 主機名稱 ("Host name"). If auto mode blocks the command that saves the key, know why
    before you announce the site (`doc/cli_trials.md`).
 4. **Long connections through Cloudflare** could not be tested before deployment: leave the site open and all four agents waiting for

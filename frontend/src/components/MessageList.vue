@@ -5,7 +5,7 @@ import type { MessageOut } from '../api/types.ts'
 import { t } from '../i18n/index.ts'
 import { scrollInPane } from '../lib/a11y.ts'
 import { useNow } from '../lib/clock.ts'
-import { dayKey, dayLabel } from '../lib/format.ts'
+import { copiedText, dayKey, dayLabel } from '../lib/format.ts'
 import { useThreads, type ThreadKey } from '../stores/threads.ts'
 import ActionRow from './ActionRow.ts'
 import AppIcon from './AppIcon.vue'
@@ -40,6 +40,23 @@ const windowed = computed(() => !!state.value.later)
 let stepping = false
 let lastTop = 0
 let lastHeight = 0
+/** Where the page itself put the conversation, and how to find that place again: what comes late (the lead's badge, the
+    message box, an announcement) changes the heights around it. Until the reader scrolls, or does anything else. */
+let chosen: { at: number; room: number; all: number; again: () => boolean } | null = null
+/** A screen reader may press and write without a pointer or a key. */
+const ACTS = ['pointerdown', 'keydown', 'wheel', 'click', 'input'] as const
+const release = () => void (chosen = null)
+/** Not while the information of the group covers the conversation: the way back is no word about the place. */
+const acted = () => void (scroller.value?.clientHeight && release())
+/** `again` puts the conversation in its place; false: that place is no more. */
+function choose(again: () => boolean): void {
+  const there = again()
+  const box = scroller.value!
+  chosen = there ? { at: box.scrollTop, room: box.clientHeight, all: box.scrollHeight, again } : null
+}
+/** Moved, and no height has changed: that was the reader, whatever they scroll with. With another height it may be the
+    browser, which moves up what has too little left below it, also for a moment that nothing here gets to see. */
+const moved = (box: HTMLElement) => !!chosen && Math.abs(box.scrollTop - chosen.at) >= 1 && box.clientHeight === chosen.room && box.scrollHeight === chosen.all
 
 const rows = computed(() => {
   let last = ''
@@ -51,7 +68,30 @@ const rows = computed(() => {
   })
 })
 
+/** Of all copy buttons one is a stop for the Tab key, or the way to the message box would be as long as the conversation: the
+    newest, then the one that was gone to. Up and down lead to the others. */
+const gone = ref('')
+const stop = computed(() => {
+  const all = state.value.items
+  return (all.find(({ id }) => id === gone.value) ?? all.findLast((message) => copiedText(message)))?.id
+})
+const COPIES = '.item footer .btn'
+function onKey(event: KeyboardEvent): void {
+  const from = event.target as HTMLElement
+  if (!from.matches(COPIES) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  const all = [...content.value!.querySelectorAll<HTMLElement>(COPIES)]
+  const at = all.indexOf(from)
+  const to = { ArrowUp: all[at - 1], ArrowDown: all[at + 1], Home: all[0], End: all.at(-1) }[event.key]
+  if (!to) return
+  event.preventDefault()
+  to.focus()
+}
+function onFocus({ target }: FocusEvent): void {
+  if ((target as HTMLElement).matches(COPIES)) gone.value = (target as HTMLElement).closest<HTMLElement>('.item')!.dataset.id!
+}
+
 function scrollDown(): void {
+  release()
   if (scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight
   atEnd.value = true
   held.value = false
@@ -66,23 +106,39 @@ function inView(el: Element): boolean {
 /** The forms this reader can answer that are on the screen. */
 const forms = () => [...(content.value?.querySelectorAll('.question .form') ?? [])].filter(inView)
 const playing = () => [...(content.value?.querySelectorAll<HTMLMediaElement>('video, audio') ?? [])].some((player) => !player.paused && inView(player))
+/** Somebody is in one of them, or watches something: it must not move out of sight. */
+const busy = () => playing() || forms().some((form) => form.matches(':focus-within'))
 /** One of them was begun: something is entered, or the focus is inside. Not the focus alone: Safari gives none to a radio
-    button that is tapped. The choices must not move under the finger. Nor what somebody watches out of sight. */
-const answering = () => playing() || forms().some((form) => form.matches('[data-begun], :focus-within'))
+    button that is tapped. The choices must not move under the finger. */
+const answering = () => busy() || forms().some((form) => form.matches('[data-begun]'))
 
-/** The end is where it is: say so, or messages that nobody saw count as read, and nothing tells of them. */
-function hold(): void {
+/** The end is where it is: say so, or messages that nobody saw count as read, and nothing tells of them. `still`: no way to
+    the end is offered, for the sake of a form in view. */
+function hold(still = true): void {
   atEnd.value = !!scroller.value && nearEnd(scroller.value)
-  held.value = !atEnd.value
+  held.value = still && !atEnd.value
 }
+
+const rowOf = (id: string | undefined) => (id ? content.value?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`) : null)
+const hasForm = (row: Element | null | undefined) => !!row?.querySelector('.question .form')
 
 /** The newest message. A form for this reader that is taller than the window from its first line, everything else by its end. */
 function toNewest(): void {
   const id = state.value.items.at(-1)?.id
-  const row = id ? content.value?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`) : null
-  if (!scroller.value || !row?.querySelector('.question .form') || row.offsetHeight <= scroller.value.clientHeight) return scrollDown()
-  scrollInPane(row)
-  hold()
+  if (!scroller.value || !rowOf(id)) return scrollDown()
+  let first = false
+  choose(() => {
+    const row = rowOf(id)
+    const form = hasForm(row)
+    first ||= form && row!.offsetHeight > scroller.value!.clientHeight
+    if (!first) scrollDown()
+    else {
+      if (form) scrollInPane(row!)
+      hold(form)
+    }
+    // A form that was settled elsewhere has no first line to begin with: from now on as if the reader had scrolled here.
+    return !!row && (form || !first)
+  })
 }
 
 /** To the newest message, also out of a window. */
@@ -109,11 +165,13 @@ function report(): void {
   if (newest && !windowed.value && atEnd.value && document.visibilityState === 'visible' && scroller.value?.getClientRects().length) emit('seen', newest)
 }
 
-const nearEnd = (box: HTMLElement) => box.scrollHeight - box.scrollTop - box.clientHeight < 48
+/** Covered it measures 0, and is nowhere. */
+const nearEnd = (box: HTMLElement) => box.clientHeight > 0 && box.scrollHeight - box.scrollTop - box.clientHeight < 48
 
 function onScroll(): void {
   const box = scroller.value
   if (!box) return
+  if (moved(box)) release()
   const before = atEnd.value
   // Content that grew also leaves a gap, before the resize observer closes it: only moving up means leaving the end.
   if (nearEnd(box)) atEnd.value = true
@@ -176,14 +234,20 @@ async function seek(id: string): Promise<void> {
     stepping = false
     return scrollDown()
   }
+  // Before the place is measured: its line stands above the messages.
+  seeking.value = ''
   await nextTick()
   stepping = false
-  const row = content.value?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)
-  seeking.value = ''
-  if (!row) return scrollDown()
-  scrollInPane(row, 'center')
+  const row = rowOf(id)
+  if (!scroller.value || !row) return scrollDown()
+  choose(() => {
+    const row = rowOf(id)
+    if (row) scrollInPane(row, 'center')
+    // Of a form that is the newest one there is no newer to go to, as when the conversation opens at it.
+    hold(hasForm(row) && id === state.value.items.at(-1)?.id)
+    return !!row
+  })
   row.focus({ preventScroll: true })
-  if (scroller.value) atEnd.value = nearEnd(scroller.value)
   onScroll()
 }
 watch(
@@ -201,7 +265,10 @@ watch(
     const follow = own || ((atEnd.value || (!!scroller.value && nearEnd(scroller.value))) && !answering())
     await nextTick()
     if (follow) return own ? scrollDown() : toNewest()
-    if (atEnd.value) hold()
+    if (atEnd.value) {
+      release()
+      hold()
+    }
     if (atEnd.value) report()
     else missed.value += added.length
   },
@@ -218,6 +285,17 @@ onMounted(() => {
     // A form is held where it is: when the keyboard takes room, its field must come along.
     if (box.clientHeight < lastHeight) box.querySelector('.question .form textarea:focus')?.scrollIntoView({ block: 'nearest' })
     lastHeight = box.clientHeight
+    if (moved(box) || busy()) release()
+    // Before the end is looked for: a form a little taller than the window counts as at the end, too.
+    if (chosen && box.clientHeight && !stepping) {
+      choose(chosen.again)
+      // Nothing scrolled, so no event says it.
+      if (atEnd.value) {
+        missed.value = 0
+        report()
+      }
+      if (chosen) return
+    }
     if (!atEnd.value || windowed.value || stepping) return
     if (answering()) hold()
     else box.scrollTop = box.scrollHeight
@@ -231,6 +309,7 @@ onMounted(() => {
     { root: scroller.value ?? null, rootMargin: '200px 0px 0px' },
   )
   document.addEventListener('visibilitychange', report)
+  for (const act of ACTS) document.addEventListener(act, acted, { capture: true, passive: true })
 })
 watch(topMark, (mark, before) => {
   if (before) marks?.unobserve(before)
@@ -240,6 +319,7 @@ onBeforeUnmount(() => {
   sizes?.disconnect()
   marks?.disconnect()
   document.removeEventListener('visibilitychange', report)
+  for (const act of ACTS) document.removeEventListener(act, acted, { capture: true })
 })
 defineExpose({ toEnd })
 </script>
@@ -248,7 +328,7 @@ defineExpose({ toEnd })
   <div class="holder">
     <div ref="scroller" class="pane-body paper scroller" tabindex="0" role="region" :aria-label="t('messages.region', { name })" @scroll.passive="onScroll">
       <!-- New messages are read out by the live region in App.vue; here it would also read older ones as they load. -->
-      <div ref="content" class="column broad thread" role="log" aria-live="off" :aria-label="t('common.label.messages')">
+      <div ref="content" class="column broad thread" role="log" aria-live="off" :aria-label="t('common.label.messages')" @keydown="onKey" @focusin="onFocus">
         <div v-if="state.next" ref="topMark" class="older">
           <button type="button" class="btn" :disabled="state.loadingOlder" @click="older">
             {{ state.loadingOlder ? t('common.loading') : t('messages.older') }}
@@ -265,7 +345,7 @@ defineExpose({ toEnd })
         <template v-for="{ message, day } in rows" :key="message.id">
           <div v-if="day" class="chip day">{{ day }}</div>
           <div class="item" :data-id="message.id" :class="{ found: message.id === target }" tabindex="-1">
-            <MessageBubble :message="message" :context="context" :lead="lead" />
+            <MessageBubble :message="message" :context="context" :lead="lead" :stop="message.id === stop" />
           </div>
         </template>
         <!-- Both ways on from a window, in the flow: a floating button would lie on top of the other one. -->

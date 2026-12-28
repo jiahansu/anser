@@ -4,7 +4,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { FormAnswer } from '../../../src/api/types.ts'
 import type { Asked } from '../../../mock/world.ts'
 import { API, expect, main, tr, type Mock } from '../app.ts'
-import { agentPath, type Screen } from './shared.ts'
+import { agentPath, type Screen, WIDE, WRITTEN } from './shared.ts'
 
 export const ASKER = 'claude-後端'
 export const GROUP = 'API v2 遷移'
@@ -160,6 +160,10 @@ export const screens: Screen[] = [
   inTodo('todo-form', (mock) => ask(mock)),
   inTodo('todo-form-agree', (mock) => askOne(mock, '計畫：1. 停寫舊表 2. 複製 3. 讀取改走新表。這樣可以嗎？', { template: 'agree_disagree' })),
   inTodo('todo-form-yes-no', (mock) => askOne(mock, '現在可以重啟測試資料庫嗎？', { template: 'yes_no' }, null)),
+  // What explains a question, with every mark: of a form, of a single one, and one that begins with the table.
+  form('form-written', { ...inGroup, before: (mock) => ask(mock, [{ ...FORM[0]!, question: `先部署到哪一個環境？\n${WRITTEN}` }, ...FORM.slice(1)], WRITTEN) }),
+  inTodo('todo-form-written', (mock) => askOne(mock, `這樣**可以**嗎？\n${WRITTEN}`, { template: 'yes_no' })),
+  inTodo('todo-form-wide', (mock) => askOne(mock, WIDE, { template: 'agree_disagree' }, null)),
   step('form-limits', () => [], () => ({ picked: [`A ${FULL.slice(2)}`], own: SAID }), LIMITS),
   step('form-limits-review', () => [
     { picked: [`A ${FULL.slice(2)}`], own: SAID },

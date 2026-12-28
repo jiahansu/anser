@@ -11,13 +11,14 @@ export function announce(text: string): void {
   clearTimer = setTimeout(() => (announcement.value = ''), 8000)
 }
 
-/** Brings an element to the upper edge of the pane that scrolls it, or to the middle. `scrollIntoView` also moves what
-    stands around that pane: with large text or in a low window the page's header leaves the screen. */
+/** Brings an element to the upper edge of the pane that scrolls it, or to the middle: there only what fits, or its first
+    lines would stand above the pane. `scrollIntoView` also moves what stands around that pane: with large text or in a low
+    window the page's header leaves the screen. */
 export function scrollInPane(el: HTMLElement, to: 'start' | 'center' = 'start'): void {
   const pane = el.closest<HTMLElement>('.pane-body')
   if (!pane) return
   const [own, box] = [el.getBoundingClientRect(), pane.getBoundingClientRect()]
-  pane.scrollTop += own.top - box.top - (to === 'start' ? parseFloat(getComputedStyle(el).scrollMarginTop) || 0 : (pane.clientHeight - own.height) / 2)
+  pane.scrollTop += own.top - box.top - (to === 'center' && own.height < pane.clientHeight ? (pane.clientHeight - own.height) / 2 : parseFloat(getComputedStyle(el).scrollMarginTop) || 0)
 }
 
 export const isVisible = (el: Element | null): el is HTMLElement => el instanceof HTMLElement && el.getClientRects().length > 0

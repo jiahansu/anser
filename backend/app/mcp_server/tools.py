@@ -36,6 +36,7 @@ from app.services import (
     inbox,
     joins,
     key_file,
+    leads,
     media,
     members,
     messages,
@@ -302,6 +303,8 @@ class Tools:
             body: Body = {"group": results.group(view) | ({"pause": pause} if (pause := results.pause(view)) else {})}
             if found is None:
                 return body | {"note": texts.MEMBERS_HIDDEN}
+            if duties := await leads.duties(session, await session.get_one(Agent, caller.agent_id), view.group):
+                body["your_duties"] = duties
             body["announcement"] = await _announcement(session, caller, view.group.id)
             return results.with_members(body, found, caller)
 
@@ -563,16 +566,17 @@ class Tools:
             # The messages go out without it; whoami offers it again.
             return {}
 
-    def _saving(self, command: str | None) -> Body:
-        if command is None:
+    def _saving(self, offer: key_file.Offer | None) -> Body:
+        if offer is None:
             return {}
-        return {"save_with": command, "save_note": texts.save_note(self.settings.key_link_minutes)}
+        return {"save_with": offer.command, "save_note": texts.save_note(self.settings.key_link_minutes, moves=offer.moves)}
 
     def _messages(
         self, caller: Caller, batch: Batch, checked: bool, save: Literal["first", "last"] | None, *, nowhere: bool
     ) -> Body:
         last = batch.items[-1].no
         spoken = [item for item in batch.items if item.kind != MessageKind.SYSTEM]
+        leading = texts.OVERALL.format(to=batch.report_to) if batch.report_to else ""
         following = texts.handle(
             last,
             more=batch.more,
@@ -580,7 +584,11 @@ class Tools:
             direct=any(item.audience == Audience.DIRECT and item.kind != MessageKind.ANSWER for item in spoken),
             again=any(item.again for item in batch.items),
             stranger=any(item.stranger for item in spoken),
-            in_private=any(item.stranger and item.group_id is None for item in spoken),
+            in_private=any(
+                item.group_id is None and item.sender.type == ActorType.USER and not item.sender.is_your_user for item in spoken
+            ),
+            # Beside a full batch there is no room for it.
+            leading=leading if batch.size + results.size(leading) <= inbox.MAX_BYTES else "",
             save=save,
             nowhere=nowhere,
         )
@@ -613,8 +621,11 @@ class Tools:
                 # Beside the longest messages there is no room for it.
                 asking = body | {"next": texts.standing_next(last, more=batch.more, ask=True)}
                 body = asking if results.fits(asking | {"context": []}) else body
+        place = {name: body[name] for name in ("status", "conversation")}
+        if batch.conversation.duties:
+            told = place | {"your_duties": batch.conversation.duties} | body
+            body = told if results.fits(told) else body
         if about := batch.conversation.announcement:
-            place = {name: body[name] for name in ("status", "conversation")}
             told = place | {"announcement": about.for_agent(standing=True)} | body
             # The request and what was said before it matter more.
             body = told if results.fits(told) else body | {"announcement_left_out": "group_info shows it"}
@@ -664,7 +675,8 @@ class Tools:
             body = {"question_id": question.public_id, "status": question.status, "asked": {"name": asked.display_name}} | place
             form = question.form
             if form is None:
-                return body | {"next": texts.ASKED_BY_STANDING if caller.standing else texts.ASKED}
+                beside = texts.ASKED if question.user_id == caller.user_id else texts.ASKED_OTHER
+                return body | {"next": texts.ASKED_BY_STANDING if caller.standing else beside}
             if caller.standing:
                 return body | {"next": texts.ASKED_FORM_BY_STANDING}
             if question.user_id != caller.user_id:
@@ -853,15 +865,21 @@ async def _unread(session: AsyncSession, caller: Caller, shown: Sequence[int] = 
 
 
 async def _rules(session: AsyncSession, caller: Caller, own: Sequence[directory.OwnGroup]) -> list[Body]:
-    """For an agent whose context was cut: where an announcement stands, and whether it is its own user's rule."""
+    """For an agent whose context was cut: what it owes as a lead; where an announcement stands, and whether it is its own
+    user's rule."""
+    agent = await session.get_one(Agent, caller.agent_id)
+    duties = {one.group.id: await leads.duties(session, agent, one.group, brief=True) for one in own if one.group and one.is_lead}
     inside = {} if caller.standing else {one.group.id: one for one in own if one.group and one.status == MemberStatus.ACTIVE}
     wrote = await announcements.writers(session, [*inside])
 
     def told(one: directory.OwnGroup) -> Body:
-        if one.group is None or one.group.id not in wrote:
+        if one.group is None:
             return {}
+        leading: Body = {"your_duties": duties[one.group.id]} if one.group.id in duties else {}
+        if one.group.id not in wrote:
+            return leading
         by_own_user = wrote[one.group.id] is not None and wrote[one.group.id] == caller.user_id
-        return {"announcement": texts.ANNOUNCEMENT_OF_USER if by_own_user else texts.ANNOUNCEMENT_OF_OTHERS}
+        return leading | {"announcement": texts.ANNOUNCEMENT_OF_USER if by_own_user else texts.ANNOUNCEMENT_OF_OTHERS}
 
     return [told(one) for one in own]
 

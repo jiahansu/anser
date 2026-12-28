@@ -21,6 +21,7 @@
 - The logo above the product's belongs to the installation: the folder mounted over `public/brand/`, which names none (`lib/operator.ts`). Never import one, never a company's name in a text.
 - No request to another host: fonts and icons ship with the app. The CSP in `nginx.conf` is what the tests run under. One exception: the video's frame of `www.youtube-nocookie.com`, made by a press on play in `FilmPlayer.vue` and nowhere else; no script, picture or font of it, no second host. It keeps its `referrerpolicy`: without one YouTube plays nothing (error 153). The film's subtitles = a file on YouTube, never also in the picture: the player shows it unasked. No test reaches it: `film: true` in `tests/e2e/app.ts`.
 - Help page: what it tells people to do changed ⇒ its text in the same change, every language. A label it quotes, or a command (`IN_TERMINAL`) ⇒ `tests/unit/help.test.ts`. The ids in `PARTS` are addresses people pass on: never renamed.
+- Backups: a destination is a name here. No field, no request and no log line takes or shows where it leads, but the list for administrators; a destination is made on the host.
 - `/api/events` carries hints only. New data ⇒ a refetch in `src/stores/live.ts`, never content from the event.
 - `src/api/types.ts` = THE wire shapes (contract section 8 points here; the backend follows it). API change ⇒ `types.ts`, `src/api/index.ts` and `mock/` in the same change.
 - `host_name` and `connection` of an agent (`AgentConnection.vue`) = claims of others: text only, never in a title, URL, notification, `aria-label` or list.
@@ -38,7 +39,14 @@
 - Refused for want of an answer ⇒ focus on the text field, never on a choice: the first space typed would pick it, Enter send it.
 - How a question ended that left the to-do ⇒ `api.question`; not to be read ⇒ `unclear`, never a made-up state.
 - An answer the hub took whose reply was lost ⇒ "answered", never "not sent" (`QuestionCard.vue`, `ours`).
+- What somebody wrote, shown whole ⇒ `MessageText.vue`; in one line ⇒ `inShort()`. As typed: system messages, names, choices, a form's own questions, an answer that is a choice, what stands inside a link. Never `v-html`, no Markdown library.
+- A mark of Markdown counts only where nobody writes it by accident (`lib/markdown.ts`, why: `../doc/markdown.md`). Rule changed ⇒ the text that asks for it into `tests/unit/markdown_samples.json`, plain ones too.
+- Only an http(s) address itself can be pressed, in full; a label stands beside it. Never this site's `/files`, `/api`, `/mcp`.
+- A block of code: copied = seen, and beside our button nothing of the agent's but a language. Elements drawn ≤ characters typed, else one message stops the page.
+- A dark bubble ⇒ its own `--text-*` colors for `MessageText.vue`.
+- Copied from a message ⇒ `copiedText()` (`lib/format.ts`): as written, without what nobody sees. Its icon: always seen, no ground of its own, in the footer behind the time; one Tab stop for the whole conversation, arrows to the others (`MessageList.vue`).
 - Scroll to a message or a step ⇒ `scrollInPane` (`lib/a11y.ts`): `scrollIntoView` takes the header off the screen in a low window.
+- Where a conversation opens (newest message, search hit) ⇒ through `choose()` (`MessageList.vue`), never `scrollTop` alone: what comes late (lead badge, message box) would move it.
 - A conversation holds still while a form in view is begun (`MessageList.vue`, `answering`): nothing else may scroll it.
 - Connect code: state of `lib/connectCode.ts` for `ConnectPage.vue` only; never a store, storage, URL, title, notification or log. Shown and copied only while it is the newest; no fetch inside a click. A stranger's request ⇒ the to-do says so after the decision, never on the card.
 - Approval codes: three buttons, each named by its code alone. Nothing the page writes (notice, title, log, storage) singles one out; a wrong tap is a rejection, shown until read.
@@ -58,17 +66,18 @@
 
 Measured on every screen, zh-TW and en, 320 to 1920 px, 100% and 200% text: `tests/e2e/buttons.ts`.
 
+- First: does it need a button? A name, a tile ⇒ a press on it, a pencil says so (`NameInPlace.vue`, `.dress`); never a long press alone. A value to copy ⇒ `<CopyButton small>` right behind it, in `.value`; with its word only where copying is what the page is for. Seldom added ⇒ `.line-btn`. A choice to confirm ⇒ its button comes with the change (a group's lead). What waits for a decision (approve, refuse, enable), kick, delete, pause ⇒ always a button with its word. Seldom done with an entry of a list ⇒ `MoreMenu.vue`, last in its `.row`, `.danger` last. Menus ⇒ `lib/menu.ts`, no other kind.
 - `.btn` and nothing of its own: one height, radius, weight. `.primary` = the ONE main action of a card, form, dialog or row; `.danger` = red edge, `.solid` only in the dialog that confirms. Chosen (`aria-pressed`) is not main.
 - Alone in a card, form, dialog, note or foot ⇒ full width: a direct child of the stack. Never short at the left or in the middle.
 - With a hint of its own ⇒ both in `.act`, the hint under it.
-- Beside a value, a person, a row of a list ⇒ `.rows` around the list, `.has-acts` on the row, as LAST child the button or an `ActionRow`: one column at the right, all as wide as the widest label. Facts and a list in one pane ⇒ one `.rows` around both (`GroupInfoPane.vue`). Two or four actions ⇒ `.two`, `.four` with `<ActionRow pairs>`; much to say in a row ⇒ `.many`.
+- Beside a value, a person, a row of a list ⇒ `.rows` around the list, `.has-acts` on the row, as LAST child the button or an `ActionRow`: one column at the right, all as wide as the widest label. One pane ⇒ one column. Two actions ⇒ `.two`, more ⇒ a menu; much to say in a row ⇒ `.many`.
 - Beside a field or a sentence, alone in its card ⇒ `.beside`.
 - Two or more of equal standing ⇒ `<ActionRow>`: equal shares, all under each other once one label lacks room. `decision` = back left, action right, action on top; without it (choices, actions of a row) the order stays, `.danger` last.
 - Foot of a pane ⇒ `.foot`. Of a dialog whose error stays with its buttons ⇒ `.dialog-foot` around both.
-- Acts at once, without a question ⇒ never beside or under "Cancel" in its row: a button of its own below (`NameDialog.vue`, `away`).
+- Acts at once, without a question ⇒ never beside or under "Cancel" in its row: a button of its own below (`away` of `lib/naming.ts`).
 - Label changes after a press ⇒ never wider than before, or the room for it from the start (`CopyButton.vue`).
 - A press moves the rows of a list ⇒ `useRest()` (`lib/rest.ts`): the second tap of a double one hits somebody else.
 - Text link ⇒ on a line of its own, never beside a button.
 - Only an icon ⇒ `.icon-only`, with an `aria-label`; in a column as wide as the others.
 - No width, `align-self` or flex on a button in a component's style. A label that does not fit ⇒ a shorter label, every language.
-- Looks of their own, no others: `.send` (a blue pill), `.attach` (inside the text field), `.still`, `.picture`, `.screen` (pictures to press), `.option` (a line of an opened menu), `.microsoft` (Microsoft's rules), `.code` (taller), the icon buttons of `PaneHeader`, `.jump` and `.older` (over and in a conversation).
+- Looks of their own, no others: `.send` (a blue pill), `.attach` (inside the text field), `.still`, `.picture`, `.screen` (pictures to press), `.option` (a line of an opened menu), `.in-place`, `.dress`, `.line-btn`, `.microsoft` (Microsoft's rules), `.code` (taller), the icon buttons of `PaneHeader`, `.jump` and `.older` (over and in a conversation).

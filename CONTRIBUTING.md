@@ -10,7 +10,7 @@ Pictures and the samples that the tests play are in Git LFS: `git lfs install` o
 without it.
 
 - The contract is `doc/architecture.md`: change it together with the code. A decision gets a row in `doc/decisions.md`.
-- `AGENTS.md` (and those in `backend/` and `frontend/`) are the working rules, for people as for coding agents. Where things are:
+- `AGENTS.md` (and those in `backend/`, `frontend/` and `deploy/`) are the working rules, for people as for coding agents. Where things are:
   `CODE_MAP.md`.
 - Code, comments, documents and commit messages in English. Texts of the page are vue-i18n keys, in `zh-TW`, `zh-CN`
   (`doc/glossary_zh-CN.md`) and `en`.

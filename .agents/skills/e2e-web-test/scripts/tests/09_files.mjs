@@ -7,7 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import { assert, bubble, composer, dialog, equal, eventually, expect, heard, hook, list, main, scenario, sha256, signInAs, toast } from "../lib/harness.mjs";
+import { BASE_URL, assert, bubble, composer, dialog, equal, eventually, expect, heard, hook, list, main, scenario, sha256, signInAs, toast } from "../lib/harness.mjs";
 import { BLUE, colour, colourAt, given, media, playing, png } from "../lib/pictures.mjs";
 
 const s = scenario("09");
@@ -218,7 +218,7 @@ export default {
         await expect(entry).toContainText(`檔案 ${name}：Keep this one ${s.tag}`);
         await entry.click();
         await expect(card(page, name)).toHaveAttribute("data-state", "ready");
-        await expect(main(page).locator(".pane-head")).toContainText("只有你和它看得到");
+        await expect(main(page).locator(".pane-head")).toContainText("只有你和能登入主機的人看得到");
         equal((await ana.web.get(`/groups/${group.id}/messages`)).items.some((message) => message.file?.id === sent.file_id), false, "the file shows in the group");
         equal((await ben.web.raw("GET", `/files/${sent.file_id}`)).status >= 400, true, "a colleague's download of it is refused");
         equal((await reader.refused("get_file", { file_id: sent.file_id })).code, "FILE_NOT_FOUND", "another agent's get_file");
@@ -526,6 +526,58 @@ export default {
         await expect(card(page, film)).toContainText(`已由 ${boss.name} 刪除`);
         await expect(card(page, film).locator("video")).toHaveCount(0);
         equal((await ben.web.raw("GET", `/files/${sent.file_id}/play`)).status, 410, "GET /api/files/{fid}/play");
+      },
+    },
+    {
+      id: "9.18",
+      name: "A HEIC photo: with the decoder it is seen and goes out as an upright JPEG that an agent opens; without it stays the file it is",
+      async fn(page) {
+        const on = process.env.HEIC_DECODER === "1";
+        const [bytes, chosen, theirs] = [media("photo.heic"), `photo-${s.tag}.HEIC`, `site-${s.tag}.heic`];
+        const [asked, missing] = [[], []];
+        page.on("request", (request) => /\/assets\/(libheif|heic)/.test(request.url()) && asked.push(new URL(request.url()).pathname));
+        page.on("response", (response) => response.status() === 404 && missing.push(response.url()));
+        await openGroup(page);
+        await reader.drain();
+        // The profile rounds: as near to the blue as a JPEG comes.
+        const blue = async (canvas, what) => {
+          const seen = await colour(canvas);
+          assert(seen?.every((value, at) => Math.abs(value - BLUE[at]) < 8), `${what}: ${seen}`);
+        };
+        const shared = await share(theirs, bytes);
+        await expect(card(page, theirs)).toBeVisible();
+        equal((await stored(shared.file_id)).picture, "image/heic", "what the hub finds");
+        await picker(page).setInputFiles([given(chosen, bytes, "image/heic")]);
+        const name = on ? chosen.replace("HEIC", "jpg") : chosen;
+        await expect(tray(page).getByRole("listitem")).toHaveText(new RegExp(`^${name}[\\d.]+ KB$`));
+        if (on) await eventually(() => blue(tray(page).locator("canvas"), "the small look at it"));
+        await box(page).fill(`On site ${s.tag}`);
+        await post(page).click();
+        await heard(page, "已廣播");
+        const [message] = await posted(name);
+        const got = await reader.receive((one) => one.file?.file_id === message.file.id, { what: "the photo" });
+        equal([got.file.type, /open it to see it/.test(got.note)], on ? ["image/jpeg", true] : ["image/heic", false], "what the agent reads");
+        const fetched = (await reader.fetchByShell(message.file.id)).bytes;
+        if (on) {
+          for (const one of [theirs, name]) await eventually(() => blue(card(page, one).locator("canvas"), one));
+          equal(fetched.subarray(0, 3).toString("hex"), "ffd8ff", "a JPEG");
+          assert(bytes.includes("Yanshu Test Camera") && !fetched.includes("Yanshu Test Camera") && !fetched.includes("GPS"), "camera and place are left behind");
+          await card(page, theirs).getByRole("button", { name: `放大 ${theirs}` }).click();
+          const large = dialog(page).getByRole("img", { name: theirs });
+          await eventually(async () => equal(await large.evaluate((el) => [el.width, el.height]), [700, 1200], "upright, as it was taken"));
+          await dialog(page).getByRole("button", { name: "關閉" }).click();
+        } else {
+          assert(fetched.equals(bytes), "the bytes that were chosen");
+          for (const one of [theirs, name]) await expect(card(page, one).locator("canvas")).toHaveCount(0);
+          equal(asked, [], "nothing is asked for that is not there");
+        }
+        const [download] = await Promise.all([page.waitForEvent("download"), card(page, theirs).getByRole("link", { name: `下載 ${theirs}` }).click()]);
+        assert(fs.readFileSync(await download.path()).equals(bytes), "the download is the file the agent shared");
+        equal(missing, [], "addresses that are not there");
+        const loose = /unsafe-eval/;
+        const policy = async (route) => (await page.request.get(BASE_URL + route)).headers()["content-security-policy"];
+        assert(!loose.test(await policy(`/g/${group.id}`)), "the page itself never runs WebAssembly");
+        if (on) equal(await policy(asked.find((route) => route.includes("heic.worker"))), "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'", "the policy of the worker");
       },
     },
   ],

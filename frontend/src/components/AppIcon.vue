@@ -27,11 +27,15 @@ const PATHS = {
   plug: 'M9 4v5M15 4v5M7 9h10v3a5 5 0 0 1-10 0zM12 17v4',
   file: 'M7 3.5h7l4 4v13H7zM14 3.5v4h4',
   megaphone: iconPath('megaphone')!,
+  backup: 'M4.5 6.5c0-1.7 3.4-3 7.5-3s7.5 1.3 7.5 3-3.4 3-7.5 3-7.5-1.3-7.5-3v11c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-11M12 12.5v5M9.8 15.3l2.2 2.2 2.2-2.2',
   download: 'M12 4v11M7 10.5l5 5 5-5M5 20h14',
   clip: 'M18.8 11.2l-7.7 7.7a4.6 4.6 0 0 1-6.5-6.5l8-8a3.1 3.1 0 0 1 4.4 4.4l-7.8 7.8a1.55 1.55 0 0 1-2.2-2.2l7-7',
   globe: iconPath('globe')!,
   unfold: 'M6 9l6 6 6-6',
   close: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
+  pencil: 'M4.5 19.5l1-4.5L16 4.5l3.5 3.5L9 18.5zM13.5 7l3.5 3.5',
+  more: 'M6 12v.01M12 12v.01M18 12v.01',
+  copy: 'M9 9h10.5v10.5H9zM15 9V4.5H4.5V15H9',
 } as const
 
 export type IconName = keyof typeof PATHS

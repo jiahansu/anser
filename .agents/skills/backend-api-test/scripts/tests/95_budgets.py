@@ -54,11 +54,8 @@ def t95_1() -> str:
 
 def t95_2() -> str:
     boss = hub.admin()
-
-    def warnings() -> dict:
-        return {w["kind"]: w["at"] for w in boss.get("/todo")["warnings"]}
-
-    found = warnings()
+    hub.no_backups()
+    found = {w["kind"]: w["at"] for w in boss.get("/todo")["warnings"]}
     expect(
         "signin_secret" in found, f"the sign-in secret of this stack ends within 30 days: a warning for administrators: {found}"
     )
@@ -70,17 +67,7 @@ def t95_2() -> str:
         todo = who.get("/todo")
         entries = sum(len(part) for part in todo.values() if isinstance(part, list))
         eq(who.get("/chats")["todo_count"], entries, f"todo_count of {who.email} is every entry of the to-do's lists")
-    # What the nightly dump on the host runs after each success, with a date of 27 hours ago.
-    hub.sql(
-        "INSERT INTO ops_status (name, at) VALUES ('backup', now() - interval '27 hours') ON CONFLICT (name) DO UPDATE SET at = excluded.at"
-    )
-    old = warnings()
-    expect("backup_old" in old and old["backup_old"], f"the last backup is older than 26 hours: a warning with its time: {old}")
-    count = boss.get("/chats")["todo_count"]
-    hub.sql("INSERT INTO ops_status (name, at) VALUES ('backup', now()) ON CONFLICT (name) DO UPDATE SET at = now()")
-    expect("backup_old" not in warnings(), "a fresh backup clears it")
-    eq(boss.get("/chats")["todo_count"], count - 1, "warnings count in the administrator's to-do")
-    return "administrators are warned of an old backup and of a sign-in secret that ends soon"
+    return f"administrators are warned of a sign-in secret that ends soon: {found['signin_secret'][:10]}"
 
 
 def t95_3() -> str:
@@ -195,7 +182,7 @@ def t95_5() -> str:
 
 STEPS = [
     ("95.1", "The last administrator cannot be removed", t95_1),
-    ("95.2", "Administrator warnings: old backup, sign-in secret that ends soon", t95_2),
+    ("95.2", "Administrator warnings: a sign-in secret that ends soon; the to-do's count", t95_2),
     ("95.3", "nginx: 100 open /mcp connections per address", t95_3),
     ("95.4", "The file store's limit of 5 GB", t95_4),
     ("95.5", "60 sign-in attempts per address in ten minutes", t95_5),

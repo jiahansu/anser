@@ -20,9 +20,15 @@
       "you": "問你",
       "other": "問 {name}"
     },
+    "copyWhat": "訊息",
     "onlyTo": "只傳給 {name}",
     "onlyToYou": "只傳給 你",
     "answerTo": "回答：{question}",
-    "inGroup": "在「{group}」"
+    "inGroup": "在「{group}」",
+    "code": {
+      "name": "程式碼",
+      "what": "程式碼"
+    },
+    "table": "表格"
   }
 }

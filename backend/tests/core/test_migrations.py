@@ -13,7 +13,10 @@ from uuid import uuid4
 
 import asyncpg
 import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
+from app.db import Database
 from app.models import Base
 
 BACKEND = Path(__file__).parents[2]
@@ -31,6 +34,7 @@ INSTALLED: dict[str, str] = {
     "0006_announcement.py": "bf687ed364673850d6281ea02b1351a0172a2d29fce2f8e851ad6631bea26531",
     "0007_agent_details.py": "06a0def50ac01d1b5e2030e9ae4c7c30c40dd289499115a30bcd246e722efd71",
     "0008_host_names_told_before.py": "b2a28db87a0c9543b728b4b8326d903be3aa8b6e74f0aa9156854fbe4f5060cd",
+    "0009_backup.py": "bbd7f32844c81d6374aa0453a0a36b2227b16cc860fd95a783fd38ba25d2d0fa",
 }
 
 type Migrate = Callable[..., subprocess.CompletedProcess[str]]
@@ -220,11 +224,15 @@ def test_migrate_names_a_refused_setting_once(migrate: tuple[str, Migrate]) -> N
     assert refused.stderr.count("validation error for Settings") == 1 and "key_idle_days" in refused.stderr
 
 
-def _down(url: str, to: str) -> None:
-    alembic = [Path(sys.executable).parent / "alembic", "downgrade", to]
+def _alembic(url: str, *words: str) -> None:
+    call = [Path(sys.executable).parent / "alembic", *words]
     env = os.environ | {"YANSHU_DATABASE_URL": url}
-    back = subprocess.run(alembic, cwd=BACKEND, env=env, capture_output=True, text=True, check=False)
-    assert back.returncode == 0, back.stderr
+    done = subprocess.run(call, cwd=BACKEND, env=env, capture_output=True, text=True, check=False, timeout=120)
+    assert done.returncode == 0, done.stderr
+
+
+def _down(url: str, to: str) -> None:
+    _alembic(url, "downgrade", to)
 
 
 def test_an_agent_from_before_the_aliases_has_none(migrate: tuple[str, Migrate]) -> None:
@@ -315,6 +323,85 @@ def test_files_of_people_and_the_way_back(migrate: tuple[str, Migrate]) -> None:
     assert asyncio.run(left()) == ([("message", "[b.txt] look"), ("file", "look")], ["f-agents"])
     again = run()
     assert again.returncode == 0, again.stderr
+
+
+async def _everything(url: str) -> dict[str, list[str]]:
+    """Every row of every table."""
+    connection = await asyncpg.connect(url)
+    tables = [row[0] for row in await connection.fetch("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")]
+    found = {}
+    for table in tables:
+        found[table] = [row[0] for row in await connection.fetch(f'SELECT to_jsonb(t)::text FROM "{table}" t ORDER BY 1')]
+    await connection.close()
+    return found
+
+
+def test_the_backups_take_nothing_and_leave_nothing(migrate: tuple[str, Migrate]) -> None:
+    """0009 on a database in use, back and forth again: every row of the version before stays, also the note of its nightly
+    dump, which that version reads again when it is put back."""
+    url, run = migrate
+    _alembic(url, "upgrade", "0003")
+    ann = asyncio.run(_with_hermes(url))["ann"]
+    _alembic(url, "upgrade", "0008")
+    asyncio.run(_run(url, """INSERT INTO ops_status (name, detail) VALUES ('backup', '{"kind": "nightly", "bytes": 1}')"""))
+    before = asyncio.run(_everything(url))
+    assert len(before["users"]) == 3 and len(before["agents"]) == 3 and before["ops_status"]
+
+    new = {"backup_settings", "backup_runs"}
+    for _ in range(2):
+        done = run()
+        assert done.returncode == 0, done.stderr
+        after = asyncio.run(_everything(url))
+        assert after.keys() - before.keys() == new and [after[table] for table in sorted(new)] == [[], []]
+        assert {t: rows for t, rows in after.items() if t not in {*new, "alembic_version"}} == {
+            t: rows for t, rows in before.items() if t != "alembic_version"
+        }
+        # With something in them: what somebody asked for must not hold the way back.
+        asyncio.run(
+            _run(
+                url,
+                f"INSERT INTO backup_settings (asked_at, asked_by_id) VALUES (now(), '{ann}');"
+                "INSERT INTO backup_runs (id, kind, state, started_at, asked_by_id) "
+                f"VALUES (gen_random_uuid(), 'manual', 'running', now(), '{ann}')",
+            )
+        )
+        _down(url, "0008")
+        assert asyncio.run(_everything(url)) == before
+
+
+async def test_backup_settings_hold_only_what_the_host_can_read(db: Database) -> None:
+    """A value that the host refuses would stop every later change on the page from reaching it."""
+    async with db.engine.begin() as connection:
+        await connection.execute(text("INSERT INTO backup_settings DEFAULT VALUES"))
+        row = (await connection.execute(text("SELECT * FROM backup_settings"))).mappings().one()
+    assert {name: value for name, value in row.items() if name != "changed_at"} == {
+        "id": 1,
+        "enabled": True,
+        "every": "day",
+        "hours": 6,
+        "weekday": 1,
+        "monthday": 1,
+        "at_time": "03:30",
+        "keep": 5,
+        "target": "here",
+        "asked_at": None,
+        "asked_by_id": None,
+    }
+    refused = {
+        "id": ["2"],
+        "every": ["'year'", "''"],
+        "hours": ["0", "5", "24"],
+        "weekday": ["0", "8"],
+        "monthday": ["0", "32"],
+        "at_time": ["'24:00'", "'3:30'", "'03:60'", "'03:30:00'", "E'03:30\\n'"],
+        "keep": ["4", "61"],
+        "target": ["''", "'-a'", "'A'", "'a b'", "E'a\\tb'", "'a/b'", f"'{'a' * 32}'"],
+    }
+    for column, values in refused.items():
+        for value in values:
+            with pytest.raises(IntegrityError, match="violates check constraint"):
+                async with db.engine.begin() as connection:
+                    await connection.execute(text(f"UPDATE backup_settings SET {column} = {value}"))
 
 
 def test_where_an_agent_runs_comes_and_goes(migrate: tuple[str, Migrate]) -> None:

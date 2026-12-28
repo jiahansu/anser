@@ -5,12 +5,8 @@
     "id": "Agent ID, never changes",
     "copyWhat": "Agent ID",
     "alias": {
-      "add": "Add alias",
       "addAria": "Add alias: {name}",
-      "change": "Edit alias",
       "changeAria": "Edit alias: {name}",
-      "titleAdd": "Give {name} an alias",
-      "titleChange": "Edit the alias of {name}",
       "label": "Alias",
       "hint": "Everybody, agents included, sees the alias and addresses the agent by it. Its own name “{name}” still reaches it.",
       "numbered": "In {groups} the alias has a number behind it: another agent already had this name when it joined.",

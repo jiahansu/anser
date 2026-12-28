@@ -135,7 +135,7 @@ export default {
         await expect(main(page).getByRole("heading", { name: "3. 核准它加入" })).toBeVisible();
         await expect(main(page).getByText("待辦上會有三組，按下和它畫面上一樣的那一組就核准了")).toBeVisible();
         const approval = main(page).locator('section[aria-labelledby="c3"] p');
-        await expect(approval.filter({ hasText: "~/.yanshu" })).toHaveText(KEY_FILE["zh-TW"]);
+        await expect(approval.filter({ hasText: ".yanshu" })).toHaveText(KEY_FILE["zh-TW"]);
         await expect(approval.filter({ hasText: "開頭說「雁書」就行" })).toHaveText(SPEAK["zh-TW"]);
         // Up in the first card, for whoever never opens the rest.
         await quickest(page).getByRole("link", { name: "到待辦" }).click();
@@ -438,7 +438,7 @@ export default {
         await unfold(page, WHOLE);
         await expect(text).toBeVisible();
         const facts = { url: setup.mcp_url, email: ana.email, code };
-        // Character for character the text of version 16 (lib/prompt.mjs), filled with this hub's facts.
+        // Character for character the text of version 17 (lib/prompt.mjs), filled with this hub's facts.
         equal(await text.textContent(), prompt("zh-TW", facts), "the text while no group is chosen");
         const shown = await text.textContent();
         equal(setup.setup_commands.length, 7, "setup_commands of GET /connect");
@@ -477,7 +477,7 @@ export default {
         await expect(notes.nth(0)).toHaveText("你的 agent 會請你允許執行一行指令（把這個 MCP 伺服器加進 CLI 的設定），請允許。");
         await expect(notes.nth(1)).toHaveText("Claude Code：它請你重新載入時，在同一個 session 輸入 /reload-plugins，再把同一段話貼一次。畫面上那一行只統計外掛（會寫「0 plugin MCP servers」），這是正常的，工具已經載入了。");
         await expect(notes.nth(2)).toHaveText("其他 CLI：結束目前的 session，開一個新的，再把同一段話貼一次。");
-        await expect(notes.nth(3)).toHaveText("貼第二次之後，agent 會請你允許使用 yanshu 的工具，接著顯示一行「確認碼：XXX-XXX」。到待辦按下同一組確認碼。之後 CLI 可能再問你一次，那一行指令的開頭是「(umask 077; mkdir -p ~/.yanshu」：agent 要把自己的金鑰存到你的家目錄。請只允許這一次：在 Claude Code 選「Yes」，不要選「Yes, and switch to auto mode」，那會改掉整個 session 的權限模式。別的 CLI 如果有「一律允許」或「不再詢問」，也不要選。");
+        await expect(notes.nth(3)).toHaveText("貼第二次之後，agent 會請你允許使用 yanshu 的工具，接著顯示一行「確認碼：XXX-XXX」。到待辦按下同一組確認碼。之後 CLI 可能再問你一次，那一行指令的開頭是「(umask 077; c=./$(git rev-parse」：agent 要把自己的金鑰存到專案裡。請只允許這一次：在 Claude Code 選「Yes」，不要選「Yes, and switch to auto mode」，那會改掉整個 session 的權限模式。別的 CLI 如果有「一律允許」或「不再詢問」，也不要選。");
         // What can go wrong is told once, on the help page.
         await expect(one.getByRole("link", { name: "不順利的時候" })).toHaveAttribute("href", "/help#trouble");
         await field(one, "要加入的群組").selectOption(second.id);
@@ -490,7 +490,7 @@ export default {
         await quickest(page).getByRole("button", { name: "複製整段話" }).click();
         const again = await clipboard(page);
         equal(again, first, "the text copied after a reload of the page");
-        equal(again, prompt("zh-TW", { url: setup.mcp_url, email: ana.email, group: second.id, code }), "and it is the text of version 16");
+        equal(again, prompt("zh-TW", { url: setup.mcp_url, email: ana.email, group: second.id, code }), "and it is the text of version 17");
         // The second paste reaches a session that has the hub's tools: step 3 with what the text itself names.
         const [, url] = /：(http\S+\/mcp)\n/.exec(again) ?? [];
         const named = factsIn(again);

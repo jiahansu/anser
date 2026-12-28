@@ -334,17 +334,24 @@ export default {
       async fn(page) {
         await openGroup(page);
         const renamed = s.label("Launch week");
-        await info(page).getByRole("button", { name: "改名，群組名稱" }).click();
-        const box = dialog(page);
-        await expect(box.getByLabel("群組名稱")).toHaveValue(group.name);
-        await box.getByLabel("群組名稱").fill(renamed);
-        await box.getByRole("button", { name: "改名", exact: true }).click();
+        const name = (now) => info(page).getByRole("button", { name: `改名：${now}`, exact: true });
+        const field = info(page).getByLabel("群組名稱");
+        await name(group.name).click();
+        await expect(field).toHaveValue(group.name);
+        await field.fill("Not this");
+        await field.press("Escape");
+        await expect(name(group.name)).toBeFocused();
+        await name(group.name).click();
+        await field.fill(renamed);
+        await field.press("Enter");
         await expect(toast(page, "群組已改名，並通知全群組")).toBeVisible();
+        await expect(name(renamed)).toBeFocused();
         await expect(main(page).getByRole("heading", { level: 2, name: renamed })).toBeVisible();
         await expect(entry(page, renamed)).toBeVisible();
         await expect(main(page).locator(".thread .system").filter({ hasText: renamed })).toBeVisible();
         const told = await mine.receive((message) => message.kind === "system" && message.text.includes(renamed), { what: "the rename notice" });
         assert(told.text.includes(group.id) && told.text.includes(group.name), `the notice names the id and the old name: ${told.text}`);
+        await expect(main(page).locator(".thread .system").filter({ hasText: "Not this" })).toHaveCount(0);
         equal((await ana.web.get(`/groups/${group.id}`)).name, renamed, "the name behind the same id");
         group.name = renamed;
       },
@@ -657,6 +664,98 @@ export default {
         await expect(main(page)).toContainText(`${ana.name} 移除「${group.name}」的公告`);
         await expect(main(page)).toContainText(`${ana.name} 更新「${group.name}」的公告`);
         await expect(main(page)).not.toContainText("docs/launch.md");
+      },
+    },
+    {
+      id: "3.25",
+      name: "Common Markdown is shown formatted, of an agent and of a person; the agent, the API and the copy button have the text as written",
+      async fn(page) {
+        const code = `npm test -- "refunds*"\n\n  # ${s.tag}`;
+        const written = (who) =>
+          `## 結論 ${who} ${s.tag}\n\n**可以**合併，\`refunds\` 除外；__init__.py 不變。retry**3**次，n**2 照舊。\n\n1. 先跑測試\n2. 再合併\n\n\`\`\`sh\n${code}\n\`\`\`\n\n| 測試 | 通過 |\n|---|--:|\n| 訂單 | 41 |\n\n見[對照表](https://docs.example.com/orders-v2)，不是 <b>這裡</b>。`;
+        await openGroup(page);
+        await theirs.drain();
+        await mine.send(written("agent"), "all", group.id);
+        await expect(bubble(page, `結論 agent ${s.tag}`)).toBeVisible();
+        await say(page, written("person"));
+        for (const who of ["agent", "person"]) {
+          const one = bubble(page, `結論 ${who} ${s.tag}`);
+          await expect(one.locator(".head")).toHaveText(`結論 ${who} ${s.tag}`);
+          await expect(one.getByRole("heading")).toHaveCount(0); // the outline of the page stays its own
+          await expect(one.locator(".message-text strong")).toHaveText(["可以", "3"]);
+          await expect(one.getByRole("listitem")).toHaveText(["1. 先跑測試", "2. 再合併"]);
+          await expect(one.getByRole("cell")).toHaveText(["訂單", "41"]);
+          await expect(one.locator("pre")).toHaveText(code);
+          await expect(one).toContainText("__init__.py 不變");
+          await expect(one).toContainText("不是 <b>這裡</b>。");
+          await expect(one).toContainText("n**2 照舊");
+          await expect(one).not.toContainText(/\*\*(?!2)/);
+          // The address is read before it is pressed; the label is no link.
+          await expect(one).toContainText("見對照表 (https://docs.example.com/orders-v2)");
+          const link = one.getByRole("link");
+          await expect(link).toHaveText("https://docs.example.com/orders-v2");
+          for (const [name, value] of [["href", "https://docs.example.com/orders-v2"], ["target", "_blank"], ["rel", "noopener noreferrer"], ["referrerpolicy", "no-referrer"]]) await expect(link).toHaveAttribute(name, value);
+        }
+        await bubble(page, `結論 agent ${s.tag}`).getByRole("button", { name: "複製程式碼" }).click();
+        await heard(page, "已複製程式碼");
+        equal(await page.evaluate(() => navigator.clipboard.readText()), code, "the clipboard");
+        await expect(entry(page, group.name)).toContainText(`你：結論 person ${s.tag} 可以合併，refunds 除外`);
+
+        // What the button copies is what is seen: no command behind a wide gap, nothing invisible, no last line break.
+        const trap = `git pull${" ".repeat(240)}; echo ${s.tag}`;
+        await mine.send(`陷阱 ${s.tag}\n\`\`\`按右邊的按鈕\n${trap}\u200b\u{e0041}\n\n\`\`\``, "all", group.id);
+        const last = bubble(page, `陷阱 ${s.tag}`);
+        await expect(last.locator(".top")).toHaveText(/^程式碼\s*複製$/);
+        equal(await last.locator("pre").evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true, "the end of the line is in sight");
+        await last.getByRole("button", { name: "複製程式碼" }).click();
+        await expect(last.getByRole("button", { name: "已複製程式碼" })).toBeVisible();
+        equal(await page.evaluate(() => navigator.clipboard.readText()), trap, "the clipboard");
+
+        for (const who of ["agent", "person"]) {
+          const got = await theirs.receive((message) => message.text.includes(`${who} ${s.tag}`), { ack: false });
+          equal(got.text, written(who), `what the other agent got from the ${who}`);
+        }
+        const stored = (await ben.web.get(`/groups/${group.id}/messages`)).items.map((message) => message.text);
+        for (const who of ["agent", "person"]) assert(stored.includes(written(who)), `the API has the text of the ${who} as written`);
+
+        // Above the chat: one plain line, formatted when it is opened.
+        await announce(`**1 月 8 日**上線，見[對照表](https://docs.example.com/orders-v2)。`);
+        await expect(strip(page).locator(".text")).toHaveText("1 月 8 日上線，見對照表。");
+        await strip(page).getByRole("button", { name: "展開公告" }).click();
+        await expect(strip(page).locator(".text strong")).toHaveText("1 月 8 日");
+        await expect(strip(page).getByRole("link")).toHaveText("https://docs.example.com/orders-v2");
+        await announce("");
+      },
+    },
+    {
+      id: "3.26",
+      name: "複製訊息: behind every time an icon copies the text as written, of an agent, of a person, of a question with its choices",
+      async fn(page) {
+        await openGroup(page);
+        const written = `**結論** ${s.tag}：\n\n1. 先跑測試\n2. 再合併\n\n| 測試 | 通過 |\n|---|--:|\n| 訂單 | 41 |`;
+        const mineToo = `收到 ${s.tag}\n明天部署`;
+        const copy = async (one, text, what) => {
+          const icon = one.getByRole("button", { name: "複製訊息", exact: true });
+          await expect(icon).toBeVisible();
+          await icon.click();
+          await expect(one.getByRole("button", { name: "已複製訊息" })).toBeVisible();
+          await heard(page, "已複製訊息");
+          equal(await page.evaluate(() => navigator.clipboard.readText()), text, what);
+        };
+        await mine.send(`${written}\u200b\u{e0041}`, "all", group.id);
+        await copy(bubble(page, `結論 ${s.tag}`), written, "the agent's message in the clipboard");
+        await say(page, mineToo);
+        await copy(bubble(page, `收到 ${s.tag}`), mineToo, "the person's message in the clipboard");
+        const asked = `先部署哪一個？ ${s.tag}`;
+        const question = await mine.tool("ask_user", { text: asked, group: group.id, options: ["訂單", "退款"] });
+        await copy(bubble(page, asked), `${asked}\n\n- 訂單\n- 退款`, "the question in the clipboard");
+        await mine.tool("resolve_question", { question_id: question.question_id, withdrawn: true });
+
+        await bubble(page, asked).locator("footer .btn").focus();
+        await page.keyboard.press("ArrowUp");
+        await expect(bubble(page, `收到 ${s.tag}`).locator("footer .btn")).toBeFocused();
+        await expect(main(page).locator(".system").first()).toBeAttached();
+        await expect(main(page).locator(".system button")).toHaveCount(0);
       },
     },
   ],

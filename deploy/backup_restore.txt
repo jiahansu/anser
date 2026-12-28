@@ -1,0 +1,30 @@
+This folder is one complete backup of a Yanshu hub. It needs no other folder and none of the hub's scripts.
+Needs: sha256sum, gzip, and PostgreSQL's own tools in the version that MANIFEST names, or a newer one.
+Room for the whole database as text in /tmp, or in the folder that TMPDIR names, and again in PostgreSQL.
+Who runs them has to be able to read this folder, and to be an account of PostgreSQL that may create databases. On a machine of
+its own that is usually postgres: copy the folder to where that account can read it, and begin with: sudo -u postgres bash
+In the db container of a hub begin with: export PGUSER=yanshu
+
+In this folder, paste all lines from ( to ) at once. They stop at the first error. It worked only if the last thing you
+see is RESTORED, with the number of messages and the time of the newest one.
+
+(
+set -eu
+grep -E '^(stamp|made|release)=' MANIFEST
+sha256sum -c SHA256SUMS > /dev/null
+echo GOOD
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/dump"
+while read -r file piece rest; do
+  case "$file" in rows | end) continue ;; esac
+  gzip -dc "db/$piece.gz" >> "$work/dump/$file"
+done < db/LIST
+createdb -T template0 yanshu_restored
+pg_restore -d yanshu_restored --no-owner --no-privileges --exit-on-error "$work/dump"
+psql -d yanshu_restored -Atc "select 'RESTORED: ' || count(*) || ' messages, the newest of ' || max(created_at) from messages"
+)
+
+No GOOD: a file is damaged or missing; take another backup. After any other error: dropdb yanshu_restored, then again.
+Before a hub runs on it: keys that were given out since then would be given out again, and access that was taken away
+since then is back. deploy/OPERATIONS.md, "A restore", or let the hub's own command do it: deploy/remote.sh restore.

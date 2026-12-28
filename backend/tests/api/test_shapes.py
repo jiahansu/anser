@@ -18,7 +18,7 @@ from app.api.http import METHODS
 from app.errors import Code
 from app.mcp_server.texts import ARGUMENTS
 from app.models import UserStatus
-from app.services import checks, connect_codes, forms, key_file, members, ops, questions, recognition
+from app.services import checks, connect_codes, forms, key_file, members, questions, recognition
 from app.services.identity import Credentials
 from app.settings import Settings
 from tests.api import contract
@@ -198,11 +198,26 @@ def test_the_page_tells_what_the_save_command_does(language: str) -> None:
     """An agent refuses a command that does more than its user's text names, and a person reads how it begins."""
     connect = json.loads((contract.CATALOGUES / language / "connect.json").read_text())["connect"]
     told = connect["prompt"]["rest"]
-    assert all(act in told for act in (key_file.FOLDER, "umask 077", "chmod 700", ".gitignore", "save_with"))
+    acts = (
+        f" {key_file.FOLDER}",
+        "umask 077",
+        "chmod 700",
+        "chmod -N",
+        "xattr",
+        "Dropbox",
+        ".gitignore",
+        " .ignore",
+        "hostname",
+        "mv",
+        "save_with",
+    )
+    assert [act for act in acts if act not in told] == []
     assert key_file.FOLDER in connect["approve"]["keyFile"]
-    assert f"(umask 077; mkdir -p {key_file.FOLDER}" in connect["setup"]["note"]["code"]
+    begins = "(umask 077; c=./$(git rev-parse"
+    assert key_file._save_command("name", "url", None).startswith(begins)
+    assert begins in connect["setup"]["note"]["code"] and begins in connect["approve"]["keyFile"]
     start = json.loads((contract.CATALOGUES / language / "help.json").read_text())["help"]["start"]
-    assert f"(umask 077; mkdir -p {key_file.FOLDER}" in start["key"]["text"]
+    assert begins in start["key"]["text"]
 
 
 def test_every_declared_type_can_be_read() -> None:
@@ -211,7 +226,7 @@ def test_every_declared_type_can_be_read() -> None:
         params = found.interfaces[name].params if name in found.interfaces else ()
         problems(f"{name}<string>" if params else name, object())
     assert {"GroupOut", "MessagePage", "TodoOut", "ConnectOut", "StandingOut"} <= set(found.interfaces)
-    assert set(found.fields_of("GroupDetail")) == set(found.fields_of("GroupOut")) | {"members", "announcement"}
+    assert set(found.fields_of("GroupDetail")) == set(found.fields_of("GroupOut")) | {"members", "announcement", "owner"}
 
 
 # --- the routes ---
@@ -337,6 +352,14 @@ async def test_no_answer_depends_on_the_language_asked_for(browser: OpenBrowser,
 
 # --- one scene through every route ---
 
+BACKUP_TARGET = {
+    "name": "here", "kind": "here", "usable": True, "hard_links": True, "same_disk": True, "free": 2**40,
+    "public_key": "ssh-ed25519 AAAA yanshu backup", "limited": True,
+    "generations": [
+        {"name": "000001_20261226-033004", "made": "2026-12-25T19:30:04+00:00", "kind": "manual", "bytes": 1, "release": "x"},
+    ],
+}  # fmt: skip
+
 
 async def test_a_bit_of_everything_has_the_declared_shape(
     browser: OpenBrowser, world: World, settings: Settings, monkeypatch: pytest.MonkeyPatch
@@ -347,7 +370,9 @@ async def test_a_bit_of_everything_has_the_declared_shape(
     boss_user, ann_user = await world.user("boss", admin=True), await world.user("ann")
     await world.user("pat", status=UserStatus.PENDING)
     boss, ann = await browser(boss_user), await browser(ann_user)
-    await world.do(ops.record, ops.BACKUP, clock.now() - timedelta(hours=30))
+    await world.backup_ran(clock.now() - timedelta(hours=30), bytes=2**40, added=0, mended=1, generation="000001_20261226-033004")
+    await world.backup_ran(state="failed", kind="manual", problem="no_room", detail="df: full", asked_by_id=boss_user.id)
+    await world.host_seen(targets=[BACKUP_TARGET, {"name": "nas", "kind": "ssh", "usable": False}])
 
     busy, quiet, gone = [await world.group(ann_user, name) for name in ("Busy", "Quiet", "Gone")]
     lead = await world.agent(ann_user, busy, quiet, name="chief", brand="codex", session_id="s-1")
@@ -431,6 +456,10 @@ async def test_a_bit_of_everything_has_the_declared_shape(
         await read(reader, f"/agents/{helper.public_id}/direct")
     await boss.get("/admin/users")
     assert (await boss.get("/admin/domains"))["items"] == [listed["domain"]]
+    await boss.patch("/admin/backup", {"every": "week"})
+    await boss.post("/admin/backup/run")
+    await read(boss, "/admin/backup")
+    await read(boss, "/ops")
     await boss.delete(f"/admin/domains/{listed['domain']['id']}")
     await boss.post("/admin/standing-agents", {"name": "Second", "brand": "hermes"})
     await boss.post(f"/admin/standing-agents/{helper.public_id}/rotate-key")
@@ -444,7 +473,8 @@ async def test_a_bit_of_everything_has_the_declared_shape(
     assert [len(todo[part]) for part in ("questions", "offline_agents", "lead_offline_groups", "paused_groups")] == [1, 1, 2, 2]
     assert todo["users"] is None and todo["warnings"] is None and len(todo["unattended_groups"]) == 1
     of_boss = await boss.get("/todo")
-    assert {w["kind"] for w in of_boss["warnings"]} == {"backup_old", "signin_secret"} and len(of_boss["users"]) == 1
+    # Weekly now: a backup of yesterday is not too old.
+    assert {w["kind"] for w in of_boss["warnings"]} == {"signin_secret"} and len(of_boss["users"]) == 1
     assert {g["pause_reason"] for g in todo["paused_groups"]} == {"limit", "user"}
     seen = (await ann.get(f"/groups/{gid}/messages", limit=200))["items"]
     assert {m["kind"] for m in seen} == {"message", "progress", "question", "answer", "system"}

@@ -72,7 +72,7 @@ async def all_agents(
 
 @router.get("/agents/{aid}")
 async def one_agent(me: Me, aid: AgentId, session: Session) -> AgentDetail:
-    return shapes.agent_detail(await directory.agent_view(session, aid), me)
+    return await shapes.agent_detail(session, await directory.agent_view(session, aid), me)
 
 
 @router.get("/agents/{aid}/messages")

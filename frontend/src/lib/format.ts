@@ -2,8 +2,10 @@
     (`time`, `status`, `notices`). Pure but for that language: `now` is always an argument. */
 import type { AdminWarning, AgentOut, DirectChat, FileOut, FileState, FormAnswer, FormQuestion, GroupOut, JoinOut, MemberOut, MessageOut, Presence, QuestionOut, Receipt, Sender, TodoOut, UserRef } from '../api/types.ts'
 import { eventText } from '../i18n/events.ts'
-import { list, t, tCode } from '../i18n/index.ts'
+import { list, t, tCode, type MessageKey } from '../i18n/index.ts'
+import { visible } from './announcement.ts'
 import { headOf, isFixed, lettered } from './forms.ts'
+import { parse, plain } from './markdown.ts'
 
 export { announcementText } from './announcement.ts'
 export { domainInput, ruleDomain, waitingAt } from './domains.ts'
@@ -25,6 +27,8 @@ const MONTHS = [
   'time.month.dec',
 ] as const
 const DAY = 86_400_000
+/** By its number, 1 (Monday) to 7. */
+export const weekday = (n: number): string => t(WEEKDAYS[n % 7]!)
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
@@ -92,8 +96,14 @@ export function presence(agent: Pick<AgentOut, 'presence' | 'last_seen_at'>, now
   return t('status.presence.offlineFor', { duration: duration(now.getTime() - Date.parse(agent.last_seen_at)) })
 }
 
-/** `unconfirmed`: taken twice or more and still not confirmed, so probably stuck. */
-export function receiptText(message: Pick<MessageOut, 'audience' | 'receipt'>): string {
+/** An agent without a session looks for messages about every minute. Whoever waits is told so while it does; behind a message
+    that has waited for long it would be no longer true, also if the agent still looks. */
+const SOON = 5 * 60_000
+export const readSoon = (message: Pick<MessageOut, 'created_at'>, to: Pick<AgentOut, 'kind' | 'presence'> | undefined, now: Date): boolean =>
+  to?.kind === 'standing' && to.presence === 'listening' && now.getTime() - Date.parse(message.created_at) < SOON
+
+/** `unconfirmed`: taken twice or more and still not confirmed, so probably stuck. `soon`: `readSoon`. */
+export function receiptText(message: Pick<MessageOut, 'audience' | 'receipt'>, soon = false): string {
   const receipt: Receipt | null = message.receipt
   if (!receipt) return ''
   const direct = message.audience === 'direct'
@@ -101,7 +111,7 @@ export function receiptText(message: Pick<MessageOut, 'audience' | 'receipt'>): 
   if (direct) {
     if (receipt.acked > 0) return t('status.receipt.read')
     if (receipt.offered > 0) return t(stuck ? 'status.receipt.deliveredUnconfirmed' : 'status.receipt.delivered')
-    return receipt.pending > 0 ? t('status.receipt.waiting') : t('status.receipt.never')
+    return receipt.pending > 0 ? t(soon ? 'status.receipt.waitingSoon' : 'status.receipt.waiting') : t('status.receipt.never')
   }
   const counts = [
     receipt.acked > 0 && t('status.receipt.count.read', { n: receipt.acked }),
@@ -156,6 +166,8 @@ export function senderName(message: Pick<MessageOut, 'mine' | 'sender'>): string
 }
 
 export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
+/** What somebody wrote, as one line without its marks: a list, a notice, a quoted question. More than its beginning is never seen. */
+export const inShort = (text: string) => oneLine(plain(parse(text.slice(0, 1000)))) || oneLine(text)
 
 /** The size of a file: bytes, then KB, MB, GB with 1,024 to a step and one decimal below ten. */
 export function fileSize(bytes: number): string {
@@ -198,9 +210,9 @@ export function fileNote(file: Pick<FileOut, 'state' | 'expires_at' | 'deleted_b
 export function lineOf(message: Pick<MessageOut, 'text' | 'file'> & Partial<Pick<MessageOut, 'kind' | 'event' | 'question'>>): string {
   const { kind, question } = message
   if (kind === 'question' && question) return questionLine(question)
-  if (kind === 'answer' && question?.answers) return (question.form?.length ?? 0) > 1 ? t('status.line.formAnswer', { text: oneLine(question.text) }) : oneLine(formText(question, question.answers))
-  if (kind === 'announcement') return message.text ? t('status.line.announcement', { text: oneLine(message.text) }) : t('status.line.announcementRemoved')
-  const text = oneLine(message.kind === 'system' ? eventText({ text: message.text, event: message.event ?? null }) : message.text)
+  if (kind === 'answer' && question?.answers) return (question.form?.length ?? 0) > 1 ? t('status.line.formAnswer', { text: inShort(question.text) }) : oneLine(formText(question, question.answers))
+  if (kind === 'announcement') return message.text ? t('status.line.announcement', { text: inShort(message.text) }) : t('status.line.announcementRemoved')
+  const text = message.kind === 'system' ? oneLine(eventText({ text: message.text, event: message.event ?? null })) : inShort(message.text)
   if (!message.file) return text
   return text ? t('status.line.fileWithNote', { name: message.file.name, text }) : t('status.line.file', { name: message.file.name })
 }
@@ -244,8 +256,9 @@ export const canKick = (agent: Pick<AgentOut, 'kind' | 'owner' | 'presence'>, me
 export const canRemove = (agent: Pick<AgentOut, 'kind' | 'owner'>, me: Me): boolean => agent.kind === 'session' && canManage(agent, me)
 /** Bring into a group without its asking: a public one, and one's own without a session, which cannot ask. */
 export const canBringIn = (agent: Pick<AgentOut, 'kind' | 'public' | 'owner'>, me: string | undefined): boolean => agent.public || (agent.kind === 'standing' && agent.owner.id === me)
-/** Write to it in private: its own user, and everybody to a public one. */
-export const canChat = (agent: Pick<AgentOut, 'owner' | 'public'>, me: string | undefined): boolean => agent.public || agent.owner.id === me
+/** Write to it in private: its own user, everybody to a public one, and a group's owner to its lead (`AgentDetail`). */
+export const canChat = (agent: Pick<AgentOut, 'owner' | 'public'> & { leads_for_you?: boolean }, me: string | undefined): boolean =>
+  agent.public || agent.owner.id === me || !!agent.leads_for_you
 /** By its name or by what it calls itself. `needle`: lower-case. */
 export const isCalled = (agent: Pick<AgentOut, 'name' | 'own_name' | 'groups'>, needle: string) =>
   [agent.name, agent.own_name ?? '', ...agent.groups.map((group) => group.called)].some((name) => name.toLowerCase().includes(needle))
@@ -284,10 +297,28 @@ export function formText({ form }: Pick<QuestionOut, 'form'>, answers: FormAnswe
   if (said.length === 1) return said[0]!.answer
   return said.flatMap(({ ask, answer }) => (answer ? [`${ask}\n${answer}`] : [])).join('\n')
 }
-/** What is asked, on one line: the heading, and how many when there are several. */
-export function questionLine({ text, form }: Pick<QuestionOut, 'text' | 'form'>): string {
-  return form && form.length > 1 ? t('status.line.form', { text: oneLine(text), n: form.length }) : oneLine(text)
+/** A question as it was put, with all there was to choose from, a line each. */
+function askedText({ text, options, form }: Pick<QuestionOut, 'text' | 'options' | 'form'>): string {
+  const parts = (form ?? []).map((item, n) => {
+    const choices = item.options.map(({ label, description }, k) => {
+      const said = choiceLabel(item, label)
+      const line = description ? t('common.labelled', { label: said, value: description }) : said
+      return lettered(item) ? t('question.form.choice', { letter: String.fromCharCode(65 + k), label: line }) : `- ${line}`
+    })
+    return [item.question && (form!.length > 1 ? `${n + 1}. ${item.question}` : item.question), ...choices].filter(Boolean).join('\n')
+  })
+  return [text, options.map((label) => `- ${label}`).join('\n'), ...parts].filter(Boolean).join('\n\n')
 }
+/** What of a message is copied: the words as they were written, marks and all, without who, when and whether it was read; and
+    without what nobody sees, or it would be pasted unnoticed. Empty: nothing to copy, as a file without a note, and what the
+    hub itself says. */
+export function copiedText({ kind, text, question }: Pick<MessageOut, 'kind' | 'text' | 'question'>): string {
+  if (kind === 'system' || kind === 'announcement') return ''
+  return visible(kind === 'question' && question ? askedText(question) : kind === 'answer' && question?.answers ? formText(question, question.answers) : text)
+}
+const askedLine = (text: string, form: QuestionOut['form']): string => (form && form.length > 1 ? t('status.line.form', { text, n: form.length }) : text)
+/** What is asked, on one line: the heading, and how many when there are several. */
+export const questionLine = ({ text, form }: Pick<QuestionOut, 'text' | 'form'>): string => askedLine(inShort(text), form)
 
 /** What an agent asks its user to approve: what follows the agent's name or its kind. */
 export function joinTarget(join: Pick<JoinOut, 'kind' | 'group' | 'new_group_name'>): string {
@@ -301,12 +332,15 @@ function joinLine(join: Pick<JoinOut, 'kind' | 'group' | 'new_group_name' | 'age
   return join.kind === 'create' ? t('notices.preview.join.create', { agent, name: join.new_group_name ?? '' }) : t('notices.preview.join.join', { agent, name: join.group?.name ?? '' })
 }
 
+/** What the backup became, and when. */
+const CHANGED = { backup_off: 'status.warning.backup_off', backup_untested: 'status.warning.backup_untested', backup_same_disk: 'status.warning.backup_same_disk', backup_gone: 'status.warning.backup_gone' } as const
 export function warningText(warning: AdminWarning, now: Date): string {
   if (warning.kind === 'signin_secret') {
     if (!warning.at) return t('status.warning.signin_secret.soon')
     const left = Date.parse(warning.at) - now.getTime()
     return left > 0 ? t('status.warning.signin_secret.left', { duration: duration(left), at: dateTime(warning.at) }) : t('status.warning.signin_secret.past', { at: dateTime(warning.at) })
   }
+  if (warning.kind !== 'backup_old') return t(CHANGED[warning.kind], { at: warning.at ? dateTime(warning.at) : '?' })
   return warning.at ? t('status.warning.backup_old.since', { duration: duration(now.getTime() - Date.parse(warning.at)), at: dateTime(warning.at) }) : t('status.warning.backup_old.never')
 }
 
@@ -325,13 +359,21 @@ export function todoCount(todo: TodoOut): number {
   )
 }
 
+const WARNED = {
+  backup_old: 'notices.preview.backup_old',
+  backup_off: 'notices.preview.backup_off',
+  backup_untested: 'notices.preview.backup_untested',
+  backup_same_disk: 'notices.preview.backup_same_disk',
+  backup_gone: 'notices.preview.backup_gone',
+  signin_secret: 'notices.preview.signin_secret',
+} as const satisfies Record<AdminWarning['kind'], MessageKey>
 export function todoPreview(todo: TodoOut): string {
   const join = todo.joins[0]
   if (join) return joinLine(join)
   const question = todo.questions[0]
   if (question) return t('notices.preview.question', { agent: question.agent.name, text: questionLine(question) })
   if (todo.users?.length) return t('notices.preview.users', { n: todo.users.length })
-  if (todo.warnings?.length) return todo.warnings[0]!.kind === 'backup_old' ? t('notices.preview.backup_old') : t('notices.preview.signin_secret')
+  if (todo.warnings?.length) return t(WARNED[todo.warnings[0]!.kind])
   if (todo.paused_groups[0]) return t('notices.preview.paused', { name: todo.paused_groups[0].name })
   if (todo.leaderless_groups[0]) return t('notices.preview.leaderless', { name: todo.leaderless_groups[0].name })
   if (todo.lead_offline_groups[0]) return t('notices.preview.leadOffline', { name: todo.lead_offline_groups[0].name })
@@ -345,7 +387,7 @@ export function noticeItems(todo: TodoOut): Map<string, { title: string; body: s
   const items = new Map<string, { title: string; body: string }>()
   // Without a code: which of the card's three is the agent's is for the user to see on the agent's screen.
   for (const join of todo.joins) items.set(`join:${join.id}`, { title: t('notices.raise.join'), body: joinLine(join) })
-  for (const question of todo.questions) items.set(`question:${question.id}`, { title: t('notices.raise.question', { agent: question.agent.name }), body: questionLine({ ...question, text: oneLine(question.text).slice(0, 200) }) })
+  for (const question of todo.questions) items.set(`question:${question.id}`, { title: t('notices.raise.question', { agent: question.agent.name }), body: askedLine(inShort(question.text).slice(0, 200), question.form) })
   for (const group of todo.paused_groups)
     items.set(`paused:${group.id}:${group.paused_at}`, { title: t('notices.raise.paused', { name: group.name }), body: t('common.sentences', { first: pauseReason(group), second: t('notices.raise.needsConfirm') }) })
   return items

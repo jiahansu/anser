@@ -1,7 +1,7 @@
-// Major item 05 of doc/e2e_test_plan.md: the group lead: appointed, reported to, changed, offline, lost.
+// Major item 05 of doc/e2e_test_plan.md: the group lead: appointed, reported to, changed, offline, lost; the owner it reports to.
 "use strict";
 
-import { assert, bubble, equal, eventually, expect, hook, info, main, scenario, signInAs, toast } from "../lib/harness.mjs";
+import { assert, bubble, composer, equal, eventually, expect, hook, info, main, scenario, signInAs, toast } from "../lib/harness.mjs";
 
 const s = scenario("05");
 let ana;
@@ -10,12 +10,19 @@ let group;
 let captain; // ana's agent
 let worker; // ben's agent
 let spare; // ana's second agent
+let desk; // ana's, of 5.7 to 5.9
+let scout; // ben's agent in it
 
 const head = (page) => main(page).locator(".pane-head");
 const choice = (page) => info(page).locator("form.lead select");
 const member = (page, agent) => info(page).locator(".members li").filter({ hasText: agent.name });
 const decide = (page) => main(page).locator('section[aria-labelledby="t-groups"]');
 const leadItem = (page) => decide(page).locator(`[id="item-${group.id}"]`);
+/** First among the members and, after 全群組, among the recipients. */
+async function leads(page, agent) {
+  await expect(info(page).locator(".members li").first()).toContainText(agent.name);
+  await expect(composer(page).getByLabel("傳給").locator("option").nth(1)).toContainText(agent.name);
+}
 const now = async () => ana.web.get(`/groups/${group.id}`);
 
 async function openGroup(page) {
@@ -29,7 +36,7 @@ async function appoint(page, agent) {
 
 export default {
   id: "05",
-  name: "Group lead: appointed, reported to, offline, lost",
+  name: "Group lead: appointed, reported to, offline, lost; the owner of the group",
   video: "05_lead.mp4",
 
   async setup() {
@@ -42,7 +49,7 @@ export default {
     for (const agent of [captain, worker, spare]) await agent.drain();
   },
   async teardown() {
-    await ana?.web.patch(`/groups/${group.id}`, { lead_agent_id: null }).catch(() => {});
+    for (const one of [group, desk]) if (one) await ana?.web.patch(`/groups/${one.id}`, { lead_agent_id: null }).catch(() => {});
     await s.end();
   },
 
@@ -55,12 +62,11 @@ export default {
         await expect(head(page)).toContainText("沒有群主");
         await expect(choice(page)).toHaveValue("");
         const confirm = info(page).getByRole("button", { name: "發布群主" });
-        await expect(confirm).toBeDisabled(); // nothing chosen yet: nothing to announce
+        await expect(confirm).toHaveCount(0); // nothing chosen yet: nothing to announce
+        await choice(page).selectOption(captain.id);
         await expect(confirm).toHaveText("發布");
         const [box, button] = [await choice(page).boundingBox(), await confirm.boundingBox()];
         equal([button.x, button.width], [box.x, box.width], "the button is as wide as the list");
-        await choice(page).selectOption(captain.id);
-        await expect(confirm).toBeEnabled();
         equal((await now()).lead, null, "the lead before 發布");
         // What others do meanwhile makes the page read the group again: the choice is the user's, and stays.
         const held = spare.wait({ timeout: 30_000 });
@@ -70,6 +76,8 @@ export default {
         await confirm.click();
         await held; // ends with the notice of the new lead
         await expect(toast(page, "已設為群主，並通知全群組")).toBeVisible();
+        await expect(confirm).toHaveCount(0);
+        await expect(choice(page)).toBeFocused();
         await expect(head(page)).toContainText(`群主 ${captain.name}`);
         await expect(member(page, captain).locator(".tag.gold")).toHaveText("群主");
         await expect(main(page).locator(".thread .system").last()).toContainText(`${ana.name} 把 ${captain.name} 設為群主`);
@@ -110,6 +118,12 @@ export default {
         await expect(head(page)).toContainText(`群主 ${spare.name}`);
         await expect(member(page, captain).locator(".tag.gold")).toHaveCount(0);
         equal((await now()).lead.id, spare.id, "the lead");
+        await hook.silent(spare.id, 3); // it was the last to join, too
+        await expect(head(page)).toContainText(`群主 ${spare.name}（離線）`);
+        await leads(page, spare);
+        await appoint(page, captain);
+        await leads(page, captain);
+        await spare.tool("whoami", {});
         await appoint(page, null);
         await expect(toast(page, "已取消群主，並通知全群組")).toBeVisible();
         await expect(head(page)).toContainText("沒有群主");
@@ -179,6 +193,64 @@ export default {
         await expect(decide(page).locator(".said")).toHaveText(`「${group.name}」不指定群主。`);
         await expect(item).toHaveCount(0);
         await eventually(async () => equal((await ana.web.get("/todo")).leaderless_groups.some((one) => one.id === group.id), false, "the group still asks for a lead"));
+      },
+    },
+    {
+      id: "5.7",
+      name: "The owner of the group, a person, stands in its data; the lead's label says whom it coordinates for",
+      async fn(page) {
+        desk = await s.group(ana, "Desk");
+        scout = await s.member(ben, desk, "Scout", "codex");
+        await scout.drain();
+        for (const user of [ana, ben]) {
+          await signInAs(page, user, `/g/${desk.id}`);
+          const row = info(page).locator(".facts > div").filter({ hasText: "擁有者" }).first();
+          await expect(row).toContainText(user === ana ? `${ana.name}（你）` : ana.name);
+          await expect(row).toContainText(ana.email);
+        }
+        await expect(info(page).getByLabel("群主，代表擁有者協調，其他 agent 向它回報")).toBeVisible();
+        equal((await ben.web.get(`/groups/${desk.id}`)).owner.email, ana.email, "the owner, from the API");
+      },
+    },
+    {
+      id: "5.8",
+      name: "A colleague's agent leads: its progress and its question reach the owner in private, who writes back; a colleague sees none of it",
+      async fn(page) {
+        await ana.web.patch(`/groups/${desk.id}`, { lead_agent_id: scout.id });
+        const told = await scout.receive((message) => message.kind === "system" && message.text.includes("is the lead"), { what: "its appointment" });
+        assert(told.text.includes("You lead this group") && told.text.includes(`to="${ana.email}", no \`group\``), `the lead reads whom to ask and to tell: ${told.text}`);
+        await signInAs(page, ana, `/a/${scout.id}`);
+        await expect(head(page)).toContainText("群主，其使用者和登入主機的人看得到");
+        await expect(main(page).locator(".card.start")).toContainText(`${ben.name} 看得到`);
+        const report = `Half of the desk is done ${s.tag}`;
+        await scout.tool("send_message", { text: report, to: ana.email, kind: "progress" });
+        await expect(bubble(page, report).locator("header")).toContainText("回報進度");
+        await expect(bubble(page, report).locator("header")).not.toContainText("向群主");
+        const question = `Ship it on Friday? ${s.tag}`;
+        await scout.tool("ask_user", { text: question, to: ana.email });
+        const card = bubble(page, question);
+        await card.getByRole("textbox").fill("Yes, after lunch");
+        await card.getByRole("button", { name: `回覆 ${scout.name}` }).click();
+        const answer = await scout.receive((message) => message.kind === "answer", { what: "the owner's answer" });
+        equal([answer.text, answer.from.email, answer.from.is_your_user], ["Yes, after lunch", ana.email, false], "the answer as the lead got it");
+        const word = `Then tell the others ${s.tag}`;
+        await composer(page).getByRole("textbox").fill(word);
+        await composer(page).getByRole("button", { name: "傳送" }).click();
+        await scout.receive((message) => message.text === word, { what: "the owner's message" });
+        equal((await ben.web.get(`/agents/${scout.id}/direct`)).items, [], "the lead's own user on the page");
+      },
+    },
+    {
+      id: "5.9",
+      name: "It leads no more: the owner keeps what was written and nobody writes any more",
+      async fn(page) {
+        if (!page.url().endsWith(`/a/${scout.id}`)) await signInAs(page, ana, `/a/${scout.id}`);
+        await ben.web.patch(`/groups/${desk.id}`, { lead_agent_id: null });
+        await expect(main(page)).toContainText(`現在只有 ${ben.name} 能私下寫給 ${scout.name}。`);
+        await expect(head(page)).toContainText("只能看，不能再寫");
+        await expect(composer(page)).toHaveCount(0);
+        await expect(bubble(page, `Half of the desk is done ${s.tag}`)).toBeVisible();
+        equal((await scout.refused("send_message", { text: "one more", to: ana.email })).code, "INVALID_TARGET", "the lead of before writes to the owner");
       },
     },
   ],

@@ -1,11 +1,11 @@
 ---
 name: backend-api-test
 description: >-
-  Run the Yanshu (雁書) backend API test of doc/backend_api_test_plan.md: 18 major items (stack and doors, sign-in,
+  Run the Yanshu (雁書) backend API test of doc/backend_api_test_plan.md: 19 major items (stack and doors, sign-in,
   accounts and approved e-mail domains, agent identity with the key file and a lost key, joining with connect and approval
   code, messages and delivery, waking by held call and by task, pause and caps, questions and question forms, lead and presence,
   public agents, agents without a session and the wake check, groups, lists, search, log and the facts of the connect and the help page, the event stream,
-  files, what must stay closed, the MCP surface on both protocol eras, outage and restart, shared limits; codes, facts
+  files, what must stay closed, the MCP surface on both protocol eras, the settings and warnings of the backups, outage and restart, shared limits; codes, facts
   and events instead of page wording) as black-box HTTP against the Compose stack built from the files as they are,
   producing api_test/<UTC>_<version>/report.md with PASS/FAIL/SKIP per sub-item and the result.json that
   `remote.sh code` requires. Use when asked to "run the API test / backend test on the live stack / 跑後端 API 測試",
@@ -80,23 +80,26 @@ result whose `snapshot` equals the tree of `HEAD` and whose `brand` is the logo 
    at once. Long waits of one item start together (item 06: `waits()`), and nothing joins their group meanwhile.
 5. **Time travel is a fixture.** `hub.shift(...)` must change a row; what follows is asserted over HTTP. Never read
    a table to decide PASS.
-6. **Serial items stop only this stack.** `hub.compose(...)` goes through `services.sh`, which knows one project.
-7. **A product defect stays FAIL** until the product is fixed; do not bend the assertion to the defect.
-8. **Codes, facts and events, never a sentence for a person.** The backend does not know the page's language: assert
+6. **The host is played by its own statements**: `hub.host_says(do, **values)` = `deploy/backup_hub.sql`. What it says is one
+   for the whole hub, so only items that run alone use it, each step from `hub.no_backups()` on.
+7. **Serial items stop only this stack.** `hub.compose(...)` goes through `services.sh`, which knows one project.
+8. **A product defect stays FAIL** until the product is fixed; do not bend the assertion to the defect.
+9. **Codes, facts and events, never a sentence for a person.** The backend does not know the page's language: assert
    `code` with its facts (`field`, `limit`, `status`, …) and, for a system message, `hub.held_event(message, type,
    reason, **facts)`. A code that `/api` answers and the page has no text for fails the run (`ERROR_CODES`).
-9. **Approved domains live in item 02 only.** The list is one for the whole hub and 2.21 fills it to its limit of 50.
+10. **Approved domains live in item 02 only.** The list is one for the whole hub and 2.21 fills it to its limit of 50.
    Domains come from `hub.domain(tag)` (example.org); every account of the suite is at example.com.
-10. **A join brings its user's connect code by itself.** `Agent.call` reads it for `user_email` (`hub.code_for`: the
+11. **A join brings its user's connect code by itself.** `Agent.call` reads it for `user_email` (`hub.code_for`: the
     newest session of the run that still answers, anew each time); `connect_code=None` leaves it out, a text is sent as it
     is. No session for the address: no code. `mcp.code_taken` / `mcp.code_refused` ask whether the hub takes a code
     without making anything. Never retry a refused join: a retry hides a defect. Sign out, replace, disable and
     `hub.age_connect_code` only for an account of the item's own; keep codes out of notes and failure texts (`expect`
     with a sentence, not `eq` on two codes).
-11. **`whoami` gets no connect code by itself:** with one the hub asks the user instead of naming the key file.
+12. **`whoami` gets no connect code by itself:** with one the hub asks the user instead of naming the key file.
     `mcp.recognise(agent, user)` is the lost key that the user decides on. An agent saves its key only where a step says so:
     `agent.save_key(home, told)` runs `save_with` as it stands, `agent.read_key(home, command)` `read_with`,
-    `mcp.fetch_key(told)` fetches the link alone. `home` = `mcp.throw_away_home()`; the helpers refuse a real home folder
+    `mcp.fetch_key(told)` fetches the link alone. `home` = `mcp.throw_away_home()`, with a project in it, a git
+    repository, where the commands run (`within=` a folder below); the helpers refuse a real home folder
     and any command that is not exactly the one the texts describe (`SAVE_WITH`, `READ_WITH`): change those two together
     with the hub's command, never loosen them.
 

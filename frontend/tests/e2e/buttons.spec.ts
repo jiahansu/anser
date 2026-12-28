@@ -1,6 +1,7 @@
 /** The rules for buttons on whole screens: `checkScreen`, in `screens.spec.ts`. Here: each rule once on a fault that is made
     here, or a later change could blind it unnoticed; and what a picture of a screen at rest does not show. */
-import { API, dialog, expect, info, main, opened, settled, test } from './app.ts'
+import type { Page } from '@playwright/test'
+import { announced, API, expect, info, main, settled, test } from './app.ts'
 import { uneven } from './buttons.ts'
 
 const css = (rule: string) => `* { animation: none !important } ${rule}`
@@ -13,7 +14,7 @@ test.describe('the measure', () => {
     ['a short button in the middle', '/me/profile', '.card .btn { align-self: center; width: auto }', /alone on the line, (\d+) px from the left and \1 px/],
     ['buttons beside values, each as wide as its label', '/me/users', '.has-acts > .btn { justify-self: end }', /not one column/],
     ['a row that shares unequally', '/todo', '.actions { grid-auto-columns: auto }', /unequal widths side by side/],
-    ['actions of a list, each as wide as its label', '/me/users', '.has-acts > .actions { grid-template-columns: auto auto }', /unequal widths in a row/],
+    ['actions of a list that share unequally', '/me/users', '.has-acts > .actions { grid-template-columns: 2fr 1fr }', /unequal widths in a row/],
     ['two beside each other and one below', '/todo', '.actions { display: flex; flex-wrap: wrap } .actions > * { flex: 1 1 45% }', /some side by side, some under each other/],
     ['the way back at the right', '/todo', '.actions { direction: rtl }', /read in another order than seen/],
     ['a lower button', '/me/profile', '.btn { min-height: 2.25rem; padding-block: 0 }', /height 2\.25rem, not 2\.75/],
@@ -25,10 +26,12 @@ test.describe('the measure', () => {
     // The button short at the left, its hint or a link at its right.
     ['a short button with its hint beside it', '/me/connect', '.act { flex-direction: row; align-items: center } .act > .btn { flex: none }', /words at the right of "複製/],
     ['the same in the to-do', '/todo', '.act.decline { flex-direction: row; align-items: center } .act.decline > .btn { flex: 0 1 7rem }', /words at the right of "拒絕"/],
-    ['the buttons at the left of their values', `/g/${API}/info`, '.facts > .has-acts { direction: rtl }', /words at the right of "複製/],
-    ['a column that stops before the edge', `/g/${API}/info`, '.facts > .has-acts > .btn { margin-right: 4rem }', /beside a value, 64 px from the right edge/],
+    ['the buttons at the left of their values', '/me/users', '.rows { direction: rtl }', /words at the right of "/],
+    ['a column that stops before the edge', '/me/users', '.has-acts > .actions { margin-right: 4rem }', /beside a value, 64 px from the right edge/],
+    ['an icon at the left of what it copies', `/g/${API}/info`, '.value { direction: rtl }', /words at the right of "複製群組 ID"/],
+    ['an icon away from what it copies', `/g/${API}/info`, '.value { justify-content: space-between }', /"複製群組 ID" \d+ px behind its value/],
+    ['a "⋯" that is not at the edge of its row', '/me/users', '.more { margin-right: 1rem }', /"更多動作：chen@example.com" opens the rest of its row, 16 px from the edge/],
     ['a column in the middle of the card', '/me/users', '.rows { grid-template-columns: minmax(0, 18rem) auto 1fr !important }', /px from the right edge/],
-    ['the facts and the members in two columns', `/g/${API}/info`, '.details { display: block } .details .rows { grid-template-columns: minmax(0, 1fr) auto !important } .facts .btn { min-width: 8rem }', /not one column: "複製.*"踢出"/],
     ['a button across the window', `/g/g-nosuchgroup0`, '.column { max-width: none } .main .card .btn { width: 70rem }', /wider than any card/],
   ] as const)
     test(`sees ${fault}`, async ({ page }) => {
@@ -70,10 +73,10 @@ test.describe('the measure', () => {
     })
 
   test('sees a dangerous action that is not the last', async ({ page }) => {
-    await page.goto('/me/standing')
+    await page.goto(`/g/${API}/info`)
     await settled(page)
-    await main(page).locator('.has-acts .actions').first().evaluate((row) => row.prepend(row.querySelector('.danger')!))
-    expect((await page.evaluate(uneven)).join('\n')).toMatch(/the dangerous one is not the last: "停用"/)
+    await info(page).locator('.has-acts .actions').first().evaluate((row) => row.prepend(row.querySelector('.danger')!))
+    expect((await page.evaluate(uneven)).join('\n')).toMatch(/the dangerous one is not the last: "踢出"/)
   })
 })
 
@@ -82,17 +85,17 @@ test('without room the action comes first, for the eye, the keyboard and a scree
   await page.setViewportSize({ width: 480, height: 800 })
   await page.goto(`/g/${API}/info`)
   await settled(page)
-  await page.addStyleTag({ content: '.dialog-body .btn { letter-spacing: 0.75em }' })
-  await info(page).getByRole('button', { name: '改名' }).click()
-  await opened(page, '群組改名')
-  const [cancel, save] = [dialog(page).getByRole('button', { name: '取消' }), dialog(page).getByRole('button', { name: '改名' })]
-  const order = () => dialog(page).locator('.actions .btn').allInnerTexts()
+  await page.addStyleTag({ content: '.facts .btn { letter-spacing: 0.75em }' })
+  await info(page).getByRole('button', { name: '改名：API v2 遷移' }).click()
+  const form = info(page).locator('form').first()
+  const [cancel, save] = [form.getByRole('button', { name: '取消' }), form.getByRole('button', { name: '儲存' })]
+  const order = () => form.locator('.actions .btn').allInnerTexts()
   const at = async () => [(await cancel.boundingBox())!, (await save.boundingBox())!] as const
   const [left, right] = await at()
-  expect([left.y === right.y, left.x < right.x, await order()]).toEqual([true, true, ['取消', '改名']])
+  expect([left.y === right.y, left.x < right.x, await order()]).toEqual([true, true, ['取消', '儲存']])
   await cancel.focus()
   await page.setViewportSize({ width: 200, height: 800 })
-  await expect.poll(order).toEqual(['改名', '取消'])
+  await expect.poll(order).toEqual(['儲存', '取消'])
   const [lower, upper] = await at()
   expect([upper.y < lower.y, upper.x === lower.x, upper.width === lower.width]).toEqual([true, true, true])
   await expect(cancel).toBeFocused()
@@ -100,24 +103,46 @@ test('without room the action comes first, for the eye, the keyboard and a scree
   await expect(save).toBeFocused()
 })
 
-test('a pressed copy button says so without moving anything', async ({ page, context, narrow }) => {
-  if (!narrow) await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  await page.goto(`/g/${API}/info`)
-  await settled(page)
-  const widths = () => info(page).locator('.facts .btn').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().width))
-  const before = await widths()
-  expect(before.length).toBeGreaterThan(1)
-  await info(page).getByRole('button', { name: '複製' }).first().click()
-  await expect(info(page).locator('.facts').getByText('已複製')).toBeVisible()
-  expect(await widths()).toEqual(before)
-  // Nor when the browser refuses.
-  await page.evaluate(() => {
+const refuse = (page: Page) =>
+  page.evaluate(() => {
     navigator.clipboard.writeText = () => Promise.reject(new Error('refused'))
     document.execCommand = () => false
   })
-  await info(page).locator('.facts').getByText('已複製').click()
-  await expect(info(page).locator('.facts').getByText('未複製')).toBeVisible()
+
+test('a pressed copy button says so without moving anything', async ({ page, context, narrow }) => {
+  if (!narrow) await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto('/help')
+  await settled(page)
+  const all = main(page).getByRole('button', { name: /^(已|未)?複製：/ })
+  const widths = () => all.evaluateAll((buttons) => buttons.map((el) => el.getBoundingClientRect().width))
+  const before = await widths()
+  expect(before.length).toBeGreaterThan(1)
+  await all.first().click()
+  await expect(all.first()).toHaveText('已複製')
   expect(await widths()).toEqual(before)
+  // Nor when the browser refuses.
+  await refuse(page)
+  await all.first().click()
+  await expect(all.first()).toHaveText('未複製')
+  expect(await widths()).toEqual(before)
+})
+
+test('an icon that copies: right behind the value, a tick once it is done, in words when it failed', async ({ page, context, narrow }) => {
+  if (!narrow) await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto(`/g/${API}/info`)
+  await settled(page)
+  const icon = info(page).locator('.value .btn')
+  const drawn = () => icon.locator('path').getAttribute('d')
+  const [before, place] = [await drawn(), await icon.boundingBox()]
+  await expect(icon).toHaveAccessibleName('複製群組 ID')
+  await icon.click()
+  await expect(icon).toHaveAccessibleName('已複製群組 ID')
+  await expect(announced(page)).toHaveText('已複製群組 ID')
+  expect([await drawn() === before, await icon.boundingBox()]).toEqual([false, place])
+  await refuse(page)
+  await icon.click()
+  await expect(icon).toHaveAccessibleName('未複製群組 ID')
+  await expect(page.locator('ion-toast')).toContainText('未複製群組 ID')
 })
 
 test('the second tap of a double one reaches nobody else in the accounts', async ({ page, hasTouch }) => {
@@ -143,9 +168,8 @@ test('what takes an alias away at once stands apart from "cancel"', async ({ pag
   await mock.do('setAlias', (await mock.user('lin@example.com')).id, id, '測試')
   await page.goto(`/agents/${id}/info`)
   await settled(page)
-  await info(page).getByRole('button', { name: /別名/ }).click()
-  await opened(page, /別名/)
-  const at = async (name: string) => (await dialog(page).getByRole('button', { name }).boundingBox())!
+  await info(page).getByRole('button', { name: '改別名：測試' }).click()
+  const at = async (name: string) => (await info(page).getByRole('button', { name }).boundingBox())!
   const [away, cancel, save] = [await at('移除別名'), await at('取消'), await at('儲存')]
   expect(away.y - (cancel.y + cancel.height)).toBeGreaterThanOrEqual(14)
   expect([away.x, away.width]).toEqual([cancel.x, save.x + save.width - cancel.x])

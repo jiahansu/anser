@@ -6,6 +6,7 @@
 
 import json
 import math
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -34,7 +35,7 @@ from app.models import (
     User,
     UserStatus,
 )
-from app.services import checks, file_facts, forms, groups, identity, inbox, people
+from app.services import checks, file_facts, forms, groups, identity, inbox, leads, people
 from app.services.origin import Origin, origin_of, target_of
 
 MAX_PAGE = 200
@@ -171,7 +172,7 @@ async def search(
         # A file is found by its name, too.
         named = select(File.id).where(File.name.icontains(text, autoescape=True))
         system = Message.kind == MessageKind.SYSTEM
-        said = and_(~system, Message.body.icontains(text, autoescape=True))
+        said = and_(~system, _says(text))
         reported = and_(Message.kind == MessageKind.QUESTION, Message.question_id.in_(_reported(text)))
         where.append(or_(said, and_(system, _names(text)), Message.file_id.in_(named), reported))
     if group_id:
@@ -186,6 +187,14 @@ async def search(
     if until:
         where.append(Message.created_at < until)
     return await _page(session, *where, before=before, limit=limit)
+
+
+def _says(text: str) -> ColumnElement[bool]:
+    """As it was typed, or as the page shows it: `**` and `` ` `` are drawn there as bold and as code, and who reads
+    "注意：請" does not know of the marks in "**注意：**請"."""
+    if len(text) > 200:
+        return Message.body.icontains(text, autoescape=True)
+    return Message.body.op("~*")("[*`]*".join(re.escape(sign) for sign in text))
 
 
 def _reported(text: str) -> Select[UUID]:
@@ -278,7 +287,15 @@ async def private_page_for_agent(
                 retry_after=minutes * 60,
             )
     elif has_user and not agent.public:
-        raise DomainError(Code.INVALID_TARGET, 'Your only private chat is the one with your own user: with="user".', field="with")
+        # What it reported to a group's owner, and what that one wrote back, after its context was cut.
+        if found is None or found.id not in await leads.served_by(session, agent_id):
+            raise DomainError(
+                Code.INVALID_TARGET,
+                'Your only private chat is the one with your own user: with="user"; the lead of a group also has one with the '
+                "group's owner (group_info says who).",
+                field="with",
+            )
+        user = found
     else:
         chat = select(Message.id).where(Message.chat_agent_id == agent_id, Message.chat_user_id == (found.id if found else None))
         known = found is not None and found.status == UserStatus.ACTIVE and await session.scalar(chat.limit(1)) is not None

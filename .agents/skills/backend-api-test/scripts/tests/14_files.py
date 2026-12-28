@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+from pathlib import Path
 
 from lib import hub, mcp
 from lib.hub import BASE, asserted, eq, expect, once, send, spawn, wait_for
@@ -283,6 +284,18 @@ def t14_4() -> str:
     bystander.refused("FILE_NOT_FOUND", "get_file", file_id=notes["file_id"])
     eq(put(notes["upload_url"], b"n" * len(held)).status, 201, "the link survives: without the key the file goes through")
     eq(file_message(taker, notes["file_id"])["file"]["name"], "notes.txt", "and arrives")
+    # A project packed whole, with the folder of its agents' keys.
+    mcp.drain(taker)
+    with tempfile.TemporaryDirectory(prefix="yanshu-apitest-") as work:
+        own = Path(work, "app", ".yanshu", "k7q4m2x9bx6t")
+        own.mkdir(parents=True)
+        (own / "agent.key").write_bytes(held)
+        for form in ("gztar", "zip"):
+            packed = Path(shutil.make_archive(f"{work}/project", form, work, "app")).read_bytes()
+            told = bystander.ok("share_file", name=f"project.{form}", size=len(packed), to=taker.id, group=gid)
+            leak = refused_put(put(told["upload_url"], packed), 422, "SECRET_IN_MESSAGE")
+            expect("git archive" in leak["message"], f"it says how to pack it: {leak}")
+    eq(taker.ok("check_messages").texts, [], "nothing is posted")
     refused_put(put(f"{BASE}/files/up/" + "x" * 43, data), 404, "LINK_INVALID")
     for method in ("GET", "POST", "DELETE"):
         expect(send(method, url).status in (404, 405), f"{method} on an upload link")
@@ -294,7 +307,7 @@ def t14_4() -> str:
     refused_put(put(late["upload_url"], data), 404, "LINK_INVALID")
     giver.refused("INVALID_INPUT", "share_file", name="x.bin", size=10, to="all", group=gid, sha256="not-a-hash")
     mcp.drain(taker)
-    return "exactly the announced size and hash, once; SIZE_MISMATCH, HASH_MISMATCH, LINK_INVALID otherwise; bytes that hold an agent key SECRET_IN_MESSAGE"
+    return "exactly the announced size and hash, once; SIZE_MISMATCH, HASH_MISMATCH, LINK_INVALID otherwise; bytes that hold an agent key, and an archive with .yanshu, SECRET_IN_MESSAGE"
 
 
 def t14_5() -> str:
@@ -311,6 +324,8 @@ def t14_5() -> str:
         "credentials.json",
         "/home/me/.ssh/id_ed25519",
         "cert.pfx",
+        "/work/project/.yanshu/a.txt",  # an agent's key file under any name
+        ".yanshu.zip",
     ):
         refused = giver.refused("LOOKS_LIKE_SECRET", "share_file", name=name, size=10, to="all", group=gid)
         expect(
@@ -905,6 +920,7 @@ def t14_20() -> str:
         "image/jpeg": b"\xff\xd8\xff\xe0" + bytes(64),
         "image/gif": b"GIF89a" + bytes(64),
         "image/webp": b"RIFF\x40\0\0\0WEBPVP8 " + bytes(64),
+        "image/heic": b"\0\0\0\x18ftypheic\0\0\0\0mif1heic" + bytes(64),
     }
     # The name says nothing: these are pictures called .txt, and pages and drawings called .png.
     fids = {kind: attach(ann(), data, f"{kind[6:]}.txt") for kind, data in kinds.items()}
@@ -941,13 +957,19 @@ def t14_20() -> str:
     gone = bob().refused("GET", f"/files/{fids['image/png']}/picture", None, 410, "FILE_EXPIRED")
     eq(gone.get("status"), "deleted", "gone with the file")
     ready()
-    return "PNG, JPEG, GIF and WebP by their bytes; HTML and SVG never; octet-stream, attachment, nosniff, the strict policy"
+    # HEIC is for the page: an agent, which cannot open one, is told its type and nothing about looking at it.
+    notes = {}
+    for kind in ("image/heic", "image/jpeg"):
+        found = taker.ok("get_file", file_id=fids[kind])
+        notes[kind] = (found["type"], "picture" in found["next"])
+    eq(notes, {"image/heic": ("image/heic", False), "image/jpeg": ("image/jpeg", True)}, "what an agent reads of each")
+    return "PNG, JPEG, GIF, WebP and HEIC by their bytes; HTML and SVG never; octet-stream, attachment, nosniff, the strict policy"
 
 
 def t14_21() -> str:
     _, taker, _ = ready()
     path = f"/groups/{group()['id']}/files"
-    for secret in (".env", "id_rsa", "server.PEM", "credentials.json"):
+    for secret in (".env", "id_rsa", "server.PEM", "credentials.json", ".yanshu/a.txt"):
         ann().refused("POST", "/files", {"name": secret, "size": 1}, 422, "LOOKS_LIKE_SECRET")
     eq(ann().refused("POST", "/files", {"name": "empty", "size": 0}, 422, "INVALID_INPUT")["field"], "size", "an empty file")
     eq(ann().refused("POST", "/files", {"name": "big", "size": 50 * MB + 1}, 413, "FILE_TOO_LARGE")["limit"], 50 * MB, "50 MB")

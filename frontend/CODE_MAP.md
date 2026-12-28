@@ -18,7 +18,7 @@
 - `src/stores/directory.ts` — groups, agents (ended ones on demand), those without a session
 - `src/stores/chats.ts` — left column and to-do
 - `src/panes/` — left and right columns
-- `src/pages/` — main column; `AccountPage` (waiting, rejected, disabled), `HelpPage`, `HomePage` (nothing chosen), `StandingPage` (agents without a session), `TodoPage` (join cards with the three codes)
+- `src/pages/` — main column; `AccountPage` (waiting, rejected, disabled), `BackupPage` (the host's backups, for administrators), `HelpPage`, `HomePage` (nothing chosen), `StandingPage` (agents without a session), `TodoPage` (join cards with the three codes)
 - `src/components/ProductLogo.vue` — the product's mark beside its name; `OperatorLogo.vue`, the installation's, stands above it
 - `src/components/QuestionCard.vue` — agent question: states, who asks, answer to a plain one, lost race, lost reply
 - `src/components/QuestionForm.vue` — steps and review of a question form; `FormAnswers.vue` its questions with their answers, or choices
@@ -32,6 +32,7 @@
 - `src/components/StandingSetup.vue` — steps for a CLI without a session, on `StandingPage`; `AddPublicDialog.vue` a public agent into a group
 - `src/components/SetupStep.vue` — one step with its copy button; `CliPicker.vue` the CLIs to choose from
 - `src/components/FoldBox.vue` — folded part, opened by a press or a link
+- `src/components/BackupForm.vue` — the settings on `BackupPage`, with what is asked before saving
 - `src/components/ApprovedDomains.vue` — e-mail domains that need no approval: the admins' card on `UsersPage`
 - `src/components/GroupIconPicker.vue` — icon, colour, own picture: in the creation dialog and in `GroupIconDialog.vue`; `PictureCutter.vue` the frame
 - `src/components/AgentConnection.vue` — where an agent runs, in `AgentInfoPane`: its computer for everybody, the rest folded; why a fact is not known
@@ -41,11 +42,14 @@
 - `src/components/LanguageSwitch.vue` — the choice of language: sign-in, account state, profile
 - `src/lib/notify.ts` — browser notifications, mark on the tab icon
 - `src/lib/forms.ts` — rules of a question form, without a text; the mock shares them
+- `src/lib/markdown.ts` — what counts as a mark in a message, as a tree; drawn by `src/components/MessageText.vue`
 - `src/lib/format.ts` — wording of API data; who may kick or remove
 - `src/lib/drop.ts` — files dragged onto a conversation
 - `src/lib/release.ts` — has the server a newer page than this tab
 - `src/lib/again.ts` — a picture that did not come is asked for again
 - `src/lib/pictures.ts` — which files get a preview, and its bytes
+- `src/lib/heic.ts` — HEIC to JPEG: by the browser itself or by the decoder, in `src/workers/heic.worker.ts`; `wrapped.ts` pixels with their colour profile as a PNG
+- `#heic-decoder` — alias (`vite.config.ts`): `src/lib/noDecoder.ts`, or `vendor/libheif/page.ts` with `HEIC_DECODER=1`
 - `src/lib/media.ts` — what this browser plays, one player at a time, why one stopped
 - `src/lib/ops.ts` — wording of operation log rows
 - `src/lib/groupLook.ts` — drawings and tile colours of groups; what a group wears
@@ -53,17 +57,22 @@
 - `src/lib/brand.ts` — brand marks and colours of the CLIs
 - `src/lib/operator.ts` — the installation's own logo, from `/brand/`; `public/brand/` names none
 - `src/lib/connectCode.ts` — the page's connect code: read, renewed, replaced
+- `src/lib/naming.ts` — one name being typed, in a dialog or where it stands
+- `src/lib/menu.ts` — a button and the menu it opens
 - `src/lib/rest.ts` — no second tap on what has just moved
+- `src/lib/backup.ts` — wording of periods and failures, what a change needs asked first
 - `src/lib/domains.ts` — approved-domain rules the mock shares; no text
 - `src/lib/announcement.ts` — an announcement's text as the server stores it; the mock shares it
 - `src/theme/app.css` — tokens, layout, shared classes; `fonts.ts` the slices of the font, `fonts.zh-CN.ts` those fetched for zh-CN alone
-- `mock/` — typed mock backend as a Vite plugin (`--mode mock`): `world.ts` state and agents' side, `server.ts` routes and test controls, `seed.ts` scene, `picture.ts` drawn PNGs, `connect.json` the backend's own answer of `GET /connect`
+- `mock/` — typed mock backend as a Vite plugin (`--mode mock`): `world.ts` state and agents' side, `server.ts` routes and test controls, `seed.ts` scene, `backup.ts` the host's side of the backups, `picture.ts` drawn PNGs, `connect.json` the backend's own answer of `GET /connect`
 - `scripts/check-i18n.mjs` — the catalogues against each other and the style of each language, and no Chinese outside them; `--todo` lists what is still to be worded; `writing.json` the characters of one writing of Chinese only
 - `tests/unit/` — Vitest; `setup.ts` every test starts in zh-TW; `i18n.test.ts` catalogues, raw text in templates, styles and scripts, calls against their messages, keys against their uses, codes against `types.ts`; part of `npm run build`
 - `tests/media/` — small real videos, sounds and pictures, for every suite; a video is 2 s blue, 2 s gold
 - `tests/e2e/` — Playwright; `app.ts` fixtures, `tr`, `checkScreen`; `attached.ts` files to attach, drop and paste; `buttons.ts` the rules for buttons as a measure; `pictures.ts` picture files and the cutter; `screens/` the screens that `screens.spec.ts` walks, a list per part of the app; `en/`, `zh-CN/` flows in these
 - `tests/unit/domain_samples.json` — approved domains: answers the mock and the backend must both give; read by the tests of each
+- `tests/unit/markdown_samples.json` — texts as agents and people write them, with what is to be formatted in each
 - `tests/unit/form_samples.json` — question forms, their answers and what is missing: the same for page, mock and backend
 - `public/site.<language>.webmanifest` — name and icon on a phone's home screen; `setLocale` points to one
+- `vendor/libheif/` — the HEIC decoder: recipe `build.sh`, run by the stage `decoder` of `Dockerfile`; notice and license texts; the policy of its worker, `nginx.map`; `built/` untracked, by `npm run build:heic`
 - `nginx.conf` — template: proxy, headers, CSP
 - `capacitor.config.ts` — prepared, no native projects

@@ -132,15 +132,34 @@ class Rpc:
 # --- the key file (architecture, section 2): what a CLI's shell does with the commands of a result ---
 
 FOLDER = ".yanshu"
+PROJECT = "專案 one"  # in a throw-away home folder: the folder a CLI works in, a git repository
 SHELLS = [shell for shell in ("bash", "zsh") if shutil.which(shell)]
-_FILE = r"~/\.yanshu/(?P<name>[2-9a-hjkmnp-z]{12}|a-[2-9a-hjkmnp-z]{8})\.key"
-# All that the save command does, step by step, as the texts for agents and people name it.
+_NAME = r"[2-9a-hjkmnp-z]{12}"
+_FILE = r"agent\.key"
+_MARK = "for a in com.dropbox.ignored 'com.apple.fileprovider.ignore#P'; do /usr/bin/xattr -w $a 1 $f; done"
+# All that the save command does, step by step, as the texts for agents and people name it. `name`: of the folder it makes in
+# `FOLDER`; `old`: the file it deletes in the home folder.
 SAVE_WITH = re.compile(
-    r"\(umask 077; mkdir -p ~/\.yanshu \|\| exit; chmod 700 ~/\.yanshu \|\| exit; "
-    r"echo '\*' \| tee ~/\.yanshu/\.gitignore \|\| exit; "
-    rf"hostname \| curl -fsS -o {_FILE} '(?P<link>{re.escape(BASE)}/files/key/[A-Za-z0-9_-]{{43}})' -G --data-urlencode host@-\)"
+    re.escape("(umask 077; c=./$(git rev-parse --show-cdup); f=$c.yanshu/")
+    + rf"(?P<name>{_NAME})"
+    + re.escape(
+        "; [ -d $c ] || exit; [ ! -L $c.yanshu ] || exit; mkdir -p $f || exit; ! find $f -type l | grep . || exit; "
+        f"chmod 700 $f || exit; [ ! -x /usr/bin/xattr ] || {{ chmod -N $f; {_MARK}; }}; "
+        "echo '*' | tee $f/.gitignore $f/.ignore || exit; "
+        "[ ! -e $c.git ] || { ! git ls-files $f | grep . || exit; git check-ignore -q $f/agent.key || exit; }; "
+        "hostname | curl -fsS -o $f/new '"
+    )
+    + rf"(?P<link>{re.escape(BASE)}/files/key/[A-Za-z0-9_-]{{43}})"
+    + re.escape("' -G --data-urlencode host@- || exit; mv -f $f/new $f/agent.key || exit; ")
+    + rf"(rm -f ~/\.yanshu/(?P<old>{_NAME}|a-[2-9a-hjkmnp-z]{{8}})\.key; )?echo saved\)"
 )
-READ_WITH = re.compile(rf"(printenv CLAUDE_CODE_SESSION_ID \| grep -qxF '(?P<session>[0-9A-Za-z-]{{8,64}})' && )?cat {_FILE}")
+# From the project upwards, then the old place; or the file of an agent that has not moved.
+READ_WITH = re.compile(
+    r"(printenv CLAUDE_CODE_SESSION_ID \| grep -qxF '(?P<session>[0-9A-Za-z-]{8,64})' && )?"
+    rf"(cat ~/\.yanshu/(?P<old>{_NAME})\.key"
+    rf"|\(f=\.yanshu/(?P<name>{_NAME})/{_FILE}; until \[ -s \$f \] \|\| \[ \$\{{#f\}} -gt \d+ \]; do f=\.\./\$f; done; "
+    r"cat \$f \|\| cat ~/\.yanshu/(?P=name)\.key\))"
+)
 _LINE = re.compile(r"agent_id=(a-[2-9a-hjkmnp-z]{8}) agent_key=(ak_[2-9a-hjkmnp-z]{8}[A-Za-z0-9_-]{43})\n")
 _LINK = re.compile(r"(/files/key/)[A-Za-z0-9_-]+")
 
@@ -186,20 +205,23 @@ def runs_at(user: hub.Web, agent: Agent) -> tuple[Any, ...]:
 
 
 def throw_away_home() -> Path:
-    """A home folder for the commands of results, with a blank in its name; gone when the run ends."""
+    """A home folder with a project for the commands of results, with a blank in its name; gone when the run ends."""
     home = Path(tempfile.mkdtemp(prefix="yanshu home "))
     atexit.register(shutil.rmtree, home, ignore_errors=True)
+    subprocess.run(["git", "init", "-q", str(home / PROJECT)], check=True, timeout=60)
     return home
 
 
-def in_shell(command: str, home: Path, shell: str = "bash", **env: str) -> subprocess.CompletedProcess[str]:
-    """Never in the home folder of whoever runs this suite: the keys of their own agents are in it."""
+def in_shell(command: str, home: Path, shell: str = "bash", within: str = "", **env: str) -> subprocess.CompletedProcess[str]:
+    """In the project, or `within` it. Never in the home folder of whoever runs this suite: the keys of their own agents may
+    be in it."""
     for real in (pwd.getpwuid(os.getuid()).pw_dir, os.environ.get("HOME") or "/"):
         for one, other in ((home, Path(real)), (home / FOLDER, Path(real) / FOLDER)):
             if one.exists() and other.exists() and one.samefile(other):
                 raise AssertionError(f"a command of the hub does not run in a real home folder: {home}")
     return subprocess.run(
         [shell, "-c", command],
+        cwd=home / PROJECT / within,
         env={"HOME": str(home), "PATH": os.environ["PATH"]} | env,
         capture_output=True, text=True, timeout=60, check=False,
     )  # fmt: skip
@@ -368,14 +390,14 @@ class Agent:
         """Runs `save_with` of a result exactly as it stands. Returns the file that it made."""
         name = save_command(told)["name"]
         done = in_shell(told["save_with"], home, shell)
-        eq((done.returncode, done.stderr), (0, ""), f"save_with in {shell}")
-        return home / FOLDER / f"{name}.key"
+        eq((done.returncode, done.stdout, done.stderr), (0, "*\nsaved\n", ""), f"save_with in {shell}")
+        return home / PROJECT / FOLDER / name / "agent.key"
 
-    def read_key(self, home: Path, command: str, shell: str = "bash") -> subprocess.CompletedProcess[str]:
+    def read_key(self, home: Path, command: str, shell: str = "bash", within: str = "") -> subprocess.CompletedProcess[str]:
         """Runs `read_with` as it stands and goes on with the id and key it shows, if it shows any."""
         expect(READ_WITH.fullmatch(command), f"read_with is the command the texts describe: {command}")
         env = {"CLAUDE_CODE_SESSION_ID": self.session} if self.kind == "claude" and self.session else {}
-        done = in_shell(command, home, shell, **env)
+        done = in_shell(command, home, shell, within, **env)
         if line := _LINE.fullmatch(done.stdout):
             self.id, self.key = line.groups()
         return done

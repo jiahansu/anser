@@ -14,6 +14,7 @@ import { useSession } from '../stores/session.ts'
 import ActionRow from './ActionRow.ts'
 import AppDialog from './AppDialog.vue'
 import AppIcon from './AppIcon.vue'
+import MessageText from './MessageText.vue'
 
 const open = defineModel<boolean>('open', { required: true })
 const props = defineProps<{ group: GroupDetail }>()
@@ -177,7 +178,7 @@ async function use(version: MessageOut): Promise<void> {
       <div v-if="overtaken || (followed && same)" class="note overtaken" role="alert">
         <template v-if="current">
           <p>{{ t('announcement.changed', { who: senderName(current) }) }}</p>
-          <p v-if="overtaken" class="small said" tabindex="0">{{ current.text }}</p>
+          <div v-if="overtaken" class="small said" tabindex="0"><MessageText :text="current.text" /></div>
         </template>
         <p v-else>{{ t('announcement.gone') }}</p>
       </div>
@@ -201,7 +202,7 @@ async function use(version: MessageOut): Promise<void> {
             <p v-if="version === byPerson" class="first">{{ t('announcement.byPerson') }}</p>
             <p class="muted">{{ announcedBy(version, session.me?.id, now) }}</p>
             <template v-if="version.text">
-              <p class="said" tabindex="0">{{ version.text }}</p>
+              <div class="said" tabindex="0"><MessageText :text="version.text" /></div>
               <button type="button" class="btn" :aria-label="t('announcement.useAria', { by: announcedBy(version, session.me?.id, now) })" @click="use(version)">{{ t('announcement.use') }}</button>
             </template>
             <p v-else>{{ t('status.line.announcementRemoved') }}</p>
@@ -234,12 +235,10 @@ textarea.input {
 }
 .said {
   max-height: 7.5rem;
-  overflow-y: auto;
+  overflow: hidden auto;
   margin-top: 0.25rem;
   padding-left: 0.625rem;
   border-left: 3px solid var(--edge);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 summary {
   display: flex;

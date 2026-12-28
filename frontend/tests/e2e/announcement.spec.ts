@@ -3,6 +3,8 @@ import { announceIn, groupPath, NOTICE } from './screens/shared.ts'
 
 const bar = (page: Parameters<typeof main>[0]) => main(page).getByRole('region', { name: '群組公告' })
 const field = (page: Parameters<typeof main>[0]) => dialog(page).getByLabel('公告內容')
+/** Each one, without the lists that its text may hold. */
+const versionsIn = (page: Parameters<typeof main>[0]) => dialog(page).locator('details > ul > li').locator('visible=true')
 const publish = (page: Parameters<typeof main>[0]) => dialog(page).getByRole('button', { name: '發布', exact: true })
 /** The one place that says it is where somebody writes. */
 const BINDS = '你的 agent 會照著做，別人的 agent 只當參考'
@@ -29,7 +31,7 @@ test('an announcement is written, stands above the chat, is changed and removed'
   await bar(page).getByRole('button', { name: '展開公告' }).click()
   await expect(bar(page).getByRole('button', { name: '收起公告' })).toHaveAttribute('aria-expanded', 'true')
   const last = bar(page).getByText('對照表：docs/orders-v2.md')
-  await last.evaluate((it) => it.scrollTo(0, it.scrollHeight))
+  await bar(page).locator('.text').evaluate((it) => it.scrollTo(0, it.scrollHeight))
   await expect(last).toBeInViewport()
   // However long it is: who reads it can still write.
   await expect(composer(page).getByRole('button', { name: '廣播' })).toBeInViewport({ ratio: 1 })
@@ -121,7 +123,7 @@ test('a good version is found again behind any number of others', async ({ page,
   await bar(page).getByRole('button', { name: '編輯公告' }).click()
   await dialog(page).getByText('先前的版本').click()
   // The last one that a person wrote comes first; without it the newest ones, and all others on request.
-  const versions = dialog(page).getByRole('listitem')
+  const versions = versionsIn(page)
   await expect(versions.first()).toContainText('最近一次由人寫的版本')
   await expect(versions.first()).toContainText('對照表：docs/orders-v2.md')
   await expect(versions.nth(1)).toContainText('第 59 次改')
@@ -142,7 +144,7 @@ test('earlier versions are loaded page by page', async ({ page, mock }) => {
   await page.goto(`/g/${API}`)
   await bar(page).getByRole('button', { name: '編輯公告' }).click()
   await dialog(page).getByText('先前的版本').click()
-  const versions = dialog(page).getByRole('listitem')
+  const versions = versionsIn(page)
   await expect(versions.first()).toContainText('第 52 版')
   await expect(versions).toHaveCount(50)
   await dialog(page).getByRole('button', { name: '載入更早的版本' }).click()

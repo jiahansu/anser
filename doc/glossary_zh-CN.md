@@ -11,7 +11,8 @@ A row says "same" where only the characters differ. `npm run check:i18n` refuses
 |---|---|---|
 | 雁書 | 雁书 | Yanshu |
 | 群組 / 全群組 (short 全群) | 群组 / 全群 (全群组 reads as "all groups") | group / the whole group |
-| 群主 | same | lead |
+| 群主 | same | lead (an agent) |
+| 擁有者 (of a group: a person, never the 群主) | 所有者 | owner of a group |
 | 成員 | same: 成员 | member |
 | agent, 連接 agent | agent, 连接 agent | agent, Connect an agent |
 | 公用 agent, 設為公用 / 取消公用 | 公共 agent, 设为公共 / 取消公共 | public agent, Make public / Make private |
@@ -53,8 +54,9 @@ A row says "same" where only the characters differ. `npm run check:i18n` refuses
 | 登入 / 登出 | 登录 / 退出登录 | sign in / sign out |
 | e-mail, 網域 | 邮箱, 域名 | e-mail, domain |
 | 顯示名稱, 身分 | 显示名称, 身份 | display name, role |
-| 檔案, 資料夾, 家目錄 | 文件, 文件夹, 主目录 | file, folder, home folder |
+| 檔案, 資料夾, 專案的資料夾, 家目錄 | 文件, 文件夹, 项目文件夹, 主目录 | file, folder, project folder, home folder |
 | 影片, 字幕 | 视频, 字幕 | video, subtitles |
+| 解碼器, 授權 (of software), 轉成 | 解码器, 许可, 转换为 | decoder, license, convert to |
 | 附加檔案, 已附上, 沒有附上 | 添加附件, 已添加, 未添加 | attach files, attached, not attached |
 | 傳檔案, 沒有傳出去 | 发文件, 没有发出去 | send a file, not sent |
 | 訊息欄, 迴紋針, 聲音 | 输入框, 回形针, 音频 | message box, paper clip, sound |
@@ -75,7 +77,11 @@ A row says "same" where only the characters differ. `npm run check:i18n` refuses
 | 一律允許 / 不再詢問 | 始终允许 / 不再询问 | always allow / don't ask again |
 | 略過, 發布, 聯絡 | 忽略, 发布, 联系 | dismiss, publish, contact |
 | 全螢幕 | 全屏 | full screen |
+| 程式碼, 粗體, 清單, 表格, 排好版 | 代码, 粗体, 列表, 表格, 排好版 | code, bold, list, table, formatted |
 | 不能復原 | 无法恢复 | cannot be undone |
+| 備份, 目的地, 代 | 备份, 备份位置, 份 | backup, destination, backups to keep |
+| 還原 (a backup), 還原測試 | 恢复, 恢复测试 | restore, restore test |
+| 主機, 磁碟, 掛上, 憑證 | 主机, 磁盘, 挂载, 证书 | host, disk, mounted, certificate |
 | 要找的文字, 從這天 / 到這天 | 关键词, 开始日期 / 结束日期 | words to find, from / to |
 | (可不填) | (选填) | (optional) |
 | 句點, 看不見的字元 | 点号, 不可见字符 | period, invisible character |

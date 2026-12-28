@@ -2,6 +2,7 @@
   "common": {
     "app": "雁書",
     "loading": "讀取中…",
+    "saved": "已儲存。",
     "all": "全部",
     "you": "你",
     "youSuffix": "（你）",
@@ -22,7 +23,8 @@
       "kick": "踢出",
       "kickOne": "把 {name} 踢出",
       "delete": "刪除",
-      "rename": "改名",
+      "renameOne": "改名：{name}",
+      "more": "更多動作：{name}",
       "reject": "拒絕",
       "disable": "停用",
       "enable": "恢復",
@@ -60,6 +62,7 @@
       "connect": "連接 agent",
       "users": "使用者管理",
       "standing": "常駐 agent",
+      "backup": "備份",
       "help": "使用說明"
     },
     "back": {

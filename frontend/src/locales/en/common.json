@@ -2,6 +2,7 @@
   "common": {
     "app": "Yanshu",
     "loading": "Loading…",
+    "saved": "Saved.",
     "all": "All",
     "you": "You",
     "youSuffix": " (you)",
@@ -22,7 +23,8 @@
       "kick": "Kick",
       "kickOne": "Kick {name}",
       "delete": "Delete",
-      "rename": "Rename",
+      "renameOne": "Rename {name}",
+      "more": "More actions for {name}",
       "reject": "Reject",
       "disable": "Disable",
       "enable": "Enable",
@@ -60,6 +62,7 @@
       "connect": "Connect an agent",
       "users": "Users",
       "standing": "Always-on agents",
+      "backup": "Backup",
       "help": "Help"
     },
     "back": {

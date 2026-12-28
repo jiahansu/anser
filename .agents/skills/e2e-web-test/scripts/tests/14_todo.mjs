@@ -42,7 +42,7 @@ export default {
     for (const one of left.paused_groups) await ops.patch(`/groups/${one.id}`, { paused: false }).catch(() => {});
     for (const one of left.unattended_groups) await ops.post(`/groups/${one.id}/dismiss-warning`).catch(() => {});
     for (const one of [...left.leaderless_groups, ...left.lead_offline_groups]) await ops.patch(`/groups/${one.id}`, { lead_agent_id: null }).catch(() => {});
-    await hook.noBackupRow();
+    await hook.noBackups();
 
     boss = await s.user("cho", { admin: true });
     ana = await s.user("ana");
@@ -54,7 +54,7 @@ export default {
     for (const agent of [mine, spare, theirs]) await agent.drain();
   },
   async teardown() {
-    await hook.noBackupRow().catch(() => {});
+    await hook.noBackups().catch(() => {});
     await s.end();
   },
 
@@ -272,11 +272,11 @@ export default {
         // The test stack sets YANSHU_AUTH_MICROSOFT_SECRET_EXPIRES ten days ahead; a run may pass midnight UTC.
         await expect(warnings.locator('[data-kind="signin_secret"]')).toContainText(/Microsoft 登入的用戶端密碼或憑證再 (8|9|10) 天到期（\d{4}\/\d+\/\d+ \d\d:\d\d）。到期後沒有人能登入，請先到 Entra 換新的。/);
         await expect(warnings.locator('[data-kind="backup_old"]')).toHaveCount(0); // a new installation has a day's grace
-        await hook.lastBackup(50); // the host's nightly row, as if the last dump were two days old
-        await expect(warnings.locator('[data-kind="backup_old"]')).toContainText(/資料庫備份已經 2 天沒有成功，上次是 \d{4}\/\d+\/\d+ \d\d:\d\d。請檢查主機上的夜間備份。/);
+        await hook.backupRun({ started_at: Date.now() - 50 * 3_600_000 }); // the host's last good one is two days old
+        await expect(warnings.locator('[data-kind="backup_old"]')).toContainText(/資料庫備份已經 2 天沒有成功，上次是 \d{4}\/\d+\/\d+ \d\d:\d\d。請到「備份」頁面看原因。/);
         equal((await todo(boss)).warnings.map((warning) => warning.kind).sort(), ["backup_old", "signin_secret"], "warnings of GET /todo for an administrator");
         equal((await todo(ana)).warnings, null, "warnings for somebody who is none");
-        await hook.lastBackup(0); // tonight's dump went through
+        await hook.backupRun(); // tonight's went through
         await expect(warnings.locator('[data-kind="backup_old"]')).toHaveCount(0);
         await expect(warnings.locator('[data-kind="signin_secret"]')).toBeVisible();
       },

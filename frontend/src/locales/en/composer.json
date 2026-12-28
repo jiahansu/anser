@@ -27,6 +27,7 @@
       "list": "Attached files",
       "attached": "{n} file attached | {n} files attached",
       "drop": "Drop to attach",
+      "turning": "Converting to JPEG…",
       "progress": "Upload progress",
       "sending": "Uploading",
       "stopped": "Upload stopped",

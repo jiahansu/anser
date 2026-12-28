@@ -49,6 +49,11 @@ def of(agent: Agent) -> Whereabouts:
     )
 
 
+def computer(agent: Agent) -> str | None:
+    """What its computer is called, to be shown. None: not known."""
+    return agent.host_name or None
+
+
 def host_name(value: str | None) -> str | None:
     """As `hostname` printed it. None: that is no name; nobody is told, the caller goes on without it.
 

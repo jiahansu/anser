@@ -39,7 +39,7 @@ from app.models import (
     Message,
     User,
 )
-from app.services import checks, groups, identity, limits, media, messages, oplog, users
+from app.services import checks, groups, identity, key_file, limits, media, messages, oplog, users
 from app.services.file_facts import state_of
 from app.services.media import Media
 from app.services.messages import Sent
@@ -60,6 +60,7 @@ _SECRET_NAMES = (
     "*.pfx",
     "id_ed25519*",
     "id_ecdsa*",
+    f"{key_file.FOLDER}*",
 )
 _PATH = re.compile(r"[/\\]")
 _HASH = re.compile(r"[0-9a-f]{64}")
@@ -117,8 +118,11 @@ def file_name(value: str) -> str:
 
 
 def clean(value: str) -> str:
-    """The base name, whichever way the sender's system writes paths, without what cannot be seen."""
-    value = _PATH.split(unicodedata.normalize("NFC", checks.bounded(value)))[-1]
+    """The base name, whichever way the sender's system writes paths, without what cannot be seen. Refused: a path through
+    the folder of the key files, whatever the file is called."""
+    *folders, value = _PATH.split(unicodedata.normalize("NFC", checks.bounded(value)))
+    if key_file.FOLDER in (folder.strip().lower() for folder in folders):
+        raise _looks_like_secret(key_file.FOLDER)
     value = "".join(c for c in value if unicodedata.category(c) not in _UNSEEN).strip()
     return "" if value in (".", "..") else value
 
@@ -127,13 +131,17 @@ def no_secret(value: str) -> str:
     """The name itself, unless the file must not go through the hub."""
     checks.refuse_key(value)
     if any(fnmatch.fnmatchcase(value.lower(), pattern) for pattern in _SECRET_NAMES):
-        raise DomainError(
-            Code.LOOKS_LIKE_SECRET,
-            f"A file called {value} looks like credentials (keys, passwords, tokens), which never go through the hub. Do "
-            "not rename it to get it through: ask your user.",
-            field="name",
-        )
+        raise _looks_like_secret(value)
     return value
+
+
+def _looks_like_secret(name: str) -> DomainError:
+    return DomainError(
+        Code.LOOKS_LIKE_SECRET,
+        f"A file called {name} looks like credentials (keys, passwords, tokens), which never go through the hub. Do "
+        "not rename it to get it through: ask your user.",
+        field="name",
+    )
 
 
 def checked_size(value: int) -> int:
@@ -509,7 +517,7 @@ async def for_user(session: AsyncSession, user: User, file_ref: str) -> File:
 async def picture_for_user(session: AsyncSession, user: User, file_ref: str) -> File:
     """For the preview in the conversation. Not in the log: it is reading, as the message around it."""
     file = await _seen_by(session, user, file_ref)
-    if file.media_type not in media.PICTURES:
+    if file.media_type not in media.DRAWN:
         raise unknown()
     return file
 
@@ -640,8 +648,8 @@ async def forget(session: AsyncSession) -> None:
 
 
 def log_file(session: AsyncSession, actor: Actor, action: Action, file: File, **detail: str) -> None:
-    """Everybody reads the log: what a person sent in a private chat is there by its id only."""
-    if file.user_id is None or file.group_id is not None:
+    """Everybody reads the log: what was sent in a private chat is there by its id only."""
+    if file.group_id is not None:
         detail["file_name"] = file.name
     oplog.record(
         session,

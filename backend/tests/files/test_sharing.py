@@ -85,6 +85,11 @@ async def test_announce_upload_and_the_message(
         "/home/me/.aws/credentials",
         "C:\\Users\\me\\.ssh\\id_ed25519",
         "backup/site.pfx",
+        # The key files of this hub, also packed up, and whatever lies beside them.
+        ".yanshu/k7q4m2x9bx6t/agent.key",
+        "/work/app/.yanshu",
+        ".Yanshu.zip",
+        "C:\\work\\.yanshu\\notes.txt",
     ],
 )
 async def test_a_name_that_looks_like_a_secret(shell: Shell, world: World, group: Group, agent: TestAgent, name: str) -> None:

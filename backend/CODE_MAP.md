@@ -20,6 +20,7 @@
   - `chats.py` — also to-do, joins (the tapped code), questions
   - `files.py` — shared files: announce one from the page, download, preview, early deletion
   - `records.py` — search, operation log
+  - `backup.py` — the backups, with their JSON
   - `connect.py` — setup facts per CLI, the lines of the universal prompt; what Hermes reads: block, script, persona line, job; `/connect/code`
   - `help.py` — facts of the help page
   - `stream.py` — server-sent events
@@ -32,21 +33,24 @@
   - `connect_codes.py` — the code that a first request and a lost key need: made, checked, ended, refused; never stored
   - `post.py` — only writer of messages and inbox numbers
   - `announcements.py` — which version of a group's announcement holds; written in `messages.py`
-  - `inbox.py` — offer, re-offer, ack; one conversation per run for standing agents
+  - `receipts.py` — ack, its hint, private mail that nobody may answer any more
+  - `inbox.py` — offer, re-offer; one conversation per run for standing agents
   - `waits.py` — hold limits, MCP tasks
   - `history.py` — pages, search, receipts
   - `directory.py` — groups, members, agents for lists
   - `presence.py` — listening, idle, offline
   - `joins.py` / `members.py` — begin / end of a membership; who may ask; removal of an agent; the three codes of a request
   - `forms.py` — what a form of questions is, prints, reads and accepts; no database
-  - `files.py` — shared files: announce, arrive, links, expiry; `media.py`: what they are, by their bytes; `file_facts.py`: what their message says; `attachments.py`: those a person attaches on the web page
+  - `files.py` — shared files: announce, arrive, links, expiry; `media.py`: what they are, by their bytes; `archives.py`: a project packed with its key files; `file_facts.py`: what their message says; `attachments.py`: those a person attaches on the web page
   - `standing.py` — agents without a session: administration
   - `sharing.py` — public agents: on and off, into and out of groups; `public.py` — the flag and what the agent is told
   - `origin.py` — `from` and `to` of every message an agent sees
+  - `leads.py` — the owner of a group (a person), and what its lead (an agent) owes them; setting a lead: `groups.py`
   - `people.py` — which person an agent may write to; accounts by address, addresses of an account
   - `domains.py` — e-mail domains that need no approval: the administrators' list; the rule at a first sign-in is in `users.py`
   - `names.py` — free and reserved agent names; `aliases.py` — a person names an agent
-  - `ops.py` — warnings for administrators; `ops_status`; the sweeper's heartbeat: when the hub itself was away
+  - `backups.py` — what administrators set for the backups, "back up now"; `backup_facts.py`: what the host told, read with care
+  - `ops.py` — warnings for administrators; the sweeper's heartbeat: when the hub itself was away
 - `app/mcp_server/` — `/mcp`: tools, Tasks extension; `build(runtime)`
   - `tools.py` — the tools; `waited()` words the end of every kind of wait
   - `tasks.py` — Tasks extension over `wait_tasks`

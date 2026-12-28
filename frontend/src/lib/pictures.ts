@@ -2,8 +2,9 @@
     picture and cannot act as a page of this site. */
 import { pictureUrl } from '../api/index.ts'
 import type { FileOut } from '../api/types.ts'
+import { canTurn, HEIC, jpegOf } from './heic.ts'
 
-/** What every browser decodes; the hub names a file's `picture` by the same list. */
+/** What every browser decodes; the hub names a file's `picture` by the same list, and HEIC. */
 const DRAWN = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
 /** Above this a preview costs more than it helps. */
 const LARGEST = 10 * 1024 * 1024
@@ -30,12 +31,13 @@ function keep(fid: string, blob: Promise<Blob>): void {
 /** Of a file on this device. Its type is a guess by its name: what cannot be drawn shows no preview. */
 export const hasThumb = (file: Blob) => DRAWN.includes(file.type) && file.size <= LARGEST
 
-export const hasPreview = (file: Pick<FileOut, 'picture' | 'size'>) => !!file.picture && DRAWN.includes(file.picture) && file.size <= LARGEST
+export const hasPreview = ({ picture, size }: Pick<FileOut, 'picture' | 'size'>) => !!picture && size <= LARGEST && (DRAWN.includes(picture) || (picture === HEIC && canTurn()))
 
 export function pictureOf({ id, picture }: Pick<FileOut, 'id' | 'picture'>): Promise<Blob> {
   const known = kept.get(id)
   if (known) return known
-  const found = fetched(id, picture ?? '')
+  const bytes = fetched(id, picture ?? '')
+  const found = picture === HEIC ? bytes.then(jpegOf) : bytes
   keep(id, found)
   found.catch(() => kept.delete(id))
   return found

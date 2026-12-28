@@ -12,7 +12,7 @@ test('approves a join with one tap on the code the terminal shows', async ({ pag
   await expect(joins.getByRole('list', { name: '系统知道的情况' })).toContainText(/前提交，.+后失效。/)
   await expect(codes(page, 'codex-效能')).toHaveAccessibleName('codex-效能 显示的是哪一组确认码？点同一组，就批准它加入。')
   await codes(page, 'codex-效能').getByRole('button', { name: 'K7P-42M' }).click()
-  await expect(joins.getByRole('status')).toContainText('codex-效能 已加入“API v2 遷移”。现在看一下它的终端：它可能会问你一次，能不能把密钥保存到你的主目录。')
+  await expect(joins.getByRole('status')).toContainText('codex-效能 已加入“API v2 遷移”。现在看一下它的终端：它可能会问你一次，能不能把密钥保存到项目文件夹。')
   await expect(main(page)).toContainText('7 件事等你处理')
 })
 

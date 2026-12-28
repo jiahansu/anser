@@ -1,7 +1,7 @@
-"""What administrators are warned about (section 11): a backup that is too old, a sign-in secret that ends soon.
+"""What administrators are warned about (section 11): backups, a sign-in secret that ends soon.
 And when the hub itself was away (`sweep`): the rules that blame an agent for staying away count the hub's own time up.
 
-The host writes to `ops_status` itself (see the model); the hub only reads `backup` and keeps `warnings` and `sweep`.
+In `ops_status` the hub keeps `warnings` and `sweep`; `backup_host` is the host's (backup_facts.py).
 """
 
 from dataclasses import dataclass
@@ -16,11 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock
 from app.models import OpsStatus, User
+from app.services import backup_facts
 from app.settings import get_settings
 
-BACKUP = "backup"
-# What the nightly dump on the host runs after each success (deploy/): no hub call, the database is right there.
-BACKUP_SQL = "INSERT INTO ops_status (name, at) VALUES ('backup', now()) ON CONFLICT (name) DO UPDATE SET at = now()"
+# A backup is too old an hour after the third try for it failed.
+BACKUP_LATE = timedelta(hours=2)
 _SHOWN = "warnings"
 # The sweeper's heartbeat. `detail.away`: [from, to] of the times no sweep ran, as far back as a rule can look.
 SWEEP = "sweep"
@@ -31,7 +31,8 @@ _AWAY_KEPT = timedelta(days=60)
 
 @dataclass(frozen=True, slots=True)
 class Warning:
-    """`backup_missing`, `backup_old` (`at`: the last one), `secret_expiring`, `secret_expired` (`at`: its end)."""
+    """`backup_missing`, `backup_old` (`at`: the last good one), `backup_off`, `backup_same_disk` (since when), `backup_untested`
+    (when the trial restore ended), `backup_gone`, `secret_expiring`, `secret_expired` (`at`: its end)."""
 
     code: str
     at: datetime | None = None
@@ -39,7 +40,7 @@ class Warning:
 
 
 async def record(session: AsyncSession, name: str, at: datetime | None = None) -> None:
-    """What the host's own SQL does, for tests and for jobs that run inside the hub."""
+    """For tests, which move the heartbeat."""
     row = insert(OpsStatus).values(name=name, at=at or clock.now())
     await session.execute(row.on_conflict_do_update(index_elements=[OpsStatus.name], set_={"at": row.excluded.at}))
 
@@ -98,16 +99,7 @@ def secret_ends() -> date | None:
 async def warnings(session: AsyncSession) -> list[Warning]:
     settings = get_settings()
     now = clock.now()
-    found: list[Warning] = []
-    last = await session.scalar(select(OpsStatus.at).where(OpsStatus.name == BACKUP))
-    limit = timedelta(hours=settings.backup_warn_hours)
-    if last is None:
-        # A new installation gets the same time before the first one is missed.
-        installed = await session.scalar(select(func.min(User.created_at)))
-        if installed is not None and installed <= now - limit:
-            found.append(Warning("backup_missing"))
-    elif last <= now - limit:
-        found.append(Warning("backup_old", at=last))
+    found = await _of_backups(session)
     if ends := secret_ends():
         end = datetime(ends.year, ends.month, ends.day, tzinfo=UTC)
         days = (end - now).days
@@ -115,6 +107,32 @@ async def warnings(session: AsyncSession) -> list[Warning]:
             found.append(Warning("secret_expired", at=end, days_left=0))
         elif days < settings.secret_warn_days:
             found.append(Warning("secret_expiring", at=end, days_left=days))
+    return found
+
+
+async def _of_backups(session: AsyncSession) -> list[Warning]:
+    found: list[Warning] = []
+    settings = await backup_facts.settings(session)
+    installed = await session.scalar(select(func.min(User.created_at)))
+    if not settings.enabled:
+        found.append(Warning("backup_off", at=settings.changed_at))
+    else:
+        late = clock.now() - backup_facts.period(settings) - BACKUP_LATE
+        last = await backup_facts.last_good_at(session)
+        if last is not None and last <= late:
+            found.append(Warning("backup_old", at=last))
+        # A new installation gets the same time before the first one is missed.
+        elif last is None and installed is not None and installed <= late:
+            found.append(Warning("backup_missing"))
+    trial = await backup_facts.last_trial(session)
+    if trial and trial.result != "passed":
+        found.append(Warning("backup_untested", at=trial.at))
+    host = await backup_facts.host(session)
+    if backup_facts.missing(settings, host):
+        found.append(Warning("backup_gone"))
+    if backup_facts.nearer(settings, host):
+        # Settings that nobody ever changed hold since the installation.
+        found.append(Warning("backup_same_disk", at=settings.changed_at or installed))
     return found
 
 

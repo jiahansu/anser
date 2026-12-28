@@ -27,7 +27,7 @@ const settle = async () => {
 /** Its page, which has read the agent. */
 async function show(over: Partial<AgentOut>, connection: Connection | null, me: Partial<MeOut> = {}, host: string | null = HOST): Promise<void> {
   const shown = agent('a-1', { owner: person('u-1', 'lin'), ...over })
-  answer = { ...shown, host_name: host, connection }
+  answer = { ...shown, host_name: host, connection, leads_for_you: false }
   asked = 0
   fakeFetch({ 'GET /agents/a-1': () => (asked++, answer) })
   useSession().me = { ...lin, ...me }
@@ -46,7 +46,7 @@ async function toggle(open: boolean): Promise<void> {
 }
 /** The row that stands open: label, value, why there is none. */
 const host = () => [...(root.querySelector(':scope > div')?.children ?? [])].map(text)
-const facts = () => [...root.querySelectorAll('.has-acts')].map((fact) => [text(fact.querySelector('bdi') ?? fact.querySelector('span')), text(fact.querySelector('.full.tiny')), fact.querySelector('button')?.getAttribute('aria-label') ?? null])
+const facts = () => [...root.querySelectorAll('.fact')].map((fact) => [text(fact.querySelector('bdi') ?? fact.querySelector('span')), text(fact.querySelector('.value + .tiny')), fact.querySelector('button')?.getAttribute('aria-label') ?? null])
 /** Opened, with these facts. */
 async function opened(over: Partial<AgentOut>, connection: Connection | null): Promise<ReturnType<typeof facts>> {
   await show(over, connection)
@@ -79,17 +79,17 @@ describe('who sees what', () => {
     expect([root.querySelector('details')!.open, asked, text(root.querySelector('summary'))]).toEqual([false, 0, 'Connection'])
     await toggle(true)
     expect(asked).toBe(1)
-    expect([...root.querySelectorAll('.has-acts .wrap > .tiny')].map(text)).toEqual(['IP address of its last call', 'Session ID'])
+    expect([...root.querySelectorAll('.fact > .tiny:first-child')].map(text)).toEqual(['IP address of its last call', 'Session ID'])
     expect(facts()).toEqual([
       ['203.0.113.7', '', 'Copy IP address'],
       ['0199b2c4-7d1e', 'To continue this conversation elsewhere, close its terminal first.', 'Copy session ID'],
     ])
-    expect(text(root.querySelector('.rows > p'))).toBe('Only you and admins see this.')
+    expect(text(root.querySelector('.known > p'))).toBe('Only you and admins see this.')
   })
   it('an admin all of it; everybody else the name, or not a word when there is none', async () => {
     await show({ owner: person('u-2', 'chen') }, KNOWN, { is_admin: true })
     await toggle(true)
-    expect([host()[1], text(root.querySelector('.rows > p'))]).toEqual([HOST, 'Only its user and admins see this.'])
+    expect([host()[1], text(root.querySelector('.known > p'))]).toEqual([HOST, 'Only its user and admins see this.'])
     end()
     for (const over of [{}, { public: true }, { kind: 'standing' as const, public: true }]) {
       await show({ owner: person('u-2', 'chen'), ...over }, null)

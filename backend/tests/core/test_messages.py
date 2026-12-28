@@ -627,6 +627,21 @@ async def test_pages_and_search(world: World) -> None:
     total = await world.do(lambda s: s.scalar(select(func.count()).select_from(Message).where(involved)))
     assert len(everything.items) + len(older.items) <= total
 
+    # The page shows no marks: whoever reads the words finds them, too.
+    marked = "**注意：**請先看 `docs/plan_v2.md`，5*3"
+    await world.send(b, group, marked)
+    for words in (marked, "注意：請", "先看 docs/plan_v2", "**注意", "5*3"):
+        assert await found(text=words) == [marked], words
+    assert await found(text="注意 請") == await found(text="planXv2") == await found(text="5.3") == []
+    # Whatever is typed is text, never a pattern, and never too long.
+    signs = r"***a (?i)[x]{2} \d+ ^$ a|b % _ #-~ 'q' " + "\n\t end"
+    await world.send(b, group, signs)
+    for words in (signs, "(?i)[X]", r"\d+ ^$ a|b", "% _ #", "\n\t END"):
+        assert await found(text=words) == [signs], words
+    long = "a*" * 300
+    await world.send(b, group, long)
+    assert await found(text=long) == await found(text="a" * 200) == [long]
+
 
 async def test_a_window_around_a_search_hit(world: World, settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
     """F23: a hit far back could not be opened, the page only went backwards from the newest message."""

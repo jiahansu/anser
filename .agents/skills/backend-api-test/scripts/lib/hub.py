@@ -631,13 +631,13 @@ class Web:
         return answer.json() if answer.body else None
 
     def do(self, method: str, path: str, body: Any = None, status: int | None = None) -> Any:
-        """A write that must succeed: 204 without a body, or the status given with one."""
+        """A write that must succeed: 204 or 202 without a body, or the status given with one."""
         answer = self.call(method, path, body)
         wanted = (status,) if status else (200, 201, 204)
         if answer.status not in wanted:
             raise AssertionError(f"{method} {path} as {self.email}: expected {wanted}, got {answer!r}")
-        if answer.status == 204:
-            eq(answer.body, b"", f"{method} {path}: a 204 carries no body")
+        if answer.status in (202, 204):
+            eq(answer.body, b"", f"{method} {path}: a {answer.status} carries no body")
             return None
         return answer.json()
 
@@ -795,6 +795,24 @@ def age_connect_code(web: Web, windows: int = 1) -> None:
     """Half an hour per window since the page gave this account's code. Whole windows only: with anything else the outcome
     would depend on where in its window the code was read."""
     shift(f"UPDATE users SET connect_from = connect_from - interval '{windows * 30} minutes' WHERE id = '{web.id}'")
+
+
+def host_says(do: str, **values: str) -> list[list[str]]:
+    """Plays the backup job of the host: `deploy/backup_hub.sql` through psql in `db`. The lines printed, in fields."""
+    given = [word for name, value in {"do": do, **values}.items() for word in ("-v", f"{name}={value}")]
+    psql = ["compose", "exec", "-T", "db", "psql", "-qX", "-U", "yanshu", "-d", "yanshu", *given]
+    call = ["bash", str(SCRIPTS / "services.sh"), *psql]
+    with (ROOT / "deploy" / "backup_hub.sql").open("rb") as statements:
+        done = subprocess.run(call, stdin=statements, capture_output=True, text=True, timeout=60, check=False)
+    if done.returncode != 0:
+        raise AssertionError(f"the host's `{do}` failed: {done.stderr.strip()[-300:]}")
+    return [line.split("\t") for line in done.stdout.splitlines()]
+
+
+def no_backups() -> None:
+    """As on a new hub: nothing set, no run, and a host that never said anything. For items that run alone."""
+    rows = "a AS (DELETE FROM backup_runs), b AS (DELETE FROM backup_settings)"
+    sql(f"WITH {rows} DELETE FROM ops_status WHERE name = 'backup_host'")
 
 
 def compose(*args: str, timeout: float = 120) -> subprocess.CompletedProcess[str]:

@@ -434,8 +434,9 @@ async def test_many_members_and_the_longest_announcement(world: World) -> None:
     mine = batch.items[0]
     assert mine.saves_key and mine.fields
     shown = mine.fields["other_members"]
-    assert 5 <= len(shown) < 20 and len(shown) + mine.fields["other_members_left_out"] == 24
-    assert len(json.dumps(shown, ensure_ascii=False).encode()) <= inbox.FACT_BYTES + 2 * len(shown)
+    assert 4 <= len(shown) < 20 and len(shown) + mine.fields["other_members_left_out"] == 24
+    room = inbox.member_room(mine.fields["announcement"])
+    assert len(json.dumps(shown, ensure_ascii=False).encode()) <= room + 2 * len(shown) < inbox.FACT_BYTES
     assert batch.size <= inbox.MAX_BYTES, batch.size
 
 

@@ -509,8 +509,12 @@ export default {
             equal(await sideways(page), [], `what reaches outside the window at ${size.width} px`);
             const right = await info(page).locator("bdi").evaluateAll((all) => Math.max(...all.flatMap((one) => [...one.getClientRects()].map((rect) => rect.right))));
             assert(right <= size.width, `the values end at ${Math.round(right)} of ${size.width} px`);
-            const buttons = await runs(page).getByRole("button").evaluateAll((all) => all.map((one) => [one.getBoundingClientRect().left, one.getBoundingClientRect().width].map(Math.round)));
-            equal([buttons.length, new Set(buttons.map(String)).size], [2, 1], "both copy buttons stand in one column, equally wide");
+            const icons = await runs(page).getByRole("button").evaluateAll((all) => all.map((one) => {
+              const [icon, value] = [one.getBoundingClientRect(), one.previousElementSibling.getBoundingClientRect()];
+              return { gap: Math.round(icon.left - value.right), width: Math.round(icon.width), right: icon.right };
+            }));
+            equal([icons.length, new Set(icons.map((one) => one.width)).size], [2, 1], "two copy icons, equally wide");
+            assert(icons.every((one) => one.gap >= 0 && one.gap <= 16 && one.right <= size.width), `each right behind its value, in the window: ${JSON.stringify(icons)}`);
           }
         } finally {
           await page.setViewportSize(PHONE.viewport);
@@ -579,6 +583,54 @@ export default {
           await ana.web.patch(`/groups/${group.id}`, { paused: false });
           await page.setViewportSize(PHONE.viewport);
         }
+      },
+    },
+    {
+      id: "17.18",
+      name: "A table and a block of code wider than a phone scroll in themselves, never the page, at 390 and 320 px",
+      async fn(page) {
+        const wide = `寬的 ${s.tag}\n\n\`\`\`\ncurl -sS -X POST https://api.example.com/v2/refunds -H "Content-Type: application/json"\n\`\`\`\n\n| 端點 | 舊欄位 | 新欄位 | 說明 |\n|---|---|---|---|\n| \`POST /v2/refunds\` | \`amount_usd\` | \`amount\` | 負數是退款，不得超過原訂單金額 |`;
+        await agent.send(wide, "all", group.id);
+        try {
+          for (const size of [PHONE.viewport, { width: 320, height: 640 }]) {
+            await page.setViewportSize(size);
+            await signInAs(page, ana, `/g/${group.id}`);
+            const one = bubble(page, `寬的 ${s.tag}`);
+            for (const name of ["程式碼", "表格"]) {
+              const box = one.getByRole("group", { name });
+              await box.scrollIntoViewIfNeeded();
+              const at = await box.boundingBox();
+              assert(at.x >= 0 && at.x + at.width <= size.width, `${name} stands in the window of ${size.width} px: ${JSON.stringify(at)}`);
+              equal(await box.evaluate((el) => (el.scrollTo(el.scrollWidth, 0), el.scrollLeft > 0)), true, `${name} scrolls in itself`);
+            }
+            await expect(one.getByRole("button", { name: "複製程式碼" })).toBeVisible();
+            equal(await main(page).locator(".scroller").evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true, "the conversation does not scroll sideways");
+          }
+        } finally {
+          await page.setViewportSize(PHONE.viewport);
+        }
+      },
+    },
+    {
+      id: "17.19",
+      name: "A long press marks a word of a message and does nothing else; a finger that moves scrolls; buttons cannot be marked",
+      async fn(page) {
+        for (let n = 1; n <= 12; n++) await ana.web.post(`/groups/${group.id}/messages`, { text: `Ticket ${n} is done ${s.tag}` });
+        await signInAs(page, ana, `/g/${group.id}`);
+        const one = bubble(page, `Ticket 12 is done ${s.tag}`);
+        await expect(one).toBeInViewport();
+        const at = await one.locator(".text").boundingBox();
+        const [x, y] = [Math.round(at.x + 14), Math.round(at.y + at.height / 2)];
+        const finger = await page.context().newCDPSession(page);
+        await finger.send("Input.synthesizeTapGesture", { x, y, duration: 900, gestureSourceType: "touch" });
+        await expect.poll(() => page.evaluate(() => getSelection().toString())).toBe("Ticket");
+        await expect(page).toHaveURL(new RegExp(`/g/${group.id}$`));
+        await expect(dialog(page)).toHaveCount(0);
+        const top = () => main(page).locator(".scroller").evaluate((el) => el.scrollTop);
+        const before = await top();
+        await finger.send("Input.synthesizeScrollGesture", { x, y: y - 100, yDistance: 200, gestureSourceType: "touch" });
+        await expect.poll(top).toBeLessThan(before - 100);
+        equal(await composer(page).getByRole("button").first().evaluate((el) => getComputedStyle(el).userSelect), "none", "a button's words");
       },
     },
   ],

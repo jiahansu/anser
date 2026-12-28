@@ -8,6 +8,7 @@ import { FIXED_CHOICES, GROUP_COLORS, GROUP_ICONS } from '../src/api/types.ts'
 import { announcementText } from '../src/lib/announcement.ts'
 import { ruleDomain } from '../src/lib/domains.ts'
 import { isFixed, lettered, missing } from '../src/lib/forms.ts'
+import { backupOut, backupWarnings, generation, installed, period, refusedField, run, type Backup } from './backup.ts'
 import { HILLS, png, QUARTERS } from './picture.ts'
 import type {
   AdminWarning,
@@ -15,6 +16,9 @@ import type {
   AgentOut,
   AgentRef,
   ApprovedDomainOut,
+  BackupOut,
+  BackupRun,
+  BackupSettings,
   Brand,
   ChatsOut,
   ConnectCodeOut,
@@ -67,6 +71,11 @@ export const pictureType = (image: Buffer): string | null => {
   if (/^GIF8[79]a/.test(text)) return 'image/gif'
   return text.startsWith('\x89PNG\r\n') ? 'image/png' : text.startsWith('\xff\xd8\xff') ? 'image/jpeg' : /^RIFF.{4}WEBP$/s.test(text) ? 'image/webp' : null
 }
+/** Of a shared file: also HEIC, which the page turns into a JPEG and no group takes. */
+const shownType = (bytes: Buffer): string | null => {
+  const kinds = bytes.toString('latin1', 4, 8) === 'ftyp' ? (bytes.toString('latin1', 8, bytes.readUInt32BE(0)).match(/.{4}/gs) ?? []) : []
+  return kinds.some((kind, at) => at !== 1 && /^hei[cxms]$/.test(kind)) ? 'image/heic' : pictureType(bytes)
+}
 const pictureName = (image: Buffer) => createHash('sha256').update(image).digest('hex').slice(0, 32)
 
 interface Delivery {
@@ -85,7 +94,11 @@ interface Group {
   pausedAt: string | null
   /** Null while paused: the hourly cap did it. */
   pausedBy: string | null
+  /** Who created it: a user, or the user of the agent that did. */
+  creator: string | null
   lead: string | null
+  /** Who appointed the lead of now. */
+  appointedBy: string | null
   leadLost: boolean
   /** Agent messages since a person last wrote; `dismissed` until then. */
   alone: number
@@ -338,6 +351,7 @@ function blanks(value: unknown): number {
 }
 /** Of what the tests send. The hub looks further: which codecs, how long. */
 function playable(bytes: Buffer): Playable | null {
+  if (shownType(bytes)) return null
   const head = bytes.toString('latin1', 0, 12)
   const kinds: [RegExp, string][] = [
     [/^[^]{4}ftypM4A /, 'audio/mp4'],
@@ -374,6 +388,7 @@ export class World {
   streams = new Set<Stream>()
   /** What admins are warned about. */
   warnings: AdminWarning[] = []
+  backup: Backup = installed()
   options = { microsoft: true, dev: true }
   /** Who the Microsoft button signs in, or an error code it comes back with. */
   microsoft = 'lin@example.com'
@@ -470,8 +485,16 @@ export class World {
   /** `GET /agents/{aid}`: its computer's name for everybody, the rest only for its own user and admins. */
   agentDetail(agent: Agent, me: string): AgentDetail {
     const sees = agent.owner === me || this.user(me).is_admin
-    return { ...this.agentOut(agent), host_name: agent.host, connection: sees ? { session_id: agent.session, session_linked: agent.linked, last_source: agent.lastSource } : null }
+    const connection = sees ? { session_id: agent.session, session_linked: agent.linked, last_source: agent.lastSource } : null
+    return { ...this.agentOut(agent), host_name: agent.host, connection, leads_for_you: this.leadsFor(agent.id, me) }
   }
+  /** Section 5: a person whose account is active. */
+  #ownerOf(group: Group): string | null {
+    const lead = group.lead ? this.agent(group.lead).owner : null
+    const active = (id: string | null) => !!id && this.user(id).status === 'active'
+    return [group.creator, lead && group.appointedBy, lead].find(active) ?? null
+  }
+  leadsFor = (aid: string, me: string) => this.groups.some((group) => !group.deleted && group.lead === aid && this.#ownerOf(group) === me)
   /** `GET /agents`: approved at least once, not disabled; the ended ones only when asked. */
   listAgents(ended: boolean): AgentOut[] {
     return this.agents
@@ -625,7 +648,8 @@ export class World {
       .filter((member) => member.group === gid)
       .map((member) => ({ ...this.agentOut(this.agent(member.agent)), ...(member.called ? { name: member.called } : {}), is_lead: group.lead === member.agent, brought_in: member.broughtIn, joined_at: member.joined_at }))
     const held = this.#announcement(gid)
-    return { ...this.groupOut(group, me), members, announcement: held?.text ? this.messageOut(held, me) : null }
+    const owner = this.#ownerOf(group)
+    return { ...this.groupOut(group, me), members, announcement: held?.text ? this.messageOut(held, me) : null, owner: owner ? this.userRef(owner) : null }
   }
 
   #announcement = (gid: string) => this.messages.findLast((message) => message.group === gid && message.kind === 'announcement')
@@ -789,7 +813,7 @@ export class World {
       paused_groups: groups(({ out }) => out.paused),
       unattended_groups: groups(({ group }) => this.#unattended(group)),
       users: admin ? this.users.filter((user) => user.status === 'pending') : null,
-      warnings: admin ? this.warnings : null,
+      warnings: admin ? [...backupWarnings(this.backup), ...this.warnings] : null,
     }
   }
 
@@ -858,8 +882,9 @@ export class World {
     const receivers = message.to ? (message.to.type === 'agent' ? [message.to.id] : []) : message.group && message.kind !== 'question' ? this.membersOf(message.group).map((agent) => agent.id) : []
     for (const id of receivers) {
       if (id === message.sender.id) continue
-      // Only an agent that waits takes its mail at once.
-      const takes = this.agent(id).presence === 'listening'
+      // Only an agent that waits takes its mail at once; one without a session with its next look (`look`).
+      const { presence, kind } = this.agent(id)
+      const takes = presence === 'listening' && (!!at || kind !== 'standing')
       message.deliveries.set(id, { state: takes ? (at ? 'acked' : 'offered') : 'pending', offers: takes ? 1 : 0 })
     }
     this.messages.push(message)
@@ -923,7 +948,7 @@ export class World {
     const sender = { type: 'user' as const, id: me, name: this.user(me).display_name }
     if (!target.group) {
       const agent = this.agent(target.agent!)
-      if (!agent.public && agent.owner !== me) throw new Refusal(403, 'FORBIDDEN', "Only the agent's own user can write to it in private.")
+      if (!agent.public && agent.owner !== me && !this.leadsFor(agent.id, me)) throw new Refusal(403, 'FORBIDDEN', "Only the agent's own user can write to it in private.")
       if (agent.removed) throw new Refusal(409, 'AGENT_REMOVED', 'This agent was removed; its chat can only be read.')
       return this.post({ chat: target.agent!, with: me, sender, to: { type: 'agent', id: target.agent! }, ...what })
     }
@@ -938,7 +963,9 @@ export class World {
     if (aid && !this.#isMember(gid, aid)) throw new Refusal(409, 'NOT_A_MEMBER', 'Only an active member of the group can be its lead.')
     const had = group.lead
     group.lead = aid
+    group.appointedBy = aid && me
     group.leadLost = false
+    if (had) this.#dropPrivate(this.agent(had))
     const name = this.user(me).display_name
     if (aid) {
       this.op(this.byUser(me), 'lead_set', { group: gid, agent: aid })
@@ -1023,13 +1050,13 @@ export class World {
     Object.assign(this.groupNamed(name), { icon: 'whale', color: 'ultraviolet' })
   }
   createGroup(me: string, name: string, look: { icon?: unknown; color?: unknown } = {}): Group {
-    const group = this.addGroup(this.#checkName(name), this.#checkLook(look))
+    const group = this.addGroup(this.#checkName(name), { ...this.#checkLook(look), creator: me })
     this.op(this.byUser(me), 'group_created', { group: group.id }, { name: group.name })
     this.#groupHint(group.id)
     return group
   }
   addGroup(name: string, extra: Partial<Group> = {}): Group {
-    const group: Group = { id: `g-${pick(12)}`, name, icon: null, color: 'slate', picture: null, created_at: ago(60 * 24 * 7), pausedAt: null, pausedBy: null, lead: null, leadLost: false, alone: 0, dismissed: false, counted_since: '', deleted: false, ...extra }
+    const group: Group = { id: `g-${pick(12)}`, name, icon: null, color: 'slate', picture: null, created_at: ago(60 * 24 * 7), pausedAt: null, pausedBy: null, creator: this.users[0]?.id ?? null, lead: null, appointedBy: null, leadLost: false, alone: 0, dismissed: false, counted_since: '', deleted: false, ...extra }
     this.groups.push(group)
     return group
   }
@@ -1139,7 +1166,9 @@ export class World {
     const group = this.group(gid)
     const name = group.lead ? this.agent(group.lead).name : 'lead'
     this.op(World.SYSTEM, 'lead_lost', { group: gid, ...(group.lead ? { agent: group.lead } : {}) }, { reason })
+    const gone = group.lead
     group.lead = null
+    if (gone) this.#dropPrivate(this.agent(gone))
     group.leadLost = true
     this.system(gid, 'lead_lost', { lead: name, reason })
     this.#groupHint(gid)
@@ -1184,18 +1213,22 @@ export class World {
       agent.public = false
       this.op(this.byUser(me), 'made_private', { agent: aid })
       if (agent.kind === 'session') this.#tellOwner(agent, 'made_private', this.user(me).display_name)
-      // What others wrote to it in private and it has not seen it never gets.
-      for (const message of this.messages.filter((item) => item.chat === aid && item.with !== agent.owner && item.kind !== 'answer')) {
-        const delivery = message.deliveries.get(aid)
-        if (!delivery) continue
-        if (delivery.state === 'pending') message.deliveries.delete(aid)
-        else delivery.state = 'acked'
-        this.#messageHint(message)
-      }
+      this.#dropPrivate(agent)
     }
     this.#agentHint(aid)
     this.hint('chats')
     this.hint('todo')
+  }
+  /** Public no more, or lead no more: what others wrote to it in private and it has not seen it never gets. */
+  #dropPrivate(agent: Agent): void {
+    if (agent.public) return
+    for (const message of this.messages.filter((item) => item.chat === agent.id && item.with !== agent.owner && !['answer', 'system'].includes(item.kind))) {
+      const delivery = message.deliveries.get(agent.id)
+      if (!delivery || this.leadsFor(agent.id, message.with!)) continue
+      if (delivery.state === 'pending') message.deliveries.delete(agent.id)
+      else delivery.state = 'acked'
+      this.#messageHint(message)
+    }
   }
   #publish(me: string, agent: Agent): void {
     agent.public = true
@@ -1285,7 +1318,7 @@ export class World {
       this.op(this.byUser(me), approve ? 'recognised' : 'join_rejected', { agent: join.agent }, { kind: join.kind, ...why })
     } else {
       if (approve) agent.approved = true
-      const gid = join.group ?? (approve ? this.addGroup(join.newName).id : null)
+      const gid = join.group ?? (approve ? this.addGroup(join.newName, { creator: me }).id : null)
       this.op(this.byUser(me), `join_${outcome}`, { agent: join.agent, ...(gid ? { group: gid } : {}) }, { kind: join.kind, group_name: join.newName, ...why })
       if (approve && gid) {
         const called = this.#numbered(join)
@@ -1444,6 +1477,54 @@ export class World {
     this.op(this.byUser(me), 'domain_removed', {}, { domain: item!.domain })
   }
 
+  // --- regular backups (section 11) ---
+
+  backupOut = (): BackupOut => backupOut(this.backup)
+  updateBackup(me: string, patch: Record<string, unknown>): void {
+    const { settings: old, targets } = this.backup
+    const field = refusedField(patch, targets)
+    if (field) throw new Refusal(422, 'INVALID_INPUT', `\`${field}\` cannot be this.`, { field })
+    const settings: BackupSettings = { ...old, ...patch }
+    if (JSON.stringify(settings) === JSON.stringify(old)) return
+    Object.assign(this.backup, { settings, taken: false, changed_at: new Date().toISOString() })
+    const row = (action: string, detail = {}) => this.op(this.byUser(me), action, {}, detail)
+    if (settings.enabled !== old.enabled) row(settings.enabled ? 'backup_on' : 'backup_off')
+    const said = (all: BackupSettings) => ({ when: period(all), keep: String(all.keep), target: all.target })
+    const [from, to] = [said(old), said(settings)]
+    for (const change of ['when', 'keep', 'target'] as const) if (from[change] !== to[change]) row('backup_changed', { change, from: from[change], to: to[change] })
+    this.hint('todo')
+  }
+  backUpNow(me: string): void {
+    if (!this.backupOut().host?.alive) throw new Refusal(409, 'BACKUP_HOST_AWAY', 'The backup job on the host gives no sign of life.')
+    if (this.backup.asked_at || this.backup.runs.some((item) => item.state === 'running')) throw new Refusal(409, 'BACKUP_RUNNING', 'A backup is running, or was asked for.')
+    Object.assign(this.backup, { asked_at: new Date().toISOString(), asked_by: this.userRef(me) })
+    this.op(this.byUser(me), 'backup_asked')
+  }
+  /** Whatever the host would have written. */
+  backupHost(facts: Partial<Backup>): void {
+    Object.assign(this.backup, facts)
+    this.hint('todo')
+  }
+  /** The host begins: with what was asked for, else with what is due. */
+  backupStart(): void {
+    const { asked_at, asked_by, settings } = this.backup
+    this.backup.runs.unshift(run(new Date().toISOString(), { kind: asked_at ? 'manual' : 'scheduled', state: 'running', ended_at: null, target: settings.target, asked_by }))
+    this.backupHost({ asked_at: null, asked_by: null })
+  }
+  /** It ends: well, or with a problem. `more`: other facts of the run. */
+  backupFinish(problem: string | null = null, more: Partial<BackupRun> = {}): void {
+    const { runs, targets, settings } = this.backup
+    const now = new Date().toISOString()
+    const mine = runs.find((item) => item.state === 'running')!
+    Object.assign(mine, { state: problem ? 'failed' : 'done', problem, ended_at: now, ...more })
+    if (!problem) targets.find((item) => item.name === settings.target)!.generations.unshift(generation(now, { kind: mine.kind === 'manual' ? 'manual' : 'scheduled' }))
+    this.hint('todo')
+  }
+  /** The host has given no sign of life since so many minutes. */
+  backupSilent(minutes: number): void {
+    this.backupHost({ seen_at: ago(minutes) })
+  }
+
   /** What a Microsoft or development sign-in does: a new address becomes an account that waits for approval, unless its
       domain is an approved one. */
   signIn(email: string): string {
@@ -1511,14 +1592,14 @@ export class World {
     const bytes = Buffer.from(data, 'base64')
     const file = this.shareFile(from, where, name, bytes.length, note)
     const found = playable(bytes)
-    return Object.assign(file, { bytes, picture: pictureType(bytes), play: found && { ...found, ...play } })
+    return Object.assign(file, { bytes, picture: shownType(bytes), play: found && { ...found, ...play } })
   }
   #stored(by: Sender, message: Message, facts: Pick<SharedFile, 'id' | 'agent' | 'user' | 'name' | 'size' | 'bytes'>, hours = 24): SharedFile {
     const { id, size, bytes } = facts
     const file: SharedFile = {
       ...facts,
       message: message.id,
-      picture: bytes && pictureType(bytes),
+      picture: bytes && shownType(bytes),
       play: bytes && playable(bytes),
       sha256: createHash('sha256').update(bytes ?? `${id}:${size}`).digest('hex'),
       state: 'ready',
@@ -1538,7 +1619,7 @@ export class World {
       actor,
       action,
       { ...(file.agent ? { agent: file.agent } : {}), ...(message.group ? { group: message.group } : {}), ...(user ? { user } : {}) },
-      { file_id: file.id, ...(file.user && message.with ? {} : { file_name: file.name }), ...detail },
+      { file_id: file.id, ...(message.with ? {} : { file_name: file.name }), ...detail },
       at,
     )
   }
@@ -1723,6 +1804,16 @@ export class World {
     Object.assign(agent, { presence, seen: ago(minutes) })
     this.#agentHint(agent.id)
     for (const { group } of this.members.filter((member) => member.agent === agent.id)) this.#groupHint(group)
+  }
+  /** An agent without a session comes by: it has read what waited. */
+  look(name: string): void {
+    const { id } = this.named(name)
+    for (const message of this.messages) {
+      const delivery = message.deliveries.get(id)
+      if (delivery?.state !== 'pending') continue
+      Object.assign(delivery, { state: 'acked', offers: 1 })
+      this.#messageHint(message)
+    }
   }
   setAcks(name: string, acks: boolean): void {
     this.named(name).acks = acks

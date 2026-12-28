@@ -1,9 +1,36 @@
 # Raising a pin: deploy/OPERATIONS.md, "Every quarter". The digest decides; the tag says which version it is.
+# 1: with a decoder for HEIC (.env.example). Otherwise `decoder` is not built, and nothing of it is fetched or in the image.
+ARG HEIC_DECODER=0
+
+FROM emscripten/emsdk:6.0.13@sha256:fb7864e398acfda863dfcea78b8bc8adad359fa60c6a0bbeb845931de64aa68a AS decoder
+WORKDIR /heic
+# The hashes are those that GitHub shows on the two projects' release pages.
+ADD --checksum=sha256:f7483e818503ea6224c8863e4a56ac02c7089021a98472c811c12aa19faf2475 https://github.com/strukturag/libheif/releases/download/v1.23.7/libheif-1.23.7.tar.gz ./
+ADD --checksum=sha256:554228bd17788c99a7e63b37ab5634722190e6e2bf60c1dcb01cef328e133905 https://github.com/strukturag/libde265/releases/download/v1.1.3/libde265-1.1.3.tar.gz ./
+COPY vendor/libheif/build.sh ./
+RUN --network=none ./build.sh /out/page
+COPY vendor/libheif/NOTICE.txt vendor/libheif/LICENSES.txt ./
+# Goes with the two wherever they go: whose they are, the licenses, the recipe.
+RUN cat NOTICE.txt LICENSES.txt build.sh > /out/page/libheif.txt
+COPY vendor/libheif/nginx.map /out/nginx/heic.map
+
+FROM scratch AS heic-1
+COPY --from=decoder /out/ /
+
+FROM scratch AS heic-0
+WORKDIR /page
+WORKDIR /nginx
+
+# hadolint ignore=DL3006
+FROM heic-${HEIC_DECODER:-0} AS heic
+
 FROM node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS build
 WORKDIR /src
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY . .
+ARG HEIC_DECODER
+COPY --from=heic /page/ vendor/libheif/built/page/
 RUN npm run build
 
 FROM nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
@@ -11,6 +38,7 @@ RUN rm -rf /usr/share/nginx/html/* /etc/nginx/conf.d/*
 COPY --from=build /src/dist /usr/share/nginx/html
 # The image's entrypoint renders this into /tmp/nginx.conf, so the root file system can stay read-only.
 COPY nginx.conf /etc/nginx/templates/nginx.conf.template
+COPY --from=heic /nginx/ /etc/nginx/csp/
 # 192.0.2.1 (a documentation address) = trust nobody's CF-Connecting-IP; docker-compose.yml sets the tunnel's address
 # and the limits. The timeout is for every route but /mcp, /api/events and /files/; only the tests shorten it.
 ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp \

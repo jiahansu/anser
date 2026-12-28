@@ -81,7 +81,7 @@ services:
     image: ${COMPOSE_PROJECT_NAME}-web:${YANSHU_VERSION:-dev}
     build:
       context: ./frontend
-      args: { VERSION: "${YANSHU_VERSION:-dev}" }
+      args: { VERSION: "${YANSHU_VERSION:-dev}", HEIC_DECODER: "${HEIC_DECODER:-0}" }
     environment:
       YANSHU_TUNNEL_IP: ${NET_PREFIX:-10.213.71}.10
       YANSHU_DUMP_ACCESS: ${YANSHU_DUMP_ACCESS:-0}
@@ -130,14 +130,13 @@ services:
       start_period: 30s
       start_interval: 2s
 
-  # Not part of the running stack: host.sh pipes a dump through it when BACKUP_AGE_RECIPIENT is set.
+  # Not part of the running stack: backups go through it when BACKUP_AGE_RECIPIENT is set.
   age:
     profiles: [tools]
     image: ${COMPOSE_PROJECT_NAME}-age:1.4.0
     build: ./deploy/age
     labels: *labels
     network_mode: none
-    read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     logging: { driver: none }

@@ -9,7 +9,7 @@ const BLACK_FLAG = '\u{1f3f4}'
 const FLAG_TAGS = ['gbeng', 'gbsct', 'gbwls'].map((land) => String.fromCodePoint(...[...land].map((letter) => 0xe0000 + letter.codePointAt(0)!), 0xe007f))
 /** What a person sees of a text: the rule of `visible` in backend/app/services/checks.py. A sign keeps the choice between its
     colored and its plain form, and one joiner to the sign behind it. */
-const visible = (text: string): string =>
+export const visible = (text: string): string =>
   text
     .replace(/\r\n|[\r\v\f\u{85}\u{2028}\u{2029}]/gu, '\n')
     .replace(/[\u{115f}\u{2800}\u{3164}\u{ffa0}]/gu, ' ')

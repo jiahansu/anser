@@ -68,6 +68,8 @@ const messagesFor = (list: string[], text = ''): MessageOut[] => list.map((id, n
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.stubGlobal('XMLHttpRequest', Uploader)
+  // Like most browsers this one does not read HEIC: tests/unit/heic.test.ts.
+  vi.stubGlobal('createImageBitmap', () => Promise.reject(new Error()))
   answers = []
   puts = []
   ids = 0
@@ -255,7 +257,7 @@ describe('a drop', () => {
 describe('a preview', () => {
   it('is for the four kinds every browser draws, never for a page or a drawing with scripts, and not for a huge one', () => {
     const drawn = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
-    for (const type of [...drawn, 'image/svg+xml', 'text/html', 'image/heic', 'application/pdf', '']) expect([type, hasPreview(file({ picture: type || null })), hasThumb(some('a', 3, type))]).toEqual([type, drawn.includes(type), drawn.includes(type)])
+    for (const type of [...drawn, 'image/svg+xml', 'text/html', 'image/heic', 'image/avif', 'application/pdf', '']) expect([type, hasPreview(file({ picture: type || null })), hasThumb(some('a', 3, type))]).toEqual([type, drawn.includes(type), drawn.includes(type)])
     expect([hasPreview(file({ picture: 'image/png', size: 10 * MB })), hasPreview(file({ picture: 'image/png', size: 10 * MB + 1 }))]).toEqual([true, false])
   })
 

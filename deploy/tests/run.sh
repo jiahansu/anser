@@ -1,23 +1,39 @@
 #!/bin/bash
-# Tests of the packaging files, on this machine only: nothing here reaches the real host, Cloudflare, or this user's own
+# Tests of the packaging files, on this machine only: nothing here reaches a real host, Cloudflare, or this user's own
 # SSH, cron and Docker settings.
-#   run.sh               lint, nginx, guard, gate, host, backup, release, rollback: in parallel (about a minute)
+#   run.sh               every group but the last five, JOBS (4) at a time: about ten minutes
+#   run.sh backups       of these the ones about the regular backups:
+#     parts              their scripts by themselves, on Ubuntu, BusyBox and beside a database
+#     target faults      when one is due and what is kept; killed at each step, spoiled copies, no room, a trial that fails
+#     later              a copy that waits, some that are missing, a lost mark, a clock that leapt, a journal that cannot be written
+#     back               locks, every way of a restore, a restore by hand
+#     sealed             encrypted to a key that never is on the host; pull
+#     machines           another machine over SSH, and what the limited key must not do there
+#     elsewhere          the host is lost: a new one, in the order of OPERATIONS.md
+#     mount silent       a folder of another machine, mounted by root with sshfs; that machine hangs or is reset
+#     moving moving_systemd    from the nightly dump of an earlier version (BEFORE) to these backups, and back
+#   run.sh moving_real   the same with the real images of both versions
+#   run.sh together      all parts: a hub of that version with people in it, the update, the page in Chromium, cron, the mount, ten days, a new hub
 #   run.sh real          the real images: build, an agent's join, a public agent, a file, pages and CSP in Chromium, restore, crash
+#   run.sh heic          the web image without and with the decoder for HEIC pictures (some minutes, the first time)
 #   run.sh platforms     our three images, built and started once for linux/amd64 and once for linux/arm64
 #   run.sh <group>...    any of them
 #   SHOW=1 run.sh ...    also the checks that passed
 #   TIMES=1 run.sh ...   also how long each remote.sh command took
 # host.sh never runs with this machine's own tools: tests/host/ is a Linux container that plays the host (GNU tools,
 # bash, sshd, cron or systemd, the Docker CLI on this machine's Docker socket), and remote.sh reaches it from here with
-# the real ssh and rsync. "backup" plays a host with systemd and without cron (a user timer), "gate" one with both, as
+# the real ssh and rsync. A second container is the other machine. "backup" plays a host with systemd and without cron (a user timer), "gate" one with both, as
 # most servers are, the others one with cron alone.
 # Beside every pretended host stands another project's container, volume, network and images: no command may touch them.
-# Needs Docker, git, Git LFS, jq, ssh, rsync, for "guard" gitleaks; "real" also needs frontend/node_modules with Playwright's Chromium. Uses the
-# projects yanshu-dev-deploy-*, removed at the end. "code" is tested from repositories of its own in a temporary
+# Needs Docker, git, Git LFS, jq, ssh, rsync, for "guard" gitleaks; "real" and "together" also need frontend/node_modules with Playwright's Chromium. Uses the
+# projects $NAMES-* (yanshu-dev-deploy-*), removed at the end. "code" is tested from repositories of its own in a temporary
 # folder: this repository is only read.
+# What the host shall run stands in single quotes, and no name of ours has a space.
+# shellcheck disable=SC2015,SC2016,SC2086
 set -uo pipefail
 cd "$(dirname "$0")" || exit 1
 TESTS_DIR=$PWD; ROOT=$(cd ../.. && pwd)
+NAMES=${NAMES:-yanshu-dev-deploy}
 WORK=$(mktemp -d "$(cd "${TMPDIR:-/tmp}" && pwd -P)/yanshu-deploy.XXXXXX") || exit 1
 # No git command of a test looks for a repository above its own folder.
 export GIT_CEILING_DIRECTORIES=$WORK
@@ -67,18 +83,41 @@ clean() {
 # The pins of images that come from elsewhere, as "<name>:<tag>@sha256:<digest>".
 pins() { grep -hoE '[a-z0-9./-]+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}' "$ROOT/backend/Dockerfile" "$ROOT/frontend/Dockerfile" "$ROOT/deploy/age/Dockerfile" "$ROOT/docker-compose.yml" | sort -u; }
 
+backup_lint() { # what the scripts of the backup must never do, by their text
+  local out f
+  names_of() { sed -n 's/^\([a-z_][a-z_0-9]*\)() .*/\1/p' "$@" | sort -u; }
+  is "backup.sh, which reads host.sh, takes none of its names" "" "$(comm -12 <(cd "$ROOT/deploy" && names_of backup.sh backup_due.sh backup_mount.sh backup_stage.sh) <(names_of "$ROOT/deploy/host.sh") | xargs)"
+  # PostgreSQL is process 1 there: whatever outlives its "docker exec" becomes its child, and its end restarts the server.
+  out=$(grep -nE 'in_db (timeout|sh|bash|setsid|nohup) |in_db[^|;"]*[^&>]& *$|exec -i "\$DB" (timeout|sh|bash)' "$ROOT/deploy/backup.sh" "$ROOT/deploy/backup_stage.sh")
+  is "one program for each 'docker exec' in the database's container: no shell, no timeout, nothing in the background" "" "$out"
+  # A silent mount holds every program that touches it, for ever: only on_mount does, which can let go.
+  out=$(grep -nE '(\[ -[a-z] |\b(cd|df|find|ls|stat|du|mkdir|cat|rm|cp|mv|touch) )[^|;&]*"?\$\{?T_(PLACE|FOLDER)' "$ROOT/deploy/backup.sh" "$ROOT/deploy/backup_mount.sh" "$ROOT/deploy/host.sh" | grep -vE 'on_mount |\[ -z "\$T_MOUNT" \]')
+  is "the place of a destination is touched through on_mount only" "" "$out"
+  out=$(grep -nE '^[^#]*\b(df|findmnt)\b' "$ROOT/deploy/backup.sh" "$ROOT/deploy/backup_mount.sh" | grep -vE 'df -kP ("\$BACKUPS"|/var/lib/postgresql)|findmnt -nro SOURCE -T "\$1"')
+  is "df and findmnt are asked about one path, never about every mount" "" "$out"
+  is "on_mount is in no \$( ) and before no pipe: both would wait for what hangs" "" "$(grep -nE '\$\(on_mount|on_mount [^;"]*[^|]\|[^|]' "$ROOT/deploy/backup.sh" "$ROOT/deploy/backup_mount.sh")"
+  f=$(pins | grep '^alpine:' | head -n 1)
+  is "backup_target.sh is plain sh: BusyBox reads it" "" "$(docker run -q --rm -i "$f" sh -n 2>&1 < "$ROOT/deploy/backup_target.sh")"
+  f=$(pins | grep '^postgres:')
+  is "and dash" "" "$(docker run -q --rm -i --entrypoint dash "$f" -n 2>&1 < "$ROOT/deploy/backup_target.sh")"
+  is "the database's image has what cuts and joins the dump" yes "$(docker run -q --rm --network none --entrypoint perl "$f" -MDigest::SHA=hmac_sha256_hex -MCompress::Zlib -e 'print "yes"' 2>&1)"
+  unset -f names_of
+}
 lint() {
   local out f d=$WORK/lint cache
-  out=$(docker run -q --rm -v "$ROOT/deploy:/mnt:ro" koalaman/shellcheck:v0.12.0 remote.sh host.sh snapshot.sh private.sh tests/run.sh tests/host/start.sh tests/host/docker.sh 2>&1); is "shellcheck" "" "$out"
+  out=$(docker run -q --rm -v "$ROOT/deploy:/mnt:ro" koalaman/shellcheck:v0.12.0 -x remote.sh host.sh snapshot.sh private.sh backup.sh backup_due.sh backup_mount.sh backup_stage.sh \
+    backup_target.sh backup_trial.sh tests/run.sh tests/host/start.sh tests/host/docker.sh 2>&1); is "shellcheck" "" "$out"
+  # shellcheck disable=SC2046
+  out=$(docker run -q --rm -v "$ROOT/deploy:/mnt:ro" koalaman/shellcheck:v0.12.0 -s bash -S error $(cd "$ROOT/deploy" && ls tests/backup/*.sh) 2>&1); is "shellcheck: no error in the tests of the backup's scripts" "" "$out"
   out=$(docker run -q --rm -v "$ROOT/.githooks:/mnt:ro" koalaman/shellcheck:v0.12.0 guard setup 2>&1); is "shellcheck .githooks" "" "$out"
   out=$(docker run -q --rm -i koalaman/shellcheck:v0.12.0 - < "$ROOT/backend/docker-entrypoint.sh" 2>&1); is "shellcheck entrypoint" "" "$out"
   for f in backend frontend deploy/age; do
     out=$(docker run -q --rm -i hadolint/hadolint:v2.17.0 < "$ROOT/$f/Dockerfile" 2>&1); is "hadolint $f" "" "$out"
   done
   # The stand-in for the host takes Ubuntu's packages as they come.
-  out=$(docker run -q --rm -i hadolint/hadolint:v2.17.0 hadolint --ignore DL3008 - < "$TESTS_DIR/host/Dockerfile" 2>&1); is "hadolint tests/host" "" "$out"
+  out=$(docker run -q --rm -i hadolint/hadolint:v2.17.0 hadolint --ignore DL3008 --ignore SC2016 - < "$TESTS_DIR/host/Dockerfile" 2>&1); is "hadolint tests/host" "" "$out"
   out=$(grep -hE '^FROM |^ +image: ' "$ROOT/backend/Dockerfile" "$ROOT/frontend/Dockerfile" "$ROOT/deploy/age/Dockerfile" "$ROOT/docker-compose.yml" |
-    grep -vE '@sha256:[0-9a-f]{64}( AS [a-z]+)?$|image: \$\{COMPOSE_PROJECT_NAME\}-')
+    grep -vE '@sha256:[0-9a-f]{64}( AS [a-z]+)?$|^FROM (scratch|heic-\$\{HEIC_DECODER:-0\}) AS |image: \$\{COMPOSE_PROJECT_NAME\}-')
   is "every image from elsewhere is named by digest" "" "$out"
   # The host builds for its own processor: a pin must name the list of all platforms, not the image of one. What a
   # registry holds under a digest never changes, so each answer is asked for once and kept.
@@ -99,7 +138,7 @@ for pin in sys.stdin.read().split():
     bad += [f"{pin}: no {want}" for want in ("linux/amd64", "linux/arm64") if want not in have]
 print("; ".join(bad))' "$cache")
   is "every pin is the digest of the list of platforms, with linux/amd64 and linux/arm64 in it" "" "$out"
-  is "and there are seven of them" 7 "$(pins | wc -l | tr -d ' ')"
+  is "and there are eight of them" 8 "$(pins | wc -l | tr -d ' ')"
   has "the default timeout of ordinary routes is 60 s" 'YANSHU_API_TIMEOUT=60s' "$(cat "$ROOT/frontend/Dockerfile")"
   is "nginx gives up connecting to a backend that is gone after 5 s" 1 "$(grep -c '^ *proxy_connect_timeout 5s;' "$ROOT/frontend/nginx.conf")"
 
@@ -108,10 +147,11 @@ print("; ".join(bad))' "$cache")
   if [ "$(uname -s)" != Linux ] || [ "${BASH_VERSINFO[0]}" -lt 4 ]; then
     is "host.sh refuses to run on this machine" 1 $f; has "and names remote.sh" 'host.sh is the side of the Linux host.*remote.sh' "$out"
   fi
+  backup_lint
   # A shared host: nothing is removed or cleaned that is not named as ours.
   # shellcheck disable=SC2016
-  out=$(grep -nE 'prune|docker (system|builder|container) |compose[^|;&]* down|--rmi|--volumes|docker (rm|kill|stop|restart|update) ' "$ROOT/deploy/host.sh" "$ROOT/deploy/remote.sh" |
-    grep -vE 'docker image prune -f --filter "\$OURS"|:[0-9]+:prune\(\) \{|:[0-9]+: +prune$|:[0-9]+:#')
+  out=$(grep -nE 'prune|docker (system|builder|container) |compose[^|;&]* down|--rmi|--volumes|docker (rm|kill|stop|restart|update) ' "$ROOT/deploy/host.sh" "$ROOT/deploy/remote.sh" "$ROOT"/deploy/backup*.sh |
+    grep -vE 'docker image prune -f --filter "\$OURS"|:[0-9]+:prune\(\) \{|:[0-9]+: +prune$|:[0-9]+:#|there 1800 prune |backup_target\.sh:[0-9]+: +prune\)')
   is "the scripts prune only images with the project's label, and remove no container, network or cache by hand" "" "$out"
   out=$(git -C "$ROOT" grep -n -i -E --untracked 'launchd|launchctl|filevault|pmset|sysadminctl|docker desktop|\.plist' -- . \
     ':!doc/protocol_survey.md' ':!deploy/tests/run.sh' ':!*.lock' ':!*package-lock.json' | cut -c1-160)
@@ -119,7 +159,7 @@ print("; ".join(bad))' "$cache")
 
   # The runbooks: what section 11 asks of them.
   has "DEPLOY.md: a look at the host first, the administrator's part, the reboot test before acceptance" \
-    '## 1\. A look at the host.*## 2\. What the administrator of the host confirms.*## 6\. Reboot test, or its stand-in.*## 7\. Acceptance' "$(grep '^## ' "$ROOT/deploy/DEPLOY.md" | tr '\n' ' ')"
+    '## 1\. A look at the host.*## 2\. What the administrator of the host confirms.*## 6\. Reboot test, or its stand-in.*## 6b\. Where the backups go.*## 7\. Acceptance' "$(grep '^## ' "$ROOT/deploy/DEPLOY.md" | tr '\n' ' ')"
   for f in 'Bot Fight Mode: off' '"/api/agent/"' '"/files/"' 'Bypass cache' 'Rate limiting rule' 'Tunnel Health Alert' 'A restart while agents wait' \
            'YANSHU_RESTART_GAP_SECONDS' 'hold the Docker socket' 'run_api_tests.py' 'A file from one agent to another' 'YANSHU_AUTH_MICROSOFT_CERTIFICATE_FILE' \
            'systemctl is-enabled docker' 'passphrase' 'power cut' 'sudo loginctl enable-linger' 'sudo systemctl restart docker' 'Which of the two was done' \
@@ -197,6 +237,8 @@ if set(c["tunnel"]["networks"]) != {"edge"} or "edge" in c["db"]["networks"]: ba
 # What agents share lies in a named volume; nginx and the backend take one limit from one line of .env.
 if not any(v["type"] == "volume" and v["source"] == "files" and v["target"] == "/data/files" for v in c["backend"]["volumes"]): bad.append("backend: no volume for files")
 if c["web"]["environment"].get("YANSHU_FILE_MAX_MB") != "50": bad.append("web: file limit")
+# The decoder for HEIC pictures comes only where .env asks for it.
+if c["web"]["build"]["args"].get("HEIC_DECODER") != "0": bad.append("web: the decoder for HEIC is not off by default")
 # The backend reads the folder of secrets as a member of a group that host.sh names; without one, its own.
 if c["backend"].get("group_add") != ["10001"]: bad.append(f"backend: group_add {c['backend'].get('group_add')}")
 # Names in our files are settings somebody reads.
@@ -219,7 +261,7 @@ PY
 }
 
 nginx() {
-  local p=yanshu-dev-deploy-nginx env=$WORK/nginx.env net=10.213.81 url=http://127.0.0.1:18181 out t i pids
+  local p=$NAMES-nginx env=$WORK/nginx.env net=10.213.81 url=http://127.0.0.1:18181 out t i pids
   mkdir -p "$WORK/nginx-secrets"
   stubbed() { YANSHU_SECRETS_DIR=$WORK/nginx-secrets docker compose -p $p --project-directory "$ROOT" --env-file "$env" -f "$ROOT/docker-compose.yml" -f "$TESTS_DIR/compose.stub.yml" -f "$ROOT/deploy/compose.local.yml" "$@"; }
   printf '%s\n' POSTGRES_PASSWORD=x YANSHU_KEY_SECRET=x YANSHU_PUBLIC_URL=http://yanshu.example.com YANSHU_ADMIN_EMAIL=admin@example.com \
@@ -309,6 +351,21 @@ print("spread" if len(at) == 4 and at[-1] - at[0] > 2.5 else at)')
   out=$(curl -s -i $url/assets/index-abc123.js)
   has "hashed files are cached for a year" '^Cache-Control: public, max-age=31536000, immutable' "$out"
   has "security headers on files too" '^X-Content-Type-Options: nosniff' "$out"
+  # Without the decoder for HEIC no file has a policy of its own; with it one has: its worker's, which may run WebAssembly.
+  local page worker=$url/assets/heic.worker-abc123.js
+  policy() { grep -i '^content-security-policy:' <<< "$1" | tr -d '\r' | sed 's/^[^:]*: //'; }
+  page=$(policy "$(curl -s -I $url/)")
+  is "HEIC_DECODER not set: its worker has the page's policy" "$page" "$(policy "$(curl -s -I "$worker")")"
+  hasnt "and nothing in nginx allows WebAssembly" 'unsafe-eval' "$(stubbed exec -T web nginx -T -c /tmp/nginx.conf 2>&1)"
+  echo HEIC_DECODER=1 >> "$env"
+  stubbed up -d --build --no-deps web >>"$WORK/nginx.log" 2>&1; reachable
+  out=$(curl -s -D - -o /dev/null "$worker")
+  is "HEIC_DECODER=1: its worker may run WebAssembly, and has no network" "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'" "$(policy "$out")"
+  is "each header once" "" "$(tr -d '\r' <<< "$out" | sed -n 's/^\([A-Za-z-]*\): .*/\1/p' | tr '[:upper:]' '[:lower:]' | sort | uniq -d)"
+  is "every other file has the page's policy, as before" "$page|$page|$page" \
+    "$(for f in / /assets/index-abc123.js /assets/libheif-abc123.wasm; do policy "$(curl -s -I "$url$f")"; done | paste -sd '|' -)"
+  out=$(curl -s -D - -o /dev/null -H 'Accept-Encoding: gzip' $url/assets/libheif-abc123.wasm)
+  has "WebAssembly: its type" '^Content-Type: application/wasm' "$out"; has "compressed" '^Content-Encoding: gzip' "$out"
   is "missing hashed file" 404 "$(code $url/assets/gone.js)"
   is "no OAuth metadata" 404 "$(code $url/.well-known/oauth-protected-resource/mcp)"
   out=$(curl -s -i $url/brand/brand.json)
@@ -557,7 +614,7 @@ guard() {
 
 # --- the pretended host: a Linux container; and beside it somebody else's project, on the same Docker ---
 
-LINUX=yanshu-dev-deploy-linux
+LINUX=$NAMES-linux
 
 # Before the groups start: the key of this run, the two kinds of host, and the neighbour.
 prepare() {
@@ -602,7 +659,7 @@ neighbour_state() { # all of it that a command could change
 # (HOST_HOOK, tests/host/start.sh), never from the account's environment. ACCOUNT_ENV: what that environment holds
 # besides, for every SSH session; @HOME@ stands for the user's home folder.
 linux_host() { # group, cron | systemd | both, compose files, source [, options of docker run]
-  P=yanshu-dev-deploy-$1; KIND=$2; FILES=$3; SRC=$4; H=$P-linux; FAKE=$WORK/$1; SHIMS=$FAKE/bin
+  P=$NAMES-$1; KIND=$2; FILES=$3; SRC=$4; H=$P-linux; FAKE=$WORK/$1; SHIMS=$FAKE/bin
   local i account=${ACCOUNT_ENV:-}
   mkdir -p "$SHIMS"
   clean "$P"
@@ -630,21 +687,32 @@ root() { docker exec -i "$H" bash -c "$1"; }                                    
 remote() {
   local from=$SECONDS result
   PATH="$SHIMS:$PATH" /bin/bash "$SRC/deploy/remote.sh" "$@" 2>&1 < /dev/null; result=$?
-  echo "$((SECONDS - from)) s  ${P#yanshu-dev-deploy-}: remote.sh $*" >> "$WORK/times"
+  echo "$((SECONDS - from)) s  ${P#"$NAMES"-}: remote.sh $*" >> "$WORK/times"
   return $result
 }
 # Lines for .env on the host; and a line out of it.
-henv() { local line; for line in "$@"; do h "echo '$line' >> yanshu/.env"; done; }
+henv() { local line; for line in "$@"; do h "sed -i '/^${line%%=*}=/d' yanshu/.env; echo '$line' >> yanshu/.env"; done; } # over the line that is there
 hdel() { h "sed -i '/^$1=/d' yanshu/.env"; }
-# The nightly job, started as the host's scheduler starts it: by cron with its bare environment and none of the SSH
-# session's, or by systemd as the service of the user's timer.
-nightly() {
-  local line
-  if [ "$KIND" = systemd ]; then h 'systemctl --user start yanshu-backup.service'; return; fi
-  line=$(h 'crontab -l' | sed -n 's/^[^ ]* [^ ]* [^ ]* [^ ]* [^ ]* \(.*# yanshu: nightly backup\)$/\1/p')
-  [ -n "$line" ] || { echo "no line of ours in the crontab"; return 1; }
-  docker exec -u deploy -w "$HHOME" "$H" env -i HOME="$HHOME" LOGNAME=deploy SHELL=/bin/sh PATH=/usr/bin:/bin /bin/sh -c "$line"
+# The backup job, started as the host's scheduler starts it: by cron with its bare environment and none of the SSH
+# session's, or by systemd as the service of the user's timer. What it says goes into its log; prints what is new there.
+# SHIM: a folder on the host with a tool of the test's in front of the real one.
+tick() {
+  local line said
+  said=$(h 'cat yanshu/backups/backup.log 2>/dev/null | wc -l')
+  if [ "$KIND" = systemd ]; then h 'systemctl --user start yanshu-backup.service'
+  else
+    line=$(h 'crontab -l' | sed -n 's/^[^ ]* [^ ]* [^ ]* [^ ]* [^ ]* \(.*# yanshu: \(nightly \)\{0,1\}backup\)$/\1/p')
+    [ -n "$line" ] || { echo "no line of ours in the crontab"; return 1; }
+    docker exec -u deploy -w "$HHOME" "$H" env -i HOME="$HHOME" LOGNAME=deploy SHELL=/bin/sh PATH="${SHIM:+$SHIM:}/usr/bin:/bin" /bin/sh -c "$line"
+  fi
+  h "tail -n +$((said + 1)) yanshu/backups/backup.log 2>/dev/null"
 }
+# The clock of backup.sh, on the host's own time zone: "2027-03-01 03:30". Nothing: the real one.
+clock() {
+  root "sed -i '/^now=/d' /etc/yanshu-test${1:+; echo now=\$(date -d '$1' +%s) >> /etc/yanshu-test}"
+}
+# The job as the scheduler would have started it at that time.
+tick_at() { clock "$1"; tick; }
 
 # Everything on the pretended host that is not ours: the user's other files with size, time and rights, the other lines
 # of the crontab, and what changed in the rest of the machine since it started. Left out: what the system itself
@@ -652,7 +720,7 @@ nightly() {
 # what a test does as the administrator.
 outside() {
   h 'find . -mindepth 1 \( -path ./yanshu -o -path ./.cache \) -prune -o -type f -printf "%p %s %T@ %m\n" -o -printf "%p %y %m\n" | sort
-     crontab -l 2>/dev/null | grep -v "# yanshu: nightly backup$"'
+     crontab -l 2>/dev/null | grep -vE "# yanshu: (nightly )?backup$"'
   docker diff "$H" | grep -vE '^. /(run|tmp|var/tmp|var/log|var/cache|var/spool|var/lib/systemd|etc/systemd)(/|$)' | sort
 }
 # Every docker command the host's user gave, as tests/host/docker.sh noted it. Prints those that could have touched
@@ -670,6 +738,12 @@ strangers() {
     $1 " " $2 " " $3 " " $4 == "volume create --label com.docker.compose.project=" p && $5 ~ "^" p "_db_damaged_" && NF == 5 { next }
     /^volume rm / { if (NF != 3 || $3 !~ "^" p "_db(_damaged_[0-9_]+)?$") print; next }
     $1 " " $2 " " $3 " " $4 == "run --rm --label com.docker.compose.project=" p && $0 ~ " --network none -v " p "_db:/from:ro -v " p "_db_damaged_[0-9_]+:/to " { next }
+    # The seal, where no database runs yet: the same without files or network, and it reads only what comes in.
+    index($0, "run --rm -i --network none --label com.docker.compose.project=" p " --label com.docker.compose.project.working_dir=") == 1 &&
+      substr($0, 1, index($0, " --entrypoint perl ")) !~ / (-v|--volume|--mount|--privileged)[ =]/ { next }
+    # The trial restore: a container of its own, thrown away, that sees nothing of the host and has no network.
+    index($0, "run --rm --init -i --network none --memory 1g --cpus 2 --user postgres --label com.docker.compose.project=" p " --label com.docker.compose.project.working_dir=") == 1 &&
+      substr($0, 1, index($0, " --entrypoint timeout ")) !~ / (-v|--volume|--mount|--privileged)[ =]/ { next }
     { print "not expected: " $0 }'
 }
 # At the end of a group: nothing outside our folder and our project was touched.
@@ -681,11 +755,98 @@ untouched() { # [quiet: a group that starts no container]
   is "the other project on this Docker is as it was: container, volumes, networks, images" "$(cat "$WORK/neighbour.before")" "$(neighbour_state)"
 }
 
+# --- where backups go: a second machine, and what the backup knows of the database ---
+
+# machine2 has the folder, and root mounts it on the host with sshfs. The user of the host is in the
+# group of the files' owner; another account of the host is not. t: a command there, as root; o: as that other account.
+machine2() { # also: THERE, its address, and LINE, how every address of that network begins
+  T=$P-there
+  local far=''; [ "$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$H")" != host ] || far=1
+  docker network create "${P}_line" >/dev/null; [ -n "$far" ] || docker network connect "${P}_line" "$H"
+  docker run -d --init --name "$T" --hostname machine2 --network "${P}_line" --network-alias machine2 --cap-add NET_ADMIN --cap-add SYS_PTRACE \
+    --tmpfs /small:size=60m,mode=777 --entrypoint /usr/sbin/sshd "$LINUX:cron-$SUITE" -D -e >/dev/null
+  t 'groupadd -g 2001 data; useradd -m -u 2001 -g 2001 -s /bin/bash user; useradd -m -s /bin/bash keeper; install -d -o 2001 -g 2001 /home/user/data
+     sed -i "s|^AuthorizedKeysFile.*|AuthorizedKeysFile .ssh/authorized_keys|" /etc/ssh/sshd_config.d/yanshu-test.conf; mkdir -p /run/sshd; kill -HUP $(pgrep -o -x sshd)'
+  THERE=$(docker inspect -f "{{(index .NetworkSettings.Networks \"${P}_line\").IPAddress}}" "$T"); LINE=${THERE%.*}.
+  # In the network of the machine itself it is reached by its address. Never "iptables" or "tc" there: they are that machine's.
+  [ -z "$far" ] || root "printf '\\n%s machine2\\n' $THERE >> /etc/hosts" # the last line has no end there
+}
+t() { docker exec -i "$T" bash -c "$1"; }
+o() { docker exec -i -u other "$H" bash -c "$1"; }
+mount_it() { # [folder there [place here]]
+  root "sshfs user@machine2:${1:-/home/user/data} ${2:-/srv/nas} -o allow_other,reconnect,ServerAliveInterval=15,ServerAliveCountMax=3,kernel_cache,cache=yes"
+}
+mounts() { # what the host's administrator has done: their key there, the mount, the groups
+  root 'groupadd -g 2001 data; usermod -aG data deploy; useradd -m -u 2002 -s /bin/bash other; mkdir -p /srv/nas /root/.ssh
+    ssh-keygen -q -t ed25519 -N "" -f /root/.ssh/id_ed25519; for i in $(seq 50); do ssh-keyscan -t ed25519 machine2 2>/dev/null > /root/.ssh/known_hosts; [ -s /root/.ssh/known_hosts ] && break; sleep 0.2; done'
+  root 'cat /root/.ssh/id_ed25519.pub' | t 'install -d -m 700 -o user -g data /home/user/.ssh; cat >> /home/user/.ssh/authorized_keys; chmod 600 /home/user/.ssh/authorized_keys; chown user /home/user/.ssh/authorized_keys'
+  mount_it
+}
+# What docker run needs for that mount.
+MOUNTS=(--cap-add SYS_ADMIN --cap-add NET_ADMIN --device /dev/fuse --security-opt apparmor=unconfined)
+# The tables that the backup reads and writes, as migration 0009 makes them, and rows to dump. The stub backend has no database.
+tables() { # [messages]
+  docker exec -i "$(cid db)" psql -qX -v ON_ERROR_STOP=1 -U yanshu -d yanshu < "$TESTS_DIR/backup/tables.sql"
+  sed "s/use_it(60000)/use_it(${1:-8000})/" "$TESTS_DIR/backup/seed.sql" | docker exec -i "$(cid db)" psql -qX -U yanshu -d yanshu >/dev/null
+}
+use() { db "select use_it(${1:-50})" >/dev/null; } # people write messages
+setting() { db "insert into backup_settings (id) values (1) on conflict do nothing; update backup_settings set ${1}, changed_at = now()" >/dev/null; }
+runs() { h 'cat yanshu/backups/runs.tsv' | cut -f "$1"; }
+last_run() { h "tail -n ${2:-1} yanshu/backups/runs.tsv" | cut -f "$1" | xargs; } # fields of the journal
+# In front of a tool: the first time its words fit, it stops there until "go_on" (before, or after it has done its work).
+stop_at() { # tool, pattern of its words, before | after
+  SHIM=/tmp/shim
+  h "rm -rf /tmp/shim /tmp/stopped /tmp/go; mkdir /tmp/shim; cat > /tmp/shim/$1; chmod +x /tmp/shim/$1" << END
+#!/bin/bash
+stop() { mkdir /tmp/stopped 2>/dev/null || return 0; while [ ! -e /tmp/go ]; do sleep 0.05; done; }
+words='$2'
+real=\$(PATH=\${PATH#/tmp/shim:} type -P $1)
+[[ "\$*" =~ \$words ]] || exec "\$real" "\$@"
+$([ "$3" = after ] || echo 'stop')
+"\$real" "\$@"; c=\$?
+$([ "$3" != after ] || echo 'stop')
+exit \$c
+END
+}
+# In front of a tool: words that fit end in this way, always.
+always() { # tool, pattern of its words, shell commands
+  SHIM=/tmp/shim
+  h "mkdir -p /tmp/shim; cat > /tmp/shim/$1; chmod +x /tmp/shim/$1" << END
+#!/bin/bash
+words='$2'
+real=\$(PATH=\${PATH#/tmp/shim:} type -P $1)
+[[ "\$*" =~ \$words ]] || exec "\$real" "\$@"
+$3
+END
+}
+never() { SHIM=; h 'rm -rf /tmp/shim'; }
+stopped() { local i; for i in $(seq 300); do h '[ -e /tmp/stopped ]' && return; sleep 0.2; done; echo "FAIL it never came to the place of the test"; FAILS=$((FAILS + 1)); }
+go_on() { h 'touch /tmp/go'; }
+generations() { h 'ls yanshu/backups/here' | grep '^0' | xargs; }
+
+# A host with the stub's site on it, and in its database what a backup needs.
+site() { # group, third number of its network [options of docker run]
+  local g=$1 net=$2 said; shift 2
+  linux_host "$g" cron docker-compose.yml:deploy/tests/compose.stub.yml "$WORK/$g-src" "$@" || return 1
+  stub_source "$SRC" && remote setup http://yanshu.example.com admin@example.com > /dev/null || return 1
+  henv "NET_PREFIX=10.213.$net" "COMPOSE_PROJECT_NAME=$P"
+  said=$(remote code && remote up) || { ran "$g: a site to back up" 0 1 "$said"; return 1; }
+  tables
+}
+
 stub_files() { # folder: what "code" takes, with the stub in place of the application
   mkdir -p "$1/backend" "$1/frontend/public"
   cp -R "$ROOT/deploy" "$ROOT/docker-compose.yml" "$ROOT/.env.example" "$ROOT/.gitignore" "$ROOT/.gitattributes" "$1/"
   cp "$ROOT/backend/Dockerfile" "$ROOT/backend/docker-entrypoint.sh" "$1/backend/"
   cp "$ROOT/frontend/Dockerfile" "$ROOT/frontend/nginx.conf" "$ROOT/frontend/.dockerignore" "$1/frontend/"; cp -R "$ROOT/frontend/public/brand" "$1/frontend/public/"
+  mkdir -p "$1/frontend/vendor/libheif"; cp "$ROOT/frontend/vendor/libheif/nginx.map" "$1/frontend/vendor/libheif/"
+}
+# The same from an earlier commit: a version before backup.sh. A copy of the repository that
+# does not have it skips what needs it.
+BEFORE=${BEFORE:-6d9373d}
+before_files() { # folder
+  local files=(deploy docker-compose.yml .env.example .gitignore .gitattributes backend/Dockerfile backend/docker-entrypoint.sh frontend/Dockerfile frontend/nginx.conf frontend/.dockerignore)
+  mkdir -p "$1" && git -C "$ROOT" cat-file -e "$BEFORE^{commit}" 2>/dev/null && git -C "$ROOT" archive "$BEFORE" "${files[@]}" | tar -xf - -C "$1"
 }
 commit() { # folder: everything in it becomes a commit; prints its short id
   [ -d "$1/.git" ] || git init -q -b main "$1"
@@ -736,6 +897,892 @@ releases() { # in the order "code" brought them
 newest() { releases | tail -n 1; }
 label() { docker inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$1" 2>/dev/null; }
 
+# A folder of another machine that root mounted here with sshfs holds the backups. What is there is
+# counted and spoiled over there: what the mount says is no evidence.
+R=/home/user/data/backup
+truth() { # every generation over there, read from its disk, and what lies beside them
+  t "cd $R; for g in 0*; do find \$g -type f -exec sh -c 'for f; do dd if=\"\$f\" iflag=nocache count=0 2>/dev/null; done' sh {} +
+    [ \"\$(cd \$g; sha256sum -c SHA256SUMS 2>/dev/null | grep -c ': OK')\" = \"\$(wc -l < \$g/SHA256SUMS)\" ] || echo \"\$g is not whole\"; done; ls -A | grep -vE '^(0|\.yanshu-backup$)'"
+}
+over_there() { t "ls $R | grep ^0" | xargs; }
+night() { use; tick_at "$1 03:30"; } # day
+# shellcheck disable=SC2120
+speed() { # [rate]: of the line to the other machine
+  local c
+  for c in "$H" "$T"; do docker exec "$c" bash -c "tc qdisc del dev \$(ip -o -4 addr show | grep -F '$LINE' | awk '{ print \$2 }') root 2>/dev/null; tc qdisc add dev \$(ip -o -4 addr show | grep -F '$LINE' | awk '{ print \$2 }') root netem delay 100us ${1:+rate $1}"; done
+}
+cut_line() { root "iptables -A INPUT -s $THERE -j DROP; iptables -A OUTPUT -d $THERE -j DROP"; }
+join_line() { root 'iptables -F'; }
+answers() { local i; for i in $(seq 90); do root 'timeout -k 1 3 stat /srv/nas > /dev/null 2>&1' && return; sleep 1; done; }
+left() { h "pgrep -u deploy -x rsync; pgrep -u deploy -f '[n]obody|[y]anshu-backup . /opt|backup[.]sh tick'" | wc -l | tr -d ' '; } # processes of a run
+spoil() { t "f=\$(ls -d $1); m=\$(stat -c %y \$f); printf '\\000\\377\\000\\377' | dd of=\$f bs=1 seek=300 conv=notrunc status=none; touch -d \"\$m\" \$f"; } # same size, same time
+pieces() { t "find $R/.incoming/db -name '*.gz' -size +2k"; } # large enough that a spoiled one keeps its size
+mount_setup() {
+  local out
+  machine2
+  root 'mkdir -p /srv/nas; echo "user@machine2:/home/user/data /srv/nas fuse.sshfs noauto 0 0" >> /etc/fstab'
+  out=$(remote backup target nas /srv/nas/backup --yes); ran "a folder on a mount that is not there: refused" 1 $? "$out"
+  has "it names the mount" '/srv/nas is not mounted now\. Nothing was made' "$out"
+  is "and made nothing on the disk below" "" "$(root 'ls -A /srv/nas')"
+  mounts
+  outside > "$FAKE/outside.before"
+  clock '2027-03-01 03:29'; tick > /dev/null
+  out=$(remote backup target nas /srv/nas/backup --yes); ran "the same with the mount: set up, and the first one is there" 0 $? "$out"
+  has "it is seen as a network mount" '/srv/nas is a network mount \(fuse\.sshfs\) of user@machine2:/home/user/data' "$out"
+  has "hard links work" 'ok +hard links' "$out"
+  has "another machine" 'ok +another machine than this one' "$out"
+  has "a check reads there" 'ok +a check reads again from there' "$out"
+  has "who can read it is said" 'every account of this host can read, change and delete what lies there' "$out"
+  is "the mount as it was found is noted" "/srv/nas fuse.sshfs user@machine2:/home/user/data" "$(h "grep ^nas yanshu/backups/targets | cut -f 11-" | xargs)"
+  is "folder and mark lie over there" ".yanshu-backup" "$(t "ls -A $R | grep -v ^0")"
+  has "one backup" '^000001_[0-9-]*_manual$' "$(over_there)"
+  is "the site's settings name it" nas "$(db 'select target from backup_settings')"
+  has "another account of this host can read a message in it: what the pages say of private chats rests on that" '[0-9a-f]{32}' "$(o "cat /srv/nas/backup/0*/db/*.gz | zcat | grep -aoE '[0-9a-f]{32}' | head -n 1")"
+}
+mount_links() {
+  local out d
+  for d in 02 03 04; do night 2027-03-$d > "$FAKE/said"; done
+  has "a night: good" 'good: 000004_20270304-0330.. at nas' "$(cat "$FAKE/said")"
+  is "every file that did not change has a second name over there, and takes no room" yes \
+    "$(t "cd $R; g=\$(ls -d 0* | tail -1) b=\$(ls -d 0* | tail -2 | head -1); n=\$(sort \$b/SHA256SUMS \$g/SHA256SUMS | uniq -d | wc -l); [ \$n -gt 2 ] && [ \$(find \$g -type f -links +1 | wc -l) = \$n ] && echo yes")"
+  is "the journal's count of new bytes is right" "$(t "cd $R; find \$(ls -d 0* | tail -1) -type f -links 1 ! -name SHA256SUMS ! -name SEAL -printf '%s\n' | awk '{ b += \$1 } END { print b }'")" "$(last_run 9)"
+  has "status says that they are linked" 'nas: /srv/nas/backup, mounted now from user@machine2:/home/user/data; at the last run: hard links' "$(remote status)"
+  is "all of them whole over there" "" "$(truth)"
+}
+mount_checks() {
+  local out f
+  # Between the copy and the check.
+  use; stop_at rsync ' -ii --link-dest' after; clock '2027-03-05 03:30'; tick > "$FAKE/said" & stopped
+  for f in $(pieces); do spoil "$f"; done; go_on; wait $!; SHIM=
+  is "files that went bad over there after the copy: seen" "failed not_whole" "$(last_run 3) $(last_run 11)"
+  hasnt "and it got no name" '20270305' "$(over_there)"
+  out=$(tick_at '2027-03-05 04:01'); has "the next look makes a new one, and that is good" 'good: 0000[0-9]*_20270305-0401' "$out"
+  # A file that all of them share.
+  f=$(t "cd $R; find \$(ls -d 0* | tail -1)/db -name '*.gz' -links +3 -size +2k | sort | head -n 1 | xargs basename")
+  spoil "$R/000002_*/db/$f"
+  has "a file that several share goes bad over there" 'is not whole' "$(truth)"
+  out=$(night 2027-03-06); has "the next run is good, without anybody emptying a memory" 'good: 0000[0-9]*_20270306-0330.*damaged in 00000._[0-9-]*, repaired' "$out"
+  is "and every older one is whole again" "" "$(truth)"
+  is "the journal counts them" yes "$([ "$(newest_field 10)" -ge 3 ] && echo yes)"
+  # The line is away while the check forgets what this machine remembers.
+  use; stop_at dd 'if=.*/.incoming/db/' before; clock '2027-03-07 03:30'; tick > "$FAKE/said" & stopped
+  for f in $(pieces); do spoil "$f"; done; cut_line; go_on; sleep 55; join_line; wait $!; SHIM=
+  is "the line away for 55 s in the check: no good run" failed "$(last_run 3)"
+  hasnt "and no name was given" '20270307' "$(over_there)"
+  answers
+  out=$(tick_at '2027-03-07 04:01'); has "afterwards the same copy is stored" 'good: 0000[0-9]*_20270307-0330' "$out"; is "whole" "" "$(truth)"
+}
+mount_away() {
+  local out from
+  # Not there: nothing is asked of the mount, and nothing lands on the disk below.
+  root 'umount /srv/nas'
+  use; from=$(dumps); out=$(tick_at '2027-03-08 03:30')
+  has "not mounted: the run says so" 'failed: target_away: /srv/nas is not mounted; a copy of 2027-03-08 03:30 lies on this host' "$out"
+  has "status says it, and what follows" 'FAIL +nas: /srv/nas is not mounted\. The backup of 2027-03-08 03:30 lies on this host only; it is copied as soon as the folder is back' "$(remote status)"
+  has "the site knows that one waits" '"waiting": "2027-03-08T03:30:0' "$(db "select detail from ops_status where name = 'backup_host'")"
+  is "nothing on the disk below" "" "$(root 'ls -A /srv/nas')"
+  root "mkdir -p /srv/nas/backup; cp $HHOME/yanshu/backups/hub-id /srv/nas/backup/.yanshu-backup; chown -R deploy /srv/nas/backup"
+  use; tick_at '2027-03-08 03:41' > /dev/null
+  is "a copy of our mark on the disk below does not fool it" "failed target_away .yanshu-backup" "$(last_run 3) $(last_run 11) $(root 'ls -A /srv/nas/backup')"
+  root 'rm -r /srv/nas/backup'; t 'install -d -o user -g data /home/user/strange'
+  mount_it /home/user/strange
+  out=$(tick_at '2027-03-08 03:52'); has "another folder is mounted there" 'is mounted from user@machine2:/home/user/strange, not from user@machine2:/home/user/data' "$out"
+  is "and gets nothing" "" "$(t 'ls -A /home/user/strange')"
+  root 'umount /srv/nas'
+  # Asked for on the page meanwhile: the copy of the planned time stays.
+  use; setting "asked_at = to_timestamp($(root "date -d '2027-03-08 05:00' +%s"))"; tick_at '2027-03-08 05:00:20' > /dev/null
+  for d in '06:00' '09:00' '14:50'; do tick_at "2027-03-08 $d" > /dev/null; done
+  is "away for half a day, and asked for on the page: one line in the journal" 1 "$(h "awk -F '\t' -v at=$(root "date -d '2027-03-08 03:00' +%s") '\$6 >= at' yanshu/backups/runs.tsv | wc -l")"
+  is "and one dump for all of it" $((from + 1)) "$(dumps)"; is "the request is answered" "" "$(db 'select asked_at from backup_settings')"
+  out=$(remote backup); ran "by hand: that one first" 1 $? "$out"; has "" 'The backup of 2027-03-08 03:30 is not stored yet: that one first' "$out"; has "and no other takes its place" 'so no new one was made' "$out"
+  has "restore offers that copy with its time" 'On this host, not stored there yet: the copy of 2027-03-08 03:30' "$(remote backup list)"
+  mount_it
+  out=$(tick_at '2027-03-08 15:01'); has "back again: the copy of the planned time is stored" 'good: 0000[0-9]*_20270308-0330' "$out"
+  is "whole" "" "$(truth)"
+  # Away over two planned times: the later one takes its place.
+  root 'umount /srv/nas'; night 2027-03-09 > /dev/null; night 2027-03-10 > /dev/null; mount_it
+  out=$(tick_at '2027-03-10 03:41'); has "away over two planned times: the later one is stored" 'good: 0000[0-9]*_20270310-0330' "$out"
+  hasnt "and only that" '20270309' "$(over_there)"
+}
+dumps() { docker exec "$H" grep -c '^[^ ]* [^ ]* exec .* pg_dump .* -Fd ' /var/log/docker-commands.log; } # how many a run has made
+# The other machine freezes: nothing answers, and nothing ends by itself. What a run started there may stay for hours; the
+# run itself ends, and nobody else waits.
+SILENT=${SILENT:-20} # seconds without an answer that the run takes for silence. The real value: SILENT=120 run.sh silent
+frozen() { docker pause "$T" > /dev/null; }
+thawed() { docker unpause "$T" > /dev/null; }
+mount_hangs() {
+  local out from word n=11
+  root "echo silent=$SILENT >> /etc/yanshu-test"
+  # shellcheck disable=SC2043
+  for word in hello 'rsync' commit prune; do
+    n=$((n + 1)); use; clock "2027-03-$n 03:30"
+    case "$word" in
+      hello) frozen; from=$SECONDS; tick > "$FAKE/said" ;;
+      rsync) stop_at rsync ' -ii --link-dest' before ;;
+      commit) stop_at mv '.incoming ./0' before ;;
+      prune) stop_at mv '.deleting-0' before; t "cd $R; for i in 1 2 3 4 5 6; do cp -al \$(ls -d 0* | tail -1) 00000\$i\_2020010\$i-033000 2>/dev/null; touch -d 2020-01-0\$i 00000\$i\_2020010\$i-033000; done" ;;
+    esac
+    if [ "$word" != hello ]; then
+      tick > "$FAKE/said" & stopped; frozen; from=$SECONDS; go_on; wait $!; SHIM=
+    fi
+    is "frozen at $word: the run ends" yes "$([ $((SECONDS - from)) -le $((SILENT + 40)) ] && echo yes || echo "$((SECONDS - from)) s")"
+    if [ "$word" = prune ]; then is "it was good" 'done' "$(newest_field 3)"; else is "the reason is told" "failed target_away" "$(newest_field 3) $(newest_field 11)"; fi
+    from=$SECONDS
+    clock "2027-03-$n 03:45"; tick > /dev/null; clock "2027-03-$n 04:20"; tick > /dev/null
+    is "two looks after it do not wait" yes "$([ $((SECONDS - from)) -le 12 ] && echo yes || echo "$((SECONDS - from)) s")"
+    is "one run's processes are left at most" yes "$([ "$(left)" -le 4 ] && echo yes || left)"
+    if [ "$word" = commit ]; then
+      out=$(remote status); has "status answers, and names the mount" "FAIL +nas: /srv/nas has not answered since 2" "$out"
+      out=$(remote restore newest --from here --yes); ran "a restore from this host works meanwhile" 0 $? "$out"
+      out=$(remote up); has "and 'up'" 'web: running \(healthy\)' "$out"; hasnt "without a word of a lock" 'ERROR' "$out"
+    fi
+    thawed; answers; sleep 3
+    is "the machine is back: nothing is left" 0 "$(left)"
+    out=$(tick_at "2027-03-$n 05:00"); is "the next look stores it" 'done' "$(newest_field 3)"
+    is "all whole" "" "$(truth)"
+  done
+  root "sed -i '/^silent=/d' /etc/yanshu-test"
+}
+# Frozen, then reset without a goodbye: sshfs with these options never finds back by itself.
+mount_reset() {
+  local out old from=$SECONDS
+  root "echo silent=$SILENT >> /etc/yanshu-test"
+  # The first look waits that long, and only then comes the dump: its minute is a later one when SILENT is the real value.
+  use; frozen; tick_at '2027-04-01 03:30' > /dev/null
+  root "iptables -A INPUT -s $THERE -j DROP"; docker kill "$T" > /dev/null; sleep 1; root 'iptables -F'; docker start "$T" > /dev/null; sleep 1
+  clock '2027-04-01 03:45'; from=$SECONDS; tick > /dev/null; is "reset: the next look does not wait" yes "$([ $((SECONDS - from)) -le 6 ] && echo yes)"
+  out=$(remote status); has "status says that the mount has to be made again" 'has not answered since .*If that machine is back and this stays, the mount has to be made again: unmount and mount it again\. The backup of 2027-04-01 03:3[0-3] lies on this host only' "$out"
+  old=$(root 'pgrep -x sshfs'); root 'umount -l /srv/nas'; mount_it
+  out=$(tick_at '2027-04-01 04:00'); has "mounted anew: the next look stores it, whatever still hangs on the old mount" 'good: 0000[0-9]*_20270401-033[0-3]' "$out"
+  is "whole" "" "$(truth)"
+  root "kill -9 $old 2>/dev/null"; sleep 3; is "the old mount's process ended: nothing is left" 0 "$(left)"
+  # Taken away in the middle of the copy.
+  use; stop_at rsync ' -ii --link-dest' before; clock '2027-04-02 03:30'; tick > "$FAKE/said" & stopped
+  frozen; root 'umount -l /srv/nas'; from=$SECONDS; go_on; wait $!; SHIM=
+  is "taken away in the copy: given up at once" "yes failed target_away" "$([ $((SECONDS - from)) -le 20 ] && echo yes) $(newest_field 3) $(newest_field 11)"
+  is "nothing on the disk below" "" "$(root 'ls -A /srv/nas')"
+  thawed; root 'pkill -9 -x sshfs'; mount_it
+  # The line is cut in the copy; and once it only brings no answers back.
+  use; stop_at rsync ' -ii --link-dest' before; clock '2027-04-03 03:30'; tick > "$FAKE/said" & stopped
+  cut_line; go_on; wait $!; SHIM=
+  is "the line cut in the copy: ends" "failed target_away" "$(newest_field 3) $(newest_field 11)"
+  join_line; answers; is "the older ones are whole" "" "$(truth | grep whole)"
+  use; stop_at mv '.incoming ./0' before; clock '2027-04-04 03:30'; tick > "$FAKE/said" & stopped
+  speed; docker exec "$T" bash -c "tc qdisc change dev \$(ip -o -4 addr show | grep -F '$LINE' | awk '{ print \$2 }') root netem delay 3s"; go_on
+  t "for i in \$(seq 400); do ls $R | grep -q 20270404 && exit; sleep 0.05; done"; root "iptables -A INPUT -s $THERE -j DROP"; speed; wait $!; SHIM=
+  has "the new name was given, and its answer got lost: it is there" '20270404-0330' "$(over_there)"
+  is "the journal says that it failed" "failed" "$(newest_field 3)"
+  join_line; answers
+  out=$(tick_at '2027-04-04 04:01'); has "the next one takes the next number" 'good: ' "$out"; is "all whole" "" "$(truth)"
+  root "sed -i '/^silent=/d' /etc/yanshu-test"
+}
+mount_others() {
+  local out g f
+  # Another account of this host can write there as well.
+  h 'mkdir -p precious && echo keep > precious/me'
+  o "rm -rf /srv/nas/backup/.incoming; ln -s $HHOME/precious /srv/nas/backup/.incoming"
+  out=$(night 2027-05-01); has "a link in the place of .incoming: the run is good" 'good: ' "$out"; is "and the folder it led to is as it was" me "$(h 'ls -A precious')"
+  use; stop_at rsync ' -ii --link-dest' before; clock '2027-05-02 03:30'; tick > "$FAKE/said" & stopped
+  o "rm -rf /srv/nas/backup/.incoming; ln -s $HHOME/precious /srv/nas/backup/.incoming"; go_on; wait $!; SHIM=
+  is "a link put there after the look: nothing goes that way" "failed me" "$(newest_field 3) $(h 'ls -A precious')"
+  h 'rm -r precious'; tick_at '2027-05-02 04:01' > /dev/null
+  g=$(over_there | xargs -n 1 | tail -n 1)
+  # Changed, with sums that fit.
+  o "cd /srv/nas/backup/$g && f=\$(ls db/*.gz | head -n 1) && cp \$f /tmp/x && printf x >> /tmp/x && rm \$f && cp /tmp/x \$f && find . -type f ! -name SHA256SUMS ! -name SEAL | sed 's|^\./||' | sort | xargs sha256sum > /tmp/s && rm SHA256SUMS && cp /tmp/s SHA256SUMS"
+  out=$(remote restore "$g" --yes); ran "one that somebody changed, with new sums: refused" 1 $? "$out"; has "and why" "$g was changed since this hub stored it" "$out"
+  is "the site runs on" "running healthy" "$(status_of backend)"
+  h 'mv yanshu/backups/runs.tsv yanshu/backups/runs.kept'
+  has "a host that did not make it says that it cannot be told whose it is" 'NOTE: it cannot be told whether your hub made it' "$(remote -n restore x > /dev/null; h "/bin/bash yanshu/current/deploy/backup.sh fetch $g")"
+  h 'mv yanshu/backups/runs.kept yanshu/backups/runs.tsv'
+  o "cd /srv/nas/backup/$g && cp db/LIST /tmp/l && echo 'toc.dat ../../../etc/passwd' >> /tmp/l && rm db/LIST && cp /tmp/l db/LIST && find . -type f ! -name SHA256SUMS ! -name SEAL | sed 's|^\./||' | sort | xargs sha256sum > /tmp/s && rm SHA256SUMS && cp /tmp/s SHA256SUMS"
+  h 'mv yanshu/backups/runs.tsv yanshu/backups/runs.kept'; out=$(remote restore "$g" --yes); ran "a list that names a path outside: refused, also where nobody knows it" 1 $? "$out"
+  h 'mv yanshu/backups/runs.kept yanshu/backups/runs.tsv'; has "and why" 'its lists name what is no part of a backup' "$out"
+  o "rm -rf /srv/nas/backup/$g"
+  out=$(night 2027-05-03); has "one that is gone: said, and its number is not used again" "$g is not there any more" "$out"
+  has "status names it" 'missing at nas, and nobody dropped them: 1 backup,' "$(remote status)"
+}
+mount_full() {
+  local out
+  root 'mkdir -p /mnt/small'; mount_it /small /mnt/small; root 'chmod 755 /mnt'
+  t 'head -c 50000000 /dev/zero > /small/other; chmod 777 /small'
+  out=$(remote backup target small /mnt/small/backup --yes); has "no room there: said before anything is copied" 'failed: no_room: .* are needed and 100 MB to spare, .* are free' "$out"
+  is "and nothing was copied" "" "$(t 'ls -A /small/backup/.incoming')"
+  setting "target = 'nas'"; tick_at '2027-05-04 03:30' > /dev/null
+  out=$(remote backup target small --remove); ran "a destination can be forgotten" 0 $? "$out"; root 'umount /mnt/small; rmdir /mnt/small'
+}
+mount() {
+  site mount 90 "${MOUNTS[@]}" || return
+  mount_setup; mount_links; mount_checks; mount_away; mount_others; mount_full
+  untouched
+  clean "$P"
+}
+silent() {
+  site silent 104 "${MOUNTS[@]}" || return
+  mount_setup; mount_hangs; mount_reset
+  untouched
+  clean "$P"
+}
+target() {
+  site target 94 || return
+  target_first; target_due; target_stays; target_names; target_links
+  untouched
+  clean "$P"
+}
+faults() {
+  site faults 95 || return
+  target_killed; target_stage; target_spoiled; target_trial; target_room
+  untouched
+  clean "$P"
+}
+later() {
+  site later 105 || return
+  tick_at '2027-03-01 03:30' > /dev/null
+  target_held; target_raised; target_missing; target_mark; target_clock; target_journal
+  untouched
+  clean "$P"
+}
+back() {
+  site back 96 || return
+  tick_at "$(day_of 99) 03:30" > /dev/null
+  target_locks; target_restore; target_by_hand
+  untouched
+  clean "$P"
+}
+# Encrypted: what lies at the destination opens with a key that never was on the host. "pull" brings it to this machine.
+sealed() {
+  local out key g had folder
+  site sealed 97 || return
+  # The age of this machine is the image's.
+  docker build -q -t "$LINUX:age-$SUITE" "$ROOT/deploy/age" > /dev/null; mkdir -p "$WORK/sealed.tmp"; local TMPDIR=$WORK/sealed.tmp; export TMPDIR
+  printf '#!/bin/sh\nexec docker run --rm -i -u "$(id -u)" -v "%s:%s" --entrypoint age %s "$@"\n' "$WORK" "$WORK" "$LINUX:age-$SUITE" > "$SHIMS/age"; chmod +x "$SHIMS/age"
+  new_key() { docker run --rm --entrypoint age-keygen "$LINUX:age-$SUITE" > "$1" 2>/dev/null; sed -n 's/^# public key: //p' "$1"; }
+  key=$(new_key "$WORK/sealed.key")
+  h 'mkdir -p /tmp/disk; echo "a certificate" > yanshu/secrets/ms.pem; mkdir yanshu/secrets/more; echo two > "yanshu/secrets/more/a b.txt"'; outside > "$FAKE/outside.before"
+  tick_at '2027-03-01 03:30' > /dev/null
+  hasnt "plain: neither .env nor secrets/ is in it" 'host' "$(h "ls $HERE_DIR/0*")"
+  henv "BACKUP_AGE_RECIPIENT=$key"
+  out=$(remote backup target there /tmp/disk/b --yes); ran "a destination for encrypted ones" 0 $? "$out"; has "said" "ok +encrypted to ${key:0:12}\.\.\.${key: -6}, with .env and secrets/ in it" "$out"
+  g=$(h 'ls /tmp/disk/b | grep ^0')
+  is "every file that could tell something is encrypted" "MANIFEST RESTORE.txt SEAL SHA256SUMS" "$(h "cd /tmp/disk/b/$g; find . -type f ! -name '*.age' -printf '%P\n' | sort" | xargs)"
+  is ".env and secrets/ are in it" "host/env.age host/secrets/more/a b.txt.age host/secrets/ms.pem.age" "$(h "cd /tmp/disk/b/$g; find host -type f | LC_ALL=C sort" | paste -sd ' ' -)"
+  is "no word of a table, of a message or of .env is readable in it" "" "$(h "cd /tmp/disk/b; grep -raoE 'messages|deliveries|YANSHU_KEY_SECRET|certificate|[0-9a-f]{32} ' --include='*.age' . | head -n 1")"
+  use; tick_at '2027-03-02 03:30' > /dev/null
+  # Not as a share: the last piece of a table is new every night, and with so few messages that is up to a third. Two grow (messages,
+  # deliveries), and the contents, agents, backup_runs and ops_status are one piece each.
+  is "the second night: each piece that both have is one file, encrypted once; no more is new than two of each table that grows, and the four small ones" "yes yes" "$(h "cd /tmp/disk/b; set -- 0*; same=0 new=0 two=0; for f in \$2/db/[0-9a-f]*.age; do o=\$1/db/\${f##*/}; if [ ! -e \$o ]; then new=\$((new + 1)); elif [ \$o -ef \$f ]; then same=\$((same + 1)); else two=\$((two + 1)); fi; done; [ \$two = 0 ] && [ \$same -ge 3 ] && echo yes || echo \$two twice, \$same linked; [ \$new -le 8 ] && echo yes || echo \$new new" | xargs)"
+  h "sed -i '/	test	/d' yanshu/backups/runs.tsv"; use; has "with a trial restore too" 'trial restore of .*passed' "$(tick_at '2027-03-03 03:30')"
+  g=$(h 'ls /tmp/disk/b | grep ^0 | tail -n 1'); had=$(messages)
+  # Encryption is lost.
+  hdel BACKUP_AGE_RECIPIENT; henv 'BACKUP_AGE_RECIPIENT='
+  out=$(dumps); use; has "the key was taken out of .env: no backup goes there" 'failed: not_encrypted' "$(tick_at '2027-03-04 03:30')"; is "and no dump was made" "$out" "$(dumps)"; is "nothing new lies there" "$g" "$(h 'ls /tmp/disk/b | grep ^0 | tail -n 1')"
+  has "status says it" 'FAIL +there was set up for encrypted backups, and BACKUP_AGE_RECIPIENT is empty: it takes none' "$(remote status)"
+  henv "BACKUP_AGE_RECIPIENT=age1nothing"; has "an impossible key" 'failed: not_encrypted' "$(tick_at '2027-03-05 03:30')"
+  hdel BACKUP_AGE_RECIPIENT; henv "BACKUP_AGE_RECIPIENT=$(new_key "$WORK/other.key")"
+  has "another key: it runs" 'good: ' "$(tick_at '2027-03-06 03:30')"; has "and status asks" 'FAIL +there is encrypted to another key than the one confirmed: remote.sh backup target there' "$(remote status)"
+  out=$(remote backup target there --yes); hasnt "until somebody says that it is meant" 'another key than' "$(remote status)"
+  hdel BACKUP_AGE_RECIPIENT; henv "BACKUP_AGE_RECIPIENT=$key"; remote backup target there --yes > /dev/null; use; tick_at '2027-03-07 03:30' > /dev/null; had=$(messages); g=$(h 'ls /tmp/disk/b | grep ^0 | tail -n 1')
+  # Opened on this machine only.
+  has "a trial restore of it needs the private key" 'is encrypted: remote.sh backup test .* --identity' "$(remote backup test)"
+  out=$(remote backup test --identity "$WORK/sealed.key"); ran "with the key" 0 $? "$out"; has "it comes back" 'every table came back' "$out"
+  has "restore asks for the key" 'It is encrypted\. Give the private key' "$(remote restore newest --yes)"
+  has "the wrong key" 'does not open with this key' "$(remote restore newest --yes --identity "$WORK/other.key")"
+  use; out=$(remote restore newest --yes --identity "$WORK/sealed.key"); ran "with the right one" 0 $? "$out"; is "its messages" "$had" "$(messages)"
+  is "nothing readable stays on the host" "" "$(h 'ls -d yanshu/backups/restore* 2>/dev/null; grep -rl "a certificate" yanshu/backups /tmp/disk 2>/dev/null')"
+  hasnt "the private key was never there" "$(grep AGE-SECRET "$WORK/sealed.key")" "$(h 'grep -rh AGE-SECRET . 2>/dev/null')"
+  # To this machine.
+  mkdir -p "$WORK/sealed/Dropbox/x" "$WORK/sealed/plain"; folder=$WORK/sealed
+  out=$(remote pull "$folder/Dropbox/x"); ran "pull of an encrypted one into a synced folder" 0 $? "$out"; is "whole" "" "$(cd "$folder/Dropbox/x/$g" && shasum -a 256 -c SHA256SUMS 2>/dev/null | grep -v ': OK$')"
+  has "opened it does not go there" 'an opened backup does not go there' "$(remote pull "$folder/Dropbox/x" --identity "$WORK/sealed.key")"
+  out=$(remote pull "$folder/plain" --identity "$WORK/sealed.key"); ran "pull with the key" 0 $? "$out"; is "the settings are readable in it" "$(h 'cat yanshu/.env')" "$(cat "$folder/plain/$g/host/env")"
+  use; out=$(remote restore "$folder/plain/$g" --yes); ran "an opened one is restored from this machine" 0 $? "$out"; is "its messages" "$had" "$(messages)"; has "and it is known as ours" 'Its seal is right' "$out"
+  use; out=$(remote restore "$folder/Dropbox/x/$g" --yes --identity "$WORK/sealed.key"); ran "one that was not opened too" 0 $? "$out"; is "its messages" "$had" "$(messages)"
+  printf x >> "$(find "$folder/plain/$g/db" -name '*.gz' | head -n 1)"; has "a damaged one is refused here" 'is not whole' "$(remote restore "$folder/plain/$g" --yes)"
+  has "a plain one does not go into a synced folder" 'is not encrypted: anybody who can read that folder' "$(remote pull "$folder/Dropbox/x" "$(generations | cut -d ' ' -f 1)" 2>&1; setting "target = 'here'"; remote pull "$folder/Dropbox/x")"
+  untouched
+  clean "$P"
+}
+# Another machine over SSH. "keeper" is an account there; from this machine one reaches it with one's own key.
+machines() {
+  local out print there=keeper@machine2:/home/keeper/b g i key
+  site machines 98 || return
+  machine2; outside > "$FAKE/outside.before"
+  printf '%s\n' 'Host machine2' "  ProxyCommand $(command -v docker) exec -i $T /usr/sbin/sshd -i" "  UserKnownHostsFile $FAKE/known_there" | cat - "$FAKE/ssh_config" > "$FAKE/ssh_config.new"; mv "$FAKE/ssh_config.new" "$FAKE/ssh_config"
+  t 'install -d -m 700 -o keeper -g keeper /home/keeper/.ssh; cat > /home/keeper/.ssh/authorized_keys; chown keeper /home/keeper/.ssh/authorized_keys; chmod 600 /home/keeper/.ssh/authorized_keys' < "$WORK/id.pub" 2>/dev/null
+  docker exec -i "$T" sh -c 'cat > /home/keeper/.ssh/authorized_keys' < "$WORK/id.pub"
+  clock '2027-03-01 03:30'; tick > /dev/null
+  kept() { h 'cd yanshu/backups; ls -A keys known_hosts* targets.new 2>/dev/null; cut -f 1 targets' | grep -v ':$' | xargs; }
+  asked() { local said=$1 result; shift; printf '%b' "$said" > "$FAKE/answers"; PATH="$SHIMS:$PATH" /bin/bash "$SRC/deploy/remote.sh" "$@" 2>&1 < "$FAKE/answers"; result=$?; return $result; }
+  print=$(t 'ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub' | awk '{ print $2 }')
+  out=$(asked 'no\n' backup target nas $there); has "the machine's fingerprint is shown, to compare" "${print//+/[+]}" "$out"; is "not the right one: nothing is kept" here "$(kept)"
+  has "with --yes it has to be given" 'fingerprint has to be given' "$(remote backup target nas $there --yes)"
+  has "another one than given" 'shows another host key: SHA256' "$(remote backup target nas $there --yes --fingerprint SHA256:AAAA)"
+  remote backup target nas $there --remove > /dev/null; is "nothing of these is left at the destination" "" "$(t 'ls /home/keeper')"
+  out=$(remote backup target nas $there --yes --fingerprint "$print"); ran "a key pair made on the host, put there with one's own access" 0 $? "$out"
+  has "the key can do nothing else" 'ok +the key can do nothing else there' "$out"; has "the first one is there" 'good: 000001_[0-9-]*_manual at nas' "$out"
+  has "the line in authorized_keys is limited" '^restrict,command="sh .HOME/\.yanshu-backup/backup_target\.sh /home/keeper/b" ssh-ed25519 ' "$(t 'tail -n 1 /home/keeper/.ssh/authorized_keys')"
+  is "one's own key is still there" 2 "$(t 'grep -c . /home/keeper/.ssh/authorized_keys')"
+  is "the private half is readable for this account only" "600" "$(h 'stat -c %a yanshu/backups/keys/nas')"
+  key=$(h 'sed -n 3p yanshu/backups/keys/nas'); is "and stands nowhere else" "yanshu/backups/keys/nas" "$(h "grep -rlF '$key' yanshu 2>/dev/null")"; hasnt "not in the site either" "$key" "$(db "select detail from ops_status" ; echo "$out")"
+  has "the site shows the public half" "$(h 'cut -d " " -f 2 yanshu/backups/keys/nas.pub' | sed 's/+/[+]/g')" "$(db "select detail from ops_status where name = 'backup_host'")"
+  aged_there() { t "cd /home/keeper/b; g=\$(ls -d 0* | tail -n 1); touch -d '@$(clock_now)' \$g/SEAL \$g"; } # its day is the one of that machine's clock
+  aged_there; for i in 02 03 04; do use; tick_at "2027-03-$i 03:30" > "$FAKE/said"; aged_there; done; has "a night" 'good: 000004_20270304-0330.. at nas' "$(cat "$FAKE/said")"
+  # Where a table is cut depends on its rows, which are random: rarely are as few as three pieces the same for four nights.
+  has "with links" '^[1-4]*x([3-9]|[1-9][0-9]+)$' "$(t "cd /home/keeper/b; cd \$(ls -d 0* | tail -n 1); stat -c %h db/*.gz | tr -d '\\n'; echo x\$(find . -links +3 -name '*.gz' | wc -l)")"
+  has "it comes back from there" 'every table came back' "$(remote backup test)"
+  out=$(remote restore newest --yes); ran "a restore from there" 0 $? "$out"
+  # The limited key in the wrong hands.
+  h "mkdir -p /tmp/wrong; cp yanshu/backups/keys/nas ~/key; cp yanshu/backups/known_hosts ~/known"; h "bash -s keeper@machine2" < "$TESTS_DIR/backup/hostile.sh" > "$FAKE/hostile"; h 'rm key known'
+  is "everything else the key could be asked for is refused" "48 0 got through on keeper@machine2" "$(grep -c '^refused' "$FAKE/hostile") $(tail -n 1 "$FAKE/hostile")"; grep 'GOT THROUGH' "$FAKE/hostile"
+  g=$(t 'ls /home/keeper/b | grep ^0' | head -n 1)
+  has "drop with that key: refused for one of the last five days" 'may not drop the last backup of one of the 5 most recent days' "$(remote backup drop "$g" --yes)"
+  out=$(asked 'yes\nyes\n' backup drop "$g"); hasnt "with one's own access it goes" "$g" "$(t 'ls /home/keeper/b')"; has "" "dropped by hand: $g at nas" "$(h 'cat yanshu/backups/backup.log')"
+  # Straight from there, as when the host is lost.
+  mkdir -p "$WORK/machines/x" "$WORK/machines/Dropbox"; out=$(remote pull "$WORK/machines/x" --from $there); ran "pull --from: without the hub" 0 $? "$out"
+  is "whole" 1 "$(find "$WORK/machines/x" -name SHA256SUMS | wc -l | tr -d ' ')"; has "a plain one does not go into a synced folder" 'is not encrypted: anybody' "$(remote pull "$WORK/machines/Dropbox" --from $there)"
+  # What can go wrong over there.
+  t 'cp /home/keeper/.yanshu-backup/backup_target.sh /tmp/kept; sed -i s/^VERSION=.*/VERSION=1/ /home/keeper/.yanshu-backup/backup_target.sh'
+  has "another version of the script there" 'failed: tool_missing: the script there is another version' "$(tick_at '2027-03-05 03:30')"
+  out=$(asked 'yes\n' backup target nas); ran "'backup target nas' puts this one there" 0 $? "$out"; has "then it goes on" 'good: ' "$(tick_at '2027-03-05 03:41')"
+  t 'cp /home/keeper/.ssh/authorized_keys /tmp/keys; head -n 1 /tmp/keys > /home/keeper/.ssh/authorized_keys'; has "the key was taken out there" 'failed: key_refused' "$(tick_at '2027-03-06 03:30')"
+  asked 'yes\n' backup target nas > /dev/null; is "'backup target nas' puts it back, once" 1 "$(t 'grep -c "^restrict" /home/keeper/.ssh/authorized_keys')"
+  t 'mkdir /tmp/hk; mv /etc/ssh/ssh_host_*_key* /tmp/hk/; ssh-keygen -q -A'
+  has "it shows another host key" 'failed: host_changed' "$(tick_at '2027-03-06 03:41')"; t 'rm /etc/ssh/ssh_host_*_key*; mv /tmp/hk/* /etc/ssh/'
+  docker stop -t 1 "$T" > /dev/null; has "it is switched off" 'failed: target_away' "$(tick_at '2027-03-06 03:52')"; docker start "$T" > /dev/null; t 'mkdir -p /run/sshd'; sleep 1
+  has "it is back: the copy of that night" 'good: 0000[0-9]*_20270306-0330' "$(tick_at '2027-03-06 04:03')"
+  t 'cat /etc/ssh/ssh_host_ed25519_key.pub' | docker exec -i "$H" sh -c 'cat > /etc/ssh/ssh_host_twin_key.pub'; remote backup target nas > "$FAKE/said"; has "a machine with this one's host key is this one" '- +on the disk of the database' "$(cat "$FAKE/said")"; root 'rm /etc/ssh/ssh_host_twin_key.pub'; remote backup target nas > /dev/null
+  # Keys that were given.
+  ssh-keygen -q -t ed25519 -N '' -C given -f "$WORK/machines/given"; ssh-keygen -q -t ed25519 -N secret -C locked -f "$WORK/machines/locked"; echo nonsense > "$WORK/machines/junk"
+  has "a key with a passphrase: refused" 'has a passphrase, or is damaged' "$(remote backup target two keeper@machine2:/home/keeper/c --yes --fingerprint "$print" --key "$WORK/machines/locked")"
+  has "the public half: refused" 'is no private key' "$(remote backup target two keeper@machine2:/home/keeper/c --yes --fingerprint "$print" --key "$WORK/machines/given.pub")"; has "nonsense" 'is no private key' "$(remote backup target two keeper@machine2:/home/keeper/c --yes --fingerprint "$print" --key "$WORK/machines/junk")"
+  is "nothing is kept of them" "known_hosts nas nas.pub here nas" "$(kept)"
+  out=$(remote backup target two keeper@machine2:/home/keeper/c --yes --fingerprint "$print" --key "$WORK/machines/given"); ran "a given one" 0 $? "$out"; has "with the first backup" 'good: 000001_[0-9-]*_manual at two' "$out"
+  # An ordinary key, without the limit.
+  out=$(asked 'yes\nshow\nopen\nyes\nyes\n' backup target three keeper@machine2:/home/keeper/d); has "'show' gives the lines to paste" 'restrict,command="sh .HOME/.yanshu-backup/backup_target.sh /home/keeper/d" ssh-ed25519' "$out"
+  has "an ordinary key: works, and it is said" '- +the key is not limited there: it opens a shell as keeper' "$out"; has "" 'good: 000001_[0-9-]*_manual at three' "$out"
+  use; has "a night with it" 'good: 000002_20270307-0330.. at three' "$(tick_at '2027-03-07 03:30')"
+  setting "target = 'nas'"; tick > /dev/null; for i in two three; do remote backup target $i --remove > /dev/null; done
+  is "forgotten, with their keys; the machine is still known for the other one" "known_hosts nas nas.pub here nas yes" "$(kept) $(h 'grep -q machine2 yanshu/backups/known_hosts && echo yes')"
+  unset -f kept asked aged_there
+  untouched
+  clean "$P"
+}
+# The scripts of the backup by themselves, before any host: tests/backup/*.sh, each where it can run.
+parts() {
+  local i out box=$NAMES-parts-box word db alpine
+  db=$(pins | grep '^postgres:'); alpine=$(pins | grep '^alpine:' | head -n 1)
+  docker rm -fv "$box" >/dev/null 2>&1
+  docker build -q -t "$LINUX:nas-$SUITE" - > /dev/null <<< "FROM $alpine
+RUN apk add --no-cache rsync" & docker build -q -t "$LINUX:box-$SUITE" - > /dev/null <<< "FROM $db
+RUN apt-get update && apt-get install -y --no-install-recommends rsync procps age" & docker build -q --target cron -t "$LINUX:cron-$SUITE" "$TESTS_DIR/host" > /dev/null; wait
+  each() { grep -E '^(ok|BAD) ' | sed "s/^ok  */ok   $1: /; s/^BAD */FAIL $1: /"; }
+  counted() { local bad; bad=$(grep -c '^FAIL' <<< "$1"); FAILS=$((FAILS + bad)); echo "$1"; has "$2: it ran to its end" "$3" "$(grep -c '^ok' <<< "$1") "; }
+  out=$(docker run --rm --init -v "$ROOT/deploy:/deploy:ro" --entrypoint bash "$LINUX:cron-$SUITE" /deploy/tests/backup/due.sh 2>&1 | each due); counted "$out" "when a run is due" '^2[0-9] '
+  out=$(docker run --rm --init -v "$ROOT/deploy:/deploy:ro" --entrypoint bash "$LINUX:cron-$SUITE" /deploy/tests/backup/guard.sh 2>&1 | each guard); counted "$out" "the guard of a mount" '^1[0-9] '
+  out=$(docker run --rm --init -v "$ROOT/deploy:/deploy:ro" --entrypoint sh "$LINUX:cron-$SUITE" -c 'cp /deploy/backup_target.sh /tmp; sh /deploy/tests/backup/target.sh /tmp/backup_target.sh' 2>&1 | each 'target, GNU'); counted "$out" "the destination with GNU tools and dash" '^4[0-9] '
+  out=$(docker run --rm --init -v "$ROOT/deploy:/deploy:ro" "$LINUX:nas-$SUITE" sh -c 'cp /deploy/backup_target.sh /tmp; sh /deploy/tests/backup/target.sh /tmp/backup_target.sh' 2>&1 | each 'target, BusyBox'); counted "$out" "the destination with BusyBox" '^4[0-9] '
+  # The stage, beside a database. --init: a killed run leaves orphans, and as process 1 PostgreSQL would restart for each.
+  docker run -d --init --name "$box" --shm-size 256m -e POSTGRES_USER=yanshu -e POSTGRES_PASSWORD=x --tmpfs /w:size=600m,mode=777 -v "$ROOT/deploy:/deploy:ro" "$LINUX:box-$SUITE" >/dev/null
+  for i in $(seq 100); do docker exec "$box" pg_isready -q -h 127.0.0.1 -U yanshu && break; sleep 0.3; done
+  for word in tables.sql seed.sql; do docker exec -i "$box" psql -qX -U yanshu -d yanshu < "$TESTS_DIR/backup/$word" >/dev/null; done
+  b() { local name=$1; shift; docker exec "$box" bash "/deploy/tests/backup/$name" "$@" 2>&1; }
+  has "the stage is made" 'stage made in [0-9]+ ms: [0-9]+ new of' "$(b night.sh)"; is "it is the dump, byte for byte" "the stage is the dump" "$(b same.sh)"
+  out=$(b forms.sh)
+  has "the plain form, by its RESTORE.txt" '60000 of 60000 messages' "$out"; has "the encrypted one too" '60300 of 60300 messages' "$out"
+  has "the second encrypted night adds a little" 'stage made in [0-9]+ ms: [1-9] new of' "$(sed -n '/encrypted, twice/,/back to plain/p' <<< "$out")"
+  has "with .env and every file of secrets/" 'host/env.age host/secrets/microsoft.pem.age host/secrets/more/a b.txt.age 3 two stage stage.made' "$(xargs <<< "$out")"
+  has "back to plain: nothing of the host stays" 'db MANIFEST RESTORE.txt SEAL SHA256SUMS 0' "$(sed -n '/back to plain/,/cannot be read/p' <<< "$out" | xargs)"
+  has "an .env that cannot be read: no stage" 'exit 1 no sums' "$(xargs <<< "$out")"; is "a spoiled file: no GOOD" "no GOOD" "$(tail -n 1 <<< "$out")"
+  out=$(b kill.sh 16); has "killed at any moment: the next run is exactly the dump" ' of 16 runs were cut off, 0 stages afterwards were wrong' "$out"; hasnt "and it was cut off now and then" '^[0-3] of' "$out"
+  docker rm -fv "$box" >/dev/null; unset -f b each counted
+}
+# The host is lost, and a new one is made in the order of OPERATIONS, "Moving to another machine". Both see machine2.
+host_is() { P=$NAMES-$1; H=$P-linux; FAKE=$WORK/$1; SHIMS=$FAKE/bin; SRC=$WORK/$1-src; HHOME=$(docker volume inspect -f '{{.Mountpoint}}' "${H}_home"); }
+as_machine2() { # this machine's own way to it
+  printf '%s\n' 'Host machine2' '  User user' "  ProxyCommand $(command -v docker) exec -i $T /usr/sbin/sshd -i" "  UserKnownHostsFile $FAKE/known_there" | cat - "$FAKE/ssh_config" > "$FAKE/ssh_config.new"; mv "$FAKE/ssh_config.new" "$FAKE/ssh_config"
+}
+elsewhere() {
+  local out old=elsewhere_old new=elsewhere_new line secret password had folder=$WORK/elsewhere theirs g i count from=user@machine2:/home/user/data/backup
+  site $old 99 "${MOUNTS[@]}" || return
+  machine2; line=${P}_line; mounts; outside > "$FAKE/outside.before"
+  db "create table op_logs (id bigint primary key, created_at timestamptz not null default now()); insert into op_logs values (1)"
+  t 'cat >> /home/user/.ssh/authorized_keys' < "$WORK/id.pub"
+  HERE_DIR=/srv/nas/backup; clock '2027-03-01 03:30'
+  setting "keep = 14"; tick > /dev/null; remote backup target data /srv/nas/backup --yes > /dev/null; aged
+  for i in 02 03 04 05 06 07 08 09 10 11 12 13 14 15; do use 20; tick_at "2027-03-$i 03:30" > /dev/null; aged; done
+  is "fourteen there, and the one by hand" "14 1" "$(t 'cd /home/user/data/backup; echo $(ls -d 0* | grep -vc manual) $(ls -d 0*_manual | wc -l)')"
+  theirs=$(t 'cat /home/user/data/backup/.yanshu-backup')
+  had=$(messages); secret=$(h 'grep ^YANSHU_KEY_SECRET= yanshu/.env'); password=$(h 'grep ^POSTGRES_PASSWORD= yanshu/.env')
+  # 1: no hub needed. This machine fetches it from the other one.
+  as_machine2; mkdir -p "$folder"
+  out=$(remote pull "$folder" --from $from); ran "1 pull --from the machine behind the mount" 0 $? "$out"; g=$(ls "$folder")
+  is "the newest came" "$(t 'ls /home/user/data/backup | grep ^0 | tail -n 1')" "$g"
+  # 2
+  linux_host $new cron docker-compose.yml:deploy/tests/compose.stub.yml "$WORK/$new-src" "${MOUNTS[@]}" || return
+  docker network connect "$line" "$H"; mounts; outside > "$FAKE/outside.before"; HERE_DIR='yanshu/backups/here'; clock '2027-03-16 12:00'
+  stub_source "$SRC"; ran "2 setup" 0 $? "$(remote setup http://yanshu.example.com admin@example.com)"
+  henv "NET_PREFIX=10.213.100" "COMPOSE_PROJECT_NAME=$P"; hdel YANSHU_KEY_SECRET; henv "$secret"
+  out=$(remote code); ran "3 code" 0 $? "$out"
+  out=$(remote restore "$folder/$g" --yes); ran "4 the backup, before the first 'up'" 0 $? "$out"
+  has "the seal is right with the old secret" 'Its seal is right: a hub with this YANSHU_KEY_SECRET made it' "$out"; is "nobody can reach a site yet" "" "$(docker ps -q --filter "label=com.docker.compose.project=$P" --filter label=com.docker.compose.service=web)"
+  is "its messages are there" "$had" "$(messages)"; is "and what an administrator had set" "14 day" "$(db 'select keep, every from backup_settings' | tr '|' ' ')"
+  has "a new host does not know what was done since: from memory" '(from memory|do again)' "$out"
+  out=$(remote up); has "5 up" 'web: running \(healthy\)' "$out"; is "with all messages" "$had" "$(messages)"
+  hasnt "check has nothing against the password" 'does not take POSTGRES_PASSWORD' "$(remote check)"
+  # The old .env as a whole.
+  h 'cp -p yanshu/.env yanshu/.env.right'; hdel POSTGRES_PASSWORD; henv "$password"; has "the old .env in its place: check says why not" 'does not take POSTGRES_PASSWORD of .env' "$(remote check)"; h 'mv yanshu/.env.right yanshu/.env'
+  # 6: for reading only.
+  tick_at '2027-03-16 12:05' > /dev/null
+  out=$(remote backup target data /srv/nas/backup --yes); has "6 it has another hub's backups" 'has the backups of another hub\. To restore from them: add --adopt' "$out"
+  out=$(remote backup target data /srv/nas/backup --adopt --yes); ran "--adopt" 0 $? "$out"; has "its list" "$g" "$(remote backup list data)"
+  has "status says for what" '- +data is attached for restoring only: remote.sh backup target data --take-over' "$(remote status)"
+  for i in 17 18 19 20; do tick_at "2027-03-$i 03:30" > "$FAKE/said"; done; has "scheduled ones go to 'here'" 'good: .* at here' "$(cat "$FAKE/said")"
+  is "all are still there, and no file of ours" "15 0" "$(t 'cd /home/user/data/backup; echo $(ls -d 0* | wc -l) $(ls -A | grep -c incoming)')"
+  g=$(t 'ls /home/user/data/backup | grep ^0 | tail -n 4 | head -n 1'); out=$(remote restore "$g" --from data --yes); ran "an older one from there after all" 0 $? "$out"; is "it has fewer messages" "$((had - 60))" "$(messages)"
+  setting "keep = 5"
+  out=$(remote backup target data --take-over < /dev/null); has "--take-over shows what would go" 'keeps 5 scheduled ones.*After the next good backup the oldest go, up to 9 of them' "$(tr '\n' ' ' <<< "$out")"; has "without a yes nothing changes" 'Nothing changed|attached for restoring only' "$out $(remote status)"
+  is "it is still the old hub's" "$theirs" "$(t 'cat /home/user/data/backup/.yanshu-backup')"
+  out=$(remote backup target data --take-over --yes); ran "--take-over" 0 $? "$out"
+  setting "target = 'data'"; tick_at '2027-03-21 03:30' > "$FAKE/said"; has "the next one goes there" 'good: 0000[0-9]*_20270321-0330.. at data' "$(cat "$FAKE/said")"
+  count=$(cut -d _ -f 1 <<< "$(t 'ls /home/user/data/backup | grep ^0 | tail -n 1')"); is "with a higher number than any there" yes "$([ $((10#$count)) -gt 15 ] && echo yes || echo "$count")"
+  untouched; host_is $old
+  has "the old host, switched on again: refused there" 'failed: other_hub' "$(tick_at '2027-03-22 03:30')"
+  untouched
+  clean "$NAMES-$new"; clean "$NAMES-$old"
+}
+# From the nightly dump of the version before to these backups, and back.
+moving() { way_over moving cron 92; }
+moving_systemd() { way_over moving_systemd systemd 93; }
+way_over() { # group, cron | systemd, third number of its network
+  local out before others job old_job
+  linux_host "$1" "$2" docker-compose.yml:deploy/tests/compose.stub.yml "$WORK/$1-src" || return
+  if ! before_files "$SRC"; then echo "skip the way over from $BEFORE: this copy of the repository does not have it"; clean "$P"; return; fi
+  commit "$SRC" >/dev/null; tested "$SRC"
+  [ "$KIND" = systemd ] || h 'printf "%s\n" "# jobs of this user" "15 4 * * 1 /usr/bin/true" | crontab -'
+  [ "$KIND" = cron ] || { root 'loginctl enable-linger deploy'; h 'mkdir -p -m 700 .config'; }
+  others=$(h 'crontab -l 2>/dev/null'); outside > "$FAKE/outside.before"
+  job() { if [ "$KIND" = cron ]; then h 'crontab -l' | grep '# yanshu: '; else h 'cat .config/systemd/user/yanshu-backup.service .config/systemd/user/yanshu-backup.timer' | grep -E '^(ExecStart|OnCalendar)='; fi; }
+  remote setup http://yanshu.example.com admin@example.com > /dev/null; henv "NET_PREFIX=10.213.$3" "COMPOSE_PROJECT_NAME=$P" "BACKUP_AGE_RECIPIENT="
+  out=$(remote code && remote up); has "$BEFORE runs" 'web: running \(healthy\)' "$out"; before=$(newest)
+  sed "s/use_it(60000)/use_it(3000)/" "$TESTS_DIR/backup/seed.sql" | docker exec -i "$(cid db)" psql -qX -U yanshu -d yanshu > /dev/null
+  old_job=$(job); has "with its nightly dump" 'backup nightly' "$old_job"
+  tick > /dev/null; is "which works" 1 "$(h 'ls yanshu/backups/yanshu_nightly_*.dump' | wc -l | tr -d ' ')"
+  h 'cd yanshu/backups; for i in 1 2 3; do cp "$(ls yanshu_nightly_2* | tail -n 1)" yanshu_nightly_2020010${i}_033000.dump; touch -d "2020-01-0$i" yanshu_nightly_2020010${i}_033000.dump; done; touch -d 2020-01-01 yanshu_manual_20200101_120000.dump'
+
+  # The update: this version's files, its own remote.sh.
+  stub_files "$SRC"; commit "$SRC" >/dev/null; tested "$SRC"
+  out=$(remote code && remote up); has "the update runs" 'web: running \(healthy\)' "$out"
+  hasnt "and does not end badly for the sake of the backup" '^  FAIL' "$out"
+  has "it says that the job was changed" 'Backup job \(every minute it looks whether a backup is due\)' "$out"
+  job=$(job); has "the job is the new one" 'backup\.sh"? tick' "$job"; hasnt "and only that" 'nightly' "$job"
+  [ "$KIND" = systemd ] || is "every other line of the crontab is as it was" "$others" "$(h 'crontab -l' | grep -v '# yanshu: ')"
+  # Before the tables are there, as with a dump of that version that was loaded.
+  out=$(tick); has "the first look makes a backup, without the tables of the site too" 'good: 000001_[0-9-]* at here' "$out"
+  has "with a trial restore" 'trial restore of 000001_[0-9-]*: passed' "$out"
+  has "after it passed the old dumps go that are older than 30 days" 'removed: 4 dumps of the earlier nightly job' "$out"
+  is "the younger one stays" 1 "$(h 'ls yanshu/backups/yanshu_nightly_* yanshu/backups/yanshu_manual_* 2>/dev/null' | wc -l | tr -d ' ')"
+  has "restore lists the old dump beside the new backup" 'yanshu_nightly_2' "$(remote restore | tee "$FAKE/said")"; has "" '000001_' "$(cat "$FAKE/said")"
+  has "status says what becomes of it" '1 dump of the earlier nightly job: each goes when it is 30 days old' "$(remote status)"
+  docker exec -i "$(cid db)" psql -qX -v ON_ERROR_STOP=1 -U yanshu -d yanshu < "$TESTS_DIR/backup/tables.sql"
+  is "a minute later nothing is due" "" "$(tick)"
+  is "the site has heard of the run it could not hear of before" "scheduled done|test done" "$(db "select kind || ' ' || state from backup_runs order by started_at" | paste -sd '|' -)"
+
+  # Back.
+  out=$(remote rollback --yes); has "rollback: the version before runs" "ok +$before" "$out"
+  is "and has its own job again" "$old_job" "$(job)"
+  tick > /dev/null; is "which works" 2 "$(h 'ls yanshu/backups/yanshu_nightly_*.dump' | wc -l | tr -d ' ')"
+  has "status speaks of the nightly dump" 'ok +last nightly: yanshu_nightly_' "$(remote status)"
+  has "'backup' makes a dump" 'yanshu_manual_' "$(remote backup)"
+  # And over again.
+  stub_files "$SRC"; echo >> "$SRC/README.md"; commit "$SRC" >/dev/null; tested "$SRC"
+  out=$(remote code && remote up); is "up again: the new job" "$job" "$(job)"
+  docker exec -i "$(cid db)" psql -qX -U yanshu -d yanshu < "$TESTS_DIR/backup/tables.sql" > /dev/null 2>&1
+  # The loaded dump knew nothing of this host.
+  db "delete from ops_status where name = 'backup_host'" > /dev/null; tick > /dev/null
+  is "the first look tells the site again what is there" here "$(db "select detail -> 'targets' -> 0 ->> 'name' from ops_status where name = 'backup_host'")"
+  out=$(remote backup); has "the backups go on where they were" 'good: 000002_[0-9-]*_manual at here' "$out"
+  # Taken out by a person: stays out.
+  remote setup --remove-job > /dev/null; is "the job is out" "" "$(job 2>/dev/null)"
+  remote rollback --yes > /dev/null; is "a rollback does not put it back" "" "$(job 2>/dev/null)"
+  echo >> "$SRC/README.md"; commit "$SRC" >/dev/null; tested "$SRC"; remote code > /dev/null; remote up > /dev/null; is "nor does an update" "" "$(job 2>/dev/null)"
+  unset -f job
+  untouched
+  clean "$P"
+}
+# What a run does and what it leaves alone, at the destination that every host has from the start.
+HERE_DIR=yanshu/backups/here
+broken() { h "cd $HERE_DIR; for g in 0*; do [ \"\$(cd \$g; sha256sum -c SHA256SUMS 2>/dev/null | grep -c ': OK')\" = \"\$(wc -l < \$g/SHA256SUMS)\" ] || echo \"\$g\"; done" | xargs; } # those that are not whole
+aged() { h "cd $HERE_DIR; g=\$(ls | grep ^0 | tail -n 1); touch -d '@$(clock_now)' \$g/SEAL \$g"; } # over there its day is the one of its machine's clock
+clock_now() { root "sed -n 's/^now=//p' /etc/yanshu-test"; }
+day_of() { root "date -d '2027-03-01 + $1 days' +%F"; }
+target_first() {
+  local i out
+  root 'pkill -CONT -x cron'
+  for i in $(seq 130); do h "grep -q 'good: ' yanshu/backups/backup.log 2>/dev/null" && break; sleep 1; done
+  has "cron itself starts the first one, without any further step" 'good: 000001_[0-9-]* at here' "$(h 'cat yanshu/backups/backup.log')"
+  is "within two minutes" yes "$([ "$i" -le 125 ] && echo yes)"
+  sleep 62; is "and a minute later none" 1 "$(h 'grep -c good: yanshu/backups/backup.log')"
+  root 'pkill -STOP -x cron'; sleep 1
+  has "the site knows it" 'scheduled\|done\|here\|000001_' "$(db "select kind, state, target, generation from backup_runs")"
+  is "the page's settings are obeyed only when somebody set them: these are the defaults" "t day 03:30 5 here" "$(h "awk '{ print \$1, \$2, \$6, \$7, \$8 }' yanshu/backups/settings")"
+}
+target_due() {
+  local out before
+  tick_at '2027-03-01 03:30' > /dev/null
+  is "not due before its time" "" "$(tick_at '2027-03-02 03:29')"
+  use; has "due at its time" 'good: 00000._20270302-0330' "$(tick_at '2027-03-02 03:30')"
+  is "a minute later not" "" "$(tick_at '2027-03-02 03:31')"
+  has "one that was missed is made up for once" 'good: ' "$(tick_at '2027-03-04 11:00')"; is "once" "" "$(tick_at '2027-03-04 11:01')"
+  setting "every = 'hours', hours = 6, at_time = '05:00'"
+  is "every 6 hours counted from 05:00: not at 12:00" "" "$(tick_at '2027-03-04 11:10' > /dev/null; tick_at '2027-03-04 16:59')"
+  has "at 17:00" 'good: ' "$(tick_at '2027-03-04 17:00')"
+  setting "enabled = false"; is "switched off: none" "" "$(tick_at '2027-03-06 05:00')"; has "status says so" 'FAIL +the backup is switched off since' "$(remote status)"
+  setting "enabled = true, every = 'day', at_time = '03:30', asked_at = to_timestamp($(root "date -d '2027-03-06 05:01' +%s"))"
+  has "asked for on the page: it runs, and answers the planned one too" 'good: ' "$(tick_at '2027-03-06 05:02')"
+  is "once" "" "$(tick_at '2027-03-06 05:03')"
+  setting "asked_at = to_timestamp($(root "date -d '2027-03-06 05:10' +%s"))"; has "asked for between two planned ones" 'good: .*_manual at here' "$(tick_at '2027-03-06 05:10:30')"
+  setting "asked_at = to_timestamp($(root "date -d '2027-03-06 05:30' +%s"))"; is "asked for two hours ago: not any more" "" "$(tick_at '2027-03-06 07:31')"
+  setting "asked_at = to_timestamp($(root "date -d '2028-03-06 05:30' +%s"))"; is "asked for in a year: not" "" "$(tick_at '2027-03-06 07:32')"
+  setting 'asked_at = null'
+  # Whatever stands in the database: only what the page can set is taken.
+  db "alter table backup_settings $(for c in at_time every hours keep monthday target weekday; do printf 'drop constraint ck_backup_settings_%s,' $c; done | sed 's/,$//')"
+  before=$(h 'cat yanshu/backups/settings')
+  for out in "target = 'x; touch /tmp/p'" "target = '../..'" "target = 'user@evil:/x'" "target = 'nowhere'" "keep = 0" "keep = 4" "keep = 9999" "at_time = '25:00'" "at_time = '\$(touch /tmp/p)'" "every = 'minute'" "hours = 0"; do
+    db "begin; update backup_settings set $out; commit" ; tick_at '2027-03-06 08:00' > /dev/null
+    is "in the database $out: not taken" "$before" "$(h 'cat yanshu/backups/settings')"
+    db "update backup_settings set target = 'here', keep = 5, at_time = '03:30', every = 'day', hours = 6"
+  done
+  is "and nothing was started by it" "" "$(h 'ls /tmp/p 2>/dev/null')"
+  has "the log says it, once each" 'settings in the database are not possible' "$(h 'cat yanshu/backups/backup.log')"
+  # A clock that was wrong.
+  h "sed -i '\$ s/\t$(root "date -d '2027-03-06 05:10:30' +%s")\t/\t1900000000\t/' yanshu/backups/runs.tsv"
+  has "the clock was once wrong: the next one runs all the same" 'good: ' "$(tick_at '2027-03-07 03:30')"
+  # The database is down.
+  docker stop -t 5 "$(cid db)" > /dev/null
+  out=$(tick_at '2027-03-08 03:30'); has "the database is down: said" 'failed: dump_failed: the database is not running' "$out"
+  is "not at every look" "" "$(tick_at '2027-03-08 03:45')"; has "again after 30 minutes" 'dump_failed' "$(tick_at '2027-03-08 04:00:05')"; has "and after 60" 'dump_failed' "$(tick_at '2027-03-08 04:30:10')"; is "then no more" "" "$(tick_at '2027-03-08 08:00')"
+  docker start "$(cid db)" > /dev/null; for i in $(seq 40); do [[ $(status_of db) = *healthy ]] && break; sleep 1; done
+  tick_at '2027-03-08 08:10' > /dev/null
+  is "afterwards the site hears of all three" 3 "$(db "select count(*) from backup_runs where problem = 'dump_failed'")"
+}
+target_stays() {
+  local i out before first
+  h "rm -rf $HERE_DIR/0* yanshu/backups/facts/here* yanshu/backups/runs.tsv"
+  for i in $(seq 10 23); do use 20; tick_at "$(day_of $i) 03:30" > "$FAKE/said"; aged; done
+  has "fourteen nights" 'good: ' "$(cat "$FAKE/said")"
+  is "five stay" 5 "$(generations | wc -w | tr -d ' ')"
+  is "the last five" "$(for i in 19 20 21 22 23; do day_of $i | tr -d -; done | xargs)" "$(generations | xargs -n 1 | sed 's/^[0-9]*_\([0-9]*\)-.*/\1/' | xargs)"
+  before=$(h "cd $HERE_DIR; find 0* -type f -exec stat -c '%i %s %n' {} + | sort"; h "cd $HERE_DIR; find 0* -type f -exec sha256sum {} + | sort -k 2")
+  setting "keep = 12"; for i in 24 25 26 27 28; do use 20; tick_at "$(day_of $i) 03:30" > /dev/null; aged; done
+  is "what is there is never written to: inodes, sizes and sums after five more runs" "" "$(comm -23 <(sort <<< "$before") <( { h "cd $HERE_DIR; find 0* -type f -exec stat -c '%i %s %n' {} +"; h "cd $HERE_DIR; find 0* -type f -exec sha256sum {} +"; } | sort))"
+  is "an unchanged file is one file" yes "$(h "cd $HERE_DIR; [ \$(find 0* -name '*.gz' -links +5 | wc -l) -gt 20 ] && echo yes")"
+  # Five kept, and the time moved about on one day.
+  setting "keep = 5, every = 'hours', hours = 1"; for i in 05 06 07 08 09 10 11; do tick_at "$(day_of 28) $i:30" > /dev/null; aged; done
+  first=$(day_of 27 | tr -d -)
+  has "many on one day push out no earlier day" "$first" "$(generations)"
+  # The one just made counts with the real day here, until "aged".
+  is "the last of each of five days stay beside the newest five" 8 "$(generations | wc -w | tr -d ' ')"
+  setting "every = 'day'"
+  for i in 1 2 3 4 5; do tick_at "$(day_of 28) 12:0$i" > /dev/null; remote backup > /dev/null; aged; done
+  is "of those made by hand three stay" 3 "$(generations | xargs -n 1 | grep -c manual)"
+  has "the script itself keeps no fewer" 'problem=refused' "$(h "sh yanshu/current/deploy/backup_target.sh ~/$HERE_DIR prune \$(cat yanshu/backups/hub-id) 4 3")"
+  is "all whole" "" "$(broken)"
+  # Dropped by a person.
+  first=$(generations | cut -d ' ' -f 1)
+  has "drop: refused for the newest" 'is the newest one: it stays' "$(remote backup drop "$(generations | xargs -n 1 | tail -n 1)" --yes)"
+  out=$(remote backup drop "$first" --yes); ran "drop: an older one" 0 $? "$out"; has "it is shown first" "$first +2027" "$out"; hasnt "and gone" "$first" "$(generations)"
+  hasnt "status does not miss it" 'missing at' "$(remote status)"
+}
+minute() { root "date -d '@$1' '+%F %H:%M'"; }
+on_host() { h 'cut -d " " -f 1 yanshu/backups/stage.waits 2>/dev/null'; } # the time of the copy that no destination has
+lines_since() { h "awk -F '\t' -v at=$(root "date -d '$1' +%s") '\$2 != \"test\" && \$6 >= at' yanshu/backups/runs.tsv | wc -l"; }
+target_held() { # a copy that no destination has yet
+  local out from d
+  # What was good before goes only when the next one is good.
+  h "chmod 500 $HERE_DIR"; use 7; from=$(dumps); d=$(day_of 10); tick_at "$d 03:30" > /dev/null
+  always docker 'exec .* pg_dump ' 'echo "pg_dump: error: out of memory" >&2; exit 1'
+  has "the next night's dump fails" 'failed: dump_failed: pg_dump: error: out of memory' "$(tick_at "$(day_of 11) 03:30")"; never
+  has "the copy of the night before is still offered" "not stored there yet: the copy of $d 03:30" "$(remote backup list)"
+  stop_at docker 'exec .* tar -cf - -C /tmp/yanshu-backup' after; clock "$(day_of 11) 04:01"; tick > /dev/null & stopped
+  root "pkill -9 -f 'backup[.]sh tick'; pkill -9 -f /tmp/shi[m]"; wait $!; never
+  is "killed while the next one is made: afterwards it is there again, whole" "$(tr -d - <<< "$d")-0330 0" "$(tick_at "$(day_of 11) 04:02" > /dev/null; on_host | cut -c1-13) $(h 'cd yanshu/backups/stage; sha256sum -c SHA256SUMS 2>/dev/null | grep -vc OK')"
+  setting 'enabled = false'; h "chmod 700 $HERE_DIR"
+  has "switched off meanwhile: it is stored all the same" "good: .*_$(tr -d - <<< "$d")-0330.. at here" "$(tick_at "$(day_of 11) 09:00"; tick_at "$(day_of 11) 09:31")"
+  is "and nothing waits any more" "" "$(on_host)$(tick_at "$(day_of 11) 10:30")"
+  setting 'enabled = true'; tick_at "$(day_of 12) 03:30" > /dev/null; aged
+  # No room there: it waits like that.
+  d=$(day_of 13); from=$(dumps); use 7; always df '^-kP \.$' 'printf "x 1 1 90000 1%% /\n"; exit 0'
+  has "no room at the destination" 'failed: no_room: .* are free' "$(tick_at "$d 03:30")"
+  is "looked at every ten minutes, and said once" "" "$(for out in 03:41 03:52 06:00 14:00; do tick_at "$d $out"; done)"
+  is "one line in the journal, as its time that of the state in it" "1 $d 03:30" "$(lines_since "$d 03:00") $(minute "$(newest_field 6)")"; never
+  has "there is room again: stored" "good: .*_$(tr -d - <<< "$d")-0330" "$(tick_at "$d 14:11")"; aged
+  is "with the dump of the night" $((from + 1)) "$(dumps)"
+  is "in the journal and on the site: the time of what is in it, not of its storing" "$d 03:30 done $d 03:30" "$(minute "$(newest_field 6)") $(newest_field 3) $(minute "$(db "select extract(epoch from max(started_at))::bigint from backup_runs where kind = 'scheduled' and state = 'done'")")"
+  has "status says that time" "last good backup $d 03:30" "$(remote status)"
+  # One made by hand waits as well.
+  h "chmod 500 $HERE_DIR"; clock "$d 15:00"; remote backup > /dev/null; h "chmod 700 $HERE_DIR"
+  has "one made by hand waits like the others" "good: .*_$(tr -d - <<< "$d")-1500.._manual" "$(tick_at "$d 15:11")"; aged
+  # Not every place says how much is free.
+  always df '^-kP \.$' 'exit 1'; use 7; out=$(tick_at "$(day_of 14) 03:30"); never; aged
+  has "a destination that does not say how much is free: good" 'good: ' "$out"; hasnt "without a word of the shell" 'syntax error|expression|line [0-9]+:' "$out"
+  is "nor is it said that nothing is free" "" "$(h 'grep ^free=0 yanshu/backups/facts/here')"
+}
+target_raised() { # more are to be kept, set while a run is on its way
+  local i before
+  for i in 15 16 17 18 19 20; do tick_at "$(day_of $i) 03:30" > /dev/null; aged; done
+  before=$(generations | xargs -n 1 | grep -vc manual)
+  stop_at rsync '--stats --link-dest' after; clock "$(day_of 21) 03:30"; tick > /dev/null & stopped; setting 'keep = 9'; go_on; wait $!; never; aged
+  is "nothing goes that would have stayed" $((before + 1)) "$(generations | xargs -n 1 | grep -vc manual)"
+  setting 'keep = 5'; tick_at "$(day_of 22) 03:30" > /dev/null; aged; is "fewer again: the next run obeys" 5 "$(generations | xargs -n 1 | grep -vc manual)"
+}
+target_missing() { # somebody deleted some
+  local out i seen="select t ->> 'missing' from ops_status, jsonb_array_elements(detail -> 'targets') t where name = 'backup_host' and t ->> 'name' = 'here'"
+  is "none is missing" 0 "$(db "$seen")"
+  h "cd $HERE_DIR; rm -r \$(ls | grep ^0 | grep -v manual | tail -n 3 | head -n 2)"
+  out=$(tick_at "$(day_of 23) 03:30"); aged; has "the run is good" 'good: ' "$out"
+  is "the site hears how many of those it would keep are gone" 2 "$(db "$seen")"; has "status too" 'FAIL +missing at here, and nobody dropped them: 2 backups' "$(remote status)"
+  for i in 24 25 26 27; do tick_at "$(day_of $i) 03:30" > /dev/null; aged; done
+  is "five good ones later it is over" 0 "$(db "$seen")"
+  h "cd $HERE_DIR; g=\$(ls | grep ^0 | grep -v manual | head -n 2 | tail -n 1); rm \$g/MANIFEST; echo x > \$(ls | grep ^0 | tail -n 1)/.DS_Store"
+  out=$(tick_at "$(day_of 28) 03:30"); aged; has "one without its MANIFEST is damaged; a file manager's file is only named" 'is damaged and does not count.*\.DS_Store in 0[0-9_-]* is not ours and was left alone' "$out"
+  out=$(remote backup list); has "it is shown, with the time in its name" '0[0-9_-]+ +2027-[0-9-]+ 03:30 .*DAMAGED' "$out"
+  hasnt "nothing else is damaged" 'DAMAGED.*DAMAGED' "$(xargs <<< "$out")"
+  for i in 29 30 31 32 33; do tick_at "$(day_of $i) 03:30" > /dev/null; aged; done; is "it went in its turn" "" "$(broken)"
+}
+target_mark() { # the file by which the folder is known
+  local out
+  h ": > $HERE_DIR/.yanshu-backup"; out=$(tick_at "$(day_of 34) 03:30")
+  has "its mark is empty: a reason of its own, with the way out" 'failed: no_mark: .* has backups, but its mark .yanshu-backup is gone or empty: remote\.sh backup target here' "$out"
+  is "the site hears it" no_mark "$(db "select problem from backup_runs where problem is not null order by started_at desc limit 1")"
+  out=$(remote backup target here --yes); ran "that command writes it again: this host stored the newest one there" 0 $? "$out"; has "and says so" 'its mark was written again' "$out"
+  has "then the copy that waited is stored" "good: .*_$(day_of 34 | tr -d -)-0330" "$(tick_at "$(day_of 34) 03:41")"; aged
+  h "rm $HERE_DIR/.yanshu-backup; cd $HERE_DIR; g=\$(ls | tail -n 1); cp \$g/SEAL /tmp/seal; tr 0-9 1-90 < /tmp/seal > \$g/SEAL"
+  out=$(remote backup target here --yes); ran "not when the newest one is another than the one stored" 1 $? "$out"
+  is "no mark was written" "" "$(h "ls -A $HERE_DIR | grep yanshu-backup")"
+  h "cd $HERE_DIR; cat /tmp/seal > \$(ls | tail -n 1)/SEAL; rm /tmp/seal"; remote backup target here --yes > /dev/null
+}
+target_clock() { # the clock of the host leaps two years ahead, and is put right
+  local out
+  h "touch -d '$(day_of 33)' yanshu/backups/yanshu_nightly_x.dump; sed -i '/\ttest\t/d' yanshu/backups/runs.tsv"
+  tick_at '2029-06-01 03:30' > /dev/null; is "ahead: yesterday's dump is not half a year old" 1 "$(h 'ls yanshu/backups/yanshu_nightly_x.dump | wc -l')"
+  has "put right: the next one is made" 'good: ' "$(tick_at "$(day_of 35) 03:30")"; aged
+  is "the site knows nothing of a backup in two years" 0 "$(db "select count(*) from backup_runs where started_at > '2029-01-01'")"
+  has "status only names it" '^ *- +a run is noted for 2029-06-01 03:30: the clock of this machine was wrong then' "$(remote status)"; hasnt "" 'FAIL +a run is noted' "$(remote status)"
+  has "that date comes: a backup is made" 'good: ' "$(tick_at '2029-06-01 03:31')"
+  h "sed -i '/\t18[0-9]*\t/d' yanshu/backups/runs.tsv; rm yanshu/backups/yanshu_nightly_x.dump; rm -f yanshu/backups/.leap"
+  db "delete from backup_runs where started_at > '2029-01-01'" > /dev/null
+}
+target_journal() { # nothing can be written into it, as on a full disk
+  local out from
+  tick_at "$(day_of 36) 03:30" > /dev/null; from=$(dumps); h 'mkdir yanshu/backups/runs.tsv.part'
+  out=$(tick_at "$(day_of 37) 03:30"); has "said" 'failed: no_room_here: .*runs\.tsv cannot be written' "$out"
+  is "the site hears it all the same" "failed no_room_here" "$(db "select state || ' ' || problem from backup_runs order by started_at desc limit 1")"
+  is "it is not begun anew every minute" "" "$(tick_at "$(day_of 37) 03:31"; tick_at "$(day_of 37) 03:45")"; is "nor is a dump made" "$from" "$(dumps)"
+  has "status says it" 'FAIL +the journal of the backups could not be written at' "$(remote status)"
+  h 'rmdir yanshu/backups/runs.tsv.part'; has "it can be written again: the next one" 'good: ' "$(tick_at "$(day_of 37) 04:01")"; aged
+  hasnt "and status is content" 'journal of the backups could not' "$(remote status)"
+}
+restarts() { docker logs "$(cid db)" 2>&1 | grep -c 'reinitializing'; }
+messages() { db 'select count(*) from messages'; }
+target_killed() { # at each step. "late": it was stored and noted already
+  local at n=0 out before tool words when late
+  before=$(restarts); tick_at "$(day_of 40) 03:30" > /dev/null; aged
+  for at in 'docker|exec .* pg_dump |before' 'docker|exec .* perl -e |before' 'docker|exec .* perl -e |after' 'rsync|--stats --link-dest|before' 'mv|[.]incoming [.]/0|before' \
+    'mv|[.]incoming [.]/0|after' 'docker|run --rm --init|before|late' 'mv|[.]deleting-|after|late'; do
+    n=$((n + 1)); use 30
+    IFS='|' read -r tool words when late <<< "$at"
+    # Only a trial restore that is due reaches that step.
+    [[ $words != *--init* ]] || h "sed -i '/\ttest\t/d' yanshu/backups/runs.tsv"
+    stop_at "$tool" "$words" "$when"; clock "$(day_of $((40 + n))) 03:30"
+    tick > /dev/null & stopped
+    root "pkill -9 -f 'backup[.]sh tick'; pkill -9 -f /tmp/shi[m]; pkill -9 -u deploy -x rsync"; wait $!; never
+    is "killed at $tool $words, $when: every older one is whole" "" "$(broken)"
+    if [ -n "$late" ]; then is "it is a good one" 'done' "$(newest_field 3)"
+    else
+      out=$(tick_at "$(day_of $((40 + n))) 03:31"; tick_at "$(day_of $((40 + n))) 04:02"); aged
+      has "the next look makes it" 'good: ' "$out"
+      has "the journal says what became of the killed one" 'interrupted|was cut off at .* and went on' "$(h 'tail -n 4 yanshu/backups/runs.tsv')"
+    fi
+    has "restored it has every message" 'every table came back' "$(remote backup test)"
+  done
+  use 10; tick_at "$(day_of 50) 03:30" > /dev/null; aged
+  is "nothing is left beside them" "" "$(h "ls -A $HERE_DIR | grep -vE '^0|yanshu-backup$|^.incoming$'")"
+  is "PostgreSQL never started anew" "$before" "$(restarts)"
+  is "nothing is left in its container" "" "$(docker exec "$(cid db)" sh -c 'ls /tmp')"
+}
+target_stage() { # the copy on the host is spoiled in between
+  local n=0 what f
+  for what in 'printf x >> $(ls *.gz | head -n 3 | tail -n 1)' 'head -c 200 /dev/urandom > $(printf "%040d" 1).gz' 'rm $(ls *.gz | head -n 2 | tail -n 1)' 'cd ../..; head -c 300 stage.made > x; cat x > stage.made; rm x' 'rm ../SHA256SUMS'; do
+    n=$((n + 1)); use 10; h "cd yanshu/backups/stage/db; $what"
+    has "the copy here was spoiled ($what): the next backup is good" 'good: ' "$(tick_at "$(day_of $((55 + n))) 03:30")"
+    aged; has "and comes back" 'every table came back' "$(remote backup test)"
+  done
+  is "all whole" "" "$(broken)"
+}
+target_spoiled() {
+  local out f g only
+  f=$(h "cd $HERE_DIR; find \$(ls -d 0* | tail -n 1)/db -name '*.gz' -links +4 -size +2k | head -n 1 | xargs basename")
+  h "cd $HERE_DIR; f=\$(ls 0*/db/$f | head -n 1); printf 'XXXX' | dd of=\$f bs=1 seek=300 conv=notrunc status=none"
+  g=$(broken | wc -w | tr -d ' ')
+  use 10; out=$(tick_at "$(day_of 61) 03:30"); aged; has "one bad byte that several share: the run is good and says it" "good: .*damaged in 0.*, repaired" "$out"
+  is "every older one is whole again" "" "$(broken)"; is "the page has the number" yes "$([ "$(newest_field 10)" -ge $((g - 1)) ] && echo yes)"
+  # A piece that only older ones have.
+  only=$(h "cd $HERE_DIR; n=\$(ls -d 0* | tail -n 1); for x in \$(ls \$(ls -d 0* | tail -n 3 | head -n 1)/db/*.gz | xargs -n 1 basename); do [ -e \$n/db/\$x ] || echo \$x; done | head -n 1")
+  h "cd $HERE_DIR; f=\$(ls 0*/db/$only | head -n 1); printf 'XX' | dd of=\$f bs=1 seek=20 conv=notrunc status=none"
+  use 10; out=$(tick_at "$(day_of 62) 03:30"); aged; has "a piece that only an older one has: named" "is damaged and does not count" "$out"
+  has "the site is told" '"damaged": true' "$(db "select detail from ops_status where name = 'backup_host'")"
+  has "status too" 'FAIL +0[0-9_-]* at here is damaged and cannot be repaired' "$(remote status)"
+  g=$(broken | xargs -n 1 | tail -n 1)
+  has "it is not restored" 'is damaged, or could not be read' "$(remote restore "$g" --yes)"
+  for f in 63 64 65 66 67; do use 10; tick_at "$(day_of $f) 03:30" > /dev/null; aged; done
+  is "it goes in its turn, and five whole ones stay" "5 " "$(generations | xargs -n 1 | grep -vc manual) $(broken)"
+}
+target_names() { # what somebody put there
+  local out
+  h "cd $HERE_DIR; mkdir 900000_20270101-000000; cp -r \$(ls -d 0* | tail -n 1) 900001_20270101-000001; ln -s /tmp 900002_20270101-000002; echo hi > notes.txt"
+  use 10; out=$(tick_at "$(day_of 68) 03:30"); aged
+  has "names that are not ours: the run goes on, and names each" '900000_20270101-000000 is not one of ours.*900001_20270101-000001 is not one of ours.*900002_20270101-000002 is not one of ours' "$out"
+  is "none is touched" 4 "$(h "cd $HERE_DIR; ls -d 9* notes.txt | wc -l")"
+  has "status names them" '900001_20270101-000001 at here is not one of ours and was left alone' "$(remote status)"
+  h "cd $HERE_DIR; rm -r 9* notes.txt"
+  # Another one under the newest name.
+  h "cd $HERE_DIR; n=\$(ls | tail -n 1); mv \$n /tmp/kept; cp -r \$(ls | tail -n 1) \$n"
+  out=$(remote restore "$(generations | xargs -n 1 | tail -n 1)" --yes); ran "an older one under the newest name: refused" 1 $? "$out"; has "and why" 'is not what its name says: .* was made at 2027' "$out"
+  has "the trial refuses it too" 'is not what its name says' "$(remote backup test)"
+  h "cd $HERE_DIR; n=\$(ls | tail -n 1); rm -r \$n; mv /tmp/kept \$n"
+  # Emptied by somebody: on with the next number.
+  out=$(generations | xargs -n 1 | tail -n 1); h "rm -r $HERE_DIR/0*"
+  use 10; out=$(tick_at "$(day_of 69) 03:30"); aged; has "the folder was emptied: said, and the number goes on" "good: 0000[1-9][0-9]_.*; 0000[0-9]*_[0-9-]* is not there any more" "$out"
+  has "status counts what is missing" 'missing at here, and nobody dropped them: [0-9]+ backups' "$(remote status)"
+  # Changed between the copy and the check.
+  use 10; stop_at rsync '--stats --link-dest' after; clock "$(day_of 70) 03:30"; tick > "$FAKE/said" & stopped; h ": > $HERE_DIR/.incoming/SEAL"; go_on; wait $!; never
+  has "its seal was taken away before the check: no name" 'failed: not_whole' "$(cat "$FAKE/said")"
+  always sha256sum '^-c' 'exit 137'; clock "$(day_of 70) 04:02"; has "a check that is killed is no check" 'failed: ' "$(tick)"; never
+  tick_at "$(day_of 70) 04:33" > /dev/null; is "then a good one" 'done' "$(newest_field 3)"
+}
+target_trial() { # does it really come back? When not, nothing old goes
+  local i out had
+  had=$(h "grep -c '	test	' yanshu/backups/runs.tsv")
+  use 5; tick_at "$(day_of 80) 03:30" > /dev/null; aged; use 5; out=$(tick_at "$(day_of 81) 03:30"); aged
+  hasnt "no trial restore in the night after one" 'trial restore' "$out"
+  out=$(for i in 82 83 84 85 86 87 88; do tick_at "$(day_of $i) 03:30"; aged; done); is "one in a week" 1 "$(grep -c 'trial restore of .*passed' <<< "$out")"
+  h "sed -i '/\ttest\t/d' yanshu/backups/runs.tsv"
+  always docker 'run --rm --init' 'cat > /dev/null; echo "messages: 1 rows, 2 expected" >&2; exit 3'
+  out=$(tick_at "$(day_of 89) 03:30"); aged; has "one that does not come back: the backup is there, and it is said" 'trial restore of 0.*: test_failed: messages: 1 rows, 2 expected' "$out"; has "" 'good: .*nothing old is dropped until a trial restore passes' "$out"
+  has "status says it" 'FAIL +the trial restore of .* did not pass: test_failed: messages: 1 rows, 2 expected\. Nothing old is dropped until one passes' "$(remote status)"
+  for i in 90 91 92; do tick_at "$(day_of $i) 03:30" > /dev/null; aged; done; is "and nothing old goes" 9 "$(generations | xargs -n 1 | grep -vc manual)"
+  always docker 'run --rm --init' 'cat > /dev/null; echo "could not run: no room" >&2; exit 4'
+  has "one that could not run is no failed one" 'test_not_run: could not run: no room' "$(tick_at "$(day_of 93) 03:30")"; aged
+  # An administrator changes the software meanwhile.
+  never; h "sed -i '/\ttest\t/d' yanshu/backups/runs.tsv"; stop_at docker 'run --rm --init' after; clock "$(day_of 94) 03:30"; tick > "$FAKE/said" & stopped
+  out=$(remote up); has "'up' while a trial restore is at work" 'web: running \(healthy\)' "$out"; go_on; wait $!; never; aged
+  has "the run is good" 'good: ' "$(cat "$FAKE/said")"; is "then the old ones go" 5 "$(generations | xargs -n 1 | grep -vc manual)"
+  is "no container of it is left" "" "$(docker ps -a --filter "label=com.docker.compose.project=$P" --format '{{.Names}}' | grep -v -- '-1$')"
+}
+target_room() {
+  local out before
+  before=$(dumps); use 5
+  always df 'backups$' 'printf "x 1 1 4000000 1%% /\n"; exit 0'
+  out=$(tick_at "$(day_of 95) 03:30"); has "no room on this host: no dump is begun" 'failed: no_room_here: .*free, .*needed' "$out"; is "none was" "$before" "$(dumps)"
+  has "status says it" 'FAIL +too little room here for the next backup\. the disk of' "$(h 'PATH=/tmp/shim:$PATH bash yanshu/current/deploy/backup.sh status')"
+  h "sed -i '/\ttest\t/d' yanshu/backups/runs.tsv"
+  always df 'backups$' "printf 'x 1 1 $((5 * 1048576 + $(db 'select pg_database_size(current_database())') / 512)) 1%% /\n'; exit 0"
+  out=$(tick_at "$(day_of 95) 04:02"); aged; has "room for the backup and not for a second database: the backup is good" 'good: ' "$out"; has "and the trial could not run" 'test_not_run: no room for a second database' "$out"
+  never; tick_at "$(day_of 96) 03:30" > /dev/null; aged
+}
+target_links() {
+  local out i
+  h 'mkdir -p other-place'
+  out=$(remote backup target beside "$HHOME/other-place/b" --yes); has "a folder beside it: the same disk" '- +on the disk of the database: no help' "$out"
+  out=$(remote backup target twice "$HHOME/other-place/b" --yes); ran "the same folder under another name: it is ours" 0 $? "$out"
+  setting "target = 'here'"; tick_at "$(day_of 97) 03:30" > /dev/null; aged
+  out=$(remote backup target inside "$HHOME/yanshu/x" --yes); ran "a folder of the hub itself: refused" 1 $? "$out"
+  out=$(remote backup target full "$HHOME/other-project" --yes); ran "a folder with somebody's files: refused" 1 $? "$out"; has "and why" 'is not empty and is none of ours' "$out"
+  h 'mkdir other-place/theirs; echo another-hub > other-place/theirs/.yanshu-backup'
+  has "another hub's folder: refused" 'has the backups of another hub\. To restore from them: add --adopt' "$(remote backup target theirs "$HHOME/other-place/theirs" --yes)"
+  is "nothing was written there" another-hub "$(h 'cat other-place/theirs/.yanshu-backup; ls -A other-place/theirs | grep -v backup')"
+  has "a name that would not do" "small letters, digits and -" "$(remote backup target '../x' /tmp/x --yes)"
+  has "a folder's name that would not do" 'letters, digits' "$(remote backup target x '/tmp/a b' --yes)"
+  has "in use: not forgotten" 'is in use\. Choose another one' "$(remote backup target here --remove; setting "target = 'twice'"; remote backup target twice --remove)"
+  setting "target = 'here'"; for i in beside twice; do remote backup target $i --remove > /dev/null; done
+  is "forgotten: its backups stay" ".yanshu-backup" "$(h 'ls -A other-place/b | grep -v ^0')"
+  remote backup target beside "$HHOME/other-place/c" --yes > /dev/null; aged
+  is "another folder under a name from before: what lay in the first one is not missing" 0 "$(db "select t ->> 'missing' from ops_status, jsonb_array_elements(detail -> 'targets') t where name = 'backup_host' and t ->> 'name' = 'beside'")"
+  setting "target = 'here'"; remote backup target beside --remove > /dev/null; h 'rm -r other-place'
+}
+target_locks() {
+  local out from holder
+  h "exec 9>> yanshu/.lock; flock 9; echo held > /tmp/held; sleep 6" & holder=$!; for i in $(seq 50); do h '[ -e /tmp/held ]' && break; sleep 0.1; done
+  is "another command is changing things: no run, and no word" "" "$(tick_at "$(day_of 100) 03:30")"; wait $holder; h 'rm /tmp/held'
+  has "the next minute it runs" 'good: ' "$(tick_at "$(day_of 100) 03:31")"; aged
+  use 5; stop_at rsync '--stats --link-dest' before; clock "$(day_of 101) 03:30"; tick > "$FAKE/said" & stopped
+  has "one by hand beside it: refused, with who is at work" 'A backup is at work on this host: .backup, by the scheduler. of deploy, started' "$(remote backup)"
+  db "update ops_status set at = now() - interval '1 hour' where name = 'backup_host'" > /dev/null
+  is "another look: silent" "" "$(tick)"
+  is "but it tells the site that the host is there" t "$(db "select at > now() - interval '1 minute' and detail ->> 'next' > '$(day_of 102)' from ops_status where name = 'backup_host'")"
+  from=$SECONDS; out=$(remote restore newest --from here --yes); ran "a restore while a run hangs" 0 $? "$out"; wait $!; never
+  is "it waited for a minute, then ended that run" yes "$([ $((SECONDS - from)) -ge 58 ] && [ $((SECONDS - from)) -le 110 ] && echo yes || echo $((SECONDS - from)))"
+  has "the journal says so" "scheduled	interrupted" "$(h 'tail -n 3 yanshu/backups/runs.tsv')"
+  tick_at "$(day_of 101) 04:01" > /dev/null; aged; is "the older ones are whole" "" "$(broken)"
+}
+target_restore() {
+  local out g had count said
+  setting "keep = 9, every = 'week', weekday = 3"; use 40; tick_at "$(day_of 102) 03:30" > /dev/null; remote backup > /dev/null; aged; g=$(generations | xargs -n 1 | tail -n 1); had=$(messages)
+  use 40; setting "keep = 7, asked_at = now()"
+  out=$(remote restore "$g" --yes); ran "restore of a backup" 0 $? "$out"
+  has "what it is stands there first" "$g at here: made $(day_of 102)" "$(head -n 1 <<< "$out")"; has "and that it is ours" 'It is as this hub stored it' "$out"
+  is "the messages of that moment are back" "$had" "$(messages)"
+  has "the settings of this host stay, a request is gone" '7\|week\|' "$(db 'select keep, every, asked_at from backup_settings')"; has "said" 'The backup settings of this host stay as they were' "$out"
+  is "the site has this host's runs" "$(h 'wc -l < yanshu/backups/runs.tsv')" "$(db 'select count(*) from backup_runs')"
+  is "a copy of before is kept" 1 "$(h 'ls yanshu/backups/yanshu_restore_*.dump' | tail -n 1 | wc -l | tr -d ' ')"
+  is "nothing of it stays on the host" "" "$(h 'ls -d yanshu/backups/restore yanshu/backups/restore.name 2>/dev/null'; docker exec "$(cid db)" sh -c 'ls /tmp')"
+  use 40; count=$(messages); remote restore newest --yes > /dev/null; is "'newest'" "$had" "$(messages)"
+  # The copy that waits on the host.
+  use 40; count=$(messages); h "chmod 500 $HERE_DIR"; remote backup > /dev/null; h "chmod 700 $HERE_DIR"; use 40
+  out=$(remote restore stage --yes); ran "'stage': the copy on this host that is not stored yet" 0 $? "$out"; is "with its messages" "$count" "$(messages)"
+  setting "keep = 5, every = 'day'"
+  # A dump of the version before: no such tables in it.
+  docker exec "$(cid db)" sh -c 'createdb -U yanshu -T template0 bare; pg_dump -U yanshu -Fc -T "backup_*" -T ops_status yanshu | pg_restore -U yanshu -d bare --no-owner; pg_dump -U yanshu -Fc bare; dropdb -U yanshu bare' > "$FAKE/bare.dump"
+  out=$(remote restore "$FAKE/bare.dump" --yes); ran "a dump from before these backups, on this machine" 0 $? "$out"; is "loaded" "$count" "$(messages)"
+  tables_only; tick > /dev/null
+  is "the tables come with the site's next start, and then the settings of this host" "5 day here" "$(db 'select keep, every, target from backup_settings' | tr '|' ' ')"
+  is "and its runs" "$(h 'wc -l < yanshu/backups/runs.tsv')" "$(db 'select count(*) from backup_runs')"
+  # The database is lost: its container starts again and again.
+  mkdir -p "$WORK/back-copy"; remote pull "$WORK/back-copy" > /dev/null
+  docker stop "$(cid db)" >/dev/null; docker run --rm -u 0 -v "${P}_db:/v" --entrypoint sh "$P-web:$(newest)" -c ': > /v/18/docker/global/pg_control'; docker start "$(cid db)" >/dev/null
+  out=$(remote restore "$WORK/back-copy"/0* --yes); is "restore cannot use a database that does not start" 1 $?; has "and names the way out" 'restore --fresh' "$out"
+  out=$(remote restore "$WORK/back-copy"/0* --fresh --yes); ran "--fresh, with a backup from this machine" 0 $? "$out"; has "the seal is known without a database" 'Its seal is right' "$out"
+  out=$(remote restore newest --fresh --yes); ran "and with one from the host" 0 $? "$out"; is "with the messages of the newest: that copy was stored meanwhile" "$count" "$(messages)"
+  has "the settings of this host" '^5\|day' "$(db 'select keep, every from backup_settings')"
+  tick_at "$(day_of 104) 03:30" > /dev/null; aged; has "the backups go on" 'done' "$(newest_field 3)"
+  out=$(remote restore 000999_20200101-000000 --yes); ran "one that is not there" 1 $? "$out"; has "says so" 'there is no 000999_20200101-000000 at here' "$out"
+  is "the site runs all the while" "running healthy" "$(status_of backend)"
+}
+tables_only() { sed '/^CREATE TABLE users/d' "$TESTS_DIR/backup/tables.sql" | docker exec -i "$(cid db)" psql -qX -v ON_ERROR_STOP=1 -U yanshu -d yanshu; } # as a migration does
+target_by_hand() { # RESTORE.txt, its lines as they stand, without anything of ours
+  local old new out
+  use 30; tick_at "$(day_of 105) 03:30" > /dev/null; aged; use 30; tick_at "$(day_of 106) 03:30" > /dev/null; aged
+  new=$(generations | xargs -n 1 | tail -n 1) old=$(generations | xargs -n 1 | tail -n 2 | head -n 1)
+  h "tar -cf - -C $HERE_DIR $old $new" | docker exec -i -u postgres "$(cid db)" sh -c 'mkdir /tmp/hand; tar -xf - -C /tmp/hand; mkdir /tmp/dump; echo wrong > /tmp/dump/toc.dat'
+  paste_it() { docker exec -u postgres -e PGUSER=yanshu "$(cid db)" sh -c "cd /tmp/hand/$1; sed -n '/^(\$/,/^)\$/p' RESTORE.txt > /tmp/lines; $2 /tmp/lines 2>&1"; }
+  hand_count() { docker exec "$(cid db)" psql -U yanshu -Atc 'select count(*) from messages' yanshu_restored; }
+  docker exec "$(cid db)" createdb -U yanshu -T template0 yanshu_restored
+  has "the name is taken: it stops" 'already exists' "$(paste_it "$old" bash | tee "$FAKE/said")"; hasnt "without RESTORED" RESTORED "$(cat "$FAKE/said")"
+  docker exec "$(cid db)" dropdb -U yanshu yanshu_restored
+  has "then the newest: RESTORED" "RESTORED: $(messages) messages, the newest of 20" "$(paste_it "$new" bash)"; is "it is the newest one" "$(messages)" "$(hand_count)"
+  docker exec "$(cid db)" dropdb -U yanshu yanshu_restored
+  has "the older one with sh" "RESTORED: $(($(messages) - 30)) messages" "$(paste_it "$old" sh)"; docker exec "$(cid db)" dropdb -U yanshu yanshu_restored
+  docker exec -u postgres "$(cid db)" sh -c "printf x >> \$(ls /tmp/hand/$new/db/*.gz | head -n 1)"
+  out=$(paste_it "$new" bash); hasnt "a spoiled file: no GOOD, and nothing after it" 'GOOD|RESTORED' "$out"
+  docker exec "$(cid db)" rm -rf /tmp/hand /tmp/dump /tmp/lines
+  # On a machine that never had a hub: PostgreSQL as it comes, no account yanshu.
+  docker run -d --init --name "$P-fresh" --network none -e POSTGRES_PASSWORD=x "$(pins | grep '^postgres:')" > /dev/null
+  for _ in $(seq 100); do docker exec "$P-fresh" pg_isready -q -h 127.0.0.1 && break; sleep 0.3; done
+  h "tar -cf - -C $HERE_DIR $new" | docker exec -i -u postgres "$P-fresh" sh -c 'mkdir /tmp/hand; tar -xf - -C /tmp/hand'
+  has "a new PostgreSQL 18, as its own account" "RESTORED: $(messages) messages" "$(docker exec -u postgres -w "/tmp/hand/$new" "$P-fresh" sh -c "sed -n '/^(\$/,/^)\$/p' RESTORE.txt | bash 2>&1")"
+  docker rm -fv "$P-fresh" > /dev/null
+}
+newest_field() { h 'grep -v "	test	" yanshu/backups/runs.tsv | tail -n 1' | cut -f "$1"; } # of the newest run that is no trial
+
 # "code" and its gate (doc/architecture.md, section 14). Needs no container but the host.
 gate() {
   local out id id2 tree dirty before brand sum png=frontend/src/assets/picture.png pointer='version https://git-lfs.github.com/spec/v1' rel=yanshu/releases
@@ -755,7 +1802,7 @@ gate() {
     '\? +this host has its own route to 10\.213\.0\.0/16, and our containers would take 10\.213\.71\.0/24' "$out"
   root 'ip route del 10.213.0.0/16 dev eth0'
   has "check: Docker starts with the machine" 'ok +Docker starts when the machine starts \(docker\.service is enabled\)' "$out"
-  has "check: the nightly job will be cron's, and nothing is asked of the administrator" "- +the nightly backup comes with 'setup' \\(cron\\)" "$out"
+  has "check: the backup job will be cron's, and nothing is asked of the administrator" "- +the backup job comes with 'setup' \\(cron\\)" "$out"
   hasnt "check: no word about lingering" 'linger' "$out"
   # A user whom the administrator has not let use Docker yet; and a host that lacks a tool.
   root 'gpasswd -d deploy docker >/dev/null; mv /usr/bin/rsync /usr/bin/rsync.away'
@@ -949,14 +1996,14 @@ gate() {
   # Another name for the project, when yanshu is taken on the host: one more word for setup.
   out=$(remote setup http://yanshu.example.com admin@example.com "$P"); ran "setup with a project name" 0 $? "$out"
   is "writes it into .env" "COMPOSE_PROJECT_NAME=$P" "$(h 'grep "^COMPOSE_PROJECT_NAME=" yanshu/.env')"
-  has "check: the line is in the crontab, and cron runs as a service of the system" 'ok +nightly backup: a line in the crontab of deploy, 03:30' "$(remote check)"
+  has "check: the line is in the crontab, and cron runs as a service of the system" 'ok +the backup job: a line in the crontab of deploy, every minute' "$(remote check)"
   out=$(remote setup --remove-job); is "a crontab that held our line only is gone again" "no crontab for deploy" "$(h 'crontab -l 2>&1')"
   untouched quiet
 }
 
 host() {
   # shellcheck disable=SC2016
-  local out before sum env=yanshu/.env id i cron arch other ours='30 3 * * * /bin/bash "$HOME/yanshu/current/deploy/host.sh" backup nightly >> "$HOME/yanshu/backups/nightly.log" 2>&1 # yanshu: nightly backup'
+  local out before sum env=yanshu/.env id i cron arch other ours=
   # This account has settings of Compose for another project, as a line "export COMPOSE_FILE=..." in ~/.bashrc gives
   # every command over SSH: that project's file (it has a service "db" too), its name, a profile, another processor.
   # With them obeyed, "up" replaced our database container with that project's service. The whole group runs so.
@@ -996,7 +2043,7 @@ host() {
   hasnt "check: no route of the host leads to those addresses" 'its own route' "$out"
   has "check: a container that holds the Docker socket is named" "\\? +these hold the Docker socket: .*$H" "$out"
   has "check: without systemd it says what it cannot read" '\? +this host has no systemd: ask its administrator whether Docker starts' "$out"
-  has "check: the nightly job is still to come, by cron" "- +the nightly backup comes with 'setup' \\(cron\\)" "$out"
+  has "check: the backup job is still to come, by cron" "- +the backup job comes with 'setup' \\(cron\\)" "$out"
   has "check: what a shell cannot see: a passphrase when the machine starts" '\? +not visible from a shell: whether the machine asks for a passphrase when it starts' "$out"
   has "check: and its return after a power cut" '\? +not visible from a shell: whether the machine switches itself on again after a power cut' "$out"
   has "check: since when the machine runs" '- +the machine runs since 20[0-9-]+ [0-9:]+$' "$out"
@@ -1004,7 +2051,7 @@ host() {
   for i in COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES DOCKER_DEFAULT_PLATFORM; do
     has "check: $i of the account's environment is named, and not obeyed" "- +$i is set in the environment of deploy \\(for another project\\?\\): our commands do not obey it" "$out"
   done
-  has "check: which Docker is asked stays the account's choice, and the nightly job's difference is named" '\? +DOCKER_HOST is set in the environment of deploy: these commands ask the Docker it names\. The nightly job is started without it' "$out"
+  has "check: which Docker is asked stays the account's choice, and the backup job's difference is named" '\? +DOCKER_HOST is set in the environment of deploy: these commands ask the Docker it names\. The backup job is started without it' "$out"
   is "check writes nothing, in the home folder or elsewhere" "" "$(outside | diff "$FAKE/outside.before" -; h 'ls -d yanshu 2>/dev/null')"
 
   # Things on the shared host that have our names and are not ours: found before anything is made.
@@ -1031,20 +2078,21 @@ host() {
   is ".env, the folder and the dumps are closed to other users; secrets open to the user's group only" "600 700 700 750" "$(h "stat -c %a $env yanshu yanshu/backups yanshu/secrets" | xargs)"
   is "random secrets" 2 "$(h "grep -cE '^(POSTGRES_PASSWORD|YANSHU_KEY_SECRET)=[0-9a-f]{48,64}\$' $env")"
   hasnt "secrets are not shown" "$(h "sed -n 's/^YANSHU_KEY_SECRET=//p' $env")" "$out"
-  has "setup says how the nightly backup is started" 'Nightly backup \(03:30\): one line in the crontab of deploy' "$out"
+  has "setup says how the backup is started" 'Backup job \(every minute it looks whether a backup is due\): one line in the crontab of deploy' "$out"
+  ours=$(h 'crontab -l' | tail -n 1); has "every minute it looks" '^\* \* \* \* \* .*backup\.sh"? tick .*# yanshu: backup$' "$ours"
   has "and that names are taken" "NOTE: these on this host have names or addresses of the project $P" "$out"
   is "the crontab has our line, and every other line as it was" "$cron
 $ours" "$(h 'crontab -l')"
   sum=$(h "sha256sum $env"); out=$(remote setup https://other.example.com x@example.com)
   is "setup keeps an existing .env" "$sum" "$(h "sha256sum $env")"
-  is "and our line is there once" 1 "$(h 'crontab -l' | grep -c '# yanshu: nightly backup$')"
+  is "and our line is there once" 1 "$(h 'crontab -l' | grep -c '# yanshu: backup$')"
   out=$(remote setup --remove-job); ran "setup --remove-job" 0 $? "$out"
   is "takes our line out and leaves every other" "$cron" "$(h 'crontab -l')"
   henv NET_PREFIX=10.213.82 "COMPOSE_PROJECT_NAME=$P" YANSHU_AUTH_MICROSOFT_CLIENT_ID=00000000-0000-4000-8000-000000000001
   # Addresses that another network has.
   docker network create --subnet 10.213.82.64/26 "${NB}_overlap-host" >/dev/null
   out=$(remote check); is "check fails without the job and when another network has our addresses" 1 $?
-  has "check: the job is missing" "FAIL +the nightly backup is not installed: run 'setup'" "$out"
+  has "check: the job is missing" "FAIL +the backup job is not installed: run 'setup'" "$out"
   has "check: it names the network and the setting" "the Docker network ${NB}_overlap-host has the addresses 10\\.213\\.82\\.64/26; ours would be 10\\.213\\.82\\.0/24\\. Put three other numbers into NET_PREFIX" "$out"
   out=$(remote setup); is "setup puts it back" "$cron
 $ours" "$(h 'crontab -l')"
@@ -1068,11 +2116,11 @@ $ours" "$(h 'crontab -l')"
   out=$(remote up); ran "up" 0 $? "$out"
   has "up: version" "ok +$id\$" "$out"; has "up: healthy, and since when" 'ok +backend: running \(healthy\), since 20' "$out"; has "up: MCP" 'ok +MCP endpoint' "$out"
   has "up: public agents" 'ok +wake check' "$out"; has "up: file links" 'ok +file links' "$out"; has "up: no tunnel yet" 'tunnel: no TUNNEL_TOKEN' "$out"
-  has "up: sign-in" 'ok +sign-in with Microsoft' "$out"; has "up: no backup yet" '- +no nightly dump yet' "$out"
+  has "up: sign-in" 'ok +sign-in with Microsoft' "$out"; has "up: no backup yet" "- +no backup yet; the first one comes within two minutes after 'up'" "$out"
   has "status asks from inside Docker" '^Inside Docker' "$out"; has "status: room for Docker's data" 'ok +[0-9]+ GB free for Docker.s data' "$out"
   has "status: age of the images that come from elsewhere" 'ok +db image: [0-9]+ days old' "$out"
   has "status: the secret's end date is not known" '- +the end date of the sign-in secret is unknown' "$out"
-  has "status: the nightly job" 'ok +nightly backup: a line in the crontab of deploy, 03:30' "$out"
+  has "status: the backup job" 'ok +the backup job: a line in the crontab of deploy, every minute' "$out"
   has "status: the test that let this release through" "- +its backend API test: api_test/[0-9TZ]+_$id\$" "$out"
   has "status: room for files" 'ok +0 files, 0 MB of at most 5 GB; one file at most 50 MB' "$out"
   is "files lie in a volume of their own" "${P}_files" "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data/files"}}{{.Name}}{{end}}{{end}}' "$(cid backend)")"
@@ -1092,11 +2140,11 @@ $ours" "$(h 'crontab -l')"
   is "database locale" "b|C.UTF-8" "$(db "select datlocprovider, datlocale from pg_database where datname='yanshu'")"
   is "data is in the named volume" "${P}_db /var/lib/postgresql" "$(docker inspect -f '{{range .Mounts}}{{.Name}} {{.Destination}}{{end}}' "$(cid db)")"
 
-  # The nightly job, started the way cron starts it: /usr/bin:/bin, no login, nothing of an SSH session.
-  out=$(nightly); ran "the line in the crontab makes a dump" 0 $? "$out$(h 'tail -n 5 yanshu/backups/nightly.log' 2>&1)"
-  is "one nightly dump, closed to other users" "1 600" "$(h 'ls yanshu/backups/yanshu_nightly_*.dump | wc -l; stat -c %a yanshu/backups/yanshu_nightly_*.dump' | xargs)"
-  has "the log says so" 'yanshu_nightly_[0-9_]+\.dump \([0-9]+ bytes\)' "$(h 'tail -n 2 yanshu/backups/nightly.log')"
-  has "status knows the nightly dump" 'ok +last nightly: yanshu_nightly_' "$(remote status)"
+  # The backup job, started the way cron starts it: /usr/bin:/bin, no login, nothing of an SSH session.
+  tables 500
+  out=$(tick); ran "the line in the crontab makes a backup" 0 $? "$out"; has "the log says so" 'good: 000001_[0-9-]+ at here' "$out"
+  is "it is closed to other users" "" "$(h 'find yanshu/backups -mindepth 1 -perm /077 ! -name backup.log')" # that one the crontab's shell makes, in a closed folder
+  has "status knows it" 'ok +last good backup .*: 000001_[0-9-]+ at here' "$(remote status)"
 
   # One command at a time: two that dumped in the same second wrote one file, and one died on a file that was gone.
   remote up > "$WORK/host-up.log" 2>&1 & i=$!
@@ -1115,25 +2163,18 @@ $ours" "$(h 'crontab -l')"
   out=$(remote stop); is "stop too" 1 $?; has "for the same reason" 'Another command is changing things' "$out"
   is "and every container runs on" "$before" "$(docker ps --filter "label=com.docker.compose.project=$P" --format '{{.Names}}' | sort | xargs docker inspect -f '{{.Id}} {{.State.Status}} {{.State.StartedAt}}')"
   wait "$i"
-  # The nightly job has nobody to start it again: it waits.
-  h 'flock yanshu/.lock sleep 4' & i=$!
-  sleep 1
-  before=$SECONDS; out=$(nightly); ran "the nightly job waits for a command that is at work" 0 $? "$out$(h 'tail -n 3 yanshu/backups/nightly.log' 2>&1)"
-  is "and ran after it" yes "$([ $((SECONDS - before)) -ge 2 ] && echo yes || echo no)"
-  wait "$i"
-  is "two nightly dumps now, and no half-written one" "2 0" "$(h 'ls yanshu/backups/yanshu_nightly_*.dump | wc -l; ls yanshu/backups | grep -c "\.part$"' | xargs)"
-  h 'ls -t yanshu/backups/yanshu_nightly_*.dump | tail -n +2 | xargs rm -f; rm -f yanshu/backups/yanshu_manual_*'
-  h 'touch -d "2 days ago" yanshu/backups/yanshu_nightly_* yanshu/backups/nightly.since'
+  is "two backups now, and nothing half-written" "2 0" "$(h 'ls yanshu/backups/here | wc -l; ls -A yanshu/backups yanshu/backups/here | grep -cE "[.]part$|incoming"' | xargs)"
+  clock "$(date -u -v+2d '+%F %H:%M' 2>/dev/null || date -u -d '+2 days' '+%F %H:%M')"
   henv "YANSHU_AUTH_MICROSOFT_SECRET_EXPIRES=$(date -v+12d +%F 2>/dev/null || date -d '+12 days' +%F)"
   # One file of 3 MB, one upload on its way, and room for less than that.
   docker exec "$(cid backend)" sh -c 'head -c 3145728 /dev/zero > /data/files/0123abcd; head -c 1048576 /dev/zero > /data/files/4567cdef.89ab.part'
   henv YANSHU_FILE_STORE_MAX_GB=0.003
-  root 'pkill -x cron'
-  out=$(remote status); is "status fails when the nightly backup stopped" 1 $?; has "and says so" 'FAIL +no nightly dump in the last 26 hours' "$out"
-  has "status: a crontab that nothing reads" 'FAIL +the nightly backup is in the crontab, but no cron runs on this host' "$out"
+  root 'pkill -KILL -x cron'
+  out=$(remote status); is "status fails when the backup stopped" 1 $?; has "and says so" 'FAIL +no good backup since 20' "$out"
+  has "status: a crontab that nothing reads" 'FAIL +the backup job is in the crontab, but no cron runs on this host' "$out"; clock 
   has "status: more files than the limit allows" 'FAIL +1 files, 4 MB: more than the 0.003 GB' "$out"
   has "status: the sign-in secret ends soon" 'FAIL +the sign-in secret or certificate ends in 1[12] days' "$out"
-  root cron; hdel YANSHU_FILE_STORE_MAX_GB; h 'touch yanshu/backups/yanshu_nightly_*'
+  root 'cron; pkill -STOP -x cron'; hdel YANSHU_FILE_STORE_MAX_GB # It runs, and starts nothing by itself: "tick" does.
 
   # A certificate tells its own end date. The backend is another user than the one who put the file there.
   h 'cd yanshu/secrets && umask 077 && openssl req -x509 -newkey rsa:2048 -nodes -days 400 -subj /CN=test -keyout key.pem -out crt.pem 2>/dev/null && cat key.pem crt.pem > entra.pem && rm key.pem crt.pem'
@@ -1144,10 +2185,11 @@ $ours" "$(h 'crontab -l')"
   out=$(remote check); ran "check with everything running" 0 $? "$out"
   is "restart policy of every service" 3 "$(grep -cE 'ok +(db|backend|web): restart policy unless-stopped' <<< "$out")"
   has "tunnel is known to be off" '- +tunnel: no TUNNEL_TOKEN' "$out"
-  has "check: the nightly job" 'ok +nightly backup: a line in the crontab of deploy' "$out"
+  has "check: the backup job" 'ok +the backup job: a line in the crontab of deploy' "$out"
   has "check: the names are ours now" "ok +nothing else has a name of the project $P" "$out"
   has "check: the folder is closed" 'ok +/.*/yanshu is closed to every other user of this host' "$out"
   is "check changed no file" "" "$(h 'find . -newer /tmp/before-check -not -path "./.cache*"')"
+  h 'cp -p yanshu/.env /tmp/one.env; echo YANSHU_HELP_X=1 >> yanshu/.env; echo YANSHU_HELP_X=2 >> yanshu/.env'; has "a setting that stands twice is named" 'FAIL +YANSHU_HELP_X stands twice in \.env, and only the last line counts' "$(remote check)"; h 'cat /tmp/one.env > yanshu/.env; rm /tmp/one.env'
   # Docker starts an image it has, for whatever processor: here one stands in the place of the tunnel.
   printf 'FROM scratch\nLABEL made=for-another-processor\n' | docker build -q --platform "linux/$other" -t "$P-foreign:1" - >/dev/null
   docker create --name "$P-tunnel-1" --label "com.docker.compose.project=$P" --label com.docker.compose.service=tunnel --label com.docker.compose.oneoff=False \
@@ -1160,7 +2202,7 @@ $ours" "$(h 'crontab -l')"
   is "and the running ones are still all there" 3 "$(grep -cE 'ok +(db|backend|web): restart policy unless-stopped' <<< "$out")"
   has "status says it too" "FAIL +tunnel: its image is built for $other, and this host is $arch" "$(remote status)"
   docker rm "$P-tunnel-1" >/dev/null; docker rmi "$P-foreign:1" >/dev/null
-  henv YANSHU_DEV_LOGIN=true YANSHU_FILE_MAX_MB=96; h 'chmod 755 yanshu'
+  henv YANSHU_DEV_LOGIN=true YANSHU_FILE_MAX_MB=96 HEIC_DECODER=yes; h 'chmod 755 yanshu'
   docker stop "$(cid backend)" >/dev/null; docker rm -f "$(cid web)" >/dev/null; docker update --restart no "$(cid db)" >/dev/null
   out=$(remote check); is "check fails when a service would not come back" 1 $?
   has "a stopped service" 'FAIL +backend: exited' "$out"; has "a missing service" 'FAIL +web: no container' "$out"; has "a wrong policy" 'FAIL +db: restart policy no' "$out"
@@ -1173,6 +2215,9 @@ $ours" "$(h 'crontab -l')"
   hdel YANSHU_DEV_LOGIN
   out=$(remote up); is "up refuses a file limit that Cloudflare would not let through" 1 $?; has "and says so" 'YANSHU_FILE_MAX_MB in .env must be a number from 1 to 95' "$out"
   hdel YANSHU_FILE_MAX_MB
+  has "check: the decoder for HEIC is on or off" 'FAIL +HEIC_DECODER must be 1 or 0' "$(remote check)"
+  out=$(remote up); is "up refuses another value" 1 $?; has "and says which there are" 'HEIC_DECODER in .env must be 1 .* or 0' "$out"
+  hdel HEIC_DECODER
 
   out=$(remote stop); is "stop" "0 " "$? $(docker ps -q --filter "label=com.docker.compose.project=$P")"
   out=$(remote up); is "a wrong tunnel token is reported" 1 $?; has "with the reason" 'token is not valid' "$out"
@@ -1214,7 +2259,7 @@ backup() {
   has "check: Docker starts with the machine" 'ok +Docker starts when the machine starts \(docker\.service is enabled\)' "$out"
   has "check: no cron, so a timer of the user, which would stop at logout; with the command for the administrator" \
     'FAIL +no cron here, and a systemd user timer runs only while deploy is logged in\. The administrator, once: sudo loginctl enable-linger deploy' "$out"
-  has "check: the job is still to come, by systemd" "- +the nightly backup comes with 'setup' \\(systemd\\)" "$out"
+  has "check: the job is still to come, by systemd" "- +the backup job comes with 'setup' \\(systemd\\)" "$out"
   is "that is its only complaint" 1 "$(grep -c FAIL <<< "$out")"
   root 'systemctl disable -q docker'
   has "check: a Docker that does not start with the machine, with the command for the administrator" \
@@ -1223,37 +2268,31 @@ backup() {
   out=$(remote check); ran "check passes after that" 0 $? "$out"
 
   out=$(remote setup http://yanshu.example.com admin@example.com); ran "setup" 0 $? "$out"
-  has "setup says that it is a timer" 'Nightly backup \(03:30\): the systemd user timer yanshu-backup\.timer, as this host has no cron for deploy' "$out"
+  has "setup says that it is a timer" 'Backup job \(every minute it looks whether a backup is due\): the systemd user timer yanshu-backup\.timer, as this host has no cron for deploy' "$out"
   is "the timer is enabled and waits" "enabled active" "$(h 'systemctl --user is-enabled yanshu-backup.timer; systemctl --user is-active yanshu-backup.timer' | xargs)"
-  has "for 03:30" ' 03:30:00 ' "$(h 'systemctl --user show yanshu-backup.timer -p NextElapseUSecRealtime --value')"
+  # Of the unit itself: here a drop-in keeps the timer from firing by itself.
+  has "for every minute" '^OnCalendar=\*-\*-\* \*:\*:00$' "$(h 'cat .config/systemd/user/yanshu-backup.timer')"
   is "systemd finds no fault in the two units" "" "$(h 'systemd-analyze --user verify .config/systemd/user/yanshu-backup.timer 2>&1' | grep -v other.timer)"
   out=$(remote setup); is "setup again changes nothing" "enabled active 3" "$(h 'systemctl --user is-enabled yanshu-backup.timer; systemctl --user is-active yanshu-backup.timer; find .config/systemd/user -name "yanshu*" | wc -l' | xargs)"
-  has "check: the timer, and when it runs next" 'ok +nightly backup: systemd user timer yanshu-backup\.timer, next run .* 03:30:00' "$(remote check)"
+  has "check: the timer, and when it runs next" 'ok +the backup job: systemd user timer yanshu-backup\.timer, every minute; next [A-Z]' "$(remote check)"
   out=$(remote setup --remove-job); ran "setup --remove-job" 0 $? "$out"
   is "takes the two units out; the user's other timer and every other file are as before" "" "$(outside | diff "$FAKE/outside.before" -)"
   hasnt "systemd knows it no more" 'yanshu' "$(h 'systemctl --user list-timers --all')"
   out=$(remote setup); has "setup puts it back" active "$(h 'systemctl --user is-active yanshu-backup.timer')"
   henv NET_PREFIX=10.213.84 "COMPOSE_PROJECT_NAME=$P"
   remote code >/dev/null; out=$(remote up); ran "up" 0 $? "$out"
-  has "status: the timer" 'ok +nightly backup: systemd user timer' "$out"; has "status: Docker at boot" 'ok +Docker starts when the machine starts' "$out"
+  has "status: the timer" 'ok +the backup job: systemd user timer' "$out"; has "status: Docker at boot" 'ok +Docker starts when the machine starts' "$out"
   docker build -q --label "com.docker.compose.project=$P" -t "$P-age:1.4.0" "$ROOT/deploy/age" >/dev/null &
 
-  db "create table t as select 'one' as v"
-  # As in the backend's migration; "run.sh real" writes to the real one.
-  db "create table ops_status (name text primary key, at timestamptz not null default now(), detail jsonb not null default '{}')"
+  db "create table t as select 'one' as v"; tables 300
   # Started by systemd as the timer would: the user's service, not a shell of ours.
-  out=$(nightly); ran "the timer's service makes a dump" 0 $? "$out$(h "tail -n 5 $b/nightly.log" 2>&1)"
-  first=$(h "ls $b/yanshu_nightly_*.dump"); is "dump mode" 600 "$(h "stat -c %a $first")"
-  has "its log is in our folder" 'yanshu_nightly_[0-9_]+\.dump \([0-9]+ bytes\)' "$(h "cat $b/nightly.log")"
-  is "the database knows of the dump" "nightly|$(basename "$first")" "$(db "select detail->>'kind', detail->>'file' from ops_status where name = 'backup' and at > now() - interval '1 minute'")"
-  has "status knows the nightly dump" 'ok +last nightly' "$(remote status)"
-  # shellcheck disable=SC2016
-  h 'cd yanshu/backups && for i in $(seq 10 29); do : > yanshu_nightly_202601${i}_033000.dump; done; : > yanshu_manual_20260101_000000.dump'
-  h "cat $first" > "$WORK/good.dump"
-  sleep 1; nightly >/dev/null
-  is "14 nightly dumps are kept" 14 "$(h "find $b -name 'yanshu_nightly_*' | wc -l")"
-  is "the oldest went first" no "$(h "[ -e $b/yanshu_nightly_20260117_033000.dump ] && echo yes || echo no")"
-  is "other kinds are not touched" yes "$(h "[ -e $b/yanshu_manual_20260101_000000.dump ] && echo yes || echo no")"
+  out=$(tick); ran "the timer's service makes a backup" 0 $? "$out"
+  has "its log is in our folder" 'good: 000001_[0-9-]+ at here' "$(h "cat $b/backup.log")"
+  is "the database knows of it" "scheduled|done" "$(db "select kind, state from backup_runs where kind <> 'test'")"
+  # A dump of the kind that the version before made each night.
+  h "cd $b; cat yanshu_restore_* 2>/dev/null; true" >/dev/null; docker exec "$(cid db)" pg_dump -U yanshu -Fc yanshu > "$WORK/good.dump"
+  h "cat > $b/yanshu_nightly_20260101_033000.dump; chmod 600 $b/yanshu_nightly_*" < "$WORK/good.dump"
+  out=$(remote restore yanshu_nightly_20260101_033000.dump --yes); ran "a dump of the earlier nightly job is restored by its name" 0 $? "$out"
 
   db "update t set v = 'two'"
   echo garbage > "$WORK/bad.dump"
@@ -1272,18 +2311,15 @@ backup() {
   hasnt "a database without the hub's tables has nothing to be done again" 'Undone by|nobody was shut out|from memory' "$out"
   has "restore starts the backend again" 'healthy' "$(status_of backend)"
   is "the uploaded copy is removed" "" "$(h "find $b -name 'upload_*'")"
-  has "after a restore the database knows of the safety copy" '^restore\|yanshu_restore_' "$(db "select detail->>'kind', detail->>'file' from ops_status where name = 'backup'")"
   out=$(remote restore); has "restore lists dumps" 'yanshu_restore_' "$out"
-  out=$(remote restore "$(basename "$(h "find $b -name 'yanshu_restore_*'")")" --yes); is "undo with the safety copy" two "$(db 'select v from t')"
+  out=$(remote restore "$(h "ls $b | grep ^yanshu_restore_ | sort | tail -n 1")" --yes); is "undo with the safety copy" two "$(db 'select v from t')"
 
   # Encrypted to a public key: the private half never comes to the host.
   wait
+  # A dump that the version before encrypted; the backups of now: group "sealed".
   docker run --rm --entrypoint age-keygen "$P-age:1.4.0" -pq=false > "$WORK/key.txt" 2>/dev/null
-  henv "BACKUP_AGE_RECIPIENT=$(sed -n 's/^# public key: //p' "$WORK/key.txt")"
-  out=$(remote backup); ran "backup with a recipient" 0 $? "$out"
-  name=$(basename "$(h "find $b -name 'yanshu_manual_*.dump.age'")")
-  is "the dump is an age file" age-encryption.org/v1 "$(h "head -n 1 $b/$name")"
-  h "cat $b/$name" | docker exec -i "$(cid db)" pg_restore -l >/dev/null 2>&1; is "and no archive that the host could read" 1 $?
+  name=yanshu_manual_20260102_120000.dump.age
+  docker exec "$(cid db)" pg_dump -U yanshu -Fc yanshu | docker run --rm -i "$P-age:1.4.0" -r "$(sed -n 's/^# public key: //p' "$WORK/key.txt")" | h "cat > $b/$name; chmod 600 $b/$name"
   out=$(remote restore "$name" --yes); is "an encrypted dump needs its key" 1 $?; has "and says how" '--identity' "$out"
   db "update t set v = 'three'"
   # "age" on this machine: the same tool, from the image.
@@ -1294,18 +2330,17 @@ backup() {
   h 'cd yanshu/backups && for i in 1 2 3; do : > yanshu_restore_2026010${i}_000000.dump; done; touch /tmp/before-age'
   out=$(TMPDIR=$WORK/tmp remote restore "$name" --identity "$WORK/key.txt" --yes); ran "restore of an encrypted dump, opened on this machine" 0 $? "$out"
   is "its data" two "$(db 'select v from t')"
-  is "no readable copy stays behind, there or here" "" "$(h "find $b -name 'upload_*' -o -name 'yanshu_manual_*.dump' -newer /tmp/before-age"; find "$WORK/tmp" -type f)"
+  is "no readable copy stays behind, there or here" "" "$(h "find $b -name 'upload_*' -o -name 'yanshu_manual_*.dump'"; find "$WORK/tmp" -type f)"
   is "what rollback and undo read stays readable" 0 "$(h "find $b \\( -name 'yanshu_restore_*' -o -name 'yanshu_update_*' \\) -name '*.age' | wc -l")"
   is "and of those only three are kept" "3 no" "$(h "find $b -name 'yanshu_restore_*' | wc -l; [ -e $b/yanshu_restore_20260101_000000.dump ] && echo yes || echo no" | xargs)"
 
   mkdir -p "$WORK/copies" "$WORK/Dropbox/copies"
-  out=$(remote pull "$WORK/copies"); ran "pull" 0 $? "$out"
-  is "pull brings the nightly and manual dumps" "manual nightly" "$(find "$WORK/copies" -type f | sed -E 's/.*yanshu_([a-z]+)_.*/\1/' | sort -u | xargs)"
-  out=$(remote pull "$WORK/Dropbox/copies"); is "into a synced folder: only encrypted dumps" "$name" "$(find "$WORK/Dropbox/copies" -type f -exec basename {} \; | paste -sd' ' -)"
-  hdel BACKUP_AGE_RECIPIENT
+  out=$(remote pull "$WORK/copies"); ran "pull brings the newest backup" 0 $? "$out"; has "" 'whole\. To restore it: remote\.sh restore ' "$out"
+  is "every file of it is what it was" "" "$(cd "$WORK/copies"/0*/ && shasum -a 256 -c SHA256SUMS 2>&1 | grep -v ': OK$')"
+  out=$(remote pull "$WORK/Dropbox/copies"); is "one that is not encrypted: not into a synced folder" "1 " "$? $(ls "$WORK/Dropbox/copies")"
 
-  db "drop table ops_status"
-  out=$(remote backup); is "a database without the table still gets its dump" 0 $?; has "with a note" 'NOTE: the dump is good' "$out"
+  db "drop table ops_status, backup_settings, backup_runs"
+  out=$(remote backup); ran "a database without those tables still gets its backup" 0 $? "$out"; has "" 'good: ' "$out"
 
   # A data folder that PostgreSQL no longer accepts, as after a power cut at the wrong moment.
   docker stop "$(cid db)" >/dev/null
@@ -1452,6 +2487,146 @@ healthy() { # service, seconds
   echo no
 }
 
+whole_files() {
+  mkdir -p "$SRC"
+  rsync -a --delete --exclude .git --exclude node_modules --exclude .venv --exclude dist --exclude __pycache__ --exclude '.*_cache' --exclude test-results --exclude '.env' --exclude '*.log' --exclude api_test \
+    "$ROOT/backend" "$ROOT/frontend" "$ROOT/deploy" "$ROOT/docker-compose.yml" "$ROOT/.env.example" "$ROOT/.gitignore" "$ROOT/.gitattributes" "$SRC/"
+}
+# "moving" with the real images of both versions, and their migrations.
+moving_real() {
+  local out before old dump url=http://localhost:18184 me=admin@example.com
+  linux_host moving_real cron docker-compose.yml:deploy/compose.local.yml "$WORK/moving_real-src" --network host || return
+  mkdir -p "$SRC"
+  if ! git -C "$ROOT" cat-file -e "$BEFORE^{commit}" 2>/dev/null; then echo "skip the way over from $BEFORE: this copy of the repository does not have it"; clean "$P"; return; fi
+  git -C "$ROOT" archive "$BEFORE" backend frontend deploy docker-compose.yml .env.example .gitignore .gitattributes | tar -xf - -C "$SRC"
+  commit "$SRC" >/dev/null; tested "$SRC"
+  remote setup $url $me > /dev/null; henv YANSHU_DEV_LOGIN=true NET_PREFIX=10.213.101 WEB_PORT=18184 "COMPOSE_PROJECT_NAME=$P"
+  out=$(remote code && remote up); has "$BEFORE runs" 'web: running \(healthy\)' "$out"; before=$(newest)
+  old=$(db 'select version_num from alembic_version'); is "somebody signs in and makes a group" "204 201" "$(api -o /dev/null -w '%{http_code}' -d '{"email":"'"$me"'"}' "$url/api/auth/dev") $(api -o /dev/null -w '%{http_code}' -d '{"name":"Before"}' "$url/api/groups")"
+  tick > /dev/null; dump=$(h 'ls yanshu/backups | grep nightly_2'); has "its nightly dump" '^yanshu_nightly_[0-9_]+\.dump$' "$dump"
+
+  whole_files; commit "$SRC" >/dev/null; tested "$SRC"
+  out=$(remote code && remote up); has "the update runs" 'web: running \(healthy\)' "$out"; hasnt "with no complaint about the backup" '^  FAIL' "$(sed -n '/^Backup/,/^Restart/p' <<< "$out")"
+  has "the schema is the newest one" '\(head\)$' "$(docker exec "$(cid backend)" alembic current 2>/dev/null)"
+  out=$(tick); has "the first look makes a backup" 'good: 000001_[0-9-]* at here' "$out"; has "of which every table comes back" 'trial restore of 000001_[0-9-]*: passed, [0-9]{2} tables' "$out"
+  is "the site has it" "scheduled done here" "$(db "select kind || ' ' || state || ' ' || target from backup_runs where kind <> 'test'")"
+  api -o /dev/null -d '{"name":"After"}' "$url/api/groups"
+
+  out=$(remote rollback --yes); has "rollback: the version before runs" "ok +$before" "$out"
+  is "with its schema and what it had" "$old Before" "$(db 'select version_num from alembic_version') $(db "select string_agg(name, ' ') from groups")"
+  has "its nightly job is back" 'backup nightly' "$(h 'crontab -l')"; sleep 1; tick > /dev/null; is "and works" 2 "$(h 'ls yanshu/backups | grep -c nightly_2')"
+
+  echo "# again" >> "$SRC/.gitignore"; commit "$SRC" >/dev/null; tested "$SRC"
+  out=$(remote code && remote up); has "over again" 'web: running \(healthy\)' "$out"; is "" "" "$(tick)"
+  has "the backups go on where they were" 'good: 000002_[0-9-]*_manual at here' "$(remote backup)"
+  # A dump of that version, loaded into this one.
+  db "insert into backup_settings (id, keep) values (1, 9) on conflict (id) do update set keep = 9" > /dev/null; tick > /dev/null
+  out=$(remote restore "$dump" --yes); ran "the dump of the version before is restored" 0 $? "$out"; is "the backend brings it up to date" "$(cd "$ROOT/backend/migrations/versions" && printf '%s\n' 0*.py | tail -n 1 | cut -d _ -f 1) Before" "$(db 'select version_num from alembic_version' | cut -d _ -f 1) $(db "select string_agg(name, ' ') from groups")"
+  tick > /dev/null; is "the settings of the backup are this host's again, and its runs are there" "9 yes" "$(db 'select keep from backup_settings') $([ "$(db 'select count(*) from backup_runs')" -ge 3 ] && echo yes)"
+  untouched
+  clean "$P"
+}
+# All parts at once, and people in between: the version before these backups with its real images, the update and back, the page
+# in Chromium, a folder of another machine behind the mount, ten days, and in the end an empty hub that has every row again.
+life() { python3 "$TESTS_DIR/together/life.py" "$url" "$WORK/life.json" "$1" 2>&1; }
+rows() { python3 "$TESTS_DIR/together/rows.py" take "$(cid db)" "$WORK/$1" 2>&1; }
+alike() { # what, rows before, rows after, the only lines that may differ
+  local out; out=$(python3 "$TESTS_DIR/together/rows.py" compare "$WORK/$2" "$WORK/$3" 2>&1)
+  is "$1: every row as before" "" "$(grep -vE "^(the same: .*|ops_status: at of [0-9]+|$4)\$" <<< "$out")"; has "" '^the same: [0-9]{3,} rows' "$out"
+}
+at_page() { node "$TESTS_DIR/together/page.mjs" "$url" "$me" "$@" 2>&1; }
+ago() { root "date -d '$1 days ago' +%F"; }
+# What a loaded dump gives out no second time ("unrepeat" in host.sh): keys to fetch, connect codes, browsers that are signed in.
+ONCE='agents: key_issued of [0-9]+|key_links: [0-9]+ gone|users: connect_epoch of 3, connect_from of 3|web_sessions: [0-9]+ gone'
+# A day of use, then the look of the scheduler at the time set on the page.
+day_at() { # days ago, time
+  local said; said=$(life day); [ -z "$said" ] || { echo "$said"; return 1; }
+  tick_at "$(ago "$1") $2"; aged
+}
+together() {
+  local out before g f at i folder=$WORK/together-pulled url=http://localhost:18185 me=admin@example.com secret from=user@machine2:/home/user/data/backup
+  linux_host together cron docker-compose.yml:deploy/compose.local.yml "$WORK/together-src" --network host "${MOUNTS[@]}" || return
+  mkdir -p "$SRC"
+  if ! git -C "$ROOT" cat-file -e "$BEFORE^{commit}" 2>/dev/null; then echo "skip all parts together from $BEFORE: this copy of the repository does not have it"; clean "$P"; return; fi
+  git -C "$ROOT" archive "$BEFORE" backend frontend deploy docker-compose.yml .env.example .gitignore .gitattributes | tar -xf - -C "$SRC"
+  commit "$SRC" >/dev/null; tested "$SRC"
+  remote setup $url $me > /dev/null; henv YANSHU_DEV_LOGIN=true NET_PREFIX=10.213.102 WEB_PORT=18185 "COMPOSE_PROJECT_NAME=$P"
+  out=$(remote code && remote up); has "$BEFORE runs" 'web: running \(healthy\)' "$out"; before=$(newest)
+  is "people and agents at work there" "" "$(life begin; life day; life day)"
+  tick > /dev/null; has "its nightly dump" '^yanshu_nightly_[0-9_]+\.dump$' "$(h 'ls yanshu/backups | grep nightly_2')"
+  rows rows.old
+
+  whole_files; commit "$SRC" >/dev/null; tested "$SRC"
+  out=$(remote code && remote up); ran "the update" 0 $? "$out"; rows rows.new
+  alike "the update" rows.old rows.new 'alembic_version: 1 (gone|more)|agents: approved_at of 1, user_id of 1' # a public agent has a user since 0004
+  out=$(remote rollback --yes); has "rollback" "ok +$before" "$out"; rows rows.back
+  alike "back" rows.old rows.back "$ONCE"
+  echo "# again" >> "$SRC/.gitignore"; commit "$SRC" >/dev/null; tested "$SRC"
+  out=$(remote code && remote up); ran "over again" 0 $? "$out"
+  is "groups with pictures, an announcement, a file" "" "$(life dress)"
+
+  # The folder of the other machine; then the time, on the page.
+  machine2; mounts; outside > "$FAKE/outside.before"; HERE_DIR='yanshu/backups/here'
+  has "the first look makes a backup" 'good: 000001_[0-9-]* at here' "$(tick_at "$(ago 10) 12:00")"
+  has "the page says where it lies" '備份和資料庫在同一個磁碟上' "$(at_page)"
+  out=$(remote backup target nas /srv/nas/backup --yes); ran "the folder of the other machine" 0 $? "$out"; HERE_DIR=/srv/nas/backup; aged
+  out=$(at_page 時間=02:15 'press 儲存' 'wait 已儲存'); is "the time, set on the page" "[]" "$(json 'd["problems"]' <<< "$out")"; has "" '一分鐘內生效' "$out"
+  is "a minute before it: nothing" "" "$(day_at 9 02:14)"; has "the host has read it" "next $(ago 9) 02:15: every day, 5 kept" "$(remote status)"
+  hasnt "and the page knows" '一分鐘內生效' "$(at_page)"
+  has "at that time: a backup" "good: 000002_$(ago 9 | tr -d -)-0215.. at nas" "$(day_at 9 02:15)"
+  for i in 8 7 6 5; do day_at $i 02:15 > "$FAKE/said"; done; g=$(over_there)
+  is "five days: five backups, and the one by hand" "5 1" "$(xargs -n 1 <<< "$g" | grep -vc manual) $(xargs -n 1 <<< "$g" | grep -c manual)"
+  day_at 4 02:15 > /dev/null; is "the sixth: the oldest goes" "$(xargs -n 1 <<< "$g" | grep -v '^000002_' | xargs)" "$(over_there | sed 's/ [^ ]*$//')"
+  is "whole" "" "$(truth)"
+  # A file that all of them share.
+  f=$(t "cd $R; find \$(ls -d 0* | tail -1)/db -name '*.gz' -links +3 -size +2k | sort | head -n 1 | xargs basename"); spoil "$R/$(over_there | cut -d ' ' -f 3)/db/$f"
+  has "a file goes bad over there" 'is not whole' "$(truth)"
+  has "the next one repairs it" 'good: .*damaged in 00000._[0-9-]*, repaired' "$(day_at 3 02:15)"; is "in all of them" "" "$(truth)"
+  has "the page says so" '修好了 [0-9]+ 個壞掉的檔案' "$(at_page)"
+  is "other pictures, another announcement" "" "$(life dress)"
+  root 'umount /srv/nas'; has "the folder is away" 'failed: target_away: /srv/nas is not mounted; a copy of .* lies on this host' "$(life day; tick_at "$(ago 2) 02:15")"
+  has "the page says that a copy waits" '沒有掛上.*的備份先放在主機上' "$(at_page)"
+  mount_it; has "it is back: stored" "good: 0000[0-9]*_$(ago 2 | tr -d -)-0215" "$(tick_at "$(ago 2) 02:26")"; aged; is "whole" "" "$(truth)"
+  hasnt "nothing waits" '先放在主機上' "$(at_page)"
+  day_at 1 02:15 > /dev/null
+
+  # The real clock, and cron itself.
+  clock; at=$(root "date -d '3 minutes' +%H:%M"); tick > /dev/null
+  root 'pkill -CONT -x cron'; at_page "時間=$at" 'press 儲存' 'wait 已儲存' > /dev/null
+  for i in $(seq 60); do h "grep -q 'good: 0000[0-9]*_$(root 'date +%Y%m%d')-${at/:/}' yanshu/backups/backup.log" && break; sleep 5; done
+  has "cron itself makes one at the time of the page" "good: 0000[0-9]*_[0-9]*-${at/:/}.. at nas" "$(h 'tail -n 3 yanshu/backups/backup.log')"
+  out=$(at_page 'press 立即備份' 'wait 已要求備份' 'gone 已要求備份' 'gone 正在備份'); is "'back up now' on the page" "[]" "$(json 'd["problems"]' <<< "$out")"
+  has "cron makes it, and the page has it" '^最近的紀錄 \| .*成功 \| [Aa]dmin 手動備份' "$(json 'd["最近的紀錄"]' <<< "$out")"
+  root 'pkill -STOP -x cron'; for i in $(seq 60); do h 'flock -n yanshu/backups/.backup.lock true' && break; sleep 1; done
+
+  # A disk that is full over there.
+  root 'mkdir -p /mnt/small'; mount_it /small /mnt/small; root 'chmod 755 /mnt'; t 'head -c 50000000 /dev/zero > /small/other; chmod 777 /small'
+  has "no room" 'failed: no_room: ' "$(remote backup target small /mnt/small/backup --yes)"; out=$(at_page); has "the page says so" '目的地的空間不夠，舊的備份都還在' "$out"
+  out=$(at_page 目的地=nas 'press 儲存' 'wait 已儲存'); is "another destination, on the page" "[]" "$(json 'd["problems"]' <<< "$out")"
+  tick > /dev/null; has "the host has it" 'every day' "$(remote status)"; ran "the small one is forgotten" 0 "$(remote backup target small --remove > /dev/null; echo $?)" ""; root 'umount /mnt/small; rmdir /mnt/small'
+
+  out=$(remote backup); has "what had no room waited: it is stored first, at the place chosen since" 'good: .*Now the one you asked for\..*good: .*_manual at nas' "$(xargs <<< "$out")"
+  out=$(remote backup test); ran "a trial restore of what lies there" 0 $? "$out"; has "" 'passed: [0-9]{2} tables' "$out"; has "the page has its time" '還原測試 \| [0-9/]* [0-9:]*，成功' "$(at_page)"
+
+  # An empty hub elsewhere.
+  is "a last day" "" "$(life day)"; life see > "$WORK/seen.old"; rows rows.old
+  out=$(remote backup); ran "the last backup" 0 $? "$out"; secret=$(h 'grep ^YANSHU_KEY_SECRET= yanshu/.env')
+  t 'cat >> /home/user/.ssh/authorized_keys' < "$WORK/id.pub"; as_machine2; mkdir -p "$folder"
+  out=$(remote pull "$folder" --from $from); ran "pulled from the other machine" 0 $? "$out"; g=$(ls "$folder"); is "the newest" "$(over_there | sed 's/.* //')" "$g"
+  untouched
+  linux_host together_new cron docker-compose.yml:deploy/compose.local.yml "$WORK/together_new-src" --network host || return
+  url=http://localhost:18186; whole_files; commit "$SRC" >/dev/null; tested "$SRC"
+  remote setup $url $me > /dev/null; henv YANSHU_DEV_LOGIN=true NET_PREFIX=10.213.103 WEB_PORT=18186 "COMPOSE_PROJECT_NAME=$P" "$secret"
+  out=$(remote code && remote restore "$folder/$g" --yes); ran "restored into an empty hub" 0 $? "$out"; rows rows.new
+  alike "elsewhere" rows.old rows.new "$ONCE|backup_runs: 1 more|backup_settings: changed_at of 1, target of 1"
+  out=$(remote up); has "it runs" 'web: running \(healthy\)' "$out"
+  life see > "$WORK/seen.new"; has "people see something" '"ann@example.com private Writer": ' "$(cat "$WORK/seen.new")"
+  is "every message and every picture is what they saw before" "" "$(diff "$WORK/seen.old" "$WORK/seen.new")"
+  is "and the agents go on with their keys" "" "$(life day)"
+  is "the page there" "[]" "$(at_page | json 'd["problems"]')"
+  untouched
+  clean "$NAMES-together_new"; clean "$NAMES-together"
+}
 real() {
   local out before env=yanshu/.env result app='' url=http://localhost:18183 me=admin@example.com id
   if [ -f "$ROOT/backend/app/api/__init__.py" ] && [ -f "$ROOT/backend/app/mcp_server/__init__.py" ]; then app=1; fi
@@ -1459,10 +2634,7 @@ real() {
   linux_host real cron docker-compose.yml:deploy/compose.local.yml "$WORK/real-src" --network host || return
   trap 'clean $P' EXIT
   # The files as they are here, committed or not, as a repository of their own, with the logo of some company.
-  mkdir -p "$SRC"
-  rsync -a --exclude node_modules --exclude .venv --exclude dist --exclude __pycache__ --exclude '.*_cache' --exclude test-results --exclude '.env' --exclude '*.log' \
-    "$ROOT/backend" "$ROOT/frontend" "$ROOT/deploy" "$ROOT/docker-compose.yml" "$ROOT/.env.example" "$ROOT/.gitignore" "$ROOT/.gitattributes" "$SRC/"
-  own_logo "$SRC"; commit "$SRC" >/dev/null; tested "$SRC"
+  whole_files; own_logo "$SRC"; commit "$SRC" >/dev/null; tested "$SRC"
 
   remote setup $url $me >/dev/null
   henv YANSHU_DEV_LOGIN=true NET_PREFIX=10.213.83 WEB_PORT=18183 "COMPOSE_PROJECT_NAME=$P" 'YANSHU_HELP_VIDEO_ZH=https://youtu.be/deploytest0?si=x'
@@ -1529,8 +2701,9 @@ print(os.getuid(), type(load_pem_private_key(open("/run/yanshu/entra.pem", "rb")
   hdel YANSHU_KEY_IDLE_DAYS
 
   if [ -n "$app" ]; then before_dump; fi
-  out=$(remote backup); is "backup" 1 "$(h "find yanshu/backups -name 'yanshu_manual_*' | wc -l")"
-  is "the real schema takes note of a dump" manual "$(db "select detail->>'kind' from ops_status where name = 'backup' and at > now() - interval '1 minute'")"
+  out=$(remote backup); ran "backup, with a trial restore of the real tables" 0 $? "$out"; has "" 'it passed: [0-9]{2} tables' "$out"; has "" 'good: 000001_[0-9-]+_manual at here' "$out"
+  is "the real tables take note of it" "manual done" "$(db "select kind, state from backup_runs where kind <> 'test'" | tr '|' ' ')"
+  has "and of what is there" '"name": "here"' "$(db "select detail from ops_status where name = 'backup_host'")"
   if [ -n "$app" ]; then after_dump; fi
   db "update users set display_name = 'changed'"
   # As if somebody had generated the installed migration anew with one more column: the revision is recorded here, so
@@ -1539,18 +2712,19 @@ print(os.getuid(), type(load_pem_private_key(open("/run/yanshu/entra.pem", "rb")
   out=$(remote up); is "a migration that was edited after it was installed ends 'up'" 1 $?
   has "it says what is missing" "New upgrade operations detected.*answers" "$(tr '\n' ' ' <<< "$out")"; has "and nothing was swapped" "nothing was swapped: version $id is still serving" "$out"
   is "the containers were not touched" "$before" "$(cid backend) $(cid web)"
-  out=$(remote restore "$(basename "$(h "find yanshu/backups -name 'yanshu_manual_*'")")" --yes); ran "restore with the real schema" 0 $? "$out"
+  out=$(remote restore newest --yes); ran "restore with the real schema" 0 $? "$out"
   is "restored data" 0 "$(db "select count(*) from users where display_name = 'changed'")"
   if [ -n "$app" ]; then
     after_restore
-    out=$(remote restore "$(basename "$(h "find yanshu/backups -name 'yanshu_manual_*'")")" --fresh --yes); ran "the same dump into a new database" 0 $? "$out"
+    out=$(remote restore newest --fresh --yes); ran "the same backup into a new database" 0 $? "$out"
     is "there too no counter is behind and no browser signed in" "2 0 0" \
       "$(db "select count(*) || ' ' || count(*) filter (where key_issued < extract(epoch from now()) - 600) from agents") $(db 'select count(*) from web_sessions')"
     has "and what to do again has to come from memory" 'cannot be read here' "$out"
     api -o /dev/null -d '{"email":"'"$me"'"}' "$url/api/auth/dev"
   fi
-  out=$(nightly); ran "the line in the crontab makes a dump of the real database" 0 $? "$out$(h 'tail -n 5 yanshu/backups/nightly.log' 2>&1)"
-  is "of which the real schema takes note too" nightly "$(db "select detail->>'kind' from ops_status where name = 'backup' and at > now() - interval '1 minute'")"
+  if [ -n "$app" ]; then site_backup; fi
+  out=$(tick_at "$(day_of 1) 03:31"); ran "the line in the crontab makes a backup of the real database" 0 $? "$out"; has "" 'good: 00000[0-9]_[0-9-]+ at here' "$out"
+  is "of which the real tables take note too" "scheduled done" "$(db "select kind, state from backup_runs where kind <> 'test' order by started_at desc limit 1" | tr '|' ' ')"; clock
 
   # Not by "docker stop": that would count as wanted.
   docker exec "$(cid db)" sh -c 'kill -QUIT 1'; docker exec "$(cid backend)" sh -c 'kill -9 -1; kill -TERM 1' 2>/dev/null
@@ -1651,6 +2825,14 @@ after_dump() {
   is "before the restore: the colleague is out, one key and one connect code work" "401 401 401 200 no no yes" \
     "$(leaver "$url/api/me") $(for id in "${KEYS[@]}"; do wake "$id" | awk '{ printf "%s ", $NF }'; done)$(for id in "${CODES[@]}"; do accepted "$id"; done | xargs)"
 }
+site_backup() { # what an administrator sets on the page is what the host does
+  is "the settings are saved" 204 "$(api -o /dev/null -w '%{http_code}' -X PATCH -d '{"keep": 7, "every": "hours", "hours": 6}' "$url/api/admin/backup")"
+  tick > /dev/null; has "the host has read them" 'every 6 hours, counted from 03:30, 7 kept' "$(remote status)"
+  is "'back up now' on the page" 202 "$(api -o /dev/null -w '%{http_code}' -X POST "$url/api/admin/backup/run")"
+  has "the next look makes it" 'good: 0000[0-9]*_[0-9-]*_manual at here' "$(tick)"
+  is "the page shows it" "manual done" "$(api "$url/api/admin/backup" | json '" ".join((d["runs"][0]["kind"], d["runs"][0]["state"]))')"
+  api -o /dev/null -X PATCH -d '{"every": "day"}' "$url/api/admin/backup"
+}
 after_restore() { # $out: what "restore" printed
   local new id
   is "the site answers when 'restore' says that the backend runs again" 200 "$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$url/healthz")"
@@ -1670,9 +2852,34 @@ after_restore() { # $out: what "restore" printed
   is "nor does an earlier connect code come back" "no no no yes" "$(for id in "${CODES[@]}" "$(code_now)"; do accepted "$id"; done | xargs)"
 }
 
+# The web image as .env asks for it: without the decoder for HEIC pictures, which is the default, and with it.
+heic() {
+  local p=$NAMES-heic v at out files text
+  clean $p; trap 'clean '$p EXIT
+  look() { docker run --rm --entrypoint sh "$p-web:v$1" -c "$2" 2>&1; }
+  for v in '' 0 1; do
+    at=$SECONDS
+    out=$(docker build -q --build-arg "HEIC_DECODER=$v" -t "$p-web:v$v" "$ROOT/frontend" 2>&1); ran "HEIC_DECODER=$v: the web page builds" 0 $? "$out"
+    [ -z "${TIMES:-}" ] || echo "     $((SECONDS - at)) s"
+  done
+  files='ls /usr/share/nginx/html/assets | grep "^libheif" | sed "s/-.*[.]/./" | sort | xargs; ls /etc/nginx/csp | xargs'
+  for v in '' 0; do is "HEIC_DECODER=$v: no file of it, no policy" "|" "$(look "$v" "$files" | paste -sd '|' -)"; done
+  is "HEIC_DECODER=1: the two files, their license and one policy" "libheif.js libheif.txt libheif.wasm|heic.map" "$(look 1 "$files" | paste -sd '|' -)"
+  # A cache in front keeps the worker with its headers: the name says which policy it had.
+  text=$(shasum -a 256 "$ROOT/frontend/vendor/libheif/nginx.map" | cut -c1-8); at='ls /usr/share/nginx/html/assets | grep "^heic[.]worker"'
+  has "on: the policy is part of the worker's name" "^heic\\.worker-$text-[A-Za-z0-9_-]+\\.js\$" "$(look 1 "$at")"
+  hasnt "off: it is not" "$text" "$(look 0 "$at")"
+  hasnt "off: no license either" 'GNU LESSER|struktur' "$(look 0 'cat /usr/share/nginx/html/assets/*.js /usr/share/nginx/html/licenses/*')"
+  text=$(look 1 'cat /usr/share/nginx/html/assets/libheif-*.txt')
+  for v in 'GNU LESSER GENERAL PUBLIC LICENSE' 'WITHOUT ANY WARRANTY' '^#!/bin/bash'; do has "on: with it goes: $v" "$v" "$text"; done
+  out=$(grep -oE 'https://[^ ]+[.]tar[.]gz|checksum=sha256:[0-9a-f]{64}' "$ROOT/frontend/Dockerfile" | sed 's/^checksum=sha256://' | while read -r v; do grep -qF -- "$v" <<< "$text" || echo "$v"; done)
+  is "and it names the sources that were compiled, address and hash" "" "$out"
+  for v in 0 1; do has "HEIC_DECODER=$v: nginx accepts its configuration" 'test is successful' "$(docker run --rm "$p-web:v$v" nginx -t -c /tmp/nginx.conf 2>&1)"; done
+}
+
 # The host builds for its own processor, whichever of the two it has: here each image once for both.
 platforms() {
-  local p=yanshu-dev-deploy-platforms a out
+  local p=$NAMES-platforms a out
   clean $p; trap 'clean '$p EXIT
   for a in amd64 arm64; do
     out=$(docker build -q --platform linux/$a -t $p-backend:$a "$ROOT/backend" 2>&1); ran "linux/$a: the backend builds" 0 $? "$out"
@@ -1686,27 +2893,34 @@ platforms() {
   done
 }
 
+BACKUPS_GROUPS="silent mount target faults later back sealed machines elsewhere parts moving moving_systemd"
 case "${1:-all}" in
-  all) groups="lint nginx guard gate host backup release rollback" ;;
+  all) groups="$BACKUPS_GROUPS lint nginx guard gate host backup release rollback" ;;
+  backups) groups=$BACKUPS_GROUPS ;;
   *) groups=$* ;;
 esac
 # Two runs at once need different first words.
-SUITE=${1:-all}; NB=yanshu-dev-deploy-nb-$SUITE
+SUITE=${1:-all}; NB=$NAMES-nb-$SUITE
 start=$SECONDS
 finish() {
   clean "$NB"
-  docker rmi -f "$LINUX:cron-$SUITE" "$LINUX:systemd-$SUITE" "$LINUX:both-$SUITE" >/dev/null 2>&1
+  docker rmi -f "$LINUX:cron-$SUITE" "$LINUX:systemd-$SUITE" "$LINUX:both-$SUITE" "$LINUX:age-$SUITE" "$LINUX:box-$SUITE" "$LINUX:nas-$SUITE" >/dev/null 2>&1
   rm -rf "$WORK"
 }
 trap finish EXIT
 case " $groups " in
-  *" gate "* | *" host "* | *" backup "* | *" release "* | *" rollback "* | *" real "*)
+  *" gate "* | *" mount "* | *" silent "* | *" moving "* | *" moving_systemd "* | *" sealed "* | *" machines "* | *" elsewhere "* | *" moving_real "* | *" target "* | *" faults "* | *" later "* | *" back "* | *" host "* | *" backup "* | *" release "* | *" rollback "* | *" real "* | *" together "*)
     prepare || { echo "FAIL the pretended host could not be built"; cat "$WORK/neighbour.log"; exit 1; } ;;
 esac
-for g in $groups; do ( "$g"; echo "$FAILS" > "$WORK/$g.fails"; echo "$((SECONDS - start))" > "$WORK/$g.time" ) > "$WORK/$g.out" 2>&1 & done
+for g in $groups; do
+  while [ "$(jobs -rp | wc -l)" -ge "${JOBS:-4}" ]; do sleep 1; done
+  ( "$g"; echo "$FAILS" > "$WORK/$g.fails"; echo "$((SECONDS - start))" > "$WORK/$g.time" ) > "$WORK/$g.out" 2>&1 &
+done
 wait
 total=0
 for g in $groups; do
+  # A group that did not get as far as one result is no good one.
+  grep -qE '^(ok|skip|FAIL)' "$WORK/$g.out" || echo 1 > "$WORK/$g.fails"
   echo "== $g: $(grep -c '^ok' "$WORK/$g.out") ok, $(grep -c '^skip' "$WORK/$g.out") skipped, $(cat "$WORK/$g.fails" 2>/dev/null || echo '?') failed, $(cat "$WORK/$g.time" 2>/dev/null || echo '?') s"
   grep -vE "${SHOW:+^$}${SHOW:-^ok}" "$WORK/$g.out"
   total=$((total + $(cat "$WORK/$g.fails" 2>/dev/null || echo 1)))

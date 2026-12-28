@@ -29,7 +29,7 @@ from app.models import (
     Presence,
     User,
 )
-from app.services import announcements, checks, groups, identity, inbox, limits, oplog, people, post, presence
+from app.services import announcements, checks, groups, identity, inbox, leads, limits, oplog, people, post, presence
 from app.services.post import Chat, Sender, Target
 from app.settings import get_settings
 
@@ -158,6 +158,11 @@ async def _deliver(session: AsyncSession, agent_id: UUID, group_ref: str | None,
         return Sent(message, recipients=0)
 
     chosen = None
+    if to.lower() == "lead" and group.lead_agent_id == agent_id:
+        owner = await leads.reports_to(session, await session.get_one(Agent, agent_id), group)
+        raise DomainError(
+            Code.INVALID_TARGET, f'You are the lead yourself. Report to the group\'s owner, in private: to="{owner}", no `group`.'
+        )
     if to.lower() != "all":
         had = await inbox.had_name(session, agent_id, group.id, to) if to.lower() != "lead" else []
         chosen = _find_target(group, members, to, agent_id, had)
@@ -335,8 +340,11 @@ async def send_letters_directly(session: AsyncSession, user_id: UUID, agent_ref:
     """In the private chat of the user and the agent."""
     agent = await private_agent(session, user_id, agent_ref)
     agent = await lock_agent(session, agent.id)
-    if not agent.public and agent.user_id != user_id:
-        raise DomainError(Code.FORBIDDEN, "This agent is not public (any more): only its own user can write to it in private.")
+    if not agent.public and agent.user_id != user_id and user_id not in await leads.served_by(session, agent.id):
+        raise DomainError(
+            Code.FORBIDDEN,
+            "This agent is not public and leads no group of yours (any more): only its own user can write to it in private.",
+        )
     if agent.approved_at is None:
         raise DomainError(Code.NOT_APPROVED, "Approve one of the agent's requests before you write to it.")
     if agent.disabled_at:
@@ -354,14 +362,14 @@ async def send_letters_directly(session: AsyncSession, user_id: UUID, agent_ref:
 
 
 async def private_agent(session: AsyncSession, user_id: UUID, agent_ref: str) -> Agent:
-    """For everything about a private chat: a user has one with each of its own agents and with every public agent, and keeps
-    to read what there is of one with an agent that was public."""
+    """For everything about a private chat: a user has one with each of its own agents, with every public agent and with the lead
+    of a group of theirs, and keeps to read what there is of one when that is over."""
     agent = await session.scalar(select(Agent).where(Agent.public_id == checks.ref(agent_ref)))
     if agent is None:
         raise DomainError(Code.AGENT_NOT_FOUND, "There is no such agent.")
     if not agent.public and agent.user_id != user_id:
         written = select(Message.id).where(Message.chat_agent_id == agent.id, Message.chat_user_id == user_id).limit(1)
-        if await session.scalar(written) is None:
+        if await session.scalar(written) is None and user_id not in await leads.served_by(session, agent.id):
             raise DomainError(Code.FORBIDDEN, "Only the agent's own user can use this chat.")
     return agent
 
@@ -398,10 +406,7 @@ def _find_target(group: Group, members: dict[UUID, _Member], to: str, agent_id: 
     if wanted == "lead":
         if group.lead_agent_id is None:
             raise DomainError(Code.NO_LEAD, 'The group has no lead now. Send to "all", or to "user" if it is for your user.')
-        found = members[group.lead_agent_id]
-        if found.agent_id == agent_id:
-            raise DomainError(Code.INVALID_TARGET, 'You are the lead yourself. Report to your user with to="user".')
-        return found
+        return members[group.lead_agent_id]
     # An id wins over a name, though a name cannot look like an id; the alias over what an agent calls itself, though no
     # two members share any of these (services/names.py).
     known = (*members.values(),)

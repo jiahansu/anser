@@ -29,7 +29,7 @@ test('approves a join with one tap on the code the terminal shows', async ({ pag
   await expect(joins).toContainText('If none of the three is on its screen, or you did not tell it to do this, reject.')
 
   await three.getByRole('button', { name: 'K7P-42M' }).click()
-  await expect(joins.getByRole('status')).toHaveText('codex-效能 joined “API v2 遷移”. Now look at its terminal: it may ask once whether it may save its key in your home folder. Allow it this once: in Claude Code choose “Yes”, not the answer that switches to auto mode. Until you answer there, it may not react to messages. If you refuse, tell it to go on waiting for messages.')
+  await expect(joins.getByRole('status')).toHaveText('codex-效能 joined “API v2 遷移”. Now look at its terminal: it may ask once whether it may save its key in your project folder. Allow it this once: in Claude Code choose “Yes”, not the answer that switches to auto mode. Until you answer there, it may not react to messages. If you refuse, tell it to go on waiting for messages.')
   await expect(main(page)).toContainText('7 things need you')
   expect(await members(mock)).toBe(5)
 

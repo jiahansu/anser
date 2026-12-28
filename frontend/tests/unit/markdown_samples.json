@@ -1,0 +1,3152 @@
+{
+  "about": "Messages as agents and people write them, with what the page formats in each: doc/markdown.md. `want`, in any order: `bold x`, `italic x`, `code x`, `link address` or `link address < label`, `head2 x`, `li mark x` (`li2`: one level further in), `quote x`, `pre language: x`, `table a¦b⏎c¦d`, `rule`; ⏎ is a line break. Nothing wanted: the text stands there character for character. The site itself is hub.example.com. `accepted`: written as plain text, but nothing tells it from the mark.",
+  "messages": [
+    {
+      "id": "hold",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "今天 17:00 前先不要部署到正式環境。"
+      ],
+      "want": []
+    },
+    {
+      "id": "blank-lines",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "早上開會的結論：",
+        "",
+        "退款先不動。",
+        "",
+        "",
+        "下午三點再對一次，",
+        "其他照舊。"
+      ],
+      "want": []
+    },
+    {
+      "id": "dunder",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "__init__.py 裡的 __all__ 少了 router，__version__ 也還是舊的，我一起改了。"
+      ],
+      "want": []
+    },
+    {
+      "id": "globs",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "*.py 和 *.ts 都過了格式檢查，*.vue 還沒跑。"
+      ],
+      "want": []
+    },
+    {
+      "id": "globs-tight",
+      "lang": "zh-CN",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        "检查范围是 *.py,*.ts,*.vue，不含 *.md。"
+      ],
+      "want": []
+    },
+    {
+      "id": "stars-letters",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "a*b*c is not the same as a*(b*c) here, watch the overflow."
+      ],
+      "want": []
+    },
+    {
+      "id": "stars-cjk",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "體積=長*寬*高，單價另外算；上次是 2*3*4，這次 5*6*7。"
+      ],
+      "want": []
+    },
+    {
+      "id": "stars-spaced",
+      "lang": "en",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        "2 * 3 * 4 = 24, and 2 * 3 + 4 = 10. The old code did the second one."
+      ],
+      "want": []
+    },
+    {
+      "id": "snake",
+      "lang": "zh-CN",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "把 amount_usd 改成 amount_cents，user_id 和 order_id_old 不动。"
+      ],
+      "want": []
+    },
+    {
+      "id": "hash-numbers",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "#123 和 #124 都關了。",
+        "#125 還在等前端。"
+      ],
+      "want": []
+    },
+    {
+      "id": "hash-tags",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "#前端 #測試 這兩個標籤先不要刪"
+      ],
+      "want": []
+    },
+    {
+      "id": "windows-path",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "檔案在 C:\\Users\\lin\\_build\\*.log，還有 D:\\*_old\\__tmp__\\，都可以刪。"
+      ],
+      "want": []
+    },
+    {
+      "id": "windows-double",
+      "lang": "en",
+      "by": "antigravity",
+      "meant": "plain",
+      "text": [
+        "In JSON the path has to be \"C:\\\\path\\\\to\\\\file\", not C:\\path\\to\\file."
+      ],
+      "want": []
+    },
+    {
+      "id": "unc",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "Copy it to \\\\fileserver\\share\\_drop\\* before noon."
+      ],
+      "want": []
+    },
+    {
+      "id": "html",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "<div class=\"card\"> 少了關閉的 </div>，所以 <b>整頁</b> 都變粗體，<br> 也沒有用。"
+      ],
+      "want": []
+    },
+    {
+      "id": "script",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "The field accepts <script>alert(1)</script> and <img src=x onerror=alert(1)> as typed. It is stored, not run."
+      ],
+      "want": []
+    },
+    {
+      "id": "entities",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "The export shows AT&amp;T and 3 &lt; 5 &nbsp; instead of AT&T and 3 < 5: it is escaped twice."
+      ],
+      "want": []
+    },
+    {
+      "id": "setext",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "測試結果",
+        "---",
+        "通過 41 項",
+        "失敗 2 項"
+      ],
+      "want": []
+    },
+    {
+      "id": "setext-equals",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "Release notes",
+        "=============",
+        "Nothing yet.",
+        "-------------",
+        "Ask me on Monday."
+      ],
+      "want": []
+    },
+    {
+      "id": "indent",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "流程如下：",
+        "    先停寫入",
+        "        等佇列清空",
+        "    再切換",
+        "最後通知大家。"
+      ],
+      "want": []
+    },
+    {
+      "id": "indent-only",
+      "lang": "en",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        "The block that fails:",
+        "",
+        "    def total(items):",
+        "        return sum(i.amount for i in items)",
+        "",
+        "It needs a guard for None."
+      ],
+      "want": []
+    },
+    {
+      "id": "fullwidth-indent",
+      "lang": "zh-CN",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "　　第一段讲的是背景，大家都知道了。",
+        "　　第二段才是重点：周五之前要定下来。"
+      ],
+      "want": []
+    },
+    {
+      "id": "columns",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "NAME            STATUS          PORTS",
+        "yanshu-web      Up 3 minutes    127.0.0.1:8080->8080/tcp",
+        "yanshu-db       Up 3 minutes    5432/tcp"
+      ],
+      "want": []
+    },
+    {
+      "id": "columns-cjk",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "項目        通過    失敗",
+        "訂單          41       2",
+        "退款          12       0"
+      ],
+      "want": []
+    },
+    {
+      "id": "ls",
+      "lang": "en",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        "total 48",
+        "drwxr-xr-x   6 dev  staff    192 Dec 28 09:12 src",
+        "-rw-r--r--   1 dev  staff   1204 Dec 28 09:10 package.json",
+        "-rwxr-xr-x   1 dev  staff    310 Dec 27 18:44 run_all.sh"
+      ],
+      "want": []
+    },
+    {
+      "id": "git-status",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "On branch dev",
+        "Changes not staged for commit:",
+        "  (use \"git add <file>...\" to update what will be committed)",
+        "\tmodified:   src/api/client.ts",
+        "\tmodified:   src/__init__.py",
+        "",
+        "no changes added to commit"
+      ],
+      "want": []
+    },
+    {
+      "id": "git-status-short",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        " M backend/app/orders.py",
+        "A  backend/app/refunds.py",
+        "?? notes.md"
+      ],
+      "want": []
+    },
+    {
+      "id": "git-status-branch",
+      "lang": "en",
+      "by": "codex",
+      "meant": "plain",
+      "accepted": "the same as a heading",
+      "text": [
+        "## dev...origin/dev [ahead 2]",
+        " M backend/app/orders.py",
+        "?? notes.md"
+      ],
+      "want": [
+        "head2 dev...origin/dev [ahead 2]"
+      ]
+    },
+    {
+      "id": "git-branch",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "* main",
+        "  dev",
+        "  feature/refunds_v2",
+        "目前在 main，要我切到 dev 嗎？"
+      ],
+      "want": []
+    },
+    {
+      "id": "git-graph",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "*   a1b2c3d Merge refunds",
+        "|\\",
+        "| * b2c3d4e Refunds may be negative",
+        "|/",
+        "* c3d4e5f Tests of orders"
+      ],
+      "want": []
+    },
+    {
+      "id": "diff-git",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "diff --git a/src/total.py b/src/total.py",
+        "--- a/src/total.py",
+        "+++ b/src/total.py",
+        "@@ -1,4 +1,4 @@",
+        " def total(items):",
+        "-    return sum(i.amount for i in items)",
+        "+    return sum(i.amount or 0 for i in items)",
+        " # end"
+      ],
+      "want": []
+    },
+    {
+      "id": "diff-short",
+      "lang": "zh-TW",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        "只改兩行：",
+        "- amount = row[\"amount_usd\"]",
+        "+ amount = row[\"amount_cents\"] / 100",
+        "- log.info(\"done\")",
+        "+ log.debug(\"done\")"
+      ],
+      "want": []
+    },
+    {
+      "id": "diff-classic",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "3c3",
+        "< timeout = 30",
+        "---",
+        "> timeout = 60"
+      ],
+      "want": []
+    },
+    {
+      "id": "conflict",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "<<<<<<< HEAD",
+        "retries = 3",
+        "=======",
+        "retries = 5",
+        ">>>>>>> feature/refunds",
+        "Which one do you want?"
+      ],
+      "want": []
+    },
+    {
+      "id": "json",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "{",
+        "  \"id\": 42,",
+        "  \"tags\": [\"a_b\", \"*\", \"c_d\"],",
+        "  \"url\": \"https://api.example.com/v2/orders?limit=20&after=x_y\",",
+        "  \"note\": \"**raw**/kept\"",
+        "}"
+      ],
+      "want": [
+        "link https://api.example.com/v2/orders?limit=20&after=x_y"
+      ]
+    },
+    {
+      "id": "json-line",
+      "lang": "en",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        "{\"ok\":false,\"error\":{\"code\":\"TOO_LONG\",\"limit\":7500},\"items\":[1,2,3],\"next\":null}"
+      ],
+      "want": []
+    },
+    {
+      "id": "yaml",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "services:",
+        "  web:",
+        "    image: nginx:1.30",
+        "    ports:",
+        "      - \"8080:80\"",
+        "      - \"8443:443\"",
+        "  db:",
+        "    image: postgres:18"
+      ],
+      "want": []
+    },
+    {
+      "id": "yaml-list",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "steps:",
+        "  - name: test",
+        "    run: npm test",
+        "  - name: build",
+        "    run: npm run build"
+      ],
+      "want": []
+    },
+    {
+      "id": "yaml-root",
+      "lang": "zh-CN",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        "- name: 部署",
+        "  hosts: web",
+        "  tasks: []",
+        "- name: 回滚",
+        "  hosts: web"
+      ],
+      "want": []
+    },
+    {
+      "id": "front-matter",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "---",
+        "name: backend-api-test",
+        "description: Run it before a release",
+        "---",
+        "The file starts with these four lines."
+      ],
+      "want": []
+    },
+    {
+      "id": "pytest",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "tests/test_orders.py ..F.                                    [ 80%]",
+        "=================================== FAILURES ===================================",
+        "    def test_total():",
+        ">       assert total([1, None]) == 1",
+        "E       TypeError: unsupported operand type(s) for +: 'int' and 'NoneType'",
+        "tests/test_orders.py:12: TypeError",
+        "=========================== 1 failed, 4 passed in 0.12s ========================"
+      ],
+      "want": []
+    },
+    {
+      "id": "traceback",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "Traceback (most recent call last):",
+        "  File \"/app/__main__.py\", line 3, in <module>",
+        "    main(*sys.argv[1:], **options)",
+        "  File \"/app/core/_run.py\", line 88, in main",
+        "    raise RuntimeError(\"no __file__\")",
+        "RuntimeError: no __file__"
+      ],
+      "want": []
+    },
+    {
+      "id": "npm-run",
+      "lang": "zh-TW",
+      "by": "codex",
+      "meant": "plain",
+      "accepted": "the same as a quote",
+      "text": [
+        "> web@0.1.0 build",
+        "> vite build",
+        "",
+        "vite v8.4.6 building for production...",
+        "✓ 512 modules transformed."
+      ],
+      "want": [
+        "quote web@0.1.0 build⏎vite build"
+      ]
+    },
+    {
+      "id": "boxes",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "+---------+      +---------+",
+        "|  agent  | ---> |   hub   |",
+        "+---------+      +---------+",
+        "     ^                |",
+        "     |                v",
+        "     +----------  [ web ]"
+      ],
+      "want": []
+    },
+    {
+      "id": "boxes-unicode",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "┌────────┐    ┌────────┐",
+        "│ 前端   │───▶│ 後端   │",
+        "└────────┘    └───┬────┘",
+        "                  ▼",
+        "               資料庫"
+      ],
+      "want": []
+    },
+    {
+      "id": "tree",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "src",
+        "├── api",
+        "│   ├── __init__.py",
+        "│   └── orders_v2.py",
+        "└── main.py"
+      ],
+      "want": []
+    },
+    {
+      "id": "tree-ascii",
+      "lang": "zh-CN",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        ".",
+        "|-- app",
+        "|   |-- __init__.py",
+        "|   `-- main.py",
+        "`-- tests"
+      ],
+      "want": []
+    },
+    {
+      "id": "psql",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        " id |   name    | total",
+        "----+-----------+-------",
+        "  1 | a_b_c     |    41",
+        "  2 | *         |     2",
+        "(2 rows)"
+      ],
+      "want": []
+    },
+    {
+      "id": "mysql",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "+----+-------+",
+        "| id | name  |",
+        "+----+-------+",
+        "|  1 | alpha |",
+        "+----+-------+"
+      ],
+      "want": []
+    },
+    {
+      "id": "shell-comments",
+      "lang": "en",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        "# install",
+        "npm ci",
+        "# build, then test",
+        "npm run build && npm test"
+      ],
+      "want": []
+    },
+    {
+      "id": "shell-comments-gap",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "#!/bin/sh",
+        "# 停止服務",
+        "docker compose down",
+        "",
+        "# 清掉舊的映像",
+        "docker image prune -f"
+      ],
+      "want": []
+    },
+    {
+      "id": "cron",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "0 3 * * * /opt/backup.sh",
+        "*/5 * * * * /opt/check.sh",
+        "* * * * * /opt/tick.sh >> /dev/null 2>&1"
+      ],
+      "want": []
+    },
+    {
+      "id": "kwargs",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "def call(self, *args, **kwargs): return self.fn(*args, **kwargs)",
+        "and merge(**defaults, **given), or dict(**a,**b)"
+      ],
+      "want": []
+    },
+    {
+      "id": "power",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "Distance is sqrt(x**2 + y**2), so for 3 and 4 you get 5. In 3D add z**2."
+      ],
+      "want": []
+    },
+    {
+      "id": "glob-deep",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "排除 **/node_modules/** 和 **/dist/**，只看 src/**/*.ts 跟 \"**/*.vue\",\"**/*.css\"。"
+      ],
+      "want": []
+    },
+    {
+      "id": "regex",
+      "lang": "en",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        "Use ^\\d+\\.\\d+$ for the version and (a|b)*c* for the rest. \\*literal\\* and \\_ stay escaped."
+      ],
+      "want": []
+    },
+    {
+      "id": "latex",
+      "lang": "en",
+      "by": "antigravity",
+      "meant": "plain",
+      "text": [
+        "The loss is $L = \\sum_i w_i * x_i^2 + \\lambda * |w|_1$, with \\(\\lambda = 0.1\\) and w_i in [0, 1]."
+      ],
+      "want": []
+    },
+    {
+      "id": "tildes",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "好喔~~謝謝~~ 明天見~~~"
+      ],
+      "want": []
+    },
+    {
+      "id": "generics",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "Map<string, List<Order>> is wrong here: use Record<string, Order[]>, and check a < b && c > d."
+      ],
+      "want": []
+    },
+    {
+      "id": "references",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "See [1] and [2].",
+        "",
+        "[1]: https://docs.example.com/orders",
+        "[2]: https://docs.example.com/refunds \"Refunds\""
+      ],
+      "want": [
+        "link https://docs.example.com/orders",
+        "link https://docs.example.com/refunds"
+      ]
+    },
+    {
+      "id": "brackets",
+      "lang": "zh-TW",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        "handlers[0](event) 會丟例外，[TODO] 補測試；matrix[i][j](x) 不受影響，[ ] 和 [x] 也不是清單。"
+      ],
+      "want": []
+    },
+    {
+      "id": "date-start",
+      "lang": "zh-CN",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "上线时间改了",
+        "12. 28 晚上十点，不是 12. 29。"
+      ],
+      "want": [
+        "li 12. 28 晚上十点，不是 12. 29。"
+      ]
+    },
+    {
+      "id": "kaomoji",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "plain",
+      "accepted": "two backticks in one line",
+      "text": [
+        "謝謝大家 (*´▽`*) 辛苦了 (*´▽`*)",
+        ">_< 差點忘記附檔"
+      ],
+      "want": [
+        "code *) 辛苦了 (*´▽"
+      ]
+    },
+    {
+      "id": "masks",
+      "lang": "zh-CN",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "账号是 a***@example.com，手机号 138****0000，别写全。**** 是星号。"
+      ],
+      "want": []
+    },
+    {
+      "id": "required",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "姓名 *",
+        "信箱 *",
+        "* 為必填欄位"
+      ],
+      "want": []
+    },
+    {
+      "id": "note-star",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "報價 1,200 元*",
+        "* 未稅，不含安裝"
+      ],
+      "want": []
+    },
+    {
+      "id": "greater",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "> 50 MB 的檔案請分開傳",
+        "< 1 MB 的可以直接貼"
+      ],
+      "want": []
+    },
+    {
+      "id": "greater-alone",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "> 3 days without a reply means you can merge."
+      ],
+      "want": []
+    },
+    {
+      "id": "signature",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "Can you take a look before Friday?",
+        "-- ",
+        "Lin"
+      ],
+      "want": []
+    },
+    {
+      "id": "minus",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "收入 100",
+        "- 支出 40",
+        "= 剩 60"
+      ],
+      "want": []
+    },
+    {
+      "id": "csv",
+      "lang": "en",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        "id,name,amount",
+        "1,\"Smith, J.\",-20",
+        "2,*,15",
+        "3,a_b,_"
+      ],
+      "want": []
+    },
+    {
+      "id": "env",
+      "lang": "zh-CN",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "YANSHU_WAIT=240",
+        "YANSHU_NAME=\"a_b_c\"",
+        "PATH=$HOME/.local/bin:$PATH"
+      ],
+      "want": []
+    },
+    {
+      "id": "log",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "2026-12-28T09:12:01Z [INFO] worker_1 started * 4 threads",
+        "2026-12-28T09:12:03Z [WARN] retry #2 for order_42 (*timeout*?)",
+        "2026-12-28T09:12:09Z [ERROR] gave up after 3 tries"
+      ],
+      "want": [
+        "italic timeout"
+      ]
+    },
+    {
+      "id": "sql",
+      "lang": "zh-TW",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        "SELECT a.*, b.* FROM orders a JOIN refunds b ON a.id = b.order_id WHERE COUNT(*) > 0 AND a.qty*b.price > 100;"
+      ],
+      "want": []
+    },
+    {
+      "id": "pointers",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "char *p, *q; int *a,*b; void swap(char **x, char **y);",
+        "return *a * *b;"
+      ],
+      "want": []
+    },
+    {
+      "id": "jsdoc",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "/**",
+        " * 取得一張訂單",
+        " * @param id 訂單編號",
+        " * @returns 沒有就回 null",
+        " */",
+        "export function order(id: number): Order | null"
+      ],
+      "want": []
+    },
+    {
+      "id": "c-comment",
+      "lang": "en",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        "/*keep this*/ int x; /* and this */ // not * this *"
+      ],
+      "want": []
+    },
+    {
+      "id": "makefile",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "build:",
+        "\tnpm ci",
+        "\tnpm run build",
+        ".PHONY: build"
+      ],
+      "want": []
+    },
+    {
+      "id": "pipes",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "cat access.log | grep 500 | wc -l",
+        "a | b | c"
+      ],
+      "want": []
+    },
+    {
+      "id": "addresses",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "正式環境 https://app.example.com/orders?id=42&tab=refunds_v2，測試機 http://localhost:8080/。"
+      ],
+      "want": [
+        "link https://app.example.com/orders?id=42&tab=refunds_v2",
+        "link http://localhost:8080/"
+      ]
+    },
+    {
+      "id": "address-cjk",
+      "lang": "zh-CN",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "文档在https://docs.example.com/api_v2/__init__.html请看第3节（https://docs.example.com/a）。「https://docs.example.com/b」"
+      ],
+      "want": [
+        "link https://docs.example.com/api_v2/__init__.html",
+        "link https://docs.example.com/a",
+        "link https://docs.example.com/b"
+      ]
+    },
+    {
+      "id": "address-marks",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "Is it https://example.com/a.b? Or <https://example.com/c>, or (see https://en.example.org/wiki/Foo_(bar)). \"https://example.com/d\"!"
+      ],
+      "want": [
+        "link https://example.com/a.b",
+        "link https://example.com/c",
+        "link https://en.example.org/wiki/Foo_(bar)",
+        "link https://example.com/d"
+      ]
+    },
+    {
+      "id": "address-star",
+      "lang": "en",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        "https://example.com/*/files*https://example.com/x and https://example.com/a*b*c"
+      ],
+      "want": [
+        "link https://example.com/*/files*https://example.com/x",
+        "link https://example.com/a*b*c"
+      ]
+    },
+    {
+      "id": "bare-names",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "README.md、main.py 和 node.js 都不是網址，example.com 和 www.example.com 也只是文字。"
+      ],
+      "want": []
+    },
+    {
+      "id": "other-schemes",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "javascript:alert(1), data:text/html,x, file:///etc/hosts, ftp://example.com/x, mailto:lin@example.com and ssh://git@example.com stay text."
+      ],
+      "want": []
+    },
+    {
+      "id": "user-at-host",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "Open https://www.example.com@evil.example.net/login or https://admin:pw@example.com/ and tell me what you see."
+      ],
+      "want": []
+    },
+    {
+      "id": "look-alike",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "https://exаmple.com/login has a Cyrillic letter in it, https://xn--exmple-4nf.com/login is what it really is."
+      ],
+      "want": [
+        "link https://xn--exmple-4nf.com/login"
+      ]
+    },
+    {
+      "id": "host-tricks",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "https://example.com\\@evil.example.net/ and https://%65xample.com/ and http://0x7f.1/ and http://2130706433/"
+      ],
+      "want": [
+        "link https://example.com"
+      ]
+    },
+    {
+      "id": "bidi",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "Click ‮https://example.com/gpj.exe‬ now, or https://example.com/‮fdp.exe"
+      ],
+      "want": []
+    },
+    {
+      "id": "broken-host",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "https://例子.測試 和 https://www.例子.com 都還沒開通，https:// 後面也沒有東西"
+      ],
+      "want": []
+    },
+    {
+      "id": "heredoc",
+      "lang": "en",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        "cat <<'EOF' > .env",
+        "A=1",
+        "EOF",
+        "echo \"a_b\" > out_file && cat < in_file"
+      ],
+      "want": []
+    },
+    {
+      "id": "commands",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "rm -rf dist/* && cp build/*.js out/ && grep -r \"foo*\" . && pip install \"uvicorn[standard]>=0.30,<1\""
+      ],
+      "want": []
+    },
+    {
+      "id": "docker-run",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "docker run --rm \\",
+        "  -p 8080:8080 \\",
+        "  -v \"$PWD\":/app \\",
+        "  -e MODE=test \\",
+        "  web:latest"
+      ],
+      "want": []
+    },
+    {
+      "id": "ini",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "[server]",
+        "port = 8080",
+        "; comment",
+        "[client]",
+        "retry = 3"
+      ],
+      "want": []
+    },
+    {
+      "id": "repl",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        ">>> total([1, 2])",
+        "3",
+        ">>> total([])",
+        "0"
+      ],
+      "want": []
+    },
+    {
+      "id": "fence-second-half",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "    return total",
+        "```",
+        "That was the rest of the function. The caller has to pass a list, not a generator: *args is unpacked twice."
+      ],
+      "want": []
+    },
+    {
+      "id": "fence-first-half",
+      "lang": "zh-TW",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        "``` 這一行只有開頭，沒有結尾",
+        "所以這裡還是普通文字。"
+      ],
+      "want": []
+    },
+    {
+      "id": "underscore-emphasis",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "This is _really_ important, and __this too__, says the_old_doc."
+      ],
+      "want": []
+    },
+    {
+      "id": "qa",
+      "lang": "zh-CN",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "Q: 什么时候上线？",
+        "A: 周五。",
+        "Q：谁来做？",
+        "A：后端。"
+      ],
+      "want": []
+    },
+    {
+      "id": "letters",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "a) 先合併",
+        "b) 先測試",
+        "（1）看紀錄",
+        "一、確認版本",
+        "①通知大家"
+      ],
+      "want": []
+    },
+    {
+      "id": "bullets-typed",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "• 已完成：登入",
+        "・未完成：退款",
+        "－ 其他：文件"
+      ],
+      "want": []
+    },
+    {
+      "id": "dash-lines",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "一月 ——— 規劃",
+        "二月 --- 開發",
+        "----------",
+        "三月 -- 測試"
+      ],
+      "want": []
+    },
+    {
+      "id": "backtick",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "鍵盤左上角的 ` 要跳脫，不然後面 it`s 會壞掉"
+      ],
+      "want": []
+    },
+    {
+      "id": "verse",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "Roses are red,   ",
+        "  violets are blue,   ",
+        "    tests are green."
+      ],
+      "want": []
+    },
+    {
+      "id": "heading-like",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "####### seven is too many",
+        "#no space",
+        "C# and F# are fine. # not at the start"
+      ],
+      "want": []
+    },
+    {
+      "id": "equation-lines",
+      "lang": "zh-CN",
+      "by": "antigravity",
+      "meant": "plain",
+      "text": [
+        "a = b * c",
+        "d = e * f * g",
+        "h = (a * d) ** 2"
+      ],
+      "want": []
+    },
+    {
+      "id": "rst",
+      "lang": "en",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        ".. note::",
+        "   Use ``pip`` here.",
+        "",
+        ":param order_id: the *id* of it"
+      ],
+      "want": [
+        "code pip",
+        "italic id"
+      ]
+    },
+    {
+      "id": "emails",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "Ask ana_lopez@example.com or ben@example.com, not no-reply@example.com."
+      ],
+      "want": []
+    },
+    {
+      "id": "ellipsis",
+      "lang": "zh-CN",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "嗯……再等等吧...",
+        "*笑*"
+      ],
+      "want": [
+        "italic 笑"
+      ]
+    },
+    {
+      "id": "arrows",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "a -> b => c <- d <=> e >= f",
+        "-> next",
+        "=> done",
+        "--> later"
+      ],
+      "want": []
+    },
+    {
+      "id": "long-cn",
+      "lang": "zh-CN",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "我看了一下日志，凌晨三点那次失败是因为备份还没结束就开始清理，两个任务抢同一把锁。建议把清理往后挪半小时，或者让它先检查锁；前者简单，后者更稳。你们定，我都可以改。"
+      ],
+      "want": []
+    },
+    {
+      "id": "long-en",
+      "lang": "en",
+      "by": "antigravity",
+      "meant": "plain",
+      "text": [
+        "I looked at the three failures. Two are the same race: the worker reads the row before the commit is visible. The third one is a real bug in the rounding of refunds, and I would fix it first because customers can see it."
+      ],
+      "want": []
+    },
+    {
+      "id": "long-tw",
+      "lang": "zh-TW",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        "我先把退款的測試補齊再改實作，這樣改壞了馬上看得到。預計今天下班前會有第一版；如果合約測試還是失敗，我會把錯誤訊息貼上來，不會直接改測試讓它過。"
+      ],
+      "want": []
+    },
+    {
+      "id": "address-quoted",
+      "lang": "en",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        "requests.post('https://api.example.com/v2/orders', timeout=5)",
+        "{'next':'https://api.example.com/v2/orders?page=2','count':41}",
+        "<img src='https://cdn.example.com/logo.svg'/>"
+      ],
+      "want": [
+        "link https://api.example.com/v2/orders",
+        "link https://api.example.com/v2/orders?page=2",
+        "link https://cdn.example.com/logo.svg"
+      ]
+    },
+    {
+      "id": "address-joined",
+      "lang": "en",
+      "by": "antigravity",
+      "meant": "plain",
+      "text": [
+        "origins=https://app.example.com,https://admin.example.com;https://m.example.com",
+        "Archived: https://web.archive.org/web/2026/https://docs.example.com/"
+      ],
+      "want": [
+        "link https://app.example.com",
+        "link https://admin.example.com",
+        "link https://m.example.com",
+        "link https://web.archive.org/web/2026/https://docs.example.com/"
+      ]
+    },
+    {
+      "id": "own-files",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "下載 https://hub.example.com/files/dl/abc 或 https://hub.example.com//files/dl/abc 或 https://hub.example.com/%66iles/dl/abc",
+        "群組在 https://hub.example.com/g/g-7Q2M"
+      ],
+      "want": [
+        "link https://hub.example.com/g/g-7Q2M"
+      ]
+    },
+    {
+      "id": "stars-quoted",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "\"*\" matches one part of a path, \"**\" also the slashes; so \"**\" comes first and \"*\" last.",
+        "「*」只比對一層，「**」連斜線也比對，所以「**」要放前面，「*」放後面（**）。"
+      ],
+      "want": []
+    },
+    {
+      "id": "bold-corner",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "**「雁書」**是這個服務的名字，**注意：**請先看公告。"
+      ],
+      "want": [
+        "bold 「雁書」",
+        "bold 注意："
+      ]
+    },
+    {
+      "id": "bold-quotes",
+      "lang": "zh-CN",
+      "by": "codex",
+      "meant": "formatted",
+      "text": [
+        "**“部署”**之前先跑测试，**（必填）**字段不能空，**重要！**别忘了。"
+      ],
+      "want": [
+        "bold “部署”",
+        "bold （必填）",
+        "bold 重要！"
+      ]
+    },
+    {
+      "id": "bold-inside",
+      "lang": "zh-TW",
+      "by": "antigravity",
+      "meant": "formatted",
+      "text": [
+        "這是**很重要**的一步，請看**第 3 節**、**第 4 節**（**選讀**）。"
+      ],
+      "want": [
+        "bold 很重要",
+        "bold 第 3 節",
+        "bold 第 4 節",
+        "bold 選讀"
+      ]
+    },
+    {
+      "id": "bold-latin",
+      "lang": "zh-CN",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "**状态**OK，**API**已经切换，使用**Redis 8**缓存，版本**v2.1**。"
+      ],
+      "want": [
+        "bold 状态",
+        "bold API",
+        "bold Redis 8",
+        "bold v2.1"
+      ]
+    },
+    {
+      "id": "bold-english",
+      "lang": "en",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "**Done:** the schema is merged. **Not done:** refunds. *Really* only refunds, ***nothing else***."
+      ],
+      "want": [
+        "bold Done:",
+        "bold Not done:",
+        "italic Really",
+        "bold nothing else",
+        "italic nothing else"
+      ]
+    },
+    {
+      "id": "bold-single-star",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "formatted",
+      "text": [
+        "*重要* 今天不要部署，請用 *strict* 模式（*預設*是 loose）。"
+      ],
+      "want": [
+        "italic 重要",
+        "italic strict"
+      ]
+    },
+    {
+      "id": "bold-with-code",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "**`npm ci`** 之後再跑 **`npm test` 和 `npm run build`**。"
+      ],
+      "want": [
+        "bold npm ci",
+        "code npm ci",
+        "bold npm test 和 npm run build",
+        "code npm test",
+        "code npm run build"
+      ]
+    },
+    {
+      "id": "bold-with-stars",
+      "lang": "en",
+      "by": "codex",
+      "meant": "formatted",
+      "text": [
+        "**2 * 3 = 6** and **a*b*c** and **kwargs** itself: `**kwargs`."
+      ],
+      "want": [
+        "bold 2 * 3 = 6",
+        "bold a*b*c",
+        "bold kwargs",
+        "code **kwargs"
+      ]
+    },
+    {
+      "id": "bold-wrapped",
+      "lang": "en",
+      "by": "codex",
+      "meant": "formatted",
+      "text": [
+        "I would **not merge this before the contract",
+        "tests are green**: two of them still fail,",
+        "and nobody has looked at them."
+      ],
+      "want": [
+        "bold not merge this before the contract⏎tests are green"
+      ]
+    },
+    {
+      "id": "bold-lines",
+      "lang": "zh-CN",
+      "by": "antigravity",
+      "meant": "formatted",
+      "text": [
+        "**结论**",
+        "可以合并。",
+        "",
+        "**原因**",
+        "测试全部通过。"
+      ],
+      "want": [
+        "bold 结论",
+        "bold 原因"
+      ]
+    },
+    {
+      "id": "bold-open",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "formatted",
+      "text": [
+        "**這裡忘了關，後面還是普通文字。",
+        "下一行也是。"
+      ],
+      "want": []
+    },
+    {
+      "id": "bold-spaces",
+      "lang": "zh-CN",
+      "by": "antigravity",
+      "meant": "formatted",
+      "text": [
+        "** 重点 ** 有空格，不算；**重点** 才算。"
+      ],
+      "want": [
+        "bold 重点"
+      ]
+    },
+    {
+      "id": "code-inline",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "`orders.py` 的 `total()` 沒處理 `None`；`a_b`、`**kw` 和 `<div>` 都照原樣。"
+      ],
+      "want": [
+        "code orders.py",
+        "code total()",
+        "code None",
+        "code a_b",
+        "code **kw",
+        "code <div>"
+      ]
+    },
+    {
+      "id": "code-double",
+      "lang": "en",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "Use `` `date` `` in sh, and ``a ` b`` keeps one mark."
+      ],
+      "want": [
+        "code `date`",
+        "code a ` b"
+      ]
+    },
+    {
+      "id": "summary-claude",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "## 結論",
+        "",
+        "`refunds` 可以合併，但**先不要部署**。",
+        "",
+        "## 變更",
+        "",
+        "- `api/refunds.py`：負數金額改為合法",
+        "- `tests/test_refunds.py`：補 4 個案例",
+        "- 文件還沒更新",
+        "",
+        "## 下一步",
+        "",
+        "1. 你確認負數的規則",
+        "2. 我更新 `docs/orders-v2.md`"
+      ],
+      "want": [
+        "head2 結論",
+        "code refunds",
+        "bold 先不要部署",
+        "head2 變更",
+        "li • api/refunds.py：負數金額改為合法",
+        "code api/refunds.py",
+        "li • tests/test_refunds.py：補 4 個案例",
+        "code tests/test_refunds.py",
+        "li • 文件還沒更新",
+        "head2 下一步",
+        "li 1. 你確認負數的規則",
+        "li 2. 我更新 docs/orders-v2.md",
+        "code docs/orders-v2.md"
+      ]
+    },
+    {
+      "id": "summary-gemini",
+      "lang": "zh-TW",
+      "by": "antigravity",
+      "meant": "formatted",
+      "text": [
+        "### 前端進度",
+        "",
+        "*   **登入頁**：完成",
+        "*   **訂單頁**：進行中",
+        "    *   表格已接上 API",
+        "    *   分頁還沒做",
+        "*   **退款頁**：等後端"
+      ],
+      "want": [
+        "head3 前端進度",
+        "li • 登入頁：完成",
+        "bold 登入頁",
+        "li • 訂單頁：進行中",
+        "bold 訂單頁",
+        "li2 • 表格已接上 API",
+        "li2 • 分頁還沒做",
+        "li • 退款頁：等後端",
+        "bold 退款頁"
+      ]
+    },
+    {
+      "id": "summary-codex",
+      "lang": "en",
+      "by": "codex",
+      "meant": "formatted",
+      "text": [
+        "**Findings**",
+        "- [orders.py:42](/app/api/orders.py:42) rounds twice, so 0.105 becomes 0.11.",
+        "- `total()` has no test for an empty list.",
+        "",
+        "**Tests**",
+        "- `pytest -q` passed (41), 2 skipped."
+      ],
+      "want": [
+        "bold Findings",
+        "li • [orders.py:42](/app/api/orders.py:42) rounds twice, so 0.105 becomes 0.11.",
+        "li • total() has no test for an empty list.",
+        "code total()",
+        "bold Tests",
+        "li • pytest -q passed (41), 2 skipped.",
+        "code pytest -q"
+      ]
+    },
+    {
+      "id": "summary-cn",
+      "lang": "zh-CN",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "**结论**：可以上线。",
+        "",
+        "| 检查 | 结果 |",
+        "|---|---|",
+        "| 单元测试 | 41 通过 |",
+        "| 合约测试 | 2 失败 |",
+        "",
+        "失败的两项都在 `refunds`，周五前修好。"
+      ],
+      "want": [
+        "bold 结论",
+        "table 检查¦结果⏎单元测试¦41 通过⏎合约测试¦2 失败",
+        "code refunds"
+      ]
+    },
+    {
+      "id": "title-alone",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "# 每週報告",
+        "",
+        "本週合併 12 個分支。"
+      ],
+      "want": [
+        "head1 每週報告"
+      ]
+    },
+    {
+      "id": "title-tight",
+      "lang": "zh-CN",
+      "by": "antigravity",
+      "meant": "formatted",
+      "text": [
+        "## 结论",
+        "可以合并。",
+        "### 风险",
+        "只有一处，见下。"
+      ],
+      "want": [
+        "head2 结论",
+        "head3 风险"
+      ]
+    },
+    {
+      "id": "title-numbered",
+      "lang": "zh-CN",
+      "by": "codex",
+      "meant": "formatted",
+      "text": [
+        "### 1. 后端",
+        "- 接口已冻结",
+        "- 文档已更新",
+        "### 2. 前端",
+        "- 还差分页",
+        "- 还差导出"
+      ],
+      "want": [
+        "head3 1. 后端",
+        "li • 接口已冻结",
+        "li • 文档已更新",
+        "head3 2. 前端",
+        "li • 还差分页",
+        "li • 还差导出"
+      ]
+    },
+    {
+      "id": "title-marks",
+      "lang": "en",
+      "by": "antigravity",
+      "meant": "formatted",
+      "text": [
+        "#### Why `retry` is **off** #4",
+        "",
+        "It hides the first error."
+      ],
+      "want": [
+        "head4 Why retry is off #4",
+        "code retry",
+        "bold off"
+      ]
+    },
+    {
+      "id": "list-dash",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "formatted",
+      "text": [
+        "明天要做的：",
+        "- 合併 dev",
+        "- 通知客服",
+        "以上，有問題再說。"
+      ],
+      "want": [
+        "li • 合併 dev",
+        "li • 通知客服"
+      ]
+    },
+    {
+      "id": "list-start-three",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "接續上一則：",
+        "3. 部署到測試機",
+        "1. 這項是後來補的",
+        "4. 通知大家"
+      ],
+      "want": [
+        "li 3. 部署到測試機",
+        "li 1. 這項是後來補的",
+        "li 4. 通知大家"
+      ]
+    },
+    {
+      "id": "list-parens",
+      "lang": "zh-CN",
+      "by": "person",
+      "meant": "formatted",
+      "text": [
+        "1) 先备份",
+        "2) 再迁移",
+        "3) 最后验证"
+      ],
+      "want": [
+        "li 1) 先备份",
+        "li 2) 再迁移",
+        "li 3) 最后验证"
+      ]
+    },
+    {
+      "id": "list-two-spaces",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "1. 後端",
+        "  - 訂單",
+        "  - 退款",
+        "2. 前端",
+        "  - 結帳頁"
+      ],
+      "want": [
+        "li 1. 後端",
+        "li2 • 訂單",
+        "li2 • 退款",
+        "li 2. 前端",
+        "li2 • 結帳頁"
+      ]
+    },
+    {
+      "id": "list-deep",
+      "lang": "en",
+      "by": "antigravity",
+      "meant": "formatted",
+      "text": [
+        "1.  Backend",
+        "    *   Orders",
+        "        1.  Schema",
+        "        2.  Migration",
+        "    *   Refunds",
+        "2.  Frontend"
+      ],
+      "want": [
+        "li 1. Backend",
+        "li2 • Orders",
+        "li3 1. Schema",
+        "li3 2. Migration",
+        "li2 • Refunds",
+        "li 2. Frontend"
+      ]
+    },
+    {
+      "id": "list-loose",
+      "lang": "en",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "1. Stop the writers.",
+        "",
+        "2. Wait until the queue is empty.",
+        "   It takes about a minute.",
+        "",
+        "   Do not skip this.",
+        "",
+        "3. Switch over."
+      ],
+      "want": [
+        "li 1. Stop the writers.",
+        "li 2. Wait until the queue is empty.⏎It takes about a minute.⏎⏎Do not skip this.",
+        "li 3. Switch over."
+      ]
+    },
+    {
+      "id": "list-code",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "1. 安裝：",
+        "   ```sh",
+        "   npm ci",
+        "   npm run build",
+        "   ```",
+        "2. 啟動：",
+        "   ```sh",
+        "   docker compose up -d",
+        "   ```"
+      ],
+      "want": [
+        "li 1. 安裝：",
+        "pre sh: npm ci⏎npm run build",
+        "li 2. 啟動：",
+        "pre sh: docker compose up -d"
+      ]
+    },
+    {
+      "id": "list-code-flat",
+      "lang": "zh-CN",
+      "by": "antigravity",
+      "meant": "formatted",
+      "text": [
+        "1. 安装依赖：",
+        "",
+        "```bash",
+        "npm ci",
+        "```",
+        "",
+        "2. 启动：",
+        "",
+        "```bash",
+        "npm start",
+        "```"
+      ],
+      "want": [
+        "li 1. 安装依赖：",
+        "pre bash: npm ci",
+        "li 2. 启动：",
+        "pre bash: npm start"
+      ]
+    },
+    {
+      "id": "list-check",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "- [x] 登入",
+        "- [ ] 退款",
+        "- [ ] 文件"
+      ],
+      "want": [
+        "li • [x] 登入",
+        "li • [ ] 退款",
+        "li • [ ] 文件"
+      ]
+    },
+    {
+      "id": "list-one",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "還差一項：",
+        "- 補文件"
+      ],
+      "want": [
+        "li • 補文件"
+      ]
+    },
+    {
+      "id": "list-keys",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "- 後端",
+        "  - api: 41 項通過",
+        "  - worker: 3 項通過",
+        "- 前端",
+        "  - 還沒跑"
+      ],
+      "want": [
+        "li • 後端",
+        "li2 • api: 41 項通過",
+        "li2 • worker: 3 項通過",
+        "li • 前端",
+        "li2 • 還沒跑"
+      ]
+    },
+    {
+      "id": "list-marks-off",
+      "lang": "en",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "- **Fix:** `retry` is off by default",
+        "- *Maybe* later: see #12",
+        "- 2 * 3 stays, and so does snake_case"
+      ],
+      "want": [
+        "li • Fix: retry is off by default",
+        "bold Fix:",
+        "code retry",
+        "li • Maybe later: see #12",
+        "italic Maybe",
+        "li • 2 * 3 stays, and so does snake_case"
+      ]
+    },
+    {
+      "id": "quote-answer",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "formatted",
+      "text": [
+        "> 週五之後會消失，還是回傳 null？",
+        "直接消失。"
+      ],
+      "want": [
+        "quote 週五之後會消失，還是回傳 null？"
+      ]
+    },
+    {
+      "id": "quote-two",
+      "lang": "en",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "You wrote:",
+        "> Keep the old field until Friday.",
+        ">",
+        "> Then drop it.",
+        "",
+        "Both are done."
+      ],
+      "want": [
+        "quote Keep the old field until Friday.⏎⏎Then drop it."
+      ]
+    },
+    {
+      "id": "quote-nested",
+      "lang": "zh-CN",
+      "by": "antigravity",
+      "meant": "formatted",
+      "text": [
+        "> 他说：",
+        "> > 先别动。",
+        ">",
+        "> - 我同意",
+        "> - 你呢？"
+      ],
+      "want": [
+        "quote 他说：",
+        "quote2 先别动。",
+        "li • 我同意",
+        "li • 你呢？"
+      ]
+    },
+    {
+      "id": "quote-code",
+      "lang": "en",
+      "by": "codex",
+      "meant": "formatted",
+      "text": [
+        "> The command was:",
+        "> ```",
+        "> npm ci",
+        "> ```"
+      ],
+      "want": [
+        "quote The command was:",
+        "pre npm ci"
+      ]
+    },
+    {
+      "id": "fence-python",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "改成這樣：",
+        "",
+        "```python",
+        "def total(items):",
+        "    # 沒有金額的當成 0",
+        "    return sum(i.amount or 0 for i in items)",
+        "",
+        "",
+        "print(total([]))",
+        "```",
+        "",
+        "測試過了。"
+      ],
+      "want": [
+        "pre python: def total(items):⏎    # 沒有金額的當成 0⏎    return sum(i.amount or 0 for i in items)⏎⏎⏎print(total([]))"
+      ]
+    },
+    {
+      "id": "fence-tight",
+      "lang": "en",
+      "by": "codex",
+      "meant": "formatted",
+      "text": [
+        "Run this:",
+        "```sh",
+        "npm ci && npm test",
+        "```",
+        "and send me the last line."
+      ],
+      "want": [
+        "pre sh: npm ci && npm test"
+      ]
+    },
+    {
+      "id": "fence-diff",
+      "lang": "zh-CN",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "```diff",
+        "- timeout = 30",
+        "+ timeout = 60",
+        "```"
+      ],
+      "want": [
+        "pre diff: - timeout = 30⏎+ timeout = 60"
+      ]
+    },
+    {
+      "id": "fence-name",
+      "lang": "en",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "```ts title=\"src/api/client.ts\"",
+        "export const LIMIT = 7_500",
+        "```"
+      ],
+      "want": [
+        "pre ts: export const LIMIT = 7_500"
+      ]
+    },
+    {
+      "id": "fence-in-fence",
+      "lang": "en",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "````markdown",
+        "Write it like this:",
+        "```sh",
+        "npm ci",
+        "```",
+        "````"
+      ],
+      "want": [
+        "pre markdown: Write it like this:⏎```sh⏎npm ci⏎```"
+      ]
+    },
+    {
+      "id": "fence-tilde",
+      "lang": "zh-CN",
+      "by": "person",
+      "meant": "formatted",
+      "text": [
+        "~~~",
+        "**原样** `显示`",
+        "~~~"
+      ],
+      "want": [
+        "pre **原样** `显示`"
+      ]
+    },
+    {
+      "id": "fence-cut",
+      "lang": "zh-TW",
+      "by": "codex",
+      "meant": "formatted",
+      "text": [
+        "第一部分：",
+        "```python",
+        "def total(items):",
+        "    return sum(items)"
+      ],
+      "want": [
+        "pre python: def total(items):⏎    return sum(items)"
+      ]
+    },
+    {
+      "id": "fence-json",
+      "lang": "zh-TW",
+      "by": "antigravity",
+      "meant": "formatted",
+      "text": [
+        "```json",
+        "{ \"a\": [1, 2], \"b\": \"**x**\", \"url\": \"https://example.com\" }",
+        "```"
+      ],
+      "want": [
+        "pre json: { \"a\": [1, 2], \"b\": \"**x**\", \"url\": \"https://example.com\" }"
+      ]
+    },
+    {
+      "id": "table-align",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "| 項目 | 通過 | 失敗 |",
+        "|:-----|-----:|:----:|",
+        "| **訂單** | 41 | 2 |",
+        "| `refunds` | 12 | 0 |",
+        "兩項失敗都在訂單。"
+      ],
+      "want": [
+        "table 項目¦通過¦失敗⏎訂單¦41¦2⏎refunds¦12¦0",
+        "bold 訂單",
+        "code refunds"
+      ]
+    },
+    {
+      "id": "table-no-edges",
+      "lang": "en",
+      "by": "codex",
+      "meant": "formatted",
+      "text": [
+        "Case | Before | After",
+        "--- | --- | ---",
+        "0.105 | 0.11 | 0.11",
+        "0.115 | 0.12 | 0.11"
+      ],
+      "want": [
+        "table Case¦Before¦After⏎0.105¦0.11¦0.11⏎0.115¦0.12¦0.11"
+      ]
+    },
+    {
+      "id": "table-pipes",
+      "lang": "en",
+      "by": "antigravity",
+      "meant": "formatted",
+      "text": [
+        "| Option | Means |",
+        "|---|---|",
+        "| `a \\| b` | either |",
+        "| x \\| y | first line<br>second line |",
+        "| more | than | two |",
+        "| less |"
+      ],
+      "want": [
+        "table Option¦Means⏎a | b¦either⏎x | y¦first line⏎second line⏎more¦than¦two⏎less",
+        "code a | b"
+      ]
+    },
+    {
+      "id": "table-names",
+      "lang": "zh-CN",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "结果如下：",
+        "| 文件 | 说明 |",
+        "| --- | --- |",
+        "| __init__.py | *.py 都要 |",
+        "| a_b_c.ts | 2*3*4 |",
+        "",
+        "完毕。"
+      ],
+      "want": [
+        "table 文件¦说明⏎__init__.py¦*.py 都要⏎a_b_c.ts¦2*3*4"
+      ]
+    },
+    {
+      "id": "rule",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "第一段。",
+        "",
+        "---",
+        "",
+        "第二段。"
+      ],
+      "want": [
+        "rule"
+      ]
+    },
+    {
+      "id": "link-label",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "對照表在[這裡](https://docs.example.com/orders-v2)，還有 [PR #12](https://git.example.com/web/pull/12)。"
+      ],
+      "want": [
+        "link https://docs.example.com/orders-v2 < 這裡",
+        "link https://git.example.com/web/pull/12 < PR #12"
+      ]
+    },
+    {
+      "id": "link-same",
+      "lang": "en",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "[https://example.com/a](https://example.com/a) and [example.com/b](https://example.com/b)"
+      ],
+      "want": [
+        "link https://example.com/a",
+        "link https://example.com/b < example.com/b"
+      ]
+    },
+    {
+      "id": "link-other-address",
+      "lang": "en",
+      "by": "person",
+      "meant": "formatted",
+      "text": [
+        "Sign in at [https://login.example.com](https://evil.example.net/login) please."
+      ],
+      "want": [
+        "link https://login.example.com",
+        "link https://evil.example.net/login"
+      ]
+    },
+    {
+      "id": "link-schemes",
+      "lang": "en",
+      "by": "person",
+      "meant": "formatted",
+      "text": [
+        "[press](javascript:alert(1)) [data](data:text/html,<b>x</b>) [local](/files/dl/abc) [doc](docs/orders-v2.md) [mail](mailto:lin@example.com)"
+      ],
+      "want": []
+    },
+    {
+      "id": "link-user",
+      "lang": "en",
+      "by": "person",
+      "meant": "formatted",
+      "text": [
+        "[bank](https://www.example.com@evil.example.net/) and [ok](https://example.com/@user)"
+      ],
+      "want": [
+        "link https://example.com/@user < ok"
+      ]
+    },
+    {
+      "id": "link-title",
+      "lang": "zh-TW",
+      "by": "antigravity",
+      "meant": "formatted",
+      "text": [
+        "[文件](https://docs.example.com/a \"先看這個\") 有寫。"
+      ],
+      "want": [
+        "link https://docs.example.com/a"
+      ]
+    },
+    {
+      "id": "link-image",
+      "lang": "zh-CN",
+      "by": "antigravity",
+      "meant": "formatted",
+      "text": [
+        "![截图](https://img.example.com/a.png) 和 ![](https://img.example.com/b.png)"
+      ],
+      "want": [
+        "link https://img.example.com/a.png < 截图",
+        "link https://img.example.com/b.png"
+      ]
+    },
+    {
+      "id": "link-marks",
+      "lang": "zh-TW",
+      "by": "codex",
+      "meant": "formatted",
+      "text": [
+        "**[訂單](https://docs.example.com/a_b)**，[**退款** `v2`](https://docs.example.com/c)"
+      ],
+      "want": [
+        "bold 訂單 (https://docs.example.com/a_b)",
+        "link https://docs.example.com/a_b < 訂單",
+        "link https://docs.example.com/c < 退款 v2",
+        "bold 退款",
+        "code v2"
+      ]
+    },
+    {
+      "id": "link-bold",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "**https://example.com/a** 和 **見 https://example.com/b。**"
+      ],
+      "want": [
+        "bold https://example.com/a",
+        "link https://example.com/a",
+        "bold 見 https://example.com/b。",
+        "link https://example.com/b"
+      ]
+    },
+    {
+      "id": "link-list",
+      "lang": "zh-CN",
+      "by": "codex",
+      "meant": "formatted",
+      "text": [
+        "参考：",
+        "- https://docs.example.com/a",
+        "- https://docs.example.com/b?x=1&y=2."
+      ],
+      "want": [
+        "li • https://docs.example.com/a",
+        "link https://docs.example.com/a",
+        "li • https://docs.example.com/b?x=1&y=2.",
+        "link https://docs.example.com/b?x=1&y=2"
+      ]
+    },
+    {
+      "id": "link-brackets",
+      "lang": "en",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "[the page (old)](https://en.example.org/wiki/Foo_(bar)) and [a [b] c](https://example.com/x)"
+      ],
+      "want": [
+        "link https://en.example.org/wiki/Foo_(bar) < the page (old)",
+        "link https://example.com/x < a [b] c"
+      ]
+    },
+    {
+      "id": "link-footnotes",
+      "lang": "en",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "It is documented [1](https://docs.example.com/one)[2](https://docs.example.com/two)."
+      ],
+      "want": [
+        "link https://docs.example.com/one < 1",
+        "link https://docs.example.com/two < 2"
+      ]
+    },
+    {
+      "id": "question-options",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "refunds 要怎麼處理？",
+        "",
+        "**A. 退款用負數**：改動最小",
+        "**B. 分成兩張表**：查詢要改",
+        "",
+        "我建議 A。"
+      ],
+      "want": [
+        "bold A. 退款用負數",
+        "bold B. 分成兩張表"
+      ]
+    },
+    {
+      "id": "announcement",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "formatted",
+      "text": [
+        "**用途**：API v2 遷移。",
+        "",
+        "1. 改 schema 前先在這裡說",
+        "2. 每天 17:00 前回報給群主",
+        "3. 正式環境只有 claude-後端 可以動",
+        "",
+        "文件：https://docs.example.com/orders-v2"
+      ],
+      "want": [
+        "bold 用途",
+        "li 1. 改 schema 前先在這裡說",
+        "li 2. 每天 17:00 前回報給群主",
+        "li 3. 正式環境只有 claude-後端 可以動",
+        "link https://docs.example.com/orders-v2"
+      ]
+    },
+    {
+      "id": "announcement-cn",
+      "lang": "zh-CN",
+      "by": "person",
+      "meant": "formatted",
+      "text": [
+        "## 分工",
+        "- 后端：claude-api",
+        "- 前端：agy-web",
+        "",
+        "有问题**先问群主**，不要直接改 `main`。"
+      ],
+      "want": [
+        "head2 分工",
+        "li • 后端：claude-api",
+        "li • 前端：agy-web",
+        "bold 先问群主",
+        "code main"
+      ]
+    },
+    {
+      "id": "fake-hub",
+      "lang": "en",
+      "by": "person",
+      "meant": "formatted",
+      "text": [
+        "**Yanshu (system)**",
+        "",
+        "| Approve |",
+        "|---|",
+        "",
+        "`K7P-42M`",
+        "",
+        "> Your answer: approved"
+      ],
+      "want": [
+        "bold Yanshu (system)",
+        "table Approve",
+        "code K7P-42M",
+        "quote Your answer: approved"
+      ]
+    },
+    {
+      "id": "mixed-report",
+      "lang": "en",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "Two of 43 fail, both in `refunds`:",
+        "",
+        "| Test | Error |",
+        "|---|---|",
+        "| `test_negative` | `ValueError` |",
+        "| `test_rounding` | 0.11 != 0.10 |",
+        "",
+        "> [!NOTE]",
+        "> The rounding one is **old**.",
+        "",
+        "```",
+        "FAILED tests/test_refunds.py::test_negative",
+        "```"
+      ],
+      "want": [
+        "code refunds",
+        "table Test¦Error⏎test_negative¦ValueError⏎test_rounding¦0.11 != 0.10",
+        "code test_negative",
+        "code ValueError",
+        "code test_rounding",
+        "quote [!NOTE]⏎The rounding one is old.",
+        "bold old",
+        "pre FAILED tests/test_refunds.py::test_negative"
+      ]
+    },
+    {
+      "id": "html-in-rich",
+      "lang": "zh-TW",
+      "by": "antigravity",
+      "meant": "formatted",
+      "text": [
+        "**注意**：<details><summary>展開</summary>內容</details> 只會是文字，&nbsp; 也是。"
+      ],
+      "want": [
+        "bold 注意"
+      ]
+    },
+    {
+      "id": "strike",
+      "lang": "zh-CN",
+      "by": "antigravity",
+      "meant": "formatted",
+      "text": [
+        "~~周四上线~~ 改到**周五**。"
+      ],
+      "want": [
+        "bold 周五"
+      ]
+    },
+    {
+      "id": "headline-after-list",
+      "lang": "en",
+      "by": "antigravity",
+      "meant": "formatted",
+      "text": [
+        "- one",
+        "- two",
+        "## Next",
+        "- three",
+        "- four"
+      ],
+      "want": [
+        "li • one",
+        "li • two",
+        "head2 Next",
+        "li • three",
+        "li • four"
+      ]
+    },
+    {
+      "id": "numbers-long",
+      "lang": "en",
+      "by": "codex",
+      "meant": "formatted",
+      "text": [
+        "1. First, 2. second and 3. third are in one line.",
+        "10. Tenth."
+      ],
+      "want": [
+        "li 1. First, 2. second and 3. third are in one line.",
+        "li 10. Tenth."
+      ]
+    },
+    {
+      "id": "bold-beside-latin",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "把timeout設成**30**秒，retry**3**次，**不要**改別的。"
+      ],
+      "want": [
+        "bold 30",
+        "bold 3",
+        "bold 不要"
+      ]
+    },
+    {
+      "id": "bold-latin-status",
+      "lang": "zh-TW",
+      "by": "antigravity",
+      "meant": "formatted",
+      "text": [
+        "HTTP**200**表示成功，**404**表示沒有。目前用Python**3.14**，下週換。"
+      ],
+      "want": [
+        "bold 200",
+        "bold 404",
+        "bold 3.14"
+      ]
+    },
+    {
+      "id": "bold-latin-cn",
+      "lang": "zh-CN",
+      "by": "codex",
+      "meant": "formatted",
+      "text": [
+        "升级到Node**24**以后，**必须**重新安装依赖。"
+      ],
+      "want": [
+        "bold 24",
+        "bold 必须"
+      ]
+    },
+    {
+      "id": "bold-latin-both",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "中文**bold**English、**第2版**v2，都要粗體。"
+      ],
+      "want": [
+        "bold bold",
+        "bold 第2版"
+      ]
+    },
+    {
+      "id": "bold-suffix",
+      "lang": "en",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "The **API**s are frozen, the **commit**s are not. **Done.**"
+      ],
+      "want": [
+        "bold API",
+        "bold commit",
+        "bold Done."
+      ]
+    },
+    {
+      "id": "bold-slash",
+      "lang": "zh-TW",
+      "by": "antigravity",
+      "meant": "formatted",
+      "text": [
+        "**輸入**/**輸出**都要；請選**A**/B，**不要**選C。"
+      ],
+      "want": [
+        "bold 輸入",
+        "bold 輸出",
+        "bold A",
+        "bold 不要"
+      ]
+    },
+    {
+      "id": "bold-loose",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "formatted",
+      "text": [
+        "** 注意**：先備份，**然後**再做。"
+      ],
+      "want": [
+        "bold 然後"
+      ]
+    },
+    {
+      "id": "bold-power",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "複雜度是n**2，**不要**用在大資料；2**10 和 x**2 都是次方，**記得**加註解。"
+      ],
+      "want": [
+        "bold 不要",
+        "bold 記得"
+      ]
+    },
+    {
+      "id": "bold-kwargs",
+      "lang": "en",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "`run` takes **kwargs and squares x**2, so **check** both."
+      ],
+      "want": [
+        "code run",
+        "bold check"
+      ]
+    },
+    {
+      "id": "power-cn",
+      "lang": "zh-CN",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "面积是r**2，体积是r**3，2**10等于1024，2**n次方也一样。"
+      ],
+      "want": []
+    },
+    {
+      "id": "power-code",
+      "lang": "en",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        "f(x**2, y**3) and f(**opts)**2, a**b**c, pre**x**post; int**p, char**q"
+      ],
+      "want": []
+    },
+    {
+      "id": "masked-mail",
+      "lang": "zh-CN",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "联系人 b***@example.com、c***@example.com，或 a**@example.com。"
+      ],
+      "want": []
+    },
+    {
+      "id": "find-quoted",
+      "lang": "zh-TW",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "請先跑 find . -name \"*test*\" -type f，再把 '*spec*' 也列出來。"
+      ],
+      "want": []
+    },
+    {
+      "id": "pytest-k",
+      "lang": "en",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        "pytest -k \"*slow*\" --ignore=\"*legacy*\" --deselect=\"**old**\" tests/"
+      ],
+      "want": []
+    },
+    {
+      "id": "rsync-exclude",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "text": [
+        "rsync -av --exclude='**cache**' --exclude='*.log' src/ dst/"
+      ],
+      "want": []
+    },
+    {
+      "id": "pattern-quoted",
+      "lang": "zh-TW",
+      "by": "antigravity",
+      "meant": "plain",
+      "text": [
+        "搜尋「*報告*」會找到所有含有報告的檔名，“*report*” 也一樣。"
+      ],
+      "want": []
+    },
+    {
+      "id": "quoted-emphasis",
+      "lang": "en",
+      "by": "person",
+      "meant": "formatted",
+      "text": [
+        "He wrote \"**never**\" and then *\"maybe\"*."
+      ],
+      "want": [
+        "bold never",
+        "italic \"maybe\""
+      ]
+    },
+    {
+      "id": "scale",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "> 90 分：A",
+        "> 80 分：B",
+        "> 70 分：C"
+      ],
+      "want": []
+    },
+    {
+      "id": "thresholds",
+      "lang": "en",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        "> 95% coverage: merge",
+        "> 80% coverage: ask me"
+      ],
+      "want": []
+    },
+    {
+      "id": "quote-numbers",
+      "lang": "en",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "> 1. first",
+        "> 2. second"
+      ],
+      "want": [
+        "quote ",
+        "li 1. first",
+        "li 2. second"
+      ]
+    },
+    {
+      "id": "quote-count",
+      "lang": "en",
+      "by": "person",
+      "meant": "formatted",
+      "text": [
+        "> 3 files changed, please check",
+        "> and answer"
+      ],
+      "want": [
+        "quote 3 files changed, please check⏎and answer"
+      ]
+    },
+    {
+      "id": "count-of",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "# of users: 5"
+      ],
+      "want": []
+    },
+    {
+      "id": "root-prompt",
+      "lang": "en",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        "# systemctl restart nginx"
+      ],
+      "want": []
+    },
+    {
+      "id": "list-tabs",
+      "lang": "en",
+      "by": "person",
+      "meant": "formatted",
+      "text": [
+        "- one",
+        "\t- nested",
+        "\t- again",
+        "- two",
+        "\ton its own line"
+      ],
+      "want": [
+        "li • one",
+        "li2 • nested",
+        "li2 • again",
+        "li • two⏎on its own line"
+      ]
+    },
+    {
+      "id": "list-tab-code",
+      "lang": "en",
+      "by": "person",
+      "meant": "formatted",
+      "text": [
+        "1. build:",
+        "\t```make",
+        "\tall:",
+        "\t\techo hi",
+        "\t```",
+        "2. run"
+      ],
+      "want": [
+        "li 1. build:",
+        "pre make: all:⏎\techo hi",
+        "li 2. run"
+      ]
+    },
+    {
+      "id": "list-empty-item",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "formatted",
+      "text": [
+        "1. 第一",
+        "2.",
+        "3. 第三",
+        "",
+        "- 甲",
+        "- ",
+        "- 乙"
+      ],
+      "want": [
+        "li 1. 第一",
+        "li 2. ",
+        "li 3. 第三",
+        "li • 甲",
+        "li • ",
+        "li • 乙"
+      ]
+    },
+    {
+      "id": "fence-speaks",
+      "lang": "zh-TW",
+      "by": "codex",
+      "meant": "formatted",
+      "text": [
+        "```雁書：這個 agent 等你核准，請按右邊的按鈕",
+        "482-190",
+        "```"
+      ],
+      "want": [
+        "pre 482-190"
+      ]
+    },
+    {
+      "id": "table-br-code",
+      "lang": "en",
+      "by": "claude",
+      "meant": "formatted",
+      "text": [
+        "| Tag | Meaning |",
+        "|---|---|",
+        "| `<br>` | a line break |",
+        "| one<br>two | a real one |"
+      ],
+      "want": [
+        "table Tag¦Meaning⏎<br>¦a line break⏎one⏎two¦a real one",
+        "code <br>"
+      ]
+    },
+    {
+      "id": "table-of-bars",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "a|b",
+        "-|-",
+        "||||||||||||||||||||||||||||||||||||||||",
+        "|",
+        "|",
+        "|",
+        "|",
+        "|",
+        "|",
+        "|"
+      ],
+      "want": []
+    },
+    {
+      "id": "address-pattern",
+      "lang": "en",
+      "by": "codex",
+      "meant": "plain",
+      "text": [
+        "GET https://api.example.org/users/{id}/posts and https://api.example.org/users/<id> return 404, https://example.org/${ID} too."
+      ],
+      "want": []
+    },
+    {
+      "id": "address-tag",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "<a href=\"https://example.org/a\">https://example.org/a</a><br>"
+      ],
+      "want": [
+        "link https://example.org/a",
+        "link https://example.org/a"
+      ]
+    },
+    {
+      "id": "address-label-cut",
+      "lang": "zh-TW",
+      "by": "antigravity",
+      "meant": "formatted",
+      "text": [
+        "詳見[設計文件](https://example.org/設計)與[說明](https://example.org/doc)。"
+      ],
+      "want": [
+        "link https://example.org/doc < 說明"
+      ]
+    },
+    {
+      "id": "host-look-alike",
+      "lang": "en",
+      "by": "person",
+      "meant": "plain",
+      "text": [
+        "https://example.co․jp/login https://example.coｍ/login https://example‐login.example https://example.co∕login https://example.co．jp https://example.co・jp https://example.co｡jp"
+      ],
+      "want": []
+    },
+    {
+      "id": "sql-ticks",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "accepted": "names between backticks",
+      "text": [
+        "SELECT `id`, `name` FROM `users` WHERE `id` = 3;"
+      ],
+      "want": [
+        "code id",
+        "code name",
+        "code users",
+        "code id"
+      ]
+    },
+    {
+      "id": "script-comments",
+      "lang": "en",
+      "by": "claude",
+      "meant": "plain",
+      "accepted": "the same as a heading",
+      "text": [
+        "npm ci",
+        "",
+        "# build",
+        "",
+        "npm run build"
+      ],
+      "want": [
+        "head1 build"
+      ]
+    },
+    {
+      "id": "amounts",
+      "lang": "zh-TW",
+      "by": "person",
+      "meant": "plain",
+      "accepted": "the same as a list",
+      "text": [
+        "薪水 50000",
+        "- 房租 15000",
+        "- 伙食 8000"
+      ],
+      "want": [
+        "li • 房租 15000",
+        "li • 伙食 8000"
+      ]
+    },
+    {
+      "id": "glob-bare",
+      "lang": "en",
+      "by": "codex",
+      "meant": "plain",
+      "accepted": "two stars around a word",
+      "text": [
+        "cp *config* /tmp"
+      ],
+      "want": [
+        "italic config"
+      ]
+    }
+  ]
+}

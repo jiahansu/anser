@@ -6,7 +6,7 @@ import AppAvatar from '../components/AppAvatar.vue'
 import AppIcon from '../components/AppIcon.vue'
 import CopyButton from '../components/CopyButton.vue'
 import KickDialog, { type KickTarget } from '../components/KickDialog.vue'
-import NameDialog from '../components/NameDialog.vue'
+import NameInPlace from '../components/NameInPlace.vue'
 import OnlineStatus from '../components/OnlineStatus.vue'
 import OwnName from '../components/OwnName.vue'
 import PaneHeader from '../components/PaneHeader.vue'
@@ -39,7 +39,6 @@ const kicking = ref<KickTarget | null>(null)
 const removing = ref<RemoveTarget | null>(null)
 /** Its own user and admins, until it is removed. */
 const manages = computed(() => !!agent.value && !agent.value.removed && canRemove(agent.value, session.me))
-const naming = ref(false)
 /** Kept while the dialog closes, when the agent has been read again already. */
 const own = computed(() => agent.value?.own_name ?? agent.value?.name ?? '')
 const aliasHint = computed(() => {
@@ -73,25 +72,31 @@ const settle = () => nextTick(() => heading.value?.focus())
     <PaneHeader :title="t('agentInfo.title')" :back="{ to: direct ? `/a/${aid}` : `/agents/${aid}`, label: t('agentInfo.back') }" />
     <template v-if="agent">
       <div class="facts rows">
-        <div class="has-acts">
-          <div class="row">
-            <AppAvatar :brand="agent.brand" />
-            <div class="grow">
-              <span class="row wrap-row name"><strong class="wrap">{{ agent.name }}</strong><PublicBadge v-if="agent.public" /></span>
-              <div class="wrap"><OwnName :agent="agent" /></div>
-              <div><OnlineStatus :agent="agent" class="muted" /></div>
-            </div>
+        <div class="row top">
+          <AppAvatar :brand="agent.brand" />
+          <div class="grow">
+            <span class="row wrap-row name"
+              ><NameInPlace
+                v-if="manages"
+                :key="agent.id"
+                :shown="agent.name"
+                :action="agent.own_name ? t('agentInfo.alias.changeAria', { name: agent.name }) : t('agentInfo.alias.addAria', { name: agent.name })"
+                :label="t('agentInfo.alias.label')"
+                :hint="aliasHint"
+                :initial="agent.name"
+                :missing="agent.own_name ? t('agentInfo.alias.missing') : undefined"
+                :away="agent.own_name ? { label: t('agentInfo.alias.remove'), run: () => setAlias(null) } : undefined"
+                :next="holder"
+                :run="setAlias"
+              /><strong v-else class="wrap">{{ agent.name }}</strong><PublicBadge v-if="agent.public"
+            /></span>
+            <div class="wrap"><OwnName :agent="agent" /></div>
+            <div><OnlineStatus :agent="agent" class="muted" /></div>
           </div>
-          <button v-if="manages" type="button" class="btn" :aria-label="agent.own_name ? t('agentInfo.alias.changeAria', { name: agent.name }) : t('agentInfo.alias.addAria', { name: agent.name })" @click="naming = true">
-            {{ agent.own_name ? t('agentInfo.alias.change') : t('agentInfo.alias.add') }}
-          </button>
         </div>
-        <div class="has-acts">
-          <div class="wrap">
-            <div class="tiny muted">{{ t('agentInfo.id') }}</div>
-            <strong>{{ agent.id }}</strong>
-          </div>
-          <CopyButton :text="agent.id" :what="t('agentInfo.copyWhat')" />
+        <div>
+          <div class="tiny muted">{{ t('agentInfo.id') }}</div>
+          <div class="value"><strong class="wrap">{{ agent.id }}</strong><CopyButton small :text="agent.id" :what="t('agentInfo.copyWhat')" /></div>
         </div>
         <div>
           <div class="tiny muted">{{ t('common.label.cli') }}</div>
@@ -147,18 +152,6 @@ const settle = () => nextTick(() => heading.value?.focus())
           <span id="remove-hint" class="tiny muted">{{ t('agentInfo.remove.hint') }}</span>
         </div>
       </div>
-      <NameDialog
-        v-model:open="naming"
-        :title="agent.own_name ? t('agentInfo.alias.titleChange', { name: agent.name }) : t('agentInfo.alias.titleAdd', { name: agent.name })"
-        :label="t('agentInfo.alias.label')"
-        :action="t('common.action.save')"
-        :hint="aliasHint"
-        :initial="agent.own_name ? agent.name : ''"
-        :missing="agent.own_name ? t('agentInfo.alias.missing') : undefined"
-        :away="agent.own_name ? { label: t('agentInfo.alias.remove'), run: () => setAlias(null) } : undefined"
-        :next="holder"
-        :run="setAlias"
-      />
       <KickDialog v-model:target="kicking" @done="settle" />
       <RemoveDialog v-model:target="removing" @done="settle" />
       <PublicDialog v-model:open="switching" :agent="agent" />

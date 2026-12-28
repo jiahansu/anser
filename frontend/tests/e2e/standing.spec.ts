@@ -1,7 +1,7 @@
 /** Public agents, which everybody uses: the box, the switch, bringing in, writing. And agents without a session, which
     admins manage. */
 import type { Page } from '@playwright/test'
-import { API, bubble, composer, dialog, expect, info, list, main, opened, openInfo, test } from './app.ts'
+import { API, bubble, choose, composer, dialog, expect, info, list, main, more, opened, openInfo, test } from './app.ts'
 
 const HELPER = '公用助理'
 
@@ -85,7 +85,7 @@ test('everybody has a private chat with it that no other user sees, and is told 
   await page.goto(`/agents/${id}`)
   await main(page).getByRole('link', { name: `和 ${HELPER} 私下對話` }).click()
   await expect(page).toHaveURL(`/a/${id}`)
-  await expect(main(page)).toContainText('公用 agent，其他使用者看不到，它的使用者看得到')
+  await expect(main(page)).toContainText('公用 agent，其他使用者看不到，它的使用者和能登入主機的人看得到')
   await expect(main(page).getByRole('article')).toHaveCount(0)
   await expect(main(page)).toContainText('其他使用者看不到這裡的內容，但架設它的人看得到：訊息會經過那台電腦，和那裡登入的 AI 帳號。它會看到你的名稱和 e-mail。')
   // Hermes is one that has rules about people.
@@ -112,7 +112,7 @@ test('its question reaches the person it asks', async ({ page, mock }) => {
   const asked = main(page).getByRole('article').filter({ hasText: '截圖要放哪個資料夾？' })
   await expect(asked).toContainText('問 chen')
   await expect(asked).toContainText('等 chen 回覆')
-  await expect(asked.getByRole('button')).toHaveCount(0)
+  await expect(asked.locator('.question').getByRole('button')).toHaveCount(0)
 })
 
 test('admins add one and see its key exactly once', async ({ page, mock, context }) => {
@@ -171,7 +171,7 @@ test('admins see where its key was last used and can tie the key to addresses', 
   await mock.do('seenFrom', HELPER, '198.51.100.23')
   await expect(row).toContainText('上次呼叫來自 198.51.100.23，')
 
-  await row.getByRole('button', { name: `限制來源：${HELPER}` }).click()
+  await choose(page, HELPER, `限制來源：${HELPER}`)
   const sources = dialog(page).getByLabel(/^允許的 IP 位址或網段/)
   await expect(sources).toBeFocused()
   await expect(dialog(page)).toContainText('它上次是從 198.51.100.23 呼叫的。')
@@ -199,11 +199,24 @@ test('admins rename, re-key, disable and restore one', async ({ page, mock }) =>
   const rows = main(page).getByRole('listitem')
   await expect(rows).toHaveText([/公用助理/])
   await page.getByRole('button', { name: `改名：${HELPER}` }).click()
-  await dialog(page).getByLabel('名稱').fill('小幫手')
-  await dialog(page).getByRole('button', { name: '改名' }).click()
+  // Where it stands: nothing else is to be done with it meanwhile.
+  const name = rows.getByLabel('名稱')
+  await expect(name).toBeFocused()
+  await expect(more(page, HELPER)).toBeHidden()
+  await expect(rows.getByText(/^(公用|待命中|前端改版)$/).filter({ visible: true })).toHaveCount(0)
+  await name.fill('')
+  await name.press('Enter')
+  await expect(rows.getByRole('alert')).toHaveText('請輸入名稱。')
+  await name.fill('不要這個')
+  await name.press('Escape')
+  await expect(page.getByRole('button', { name: `改名：${HELPER}` })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await name.fill('小幫手')
+  await name.press('Enter')
   await expect(rows).toHaveText([/小幫手/])
+  await expect(page.getByRole('button', { name: '改名：小幫手' })).toBeFocused()
 
-  await page.getByRole('button', { name: '更換金鑰：小幫手' }).click()
+  await choose(page, '小幫手', '更換金鑰：小幫手')
   await expect(dialog(page)).toContainText('舊的金鑰會馬上失效')
   await expect(dialog(page)).toContainText('新的金鑰只顯示一次：先打開放金鑰的檔案。')
   await dialog(page).getByRole('button', { name: '更換金鑰' }).click()
@@ -211,9 +224,11 @@ test('admins rename, re-key, disable and restore one', async ({ page, mock }) =>
   await expect(dialog(page).last()).toContainText('只顯示這一次')
   await dialog(page).getByRole('button', { name: '我已經存好了' }).click()
 
-  await page.getByRole('button', { name: '停用 小幫手' }).click()
+  await choose(page, '小幫手', '停用 小幫手')
   await dialog(page).getByRole('button', { name: '停用' }).click()
   await expect(rows).toHaveText([/小幫手.*不在任何群組.*已停用/s])
+  // Nothing more to do with it than to bring it back, and that is a button.
+  await expect(more(page, '小幫手')).toHaveCount(0)
   expect((await mock.group('前端改版')).member_count).toBe(5)
   await page.goto(`/g/${API}/info`)
   await info(page).getByRole('button', { name: '加入公用 agent' }).click()
@@ -307,7 +322,7 @@ test('its user makes a connected agent public and private again; others keep wha
   await dialog(page).getByRole('button', { name: '取消公用' }).click()
   await expect(info(page).getByRole('list')).not.toContainText('前端改版')
   await expect(info(page).getByRole('list')).toContainText('API v2 遷移')
-  await expect(main(theirs)).toContainText('claude-後端 不再是公用 agent，現在只有 lin 能私下寫給它。這裡的訊息還可以看。')
+  await expect(main(theirs)).toContainText('現在只有 lin 能私下寫給 claude-後端。')
   await expect(bubble(theirs, '對照表在哪裡？')).toBeVisible()
   await expect(bubble(theirs, '還有一件事')).toContainText('沒有收到')
   await expect(composer(theirs)).toHaveCount(0)

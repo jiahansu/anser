@@ -7,10 +7,12 @@ import { list, t } from '../i18n/index.ts'
 import { scrollInPane } from '../lib/a11y.ts'
 import { choiceLabel } from '../lib/format.ts'
 import { begun, detailsOf, headOf, kindOf, missing, newDraft, toAnswers } from '../lib/forms.ts'
+import { parse, plain } from '../lib/markdown.ts'
 import { useRest } from '../lib/rest.ts'
 import { useDrafts } from '../stores/drafts.ts'
 import ActionRow from './ActionRow.ts'
 import FormAnswers from './FormAnswers.vue'
+import MessageText from './MessageText.vue'
 
 const props = defineProps<{ question: QuestionOut; sending: boolean; error: string }>()
 const emit = defineEmits<{ send: [answers: FormAnswer[]] }>()
@@ -32,8 +34,17 @@ const item = computed(() => form.value[draft.at])
 const entry = computed(() => draft.answers[draft.at]!)
 const kind = computed(() => item.value && kindOf(item.value))
 const many = computed(() => kind.value === 'pick_several')
-const asked = computed(() => item.value?.question ?? props.question.text)
-const details = computed(() => detailsOf(asked.value).trim())
+/** The question, and below it what explains it. One of the form as typed; the text of a single one formatted, and whole
+    below its first line where that opens a block of code, a list or a table. */
+const asked = computed(() => {
+  const own = item.value?.question
+  if (own) return { head: [headOf(own)], details: detailsOf(own).trim() }
+  const { text } = props.question
+  const tree = parse(text)
+  const [first] = tree[0]?.is === 'head' ? tree : parse(headOf(text))
+  if (tree[0] && 'kids' in tree[0] && first && 'kids' in first) return { head: first.kids, details: detailsOf(text).trim() }
+  return { head: [headOf(plain(tree).trim() || text)], details: text }
+})
 const hint = computed(() => (many.value ? t('question.form.several') : kind.value === 'agree_disagree' ? t('question.form.noApproval') : ''))
 const fieldLabel = computed(() => (!item.value?.options.length || entry.value.none ? t('question.form.text') : kind.value === 'agree_disagree' ? t('question.form.reason') : t('question.form.own')))
 const label = computed(() => {
@@ -94,14 +105,14 @@ async function primary(): Promise<void> {
   <form ref="root" class="form" :class="{ resting }" novalidate :data-begun="begun(draft) || undefined" @submit.prevent="primary">
     <div v-if="!single" class="bars" aria-hidden="true"><i v-for="(_, k) in form" :key="k" :class="{ past: k <= draft.at }" /></div>
 
-    <fieldset v-if="item" :key="draft.at" :aria-describedby="[details && `${id}-d`, hint && `${id}-h`].filter(Boolean).join(' ') || undefined">
+    <fieldset v-if="item" :key="draft.at" :aria-describedby="[asked.details && `${id}-d`, hint && `${id}-h`].filter(Boolean).join(' ') || undefined">
       <legend ref="head" tabindex="-1">
         <span v-if="!single" class="at small muted"
           >{{ t('question.form.step', { no: draft.at + 1, total: form.length }) }} <span v-if="item.optional" class="tag">{{ t('question.form.optional') }}</span></span
         >
-        <span class="ask">{{ headOf(asked) }}</span>
+        <MessageText class="ask" :line="asked.head" />
       </legend>
-      <p v-if="details" :id="`${id}-d`" class="details">{{ details }}</p>
+      <MessageText v-if="asked.details" :id="`${id}-d`" class="details" :text="asked.details" />
       <p v-if="hint" :id="`${id}-h`" class="small muted">{{ hint }}</p>
       <label v-for="(option, k) in item.options" :key="option.label" class="choice">
         <input
@@ -218,11 +229,6 @@ legend {
 }
 .ready {
   font-weight: 700;
-}
-.details {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  unicode-bidi: isolate;
 }
 .choice {
   display: flex;

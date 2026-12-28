@@ -2,6 +2,7 @@
     for the file rows `OpOut` in ../api/types.ts. An action this version does not know still shows, by its own name. */
 import type { OpOut } from '../api/types.ts'
 import { t, tCode, type MessageKey } from '../i18n/index.ts'
+import { targetName, whenText } from './backup.ts'
 
 /** A heading of the filter with its actions. Worded when read, so that a list drawn from it follows the language. */
 const heading = (label: () => string, actions: readonly string[]) => ({
@@ -30,6 +31,7 @@ export const ACTION_GROUPS: { label: string; actions: Record<string, string> }[]
     ['signed_in', 'connect_code_replaced', 'user_requested', 'user_added', 'user_approved', 'user_rejected', 'user_disabled', 'user_enabled', 'admin_granted', 'admin_revoked', 'domain_added', 'domain_removed'],
   ),
   heading(() => t('common.page.standing'), ['standing_created', 'standing_renamed', 'standing_disabled', 'standing_enabled', 'standing_taken_over', 'standing_sources', 'key_rotated']),
+  heading(() => t('common.page.backup'), ['backup_on', 'backup_off', 'backup_changed', 'backup_asked']),
 ]
 
 /** What a request asks for: `detail.kind` is `join`, `create` or `recognise`. Each is a sentence of its own. */
@@ -48,6 +50,15 @@ const LOST: Record<string, MessageKey> = {
   left: 'ops.text.lead_lost.left',
   lapsed: 'ops.text.lead_lost.lapsed',
   offline: 'ops.text.lead_lost.offline',
+}
+
+/** One row per thing that was changed: `detail.change`. */
+function backupChange(who: string, change: string, from: string, to: string): string {
+  const when = change === 'when' ? whenText(to) : null
+  if (when) return t('ops.text.backup_changed.when', { who, when })
+  if (change === 'keep' && from && to) return t('ops.text.backup_changed.keep', { who, from, to })
+  if (change === 'target' && from && to) return t('ops.text.backup_changed.target', { who, from: targetName(from), to: targetName(to) })
+  return t('ops.text.backup_changed.other', { who })
 }
 
 export function describeOp(op: OpOut): string {
@@ -180,6 +191,14 @@ export function describeOp(op: OpOut): string {
       return t('ops.text.standing_disabled', { who, agent })
     case 'standing_enabled':
       return t('ops.text.standing_enabled', { who, agent })
+    case 'backup_on':
+      return t('ops.text.backup_on', { who })
+    case 'backup_off':
+      return t('ops.text.backup_off', { who })
+    case 'backup_changed':
+      return backupChange(who, text('change'), text('from'), text('to'))
+    case 'backup_asked':
+      return t('ops.text.backup_asked', { who })
     default:
       return t('common.labelled', { label: who, value: op.action })
   }

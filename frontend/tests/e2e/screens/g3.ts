@@ -1,6 +1,6 @@
 /** Screens of the door and the to-do: sign-in, account states, requests, questions, agent data. Walked by `../screens.spec.ts`. */
 import type { Page } from '@playwright/test'
-import { API, dialog, expect, main, opened, tr } from '../app.ts'
+import { API, expect, info, main, opened, tr } from '../app.ts'
 import { agentPath, endedAgent, whereItRuns, type Screen } from './shared.ts'
 
 /** The agent whose row in the to-do opens the kick and the remove dialog. */
@@ -80,25 +80,23 @@ export const screens: Screen[] = [
   { name: 'agents-alias', path: '/agents', before: alias('claude-後端', '後端') },
   { name: 'group-alias', path: `/g/${API}`, before: alias('claude-後端', '後端') },
   { name: 'group-info-alias', path: `/g/${API}/info`, before: alias('claude-後端', '後端') },
-  { name: 'dialog-alias', path: agentPath('codex-測試', '/agents', '/info'), after: async (page) => {
+  { name: 'agent-info-alias-edit', path: agentPath('codex-測試', '/agents', '/info'), after: async (page) => {
     await page.getByRole('button', { name: tr('agentInfo.alias.addAria', { name: 'codex-測試' }) }).click()
-    await opened(page, tr('agentInfo.alias.titleAdd', { name: 'codex-測試' }))
+    await expect(info(page).getByRole('textbox', { name: tr('agentInfo.alias.label') })).toBeFocused()
   } },
-  { name: 'dialog-alias-taken', path: agentPath('後端', '/agents', '/info'), before: alias('claude-後端', '後端'), after: async (page) => {
+  { name: 'agent-info-alias-taken', path: agentPath('後端', '/agents', '/info'), before: alias('claude-後端', '後端'), after: async (page) => {
     await page.getByRole('button', { name: tr('agentInfo.alias.changeAria', { name: '後端' }) }).click()
-    await opened(page, tr('agentInfo.alias.titleChange', { name: '後端' }))
-    await dialog(page).getByRole('textbox', { name: tr('agentInfo.alias.label') }).fill('codex-測試')
-    await dialog(page).getByRole('button', { name: tr('common.action.save'), exact: true }).click()
-    await expect(dialog(page)).toContainText(tr('errors.NAME_TAKEN.remove', { group: 'API v2 遷移', who: 'codex-測試' }))
+    await info(page).getByRole('textbox', { name: tr('agentInfo.alias.label') }).fill('codex-測試')
+    await info(page).getByRole('button', { name: tr('common.action.save'), exact: true }).click()
+    await expect(info(page)).toContainText(tr('errors.NAME_TAKEN.remove', { group: 'API v2 遷移', who: 'codex-測試' }))
   } },
   // Two of one alias: in the group that the second one joins it has a number.
   { name: 'todo-join-numbered', path: '/todo', before: numbered(false), after: (page) => page.locator('.item[data-kind=join]').last().scrollIntoViewIfNeeded() },
   { name: 'agent-info-numbered', path: agentPath('後端', '/agents', '/info'), before: numbered(true) },
-  { name: 'dialog-alias-numbered', path: agentPath('後端', '/agents', '/info'), before: numbered(true), after: async (page) => {
+  { name: 'agent-info-alias-numbered', path: agentPath('後端', '/agents', '/info'), before: numbered(true), after: async (page) => {
     await page.getByRole('button', { name: tr('agentInfo.alias.changeAria', { name: '後端' }) }).click()
-    await opened(page, tr('agentInfo.alias.titleChange', { name: '後端' }))
-    await dialog(page).getByRole('button', { name: tr('common.action.save'), exact: true }).click()
-    await expect(dialog(page).getByRole('link', { name: tr('agentInfo.alias.holder', { name: '後端' }) })).toBeVisible()
+    await info(page).getByRole('button', { name: tr('common.action.save'), exact: true }).click()
+    await expect(info(page).getByRole('link', { name: tr('agentInfo.alias.holder', { name: '後端' }) })).toBeVisible()
   } },
   { name: 'dialog-remove-agent', path: '/todo', after: async (page) => {
     await page.getByRole('button', { name: tr('common.action.removeOne', { name: OFFLINE }) }).click()

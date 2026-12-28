@@ -3,12 +3,12 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
 import type { Brand, ConnectBrand, ConnectOut, StandingOut } from '../api/types.ts'
-import ActionRow from '../components/ActionRow.ts'
 import AppAvatar from '../components/AppAvatar.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import FoldBox from '../components/FoldBox.vue'
 import KeyDialog, { keyFile, type ShownKey } from '../components/KeyDialog.vue'
-import NameDialog from '../components/NameDialog.vue'
+import MoreMenu from '../components/MoreMenu.vue'
+import NameInPlace from '../components/NameInPlace.vue'
 import OnlineStatus from '../components/OnlineStatus.vue'
 import PaneHeader from '../components/PaneHeader.vue'
 import PublicBadge from '../components/PublicBadge.vue'
@@ -33,7 +33,7 @@ async function load(): Promise<void> {
 onMounted(load)
 
 const key = ref<ShownKey | null>(null)
-type Ask = 'rename' | 'rotate' | 'disable' | 'sources'
+type Ask = 'rotate' | 'disable' | 'sources'
 const asking = ref<{ what: Ask; agent: StandingOut } | null>(null)
 /** Keeps the words while the dialog closes. */
 const subject = ref<StandingOut | null>(null)
@@ -43,7 +43,7 @@ function ask(what: Ask, agent: StandingOut): void {
 }
 const dialog = (what: Ask) =>
   computed({ get: () => asking.value?.what === what, set: (open: boolean) => void (open || (asking.value?.what === what && (asking.value = null))) })
-const [renaming, rotating, disabling, limiting] = [dialog('rename'), dialog('rotate'), dialog('disable'), dialog('sources')]
+const [rotating, disabling, limiting] = [dialog('rotate'), dialog('disable'), dialog('sources')]
 
 /** One address or network per line; none: the key works from anywhere. */
 const sources = ref('')
@@ -59,8 +59,14 @@ async function saveSources(): Promise<void> {
   await load()
 }
 
-async function rename(name: string): Promise<void> {
-  await api.updateStanding(subject.value!.id, { name })
+const more = (agent: StandingOut) => [
+  { label: t('standing.sources.action'), name: t('standing.sources.aria', { name: agent.name }), run: () => askSources(agent) },
+  { label: t('standing.rotate.action'), name: t('standing.rotate.aria', { name: agent.name }), run: () => ask('rotate', agent) },
+  { label: t('common.action.disable'), name: t('standing.disable.aria', { name: agent.name }), danger: true, run: () => ask('disable', agent) },
+]
+
+async function rename(agent: StandingOut, name: string): Promise<void> {
+  await api.updateStanding(agent.id, { name })
   announce(t('standing.rename.done', { name }))
   await load()
 }
@@ -153,27 +159,30 @@ const sourcesNote = computed(() => {
         </template>
         <p v-else-if="!directory.standing" class="muted" role="status">{{ t('common.loading') }}</p>
         <p v-else-if="!agents.length" class="muted">{{ t('standing.empty') }}</p>
-        <ul v-if="agents.length" class="rows four">
-          <li v-for="agent in agents" :id="`standing-${agent.id}`" :key="agent.id" class="has-acts" tabindex="-1">
+        <ul v-if="agents.length" class="rows many">
+          <li v-for="agent in agents" :id="`standing-${agent.id}`" :key="agent.id" :class="{ 'has-acts': agent.disabled }" tabindex="-1">
             <div class="row">
               <AppAvatar :brand="agent.brand" />
               <div class="grow wrap">
-                <span class="row wrap-row name"><strong>{{ agent.name }}</strong><PublicBadge v-if="agent.public" /></span>
+                <span class="row wrap-row name"
+                  ><NameInPlace
+                    :shown="agent.name"
+                    :action="t('common.action.renameOne', { name: agent.name })"
+                    :label="t('common.label.name')"
+                    :hint="t('standing.rename.hint')"
+                    :missing="t('standing.add.invalid')"
+                    :initial="agent.name"
+                    :run="(name) => rename(agent, name)"
+                  /><PublicBadge v-if="agent.public"
+                /></span>
                 <div class="small muted">{{ agent.groups.length ? named(agent.groups.map((group) => group.name)) : t('common.state.inNoGroup') }}</div>
                 <span v-if="agent.disabled" class="tag">{{ t('common.state.disabled') }}</span>
                 <OnlineStatus v-else :agent="agent" class="muted" />
                 <div class="tiny muted source">{{ sourceLine(agent) }}</div>
               </div>
+              <MoreMenu v-if="!agent.disabled" :label="t('common.action.more', { name: agent.name })" :items="more(agent)" />
             </div>
-            <ActionRow pairs>
-              <button type="button" class="btn" :aria-label="t('standing.rename.aria', { name: agent.name })" @click="ask('rename', agent)">{{ t('common.action.rename') }}</button>
-              <button v-if="agent.disabled" type="button" class="btn" :aria-label="t('standing.enable.aria', { name: agent.name })" @click="enable(agent)">{{ t('common.action.enable') }}</button>
-              <template v-else>
-                <button type="button" class="btn" :aria-label="t('standing.sources.aria', { name: agent.name })" @click="askSources(agent)">{{ t('standing.sources.action') }}</button>
-                <button type="button" class="btn" :aria-label="t('standing.rotate.aria', { name: agent.name })" @click="ask('rotate', agent)">{{ t('standing.rotate.action') }}</button>
-                <button type="button" class="btn danger" :aria-label="t('standing.disable.aria', { name: agent.name })" @click="ask('disable', agent)">{{ t('common.action.disable') }}</button>
-              </template>
-            </ActionRow>
+            <button v-if="agent.disabled" type="button" class="btn" :aria-label="t('standing.enable.aria', { name: agent.name })" @click="enable(agent)">{{ t('common.action.enable') }}</button>
             <p v-if="failed.get(agent.id)" class="error small full" role="alert">{{ failed.get(agent.id) }}</p>
           </li>
         </ul>
@@ -213,16 +222,6 @@ const sourcesNote = computed(() => {
         </FoldBox>
       </div>
     </div>
-    <NameDialog
-      v-model:open="renaming"
-      :title="t('standing.rename.title')"
-      :label="t('common.label.name')"
-      :action="t('common.action.rename')"
-      :hint="t('standing.rename.hint')"
-      :missing="t('standing.add.invalid')"
-      :initial="subject?.name ?? ''"
-      :run="rename"
-    />
     <ConfirmDialog v-model:open="rotating" :title="t('standing.rotate.title', { name: subject?.name ?? '' })" :action="t('standing.rotate.action')" :run="rotate">
       <p>{{ t('standing.rotate.body') }}</p>
     </ConfirmDialog>

@@ -4,7 +4,7 @@ may decide that, and what others may do with a public agent: sharing.py."""
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Agent, AgentKind, User
-from app.services import inbox, oplog, post
+from app.services import oplog, post, receipts
 from app.services.oplog import Action
 from app.texts import Event
 
@@ -26,7 +26,7 @@ async def end(session: AsyncSession, agent: Agent) -> None:
     for its answer would be refused. The agent must be locked."""
     if agent.public:
         agent.public = False
-        await inbox.drop_private_of_others(session, agent)
+        await receipts.drop_private_of_others(session, agent)
 
 
 async def _say(session: AsyncSession, agent: Agent, by: User, action: Action, event: Event) -> None:

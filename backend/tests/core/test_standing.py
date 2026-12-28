@@ -174,7 +174,11 @@ async def test_the_header_key_applies_to_every_call_and_is_not_restated(world: W
     for creds in (both, Credentials(agent_key=helper.key, session_id="run-3")):
         assert (await world.do(calls.begin, creds)).agent_key is None
     row = await world.row(helper)
-    assert (row.session_hash, row.key_epoch, row.client_version) == (None, 1, "1.1.1")
+    assert (row.session_hash, row.key_epoch) == (None, 1)
+    # The number of another CLI that tries the key does not stand behind "Hermes"; one that nobody says any more goes.
+    for brand, given, kept in (("hermes", "1.1.1", "1.1.1"), ("claude-code", "2.1.358", "1.1.1"), ("other", None, None)):
+        await world.do(calls.begin, Credentials(header_key=helper.key, brand=brand, client_version=given))
+        assert (await world.row(helper)).client_version == kept
     for wrong in (other.key, "ak_nonsense"):
         async with refused(Code.KEY_CONFLICT):
             await world.do(calls.begin, Credentials(header_key=helper.key, agent_key=wrong))

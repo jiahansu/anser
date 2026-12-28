@@ -3,6 +3,7 @@
     alone: its texts are as long as those in zh-TW. SHOTS=<dir> also saves a picture of each. The screens: one list per part
     of the app, `screens/`. */
 import { checkScreen, expect, main, settled, test, tr } from './app.ts'
+import { screens as backup } from './screens/backup.ts'
 import { uneven } from './buttons.ts'
 import { screens as shell } from './screens/g1.ts'
 import { screens as records } from './screens/g2.ts'
@@ -13,13 +14,14 @@ import { screens as forms } from './screens/g6.ts'
 import { screens as help } from './screens/g7.ts'
 import { screens as buttons } from './screens/buttons.ts'
 
-const SCREENS = [...shell, ...records, ...door, ...conversations, ...administration, ...forms, ...help, ...buttons]
+const SCREENS = [...shell, ...records, ...door, ...conversations, ...administration, ...forms, ...help, ...backup, ...buttons]
 
 /** One of each kind of page, and the longest texts. */
 const SIMPLIFIED = new Set([
-  ...['login', 'login-failed', 'account-pending', 'chats', 'group', 'group-start', 'group-info', 'group-paused', 'group-attached', 'group-file-picture', 'group-video', 'group-announcement-open', 'direct-public', 'agents', 'agent-info', 'agent-info-open', 'agent-info-unknown', 'agent-info-forgotten', 'agent-info-colleague', 'agent-info-public'],
+  ...['login', 'login-failed', 'account-pending', 'chats', 'group', 'group-start', 'group-info', 'group-written', 'group-paused', 'group-attached', 'group-file-picture', 'group-video', 'group-announcement-open', 'direct-public', 'direct-lead', 'agents', 'agent-info', 'agent-info-open', 'agent-info-unknown', 'agent-info-forgotten', 'agent-info-colleague', 'agent-info-public'],
   ...['todo', 'todo-joins', 'todo-join-wrong-code', 'todo-warnings', 'dialog-create-group', 'dialog-kick', 'dialog-group-icon', 'dialog-picture', 'dialog-announcement-by-agent', 'dialog-announcement-overtaken', 'search-results', 'log'],
   ...['profile', 'connect', 'connect-prompt', 'connect-code', 'connect-notes', 'connect-hermes', 'connect-approve', 'connect-by-hand', 'connect-public', 'standing', 'standing-steps', 'users', 'help', 'help-playing'],
+  ...['backup', 'backup-settings', 'backup-failed', 'backup-targets', 'dialog-backup-off', 'dialog-backup-fewer', 'todo-backup', 'log-backup'],
 ])
 
 test('every screen has a name of its own', () => {

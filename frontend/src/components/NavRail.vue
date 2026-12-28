@@ -84,6 +84,8 @@ const tabs: { id: Tab; to: string; label: MessageKey; icon: IconName }[] = [
   height: 1.25rem;
   padding: 0 0.3125rem;
   line-height: 1.25rem;
+  /* Three digits reach over the next tab at 320 px: the current one would paint over them. */
+  z-index: 1;
 }
 @container app (width < 47.5rem) {
   .rail {

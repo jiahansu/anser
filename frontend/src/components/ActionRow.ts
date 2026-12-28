@@ -1,6 +1,6 @@
 /** Actions of equal standing (AGENTS.md, "Buttons"): equal shares of the width side by side; one label without room on one
     line puts all under each other, never some of them. `decision`: the way back first, the action last; under each other the
-    action comes first, in the page as on the screen. `pairs`: four of one entry of a list, two by two before that. */
+    action comes first, in the page as on the screen. */
 import { Comment, Fragment, cloneVNode, defineComponent, h, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, type VNode } from 'vue'
 
 /** What a slot renders, out of the fragments of `v-for`. A `v-if` that shows nothing still counts here: the key of what
@@ -8,10 +8,10 @@ import { Comment, Fragment, cloneVNode, defineComponent, h, nextTick, onBeforeUn
 const flat = (nodes: VNode[]): VNode[] => nodes.flatMap((node) => (node.type === Fragment ? flat(node.children as VNode[]) : [node]))
 
 export default defineComponent({
-  props: { as: { type: String, default: 'div' }, decision: Boolean, pairs: Boolean },
+  props: { as: { type: String, default: 'div' }, decision: Boolean },
   setup(props, { slots }) {
     const root = ref<HTMLElement>()
-    const way = ref<'' | 'pairs' | 'under'>('')
+    const under = ref(false)
 
     /** Which way depends on the labels alone, in whatever language, text size and width. */
     async function measure(): Promise<void> {
@@ -20,19 +20,18 @@ export default defineComponent({
       const widths = () => [...box.children].map((child) => (child as HTMLElement).getBoundingClientRect().width)
       // As high as before all the while: a conversation that stands at its end would lose it.
       box.style.height = `${box.offsetHeight}px`
-      box.classList.remove('pairs', 'under')
+      box.classList.remove('under')
       const given = widths()
       box.classList.add('measured')
       const needed = widths()
       box.classList.remove('measured')
-      if (way.value) box.classList.add(way.value)
+      if (under.value) box.classList.add('under')
       box.style.height = ''
-      const half = (box.offsetWidth - (parseFloat(getComputedStyle(box).columnGap) || 0)) / 2
-      const now = needed.every((width, k) => width <= given[k]! + 0.5) ? '' : props.pairs && needed.length === 4 && Math.max(...needed) <= half + 0.5 ? 'pairs' : 'under'
-      if (now === way.value) return
+      const now = needed.some((width, k) => width > given[k]! + 0.5)
+      if (now === under.value) return
       // The nodes change places, and a node that moves loses the focus. Taken by somebody else meanwhile, it stays there.
       const held = document.activeElement
-      way.value = now
+      under.value = now
       await nextTick()
       if (held instanceof HTMLElement && box.contains(held) && document.activeElement === document.body) held.focus({ preventScroll: true })
     }
@@ -61,7 +60,7 @@ export default defineComponent({
       const actions = flat(slots.default?.() ?? [])
         .map((node, k) => cloneVNode(node, { key: node.key === null ? k : `own-${String(node.key)}` }))
         .filter((node) => node.type !== Comment)
-      return h(props.as, { ref: root, class: ['actions', way.value] }, way.value === 'under' && props.decision ? actions.reverse() : actions)
+      return h(props.as, { ref: root, class: ['actions', { under: under.value }] }, under.value && props.decision ? actions.reverse() : actions)
     }
   },
 })

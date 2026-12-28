@@ -63,6 +63,27 @@ def test_ordinary_code_words_are_no_keys(text: str) -> None:
 )
 def test_brand(client: str | None, agent: str | None, brand: str) -> None:
     assert identity.brand_of(client, agent) == brand
+
+
+@pytest.mark.parametrize(
+    ("client", "agent", "version"),
+    [
+        (("claude-code", "2.1.358"), "claude-code/2.1.358 (cli)", "2.1.358"),
+        (("antigravity-client", "v1.0.0"), "antigravity-client/1.6.4 (darwin)", "1.6.4"),
+        (None, "codex_cli_rs/0.180.0 (Mac OS 27.2; arm64)", "0.180.0"),
+        (None, "Mozilla/5.0 (Macintosh) Cursor/3.2.1 Chrome/140.0", "3.2.1"),
+        # What carries the call is no CLI.
+        (None, "python-httpx2/2.18.1", None),
+        (("hermes-agent", "1.1.1"), "python-httpx2/2.18.1", "1.1.1"),
+        (("gemini-cli", "0.9"), "node", "0.9"),
+        (("hermes-agent", ""), None, None),
+        (("my-tool", "2.0"), "my-tool/2.0", None),
+        (None, None, None),
+    ],
+)
+def test_the_version_is_that_of_the_cli(client: tuple[str, str] | None, agent: str | None, version: str | None) -> None:
+    brand = identity.brand_of(client[0] if client else None, agent)
+    assert identity.version_of(brand, client, agent) == version
     assert brand in identity.BRANDS
 
 
@@ -73,6 +94,22 @@ def test_session_from_meta() -> None:
     assert identity.session_from_meta("antigravity", agy) == "root"
     assert identity.session_from_meta("claude-code", {"sessionId": "not ours"}) is None
     assert identity.session_from_meta("codex", {"sessionId": 5}) is None
+
+
+async def test_a_key_that_was_typed_wrong_is_told_from_a_dead_one(world: World) -> None:
+    """A small model dropped a character, took the refusal for a lost key and mistyped the next one too (trial of 2026-12-28)."""
+    ann = await world.user()
+    agent = await world.agent(ann, await world.group(ann))
+    for key, says in (
+        (agent.key[:-1], "This is no whole agent_key: one has 54 characters, yours 53."),
+        (agent.key[:-1] + ("A" if agent.key[-1] != "A" else "B"), "This agent_key is not valid (any more)"),
+    ):
+        async with refused(Code.INVALID_KEY) as told:
+            await world.do(calls.begin, Credentials(agent_key=key))
+        said = told.error.message
+        assert (
+            said.startswith(says) and "First compare it with the one in the hub's last result" in said and agent.key not in said
+        )
 
 
 async def test_key_is_restated_and_never_stored(world: World) -> None:

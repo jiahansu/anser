@@ -15,6 +15,7 @@ fi
 # shellcheck disable=SC2086
 [ -z "${HOST_HOOK:-}" ] || printf '%s\n' $HOST_HOOK > /etc/yanshu-test
 ln -sf /mnt/docker.sock /run/docker.sock
-# Without systemd cron is a daemon of its own, which a test can stop; with it, one of its services.
-if command -v cron > /dev/null && [ "${1:-}" != /sbin/init ]; then cron; fi
+# Without systemd cron is a daemon of its own, which a test can stop; with it, one of its services. It is there, but holds
+# still: the backup job looks every minute, and a test starts it itself. "pkill -CONT -x cron" lets it go.
+if command -v cron > /dev/null && [ "${1:-}" != /sbin/init ]; then cron; pkill -STOP -x cron; fi
 exec "$@"

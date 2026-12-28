@@ -74,6 +74,8 @@ PAGE_CODES = (
     Code.DOMAIN_EXISTS,
     Code.TOO_MANY_DOMAINS,
     Code.DOMAIN_NOT_FOUND,
+    Code.BACKUP_RUNNING,
+    Code.BACKUP_HOST_AWAY,
 )
 # Every other `Code`: no answer of `/api` carries it to a page. Agents and shells get them (MCP, the wake check, `/files`);
 # the last two end a sign-in, which the page words from `/login?error=` by a list of its own.

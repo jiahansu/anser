@@ -73,17 +73,15 @@ def test_estimate_covers_the_rendered_message(sender: Origin, text: str) -> None
             assert rendered <= inbox.cost(item), (kind, rendered, inbox.cost(item))
 
 
-def _save_command(address: int) -> str:
-    """As long as `key_file.offer` makes it for a hub whose address has that many characters."""
+def _saving(address: int, *, moves: bool = False) -> results.Body:
+    """For a hub whose address has that many characters. A message that brings a new key never brings `moves`: the old file
+    went with the old key. One shown again after the save can."""
     url = "https://" + "c" * (address - len("https://")) + ids.KEY_LINK_PATH + "k" * 43
-    folder = key_file.FOLDER
-    return (
-        f"(umask 077; mkdir -p {folder} || exit; chmod 700 {folder} || exit; echo '*' | tee {folder}/.gitignore || exit; "
-        f"hostname | curl -fsS -o {folder}/k7q4m2x9bx6t.key '{url}' -G --data-urlencode host@-)"
-    )
+    command = key_file._save_command("k7q4m2x9bx6t", url, "k7q4m2x9bx6t" if moves else None)
+    return {"save_with": command, "save_note": texts.save_note(60, moves=moves)}
 
 
-def _with_the_key(messages: list[Item], *, more: bool) -> results.Body:
+def _with_the_key(messages: list[Item], *, more: bool, moves: bool = False) -> results.Body:
     """The largest result that also has the agent save its key."""
     say = {"more": more, "checked": False, "direct": True, "again": True, "stranger": True, "in_private": True}
     return {
@@ -94,25 +92,24 @@ def _with_the_key(messages: list[Item], *, more: bool) -> results.Body:
         "next": texts.handle(10**7, **say, save="first" if more else "last"),
         "agent_id": "a-33333333",
         "agent_key": _KEY,
-        "save_with": _save_command(60),
-        "save_note": texts.save_note(60),
         "groups": [],
         "groups_left_out": 999,
-    }
+    } | _saving(60, moves=moves)
 
 
 def test_what_saves_the_key_stays_within_its_estimate() -> None:
     """The two fields and the longer `next`, for an address of 60 characters."""
     say = {"more": False, "checked": False, "direct": True, "again": True}
     longer = max(len(texts.handle(7, **say, save=save)) for save in ("first", "last")) - len(texts.handle(7, **say))
-    fields = results.size({"save_with": _save_command(60), "save_note": texts.save_note(60)})
-    assert 1200 < fields + longer <= inbox.SAVE_BYTES, fields + longer
+    fields = results.size(_saving(60))
+    assert inbox.SAVE_BYTES - 100 < fields + longer <= inbox.SAVE_BYTES, fields + longer
     item = _item(_SENDERS["hub"], "joined")
     assert inbox.cost(replace(item, saves_key=True)) - inbox.cost(item) == inbox.SAVE_BYTES
 
 
+@pytest.mark.parametrize("moves", [True, False])
 @pytest.mark.parametrize("more", [True, False])
-def test_a_full_batch_that_saves_the_key_keeps_it(more: bool) -> None:
+def test_a_full_batch_that_saves_the_key_keeps_it(more: bool, moves: bool) -> None:
     """The approval first, then messages up to the last byte of the batch."""
     own = replace(_item(_SENDERS["hub"], "x" * 900), fields=None, saves_key=True)
     batch, room = [own], inbox.MAX_BYTES - inbox.cost(own)
@@ -121,7 +118,7 @@ def test_a_full_batch_that_saves_the_key_keeps_it(more: bool) -> None:
         batch.append(replace(empty, text="x" * min(700, room - inbox.cost(empty))))
         room -= inbox.cost(batch[-1])
     assert inbox.MAX_BYTES - inbox.cost(empty) <= sum(map(inbox.cost, batch)) <= inbox.MAX_BYTES
-    fitted = results.fit(_with_the_key(batch, more=more))
+    fitted = results.fit(_with_the_key(batch, more=more, moves=moves))
     assert fitted["agent_key"] == _KEY and fitted["save_with"] and fitted["save_note"]
     assert results.size(fitted | {"unread": 999_999}) <= results.LIMIT, results.size(fitted)
 
@@ -184,12 +181,13 @@ def _first_approval() -> Item:
         "first": True,
     }
     member = {"id": "a-22222222", "name": _NAME, "brand": "antigravity", "presence": "listening", "owner_name": _NAME}
-    shown = [member] * (inbox.FACT_BYTES // len(json.dumps(member, ensure_ascii=False).encode()))
+    announcement = _announcement(_SENDERS["lead"]).for_agent(standing=False)
+    shown = [member] * (inbox.member_room(announcement) // len(json.dumps(member, ensure_ascii=False).encode()))
     facts = {
         "other_members": shown,
         "other_members_left_out": 999,
         "paused": True,
-        "announcement": _announcement(_SENDERS["lead"]).for_agent(standing=False),
+        "announcement": announcement,
     }
     text = core_texts.for_agents(event) + core_texts.for_new_member(event, "a-33333333", facts)
     return replace(_item(_SENDERS["hub"], text), to=None, fields=facts, saves_key=True)
@@ -326,7 +324,9 @@ def test_the_computers_names_make_room_for_the_members() -> None:
     assert full["host_names_left_out"] is True and not any("host_name" in m for m in full["members"])
     over = results.with_members({"group": {}}, _members(99, longest), _ME)
     assert len(over["members"]) + over["members_left_out"] == 99 and over["host_names_left_out"] is True
-    assert "host_names_left_out" not in results.with_members({"group": {}}, _members(99, None), _ME)
+    for none in (None, ""):
+        assert "host_names_left_out" not in results.with_members({"group": {}}, _members(99, none), _ME)
+        assert not any("host_name" in m for m in results.with_members({"group": {}}, _members(1, none), _ME)["members"])
     assert max(results.size(body) for body in (few, full, over)) <= results.LIMIT - 20
 
 

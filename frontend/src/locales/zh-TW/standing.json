@@ -12,8 +12,6 @@
       "open": "金鑰不限來源"
     },
     "rename": {
-      "aria": "改名：{name}",
-      "title": "常駐 agent 改名",
       "hint": "它在每個群組裡都會改名。",
       "done": "已改名為 {name}"
     },

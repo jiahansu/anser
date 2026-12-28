@@ -1,4 +1,4 @@
-import { announced, API, composer, dialog, expect, list, main, test } from './app.ts'
+import { announced, API, choose, composer, dialog, expect, list, main, test } from './app.ts'
 
 test.describe('signed out', () => {
   test.use({ me: null })
@@ -195,7 +195,7 @@ test('disabling a user takes the agents, requests and questions of that user alo
   const [admin, chen] = [await mock.user('lin@example.com'), await mock.user('chen@example.com')]
   await mock.do('ask', 'agy-前端', 'API v2 遷移', '結帳頁要一起改嗎？')
   await page.goto('/me/users')
-  await page.getByRole('button', { name: '停用 chen@example.com' }).click()
+  await choose(page, 'chen@example.com', '停用 chen@example.com')
   await expect(dialog(page)).toContainText('他的 agent 會離開所有群組，等他核准的申請會取消，問他的問題也會結束。')
   await expect(dialog(page)).toContainText('這些不會自動回來')
   await dialog(page).getByRole('button', { name: '停用' }).click()
@@ -231,15 +231,15 @@ test('admins manage accounts', async ({ page }) => {
   await expect(row('wang@example.com')).toContainText('等待核准')
   await page.getByRole('button', { name: '核准 wang@example.com' }).click()
   await expect(row('wang@example.com')).toContainText('可以使用')
-  await page.getByRole('button', { name: '停用 lin@example.com' }).click()
+  await choose(page, 'lin@example.com', '停用 lin@example.com')
   await dialog(page).getByRole('button', { name: '停用' }).click()
   await expect(dialog(page).getByRole('alert')).toContainText('最後一位管理員')
   await dialog(page).getByRole('button', { name: '取消' }).click()
-  await page.getByRole('button', { name: '取消管理員：lin@example.com' }).click()
+  await choose(page, 'lin@example.com', '取消管理員：lin@example.com')
   await expect(row('lin@example.com').getByRole('alert')).toContainText('最後一位管理員')
-  await page.getByRole('button', { name: '設為管理員：chen@example.com' }).click()
+  await choose(page, 'chen@example.com', '設為管理員：chen@example.com')
   await expect(row('chen@example.com').locator('.tag', { hasText: '管理員' })).toBeVisible()
-  await page.getByRole('button', { name: '停用 chen@example.com' }).click()
+  await choose(page, 'chen@example.com', '停用 chen@example.com')
   await dialog(page).getByRole('button', { name: '停用' }).click()
   await expect(row('chen@example.com')).toContainText('已停用')
   await page.getByRole('button', { name: '恢復 chen@example.com' }).click()

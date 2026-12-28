@@ -1,6 +1,6 @@
 /** Screens of administration and setup: profile, connecting, public agents, accounts, approved domains. Walked by `../screens.spec.ts`. */
 import type { Page } from '@playwright/test'
-import { dialog, expect, main, opened, tr } from '../app.ts'
+import { choose, dialog, expect, main, opened, tr } from '../app.ts'
 import type { Screen } from './shared.ts'
 
 /** The admins' card of approved e-mail domains on the user administration page. */
@@ -99,7 +99,7 @@ export const screens: Screen[] = [
     await opened(page, tr('domains.remove.title', { domain: 'tw.example.org' }))
   } },
   { name: 'dialog-sources', path: '/me/standing', after: async (page) => {
-    await page.getByRole('button', { name: tr('standing.sources.aria', { name: '公用助理' }) }).click()
+    await choose(page, '公用助理', tr('standing.sources.aria', { name: '公用助理' }))
     await opened(page, tr('standing.sources.title', { name: '公用助理' }))
     await dialog(page).getByLabel(tr('standing.sources.label')).fill('203.0.113.7\n203.0.113.0/24')
   } },

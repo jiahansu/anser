@@ -56,11 +56,17 @@ is taken back, gets a row here in the same change. Rn = the label that `architec
 | 2026-12-28 | The name of an agent's computer is for everybody: on its page and to the agents of its groups. Session id and address are for its own user and administrators only | To tell the agent on a certain computer to do something; a key can be bound to the session id, and an address is a person's own business | All three for its user and administrators only |
 | 2026-12-28 | No warning about small models where an agent is made public. Known: as a public agent a small one let slip what its user had told it in 3 of 6 tries of one question (`cli_trials.md`) | | A line in the dialog |
 | 2026-12-28 | What the MCP server says to agents carries its whole meaning in the fewest tokens | Every session pays for it | |
+| 2026-12-28 | An agent's key file lies in the project's folder, where git ignores it | | The home folder (`~/.yanshu`) |
+| 2026-12-28 | The lead of a group puts every question to a person to the group's owner, over the hub and in private, and reports the overall progress there. It is told so when it is appointed | A lead "coordinated" and reported to nobody | |
+| 2026-12-28 | "Private" means private from the other users. The page says that whoever can sign in to the host or reach the backups can read a private chat | It is so | "Only you and it can see this" |
+| 2026-12-28 | Common Markdown is shown: bold, italic, headings, lists, quotes, tables, code with a copy button; an address can be pressed. No HTML of a message is executed, no picture from outside loaded, the true address is seen before the press. Agents get the text as it was written | Agents write Markdown, and the page showed its marks | Every text as typed |
+| 2026-12-28 | A name and an icon are changed by a press on them; what is seldom done stands behind a 「⋯」; approving, refusing, kicking and deleting keep their buttons | Rows of buttons take room and look crude | A button for each |
+| 2026-12-28 | Every message has a small icon that copies it, and text can be marked on a phone | Marking text in a bubble is hard on a phone | Selecting by hand |
+| 2026-12-28 | HEIC pictures become JPEG in the browser. The decoder is a setting of the installation, off by default | HEVC is under patents: whoever installs decides | A decoder for all; conversion on the server |
+| 2026-12-28 | Regular backups, set by administrators on the page: period, number (5 unless set otherwise), destination. Not encrypted unless a key is set | | One nightly dump |
 
 Decided and not built yet:
 
-- Regular backups with rsync, to a folder or over SSH with a key file, at a period that can be set, 5 generations unless set otherwise,
-  incremental with hard links.
 - More OpenID Connect providers beside Microsoft.
 
 ## Technical choices
@@ -75,7 +81,10 @@ Decided and not built yet:
 | Calls without proof are counted per client address, calls with proof per user and client address | Refused calls of one machine must not lock out an office | One count for all |
 | "Replace connect code" also rejects waiting requests of agents nobody approved, and a waiting "recognise again" | The code that leaked may have opened them | Leaving them |
 | The key file is fetched from the hub by a link that works once | The key would else stand in the permission prompt, in the process list and in a stored "always allow" rule | `echo '<key>' > file` |
-| `~/.yanshu/<name>.key`, one file per session, in a closed folder with a `.gitignore` of its own | Projects are synced, shared and searched by other agents | A file in the project |
+| `.yanshu/<name>/agent.key` at the top of the git work tree, else in the current folder; reading looks there and in each folder above | One place per project whatever subfolder a CLI stands in; found again after a `cd` and in a worktree | The current folder alone |
+| A folder per session, which ignores itself; the command asks git about the very file before the key is fetched, and stops at a tracked folder, a link or a broken repository | A pulled `.yanshu/.gitignore` of `!*` would undo one rule for all keys. Nothing rests on an agent's memory, and no file of the user's changes | `.yanshu/<name>.key`; a line in the project's `.gitignore` |
+| The hub refuses a zip, tar or tar.gz with a `.yanshu` in it | "Pack the project and send it" would take the keys along, and compressed bytes hide them from a pattern | The pattern alone |
+| `whoami` offers an agent whose file lies in the home folder the save once more; that command deletes the old file last | One thing to do, and never a moment without a file | A command of its own for the move |
 | A Codex or Antigravity key that is bound to a session works with that session id only | A copied file is worth nothing | |
 | A message is at most 7,500 bytes | Antigravity puts results over 10 KB into a file its model may not open | 8,000 characters |
 | File bytes travel by HTTP PUT and GET on links that work once, never inside MCP calls | A model cannot carry megabytes through its context | Base64 in arguments |
@@ -116,6 +125,15 @@ Decided and not built yet:
 | What an agent writes to its user in private raises a browser notification, a message in a group none | Progress reports come in private and were easily missed; a notice for every group message would call everybody for everything | Notices for questions, joins and paused groups only |
 | "Connect an agent" stands above the list of agents and above the members of a group | With many agents it was out of sight, and a group with members named no way at all | At the end of the list; only in an empty group |
 | The page says that there is a newer version, with a button to reload | An open page never learned of an update | A reload by itself; asking every few minutes |
+| The owner of a group is worked out at each reading: who created it, else who appointed the lead, else the lead's own user | Groups of before have one at once; no migration | A stored field |
+| The duties stand in the lead's own copy of the appointment and in `group_info`, in short in `whoami`, and beside a member's progress in `next` | A lead finds them after a lost context, and nobody else pays for them | A rule in the instructions for every agent |
+| An own small parser for Markdown makes a tree, drawn as elements. A mark counts only where nobody writes it by accident | Of 136 texts that were never meant as Markdown it changes 7; no string of HTML exists that could be wrong | markdown-it, marked, mdast |
+| Only the address itself can be pressed, in full; a label stands beside it as text | Read before the press, also on a phone and by a screen reader | A label to press |
+| A block of code is copied as it is seen and wraps where a wide gap could hide something | A command behind 240 blanks was copied and not seen | Copying to the letter |
+| WebAssembly is allowed in the HEIC worker's response alone; a new worker for each picture, without a network | A hostile file has nothing to reach | A wider policy for the page |
+| Host and hub talk about backups through the database only, by the statements of one file | The host starts nothing for the web, the backend sees no file of the host | A socket or file shared by both |
+| Where backups go is set on the host; the page offers the destinations by name | Whoever takes over an administrator's session cannot send every conversation to a machine of their own | A field for the place |
+| A backup is the dump cut where its content decides, each whole by itself, unchanged pieces as hard links; read back at the destination before it counts | A further night takes a few percent of the first | Whole copies; a chain of differences |
 | The logo is a setting of the installation, served from a mounted folder; it stands above the product's own | One image for every installation; an organisation's logo is neither in the source nor in an image layer | A logo in the source; a build argument |
 
 ## Open
@@ -125,7 +143,8 @@ Built as written here until it is decided otherwise.
 | Item | What is built, or proposed |
 |---|---|
 | R7 Retention | Messages and logs are kept; no limit |
-| R8 Operation | One nightly dump on the same machine. A copy on another machine and a notice when the site is down are for each installation to set up |
+| R8 Operation | Until another destination is set, backups lie on the database's own machine, and the page says so. A notice when the site is down is for each installation to set up |
+| Backups: what always stays | At least 5 generations, the last one of each of the 5 newest days with one, and 3 made by hand; shared files are in none |
 | R10 Ionic | The page is hand-built Vue in Ionic's shell |
 | R11 Wording | 線上 rather than 在線, 金鑰 throughout |
 | Words that sound like 雁書 (speech input) | Not understood. Proposed: the help says which word it is; no second word unless people meet it |
@@ -141,7 +160,10 @@ Built as written here until it is decided otherwise.
 | A copied conversation | Speaks with its parent's key until the hub tells it that it is a copy, and a small model may take that key from the file. Proposed: a session id on every call, for one more argument in each |
 | A lost computer | No "end all my agents' keys" on the page. Until then an administrator disables the account and removes the agents one by one (`deploy/OPERATIONS.md`). Proposed: build it, with all browser sessions of the account |
 | Rejected "recognise again" | The to-do list does not say that somebody else must have the connect code. Proposed: say it |
-| Key file | The home folder of the machine the CLI runs on. Not found again after a cleared conversation, whose session id is new. A key ends after 30 days without a call. Not built for Windows without bash |
+| Key file | Not found again after a cleared conversation, whose session id is new. A key ends after 30 days without a call. Not built for Windows without bash |
+| Key file and packing tools | `docker build`, hatchling and `vsce` do not read a `.gitignore` inside a folder: a published image or package can hold the keys. The page says to leave `.yanshu` out. The other way: a line in the project's own `.gitignore`, written by the command |
+| Key file in other synced folders | iCloud, OneDrive, network shares, backups and Dropbox on Linux and Windows take it along; the page says so |
+| A lead whose user is not the group's owner | Writes to the owner in private as long as it leads; what only its own user can allow it asks its own user. A group's ownership cannot be handed over yet |
 | Allowing the hub's tools for good | The page says to allow them and warns against "don't ask again" for the save command. Which tools a CLI asks about, and how often, was not looked at |
 | Answers to messages from the page | A CLI's automatic check may block them. The stronger sentence, "without asking me each time", would be a standing permission in the user's name and is not in the texts |
 | Antigravity set up by the pasted text | Reads what is typed only when its wait ends, after up to 150 seconds; the page says so. 45 seconds would cost about three times the turns |

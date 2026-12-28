@@ -63,7 +63,11 @@
       "standing_enabled": "Always-on: enabled",
       "standing_taken_over": "Always-on: taken over",
       "standing_sources": "Key sources limited",
-      "key_rotated": "Agent key replaced"
+      "key_rotated": "Agent key replaced",
+      "backup_on": "Backup turned on",
+      "backup_off": "Backup turned off",
+      "backup_changed": "Backup changed",
+      "backup_asked": "Backup requested"
     },
     "unnamed": {
       "agent": "an agent",
@@ -180,7 +184,16 @@
       "key_rotated": {
         "user": "{who} replaced {agent}’s key",
         "other": "{agent} has a new key"
-      }
+      },
+      "backup_on": "{who} turned on scheduled backup",
+      "backup_off": "{who} turned off scheduled backup",
+      "backup_changed": {
+        "when": "{who} changed the backup time to {when}",
+        "keep": "{who} changed the number of backups to keep from {from} to {to}",
+        "target": "{who} changed the backup destination from “{from}” to “{to}”",
+        "other": "{who} changed the backup settings"
+      },
+      "backup_asked": "{who} requested a backup"
     }
   }
 }

@@ -13,7 +13,8 @@
  *   `null` at the oldest.
  * - A write answers 204, except: `POST /groups` (GroupOut), the two message POSTs (MessageOut), the two that send files
  *   (201, a list of MessageOut), `POST /files` (201, UploadOut), creating an agent without a session (NewStanding), `rotate-key`
- *   (NewKey) and `POST /admin/domains` (201, DomainAdded).
+ *   (NewKey) and `POST /admin/domains` (201, DomainAdded). `POST /admin/backup/run` answers 202 without a body: the host takes
+ *   the request within a minute.
  * - `GET /files/{fid}` is opened as a link, not fetched: the bytes as `application/octet-stream` with `Content-Disposition:
  *   attachment`, for every user who can see the file's message. `GET /files/{fid}/picture`: the same answer for a file with a
  *   `picture`, fetched for its preview; `GET /files/{fid}/play`: of a file with `play`, in the parts (`Range`) a player asks
@@ -85,6 +86,8 @@ export const ERROR_CODES = [
   'DOMAIN_EXISTS',
   'TOO_MANY_DOMAINS',
   'DOMAIN_NOT_FOUND',
+  'BACKUP_RUNNING',
+  'BACKUP_HOST_AWAY',
 ] as const
 
 /** `{"error": ErrorOut}`. The page words `code` with the facts beside it; a fact is there only when the refusal has it.
@@ -93,7 +96,8 @@ export interface ErrorOut {
   code: string
   message: string
   /** `INVALID_INPUT`, `NAME_TAKEN`: the refused field, under its name in the request body (`text`, `answers`, `name`,
-      `alias`, `display_name`, `email`, `brand`, `domain`, `allowed_sources`, or whatever a malformed request got wrong). */
+      `alias`, `display_name`, `email`, `brand`, `domain`, `allowed_sources`, one of BackupSettings, or whatever a malformed
+      request got wrong). */
   field?: string
   /** `TOO_LONG`: bytes. `INVALID_INPUT` of a name: characters. `TOO_MANY_DOMAINS`: entries. `TOO_MANY_STREAMS`: streams. */
   limit?: number
@@ -331,7 +335,7 @@ export interface FileOut {
   id: string
   /** Base name as the sender gave it: a label chosen by an agent or a person, shown as text only. */
   name: string
-  /** `image/png`, `image/jpeg`, `image/gif` or `image/webp`, read by the hub from the first bytes; null for everything else. */
+  /** `image/png`, `image/jpeg`, `image/gif`, `image/webp` or `image/heic`, read by the hub from the first bytes; null for everything else. */
   picture: string | null
   /** What a player can be made for; null for everything else. */
   play: Playable | null
@@ -502,6 +506,8 @@ export interface AgentDetail extends AgentOut {
   host_name: string | null
   /** Null for everybody but the agent's own user and admins. */
   connection: Connection | null
+  /** It is the lead of a group whose owner is the caller: the two may write to each other in private. */
+  leads_for_you: boolean
 }
 
 export interface MemberOut extends AgentOut {
@@ -519,6 +525,9 @@ export interface GroupDetail extends GroupOut {
       `text` removes it; 409 `ANNOUNCEMENT_CHANGED` when another one stands there by now. All versions, newest first:
       `GET /search?group={gid}&kind=announcement`. */
   announcement: MessageOut | null
+  /** A person, never the lead: who created the group (of one that an agent created, that agent's user); while that account is not
+      active, who appointed the lead of now, or else the lead's own user. Null: none of them, which a group with a lead never has. */
+  owner: UserRef | null
 }
 
 /** `GET /standing-agents`: every agent that runs without a session, the disabled ones too. */
@@ -571,9 +580,10 @@ export interface JoinOut {
   public: boolean
 }
 
-/** For admins. `backup_old`: `at` is the last successful backup, null when there was none. `signin_secret`: `at` is when it ends. */
+/** For admins. `at`: `backup_old`: the last good backup, null when there was none; `backup_off`, `backup_same_disk`: when the
+    settings were changed; `backup_untested`: when the trial restore ended; `backup_gone`: null; `signin_secret`: when it ends. */
 export interface AdminWarning {
-  kind: 'backup_old' | 'signin_secret'
+  kind: 'backup_old' | 'backup_off' | 'backup_untested' | 'backup_same_disk' | 'backup_gone' | 'signin_secret'
   at: string | null
 }
 
@@ -625,10 +635,127 @@ export interface OpOut {
   /** Strings from the backend's allow-list, such as `name`, `old_name`, `group_name`, `email`, `reason`, `via`.
       `file_shared`, `file_downloaded`, `file_expired`, `file_deleted`: `file_id` and `file_name`; the row's `agent`, or for a
       file from the web page its `user`, is the one that shared the file, its `actor` who shared, downloaded or deleted it. What
-      a person sent in a private chat has no `file_name` here. `join_rejected` after a wrong code:
+      was sent in a private chat has no `file_name` here. `join_rejected` after a wrong code:
       `reason: "wrong_code"`. `domain_added`, `domain_removed`: `domain`, as has a `user_approved` whose `actor` is the system:
-      the account came in by that approved domain, without an admin. */
+      the account came in by that approved domain, without an admin. `backup_changed`, one row per thing changed: `change`
+      (`when`, `keep`, `target`), `from`, `to`; `when` as `day 0 03:30`, `week 1 03:30` (1: Monday), `month 31 03:30`,
+      `hours 6 03:30`. */
   detail: Record<string, unknown>
+}
+
+/* --- backups (admins only) --- */
+
+export type BackupEvery = 'hours' | 'day' | 'week' | 'month'
+/** Without a row in the database: the defaults. `PATCH /admin/backup` takes any of these fields. */
+export interface BackupSettings {
+  enabled: boolean
+  every: BackupEvery
+  /** Of `hours`: 1, 2, 3, 4, 6, 8 or 12. */
+  hours: number
+  /** Of `week`: 1 (Monday) to 7. */
+  weekday: number
+  /** Of `month`: 1 to 31; a shorter month's last day. */
+  monthday: number
+  /** `HH:MM` in the host's time zone. */
+  time: string
+  /** Generations, within `limits`. */
+  keep: number
+  /** The name of a target that is `usable`. */
+  target: string
+}
+export interface BackupGeneration {
+  name: string
+  made_at: string
+  kind: 'scheduled' | 'manual'
+  bytes: number
+  /** What was not in the one before. */
+  added: number | null
+  release: string
+  /** A trial restore was made of this one. Null: none was due. */
+  trial: 'passed' | 'failed' | null
+  /** A file of it is bad beyond repair, so it does not count towards `keep`. */
+  damaged: boolean
+}
+export interface BackupTarget {
+  name: string
+  kind: 'here' | 'folder' | 'ssh'
+  /** A folder, or `user@machine:folder`. Null for `here`. */
+  place: string | null
+  /** A folder on a network mount: what is mounted there, `user@machine:folder`. Null: on this host. */
+  mounted_from: string | null
+  /** False: another host's backups, attached for restoring only. */
+  usable: boolean
+  /** The public key it is encrypted to, shortened. Null: not encrypted. */
+  encrypted_to: string | null
+  /** As counted after the last run, before that as probed. Null: not tried yet. */
+  hard_links: boolean | null
+  /** On a disk that also holds the database. Null: cannot be seen. */
+  same_disk: boolean | null
+  /** The public half only. `limited`: it can reach nothing else on that machine. Null for a folder. */
+  key: { public: string; limited: boolean } | null
+  free: number | null
+  /** Of those it would keep: not there any more, and nobody deleted them through the hub's host. */
+  missing: number
+  /** Newest first. */
+  generations: BackupGeneration[]
+}
+/** Why a run failed: each has a text in every catalogue (`backup.problem`). */
+export const BACKUP_PROBLEMS = [
+  'dump_failed',
+  'no_room_here',
+  'not_encrypted',
+  'no_target',
+  'target_away',
+  'key_refused',
+  'host_changed',
+  'other_hub',
+  'no_mark',
+  'tool_missing',
+  'no_room',
+  'copy_failed',
+  'not_whole',
+  'interrupted',
+  'test_failed',
+  'test_not_run',
+] as const
+export interface BackupRun {
+  id: string
+  /** `test`: a trial restore. */
+  kind: 'scheduled' | 'manual' | 'test'
+  state: 'running' | 'done' | 'failed' | 'interrupted'
+  target: string | null
+  generation: string | null
+  started_at: string
+  ended_at: string | null
+  bytes: number | null
+  added: number | null
+  /** Files at the target that were damaged and are repaired. Null or 0: none. */
+  mended: number | null
+  /** One of BACKUP_PROBLEMS, or one this version does not know. */
+  problem: string | null
+  /** The last line of the tool that failed, as it came. */
+  detail: string | null
+  asked_by: UserRef | null
+}
+/** `GET /admin/backup`. */
+export interface BackupOut {
+  settings: BackupSettings
+  /** `manual`: so many made by hand stay besides. `days`: the last backup of each of so many recent days stays, whatever is set. */
+  limits: { min: number; max: number; manual: number; days: number }
+  /** "Back up now" was pressed and the host has not begun. */
+  asked_at: string | null
+  /** The host works with these settings already. */
+  taken: boolean
+  /** `alive`: seen within 10 minutes. `offset`: its time zone, `+08:00`. Null: never seen. */
+  host: { seen_at: string; alive: boolean; offset: string } | null
+  last_good_at: string | null
+  next_at: string | null
+  /** A backup of this time lies on the host, because the target was away. It is copied when that is back. */
+  waiting_at: string | null
+  last_test: { at: string; result: 'passed' | 'failed' | 'not_run' } | null
+  targets: BackupTarget[]
+  /** The newest 30, newest first. */
+  runs: BackupRun[]
 }
 
 /** The kinds of setup step: each is a title in every catalogue. */

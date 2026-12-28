@@ -67,6 +67,9 @@ class Created {
   }
 }
 
+/** Taken, and done by somebody else later: 202 without a body. */
+const ACCEPTED = Symbol('202')
+
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 /** What answers a question: a text, or the answers of a form; never both. */
 function given({ text, answers }: Record<string, unknown>): string | FormAnswer[] {
@@ -83,8 +86,8 @@ const admin = (run: Handler): Handler => (call) => {
 }
 const own = ({ world, me, id }: Call) => {
   const agent = world.agent(id)
-  // What was written while it was public stays readable.
-  if (!agent.public && agent.owner !== me.id && !world.privateChat(agent.id, me.id).length) throw new Refusal(403, 'FORBIDDEN', "Only the agent's own user can read its private chat.")
+  // What was written while it was public, or led a group of this user's, stays readable.
+  if (!agent.public && agent.owner !== me.id && !world.leadsFor(agent.id, me.id) && !world.privateChat(agent.id, me.id).length) throw new Refusal(403, 'FORBIDDEN', "Only the agent's own user can read its private chat.")
   return agent
 }
 
@@ -109,6 +112,10 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
   ['GET', /^\/admin\/domains$/, admin(({ world }) => ({ items: world.listDomains(), next: null }))],
   ['POST', /^\/admin\/domains$/, admin(({ world, me, body }) => new Created(world.addDomain(me.id, text(body.domain))))],
   ['DELETE', /^\/admin\/domains\/([^/]+)$/, admin(({ world, me, id }) => world.removeDomain(me.id, id))],
+
+  ['GET', /^\/admin\/backup$/, admin(({ world }) => world.backupOut())],
+  ['PATCH', /^\/admin\/backup$/, admin(({ world, me, body }) => world.updateBackup(me.id, body))],
+  ['POST', /^\/admin\/backup\/run$/, admin(({ world, me }) => (world.backUpNow(me.id), ACCEPTED))],
 
   ['GET', /^\/standing-agents$/, ({ world, me }) => ({ items: world.standing().map((agent) => world.standingOut(agent, me.is_admin)), next: null })],
   ['POST', /^\/admin\/standing-agents$/, admin(({ world, me, body }) => world.addStanding(me.id, text(body.name), text(body.brand) as Brand, body.public === true))],
@@ -194,7 +201,7 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
       const found = world.messages.filter(
         (message) =>
           (!message.chat || message.with === me.id) &&
-          (message.text.toLowerCase().includes(needle) || (message.kind === 'question' && world.reported(message.question!).toLowerCase().includes(needle)) || !!world.files.find((file) => file.id === message.file)?.name.toLowerCase().includes(needle)) &&
+          ([message.text, message.text.replace(/[*`]/g, '')].some((text) => text.toLowerCase().includes(needle)) || (message.kind === 'question' && world.reported(message.question!).toLowerCase().includes(needle)) || !!world.files.find((file) => file.id === message.file)?.name.toLowerCase().includes(needle)) &&
           is('group', message.group) &&
           (is('agent', message.sender.id) || is('agent', message.to?.id) || is('agent', message.chat)) &&
           is('kind', message.kind) &&
@@ -359,6 +366,7 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       if (!match) continue
       const body = method === 'GET' ? {} : await readBody(request)
       const result = run({ world, me, query: url.searchParams, body, id: decodeURIComponent(match[1] ?? ''), sub: decodeURIComponent(match[2] ?? '') })
+      if (result === ACCEPTED) return void response.writeHead(202, { 'Cache-Control': 'no-store' }).end()
       return result instanceof Created ? reply(201, result.body) : reply(200, result)
     }
     throw new Refusal(404, 'NOT_FOUND', 'There is no such address.')
@@ -373,17 +381,24 @@ const middleware: Connect.NextHandleFunction = (request, response, next) => {
   handle(request, response).catch(next)
 }
 
-/** The production policy, so that the tests notice what it would block. */
-const csp = () => /default "(default-src [^"]+)"/.exec(readFileSync(new URL('../nginx.conf', import.meta.url), 'utf8'))![1]!
+/** The production policies, so that the tests notice what they would block: the page's, and of an image with the decoder for
+    HEIC its worker's, too. */
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+function policies(): (url: string) => string {
+  const page = /default "(default-src [^"]+)"/.exec(read('../nginx.conf'))![1]!
+  if (process.env.HEIC_DECODER !== '1') return () => page
+  const [, files, own] = /^"~([^"]+)" "([^"]+)";$/m.exec(read('../vendor/libheif/nginx.map'))!
+  return (url) => (new RegExp(files!).test(url) ? own! : page)
+}
 
 export function mockServer(): Plugin {
   return {
     name: 'yanshu-mock',
     configureServer: (server) => void server.middlewares.use(middleware),
     configurePreviewServer: (server) => {
-      const policy = csp()
-      server.middlewares.use((_request, response, next) => {
-        response.setHeader('Content-Security-Policy', policy)
+      const policy = policies()
+      server.middlewares.use((request, response, next) => {
+        response.setHeader('Content-Security-Policy', policy(request.url ?? ''))
         next()
       })
       server.middlewares.use(middleware)

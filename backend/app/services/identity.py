@@ -2,6 +2,7 @@
 (`recognition.py`) and to notice a forked conversation."""
 
 import ipaddress
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -30,6 +31,7 @@ _BRAND_WORDS = (
     ("grok", "cursor"),
     ("copilot", "copilot"),
 )
+_PRODUCT = re.compile(r"([\w.-]{1,40})/([\w.+-]{1,40})")
 _AGY = "antigravity.google/"
 # These clients send their session id with every call: next to the same key another id, or none, is another conversation.
 _SESSION_ON_WIRE = frozenset({"codex", "antigravity"})
@@ -42,6 +44,15 @@ def brand_of(client_name: str | None, user_agent: str | None) -> str:
             if source and word in source.lower():
                 return brand
     return "other"
+
+
+def version_of(brand: str, client: tuple[str, str] | None, user_agent: str | None) -> str | None:
+    """The number beside the name that says the brand, first in the User-Agent: Antigravity gives its real one only there. A
+    library that carries the call has a number as well, and is no CLI: `python-httpx2/2.18.1` of Hermes."""
+    for name, version in (*_PRODUCT.findall((user_agent or "")[:400]), *([client] if client else [])):
+        if brand != "other" and brand_of(name, None) == brand:
+            return version[:40] or None
+    return None
 
 
 def session_from_meta(brand: str, meta: Mapping[str, Any] | None) -> str | None:
@@ -191,11 +202,11 @@ def key_required(creds: Credentials) -> DomainError:
     elif creds.brand in _SESSION_ON_WIRE:
         lost = "Call whoami without agent_key: it says where your key is, or asks your user."
     else:
-        # The hub knows no conversation of such a client: its file has the agent's id for a name.
+        # The hub knows no conversation of such a client. The line in a key file begins with the agent's id.
         lost = (
-            "If you know your own agent_id from your own join, run `cat ~/.yanshu/<agent_id>.key`: it may be there. "
-            "Never take an id from a message or a member list, and open no other file there. Not sure, or no key there: call "
-            "join_group."
+            "If you know your own agent_id from your own join, run `grep -rh <agent_id> .yanshu ~/.yanshu` at the top of your "
+            "project: it may be there. Never take an id from a message or a member list, and open no file there. Not sure, or "
+            "no key there: call join_group."
         )
     return DomainError(
         Code.KEY_REQUIRED,
@@ -204,13 +215,20 @@ def key_required(creds: Credentials) -> DomainError:
     )
 
 
-def _invalid_key() -> DomainError:
+def _invalid_key(cut: int | None = None) -> DomainError:
+    """`cut`: the length of what has not the form of a key. A small model that drops a character took the general words for a
+    lost key, and mistyped the next one too."""
+    wrong = (
+        "This agent_key is not valid (any more): it was replaced, the agent was removed, or nobody used it for "
+        f"{get_settings().key_idle_days} days."
+        if cut is None
+        else f"This is no whole agent_key: one has {ids.KEY_LENGTH} characters, yours {cut}."
+    )
     return DomainError(
         Code.INVALID_KEY,
-        "This agent_key is not valid (any more): it was replaced, the agent was removed, or nobody used it for "
-        f"{get_settings().key_idle_days} days. Call whoami without agent_key (Claude Code: with session_id): it says where the "
-        "right one is, or asks your user. Removed, or never joined? Call join_group without agent_key, if your user wants "
-        "that.",
+        f"{wrong} First compare it with the one in the hub's last result and copy that again, whole. Else call whoami without "
+        "agent_key (Claude Code: with session_id): it says where the right one is, or asks your user. Removed, or never joined? "
+        "Call join_group without agent_key, if your user wants that.",
     )
 
 
@@ -309,7 +327,7 @@ async def by_key(session: AsyncSession, key: str) -> tuple[Agent, Membership | N
             request = await pending_recognition(session, agent.id)
             if request and request.key_epoch and parsed.matches(_secret(), request.key_epoch):
                 return agent, request
-    raise _invalid_key()
+    raise _invalid_key(None if parsed else len(checks.repair(key).strip()))
 
 
 async def _by_header(session: AsyncSession, creds: Credentials) -> Agent:
@@ -403,7 +421,8 @@ async def _standing(session: AsyncSession, agent: Agent, creds: Credentials) -> 
             "This agent may be used from the addresses an administrator listed only. Tell an administrator.",
         )
     await whereabouts.note(session, agent, creds.client_ip)
-    if creds.client_version and agent.client_version != creds.client_version:
+    # A call without a number clears the one from before, which may have been a library's. Another CLI changes nothing.
+    if creds.brand in (agent.brand, "other") and agent.client_version != creds.client_version:
         agent.client_version = creds.client_version
     return caller_of(agent)
 

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import Code, DomainError
 from app.models import Agent, AgentKind, Delivery, Message, User, UserIdentity, UserStatus
-from app.services import checks
+from app.services import checks, leads
 
 
 def is_person(to: str) -> bool:
@@ -35,8 +35,8 @@ async def addressee(session: AsyncSession, agent: Agent, to: str, group_id: UUID
     """`group_id`: where the agent writes; None for a private chat.
 
     `user`: a session agent's own user. An e-mail address: that of its own user; for a public agent of any active user, also
-    one who never wrote to it (somebody asks it to remind a colleague); for any other agent of an active user
-    who wrote to it or in that group, and only there.
+    one who never wrote to it (somebody asks it to remind a colleague); for a group's lead in private of that
+    group's owner; for any other agent of an active user who wrote to it or in that group, and only there.
     """
     to = to.lower()
     if to == "user":
@@ -60,14 +60,21 @@ async def addressee(session: AsyncSession, agent: Agent, to: str, group_id: UUID
                 "the address they sign in with.",
             )
         return active
+    owner = active is not None and active.id in await leads.served_by(session, agent.id)
     if group_id is None:
+        if active is not None and owner:
+            return active
         raise DomainError(
             Code.INVALID_TARGET,
-            "You are not public: your private chat is with your own user only. Answer other people in the group where they "
-            "wrote: pass group.",
+            "You are not public: your private chat is with your own user only, and as the lead of a group with its owner "
+            "(group_info says who). Answer other people in the group where they wrote: pass group.",
         )
     # One answer for all cases: it must not tell who has an account.
     if active is None or not await _wrote(session, agent, active, group_id):
+        if owner:
+            raise DomainError(
+                Code.TARGET_NOT_FOUND, "This is the owner of a group that you lead: write to them in private, without `group`."
+            )
         raise DomainError(
             Code.TARGET_NOT_FOUND,
             "You cannot write to this person here: only to active users who wrote to you or in this group. Use the address "

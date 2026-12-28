@@ -118,7 +118,6 @@ class Settings(BaseSettings):
     restart_gap_seconds: int = Field(30, ge=1)
     # The process ends when its event loop has not run for this long. 0: never.
     watchdog_seconds: int = Field(60, ge=0)
-    backup_warn_hours: int = Field(26, ge=1)
     secret_warn_days: int = Field(30, ge=1)
 
     # --- the help page ---

@@ -276,6 +276,33 @@ describe('what the mock says as the backend does', () => {
     expect(told.map(({ event }) => [event!.type, event!.by, event!.agent])).toEqual([['made_public', 'lin', 'codex-測試'], ['made_private', 'lin', 'codex-測試']])
   })
 
+  it('a group has an owner, whose lead writes to them and hears from them as long as it leads', () => {
+    const { world, lin } = scene()
+    const chen = world.userByEmail('chen@example.com')!
+    const [agent, web] = [world.named('codex-測試'), world.groupNamed('前端改版')]
+    world.join(web.id, agent)
+    const seen = () => [world.groupDetail(web.id, lin.id).owner?.name, world.agentDetail(agent, chen.id).leads_for_you, world.agentDetail(agent, lin.id).leads_for_you]
+    expect(seen()).toEqual(['chen', false, false])
+    expect(refusal(() => world.sendFromUser(chen.id, { agent: agent.id }, 'hello'))).toMatchObject({ status: 403, code: 'FORBIDDEN' })
+    world.setLead(lin.id, web.id, agent.id)
+    expect(seen()).toEqual(['chen', true, false])
+    agent.presence = 'idle'
+    const late = world.sendFromUser(chen.id, { agent: agent.id }, 'hello')
+    world.setLead(lin.id, web.id, null)
+    expect(seen()).toEqual(['chen', false, false])
+    expect(world.messageOut(late, chen.id).receipt).toEqual({ acked: 0, offered: 0, unconfirmed: 0, pending: 0 })
+    // Every user reads the log: a file of a private chat has no name there.
+    world.shareFile(agent.name, { to: chen.email }, 'layoffs.xlsx', 10)
+    expect(world.ops.at(-1)).toMatchObject({ action: 'file_shared', detail: { file_id: expect.any(String) } })
+    expect(world.ops.at(-1)!.detail).not.toHaveProperty('file_name')
+    // Whoever appointed the lead stands in for an owner whose account is disabled; without a lead nobody does.
+    world.setLead(lin.id, web.id, agent.id)
+    world.decideUser(lin.id, chen.id, 'disable')
+    expect(seen()).toEqual(['lin', false, true])
+    world.setLead(lin.id, web.id, null)
+    expect(seen()).toEqual([undefined, false, false])
+  })
+
   it('others take a public session out where somebody else brought it in, and nowhere else while it is online', () => {
     const { world, lin } = scene()
     const chen = world.userByEmail('chen@example.com')!

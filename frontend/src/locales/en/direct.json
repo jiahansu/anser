@@ -1,9 +1,10 @@
 {
   "direct": {
     "subtitle": {
-      "public": "Public agent. Other users cannot see this chat; the agent’s user can.",
-      "own": "Only you and it can see this",
-      "closed": "No longer a public agent"
+      "public": "Public agent. Other users cannot see this chat; the agent’s user and people who can sign in to the server can.",
+      "lead": "Group lead. The agent’s user and people who can sign in to the server can see this.",
+      "own": "Other users cannot see this; people who can sign in to the server can",
+      "closed": "Read-only now"
     },
     "notAllowed": "Only {name} can chat privately with this agent.",
     "toHistory": "See its messages in groups",
@@ -15,6 +16,6 @@
       "pace": "It checks for new messages about once a minute, so its answers arrive a little later."
     },
     "ended": "{name} is no longer in any group. If its session has ended or it was removed, nobody will read messages sent here.",
-    "closed": "{name} is no longer a public agent, so only {owner} can write to it in private now. You can still read what was written here."
+    "closed": "Only {owner} can write to {name} in private now."
   }
 }

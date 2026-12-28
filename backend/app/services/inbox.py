@@ -5,19 +5,18 @@ of one sender in one place, with what was said there before and who can read an 
 """
 
 import json
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, NamedTuple
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Row, Select, and_, delete, exists, false, func, or_, select, update
+from sqlalchemy import ColumnElement, Row, Select, and_, exists, false, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app import clock, texts
 from app.db import lock_agent
-from app.events import HintType, send_hint
 from app.models import (
     ActorType,
     Agent,
@@ -33,7 +32,7 @@ from app.models import (
     Question,
     User,
 )
-from app.services import announcements, directory, file_facts, forms
+from app.services import announcements, directory, file_facts, forms, leads, receipts
 from app.services.announcements import Announcement
 from app.services.origin import Origin, origin_of, target_of
 from app.settings import get_settings
@@ -43,11 +42,13 @@ MAX_ITEMS = 20
 MAX_BYTES = 9 * 1024 - 1200
 WRAPPER_BYTES = 340
 # `save_with`, `save_note` and the longer `next` beside a message that brings a key worth saving (`mcp_server/texts.py`).
-SAVE_BYTES = 1400
+SAVE_BYTES = 2030
 # Of the question that an answer belongs to; the agent asked it itself.
 MAX_QUOTE = 200
 # The other members in what a joining agent is told; `group_info` has them all.
 FACT_BYTES = 1500
+# What an announcement takes beyond this goes off that list: both stand beside `save_with`.
+LONG_ANNOUNCEMENT = 1550
 # What a standing agent gets of the conversation so far: it starts every run with an empty context.
 CONTEXT_ITEMS = 10
 CONTEXT_CHARS = 240
@@ -144,7 +145,9 @@ class Waiting:
 class Conversation:
     waiting: Waiting
     context: tuple[Said, ...]  # oldest first
-    announcement: Announcement | None = None  # of its group: a run starts with an empty context
+    # Of its group: a run starts with an empty context.
+    announcement: Announcement | None = None
+    duties: str | None = None  # where this agent is the lead
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,6 +156,7 @@ class Batch:
     more: bool = False
     size: int = 0  # bytes, as `cost` counts them
     conversation: Conversation | None = None  # standing agents only
+    report_to: str | None = None  # `_report_to`
 
     @property
     def last_no(self) -> int | None:
@@ -244,13 +248,13 @@ async def ack(session: AsyncSession, agent_id: UUID, last_seen: int) -> int:
     agent = await lock_agent(session, agent_id)
     upto = Delivery.inbox_no <= min(last_seen, 2**63 - 1)
     if agent.kind != AgentKind.STANDING:
-        return await _ack(session, agent_id, upto)
+        return await receipts.ack(session, agent_id, upto)
     given = select(Delivery.offered_at).where(Delivery.agent_id == agent_id, Delivery.inbox_no == last_seen)
     shown_at = await session.scalar(given)
     if shown_at is None:
         return 0
     # One update marks a batch, so its rows carry one time.
-    return await _ack(session, agent_id, and_(upto, Delivery.offered_at == shown_at))
+    return await receipts.ack(session, agent_id, and_(upto, Delivery.offered_at == shown_at))
 
 
 async def ack_answered(
@@ -280,7 +284,7 @@ async def ack_answered(
             Message.sender_user_id.is_not_distinct_from(to_user_id),
             Message.sender_agent_id.is_not_distinct_from(to_agent_id),
         )
-        return await _ack(
+        return await receipts.ack(
             session, agent.id, Delivery.message_id.in_(there.where(or_(Message.sender_type == ActorType.SYSTEM, from_them)))
         )
     # One update marks a batch, so its rows carry one time.
@@ -288,37 +292,7 @@ async def ack_answered(
     last = await session.scalar(select(func.max(Delivery.offered_at)).where(offered))
     if last is None:
         return 0
-    return await _ack(session, agent.id, and_(Delivery.message_id.in_(there), Delivery.offered_at == last))
-
-
-async def drop_private_of_others(session: AsyncSession, agent: Agent) -> None:
-    """The agent is public no more: it never gets what others wrote to it in private and it has not been shown (their page
-    says so: no receipt), and what it was shown it need not confirm. Answers to its own questions stay. It must be locked."""
-    theirs = select(Message.id).where(
-        Message.chat_agent_id == agent.id, Message.chat_user_id != agent.user_id, Message.kind != MessageKind.ANSWER
-    )
-    unseen = (
-        delete(Delivery)
-        .where(Delivery.agent_id == agent.id, Delivery.state == DeliveryState.PENDING, Delivery.message_id.in_(theirs))
-        .returning(Delivery.message_id)
-        .execution_options(synchronize_session=False)
-    )
-    dropped = list(await session.scalars(unseen))
-    await _ack(session, agent.id, Delivery.message_id.in_(theirs))
-    await _hint_receipts(session, dropped)
-
-
-async def _ack(session: AsyncSession, agent_id: UUID, which: ColumnElement[bool]) -> int:
-    acked = await session.scalars(
-        update(Delivery)
-        .where(Delivery.agent_id == agent_id, Delivery.state == DeliveryState.OFFERED, which)
-        .values(state=DeliveryState.ACKED, acked_at=clock.now())
-        .returning(Delivery.message_id)
-        .execution_options(synchronize_session=False)
-    )
-    message_ids = list(acked)
-    await _hint_receipts(session, message_ids)
-    return len(message_ids)
+    return await receipts.ack(session, agent.id, and_(Delivery.message_id.in_(there), Delivery.offered_at == last))
 
 
 async def take(
@@ -359,7 +333,7 @@ async def take(
     chosen: list[Item] = []
     size = 0
     for row in rows[:max_items]:
-        item = _item(agent, row, facts=await _facts(session, agent, row))
+        item = _item(agent, row, facts=await _facts(session, agent, row), duties=await _duties(session, agent, row))
         if chosen and size + cost(item) > max_bytes:
             break
         size += cost(item)
@@ -389,7 +363,7 @@ async def take(
         .execution_options(synchronize_session=False)
     )
     # What a browser shows changes with the first offer (delivered) and with the one that makes it "not confirmed".
-    await _hint_receipts(session, [i.message_id for i in chosen if offers[i.no] < LOUD_OFFERS])
+    await receipts.hint(session, [i.message_id for i in chosen if offers[i.no] < LOUD_OFFERS])
     left = and_(
         Delivery.agent_id == agent_id, Delivery.state != DeliveryState.ACKED, Delivery.inbox_no.not_in([i.no for i in chosen])
     )
@@ -411,14 +385,18 @@ async def take(
             .values(state=DeliveryState.PENDING)
             .execution_options(synchronize_session=False)
         )
-    return Batch(tuple(chosen), more=more, size=size, conversation=conversation)
+    report_to = await _report_to(session, agent, [row for row in rows if row[0].inbox_no in {item.no for item in chosen}])
+    return Batch(tuple(chosen), more=more, size=size, conversation=conversation, report_to=report_to)
 
 
 async def reread(session: AsyncSession, agent_id: UUID, numbers: Sequence[int], more: bool = False) -> Batch:
     """A batch that was given out before, whatever happened to it since."""
     agent = await session.get_one(Agent, agent_id)
     rows = (await session.execute(_items_query(agent).where(Delivery.inbox_no.in_(numbers)))).all()
-    items = [_item(agent, row, shown=1, facts=await _facts(session, agent, row)) for row in rows]
+    items = [
+        _item(agent, row, shown=1, facts=await _facts(session, agent, row), duties=await _duties(session, agent, row))
+        for row in rows
+    ]
     if len(items) > 1 and sum(cost(item) for item in items) > MAX_BYTES:
         # What is told about the group is as of now, and can have grown.
         items = [_item(agent, row, shown=1) for row in rows]
@@ -427,7 +405,7 @@ async def reread(session: AsyncSession, agent_id: UUID, numbers: Sequence[int], 
         spoken = next((row for row in rows if row[1].kind != MessageKind.SYSTEM), rows[0])
         conversation = await _conversation(session, agent, await _waiting_of(session, agent, spoken), items)
     size = sum(cost(i) for i in items) + sum(_said_cost(s) for s in (conversation.context if conversation else ()))
-    return Batch(tuple(items), more=more, size=size, conversation=conversation)
+    return Batch(tuple(items), more=more, size=size, conversation=conversation, report_to=await _report_to(session, agent, rows))
 
 
 # --- standing agents: one conversation at a time ---
@@ -534,7 +512,8 @@ async def _conversation(session: AsyncSession, agent: Agent, waiting: Waiting, i
             break
         context.append(said)
     found = await announcements.current(session, message.group_id) if message.group_id else None
-    return Conversation(waiting, tuple(reversed(context)), found)
+    here = await session.get(Group, message.group_id) if message.group_id else None
+    return Conversation(waiting, tuple(reversed(context)), found, await leads.duties(session, agent, here) if here else None)
 
 
 # --- parts ---
@@ -566,8 +545,11 @@ async def _facts(session: AsyncSession, agent: Agent, row: Row[*_Found]) -> dict
         return None  # out again: the group is no business of its any more
     # The lead stays first. Who is here now matters more than who was here first.
     others.sort(key=lambda m: ("is_lead" not in m, m["presence"] == Presence.OFFLINE))
+    # Without a session it stands at the top of every conversation of the group.
+    found = await announcements.current(session, group.id, agent) if agent.kind != AgentKind.STANDING else None
+    announcement = found.for_agent(standing=False) if found else None
     shown: list[dict[str, Any]] = []
-    room = FACT_BYTES
+    room = member_room(announcement)
     for one in others[:MAX_ITEMS]:
         room -= len(json.dumps(one, ensure_ascii=False).encode())
         if room < 0:
@@ -578,14 +560,40 @@ async def _facts(session: AsyncSession, agent: Agent, row: Row[*_Found]) -> dict
         facts["other_members_left_out"] = len(others) - len(shown)
     if group.paused_at:
         facts["paused"] = True
-    # Without a session it stands at the top of every conversation of the group.
-    if agent.kind != AgentKind.STANDING and (found := await announcements.current(session, group.id, agent)):
-        facts["announcement"] = found.for_agent(standing=False)
+    if announcement:
+        facts["announcement"] = announcement
     return facts
 
 
-def _item(agent: Agent, row: Row[*_Found], shown: int = 0, facts: dict[str, Any] | None = None) -> Item:
-    """`shown`: offers that do not count as "again", for a batch that is read once more. `facts`: `_facts`."""
+def member_room(announcement: dict[str, Any] | None) -> int:
+    """Bytes for `other_members`."""
+    size = len(json.dumps(announcement, ensure_ascii=False, default=str).encode()) if announcement else 0
+    return FACT_BYTES - max(0, size - LONG_ANNOUNCEMENT)
+
+
+async def _duties(session: AsyncSession, agent: Agent, row: Row[*_Found]) -> str:
+    """In the new lead's own copy, while it is the lead. A run without a session reads them beside its conversation."""
+    message, group = row[1], row[2]
+    if group is None or agent.kind == AgentKind.STANDING or not texts.leads_now(message.event, agent.public_id):
+        return ""
+    duties = await leads.duties(session, agent, group)
+    return f" That is you. {duties}" if duties else ""
+
+
+async def _report_to(session: AsyncSession, agent: Agent, rows: Sequence[Row[*_Found]]) -> str | None:
+    """The `to` of the owner of the group whose progress came to this agent, its lead. None also where groups of several owners
+    did: `group_info` tells which is which."""
+    if agent.kind == AgentKind.STANDING:
+        return None
+    progress = [row[2] for row in rows if row[1].kind == MessageKind.PROGRESS and row[2]]
+    led = {group.id: group for group in progress if group.lead_agent_id == agent.id}
+    owners = {await leads.reports_to(session, agent, group) for group in led.values()}
+    return owners.pop() if len(owners) == 1 else None
+
+
+def _item(agent: Agent, row: Row[*_Found], shown: int = 0, facts: dict[str, Any] | None = None, duties: str = "") -> Item:
+    """`shown`: offers that do not count as "again", for a batch that is read once more. `facts`: `_facts`; `duties`:
+    `_duties`."""
     delivery, message, group, sender, owner, question, file = row
     quote = answers = None
     if question:
@@ -597,7 +605,7 @@ def _item(agent: Agent, row: Row[*_Found], shown: int = 0, facts: dict[str, Any]
         message_id=message.id,
         kind=message.kind,
         audience=message.audience,
-        text=message.body + texts.for_new_member(message.event, agent.public_id, facts),
+        text=message.body + texts.for_new_member(message.event, agent.public_id, facts) + duties,
         created_at=message.created_at,
         group_id=group.public_id if group else None,
         group_name=group.name if group else None,
@@ -616,21 +624,3 @@ def _item(agent: Agent, row: Row[*_Found], shown: int = 0, facts: dict[str, Any]
         and message.sender_type == ActorType.USER
         and message.sender_user_id != agent.user_id,
     )
-
-
-async def _hint_receipts(session: AsyncSession, message_ids: Iterable[UUID]) -> None:
-    """Browsers show who has read what. One hint per conversation, not per message."""
-    wanted = list(message_ids)
-    if not wanted:
-        return
-    chat_agent = aliased(Agent)
-    query = (
-        select(Group.public_id, chat_agent.public_id, Message.chat_user_id)
-        .select_from(Message)
-        .outerjoin(Group, Group.id == Message.group_id)
-        .outerjoin(chat_agent, chat_agent.id == Message.chat_agent_id)
-        .where(Message.id.in_(wanted))
-        .distinct()
-    )
-    for group_id, agent_id, user_id in await session.execute(query):
-        await send_hint(session, HintType.MESSAGE, group_id=group_id, agent_id=agent_id, users=[user_id] if user_id else None)

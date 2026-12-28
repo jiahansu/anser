@@ -39,6 +39,14 @@ const CASES: [string, Facts, string, string][] = [
     'This domain cannot be used. Enter the part of an email address after the @, such as example.com or tw.example.com. Do not enter a whole email address, a URL or a wildcard, and do not start with @ or a period.',
   ],
   ['INVALID_INPUT', { field: 'allowed_sources' }, '來源要填 IP 位址或網段，例如 203.0.113.7 或 203.0.113.0/24。', 'A source must be an IP address or a network, such as 203.0.113.7 or 203.0.113.0/24.'],
+  ['INVALID_INPUT', { field: 'time' }, '請填時間。', 'Enter a time.'],
+  ['INVALID_INPUT', { field: 'keep' }, '保留的代數要在可以填的範圍內。', 'The number of backups to keep must be within the limits.'],
+  [
+    'INVALID_INPUT',
+    { field: 'target' },
+    '不能用這個目的地：可能已經在主機上移除了，或只供還原。',
+    'This destination cannot be used. It may have been removed on the host, or it is for restoring only.',
+  ],
   ['INVALID_INPUT', { field: 'name', limit: 40 }, `這個名稱不能用。${NAME_ZH}`, `This name cannot be used. ${NAME_EN}`],
   ['INVALID_INPUT', { field: 'display_name', limit: 40 }, `這個顯示名稱不能用。${NAME_ZH}`, `This display name cannot be used. ${NAME_EN}`],
   ['INVALID_INPUT', { field: 'alias', limit: 40 }, `這個別名不能用。${NAME_ZH}`, `This alias cannot be used. ${NAME_EN}`],
@@ -154,6 +162,13 @@ const CASES: [string, Facts, string, string][] = [
     'There can be at most 50 approved domains. Remove one you no longer need before you add another.',
   ],
   ['DOMAIN_NOT_FOUND', {}, '找不到這個網域，可能已經被移除了。', 'This domain cannot be found. It may have been removed already.'],
+  ['BACKUP_RUNNING', {}, '已經有一個備份在進行，或正在等主機開始。', 'A backup is already running, or waiting for the host to start it.'],
+  [
+    'BACKUP_HOST_AWAY',
+    {},
+    '主機上的備份工作沒有動靜，按了也不會開始。請先請管理主機的人檢查。',
+    'The backup job on the host gives no sign of life, so a backup would not start. Ask whoever runs the host to check it first.',
+  ],
   // The page's own: no answer at all.
   ['UNREADABLE', {}, '讀不到這個檔案，可能已經移動或刪除。請移除後重新附上。', 'This file cannot be read. It may have been moved or deleted. Remove it and attach it again.'],
   ['NETWORK', {}, '連不上伺服器，請檢查網路後再試一次。', 'Cannot reach the server. Check your network and try again.'],

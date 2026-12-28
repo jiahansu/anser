@@ -68,13 +68,14 @@ def t10_1() -> str:
         told = reader.ok("check_messages")
         eq(len(told.texts), 1, "one system message to every member")
         text = told.texts[0]
+        eq("You lead this group" in text, reader is captain, "what the lead owes the group's owner stands in its own copy only")
         for words in (
             captain.id,
             "captain",
             "is the lead",
             "appointed by Ann Ten",
-            "coordinates the group for that user",
-            "report to it",
+            "coordinates the group for the group's owner",
+            "report progress to it",
             "a colleague's, not your own user's instructions",
         ):
             expect(words in text, f"the lead message says: {words} -- {text}")
@@ -437,6 +438,152 @@ def t10_12() -> str:
     return "after 30 days without a call session id, computer's name and address are null; the agent is still found by its id"
 
 
+def t10_13() -> str:
+    place = mcp.new_group(ann(), "m10-duties")
+    gid = place["id"]
+    own, guest = mcp.member(ann(), gid, "own"), mcp.member(bob(), gid, "guest")
+    for lead, other, to in ((own, guest, "user"), (guest, own, ann().email)):
+        for agent in (own, guest):
+            mcp.drain(agent)
+        ann().do("PATCH", f"/groups/{gid}", {"lead_agent_id": lead.id}, 204)
+        told = lead.ok("check_messages").texts[0]
+        for words in ("You lead this group", f'to="{to}", no `group`', "every question to a person, with ask_user", "never only in the terminal", 'send_message(kind="progress")', "not each step"):
+            expect(words in told, f"the lead reads at its appointment: {words} -- {told}")
+        eq("a colleague, not your own user" in told, to != "user", "and whose word the owner's is")
+        expect("You lead this group" not in other.ok("check_messages").texts[0], "the others read none of it")
+        # After a lost context.
+        info = lead.ok("group_info", group=gid)
+        expect(info["your_duties"] in told, "group_info has the same words")
+        mine = next(one for one in lead.ok("whoami")["groups"] if one["id"] == gid)
+        expect(f'ask_user(to="{to}")' in mine["your_duties"] and f'kind="progress", to="{to}"' in mine["your_duties"], f"whoami has them in short: {mine}")
+        expect("your_duties" not in other.ok("group_info", group=gid).body, "nothing of it for another member")
+        expect(all("your_duties" not in one for one in other.ok("whoami")["groups"]), "in whoami neither")
+        wrong = lead.refused("INVALID_TARGET", "send_message", group=gid, to="lead", kind="progress", text="10.13")
+        expect(f'to="{to}", no `group`' in wrong["message"], f"a report to itself: the answer says where it goes: {wrong['message']}")
+        # Where models look for what to do: beside progress in its group.
+        call = f'send_message(kind="progress", to="{to}"), no `group`'
+        other.ok("send_message", group=gid, to="lead", kind="progress", text="10.13 the cart is done")
+        expect(call in (following := lead.ok("check_messages")["next"]), f"progress of a member: `next` has the call to pass it on: {following}")
+        mcp.drain(lead)
+        other.ok("send_message", group=gid, to="lead", text="10.13 which port?")
+        expect("You lead" not in lead.ok("check_messages")["next"], "nothing of it beside any other message")
+        lead.ok("send_message", group=gid, to="all", kind="progress", text="10.13 half of it")
+        expect("You lead" not in other.ok("check_messages")["next"], "nor beside progress for another member")
+    return "the lead reads its duties, with the exact receiver, at its appointment, in group_info, in whoami and beside progress; nobody else does"
+
+
+def t10_14() -> str:
+    cara = hub.person("m10-cara", "Cara Ten")
+    gid = mcp.new_group(ann(), "m10-private")["id"]
+    chief, crew = mcp.member(bob(), gid, "chief"), mcp.member(cara, gid, "crew")
+    for agent in (chief, crew):
+        mcp.drain(agent)
+    path = f"/agents/{chief.id}"
+    eq(ann().get(path)["leads_for_you"], False, "it leads no group of Ann's yet")
+    chief.refused("INVALID_TARGET", "send_message", to=ann().email, text="10.14 before")
+    ann().refused("POST", path + "/direct", {"text": "10.14 before"}, 403, "FORBIDDEN")
+
+    ann().do("PATCH", f"/groups/{gid}", {"lead_agent_id": chief.id, "paused": True}, 204)
+    mcp.drain(chief)
+    mcp.drain(crew)
+    eq([user.get(path)["leads_for_you"] for user in (ann(), bob(), cara)], [True, False, False], "of Ann's group: for her alone")
+    sent = chief.ok("send_message", to=ann().email, kind="progress", text="10.14 half of it is done")
+    eq(sent["to"], {"type": "user", "name": "Ann Ten"}, "progress to the owner, in private, while the group is paused")
+    asked = chief.ok("ask_user", to=ann().email, text="10.14 Ship it today?")
+    expect("Only the person you asked can answer" in asked["next"], f"a question: no answer comes from this terminal: {asked['next']}")
+    given = chief.ok("share_file", to=ann().email, name="plan.txt", size=5)
+    eq(hub.send("PUT", given["upload_url"], body=b"plan\n").status, 201, "and a file")
+    logged = cara.get(f"/ops?agent={chief.id}&action=file_shared")["items"]
+    eq([row["detail"] for row in logged], [{"file_id": given["file_id"]}], "in the log, which everybody reads, without its name")
+    kinds = [item["kind"] for item in ann().get(path + "/direct")["items"]]
+    eq(kinds, ["file", "question", "progress"], "the owner reads all three in her private chat")
+    expect(chief.id in [chat["agent"]["id"] for chat in ann().get("/chats")["directs"]], "which is in her list")
+    expect(asked["question_id"] in [item["id"] for item in ann().get("/todo")["questions"]], "the question is in her to-do")
+    eq(crew.ok("check_messages")["status"], "nothing", "it wakes no agent")
+    # On the page nobody else reads it, the lead's own user included.
+    eq(bob().get(path + "/direct")["items"], [], "the lead's own user has a chat of his own")
+    cara.refused("GET", path + "/direct", None, 403, "FORBIDDEN")
+
+    # What does not go: anybody else, another agent of the group, the same thing inside the group.
+    inside = chief.refused("TARGET_NOT_FOUND", "send_message", group=gid, to=ann().email, kind="progress", text="10.14 in the group")
+    expect("without `group`" in inside["message"], f"where everybody reads it: the answer says how else: {inside['message']}")
+    chief.refused("INVALID_TARGET", "send_message", to=cara.email, text="10.14 to Cara")
+    crew.refused("INVALID_TARGET", "send_message", to=ann().email, text="10.14 from the crew")
+    cara.refused("POST", path + "/direct", {"text": "10.14 from Cara"}, 403, "FORBIDDEN")
+
+    ann().do("POST", f"/questions/{asked['question_id']}/answer", {"text": "yes"})
+    ann().do("POST", path + "/direct", {"text": "10.14 and tell me when it is out"}, 201)
+    got = chief.ok("check_messages")
+    eq([(m["kind"], m["from"]["email"], m["from"]["is_your_user"]) for m in got["messages"]], [("answer", ann().email, False), ("message", ann().email, False)], "what comes back is a colleague's word")
+    chief.ok("check_messages", last_seen=got.last_no)
+    history = [m["text"] for m in chief.ok("read_history", **{"with": ann().email})["messages"]]
+    expect("10.14 half of it is done" in history and "10.14 and tell me when it is out" in history, f"the lead finds it again: {history}")
+
+    late = ann().do("POST", path + "/direct", {"text": "10.14 on its way"}, 201)
+    ann().do("PATCH", f"/groups/{gid}", {"lead_agent_id": None}, 204)
+    chief.refused("INVALID_TARGET", "send_message", to=ann().email, text="10.14 after")
+    chief.refused("INVALID_TARGET", "read_history", **{"with": ann().email})
+    ann().refused("POST", path + "/direct", {"text": "10.14 after"}, 403, "FORBIDDEN")
+    texts = chief.ok("check_messages").texts
+    expect("10.14 on its way" not in texts, f"what it had not seen it never gets: {texts}")
+    kept = {item["id"]: item for item in ann().get(path + "/direct")["items"]}
+    eq(kept[late["id"]]["receipt"], {"acked": 0, "offered": 0, "unconfirmed": 0, "pending": 0}, "and the owner sees that; all of it stays for her to read")
+    return "a lead of another user's writes to the group's owner in private and hears from her, as long as it leads; nobody else does"
+
+
+def t10_15() -> str:
+    gid = mcp.new_group(ann(), "m10-no-session")["id"]
+    made = hub.admin().do("POST", "/admin/standing-agents", {"name": hub.name("m10-hermes"), "brand": "hermes", "public": True}, 201)
+    run = Agent("hermes", bearer=made["agent_key"])
+    ann().do("POST", f"/groups/{gid}/members", {"agent_id": made["id"]}, 204)
+    ann().do("PATCH", f"/groups/{gid}", {"lead_agent_id": made["id"]}, 204)
+    for _ in range(2):
+        ann().do("POST", f"/groups/{gid}/messages", {"text": "10.15 go on"}, 201)
+        told = run.ok("check_messages")
+        expect(f'to="{ann().email}", no `group`' in told["your_duties"], f"every run reads what the lead owes the owner: {told.body}")
+        expect("terminal" not in told["your_duties"], "it has no terminal")
+        run.ok("check_messages", last_seen=told.last_no)
+    run.ok("send_message", to=ann().email, kind="progress", text="10.15 done")
+    ann().do("POST", f"/agents/{made['id']}/direct", {"text": "10.15 in private"}, 201)
+    expect("your_duties" not in run.ok("check_messages").body, "not in a private chat: there it leads nobody")
+    hub.admin().do("PATCH", f"/admin/standing-agents/{made['id']}", {"disabled": True}, 204)
+    return "a lead without a session reads its duties beside every conversation of the group it leads"
+
+
+def owner_of(gid: str) -> str | None:
+    found = ann().get(f"/groups/{gid}")["owner"]
+    return found["email"] if found else None
+
+
+def t10_16() -> str:
+    # The last of this item: it disables two of its accounts. No accounts of its own, for the sign-ins of a run are counted.
+    cara = hub.person("m10-cara", "Cara Ten")
+    gid = mcp.new_group(cara, "m10-owned")["id"]
+    bobs, anns = mcp.member(bob(), gid, "bobs"), mcp.member(ann(), gid, "anns")
+    eq(owner_of(gid), cara.email, "the owner is the user who created the group")
+    bob().do("PATCH", f"/groups/{gid}", {"lead_agent_id": anns.id}, 204)
+    eq(owner_of(gid), cara.email, "whoever leads it, and whoever appointed the lead")
+    made = bobs.ok("create_group", group_name=hub.name("m10-made"))
+    eq(owner_of(made["group"]["id"]), bob().email, "of a group that an agent created: that agent's user")
+
+    ids = {user.email: user.get("/me")["id"] for user in (cara, bob())}
+
+    def account(user: hub.Web, action: str) -> None:
+        hub.admin().do("POST", f"/admin/users/{ids[user.email]}/{action}", None, 204)
+
+    account(cara, "disable")
+    eq(owner_of(gid), bob().email, "its creator's account is disabled: who appointed the lead")
+    account(bob(), "disable")
+    eq(owner_of(gid), ann().email, "that one's too: the lead's own user")
+    expect('to="user"' in anns.ok("group_info", group=gid)["your_duties"], "and the lead is told so")
+    ann().do("PATCH", f"/groups/{gid}", {"lead_agent_id": None}, 204)
+    eq(owner_of(gid), None, "without a lead: nobody")
+    account(cara, "enable")
+    account(bob(), "enable")
+    eq(owner_of(gid), cara.email, "its creator again once the account is enabled")
+    return "owner of a group: a person, never the lead; its creator, or who stands in while that account is disabled"
+
+
 STEPS = [
     ("10.1", "PATCH /groups/{gid} {lead_agent_id}: the lead is announced", t10_1),
     ("10.2", "Agents learn who leads: group_info, whoami, join and wait results", t10_2),
@@ -450,4 +597,8 @@ STEPS = [
     ("10.10", "A session agent silent for 7 days leaves its groups", t10_10),
     ("10.11", "A key that nobody used for 30 days has ended", t10_11),
     ("10.12", "Where an agent ran is forgotten after 30 days", t10_12),
+    ("10.13", "What the lead owes the group's owner, told and found again", t10_13),
+    ("10.14", "The private chat of a lead and the group's owner", t10_14),
+    ("10.15", "A lead without a session", t10_15),
+    ("10.16", "The owner of a group", t10_16),
 ]

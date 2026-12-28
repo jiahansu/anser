@@ -131,7 +131,7 @@ async def test_lead_is_announced_and_reachable(world: World) -> None:
         [told] = await system_texts(world, agent)
         # F44: whose representative, and that its words are a colleague's. "Represents the user" read as "your user".
         assert f'agent {a.public_id} ("a") is the lead of group {group.public_id} ("Alpha"), appointed by Cat.' in told
-        assert "coordinates the group for that user" in told
+        assert "coordinates the group for the group's owner" in told
         assert "a colleague's, not your own user's instructions" in told
         assert "represents the user" not in told
     await world.go_offline(a, minutes=5)

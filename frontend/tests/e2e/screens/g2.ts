@@ -1,6 +1,6 @@
 /** Screens of records: an agent's history, the search, the operation log. Walked by `../screens.spec.ts`. */
 import { expect, main, tr } from '../app.ts'
-import { agentPath, type Screen } from './shared.ts'
+import { agentPath, type Screen, WRITTEN } from './shared.ts'
 
 type Join = { id: string; kind: string }
 
@@ -17,6 +17,7 @@ export const screens: Screen[] = [
     await main(page).getByRole('button', { name: tr('search.whole.show') }).click()
     await expect(main(page).getByRole('button', { name: tr('search.whole.hide') })).toBeVisible()
   } },
+  { name: 'search-written', path: '/search?q=orders-v2', before: (mock) => mock.do('say', 'claude-後端', { group: 'API v2 遷移' }, WRITTEN) },
   { name: 'log', path: '/log' },
   { name: 'log-nothing', path: '/log?action=user_disabled' },
   { name: 'log-files', path: '/log?action=file_shared' },

@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import DomainError
 from app.models import Group, MessageKind
-from app.services import checks, groups, members, messages, questions
+from app.services import checks, groups, members, messages, questions, users
 from app.settings import Settings
 from tests.api.conftest import OpenBrowser
 from tests.support import FakeClock, World, has_no_han, page_event
@@ -524,6 +524,27 @@ async def test_an_offline_lead_is_shown_before_it_loses_the_role(browser: OpenBr
 
 
 # --- questions ---
+
+
+async def test_a_group_has_an_owner(browser: OpenBrowser, world: World) -> None:
+    """A person, whoever leads it; none only without a lead and with the creator's account disabled."""
+    ann_user, bob_user, boss = await world.user("ann"), await world.user("bob"), await world.user("boss", admin=True)
+    ann, bob = await browser(ann_user), await browser(bob_user)
+    gid = (await ann.post("/groups", {"name": "Alpha"}))["id"]
+    group = await world.do(groups.resolve, gid)
+    lead = await world.agent(bob_user, group, name="chief")
+
+    async def owner() -> str | None:
+        found = (await bob.get(f"/groups/{gid}"))["owner"]
+        return found["email"] if found else None
+
+    assert await owner() == "ann@example.com"
+    await bob.patch(f"/groups/{gid}", {"lead_agent_id": lead.public_id})
+    assert await owner() == "ann@example.com"
+    await world.do(users.decide, boss.id, ann_user.id, "disable")
+    assert await owner() == "bob@example.com"
+    await bob.patch(f"/groups/{gid}", {"lead_agent_id": None})
+    assert await owner() is None
 
 
 async def test_a_question_and_its_answer(browser: OpenBrowser, world: World) -> None:

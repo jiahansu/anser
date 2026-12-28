@@ -1,0 +1,62 @@
+/** A button and the menu it opens (`LanguageSwitch.vue`, `MoreMenu.vue`): the browser's popover, which Esc and a press beside it
+    close. Under the button, or above it where there is more room; arrows, Home and End go through it, Tab goes on from the
+    button. Looks: `.pop-menu` and `.option` in `theme/app.css`. */
+import { onBeforeUnmount, ref, type Ref } from 'vue'
+
+interface Options {
+  /** How many entries there are, one line each. */
+  count: () => number
+  /** The entry that has the focus first. */
+  at?: () => number
+  /** As wide as its words, with its right edge under the button's; else as wide as the button. */
+  end?: boolean
+}
+
+export function useMenu(button: Ref<HTMLElement | undefined>, menu: Ref<HTMLElement | undefined>, { count, at = () => 0, end = false }: Options) {
+  const open = ref(false)
+
+  /** Never higher than the room there is. */
+  function place(): void {
+    const [box, { clientHeight, clientWidth }] = [button.value!.getBoundingClientRect(), document.documentElement]
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+    const [above, below] = [box.top - rem, clientHeight - box.bottom - rem]
+    const down = below >= Math.min(above, (count() * 2.75 + 0.75) * rem)
+    Object.assign(menu.value!.style, {
+      ...(end ? { right: `${clientWidth - box.right}px`, maxWidth: `${box.right - rem / 2}px` } : { left: `${box.left}px`, width: `${box.width}px` }),
+      top: down ? `${box.bottom + rem / 4}px` : 'auto',
+      bottom: down ? 'auto' : `${clientHeight - box.top + rem / 4}px`,
+      maxHeight: `${down ? below : above}px`,
+    })
+  }
+  function follow(on: boolean): void {
+    const act = on ? window.addEventListener : window.removeEventListener
+    act('resize', place)
+    act('scroll', place, true)
+  }
+  onBeforeUnmount(() => follow(false))
+
+  const entries = () => [...menu.value!.querySelectorAll<HTMLElement>('.option')]
+  const onBefore = (event: Event) => void ((event as ToggleEvent).newState === 'open' && place())
+  function onToggle(event: Event): void {
+    open.value = (event as ToggleEvent).newState === 'open'
+    follow(open.value)
+    if (open.value) entries()[at()]?.focus()
+  }
+  function onKey(event: KeyboardEvent): void {
+    const all = entries()
+    const now = all.indexOf(document.activeElement as HTMLElement)
+    const next = { ArrowDown: (now + 1) % all.length, ArrowUp: (now - 1 + all.length) % all.length, Home: 0, End: all.length - 1 }[event.key]
+    // The focus goes back to the button, and on from there.
+    if (event.key === 'Tab') close()
+    if (next === undefined) return
+    event.preventDefault()
+    all[next]!.focus()
+  }
+  const show = () => menu.value!.showPopover()
+  /** Safari gives a pressed button no focus, so the browser would not bring it back there. */
+  function close(): void {
+    menu.value!.hidePopover()
+    button.value!.focus()
+  }
+  return { open, show, close, onBefore, onToggle, onKey }
+}

@@ -17,7 +17,7 @@ from app import texts as core_texts
 from app.errors import Code, DomainError
 from app.mcp_server import texts
 from app.models import ActorType, MemberStatus, MessageKind
-from app.services import file_facts, forms
+from app.services import file_facts, forms, whereabouts
 from app.services.directory import GroupView, MemberView, OwnGroup
 from app.services.history import Entry
 from app.services.identity import Caller
@@ -250,10 +250,12 @@ def with_members(body: Body, views: Sequence[MemberView], reader: Caller) -> Bod
     """The computers' names go before a member does: nobody could write to one that is left out."""
 
     def told(*, hosts: bool) -> Body:
-        extra = [_some(host_name=m.agent.host_name if hosts else None, is_you=m.agent.id == reader.agent_id) for m in views]
+        extra = [
+            _some(host_name=whereabouts.computer(m.agent) if hosts else None, is_you=m.agent.id == reader.agent_id) for m in views
+        ]
         return body | {"members": [m.as_dict() | more for m, more in zip(views, extra, strict=True)]}
 
     whole = told(hosts=True)
     if fits(whole):
         return whole
-    return shorten(told(hosts=False) | _some(host_names_left_out=any(m.agent.host_name for m in views)), "members")
+    return shorten(told(hosts=False) | _some(host_names_left_out=any(whereabouts.computer(m.agent) for m in views)), "members")

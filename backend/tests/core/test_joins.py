@@ -747,7 +747,20 @@ async def test_names_are_unique_and_freed(world: World) -> None:
 
 
 # A group may be called so.
-_NO_AGENTS_NAME = ("all", "Lead", "user", "Everyone", "全群", "全 群", "群主", "boss@example.com", "a-abcd2345")
+_NO_AGENTS_NAME = (
+    "all",
+    "Lead",
+    "Owner",
+    "擁有者",
+    "所有者",
+    "user",
+    "Everyone",
+    "全群",
+    "全 群",
+    "群主",
+    "boss@example.com",
+    "a-abcd2345",
+)
 
 
 @pytest.mark.parametrize(

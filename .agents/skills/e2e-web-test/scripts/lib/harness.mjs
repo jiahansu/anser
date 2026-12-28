@@ -25,6 +25,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import zlib from "node:zlib";
+import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -396,9 +397,16 @@ export async function unfold(page, label) {
   await expect(line.locator("xpath=..")).toHaveAttribute("open", "");
 }
 
+/** The "⋯" of one row, and what is chosen from it by its whole name. */
+export const more = (row, entry) => row.getByRole("button", { name: `更多動作：${entry}`, exact: true });
+export async function choose(row, entry, name) {
+  await more(row, entry).click();
+  await row.getByRole("menuitem", { name, exact: true }).click();
+}
+
 /** 連線資訊 of an agent's pane, and one fact of the pane by the words that stand over it: 主機名稱 stands open, the others in there. */
 export const runs = (page) => info(page).locator("details.fold");
-export const fact = (page, label) => info(page).locator(".rows > div").filter({ has: page.locator(".tiny", { hasText: label }) });
+export const fact = (page, label) => info(page).locator(".facts > div, .fact").filter({ has: page.locator(".tiny", { hasText: label }) });
 
 /** A time of the hub as the page writes it, HH:MM in the browser's time zone (withRecordedContext). */
 export const clockOf = (iso) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Taipei" }).format(new Date(iso));
@@ -487,6 +495,23 @@ async function sql(statement) {
 }
 const quoted = (text) => `'${String(text).replace(/'/g, "''")}'`;
 
+/** The host's own statements, run as its backup job runs them (deploy/backup_hub.sql says what each takes). */
+async function hostSays(what, values = {}) {
+  const given = Object.entries({ do: what, ...values }).flatMap(([name, value]) => ["-v", `${name}=${value}`]);
+  const psql = run("bash", [SERVICES_SH, "exec", "db", "psql", "-qX", "-U", "yanshu", "-d", "yanshu", ...given]);
+  psql.child.stdin.end(fs.readFileSync(path.join(ROOT, "deploy", "backup_hub.sql")));
+  return (await psql).stdout.split("\n")[0].split("\t");
+}
+/** The fields of one line of the host. */
+const told = (...fields) => fields.map((field) => ({ true: "t", false: "f", null: "-", undefined: "-" })[field] ?? String(field)).join("\t");
+const seconds = (ms) => (ms == null ? null : Math.floor(ms / 1000));
+/** What the host reads of the settings: who asked for a backup and when, and the mark of the last change. */
+async function standing() {
+  const read = await hostSays("settings");
+  const [asked, asked_by, changed] = read.slice(8, 11).map((field) => (field === "-" ? null : field));
+  return { asked, asked_by, changed };
+}
+
 export const hook = {
   sql,
   /** As if the agent had been silent for that long: its own row, the way a silent agent's looks. */
@@ -498,10 +523,29 @@ export const hook = {
       Whole windows only: by anything else the outcome would hang on when the code was read. */
   connectCodeAged: (email, windows = 1) =>
     sql(`UPDATE users SET connect_from = connect_from - interval '${Number(windows) * 30} minutes' WHERE email = ${quoted(email)} RETURNING email`),
-  /** The host's nightly job writes this row after each dump (deploy/host.sh); here with a time long ago. */
-  lastBackup: (hoursAgo) =>
-    sql(`INSERT INTO ops_status (name, at) VALUES ('backup', now() - interval '${Number(hoursAgo)} hours') ON CONFLICT (name) DO UPDATE SET at = EXCLUDED.at RETURNING name`),
-  noBackupRow: () => sql("DELETE FROM ops_status WHERE name = 'backup'"),
+  /**
+   * The backup job of the host looked around just now. `targets`: its destinations as `GET /admin/backup` words them (`key` as
+   * `public_key`, `limited`), each with its `generations` (`made_at` in ms). `next`, `waiting`: ms. `taken`: it works with
+   * the settings of now.
+   */
+  async backupHost({ targets = [], next = null, waiting = null, offset = "+08:00", taken = true } = {}) {
+    const changed = taken ? (await standing()).changed : null;
+    const lines = targets.map((t) => told(t.name, t.kind, t.place, t.mounted_from, t.usable ?? true, t.encrypted_to, t.hard_links ?? true, t.same_disk ?? false, t.public_key, t.limited, t.free, seconds(Date.now()), t.missing ?? 0));
+    const kept = targets.flatMap((t) => (t.generations ?? []).map((g) => told(t.name, g.name, seconds(g.made_at), g.kind ?? "scheduled", g.bytes ?? 50_000_000, g.added ?? 2_000_000, "1a2b3c4", g.trial, g.damaged ?? false)));
+    await hostSays("seen", { changed: told(changed), offset, next: told(seconds(next)), waiting: told(seconds(waiting)), targets: lines.join("\n"), generations: kept.join("\n") });
+  },
+  /** One run in the host's journal, over the one with the same `id`; times in ms. `answers`: it is what somebody asked for. Returns the id. */
+  async backupRun({ id = randomUUID(), kind = "scheduled", state = "done", target = "here", started_at = Date.now(), ended_at = started_at + 60_000, answers = false, ...more } = {}) {
+    const now = answers ? await standing() : {};
+    const ended = state === "running" ? null : seconds(ended_at);
+    const line = told(id, answers ? "manual" : kind, state, target, more.generation, seconds(started_at), ended, more.bytes, more.added, more.mended, more.problem, more.asked_by ?? now.asked_by, more.detail);
+    await hostSays("runs", { fresh: "f", asked: told(now.asked), lines: line });
+    return id;
+  },
+  /** As if the host had said nothing since. */
+  backupSilent: (minutes) => sql(`UPDATE ops_status SET at = now() - interval '${Number(minutes)} minutes' WHERE name = 'backup_host' RETURNING name`),
+  /** As on a new installation: nothing set, no run, and a host that never said anything. */
+  noBackups: () => sql("WITH a AS (DELETE FROM backup_runs), b AS (DELETE FROM backup_settings) DELETE FROM ops_status WHERE name = 'backup_host'"),
   service: (action, name) => run("bash", [SERVICES_SH, action, name]),
 };
 

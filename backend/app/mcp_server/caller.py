@@ -1,6 +1,5 @@
 """Who is calling, read from one MCP request (section 2). Nothing of `_meta` is kept: it carries local paths."""
 
-import re
 from typing import Any
 
 from mcp.server.context import ServerRequestContext
@@ -13,8 +12,6 @@ type Request = ServerRequestContext[Any, Any]
 TASKS = "io.modelcontextprotocol/tasks"
 TASK_VERSIONS = frozenset({"2026-07-28"})
 
-_VERSION = re.compile(r"[\w.-]+/(?P<version>[\w.+-]{1,40})")
-
 
 def credentials(ctx: Request, agent_key: str | None, session_id: str | None = None) -> Credentials:
     headers = ctx.request.headers if ctx.request else {}
@@ -22,7 +19,6 @@ def credentials(ctx: Request, agent_key: str | None, session_id: str | None = No
     # The older protocols name the client only in `initialize`, which a stateless server has forgotten by now.
     client = ctx.session.client_params.client_info if ctx.session.client_params else None
     brand = identity.brand_of(client.name if client else None, agent)
-    version = _VERSION.match(agent or "")
     # What a model types into this argument elsewhere is a filler, or an id that its shell inherited from Claude Code: the
     # same for two conversations, which would become one agent.
     typed = (session_id or "").strip() if brand == "claude-code" else ""
@@ -32,8 +28,7 @@ def credentials(ctx: Request, agent_key: str | None, session_id: str | None = No
         # What the client itself says is better than what the model typed.
         session_id=identity.session_from_meta(brand, ctx.meta) or typed or None,
         brand=brand,
-        # Antigravity gives its real version only in the User-Agent.
-        client_version=version["version"] if version else client.version[:40] if client else None,
+        client_version=identity.version_of(brand, (client.name, client.version) if client else None, agent),
         client_ip=client_ip(ctx),
     )
 

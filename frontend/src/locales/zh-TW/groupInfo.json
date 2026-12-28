@@ -8,13 +8,12 @@
       "what": "群組 ID"
     },
     "rename": {
-      "aria": "改名，群組名稱",
-      "title": "群組改名",
       "hint": "群組 ID 不變；agent 會收到改名的通知。",
       "done": "群組已改名，並通知全群組"
     },
+    "owner": "擁有者",
     "lead": {
-      "label": "群主，代表指定它的人協調，其他 agent 向它回報",
+      "label": "群主，代表擁有者協調，其他 agent 向它回報",
       "none": "不指定",
       "publishAria": "發布群主",
       "offline": "群主 {name} 離線了。離線太久會自動取消群主，可以先換一個。",

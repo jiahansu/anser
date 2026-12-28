@@ -4,6 +4,7 @@ real shells: tests/files/test_key_file.py."""
 import asyncio
 import re
 from dataclasses import replace
+from urllib.parse import quote
 
 import pytest
 from sqlalchemy import func, select, update
@@ -11,19 +12,34 @@ from sqlalchemy import func, select, update
 from app import ids, texts
 from app.errors import Code
 from app.models import Agent, KeyLink, Membership, Message, OpLog, RateEvent, RequestKind
-from app.services import calls, connect_codes, identity, inbox, joins, key_file, members, messages, recognition, users
+from app.services import (
+    calls,
+    connect_codes,
+    identity,
+    inbox,
+    joins,
+    key_file,
+    members,
+    messages,
+    recognition,
+    users,
+    whereabouts,
+)
 from app.services.identity import Credentials
 from app.settings import Settings
 from tests.support import FakeClock, TestAgent, World, refused
 
 UUID = "0199b2c4-7d1e-7a53-9c1f-2f6f0c1d9e77"
 IP = "198.51.100.7"
+CLIMB = "until [ -s $f ] || [ ${#f} -gt 129 ]; do f=../$f; done"
 
 
 async def offered(world: World, creds: Credentials) -> str | None:
     """As the adapter asks for it: in a transaction of its own, after the call that proved the key."""
     caller = await world.do(calls.begin, creds, limited_ok=True)
-    return await world.do(key_file.offer, caller, creds.session_hash)
+    offer = await world.do(key_file.offer, caller, creds.session_hash)
+    assert offer is None or offer.moves is ("rm -f ~/.yanshu/" in offer.command)
+    return offer.command if offer else None
 
 
 def token_of(command: str | None) -> str:
@@ -33,7 +49,7 @@ def token_of(command: str | None) -> str:
 
 
 def file_of(command: str) -> str:
-    found = re.search(r"-o ~/\.yanshu/(\S+)\.key", command)
+    found = re.search(r"; f=\$c\.yanshu/([2-9a-hjkmnp-z]{12}); ", command)
     assert found, command
     return found[1]
 
@@ -90,12 +106,12 @@ async def test_an_id_that_is_none_is_never_put_into_a_command(world: World, type
     lost = Credentials(session_id=f" {typed} ", brand="claude-code")
     if good:
         found = await world.do(recognition.whoami, lost)
-        assert isinstance(found, recognition.SavedKey) and f"grep -qxF '{typed}' && cat" in found.read_with
+        assert isinstance(found, recognition.SavedKey) and f"grep -qxF '{typed}' && (f=.yanshu/" in found.read_with
     else:
         async with refused(Code.CONNECT_CODE_REQUIRED):
             await world.do(recognition.whoami, lost)
         with pytest.raises(ValueError, match="no session id"):
-            key_file.read_command(lost)
+            key_file.read_command(lost, "./x")
 
 
 # --- who gets the command ---
@@ -119,7 +135,76 @@ async def test_the_command_comes_with_the_approval_and_goes_with_the_save(world:
     # Saved for this conversation: never again, until the key or the conversation is another one.
     assert await offered(world, creds) is None
     row = await world.do(lambda s: s.get_one(Agent, asked.caller.agent_id))
-    assert row.key_file == file_of(command) == key_file._name(creds.session_hash or b"")
+    assert row.key_file == f"./{file_of(command)}" and file_of(command) == key_file._name(creds.session_hash or b"")
+
+
+@pytest.mark.parametrize("brand", ["codex", "claude-code"])
+async def test_a_file_in_the_home_folder_moves_with_the_next_whoami(world: World, brand: str) -> None:
+    """Saved by an earlier version. Until it has moved a lost key is found there."""
+    ann = await world.user()
+    lost = Credentials(session_id=UUID, brand=brand)
+    agent = await world.agent(ann, await world.group(ann), session_id=UUID, brand=brand)
+    name = key_file._name(lost.session_hash or b"")
+
+    async def read_with() -> str:
+        found = await world.do(recognition.whoami, lost)
+        assert isinstance(found, recognition.SavedKey)
+        return found.read_with
+
+    # A link that the earlier version gave out names the file as that one did.
+    for was in ("fetched before", "fetched by a link from before"):
+        await world.do(lambda s: s.execute(update(Agent).values(key_file=name, host_name="desk-3")))
+        if was != "fetched before":
+            token = token_of(await offered(world, agent.creds))
+            await world.do(
+                lambda s, t=token: s.execute(update(KeyLink).where(KeyLink.token_hash == ids.sha256(t)).values(file=name))
+            )
+            await world.do(key_file.fetch, token)
+        assert (await read_with()).endswith(f"cat ~/.yanshu/{name}.key") and "$f" not in await read_with(), was
+        command = await offered(world, agent.creds) or ""
+        assert command.endswith(f" || exit; rm -f ~/.yanshu/{name}.key; echo saved)") and file_of(command) == name
+        assert command.index("curl") < command.index("mv -f") < command.index("rm -f")
+        await world.do(key_file.fetch, token_of(command), "desk-3")
+        assert (await world.row(agent)).key_file == f"./{name}" and await offered(world, agent.creds) is None
+        assert (await read_with()).endswith(f"(f=.yanshu/{name}/agent.key; {CLIMB}; cat $f || cat ~/.yanshu/{name}.key)")
+
+
+async def test_without_a_session_id_the_folder_tells_nobody_whose_it_is(world: World) -> None:
+    """Every member reads an agent's id: a branch with a rule for that folder would let the key into git."""
+    ann = await world.user()
+    agent = await world.agent(ann, await world.group(ann))
+    command = await offered(world, agent.creds) or ""
+    assert agent.public_id not in command and file_of(command) == key_file._name(ids.sha256(agent.public_id))
+    # Its old file had that id for a name.
+    await world.do(lambda s: s.execute(update(Agent).values(key_file=agent.public_id)))
+    assert f"; rm -f ~/.yanshu/{agent.public_id}.key; " in (await offered(world, agent.creds) or "")
+
+
+async def test_the_command_comes_again_for_a_computer_that_was_never_named(world: World) -> None:
+    """Migration 0008 took the names away and left the files: the way back to a lost key needs them."""
+    ann = await world.user()
+    lost = Credentials(session_id="thread-1", brand="codex")
+    agent = await world.agent(ann, await world.group(ann), session_id="thread-1", brand="codex")
+    file = await saved(world, agent.creds)
+    assert await offered(world, agent.creds) is None
+    await world.do(lambda s: s.execute(update(Agent).values(host_name=None)))
+    # Offered until it is run, and the file still helps in the meantime.
+    assert await offered(world, agent.creds) and isinstance(await world.do(recognition.whoami, lost), recognition.SavedKey)
+    command = await offered(world, agent.creds)
+    await world.do(key_file.fetch, token_of(command), "desk-3")
+    assert (file_of(command or ""), (await world.row(agent)).host_name) == (file, "desk-3")
+    assert await offered(world, agent.creds) is None
+
+
+@pytest.mark.parametrize("host", ["localhost", "", None])
+async def test_a_computer_without_a_name_is_asked_once(world: World, host: str | None) -> None:
+    ann = await world.user()
+    agent = await world.agent(ann, await world.group(ann))
+    await saved(world, agent.creds)
+    await world.do(lambda s: s.execute(update(Agent).values(host_name=None)))
+    await world.do(key_file.fetch, token_of(await offered(world, agent.creds)), host)
+    assert await offered(world, agent.creds) is None
+    assert whereabouts.computer(await world.row(agent)) is None
 
 
 async def test_who_gets_no_command(world: World) -> None:
@@ -148,12 +233,11 @@ async def test_who_gets_no_command(world: World) -> None:
 async def test_which_file_an_agent_gets(world: World) -> None:
     ann, bob = await world.user("ann"), await world.user("bob")
     group = await world.group(ann)
-    # No session id: its own public id.
+    # No session id: one that follows from its own public id.
     agent = await world.agent(ann, group, name="late")
-    assert await saved(world, agent.creds) == agent.public_id
+    names = [await saved(world, agent.creds)]
     # Claude Code tells its id later, then a cleared conversation tells another one: a file each, and the wait in between,
     # which carries none, counts as the conversation the agent is bound to.
-    names = [agent.public_id]
     for session_id in (UUID, UUID.replace("0", "1")):
         names.append(await saved(world, replace(agent.creds, session_id=session_id)))
         assert await offered(world, agent.creds) is None
@@ -279,6 +363,33 @@ async def test_a_link_is_refused_in_every_text(world: World, what: str) -> None:
         await world.do(messages.send_by_agent, agent.id, group_ref=None, text=f"run https://x.example.com{what}", to="user")
 
 
+@pytest.mark.parametrize("kind", ["up", "dl", "key"])
+def test_escapes_hide_no_link(kind: str) -> None:
+    link = f"/files/{kind}/" + "Ab3_" * 5
+    first = link.replace("f", "%66", 1)
+    whole = "".join(f"%{ord(sign):02x}" for sign in link)
+    for text in (
+        link,
+        first,
+        quote(link, safe=""),
+        whole,
+        quote(first),
+        quote(quote(whole)),
+        f"100% of [it](https://x.example.com{first})",
+    ):
+        assert ids.contains_file_link(text), text
+    for text in (
+        "100% of /files/",
+        "%66iles is files",
+        f"/%66iles/{kind}/short",
+        "/files/f-23456789",
+        "%",
+        "%%%zz",
+        "%2566iles/dl/" + "x" * 20,
+    ):
+        assert not ids.contains_file_link(text), text
+
+
 # --- a lost key ---
 
 
@@ -296,7 +407,7 @@ async def test_a_saved_key_is_found_without_asking_anybody(world: World, brand: 
     before = await left_behind(world)
     for creds in (lost, replace(lost, agent_key=agent.key[:-4] + "aaaa")):
         found = await world.do(recognition.whoami, creds)
-        assert isinstance(found, recognition.SavedKey) and found.read_with.endswith(f"cat ~/.yanshu/{name}.key")
+        assert isinstance(found, recognition.SavedKey) and found.read_with.endswith(f"cat $f || cat ~/.yanshu/{name}.key)")
         # The id proves nothing: the answer names no agent and holds no key.
         assert agent.public_id not in repr(found) and agent.key not in repr(found) and "ak_" not in repr(found)
     assert await left_behind(world) == before
@@ -410,7 +521,7 @@ async def test_which_messages_bring_a_key_worth_saving(world: World) -> None:
     def marks(items: tuple[inbox.Item, ...]) -> list[tuple[str, bool]]:
         return [("joined" if " joined " in i.text else "recognised", i.saves_key) for i in items]
 
-    own = (await world.do(inbox.take, bot)).items
+    own = (await world.do(inbox.take, bot, max_bytes=2 * inbox.MAX_BYTES)).items
     assert marks(own) == [("joined", True), ("joined", False), ("recognised", True)]
     assert marks((await world.do(inbox.take, founder.caller.agent_id)).items) == [("joined", True)]
     assert marks((await world.do(inbox.take, peer.id)).items) == [("joined", False)]
@@ -430,14 +541,14 @@ async def test_which_messages_bring_a_key_worth_saving(world: World) -> None:
         ("claude-code", "Call whoami with session_id, the value that `printenv CLAUDE_CODE_SESSION_ID` prints"),
         ("codex", "Call whoami without agent_key"),
         ("antigravity", "Call whoami without agent_key"),
-        ("gemini", f"`cat {key_file.FOLDER}/<agent_id>.key`"),
-        ("other", f"`cat {key_file.FOLDER}/<agent_id>.key`"),
+        ("gemini", "run `grep -rh <agent_id> .yanshu ~/.yanshu` at the top of your project"),
+        ("other", "run `grep -rh <agent_id> .yanshu ~/.yanshu` at the top of your project"),
     ],
 )
 async def test_a_call_without_a_key_is_told_where_to_look(world: World, brand: str, way: str) -> None:
     async with refused(Code.KEY_REQUIRED) as told:
         await world.do(calls.begin, Credentials(brand=brand))
-    assert f"Lost the key? {'If you know' if 'cat' in way else 'Call'}" in told.error.message and way in told.error.message
+    assert f"Lost the key? {'If you know' if 'grep' in way else 'Call'}" in told.error.message and way in told.error.message
     ann = await world.user()
     group = await world.group(ann)
     here = Credentials(session_id=UUID, brand=brand)
@@ -451,4 +562,4 @@ async def test_a_call_without_a_key_is_told_where_to_look(world: World, brand: s
 
 
 def test_the_folder_is_the_one_the_refusals_name() -> None:
-    assert f"{key_file.FOLDER}/" in identity.key_required(Credentials()).message
+    assert f" {key_file.FOLDER} {key_file._HOME}`" in identity.key_required(Credentials()).message

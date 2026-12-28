@@ -6,6 +6,7 @@ import type agentInfo from '../locales/zh-TW/agentInfo.json'
 import type agentList from '../locales/zh-TW/agentList.json'
 import type agentPage from '../locales/zh-TW/agentPage.json'
 import type announcement from '../locales/zh-TW/announcement.json'
+import type backup from '../locales/zh-TW/backup.json'
 import type chatList from '../locales/zh-TW/chatList.json'
 import type common from '../locales/zh-TW/common.json'
 import type components from '../locales/zh-TW/components.json'
@@ -45,6 +46,7 @@ export type MessageSchema = typeof account &
   typeof agentList &
   typeof agentPage &
   typeof announcement &
+  typeof backup &
   typeof chatList &
   typeof common &
   typeof components &

@@ -713,6 +713,14 @@ describe('the card of a question', () => {
       expect(sent).toEqual([{ answers: [{ picked: ['yes'], own_words: 'but tell QA first' }] }])
     })
 
+    it('of one question says it without its marks, and whole below where it opens a block', async () => {
+      const single = [formQuestion({ question: null, template: 'yes_no', options: ['yes', 'no'] })]
+      const plan = await shownCard({ text: 'Drop `old_total`?\n**Nobody** reads it.', form: single })
+      expect([text(find(plan.root, '.ask')), text(find(plan.root, '.details')), find(plan.root, '.details strong').textContent]).toEqual(['Drop old_total?', 'Nobody reads it.', 'Nobody'])
+      const code = await shownCard({ text: '```sql\nDROP TABLE old;\n```\nMay I run this?', form: single })
+      expect([text(find(code.root, '.ask')), find(code.root, '.details pre').textContent]).toEqual(['DROP TABLE old;', 'DROP TABLE old;'])
+    })
+
     it('of one written answer looks like a plain question and is sent as a form', async () => {
       const sent: unknown[] = []
       const { root } = await shownCard({ text: 'Which port?', form: [formQuestion({ question: null })] }, sending(sent))
@@ -740,10 +748,12 @@ describe('the card of a question', () => {
       expect(text(find((await shownCard({ ...one, can_answer: false })).root, '.sheet'))).toBe('A) Yes, B) No')
     })
 
-    it('puts an agent on the page as text only', async () => {
-      const nasty = '<b>bold</b> https://example.com'
+    it('puts an agent on the page without its HTML, and what stands beside a button as it was typed', async () => {
+      const nasty = '<b>bold</b> **x** https://example.com'
+      const drawn = '<b>bold</b> x https://example.com'
       const { root } = await shownCard({ text: nasty, form: [formQuestion({ question: `${nasty}\n${nasty}`, options: [nasty] }), FORM[1]!] })
-      expect([root.querySelectorAll('b, a').length, find(root, '.ask').textContent, find(root, '.details').textContent]).toEqual([0, nasty, nasty])
+      expect([find(root, '.text').textContent, find(root, '.ask').textContent, find(root, '.details').textContent, text(find(root, '.choice'))]).toEqual([drawn, nasty, drawn, nasty])
+      expect([root.querySelectorAll('b').length, [...root.querySelectorAll('a')].map((a) => a.parentElement!.parentElement!.className)]).toEqual([0, ['message-text text', 'message-text details']])
       const field = find(root, 'textarea')
       expect([field.getAttribute('autocomplete'), text(document.getElementById(field.getAttribute('aria-describedby')!))]).toEqual(['off', 'Do not write passwords, keys or sign-in codes here.'])
     })
@@ -905,7 +915,7 @@ describe('the to-do', () => {
     expect(line()).toBe('注意：同一個目標還有 1 個申請在等你。你的 agent 畫面上的確認碼只會出現在其中一個申請裡，請在那一個上面按。')
   })
 
-  const SAVE = 'Now look at its terminal: it may ask once whether it may save its key in your home folder. Allow it this once: in Claude Code choose “Yes”, not the answer that switches to auto mode. Until you answer there, it may not react to messages. If you refuse, tell it to go on waiting for messages.'
+  const SAVE = 'Now look at its terminal: it may ask once whether it may save its key in your project folder. Allow it this once: in Claude Code choose “Yes”, not the answer that switches to auto mode. Until you answer there, it may not react to messages. If you refuse, tell it to go on waiting for messages.'
 
   it('the right code: the result line says what was let in, by the kind of request, and that an agent with a new key may ask to save it', async () => {
     const state = server(todo({ joins: asks }), Object.fromEntries(asks.map(({ id }) => [`POST /joins/${id}/approve`, () => new Reply(204)])))
@@ -1247,26 +1257,26 @@ describe('the pane with an agent\'s data', () => {
       },
       'GET /agents/a-1': () => now,
     })
-    const dialog = () => find(root, '[role=dialog]')
-    const button = (label: string) => [...dialog().querySelectorAll('button')].find((one) => text(one) === label)
-    const open = () => click(root, '.facts button')
+    const form = () => find(root, '.facts form')
+    const button = (label: string) => [...form().querySelectorAll('button')].find((one) => text(one) === label)
+    const open = () => click(root, '.facts .in-place')
     await open()
     // Read out with the field: the hint first, then what is wrong.
-    const field = find<HTMLInputElement>(dialog(), 'input')
-    const described = () => field.getAttribute('aria-describedby')!.split(' ').map((id) => text(find(dialog(), `#${id}`)))
-    expect(described()[0]).toMatch(/^Everybody, agents included, .* still reaches it\. In “Other” the alias has a number behind it: another agent already had this name when it joined\. /)
-    await type(dialog(), 'input', ' ')
-    await click(dialog(), 'button[type=submit]')
+    const field = find<HTMLInputElement>(form(), 'input')
+    const described = () => field.getAttribute('aria-describedby')!.split(' ').map((id) => text(find(form(), `#${id}`)))
+    expect(described()[0]).toMatch(/^Everybody, agents included, .* still reaches it\. In “Other” the alias has a number behind it: another agent already had this name when it joined\.$/)
+    await type(form(), 'input', ' ')
+    await click(form(), 'button[type=submit]')
     expect(described()[1]).toBe('Enter an alias. To go back to its own name, choose “Remove alias”.')
 
     // Taken by an agent of one's own: the way to it.
     refused = { field: 'alias', group: 'Group', agent: 'web', agent_id: 'a-9', way_out: 'remove' }
-    await type(dialog(), 'input', 'web')
-    await click(dialog(), 'button[type=submit]')
-    expect([text(find(dialog(), 'a.link-btn')), find(dialog(), 'a.link-btn').getAttribute('href')]).toEqual(['See the details of web', '/agents/a-9/info'])
+    await type(form(), 'input', 'web')
+    await click(form(), 'button[type=submit]')
+    expect([text(find(form(), 'a.link-btn')), find(form(), 'a.link-btn').getAttribute('href')]).toEqual(['See the details of web', '/agents/a-9/info'])
     refused = { field: 'alias', group: 'Group', agent: 'web', agent_id: 'a-9' }
-    await click(dialog(), 'button[type=submit]')
-    expect(dialog().querySelector('a.link-btn')).toBeNull()
+    await click(form(), 'button[type=submit]')
+    expect(form().querySelector('a.link-btn')).toBeNull()
     refused = null
 
     button('Remove alias')!.click()
@@ -1274,8 +1284,8 @@ describe('the pane with an agent\'s data', () => {
     await open()
     expect(button('Remove alias')).toBeUndefined()
     for (const name of ['codex-one', 'tester']) {
-      await type(dialog(), 'input', name)
-      await click(dialog(), 'button[type=submit]')
+      await type(form(), 'input', name)
+      await click(form(), 'button[type=submit]')
       await settle()
       await open()
     }

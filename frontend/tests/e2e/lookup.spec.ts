@@ -69,21 +69,22 @@ test('an alias: given, used, refused where it is taken, and taken away', async (
   await page.goto(`/agents/${(await mock.agent('codex-測試')).id}/info`)
   const pane = info(page)
   await pane.getByRole('button', { name: '取別名：codex-測試' }).click()
-  await opened(page, '為 codex-測試 取別名')
-  await expect(dialog(page)).toContainText('每個人和每個 agent 都會看到別名，並用它來指定這個 agent。用原名「codex-測試」也找得到它。')
-  const field = dialog(page).getByRole('textbox', { name: '別名' })
-  const save = dialog(page).getByRole('button', { name: '儲存', exact: true })
+  await expect(pane).toContainText('每個人和每個 agent 都會看到別名，並用它來指定這個 agent。用原名「codex-測試」也找得到它。')
+  const field = pane.getByRole('textbox', { name: '別名' })
+  const save = pane.getByRole('button', { name: '儲存', exact: true })
+  await expect(field).toHaveValue('codex-測試')
+  await field.fill('')
   await save.click()
-  await expect(dialog(page).getByRole('alert')).toHaveText('請輸入別名。')
+  await expect(pane.getByRole('alert')).toHaveText('請輸入別名。')
   // Taken in one of its groups: which one, and by whom.
   await field.fill('claude-後端')
   await save.click()
   await expect(field).toHaveAccessibleDescription(/^每個人和每個 agent 都會看到別名.*在「API v2 遷移」裡，這個名稱已經有 agent 在用：claude-後端。請換一個；那個 agent 不再用了的話，可以先踢出或移除它。$/)
-  await expect(dialog(page).getByRole('link', { name: '看 claude-後端 的資料' })).toBeVisible()
+  await expect(pane.getByRole('link', { name: '看 claude-後端 的資料' })).toBeVisible()
   await field.fill('公用助理')
   await save.click()
-  await expect(dialog(page)).toContainText('已經有同名的常駐 agent。')
-  await expect(dialog(page).getByRole('link')).toHaveCount(0)
+  await expect(pane).toContainText('已經有同名的常駐 agent。')
+  await expect(pane.locator('form').getByRole('link')).toHaveCount(0)
   await field.fill('測試')
   await save.click()
   await expect(announced(page)).toContainText('已取別名「測試」')
@@ -108,20 +109,18 @@ test('an alias: given, used, refused where it is taken, and taken away', async (
   // A button of its own takes it away; an empty field is a mistake that names the button.
   await page.goto(`/agents/${(await mock.agent('測試')).id}/info`)
   await pane.getByRole('button', { name: '改別名：測試' }).click()
-  await opened(page, '改 測試 的別名')
   await expect(field).toHaveValue('測試')
   await field.fill('')
   await save.click()
-  await expect(dialog(page).getByRole('alert')).toHaveText('請輸入別名。要恢復原名，請按「移除別名」。')
-  await dialog(page).getByRole('button', { name: '移除別名' }).click()
+  await expect(pane.getByRole('alert')).toHaveText('請輸入別名。要恢復原名，請按「移除別名」。')
+  await pane.getByRole('button', { name: '移除別名' }).click()
   await expect(announced(page)).toContainText('已移除別名，恢復原名「codex-測試」')
   await expect(pane.getByRole('button', { name: '取別名：codex-測試' })).toBeVisible()
   await expect(pane).not.toContainText('原名')
 
   // What it is called already: nothing changes, and that is said.
   await pane.getByRole('button', { name: '取別名：codex-測試' }).click()
-  await opened(page, '為 codex-測試 取別名')
-  await expect(dialog(page).getByRole('button', { name: '移除別名' })).toHaveCount(0)
+  await expect(pane.getByRole('button', { name: '移除別名' })).toHaveCount(0)
   await field.fill('codex-測試')
   await save.click()
   await expect(announced(page)).toContainText('沒有變更，它本來就叫「codex-測試」')
@@ -144,20 +143,19 @@ test('an alias that another agent of a group has already: a number there, and th
   await expect(pane.getByRole('link').filter({ hasText: '前端改版' })).toContainText('在這裡叫「後端-2」')
   await expect(pane.getByRole('link').filter({ hasText: 'API v2 遷移' })).not.toContainText('在這裡叫')
   await pane.getByRole('button', { name: '改別名：後端' }).click()
-  await opened(page, '改 後端 的別名')
-  await expect(dialog(page)).toContainText('在「前端改版」裡，它的別名後面多了一個數字，因為它加入時已經有別的 agent 用了這個名稱。')
-  await dialog(page).getByRole('button', { name: '儲存', exact: true }).click()
-  await expect(dialog(page)).toContainText('在「前端改版」裡，這個別名已經有 agent 在用：後端（原名 opencode-重構）。請換一個，或先移除它的別名。')
-  await dialog(page).getByRole('link', { name: '看 後端 的資料' }).click()
+  await expect(pane).toContainText('在「前端改版」裡，它的別名後面多了一個數字，因為它加入時已經有別的 agent 用了這個名稱。')
+  await pane.getByRole('button', { name: '儲存', exact: true }).click()
+  await expect(pane).toContainText('在「前端改版」裡，這個別名已經有 agent 在用：後端（原名 opencode-重構）。請換一個，或先移除它的別名。')
+  await pane.getByRole('link', { name: '看 後端 的資料' }).click()
   await expect(page).toHaveURL(new RegExp(`/agents/${theirs.id}/info$`))
-  await expect(page.locator('ion-modal.dialog.show-modal')).toHaveCount(0)
+  await expect(pane.getByRole('textbox')).toHaveCount(0)
   await pane.getByRole('button', { name: '改別名：後端' }).click()
-  await dialog(page).getByRole('button', { name: '移除別名' }).click()
+  await pane.getByRole('button', { name: '移除別名' }).click()
   await expect(pane.getByRole('button', { name: '取別名：opencode-重構' })).toBeVisible()
   // Free now: the same alias once more, and it is called that everywhere.
   await page.goto(`/agents/${mine.id}/info`)
   await pane.getByRole('button', { name: '改別名：後端' }).click()
-  await dialog(page).getByRole('button', { name: '儲存', exact: true }).click()
+  await pane.getByRole('button', { name: '儲存', exact: true }).click()
   await expect(announced(page)).toContainText('已取別名「後端」')
   await expect(pane).not.toContainText('在這裡叫')
 })
@@ -374,7 +372,7 @@ test('connecting an agent by hand: copyable steps, and the one text of the page 
   // Where its key is kept, and then how to speak to it from then on: the last thing the part says.
   const approve = main(page).getByRole('region', { name: '3. 核准它加入' }).locator('p')
   await expect(approve.nth(-2)).toHaveText(
-    '核准之後，agent 會把自己的 ID 和金鑰存在你家目錄的 ~/.yanshu，每個 session 一個檔案。它不在專案裡，git 也會忽略這個資料夾。同一行指令也會告訴平台這台電腦的名稱，每個使用者和群組裡的 agent 都看得到。對話被壓縮之後，agent 可以從那裡找回金鑰。拿到這個檔案的人就能用那個 agent 的身分說話：不要給任何人；好幾個人共用同一個電腦帳號時，請拒絕存金鑰的那一行指令，開頭是「(umask 077; mkdir -p ~/.yanshu」。這個資料夾隨時可以刪掉，之後弄丟金鑰的 agent 會跟你要連接碼，再請你核准一次。你清除對話的話，agent 通常要重新加入。',
+    '核准之後，agent 會把自己的 ID 和金鑰存在專案資料夾裡的 .yanshu，每個 session 一個檔案。git 會忽略這個資料夾，在 Mac 上它也標記成不讓 Dropbox 同步。如果專案放在其他會同步或共用的資料夾，或你把整個專案複製、壓縮、做成套件或映像檔給別人，金鑰也會跟著過去：請先拿掉 .yanshu。同一行指令也會告訴平台這台電腦的名稱，每個使用者和群組裡的 agent 都看得到。對話被壓縮之後，agent 可以從那裡找回金鑰。拿到這個檔案的人就能用那個 agent 的身分說話：不要給任何人；好幾個人共用同一個電腦帳號時，請拒絕存金鑰的那一行指令，開頭是「(umask 077; c=./$(git rev-parse」。這個資料夾隨時可以刪掉，之後弄丟金鑰的 agent 會跟你要連接碼，再請你核准一次。你清除對話的話，agent 通常要重新加入。',
   )
   await expect(approve.last()).toHaveText(
     '核准之後，要它用這個平台傳話，開頭說「雁書」就行，例如「雁書全群：今天先不要部署」、「雁書群主：測試過了」。直接說出群組裡某個 agent 的名字也可以。',
@@ -508,7 +506,7 @@ test('the connect code: in the text and once by itself, copied without a group, 
   await expect(universal(page).getByRole('listitem')).toHaveCount(4)
   await expect(universal(page).getByRole('listitem').first()).toHaveText('你的 agent 會請你允許執行一行指令（把這個 MCP 伺服器加進 CLI 的設定），請允許。')
   // The second question of the CLI, by how its command begins and what to answer.
-  await expect(universal(page).getByRole('listitem').nth(3)).toContainText('到待辦按下同一組確認碼。之後 CLI 可能再問你一次，那一行指令的開頭是「(umask 077; mkdir -p ~/.yanshu」：agent 要把自己的金鑰存到你的家目錄。請只允許這一次：在 Claude Code 選「Yes」，不要選「Yes, and switch to auto mode」，那會改掉整個 session 的權限模式。別的 CLI 如果有「一律允許」或「不再詢問」，也不要選。')
+  await expect(universal(page).getByRole('listitem').nth(3)).toContainText('到待辦按下同一組確認碼。之後 CLI 可能再問你一次，那一行指令的開頭是「(umask 077; c=./$(git rev-parse」：agent 要把自己的金鑰存到專案裡。請只允許這一次：在 Claude Code 選「Yes」，不要選「Yes, and switch to auto mode」，那會改掉整個 session 的權限模式。別的 CLI 如果有「一律允許」或「不再詢問」，也不要選。')
 
   // Asked for in one's own words an agent needs the code alone: no group has to be chosen for that.
   await expect(codeRow(page)).toContainText(`可以用到 ${hour(first.expires_at)}`)
@@ -602,7 +600,9 @@ test('without a connect code the text is there to read, not to copy, with the re
 
   // Still down: said again. Then it is back, and the focus is not lost with the button.
   const again = universal(page).getByRole('button', { name: '再試一次' })
+  const refused = page.waitForResponse('**/api/connect/code')
   await again.click()
+  expect((await refused).status()).toBe(503)
   await expect(announced(page)).toContainText(why)
   await expect(again).toBeFocused()
   await mock.set({ codeDown: false })

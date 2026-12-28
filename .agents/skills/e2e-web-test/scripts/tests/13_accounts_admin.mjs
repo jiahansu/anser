@@ -2,7 +2,7 @@
 // pre-approve, approve, reject, administrators, disable and enable, and the e-mail domains that need no approval.
 "use strict";
 
-import { BASE_URL, Web, admin, assert, dialog, equal, eventually, expect, heard, list, main, rail, scenario, secondBrowser, signInAs } from "../lib/harness.mjs";
+import { BASE_URL, Web, admin, assert, choose, dialog, equal, eventually, expect, heard, list, main, rail, scenario, secondBrowser, signInAs } from "../lib/harness.mjs";
 
 const s = scenario("13");
 let boss; // an administrator
@@ -121,6 +121,10 @@ export default {
         equal(await page.evaluate(() => localStorage.getItem("yanshu.notify")), null, "this device's choice afterwards");
         await expect(main(page).getByRole("link", { name: /Noto Sans 字型授權/ })).toHaveAttribute("href", "/licenses/noto-sans.txt");
         equal((await page.request.get(`${BASE_URL}/licenses/noto-sans.txt`)).status(), 200, "the licence text is served");
+        // Of the decoder only where there is one.
+        const decoder = main(page).getByRole("link", { name: /^HEIC 解碼器授權/ });
+        await expect(decoder).toHaveCount(process.env.HEIC_DECODER === "1" ? 1 : 0);
+        if (await decoder.count()) assert(/GNU LESSER GENERAL PUBLIC LICENSE/.test(await (await page.request.get(BASE_URL + (await decoder.getAttribute("href")))).text()), "the decoder's license");
       },
     },
     {
@@ -191,11 +195,11 @@ export default {
       async fn(page) {
         await openUsers(page);
         const one = row(page, ana.email);
-        await one.getByRole("button", { name: `設為管理員：${ana.email}` }).click();
+        await choose(one, ana.email, `設為管理員：${ana.email}`);
         await heard(page, `${ana.email} 已是管理員`);
         await expect(one.locator(".tag").filter({ hasText: "管理員" })).toBeVisible();
         equal([(await ana.web.get("/me")).is_admin, (await ana.web.raw("GET", "/admin/users")).status], [true, 200], "the account as an administrator");
-        await one.getByRole("button", { name: `取消管理員：${ana.email}` }).click();
+        await choose(one, ana.email, `取消管理員：${ana.email}`);
         await heard(page, `${ana.email} 不再是管理員`);
         await expect(one.locator(".tag").filter({ hasText: "管理員" })).toHaveCount(0);
         equal([(await ana.web.get("/me")).is_admin, (await ana.web.raw("GET", "/admin/users")).status], [false, 403], "the account afterwards");
@@ -209,7 +213,7 @@ export default {
       async fn(page) {
         await openUsers(page);
         equal([(await ben.web.raw("GET", "/me")).status, (await boss.web.get(`/groups/${group.id}`)).members.some((member) => member.id === bensAgent.id)], [200, true], "before: signed in, agent in the group");
-        await row(page, ben.email).getByRole("button", { name: `停用 ${ben.email}` }).click();
+        await choose(row(page, ben.email), ben.email, `停用 ${ben.email}`);
         const box = dialog(page);
         await expect(box.getByRole("heading", { name: `停用 ${ben.email}？` })).toBeVisible();
         await expect(box).toContainText("對方會馬上被登出，不能再使用這個網站。");

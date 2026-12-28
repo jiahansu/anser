@@ -17,6 +17,7 @@ import ActionRow from './ActionRow.ts'
 import AppIcon from './AppIcon.vue'
 import CopyButton from './CopyButton.vue'
 import FormAnswers from './FormAnswers.vue'
+import MessageText from './MessageText.vue'
 import QuestionForm from './QuestionForm.vue'
 
 /** `quiet`: the place that shows the card says itself that an answer went through (the to-do's status line).
@@ -188,7 +189,7 @@ function dismiss(): void {
       >
       <time v-if="question.answered_at" class="tiny muted" :datetime="question.answered_at">{{ dateTime(question.answered_at) }}</time>
     </p>
-    <p v-if="headed" class="text">{{ question.text }}</p>
+    <MessageText v-if="headed" class="text" :text="question.text" />
 
     <div v-if="overtaken" class="note stack" role="alert">
       <p>{{ overtaken() }}</p>
@@ -263,7 +264,6 @@ function dismiss(): void {
   align-items: center;
   gap: 0.25rem 0.625rem;
 }
-.text,
 .mine,
 .said {
   white-space: pre-wrap;

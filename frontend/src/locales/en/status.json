@@ -25,6 +25,7 @@
       "delivered": "Delivered",
       "deliveredUnconfirmed": "Delivered, not confirmed",
       "waiting": "Waiting",
+      "waitingSoon": "Waiting, will be seen within about a minute",
       "noOthers": "No other members",
       "count": {
         "read": "{n} read",
@@ -83,9 +84,13 @@
         "past": "The client secret or certificate for Microsoft sign-in expired on {at}. Nobody can sign in now. Replace it in Entra."
       },
       "backup_old": {
-        "since": "The database backup has not succeeded for {duration}. The last one was on {at}. Check the nightly backup on the host.",
-        "never": "The database has never been backed up successfully. Check the nightly backup on the host."
-      }
+        "since": "No database backup has succeeded for {duration}. The last one was on {at}. The Backup page shows why.",
+        "never": "The database has never been backed up. The Backup page shows why."
+      },
+      "backup_off": "Scheduled backup was turned off on {at}. The database is not backed up automatically.",
+      "backup_untested": "The restore test did not pass on {at}. Until one passes, no old backup is deleted. The Backup page shows why.",
+      "backup_same_disk": "Since {at} the backups have been on the same disk as the database, although another destination is available. If the disk breaks, both are lost. Switch back on the Backup page.",
+      "backup_gone": "Backups are missing at the destination. The system did not delete them. See the Backup page."
     }
   }
 }

@@ -18,7 +18,7 @@ length in bytes says "a letter takes one byte" beside the count of Chinese chara
 | 成員 | member | `{n} 個成員` {n} member \| {n} members |
 | 待辦 | To-do | `沒有待辦事項` Nothing to do; `{n} 件事等你處理` {n} thing needs you \| {n} things need you; inside a sentence "to-do list" (`on the admins’ to-do list`) |
 | 對話 | Chats (tab); chat | `返回對話列表` Back to chats |
-| 私下對話 | private chat | `只有你和它看得到` Only you and it can see this |
+| 私下對話 | private chat | `只有你和能登入主機的人看得到` Other users cannot see this; people who can sign in to the server can |
 | 一個對話, 一段對話 (what one run of an always-on agent handles) | conversation | one person's messages in one place, as the MCP texts and Hermes's job prompt call it; not a chat, which is the place |
 | 紀錄 / 操作紀錄 | Log / Activity log | |
 | 帳號 | Account (tab); account | `等你核准的帳號` Accounts waiting for approval; `這個帳號使用中` This account is already active (the state the Users page calls Active) |
@@ -53,7 +53,7 @@ length in bytes says "a letter takes one byte" beside the count of Chinese chara
 | 排程 (Hermes) | schedule; job | what is created and started in a terminal: schedule; what then runs: job, as Hermes calls it |
 | 防護 (Hermes) | guard | the hook that refuses a tool call; never "protection" |
 | 金鑰 | key | `更換金鑰` Replace key; `只顯示這一次` Shown only this once |
-| 家目錄 | home folder | where an agent keeps its key file, `~/.yanshu`; never "home directory" |
+| 專案的資料夾 | project folder | where an agent keeps its key file, `.yanshu/` |
 | 限制來源 | Limit sources | |
 | 管理員 / 一般使用者 | Admin / User | `設為管理員` Make admin; `取消管理員` Remove admin (the log: Admin role removed) |
 | 使用者 / 使用者管理 | user / Users | |

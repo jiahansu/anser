@@ -37,7 +37,8 @@ const posting = ref(false)
 const sending = computed(() => posting.value || !!parcel.value.phase)
 const error = ref('')
 
-const members = computed(() => props.group?.members ?? [])
+/** The lead first: whoever writes for the group most often means it. */
+const members = computed(() => [...(props.group?.members ?? [])].sort((a, b) => Number(b.is_lead) - Number(a.is_lead)))
 const chosen = computed(() => members.value.find((member) => member.id === draft.value.to))
 const everyone = computed(() => !props.agent && draft.value.to === 'all')
 /** The chosen agent left: never fall back to "everyone", the text was meant for one. */

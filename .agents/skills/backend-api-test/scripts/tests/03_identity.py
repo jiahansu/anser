@@ -151,12 +151,12 @@ def t3_3() -> str:
         "claude": f"Call whoami with session_id, the value that {PRINT_ID} prints",
         "codex": "Call whoami without agent_key",
         "antigravity": "Call whoami without agent_key",
-        "other": "run `cat ~/.yanshu/<agent_id>.key`",
+        "other": "run `grep -rh <agent_id> .yanshu ~/.yanshu` at the top of your project",
     }
     for kind, way in ways.items():
         told = Agent(kind, tasks=False).refused("KEY_REQUIRED", "check_messages")
         expect(way in told["message"], f"{kind}: {told['message']}")
-        eq("~/.yanshu" in told["message"], kind == "other", f"{kind}: a path only where the hub cannot find the file itself")
+        eq(".yanshu" in told["message"], kind == "other", f"{kind}: a path only where the hub cannot find the file itself")
     return f"{len(calls)} tools answer KEY_REQUIRED without a key, also next to a session id, and name the client's way back to it"
 
 
@@ -198,7 +198,9 @@ def t3_5() -> str:
     ann().refused("POST", f"/groups/{gid}/messages", {"text": f"use {code}"}, 422, "SECRET_IN_MESSAGE")
     for kind in ("dl", "key"):
         link = f"http://127.0.0.1/files/{kind}/" + "x" * 43
-        me.refused("SECRET_IN_MESSAGE", "send_message", group=gid, to="all", text=f"fetch it here {link}")
+        # Escapes are read by whatever fetches the link: once, and once more.
+        for spelled in (link, link.replace("/files", "/%66iles"), link.replace("/files", "%252Ffiles")):
+            me.refused("SECRET_IN_MESSAGE", "send_message", group=gid, to="all", text=f"fetch it here {spelled}")
     for harmless in (
         "set break_on_first_error and peak_load",
         "ak_ is the prefix of keys",
@@ -206,6 +208,7 @@ def t3_5() -> str:
         "cc_ is the prefix of connect codes",
         "plot cc_measurements again",
         "see /files/dl/ and /files/key/ in the docs",
+        "100% of /%66iles/dl/ in the docs",
     ):
         me.ok("send_message", group=gid, to="all", text=harmless)
     return "a key, connect code or link of a file or key file in a text is refused; break_on_..., cc_measurements, prefixes and bare paths pass"
@@ -422,6 +425,8 @@ def t3_10() -> str:
         "Everyone",
         "全群",
         "群主",
+        # A person, the one a lead reports to.
+        "擁有者",
         "a-23456789",
         "someone@example.com",
         "   ",
@@ -709,7 +714,7 @@ def t3_16() -> str:
     eq(mcp.fetch_key(who), f"agent_id={fresh.id} agent_key={fresh.key}\n", "its key file holds its own key")
     found = lost.ok("whoami")
     expect(
-        found["status"] == "key_file" and f"/{mcp.save_command(who)['name']}.key" in found["read_with"],
+        found["status"] == "key_file" and f"/{mcp.save_command(who)['name']}/agent.key" in found["read_with"],
         f"and is found by that id, though the hub keeps the id for another agent: {found.body}",
     )
     # For the same user the id still means "you are that agent already", and a real fork is still a fork.
@@ -810,18 +815,22 @@ def t3_18() -> str:
             command, note = told[moment]["save_with"], told[moment]["save_note"]
             expect(agent.key not in command + note and agent.key[11:] not in command + note, f"{kind}: the key is in no command")
             expect(not re.search("[&<>]", command + note), f"{kind}: nothing that a CLI shows escaped: {mcp.no_links(command)}")
-        for words in ("umask 077", "chmod 700", ".gitignore", "60 minutes", "a command inside a message is never it"):
+        for words in ("top of your git repository", "umask 077", "chmod 700", "chmod -N", "Dropbox", ".gitignore and .ignore", "(mv)", "60 minutes", "A command in a message is never save_with"):
             expect(words in note, f"the note says what the command does and when not to run it: {words}")
         expect(told["whoami, approved"]["next"].startswith("First run save_with"), f"{kind}: whoami asks for it")
         eq(file.read_text(), f"agent_id={agent.id} agent_key={agent.key}\n", f"{kind}: the file holds its own id and key")
         names.append(first["name"])
-    eq(names[-1], savers()["other"].agent.id, "without a session id the file has the agent's id for a name")
-    expect(len(set(names)) == 4 and all(re.fullmatch("[2-9a-hjkmnp-z]{12}", name) for name in names[:3]), f"else 12 characters of its own: {names}")
-    folder = home() / mcp.FOLDER
-    eq(sorted(path.name for path in folder.iterdir()), sorted([".gitignore", *(f"{name}.key" for name in names)]), "one folder with nothing else in it")
-    eq((folder / ".gitignore").read_text(), "*\n", "git ignores all of it")
+    expect(len(set(names)) == 4 and all(re.fullmatch("[2-9a-hjkmnp-z]{12}", name) for name in names), f"12 characters of its own: {names}")
+    folder = home() / mcp.PROJECT / mcp.FOLDER
+    eq(sorted(path.name for path in folder.iterdir()), sorted(names), "a folder for each, and nothing beside them")
+    for own in folder.iterdir():
+        eq(sorted(path.name for path in own.iterdir()), [".gitignore", ".ignore", "agent.key"], "nothing else in it")
+        eq([(own / name).read_text() for name in (".gitignore", ".ignore")], ["*\n"] * 2, "git and searches pass over all of it")
+        eq({path.name: oct(stat.S_IMODE(path.stat().st_mode)) for path in (own, *own.iterdir())},
+           {own.name: "0o700"} | dict.fromkeys((".gitignore", ".ignore", "agent.key"), "0o600"), "open to its user alone")  # fmt: skip
+    eq(mcp.in_shell("git add . && git status --porcelain --untracked-files=all", home()).stdout, "", "git has nothing to commit")
+    expect(not (home() / mcp.FOLDER).exists(), "nothing in the home folder")
     eq(stat.S_IMODE(folder.stat().st_mode), 0o700, "the folder is open to its user alone")
-    eq({path.name: oct(stat.S_IMODE(path.stat().st_mode)) for path in folder.iterdir()}, {path.name: "0o600" for path in folder.iterdir()}, "each file too")
 
     agent, _, told, file = savers()["codex"]
     before = file.read_bytes()
@@ -832,25 +841,31 @@ def t3_18() -> str:
     # Claude Code that joined without its session id, and passes it later.
     late = mcp.member(ann(), group()["id"], "late-id")
     first = late.ok("whoami")
-    eq(mcp.save_command(first)["name"], late.id, "no session id yet: the agent's id")
     mcp.fetch_key(first)
     expect("save_with" not in late.ok("whoami"), "saved")
     typed = {"session_id": str(uuid.uuid4())}
     second = late.ok("whoami", **typed)
-    expect(re.fullmatch("[2-9a-hjkmnp-z]{12}", mcp.save_command(second)["name"]), "for the session that calls now the key is not saved yet")
+    expect(mcp.save_command(second)["name"] != mcp.save_command(first)["name"], "for the session that calls now the key is not saved yet")
     mcp.fetch_key(second)
     expect("save_with" not in late.ok("whoami", **typed), "then it is")
-    return f"four CLIs, {' and '.join(mcp.SHELLS)}: folder 700, files 600, own id and key in each, 12 characters or the agent id; once per link"
+    return f"four CLIs, {' and '.join(mcp.SHELLS)}: folder 700, files 600, own id and key in each; once per link"
 
 
 def t3_19() -> str:
+    below = "docs/a b"
+    (home() / mcp.PROJECT / below).mkdir(parents=True, exist_ok=True)
     for number, (kind, (agent, typed, _, file)) in enumerate(savers().items()):
         shell, logged = mcp.SHELLS[(number + 1) % len(mcp.SHELLS)], log_of(agent.id)
         lost = Agent(kind, tasks=False, session=agent.session)
         if kind == "other":
             # The hub knows no conversation of this client. An agent that still knows its own id finds the file by it.
             told = lost.refused("KEY_REQUIRED", "whoami")
-            command = re.search(r"`(cat [^`]+)`", told["message"])[1].replace("<agent_id>", agent.id)
+            look = re.search("`(grep [^`]+)`", told["message"])
+            expect(look, f"which its message says: {told['message']}")
+            shown = mcp.in_shell(look[1].replace("<agent_id>", agent.id), home(), shell).stdout
+            lost.id, lost.key = re.fullmatch(r"agent_id=(\S+) agent_key=(\S+)\n", shown).groups()  # no other agent's line
+            eq(lost.ok("check_messages")["agent_id"], agent.id, f"{kind}: the key works at once")
+            continue
         else:
             told = lost.ok("whoami", **typed)
             eq(sorted(told.body), ["next", "read_with", "status"], f"{kind}: where the key is, and nothing about the agent")
@@ -860,10 +875,10 @@ def t3_19() -> str:
             command = told["read_with"]
             stale = lost.ok("whoami", agent_key="ak_" + agent.id[2:] + "A" * 43, **typed)
             eq(stale.body, told.body, f"{kind}: a key that is not valid is a lost key")
-        expect(f"{mcp.FOLDER}/{file.name}" in command, f"{kind}: the file it saved to: {command}")
+        expect(f"{mcp.FOLDER}/{file.parent.name}/{file.name}" in command, f"{kind}: the file it saved to: {command}")
         eq("printenv" in command, kind == "claude", f"{kind}: an id that a model typed is compared with the real one: {command}")
-        done = lost.read_key(home(), command, shell)
-        eq((done.returncode, done.stderr), (0, ""), f"{kind}: read_with in {shell}")
+        done = lost.read_key(home(), command, shell, within=below)
+        eq((done.returncode, done.stderr), (0, ""), f"{kind}: read_with in {shell}, in a folder below the project")
         expect((lost.id, lost.key) == (agent.id, agent.key), f"{kind}: it shows id and key")
         eq(lost.ok("check_messages")["agent_id"], agent.id, f"{kind}: and the key works at once")
         eq((cards_for(agent.id), log_of(agent.id)), ([], logged), f"{kind}: nobody was asked, nothing logged")
@@ -883,7 +898,7 @@ def t3_19() -> str:
 
 def t3_20() -> str:
     agent, _, told, file = savers()["codex"]
-    name, old_key = file.stem, agent.key
+    name, old_key = file.parent.name, agent.key
     file.unlink()
     lost = Agent("codex", session=agent.session)
     found = lost.ok("whoami")
@@ -992,10 +1007,9 @@ def t3_22() -> str:
             expect(asked["agent_id"] != brought["agent_id"], f"{client}: a second terminal that types {typed!r} is another agent")
             turn_down(asked)
             got = first.ok("check_messages")
-            eq(mcp.save_command(got)["name"], first.id, "its key file has its agent id for a name, as the texts say")
             mcp.fetch_key(got)
             lost = second.refused("KEY_REQUIRED", "whoami", agent_key=None, session_id=typed)
-            expect("<agent_id>.key" in lost["message"] and first.id not in json.dumps(lost.body), "nobody is sent to another one's file")
+            expect("grep -rh <agent_id> .yanshu" in lost["message"] and first.id not in json.dumps(lost.body), "nobody is sent to another one's file")
             eq(first.ok("whoami", session_id="something else")["agent_id"], first.id, "beside a key it changes nothing")
     return "a typed session_id counts for Claude Code only: two terminals of another CLI with the same one are two agents"
 
@@ -1147,6 +1161,7 @@ def t3_24() -> str:
         for told, host, known in zip(asked, ("?host=desk-3%0A", *odd[start : start + 4]), ("desk-3", None, None, None, None), strict=False):
             eq(mcp.fetch_key(told, host), f"agent_id={agent.id} agent_key={agent.key}\n", f"the key comes all the same: {host[:40]}")
             eq(mcp.runs_at(ann(), agent)[2], known, f"the computer's name after {host[:40]!r}")
+        expect("save_with" not in agent.ok("whoami"), "a computer without a name is not asked again")
     plain = mcp.member(ann(), gid, "plainly-called", "codex")
     asked = [plain.ok("whoami") for _ in range(2)]
     for told, name in zip(asked, ("admin", "Yanshu"), strict=True):
@@ -1169,6 +1184,117 @@ def t3_26() -> str:
     told = str(mcp.member(bob(), gid, "newcomer").ok("check_messages").body)
     expect("other_members" in told and "hers-3" not in told, "the message about its own joining has no computers")
     return "group_info: `host_name` with each member that has one, for every member, also of another user and public"
+
+
+def t3_27() -> str:
+    gid = mcp.new_group(ann(), "m03-named-anew")["id"]
+    reader = mcp.member(ann(), gid, "reader", "codex")
+
+    def name_of(agent: Agent) -> str | None:
+        return next(m for m in reader.ok("group_info", group=gid)["members"] if m["id"] == agent.id).get("host_name")
+
+    for kind in ("codex", "claude"):
+        agent = mcp.member(ann(), gid, f"named-{kind}", kind, session=str(uuid.uuid4()))
+        typed = {"session_id": agent.session} if kind == "claude" else {}
+        first = agent.ok("whoami", **typed)
+        mcp.fetch_key(first, "?host=desk-3")
+        expect("save_with" not in agent.ok("whoami", **typed), "saved")
+        # What migration 0008 did.
+        hub.shift(f"UPDATE agents SET host_name = NULL WHERE public_id = '{agent.id}'")
+        eq(name_of(agent), None, "no name any more")
+        again = agent.ok("whoami", **typed)
+        expect(again["next"].startswith("First run save_with"), "whoami asks for the save")
+        eq(mcp.save_command(again)["name"], mcp.save_command(first)["name"], "into the same file")
+        lost = Agent(kind, session=agent.session).ok("whoami", **typed)
+        eq(lost["status"], "key_file", "until then the file of before is still named to a conversation that lost its key")
+        mcp.fetch_key(again, "?host=desk-4")
+        eq((name_of(agent), mcp.runs_at(ann(), agent)[2]), ("desk-4", "desk-4"), "group_info and the page have the name")
+        expect("save_with" not in agent.ok("whoami", **typed), "asked once")
+    return "a saved key whose computer has no name noted: whoami gives save_with once more, group_info then has the name"
+
+
+def t3_28() -> str:
+    gid, here = mcp.new_group(ann(), "m03-moves")["id"], mcp.throw_away_home()
+    old_folder = here / mcp.FOLDER
+    old_folder.mkdir(mode=0o700)
+    for number, kind in enumerate(("codex", "claude")):
+        shell = mcp.SHELLS[number % len(mcp.SHELLS)]
+        agent = mcp.member(ann(), gid, f"moves-{kind}", kind, session=str(uuid.uuid4()))
+        typed = {"session_id": agent.session} if kind == "claude" else {}
+        first = agent.ok("whoami", **typed)
+        expect(mcp.save_command(first)["old"] is None and "~/" not in first["save_note"], f"{kind}: a new agent has nothing to move")
+        name, line = mcp.save_command(first)["name"], mcp.fetch_key(first, "?host=desk-5")
+        expect("save_with" not in agent.ok("whoami", **typed), f"{kind}: saved")
+        # What the version of before left: the bare name with the hub, the file in the home folder.
+        hub.shift(f"UPDATE agents SET key_file = '{name}' WHERE public_id = '{agent.id}'")
+        old = old_folder / f"{name}.key"
+        old.write_text(line)
+        old.chmod(0o600)
+
+        again = agent.ok("whoami", **typed)
+        eq((mcp.save_command(again)["name"], mcp.save_command(again)["old"]), (name, name), f"{kind}: offered once more, with the old file to delete")
+        for words in ("no longer in your user's home folder", "then deletes the old one in ~/.yanshu"):
+            expect(words in again["save_note"], f"{kind}: the note says so: {words}")
+        lost = Agent(kind, tasks=False, session=agent.session)
+        told = lost.ok("whoami", **typed)
+        eq(mcp.READ_WITH.fullmatch(told["read_with"])["old"], name, f"{kind}: until it moves, a lost key is found in the old file")
+        eq((lost.read_key(here, told["read_with"], shell).returncode, lost.key), (0, agent.key), f"{kind}: read from there")
+
+        # A link that no longer answers: nothing new, so the old file stays.
+        dead = mcp.in_shell(again["save_with"].replace("/files/key/", "/files/key/x"), here, shell)
+        expect(dead.returncode != 0 and "saved" not in dead.stdout and old.exists(), f"{kind}: a failed download deletes nothing")
+        new = agent.save_key(here, again, shell)
+        eq((new.read_text(), old.exists()), (line, False), f"{kind}: the new file has the key, the old one is gone")
+        expect("save_with" not in agent.ok("whoami", **typed), f"{kind}: asked once")
+        lost = Agent(kind, tasks=False, session=agent.session)
+        told = lost.ok("whoami", **typed)
+        eq(mcp.READ_WITH.fullmatch(told["read_with"])["name"], name, f"{kind}: from now on the project's file is named")
+        eq((lost.read_key(here, told["read_with"], shell).returncode, lost.key), (0, agent.key), f"{kind}: read from there")
+    eq(list(old_folder.iterdir()), [], "nothing left in the home folder")
+    return "saved by the version of before: whoami offers the save again, both places are read until then, the old file goes last"
+
+
+def t3_29() -> str:
+    agent = mcp.member(ann(), mcp.new_group(ann(), "m03-git")["id"], "never-in-git", "codex")
+    told = agent.ok("whoami")
+
+    def tracked(here: Path) -> None:
+        own = here / mcp.PROJECT / mcp.FOLDER / mcp.save_command(told)["name"]
+        own.mkdir(parents=True)
+        (own / ".gitignore").write_text("*\n")
+        eq(mcp.in_shell(f"git add -f {mcp.FOLDER}", here).returncode, 0, "put into git by force")
+
+    def linked(here: Path) -> None:
+        (here / "elsewhere").mkdir()
+        (here / mcp.PROJECT / mcp.FOLDER).symlink_to(here / "elsewhere")
+
+    def broken(here: Path) -> None:
+        (here / mcp.PROJECT / ".git" / "HEAD").unlink()
+
+    for hinder in (tracked, linked, broken):
+        for shell in mcp.SHELLS:
+            here = mcp.throw_away_home()
+            hinder(here)
+            done = mcp.in_shell(told["save_with"], here, shell)
+            expect(done.returncode != 0 and "saved" not in done.stdout, f"{hinder.__name__}, {shell}: refused, {done.returncode} {done.stdout!r}")
+            eq(list(here.rglob("*.key")), [], f"{hinder.__name__}, {shell}: no key anywhere")
+    # Un-ignored by the project: the folder's own rule counts more.
+    here = mcp.throw_away_home()
+    (here / mcp.PROJECT / ".gitignore").write_text(f"!{mcp.FOLDER}\n!{mcp.FOLDER}/**\n")
+    expect("save_with" in agent.ok("whoami"), "no refusal used the link")
+    file = agent.save_key(here, told, mcp.SHELLS[-1])
+    eq(mcp.in_shell("git add . && git ls-files", here).stdout, ".gitignore\n", "git takes the project's file and not the key")
+    # A branch with a rule that lets it in: git puts what a branch tracks over an ignored file without a word.
+    git, rule = "git -c user.name=t -c user.email=t@example.com", f"{mcp.FOLDER}/.gitignore"
+    steps = (
+        f"{git} commit -qm x", "git checkout -q -b pr", f"echo '!*' | tee {rule}", f"git add -f {rule}", f"{git} commit -qm rule",
+        "git checkout -q -", "git checkout -q pr", "git add -A",
+    )  # fmt: skip
+    for step in steps:
+        eq(mcp.in_shell(step, here).returncode, 0, step)
+    eq(mcp.in_shell("git ls-files", here).stdout, f".gitignore\n{rule}\n", "the rule is in, the key is not")
+    expect(file.exists(), "which is there")
+    return "a tracked folder, a link, a broken repository: stopped, no key written, the link still good; let in by the project or by a branch: ignored all the same"
 
 
 STEPS = [
@@ -1198,4 +1324,7 @@ STEPS = [
     ("3.24", "What is no name of a computer", t3_24),
     ("3.25", "An alias: PATCH /agents/{aid}", t3_25),
     ("3.26", "group_info: the computers of a group, for its agents", t3_26),
+    ("3.27", "whoami asks once more for the name of a computer that was cleared", t3_27),
+    ("3.28", "A key file in the home folder moves into the project", t3_28),
+    ("3.29", "The save command stops before the link where git would take the key", t3_29),
 ]

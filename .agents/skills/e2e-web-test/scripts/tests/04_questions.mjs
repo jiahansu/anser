@@ -339,7 +339,7 @@ export default {
           await expect(card.locator("legend")).toContainText(ONE);
           await expect(card.locator("legend")).toContainText("用哪個資料庫？");
           await expect(card.getByText(details, { exact: true })).toBeVisible();
-          equal([await card.locator("b").count(), await card.getByRole("link").count()], [0, 0], "markup and links made of the agent's text");
+          equal([await card.locator("b").count(), await card.getByRole("link").allTextContents()], [0, ["https://example.com/settings"]], "no HTML of the agent's text, and of its address a link that says where it leads");
           await offers(card, "radio", ["PostgreSQL", "SQLite", "都不是，看我寫的"]);
           await expect(choice(card, "PostgreSQL")).toHaveAccessibleDescription("這裡已經有。");
           await expect(words(card)).toHaveAccessibleName("自己寫，或補充說明");
@@ -352,6 +352,15 @@ export default {
           await expect(rail(page).locator(".badge.count")).toBeVisible();
           await expect(groupLine(page)).toContainText(`${asker.name}：${form.text}（4 題）`);
           await expect(list(page).getByRole("link", { name: /待辦/ })).toContainText(`${asker.name} 問：${form.text}（4 題）`);
+
+          // A hit of the search stands in the middle; one that has no room there begins at its first line.
+          await signInAs(page, ana, `/search?${new URLSearchParams({ q: form.text })}`);
+          await main(page).getByRole("list", { name: "搜尋結果" }).getByRole("link").first().click();
+          await expect(card).toBeVisible();
+          await eventually(async () => {
+            const at = await placed(one);
+            assert(at.height > at.room && Math.abs(at.top) <= 24, `from the search the form begins at its first line: ${JSON.stringify(at)}`);
+          });
         } finally {
           await page.setViewportSize(DESKTOP.viewport);
         }
@@ -756,6 +765,32 @@ export default {
         const late = await ana.web.refused("POST", `/questions/${form.id}/answer`, { answers: all });
         equal([late.status, late.code, late.body.error.status], [409, "QUESTION_CLOSED", "withdrawn"], "a web answer to a withdrawn form");
         equal((await ana.web.get("/todo")).questions.some((one) => one.id === form.id), false, "the form still waits in the to-do");
+      },
+    },
+    {
+      id: "4.18",
+      name: "What an agent asks is shown formatted, its choices as typed; the answer it gets is the choice as typed",
+      async fn(page) {
+        await clean(asker, ana);
+        const text = `要刪掉 \`orders_v1\` 嗎？ ${s.tag}\n\n- **沒有**任何查詢\n- 有備份`;
+        const asked = await asker.tool("ask_user", { text, group: group.id, options: ["**刪掉**", "先留著"] });
+        await openGroup(page);
+        const card = cardOf(page, `要刪掉 orders_v1 嗎？ ${s.tag}`);
+        await expect(card.locator(".text code")).toHaveText("orders_v1");
+        await expect(card.locator(".text").getByRole("listitem")).toHaveText(["• 沒有任何查詢", "• 有備份"]);
+        await card.getByRole("button", { name: "**刪掉**" }).click();
+        await expect(main(page).locator("article.mine").last().locator(".text")).toHaveText("**刪掉**");
+        const answer = await asker.receive((message) => message.kind === "answer" && message.question_id === asked.question_id);
+        equal(answer.text, "**刪掉**", "the answer as the agent got it");
+        equal((await questionOf(asked.question_id)).text, text, "the question in the API");
+
+        // The heading of a form without its marks, what explains it formatted.
+        const form = await asker.tool("ask_user", { text: `可以**重啟**[測試資料庫](https://db.example.net/7)嗎？ ${s.tag}\n大約 \`2\` 分鐘。`, group: group.id, template: "agree_disagree" });
+        const second = cardOf(page, `可以重啟測試資料庫 (https://db.example.net/7)嗎？ ${s.tag}`);
+        await expect(second.locator(".ask")).toHaveText(`可以重啟測試資料庫 (https://db.example.net/7)嗎？ ${s.tag}`);
+        await expect(second.locator(".ask").getByRole("link")).toHaveAttribute("href", "https://db.example.net/7");
+        await expect(second.locator(".details code")).toHaveText("2");
+        await asker.tool("resolve_question", { question_id: form.question_id, withdrawn: true });
       },
     },
   ],

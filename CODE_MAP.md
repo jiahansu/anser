@@ -6,6 +6,7 @@
 - `docker-compose.yml` — the stack that ships; `deploy/compose.local.yml` adds the port for a local run
 - `.env.example` — every setting a deployment sets; held against `backend/app/settings.py` by `deploy/tests/run.sh`
 - `doc/architecture.md` — THE contract; `doc/decisions.md` — decisions, choices, open points
+- `doc/markdown.md` — which marks of Markdown the page reads, and why
 - `doc/connect.md` — every CLI by hand, being woken, key files; `doc/pictures/` — README's, made by `frontend/tests/e2e/readme.spec.ts`
 - `doc/cli_trials.md` — what real CLIs did with the texts for agents; `doc/protocol_survey.md` — the research before the design
 - `doc/backend_api_test_plan.md`, `doc/e2e_test_plan.md` — the cases of the two live-stack tests

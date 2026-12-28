@@ -6,6 +6,7 @@ import { createI18n } from 'vue-i18n'
 import type { AgentOut, GroupOut, UserOut } from '../../src/api/types.ts'
 import { LANGUAGES, LOCALES, match, SOURCE, type AppLocale } from '../../src/i18n/languages.ts'
 import type { MessageKey } from '../../src/i18n/schema.ts'
+import { parse, plain } from '../../src/lib/markdown.ts'
 import type { World } from '../../mock/world.ts'
 import { uneven } from './buttons.ts'
 
@@ -40,13 +41,21 @@ export function trIn(lang: Lang, key: MessageKey, named: Record<string, unknown>
 /** A text of the catalogues in the language of the test's browser: to find an element by, where a step only has to
     bring a screen about. A test that is about a wording quotes it instead. */
 export const tr = (key: MessageKey, named: Record<string, unknown> = {}): string => trIn(language, key, named)
+/** The "⋯" of one entry of a list. */
+export const more = (page: Page, entry: string) => page.getByRole('button', { name: tr('common.action.more', { name: entry }), exact: true })
+/** Chooses from it: `item` is the whole name, with the entry in it. */
+export async function choose(page: Page, entry: string, item: string): Promise<void> {
+  await more(page, entry).click()
+  await page.getByRole('menuitem', { name: item, exact: true }).click()
+}
 
 /** What the API sent to a page, for `checkScreen`: data may stand on a screen in whatever writing it came. */
 const sent = new WeakMap<Page, { data: Set<string>; reading: Promise<void>[] }>()
 const HAN = /[\u3400-\u9FFF\uF900-\uFAFF]/
 function collect(value: unknown, into: Set<string>): void {
   if (typeof value === 'string') {
-    if (HAN.test(value)) into.add(value)
+    // As it came, and as a line without its marks shows it.
+    if (HAN.test(value)) into.add(value).add(plain(parse(value)))
   } else if (Array.isArray(value)) {
     for (const item of value) collect(item, into)
   } else if (value && typeof value === 'object') {
@@ -286,17 +295,19 @@ export async function untranslated(page: Page, typed: string[], lang: Lang = lan
 function measure(targets: boolean): string[] {
   const found: string[] = []
   const name = (el: Element) => `${el.tagName.toLowerCase()}.${el.className} "${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 40)}"`
-  const shown = (el: Element) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden'
+  const shown = (el: Element) => el.checkVisibility() && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden'
   const width = document.documentElement.clientWidth
-  for (const el of document.querySelectorAll('.app, .pane, .pane-body, .card, .dialog-body, .composer')) {
+  for (const el of document.querySelectorAll('.app, .pane, .pane-body, .card, .dialog-body, .composer, .scroller, .bubble, .message-text, .said')) {
     // A deliberately hidden label adds nothing to the scroll width of a box that does not clip.
-    if (shown(el) && el.scrollWidth > el.clientWidth + 1) found.push(`scrolls sideways (${el.scrollWidth} > ${el.clientWidth}): ${name(el)}`)
+    // The tint of a code at the end of a full line stands 8 px over the text at most.
+    if (shown(el) && el.scrollWidth > el.clientWidth + (el.matches('.message-text, .said') ? 8 : 1)) found.push(`scrolls sideways (${el.scrollWidth} > ${el.clientWidth}): ${name(el)}`)
   }
   for (const el of document.querySelectorAll('button, a, input, select, textarea, strong, h1, h2, h3, label, p, time')) {
-    if (!shown(el) || el.closest('.sr-only, .skip')) continue
+    // What scrolls in a message of its own accord may leave the window; an address in the middle of a text has the height of its line.
+    if (!shown(el) || el.closest('.sr-only, .skip, .message-text :is(pre, .table)')) continue
     const box = el.getBoundingClientRect()
     if (box.right > width + 1 || box.left < -1) found.push(`outside the window (${Math.round(box.left)} to ${Math.round(box.right)}): ${name(el)}`)
-    if (!targets || !el.matches('button, a, input, select, textarea')) continue
+    if (!targets || !el.matches('button, a:not(.message-text a), input, select, textarea')) continue
     const target = (el.matches('input[type=checkbox], input[type=radio]') ? (el.closest('label') ?? el) : el).getBoundingClientRect()
     if (target.width && (target.width < 43.9 || target.height < 43.9)) found.push(`target ${Math.round(target.width)}x${Math.round(target.height)}: ${name(el)}`)
   }

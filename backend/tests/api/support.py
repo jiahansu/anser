@@ -24,6 +24,8 @@ NOT_CALLED = {
     ("GET", "/joins"): "List<JoinOut>",
     ("GET", "/questions"): "List<QuestionOut>",
 }
+# Taken, but not done yet: 202 without a body.
+ACCEPTED = {("POST", "/admin/backup/run")}
 
 
 def cookie_name(base_url: str) -> str:
@@ -36,7 +38,8 @@ def check_answer(method: str, path: str, response: httpx2.Response) -> None:
     wanted = route.type if route else NOT_CALLED.get((method, path))
     assert route or wanted, f"{method} {path}: neither called by the page nor listed in NOT_CALLED"
     if wanted is None:
-        assert (response.status_code, response.content) == (204, b""), f"{method} {path}: the page expects no content"
+        status = 202 if (method, path) in ACCEPTED else 204
+        assert (response.status_code, response.content) == (status, b""), f"{method} {path}: the page expects no content"
         return
     problems = contract.types().problems(wanted, response.json())
     assert not problems, f"{method} {path} is not {wanted}:\n" + "\n".join(problems[:20])

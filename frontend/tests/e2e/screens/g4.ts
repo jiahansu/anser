@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 import { API, composer, dialog, expect, info, list, main, type Mock, opened, openInfo, tr } from '../app.ts'
 import { choose, drag, media, picture, plain, png } from '../attached.ts'
 import { cutter, cutting, photo } from '../pictures.ts'
-import { agentPath, announceIn, endedAgent, firstMessage, groupPath, NOTICE, type Screen } from './shared.ts'
+import { agentPath, announceIn, endedAgent, firstMessage, groupPath, NOTICE, type Screen, WIDE, WRITTEN } from './shared.ts'
 
 const fileCard = (page: Page, name: string) => main(page).getByRole('group', { name: tr('status.line.file', { name }), exact: true })
 const writing = (page: Page) => composer(page, tr('composer.aria'))
@@ -26,6 +26,12 @@ async function attach(page: Page): Promise<void> {
 const shareMedia = (mock: Mock, name: string, file: string, note: string, play = {}) =>
   mock.do('shareBytes', 'codex-測試', { group: 'API v2 遷移' }, name, media(file).toString('base64'), note, { seconds: 4, ...play })
 
+/** An agent of somebody else leads a group that this user created, and has reported. */
+async function leadsMine(mock: Mock): Promise<void> {
+  await mock.do('setLead', (await mock.user('lin@example.com')).id, (await mock.group('夜間回歸')).id, (await mock.agent('gemini-翻譯')).id)
+  await mock.do('say', 'gemini-翻譯', { to: 'lin@example.com', kind: 'progress' }, 'orders 翻譯完成，refunds 週五交。')
+}
+
 export const screens: Screen[] = [
   { name: 'chats-failed', path: '/chats', before: (_mock, page) => page.route(/\/api\/(chats|todo)$/, (route) => route.fulfill({ status: 500, json: {} })) },
   { name: 'chats', path: '/chats' },
@@ -38,11 +44,20 @@ export const screens: Screen[] = [
     await to.selectOption(await to.locator('option').filter({ hasText: 'claude-文件' }).getAttribute('value'))
     await text(page).fill('回來以後先看 docs/orders-v2.md。\n然後更新版本說明。')
   } },
+  { name: 'group-written', path: `/g/${API}`, before: (mock) => mock.do('say', 'claude-後端', { group: 'API v2 遷移' }, WRITTEN) },
+  { name: 'group-written-own', path: `/g/${API}`, before: async (mock) => mock.do('sendFromUser', (await mock.user('lin@example.com')).id, { group: API }, WRITTEN) },
+  { name: 'group-written-to-one', path: `/g/${API}`, before: (mock) => mock.do('say', 'claude-後端', { group: 'API v2 遷移', to: 'codex-測試' }, WRITTEN) },
+  { name: 'group-written-wide', path: `/g/${API}`, before: (mock) => mock.do('say', 'claude-後端', { group: 'API v2 遷移' }, WIDE) },
   { name: 'group-composer-near-limit', path: `/g/${API}`, after: (page) => text(page).fill('字'.repeat(2400)) },
   { name: 'group-composer-too-long', path: `/g/${API}`, after: (page) => text(page).fill('字'.repeat(2600)) },
   { name: 'group-info', path: `/g/${API}/info` },
   { name: 'group-announcement', path: `/g/${API}`, before: (mock) => announceIn(mock, API) },
   { name: 'group-announcement-open', path: `/g/${API}`, before: (mock) => announceIn(mock, API), after: openNotice },
+  { name: 'group-announcement-written', path: `/g/${API}`, before: (mock) => announceIn(mock, API, WRITTEN), after: openNotice },
+  { name: 'group-announcement-changed', path: `/g/${API}`, before: async (mock) => {
+    await announceIn(mock, API)
+    await announceIn(mock, API, WRITTEN, 'claude-後端')
+  }, after: (page) => main(page).locator('.announced summary').last().click() },
   { name: 'group-announcement-longest', path: `/g/${API}`, before: (mock) => announceIn(mock, API, '字'.repeat(500), 'claude-後端'), after: openNotice },
   { name: 'group-announcement-deleted', path: async (mock) => {
     const { id } = await mock.group('實驗沙盒')
@@ -80,6 +95,14 @@ export const screens: Screen[] = [
     await dialog(page).getByLabel(tr('announcement.field')).fill(NOTICE.slice(0, 20))
     await announceIn(mock, API, LATER, 'claude-後端')
     await expect(dialog(page).getByRole('alert')).toContainText('claude-後端')
+  } },
+  { name: 'dialog-announcement-written', path: `/g/${API}`, before: async (mock) => {
+    await announceIn(mock, API, WRITTEN)
+    await announceIn(mock, API, LATER, 'claude-後端')
+  }, after: async (page) => {
+    await editNotice(page)
+    await dialog(page).getByText(tr('announcement.earlier')).click()
+    await dialog(page).getByRole('button', { name: tr('announcement.use') }).scrollIntoViewIfNeeded()
   } },
   { name: 'dialog-announcement-too-long', path: `/g/${API}`, before: (mock) => announceIn(mock, API), after: async (page) => {
     await editNotice(page)
@@ -167,7 +190,17 @@ export const screens: Screen[] = [
   { name: 'direct', path: agentPath('claude-後端', '/a') },
   { name: 'direct-public', path: agentPath('公用助理', '/a'), me: 'chen@example.com' },
   { name: 'group-info-public', path: groupPath('前端改版', '/info') },
+  { name: 'direct-lead', path: agentPath('gemini-翻譯', '/a'), before: leadsMine },
+  { name: 'direct-lead-over', path: agentPath('gemini-翻譯', '/a'), before: async (mock) => {
+    await leadsMine(mock)
+    await mock.do('setLead', (await mock.user('lin@example.com')).id, (await mock.group('夜間回歸')).id, null)
+  } },
   { name: 'direct-public-start', path: agentPath('公用助理', '/a') },
+  { name: 'direct-public-waiting', path: agentPath('公用助理', '/a'), after: async (page) => {
+    await writing(page).getByRole('textbox').fill('?')
+    await writing(page).getByRole('button', { name: tr('composer.send.one') }).click()
+    await expect(main(page).getByText(tr('status.receipt.waitingSoon'))).toBeVisible()
+  } },
   { name: 'direct-of-others', path: agentPath('agy-前端', '/a') },
   { name: 'direct-ended', path: async (mock) => `/a/${await endedAgent(mock)}` },
   { name: 'agents', path: '/agents' },

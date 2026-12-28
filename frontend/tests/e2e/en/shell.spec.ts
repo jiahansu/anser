@@ -77,7 +77,7 @@ test('the account menu names its pages, more of them for an admin, and a failed 
   await page.goto(phone ? '/me' : '/me/profile')
   const menu = page.getByRole('region', { name: 'Account menu' })
   await expect(menu.getByRole('heading', { name: 'Account', exact: true })).toBeVisible()
-  await expect(menu.getByRole('listitem')).toHaveText(['Profile', 'Connect an agent', 'Help', 'Users', 'Always-on agents'])
+  await expect(menu.getByRole('listitem')).toHaveText(['Profile', 'Connect an agent', 'Help', 'Users', 'Always-on agents', 'Backup'])
 
   await page.route('**/api/auth/logout', (route) => route.fulfill({ status: 503, headers: { 'Retry-After': '10' }, json: { error: { code: 'UNAVAILABLE', message: 'The hub cannot be reached for a moment.' } } }))
   await menu.getByRole('button', { name: 'Sign out' }).click()

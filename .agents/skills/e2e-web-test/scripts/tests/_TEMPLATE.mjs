@@ -10,6 +10,7 @@
 //   video      NN_<slug>.mp4, the same as the file name
 //   look       DESKTOP (default) or PHONE
 //   exclusive  true: runs alone, after the others (it changes what every user sees, or stops a service)
+//   last       true, with exclusive: after the other ones that run alone
 //   setup()    once, before the recording: users, groups, agents. Throwing fails the whole major item
 //   teardown() after it, also after a failure: s.end(), and whatever of this item would stay in everybody's to-do
 //   tests[]    in order, on ONE page, in ONE recording: { id: "N.M", name, timeout?, allowProblems?, async fn(page, context) }

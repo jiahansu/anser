@@ -20,7 +20,11 @@ const entries = computed(() => {
     { name: 'help', to: '/help', label: 'common.page.help', icon: 'question' },
   ]
   if (session.me?.is_admin)
-    list.push({ name: 'users', to: '/me/users', label: 'common.page.users', icon: 'people' }, { name: 'standing', to: '/me/standing', label: 'common.page.standing', icon: 'agents' })
+    list.push(
+      { name: 'users', to: '/me/users', label: 'common.page.users', icon: 'people' },
+      { name: 'standing', to: '/me/standing', label: 'common.page.standing', icon: 'agents' },
+      { name: 'backup', to: '/me/backup', label: 'common.page.backup', icon: 'backup' },
+    )
   return list
 })
 

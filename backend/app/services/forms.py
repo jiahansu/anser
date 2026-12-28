@@ -289,7 +289,8 @@ _PRINTED = {
     },
 }  # fmt: skip
 _HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
-_KANA = re.compile(r"[\u3040-\u30ff]")
+# Letters only: the dot of a list, "・", stands among them, and Chinese texts have it, too.
+_KANA = re.compile(r"[\u3041-\u3096\u30a1-\u30fa]")
 
 
 def _language(whole: str) -> str:

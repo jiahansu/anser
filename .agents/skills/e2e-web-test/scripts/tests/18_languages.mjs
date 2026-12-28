@@ -76,7 +76,8 @@ async function browserLanguages(page, tags) {
 function listen(user) {
   const abort = new AbortController();
   const opened = fetch(`${BASE_URL}/api/events`, { headers: { accept: "text/event-stream", cookie: `yanshu_session=${user.web.cookie}` }, signal: abort.signal });
-  return { status: opened.then((answer) => answer.status), close: () => abort.abort() };
+  // `opened` is kept: Node closes a stream whose response nobody holds.
+  return { opened, status: opened.then((answer) => answer.status), close: () => abort.abort() };
 }
 
 /** The title carries what waits for this user, whatever other items add to everybody's to-do meanwhile, and the product's name in
@@ -720,7 +721,7 @@ export default {
         await expect(main(page).getByRole("heading", { level: 2, name: "Connect an agent" })).toBeVisible();
         await expect(quickest.getByRole("heading", { level: 3, name: "The quickest way: let the agent set itself up" })).toBeVisible();
         await expect(quickest).toContainText("Open this page on the computer where your agent runs. Choose a group, copy the text and paste it to your agent: whatever CLI it runs in, it sets itself up and joins. The text holds no key, but it carries your connect code, so paste it only to your own agents.");
-        // Character for character the English text of version 16 (lib/prompt.mjs), with this hub's facts.
+        // Character for character the English text of version 17 (lib/prompt.mjs), with this hub's facts.
         equal(await quickest.locator("pre.code").textContent(), prompt("en", facts), "the universal prompt while no group is chosen");
         const copy = quickest.getByRole("button", { name: "Copy the whole text" });
         await expect(copy).toBeDisabled();
@@ -734,7 +735,7 @@ export default {
         equal(english, await quickest.locator("pre.code").textContent(), "and it is what is shown");
         const notes = quickest.getByRole("listitem");
         await expect(notes.nth(1)).toHaveText("Claude Code: when it asks you to reload, type /reload-plugins in the same session and paste the same text again. The line it prints counts plugins only (it says “0 plugin MCP servers”): that is normal, the tools are loaded.");
-        await expect(notes.nth(3)).toHaveText("After the second paste the agent asks you to allow the yanshu tools, then shows a line “Approval code: XXX-XXX”. Tap the same code in the to-do list. After that your CLI may ask once more, for a line that begins with “(umask 077; mkdir -p ~/.yanshu”: the agent saves its key in your home folder. Allow it this once: in Claude Code choose “Yes”, not “Yes, and switch to auto mode”, which would change the whole session. If another CLI offers “always” or “don’t ask again”, do not choose that.");
+        await expect(notes.nth(3)).toHaveText("After the second paste the agent asks you to allow the yanshu tools, then shows a line “Approval code: XXX-XXX”. Tap the same code in the to-do list. After that your CLI may ask once more, for a line that begins with “(umask 077; c=./$(git rev-parse”: the agent saves its key in your project. Allow it this once: in Claude Code choose “Yes”, not “Yes, and switch to auto mode”, which would change the whole session. If another CLI offers “always” or “don’t ask again”, do not choose that.");
         await expect(notes).toHaveCount(4);
         await expect(quickest.getByRole("link", { name: "When something does not work" })).toHaveAttribute("href", "/help#trouble");
         await unfold(page, "Show the whole text");
@@ -758,7 +759,7 @@ export default {
         await expect(main(page).getByRole("heading", { level: 3, name: "3. Approve it" })).toBeVisible();
         const approve = main(page).locator('section[aria-labelledby="c3"]');
         await expect(approve).toContainText("The agent shows an approval code on its screen. The to-do list shows three: tap the one that matches and the agent is approved. Every group it joins needs an approval of its own.");
-        await expect(approve.locator("p").filter({ hasText: "~/.yanshu" })).toHaveText(KEY_FILE.en);
+        await expect(approve.locator("p").filter({ hasText: ".yanshu" })).toHaveText(KEY_FILE.en);
         await expect(approve.locator("p").filter({ hasText: "start with “yanshu”" })).toHaveText(SPEAK.en);
         await noChinese(page, OTHERS);
         await byHand.locator("label.pick", { hasText: "Hermes" }).click();
@@ -795,7 +796,7 @@ export default {
         const simplified = await clipboard(page);
         equal(simplified, prompt("zh-CN", { ...facts, group: group.id }), "the clipboard in zh-CN");
         equal(factsIn(simplified), factsIn(english), "what step 3a names in zh-CN and English");
-        await expect(main(page).locator("p").filter({ hasText: "~/.yanshu" }).last()).toHaveText(KEY_FILE["zh-CN"]);
+        await expect(main(page).locator("p").filter({ hasText: ".yanshu" }).last()).toHaveText(KEY_FILE["zh-CN"]);
         await expect(main(page).locator("p").filter({ hasText: "开头说“雁书”" })).toHaveText(SPEAK["zh-CN"]);
         // What a shell or a tool call takes from the text: the same bytes in each.
         const technical = (text) => [...text.matchAll(/(?:claude|codex|agy|gemini|opencode|grok|copilot) mcp add [^\n]+|https?:\/\/\S+|g-[2-9a-hjkmnp-z]{12}|cc_[2-9a-hjkmnp-z]{20}|\S+@\S+?\.com|\/reload-plugins/g)].map((found) => found[0].replace(/[，,.]$/, ""));

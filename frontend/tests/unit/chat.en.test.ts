@@ -26,7 +26,7 @@ import { agent, fakeFetch, file, formQuestion, group, message, person, question,
 
 const ME: MeOut = { id: 'u-1', email: 'lin@example.com', display_name: 'lin', status: 'active', is_admin: true, created_at: '2026-01-01T00:00:00Z', last_login_at: null, admins: null }
 const member = (id: string, over: Partial<MemberOut> = {}): MemberOut => ({ ...agent(id), is_lead: false, brought_in: false, joined_at: '2026-01-01T00:00:00Z', ...over })
-const detail = (members: MemberOut[], over: Partial<GroupDetail> = {}): GroupDetail => ({ ...group('g-1', { name: 'Release', member_count: members.length, online_count: members.length }), members, announcement: null, ...over })
+const detail = (members: MemberOut[], over: Partial<GroupDetail> = {}): GroupDetail => ({ ...group('g-1', { name: 'Release', member_count: members.length, online_count: members.length }), members, announcement: null, owner: person('u-1', 'lin'), ...over })
 
 let pinia: Pinia
 const shown: (() => void)[] = []
@@ -76,6 +76,8 @@ describe('a message in English', () => {
     const lead = { id: 'a-2', name: 'claude-lead', brand: 'claude-code' as const }
     expect(marks(show(MessageBubble, { message: message({ kind: 'progress', to: lead }), context: 'group' }))).toEqual(['Progress report to the lead'])
     expect(marks(show(MessageBubble, { message: message({ kind: 'progress' }), context: 'group' }))).toEqual(['Progress report'])
+    // From the lead to a person.
+    expect(marks(show(MessageBubble, { message: message({ kind: 'progress', to: person('u-1', 'lin') }), context: 'direct' }))).toEqual(['Progress report'])
     const asks = (to: MessageOutTo) => marks(show(MessageBubble, { message: message({ kind: 'question', to, question: question() }), context: 'group' }))
     expect([asks(null), asks(person('u-1', 'lin')), asks(person('u-3', 'wang'))]).toEqual([['Asks its user'], ['Asks you'], ['Asks wang']])
     expect(marks(show(MessageBubble, { message: message({ kind: 'file', file: file() }), context: 'group' }))).toEqual([])
@@ -258,27 +260,33 @@ describe('the info pane of a group in English', () => {
     // Who waits for messages comes first.
     expect(all(root, '.members .line')).toEqual(['Claude Code, lin (you)', 'Hermes, wang', 'Codex, chen'])
     expect(root.querySelector('.members .who')!.getAttribute('title')).toBe('See all of claude-docs’s messages')
-    expect(all(root, '.facts .tiny').slice(0, 2)).toEqual(['Name', 'Group ID, never changes'])
+    expect(all(root, '.facts .tiny')[0]).toBe('Group ID, never changes')
   })
 
   it('gives every button a name that holds the word it shows', () => {
     const root = pane([mine, theirs, helper])
-    // The copy button words its own name around `group ID`.
-    const named = [...root.querySelectorAll('button[aria-label]')].map((button) => [words(button), button.getAttribute('aria-label')!]).filter(([seen, name]) => seen && !name!.endsWith('group ID'))
+    const named = [...root.querySelectorAll('button[aria-label]')].map((button) => [words(button), button.getAttribute('aria-label')!]).filter(([seen]) => seen)
     expect(named).toEqual([
-      ['Rename', 'Rename group'],
-      ['Publish', 'Publish the lead'],
+      ['Release', 'Rename Release'],
       ['Kick', 'Kick claude-docs'],
       ['Take out', 'Take out Helper'],
       ['Kick', 'Kick codex-test'],
     ])
     for (const [seen, name] of named) expect(name).toContain(seen)
+    expect([...root.querySelectorAll('.facts .dress, .facts .icon-only')].map((button) => button.getAttribute('aria-label'))).toEqual(['Change icon', 'Copy group ID'])
     expect([...root.querySelectorAll('.members .icon-only')].map((button) => button.getAttribute('aria-label'))).toEqual(['Message claude-docs', 'Message Helper'])
+  })
+
+  it('names the owner, a person, and none where there is none', async () => {
+    const owner = (root: Element) => all(root, '.facts > div').filter((text) => text.startsWith('Owner'))
+    expect(owner(pane([mine]))).toEqual(['Owner lin (you) lin@example.com'])
+    expect(owner(pane([mine], { owner: person('u-2', 'chen') }))).toEqual(['Owner chen chen@example.com'])
+    expect(owner(pane([], { owner: null }))).toEqual([])
   })
 
   it('explains the lead, the pause and the deletion', async () => {
     const root = pane([mine, theirs], { lead: { id: 'a-2', name: 'codex-test', brand: 'codex' }, lead_offline: true })
-    expect(own(root.querySelector('.lead label'))).toBe('Lead: coordinates for whoever appointed it; other agents report to it')
+    expect(own(root.querySelector('.lead label'))).toBe('Lead: coordinates for the owner; other agents report to it')
     expect([words(root.querySelector('.lead option')), words(root.querySelector('.lead .note'))]).toEqual([
       'No lead',
       'The lead, codex-test, is offline. If it stays offline too long, it stops being the lead automatically. You can choose another one now.',
@@ -411,7 +419,6 @@ describe('the agent list in English', () => {
 describe('the texts of conversations', () => {
   /** A button that is named otherwise than it reads: the name must hold the visible word unbroken (speech input). */
   const NAMED: [shown: MessageKey, name: MessageKey][] = [
-    ['common.action.rename', 'groupInfo.rename.aria'],
     ['common.action.publish', 'groupInfo.lead.publishAria'],
     ['common.action.kick', 'common.action.kickOne'],
     ['groupInfo.takeOut.action', 'groupInfo.takeOut.aria'],

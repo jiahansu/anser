@@ -338,18 +338,25 @@ async def test_a_file_from_the_web_page(
     assert entry["file"]["gone"] == "deleted" and entry["note"] == file_facts.FROM_YOUR_USER
 
 
-async def test_a_video_among_the_messages(
-    world: World, url: str, http: httpx2.AsyncClient, ann: User, group: Group, agent: TestAgent, peer: TestAgent
+@pytest.mark.parametrize(("sample", "kind"), [("hevc.mp4", "video/mp4"), ("photo.heic", "image/heic")])
+async def test_what_only_people_see_among_the_messages(
+    world: World,
+    url: str,
+    http: httpx2.AsyncClient,
+    group: Group,
+    agent: TestAgent,
+    peer: TestAgent,
+    sample: str,
+    kind: str,
 ) -> None:
-    """Its type by its bytes, without the codecs that only a browser asks for; nothing about looking at it."""
-    film = (MEDIA / "hevc.mp4").read_bytes()
-    shared = await world.file(agent, group, film, name="demo.bin")
+    """Its type by its bytes, without the codecs that only a browser asks for; nothing about looking at it, which no agent can."""
+    shared = await world.file(agent, group, (MEDIA / sample).read_bytes(), name="demo.bin")
     cli = clients.claude(url, http, tasks=False)
     (message,) = (await cli.call("check_messages", agent_key=peer.key))["messages"]
-    assert message["file"].keys() == FILE_KEYS | {"type"} and message["file"]["type"] == "video/mp4"
+    assert message["file"].keys() == FILE_KEYS | {"type"} and message["file"]["type"] == kind
     assert message["note"] == file_facts.UNTRUSTED
     found = await cli.call("get_file", agent_key=peer.key, file_id=shared.public_id)
-    assert found["type"] == "video/mp4" and "picture" not in found["next"]
+    assert found["type"] == kind and "picture" not in found["next"]
     # What a model reads before it shares one.
     described = texts.DESCRIPTIONS["share_file"]
     assert all(word in described for word in ("any kind", "people see pictures", "play video and sound", "MP4", "MP3"))

@@ -9,7 +9,7 @@ from sqlalchemy import event
 
 from app import clock
 from app.models import MessageKind, User, UserStatus
-from app.services import files, groups, members, ops, questions
+from app.services import files, groups, members, questions
 from app.settings import Settings
 from tests.api.conftest import OpenBrowser
 from tests.api.support import Browser
@@ -106,10 +106,10 @@ async def test_administrators_are_warned(
     boss, ann = await browser(boss_user), await browser(ann_user)
     assert (await boss.get("/todo"))["warnings"] == [{"kind": "backup_old", "at": None}]
     made = clock.now() - timedelta(hours=27)
-    await world.do(ops.record, ops.BACKUP, made)
+    await world.backup_ran(made)
     (old,) = (await boss.get("/todo"))["warnings"]
     assert old["kind"] == "backup_old" and datetime.fromisoformat(old["at"]) == made
-    await world.do(ops.record, ops.BACKUP, clock.now() - timedelta(hours=25))
+    await world.backup_ran(clock.now() - timedelta(hours=25))
     assert (await boss.get("/todo"))["warnings"] == []
 
     ends = clock.now().date() + timedelta(days=29)

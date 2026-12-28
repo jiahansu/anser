@@ -64,7 +64,7 @@ async function loadModules(only) {
     const mod = (await import(pathToFileURL(file).href)).default;
     if (!mod || !Array.isArray(mod.tests)) throw new Error(`${name} does not export { id, name, video, tests }`);
     if (!name.startsWith(`${mod.id}_`) || mod.video !== name.replace(/\.mjs$/, ".mp4")) throw new Error(`${name}: id and video must follow the file name (NN_<slug>)`);
-    mods.push({ file, id: mod.id, name: mod.name, video: mod.video, exclusive: !!mod.exclusive, locale: mod.look?.locale ?? null, tests: mod.tests.map((test) => ({ id: test.id, name: test.name })) });
+    mods.push({ file, id: mod.id, name: mod.name, video: mod.video, exclusive: !!mod.exclusive, last: !!mod.last, locale: mod.look?.locale ?? null, tests: mod.tests.map((test) => ({ id: test.id, name: test.name })) });
   }
   return only ? mods.filter((mod) => only.includes(mod.id)) : mods;
 }
@@ -346,7 +346,7 @@ async function main() {
     finish(false);
 
     const queue = mods.filter((mod) => !mod.exclusive);
-    const alone = mods.filter((mod) => mod.exclusive);
+    const alone = mods.filter((mod) => mod.exclusive).sort((a, b) => a.last - b.last);
     const one = async (mod) => {
       console.log(`\n=== ${mod.id} ${mod.name} (${mod.tests.length} sub-items) ===`);
       const outcome = await runChild(mod, outDir, env);
@@ -360,7 +360,7 @@ async function main() {
       for (let mod = queue.shift(); mod; mod = queue.shift()) await one(mod);
     };
     await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, worker));
-    // These stop or change what every other item needs.
+    // These stop or change what every other item needs; one that restarts the hub comes last.
     for (const mod of alone) await one(mod);
     // What the run cost of the hub's limit: `ensure` starts every run at zero, also on a kept stack.
     try {

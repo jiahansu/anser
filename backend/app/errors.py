@@ -91,6 +91,9 @@ class Code(StrEnum):
     DOMAIN_EXISTS = "DOMAIN_EXISTS"
     TOO_MANY_DOMAINS = "TOO_MANY_DOMAINS"
     DOMAIN_NOT_FOUND = "DOMAIN_NOT_FOUND"
+    # "Back up now": one runs or is asked for; the host gave no sign of life, so it would never start.
+    BACKUP_RUNNING = "BACKUP_RUNNING"
+    BACKUP_HOST_AWAY = "BACKUP_HOST_AWAY"
     TOO_MANY_STREAMS = "TOO_MANY_STREAMS"
     # anything malformed
     INVALID_INPUT = "INVALID_INPUT"

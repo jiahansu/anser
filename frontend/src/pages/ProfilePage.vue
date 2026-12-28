@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import decoder from '#heic-decoder'
 import { computed, ref, watch } from 'vue'
 import { errorText } from '../api/client.ts'
 import LanguageSwitch from '../components/LanguageSwitch.vue'
@@ -18,7 +19,7 @@ const error = computed(() => {
   if (!now || 'saved' in now) return ''
   return 'missing' in now ? t('profile.name.invalid') : errorText(now.refused)
 })
-const done = computed(() => (outcome.value && 'saved' in outcome.value ? t('profile.name.saved') : ''))
+const done = computed(() => (outcome.value && 'saved' in outcome.value ? t('common.saved') : ''))
 watch(
   () => session.me?.display_name,
   (value) => (name.value = value ?? ''),
@@ -111,6 +112,9 @@ async function save(): Promise<void> {
           </li>
           <li>
             <a href="/licenses/lobe-icons.txt" target="_blank" class="link-btn">{{ t('profile.licenses.icons') }}</a>
+          </li>
+          <li v-if="decoder">
+            <a :href="decoder.notice" target="_blank" class="link-btn">{{ t('profile.licenses.heic') }}</a>
           </li>
         </ul>
       </section>

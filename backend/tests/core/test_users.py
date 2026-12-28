@@ -7,12 +7,12 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 
 from app import texts
 from app.errors import Code, DomainError
 from app.events import EventHub
-from app.models import Agent, Membership, OpLog, OpsStatus, Question, User, UserIdentity, UserStatus, WebSession
+from app.models import Agent, Membership, OpLog, Question, User, UserIdentity, UserStatus, WebSession
 from app.services import (
     directory,
     groups,
@@ -238,25 +238,13 @@ async def test_warnings_for_administrators(
         return [w.code for w in (await world.do(todo.collect, user)).warnings]
 
     assert await codes() == []
-    # No backup at all, a day after the installation.
-    fake_clock.advance(hours=settings.backup_warn_hours + 1)
+    # No backup at all, a day after the installation. The rest about backups: test_backup.py.
+    fake_clock.advance(hours=27)
     assert await codes() == ["backup_missing"]
     assert await codes(ann) == [] and (await world.do(todo.collect, ann)).count == 0
     assert (await world.do(todo.collect, boss)).count == 1
-    await world.do(ops.record, ops.BACKUP)
+    await world.backup_ran()
     assert await codes() == []
-    fake_clock.advance(hours=25)
-    assert await codes() == []
-    fake_clock.advance(hours=2)
-    [old] = (await world.do(todo.collect, boss)).warnings
-    assert old.code == "backup_old" and old.at and fake_clock.now() - old.at > timedelta(hours=26)
-    await world.do(ops.record, ops.BACKUP)
-    assert await codes() == []
-    # What the nightly job on the host does, in its own words (with the database's own clock).
-    for _ in range(2):
-        await world.do(lambda s: s.execute(text(ops.BACKUP_SQL)))
-    assert await world.do(lambda s: s.scalar(select(func.count()).select_from(OpsStatus).where(OpsStatus.name == "backup"))) == 1
-    await world.do(ops.record, ops.BACKUP)
 
     # The secret: a date in the settings.
     today = fake_clock.now().date()

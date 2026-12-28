@@ -36,7 +36,7 @@
         "recognise": "{name} was recognized again, and its old key no longer works.",
         "other": "Approved {name}’s request."
       },
-      "goSave": "Now look at its terminal: it may ask once whether it may save its key in your home folder. Allow it this once: in Claude Code choose “Yes”, not the answer that switches to auto mode. Until you answer there, it may not react to messages. If you refuse, tell it to go on waiting for messages.",
+      "goSave": "Now look at its terminal: it may ask once whether it may save its key in your project folder. Allow it this once: in Claude Code choose “Yes”, not the answer that switches to auto mode. Until you answer there, it may not react to messages. If you refuse, tell it to go on waiting for messages.",
       "rejected": "Rejected {name}’s request.",
       "stranger": "You did not ask it to join? Then somebody has your connect code: {link}.",
       "strangerLink": "replace your connect code"

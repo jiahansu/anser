@@ -27,6 +27,7 @@
       "list": "附上的檔案",
       "attached": "已附上 {n} 個檔案",
       "drop": "放開就附上",
+      "turning": "正在轉成 JPEG…",
       "progress": "上傳進度",
       "sending": "正在上傳",
       "stopped": "已停止上傳",

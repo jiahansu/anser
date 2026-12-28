@@ -2,12 +2,14 @@
 
 import asyncio
 import contextlib
+import subprocess
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Concatenate
-from uuid import UUID
+from urllib.parse import urlsplit
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select, text, update
@@ -16,7 +18,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import clock, storage
 from app.db import Database
 from app.errors import Code, DomainError
-from app.models import Agent, Delivery, DeliveryState, File, Group, Membership, Message, Question, User, UserStatus
+from app.models import (
+    Agent,
+    BackupKind,
+    BackupRun,
+    BackupState,
+    Delivery,
+    DeliveryState,
+    File,
+    Group,
+    Membership,
+    Message,
+    OpsStatus,
+    Question,
+    User,
+    UserStatus,
+)
 from app.services import (
     attachments,
     calls,
@@ -40,6 +57,22 @@ from app.services.messages import Sent
 
 # Small real files of every kind that the page shows or plays; the page's tests use them, too.
 MEDIA = Path(__file__).parents[2] / "frontend/tests/media"
+BACKUP_HUB = Path(__file__).parents[2] / "deploy/backup_hub.sql"
+
+
+def host_says(url: str, do: str, **values: str) -> list[list[str]]:
+    """Plays the backup job of the host: `deploy/backup_hub.sql` through psql as it runs it. The lines printed, in fields."""
+    server = urlsplit(url)
+    found = subprocess.run(
+        ["docker", "ps", "-q", "--filter", f"publish={server.port}"], capture_output=True, text=True, check=True
+    ).stdout.split()
+    psql = ["docker", "exec", "-i", found[0], "psql", "-U", "yanshu", "-d", server.path[1:]] if found else ["psql", url]
+    given = [word for name, value in {"do": do, **values}.items() for word in ("-v", f"{name}={value}")]
+    done = subprocess.run([*psql, "-qX", *given], input=BACKUP_HUB.read_bytes(), capture_output=True, check=False)
+    if done.returncode:
+        raise RuntimeError(done.stderr.decode())
+    return [line.split("\t") for line in done.stdout.decode().splitlines()]
+
 
 # What the page's sentence for a system message needs, by type and reason (frontend/src/locales, `events`).
 EVENT_FACTS: dict[tuple[str, str | None], tuple[str, ...]] = {
@@ -126,6 +159,20 @@ class World:
         if not away:
             await self.do(ops.record, ops.SWEEP)
         await upkeep.run_all(self.db)
+
+    async def backup_ran(self, at: datetime | None = None, state: str = BackupState.DONE, **more: Any) -> BackupRun:
+        """As the host writes it into its copy of the journal, at a time of the test's own clock."""
+        at = at or clock.now()
+        row = {"id": uuid4(), "kind": BackupKind.SCHEDULED, "state": state, "started_at": at}
+        row["ended_at"] = None if state == BackupState.RUNNING else at + timedelta(minutes=1)
+        async with self.db.transaction() as session:
+            run = await session.merge(BackupRun(**row | more))
+        return run
+
+    async def host_seen(self, at: datetime | None = None, **detail: Any) -> None:
+        """The backup job of the host looked around: `detail` of the row `backup_host`."""
+        async with self.db.transaction() as session:
+            await session.merge(OpsStatus(name="backup_host", at=at or clock.now(), detail={"offset": "+08:00"} | detail))
 
     async def user(self, name: str = "ann", *, status: UserStatus = UserStatus.ACTIVE, admin: bool = False) -> User:
         async with self.db.transaction() as session:

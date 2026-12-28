@@ -14,7 +14,7 @@ import ts from 'typescript'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, watchEffect } from 'vue'
 import { I18nT } from 'vue-i18n'
-import { CONNECT_STEPS, ERROR_CODES, EVENT_REASONS, FIXED_CHOICES, SYSTEM_EVENTS } from '../../src/api/types.ts'
+import { BACKUP_PROBLEMS, CONNECT_STEPS, ERROR_CODES, EVENT_REASONS, FIXED_CHOICES, SYSTEM_EVENTS } from '../../src/api/types.ts'
 import { byName, chosen, detect, has, i18n, list, locale, LOCALES, preferred, quoted, setLocale, t, tCode, type AppLocale, type MessageKey } from '../../src/i18n/index.ts'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..')
@@ -373,8 +373,8 @@ describe('templates', () => {
 
 /* --- scripts --- */
 
-/** Literals of scripts that read like text and are none: names of products, what a CLI prints, a line for the console. */
-const NOT_OURS = new Set([...NAMES, 'Claude Code', 'Antigravity', 'Codex', 'Hermes', 'Gemini CLI', 'Cursor', 'GitHub Copilot', '0 plugin MCP servers', 'docker exec -it CONTAINER hermes', 'docker compose up -d', 'i18n: " " has no   text', 'Files'])
+/** Literals of scripts that read like text and are none: names of products, what a CLI prints, a line for the console, the value of an attribute. */
+const NOT_OURS = new Set([...NAMES, 'Claude Code', 'Antigravity', 'Codex', 'Hermes', 'Gemini CLI', 'Cursor', 'GitHub Copilot', '0 plugin MCP servers', 'docker exec -it CONTAINER hermes', 'docker compose up -d', 'deploy/remote.sh status', 'deploy/remote.sh restore', 'deploy/remote.sh backup target', 'i18n: " " has no   text', 'Files', 'noopener noreferrer'])
 /** Two words, or one word written as a label is. */
 const READS_AS_TEXT = (text: string) => /[A-Za-z]{2,} [A-Za-z]{2,}/.test(text) || /^[A-Z][a-z]{3,}$/.test(text)
 
@@ -563,6 +563,8 @@ describe('the keys', () => {
   const APART = [
     // The tab with its menu; a card of the profile page.
     ['common.label.account', 'common.page.account'],
+    // An icon of a group; a block of code in a message.
+    ['groupIcon.icon.code', 'messages.code.name'],
     // The field a person answers in; a kind of message in the search.
     ['question.answerLabel', 'search.kind.answer'],
   ]
@@ -601,6 +603,10 @@ describe('every code the server sends', () => {
 
   it("has a text for one of the hub's own choices in a question form: question.fixed.<code>", () => {
     expect(each((texts) => Object.values(FIXED_CHOICES).flat().filter((code) => !texts.has(`question.fixed.${code}`)))).toEqual(every([]))
+  })
+
+  it('has a text for a backup that failed: backup.problem.<code>, and one for a code of a newer host', () => {
+    expect(each((texts) => [...BACKUP_PROBLEMS, 'other'].filter((code) => !texts.has(`backup.problem.${code}`)))).toEqual(every([]))
   })
 
   it('has a title for a setup step: connect.step.<kind>', () => {
@@ -726,7 +732,8 @@ describe('the language of a visit', () => {
 
 /* --- the script of the build --- */
 
-describe('scripts/check-i18n.mjs', () => {
+// Each starts the script several times, also while an image is built on a host that is busy.
+describe('scripts/check-i18n.mjs', { timeout: 60_000 }, () => {
   const dir = mkdtempSync(join(tmpdir(), 'yanshu-check-'))
   afterAll(() => rmSync(dir, { recursive: true }))
   const run = (...args: string[]) => {

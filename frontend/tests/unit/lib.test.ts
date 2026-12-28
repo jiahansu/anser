@@ -107,6 +107,13 @@ describe('operation log', () => {
     expect(describeOp(op({ action: 'key_rotated', actor: sender({ name: 'one' }), agent: one }))).toBe('one 換了新的金鑰')
     expect(describeOp(op({ action: 'question_answered', agent: one, detail: { via: 'cli' } }))).toBe('one 的提問已在 CLI 回答')
     expect(describeOp(op({ action: 'connect_code_replaced', group: null, user: person('u-1', 'lin') }))).toBe('lin 更換了自己的連接碼')
+    expect(describeOp(op({ action: 'backup_on', group: null, detail: {} }))).toBe('lin 開啟定期備份')
+    expect(describeOp(op({ action: 'backup_off', group: null, detail: {} }))).toBe('lin 關閉定期備份')
+    expect(describeOp(op({ action: 'backup_asked', group: null, detail: {} }))).toBe('lin 要求立即備份')
+    expect(describeOp(op({ action: 'backup_changed', group: null, detail: { change: 'when', from: 'day 0 03:30', to: 'month 15 04:00' } }))).toBe('lin 把備份時間改為每月 15 日 04:00')
+    expect(describeOp(op({ action: 'backup_changed', group: null, detail: { change: 'keep', from: '14', to: '5' } }))).toBe('lin 把備份保留的代數從 14 改為 5')
+    expect(describeOp(op({ action: 'backup_changed', group: null, detail: { change: 'target', from: 'here', to: 'nas' } }))).toBe('lin 把備份目的地從「這台主機」改為「nas」')
+    expect(describeOp(op({ action: 'backup_changed', group: null, detail: { change: 'when', from: 'day 0 03:30', to: 'year 1 03:30' } }))).toBe('lin 改了備份設定')
     expect(describeOp(op({ action: 'agent_removed', group: null, agent: one }))).toBe('lin 移除 one：離開所有群組，金鑰失效')
     expect(describeOp(op({ action: 'recognised', group: null, agent: one }))).toBe('lin 核准 one 重新確認身分，舊的金鑰失效')
     // One action for the three kinds of request: `detail.kind` says which.

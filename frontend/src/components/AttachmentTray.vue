@@ -38,11 +38,11 @@ async function remove(item: Attachment): Promise<void> {
     <!-- While they travel there is no button inside that would let the keyboard scroll it. -->
     <ul ref="list" class="files" :aria-label="t('composer.files.list')" :tabindex="parcel.phase ? 0 : undefined">
       <li v-for="item in parcel.items" :key="item.key">
-        <StillPicture v-if="hasThumb(item.file) && !undrawn.has(item.key)" class="thumb" :load="async () => item.file" :side="240" @failed="undrawn.add(item.key)" />
+        <StillPicture v-if="!item.turning && hasThumb(item.file) && !undrawn.has(item.key)" class="thumb" :load="async () => item.file" :side="240" @failed="undrawn.add(item.key)" />
         <span v-else class="thumb"><AppIcon name="file" :size="24" :weight="1.6" /></span>
         <span class="about">
           <span class="name clip">{{ item.name }}</span>
-          <span class="tiny muted">{{ fileSize(item.file.size) }}</span>
+          <span class="tiny muted">{{ item.turning ? t('composer.files.turning') : fileSize(item.file.size) }}</span>
         </span>
         <button v-if="!parcel.phase" type="button" class="btn plain icon-only" :aria-label="t('common.action.removeOne', { name: item.name })" @click="remove(item)"><AppIcon name="close" :size="20" /></button>
       </li>

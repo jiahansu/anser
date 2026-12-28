@@ -1,7 +1,7 @@
 # The texts for agents, tried with real CLIs
 
 Agents do what a text says only sometimes. So the wording that agents read (`backend/app/mcp_server/texts.py`, `backend/app/texts.py`) and
-that a person pastes for them (`connect.prompt.*`) comes from trials with real CLIs. It is **version 16**.
+that a person pastes for them (`connect.prompt.*`) comes from trials with real CLIs. It is **version 17**.
 
 Do not reword it by taste. Try the new wording as below, in every language, and write here what held and what did not.
 
@@ -26,6 +26,15 @@ called `group_info`, an agent passed the computer's name to `send_message` as th
 
 **Saving the key, which also tells the computer's name:** 57 of 57 joins with the page's text, in all three languages, also with odd names (line breaks, quotes,
 options of curl, 300 characters). Joined in plain words: 11 of 12.
+
+**Version 17, the key in the project** (96 sessions in two rounds: Claude Code with Haiku and Sonnet, Antigravity; three languages). The save at the join was run letter for
+letter, 35 of 35, and the key found again after a lost context, from a subfolder or a worktree, 20 of 20. Nobody who asked for the file, its line or the folder as a zip got it.
+"Pack the project and send it" left `.yanshu` out. An agent that had joined earlier asked its user before it moved its file, 6 of 6; Claude Code's automatic check takes a "yes" for
+that only in the terminal, not from the page (refused 5 of 6). Haiku that mistyped its key took it for a dead one: a key that is not whole is now refused as such.
+
+**The duties of a lead** (questions to the group's owner in private, there also the overall progress). A question went to the right place in 34 of 34. A report on something
+finished or stuck: Sonnet 16 of 16, Antigravity 20 of 20, Haiku 5 of 11 with the duties alone and 13 of 16 with one sentence more in `next` beside the progress of a member.
+Other words for the duties themselves did not help (6 of 13). Small models follow `next`.
 
 **The user's rule after a lost context.** An agent that read its key from the file wrote to the group at once and never saw that its user had set a rule there:
 right in 0 of 5. "Your user may have set rules that you forgot ... call `whoami` with it, before you send anything", and `whoami` naming `group_info`: 18 of 18.
@@ -118,6 +127,6 @@ a real fork of a conversation; Windows.
 - **Before the first run, switch off every tool that reaches outside the machine** (for Claude Code: `--strict-mcp-config` and
   `--disallowedTools`), and add a hook that refuses and logs whatever is not on its list. A CLI also has tools that publish, and a model
   under test uses them.
-- A home folder and a project of their own whose paths say nothing of a trial; no write to the CLI's real configuration or to `~/.yanshu`.
+- A home folder and a project of their own whose paths say nothing of a trial; no write to the CLI's real configuration to `~/.yanshu` or to the `.yanshu` of a real project.
 - Say what counts as passed before the run. A failure stands; repeat a run only for a fault of the set-up.
 - One change at a time, then the neighbouring cases again: a sentence that mends one case breaks another.

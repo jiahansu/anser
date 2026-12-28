@@ -7,6 +7,7 @@ import ActionRow from '../components/ActionRow.ts'
 import AppAvatar from '../components/AppAvatar.vue'
 import ApprovedDomains from '../components/ApprovedDomains.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
+import MoreMenu from '../components/MoreMenu.vue'
 import PaneHeader from '../components/PaneHeader.vue'
 import { byName, t, type MessageKey } from '../i18n/index.ts'
 import { announce } from '../lib/a11y.ts'
@@ -69,6 +70,11 @@ async function disable(): Promise<void> {
   await Promise.allSettled([list.reload(), chats.load(), chats.loadTodo()])
 }
 
+const more = (user: UserOut) => [
+  { label: t(user.is_admin ? 'users.admin.remove' : 'users.admin.make'), name: t(user.is_admin ? 'users.admin.removeAria' : 'users.admin.makeAria', { email: user.email }), run: () => setAdmin(user) },
+  { label: t('common.action.disable'), name: t('users.disable.aria', { email: user.email }), danger: true, run: () => (disabling.value = user) },
+]
+
 const form = reactive({ email: '', name: '', admin: false })
 const adding = ref(false)
 const addError = ref('')
@@ -110,7 +116,7 @@ const refresh = () => Promise.allSettled([list.reload(), chats.loadTodo()])
         </template>
         <p v-if="loading && !loaded" class="muted" role="status">{{ t('common.loading') }}</p>
         <ul class="rows many two" :class="{ resting }">
-          <li v-for="user in users" :id="`user-${user.id}`" :key="user.id" class="has-acts" tabindex="-1">
+          <li v-for="user in users" :id="`user-${user.id}`" :key="user.id" :class="{ 'has-acts': user.status !== 'active' }" tabindex="-1">
             <div class="row">
               <AppAvatar :user="user.display_name || user.email" />
               <div class="grow wrap">
@@ -122,8 +128,9 @@ const refresh = () => Promise.allSettled([list.reload(), chats.loadTodo()])
                   <span class="tiny muted">{{ user.last_login_at ? t('users.list.lastLogin', { time: dateTime(user.last_login_at) }) : t('users.list.neverLoggedIn') }}</span>
                 </div>
               </div>
+              <MoreMenu v-if="user.status === 'active'" :label="t('common.action.more', { name: user.email })" :disabled="busy.has(user.id)" :items="more(user)" />
             </div>
-            <ActionRow :decision="user.status === 'pending'">
+            <ActionRow v-if="user.status !== 'active'" :decision="user.status === 'pending'">
               <button v-if="user.status === 'pending'" type="button" class="btn" :disabled="busy.has(user.id)" :aria-label="t('users.reject.aria', { email: user.email })" @click="decide(user, 'reject')">
                 {{ t('common.action.reject') }}
               </button>
@@ -133,14 +140,6 @@ const refresh = () => Promise.allSettled([list.reload(), chats.loadTodo()])
               <button v-if="user.status === 'disabled'" type="button" class="btn" :disabled="busy.has(user.id)" :aria-label="t('users.enable.aria', { email: user.email })" @click="decide(user, 'enable')">
                 {{ t('common.action.enable') }}
               </button>
-              <template v-if="user.status === 'active'">
-                <button type="button" class="btn" :disabled="busy.has(user.id)" :aria-label="t(user.is_admin ? 'users.admin.removeAria' : 'users.admin.makeAria', { email: user.email })" @click="setAdmin(user)">
-                  {{ user.is_admin ? t('users.admin.remove') : t('users.admin.make') }}
-                </button>
-                <button type="button" class="btn danger" :disabled="busy.has(user.id)" :aria-label="t('users.disable.aria', { email: user.email })" @click="disabling = user">
-                  {{ t('common.action.disable') }}
-                </button>
-              </template>
             </ActionRow>
             <p v-if="failed.get(user.id)" class="error small full" role="alert">{{ failed.get(user.id) }}</p>
           </li>

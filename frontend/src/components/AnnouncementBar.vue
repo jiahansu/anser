@@ -5,21 +5,24 @@ import type { GroupDetail } from '../api/types.ts'
 import { t } from '../i18n/index.ts'
 import { useNow } from '../lib/clock.ts'
 import { announcedBy, folded } from '../lib/format.ts'
+import { holdsMore, parse, plain } from '../lib/markdown.ts'
 import { useSession } from '../stores/session.ts'
 import ActionRow from './ActionRow.ts'
 import AppIcon from './AppIcon.vue'
+import MessageText from './MessageText.vue'
 
 const props = defineProps<{ group: GroupDetail }>()
 defineEmits<{ edit: [] }>()
 const session = useSession()
 const now = useNow()
 const held = computed(() => props.group.announcement!)
+const tree = computed(() => parse(held.value.text))
 const open = ref(false)
-/** Folded there is more of it than shows. While it is open the button stays, whatever the width does. */
+/** Folded there is more of it than shows: cut, or an address that only the whole of it lets press. While it is open the button stays, whatever the width does. */
 const more = ref(false)
 const box = ref<HTMLElement>()
 const measure = () => {
-  if (box.value && !open.value) more.value = box.value.scrollHeight > box.value.clientHeight + 1
+  if (box.value && !open.value) more.value = box.value.scrollHeight > box.value.clientHeight + 1 || holdsMore(tree.value)
 }
 const watcher = new ResizeObserver(measure)
 watch(box, (now, before) => {
@@ -43,7 +46,10 @@ onBeforeUnmount(() => watcher.disconnect())
       </button>
       <button v-if="!group.deleted" type="button" class="btn plain" :aria-label="t('announcement.edit')" @click="$emit('edit')">{{ t('announcement.editShort') }}</button>
     </ActionRow>
-    <p ref="box" class="text" :class="{ open, low: group.paused }" :tabindex="open ? 0 : undefined">{{ open ? held.text : folded(held.text) }}</p>
+    <div ref="box" class="text" :class="{ open, low: group.paused }" :tabindex="open ? 0 : undefined">
+      <MessageText v-if="open" :text="held.text" />
+      <template v-else>{{ folded(plain(tree)) }}</template>
+    </div>
   </section>
 </template>
 

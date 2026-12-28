@@ -2,7 +2,7 @@
 // messages from everywhere, its data, and the private chat with one's own agent.
 "use strict";
 
-import { assert, BASE_URL, bubble, composer, dialog, equal, eventually, expect, fact, heard, hook, info, list, main, rail, runs, scenario, signInAs, toast } from "../lib/harness.mjs";
+import { assert, BASE_URL, bubble, composer, equal, eventually, expect, fact, heard, hook, info, list, main, rail, runs, scenario, signInAs, toast } from "../lib/harness.mjs";
 
 const s = scenario("10");
 let boss;
@@ -208,7 +208,7 @@ export default {
         await alpha.drain();
         await main(page).getByRole("link", { name: `和 ${alpha.name} 私下對話` }).click();
         await expect(page).toHaveURL(new RegExp(`/a/${alpha.id}$`));
-        await expect(main(page).locator(".pane-head")).toContainText("只有你和它看得到");
+        await expect(main(page).locator(".pane-head")).toContainText("只有你和能登入主機的人看得到");
         await expect(main(page).locator(".pane-head .lock")).toBeVisible();
         const text = `What did the auditor ask you? ${s.tag}`;
         await expect(composer(page).getByLabel("傳給")).toHaveCount(0); // one reader, nothing to choose
@@ -269,7 +269,7 @@ export default {
         await expect(info(page).getByText(alpha.session)).toBeHidden();
         await alpha.tellHost("Ledger-PC.example.com");
         await runs(page).locator("summary").click(); // the agent is read again when it opens
-        await expect(runs(page).locator(".wrap > .tiny")).toHaveText(["連入 IP，最後一次呼叫的來源", "Session ID"]);
+        await expect(runs(page).locator(".fact > .tiny:first-child")).toHaveText(["連入 IP，最後一次呼叫的來源", "Session ID"]);
         await expect(fact(page, "主機名稱")).toHaveText("主機名稱，由它的電腦回報，沒有查證Ledger-PC.example.com");
         await expect(fact(page, "Session ID").locator("bdi")).toHaveText(alpha.session);
         await expect(fact(page, "Session ID")).toContainText("agent 自己填的，平台沒有查證。清除對話（/clear）之後，可能還是前一個對話的。要在別的地方接續這個對話，請先關掉它的終端機。");
@@ -319,16 +319,16 @@ export default {
         await signInAs(page, ana, `/agents/${alpha.id}`);
         const pane = info(page);
         await pane.getByRole("button", { name: `取別名：${alpha.name}` }).click();
-        const field = dialog(page).getByRole("textbox", { name: "別名" });
-        const save = dialog(page).getByRole("button", { name: "儲存", exact: true });
+        const field = pane.getByRole("textbox", { name: "別名" });
+        const save = pane.getByRole("button", { name: "儲存", exact: true });
         await field.fill(beta.name.toUpperCase());
         await save.click();
-        await expect(dialog(page)).toContainText(`在「${one.name}」裡，這個名稱已經有 agent 在用：${beta.name}。請換一個。`);
-        await expect(dialog(page).getByRole("link")).toHaveCount(0); // a colleague's agent: nothing she could take away
+        await expect(pane).toContainText(`在「${one.name}」裡，這個名稱已經有 agent 在用：${beta.name}。請換一個。`);
+        await expect(pane.locator(".facts form").getByRole("link")).toHaveCount(0); // a colleague's agent: nothing she could take away
         await field.fill(alias);
         await save.click();
         await expect(toast(page, `已取別名「${alias}」`)).toBeVisible();
-        await expect(dialog(page)).toHaveCount(0); // until then it keeps the focus, and what is typed elsewhere is lost
+        await expect(field).toHaveCount(0);
         await expect(pane.getByText(alias, { exact: true })).toBeVisible();
         await expect(pane).toContainText(`原名 ${alpha.name}`);
         await expect(line(page, alpha)).toContainText(`原名 ${alpha.name}`);
@@ -350,8 +350,8 @@ export default {
         await pane.getByRole("button", { name: `改別名：${alias}` }).click();
         await field.fill("");
         await save.click();
-        await expect(dialog(page).getByRole("alert")).toHaveText("請輸入別名。要恢復原名，請按「移除別名」。");
-        await dialog(page).getByRole("button", { name: "移除別名" }).click();
+        await expect(pane.getByRole("alert")).toHaveText("請輸入別名。要恢復原名，請按「移除別名」。");
+        await pane.getByRole("button", { name: "移除別名" }).click();
         await expect(pane.getByRole("button", { name: `取別名：${alpha.name}` })).toBeVisible();
         await expect(pane).not.toContainText("原名");
         await expect(main(page)).toContainText(`${ana.name} 移除了別名「${alias}」，這個 agent 恢復原名 ${alpha.name}。`);

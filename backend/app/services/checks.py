@@ -31,6 +31,8 @@ GROUP_COLORS = ("slate", "graphite", "navy", "white")
 # Words that mean something as a message target, or in the short form "yanshu everyone: ...".
 _RESERVED = {"all", "everyone", "全群", "lead", "群主", "user", "system", "me", "you"}
 _RESERVED |= {"全群組", "全群组", "大家", "所有人", "使用者", "用户", "我", "你"}
+# A person: whom a lead reports to.
+_RESERVED |= {"owner", "擁有者", "所有者"}
 # The hub's own names: under a question the page says "this agent asks, not Yanshu". 雁 and 書 also in their other forms, and
 # the two names together, as the sign-in page has them.
 _OFFICE = "平[台臺]|系[統统]|admin(?:istrator)?|(?:系[統统]|平[台臺])?管理[員员]"

@@ -70,6 +70,8 @@ YANSHU_AUTH_MICROSOFT_SECRET_EXPIRES=$(later 10)
 # The videos of the help page: ids of no real video, answered by the suite (plan section 7).
 YANSHU_HELP_VIDEO_ZH=e2e-film-zh
 YANSHU_HELP_VIDEO_EN=e2e-film-en
+# As the suite was started: 9.18 and 13.1 tell the two apart.
+HEIC_DECODER=${HEIC_DECODER:-0}
 EOF
 }
 

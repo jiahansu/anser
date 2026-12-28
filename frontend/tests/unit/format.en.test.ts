@@ -185,9 +185,14 @@ describe('questions and to-do in English', () => {
 
   it('tells admins what is wrong and until when', () => {
     expect(f.warningText({ kind: 'backup_old', at: '2026-03-17T03:30:00+08:00' }, now)).toBe(
-      'The database backup has not succeeded for 1 day. The last one was on Mar 17, 2026, 03:30. Check the nightly backup on the host.',
+      'No database backup has succeeded for 1 day. The last one was on Mar 17, 2026, 03:30. The Backup page shows why.',
     )
-    expect(f.warningText({ kind: 'backup_old', at: null }, now)).toBe('The database has never been backed up successfully. Check the nightly backup on the host.')
+    expect(f.warningText({ kind: 'backup_old', at: null }, now)).toBe('The database has never been backed up. The Backup page shows why.')
+    const at = '2026-03-17T03:30:00+08:00'
+    expect(f.warningText({ kind: 'backup_off', at }, now)).toBe('Scheduled backup was turned off on Mar 17, 2026, 03:30. The database is not backed up automatically.')
+    expect(f.warningText({ kind: 'backup_untested', at }, now)).toBe('The restore test did not pass on Mar 17, 2026, 03:30. Until one passes, no old backup is deleted. The Backup page shows why.')
+    expect(f.warningText({ kind: 'backup_same_disk', at }, now)).toContain('Since Mar 17, 2026, 03:30 the backups have been on the same disk as the database')
+    expect(f.warningText({ kind: 'backup_gone', at: null }, now)).toBe('Backups are missing at the destination. The system did not delete them. See the Backup page.')
     expect(f.warningText({ kind: 'signin_secret', at: '2026-04-01T00:00:00+08:00' }, now)).toContain('expires in 13 days (Apr 1, 2026, 00:00)')
     expect(f.warningText({ kind: 'signin_secret', at: '2026-03-01T00:00:00+08:00' }, now)).toContain('expired on Mar 1, 2026, 00:00')
     expect(f.warningText({ kind: 'signin_secret', at: null }, now)).toContain('expires soon')
@@ -211,8 +216,10 @@ describe('questions and to-do in English', () => {
     expect(f.todoPreview(list)).toBe('Night is paused and waiting for you to confirm')
     list.warnings = [{ kind: 'signin_secret', at: null }]
     expect(f.todoPreview(list)).toBe('The Microsoft sign-in credential expires soon')
-    list.warnings = [{ kind: 'backup_old', at: null }]
-    expect(f.todoPreview(list)).toBe('The backup has not succeeded for too long')
+    for (const [kind, said] of [['backup_off', 'Scheduled backup is off'], ['backup_untested', 'A restore test did not pass'], ['backup_same_disk', 'Backups are on the disk of the database'], ['backup_gone', 'Backups are missing'], ['backup_old', 'The backup has not succeeded for too long']] as const) {
+      list.warnings = [{ kind, at: null }]
+      expect(f.todoPreview(list)).toBe(said)
+    }
     list.users = [{ id: 'u-3', email: 'wang@example.com', display_name: 'wang', status: 'pending', is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null }]
     expect(f.todoPreview(list)).toBe('1 account is waiting for approval')
     list.users.push({ ...list.users[0]!, id: 'u-4', email: 'lee@example.com' })

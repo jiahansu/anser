@@ -3,6 +3,7 @@
 import json
 import time
 import uuid
+from urllib.parse import quote
 
 from lib import hub, mcp
 from lib.hub import eq, expect, once, spawn
@@ -650,6 +651,30 @@ def t5_18() -> str:
     return "set_announcement: the one it replaces must be named; refusals bring it; user's words replaced are told; history keeps all"
 
 
+def t5_19() -> str:
+    a, b, _ = everyone()
+    gid = group()["id"]
+    marks = (
+        "## 5.19 結論\n\n**可以**合併，`refunds` 除外；*strict*，__init__.py。\n\n1. 先跑\n   - 再合併\n\n> 舊欄位  \n"
+        "```sh\nnpm test -- \"refunds*\"\n\n  # 兩次\n```\n| a | b |\n|---|--:|\n| 1 | \\| |\n\n---\n"
+        "[表](https://docs.example.com/a) ![圖](https://docs.example.com/b.png) <b>x</b> &amp;"
+    )
+    a.ok("send_message", group=gid, to=b.id, text=marks)
+    eq(only(b, marks)["text"], marks, "from an agent to an agent")
+    mcp.drain(b)
+    posted = ann().do("POST", f"/groups/{gid}/messages", {"text": marks}, 201)
+    eq(posted["text"], marks, "the answer of the web API")
+    eq(only(b, marks)["text"], marks, "from a person to an agent")
+    history = b.ok("read_history", group=gid, limit=5)["messages"]
+    eq([m["text"] for m in history][-2:], [marks, marks], "read_history")
+    shown = [m["text"] for m in ann().get(f"/groups/{gid}/messages?limit=5")["items"]]
+    eq(shown.count(marks), 2, "both on the web")
+    for words in ("**可以**合併", "可以合併，refunds 除外"):
+        found = ann().get(f"/search?group={gid}&q={quote(words)}")["items"]
+        eq([m["text"] for m in found], [marks, marks], f"the search looks through what was typed, and through what is read: {words}")
+    return "marks of Markdown and HTML are stored, delivered and searched as they were written"
+
+
 STEPS = [
     ("5.1", "send_message to all: who speaks, to whom", t5_1),
     ("5.2", "A direct message inside a group", t5_2),
@@ -669,4 +694,5 @@ STEPS = [
     ("5.16", "check_messages returns at once", t5_16),
     ("5.17", "More unconfirmed messages than one result holds", t5_17),
     ("5.18", "set_announcement, and where agents read it", t5_18),
+    ("5.19", "Marks of Markdown stay as they were written", t5_19),
 ]

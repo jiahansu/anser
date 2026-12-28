@@ -65,6 +65,16 @@ body {
 ion-app {
   display: block;
 }
+/* On a phone Ionic lets nothing be marked. What was written can be: a message, an announcement, a question, an answer. */
+.message-text,
+.bubble .text,
+.announcement .text,
+.bubble .quote,
+.question .said,
+.pair {
+  -webkit-user-select: text;
+  user-select: text;
+}
 button,
 input,
 select,
@@ -511,6 +521,8 @@ select.input:disabled {
   font-weight: 700;
   line-height: 1.375rem;
   text-align: center;
+  /* `overflow-wrap: anywhere` of the page breaks a number, too, where its place is narrow. */
+  white-space: nowrap;
 }
 .tag {
   display: inline-flex;
@@ -594,6 +606,140 @@ select.input:disabled {
   outline-offset: -5px;
 }
 
+/* A value, and right behind it the icon that copies it: the line stays as high as its words. */
+.value {
+  display: flex;
+  align-items: center;
+}
+.value > .wrap {
+  min-width: 0;
+}
+.value > .btn {
+  margin-block: -0.625rem;
+  color: var(--muted);
+}
+.row:is(.top, :has(> .more)):has(form) {
+  align-items: flex-start;
+}
+/* A name being typed needs the room, and nothing else is to be done with its entry meanwhile. */
+.row:has(form) > .more {
+  display: none;
+}
+.row > form {
+  flex: 1;
+  min-width: 0;
+}
+/* What is changed by a press on it: its name (components/NameInPlace.vue), and a group's tile. The pencil says so. */
+.in-place {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.375rem;
+  margin-inline: -0.375rem;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+/* With lines under it: as near to them as a name without a pencil; while it is typed there is nothing else in its place. */
+.name > .in-place {
+  margin-block: -0.625rem;
+}
+.name > form {
+  flex: 0 1 26rem;
+}
+.row .name:has(form) > :not(form),
+.row .name:has(form) ~ * {
+  display: none;
+}
+.in-place > .icon {
+  color: var(--muted);
+}
+/* Over the tile, not around it: letters on a tile are a picture, no words of the button. */
+.dressed {
+  position: relative;
+  flex: none;
+}
+.dress {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  cursor: pointer;
+}
+.dress > .icon {
+  box-sizing: border-box;
+  padding: 0.1875rem;
+  position: absolute;
+  right: -0.3125rem;
+  bottom: -0.3125rem;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  background: var(--white);
+  color: var(--navy);
+}
+/* A menu under its button, and its entries: lib/menu.ts */
+.pop-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.25rem;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--ink);
+  box-shadow: 0 0.5rem 1.5rem rgb(19 41 75 / 0.25);
+}
+.option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  box-sizing: border-box;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.option:hover {
+  background: var(--tint);
+}
+.option:focus-visible {
+  outline-offset: -3px;
+}
+/* One line to press, for what can be added and is seldom: no frame. Its words stand in line with those around it. */
+.line-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  margin: -0.375rem -0.5rem;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--navy);
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+:is(.in-place, .line-btn):hover {
+  background: var(--tint);
+}
+
 /* Where buttons stand: AGENTS.md, "Buttons". One alone in a card, a stack or a foot is as wide as that. */
 /* With the hint that belongs to it under it. */
 .act {
@@ -639,13 +785,10 @@ select.input:disabled {
   min-width: min(4rem, 100%);
 }
 /* Values or people under each other (`.has-acts`: one with actions): the actions stand in one column at the right, all as
-   wide as the widest label of the list. `.two`, `.four`: the most that one row has. Without room they go under their value,
-   as wide as it: early with much to say to a row (`.many`), earlier still with four. 4rem: two characters are no square. */
+   wide as the widest label of the list. `.two`: the most that one row has. Without room they go under their value, as wide
+   as it: early with much to say to a row (`.many`). 4rem: two characters are no square. */
 .two {
   --acts: 2;
-}
-.four {
-  --acts: 4;
 }
 .rows {
   --beside: minmax(0, 1fr) minmax(calc(var(--acts, 1) * 4rem), auto);
@@ -668,15 +811,6 @@ select.input:disabled {
 }
 @container pane (width < 34rem) {
   .rows.many {
-    --beside: minmax(0, 1fr);
-    --from: 1;
-    --shared: none;
-    --flow: column;
-    --last: auto;
-  }
-}
-@container pane (width < 46rem) {
-  .rows.four {
     --beside: minmax(0, 1fr);
     --from: 1;
     --shared: none;
@@ -727,6 +861,21 @@ select.input:disabled {
 .has-acts > .row > .grow {
   flex-basis: 5rem;
 }
+/* With a "⋯": that one stays above them, at the edge. */
+@container pane (width < 15rem) {
+  .row:has(> .more) {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    column-gap: 0;
+  }
+  .row:has(> .more) > .grow {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .row > .more {
+    margin-left: -0.25rem;
+  }
+}
 .has-acts > .actions {
   grid-column: var(--from);
   grid-template-columns: var(--shared);
@@ -736,11 +885,6 @@ select.input:disabled {
 }
 .has-acts > .actions > :last-child {
   grid-column-end: var(--last);
-}
-/* Four of one entry: two by two, in line with the two of the next. */
-.has-acts > .actions.pairs {
-  grid-auto-flow: row;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 /* The foot of a pane: what can be done with all of it, under each other. */
 .foot {

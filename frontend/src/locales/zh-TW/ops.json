@@ -63,7 +63,11 @@
       "standing_enabled": "恢復常駐 agent",
       "standing_taken_over": "接手常駐 agent",
       "standing_sources": "限制金鑰來源",
-      "key_rotated": "更換 agent 金鑰"
+      "key_rotated": "更換 agent 金鑰",
+      "backup_on": "開啟定期備份",
+      "backup_off": "關閉定期備份",
+      "backup_changed": "改備份設定",
+      "backup_asked": "要求立即備份"
     },
     "unnamed": {
       "agent": "agent",
@@ -180,7 +184,16 @@
       "key_rotated": {
         "user": "{who} 更換 {agent} 的金鑰",
         "other": "{agent} 換了新的金鑰"
-      }
+      },
+      "backup_on": "{who} 開啟定期備份",
+      "backup_off": "{who} 關閉定期備份",
+      "backup_changed": {
+        "when": "{who} 把備份時間改為{when}",
+        "keep": "{who} 把備份保留的代數從 {from} 改為 {to}",
+        "target": "{who} 把備份目的地從「{from}」改為「{to}」",
+        "other": "{who} 改了備份設定"
+      },
+      "backup_asked": "{who} 要求立即備份"
     }
   }
 }

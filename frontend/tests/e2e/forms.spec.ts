@@ -53,7 +53,7 @@ const FILLED: Entry[] = [{ picked: ['staging'] }, { picked: ['QA', '前端組'],
 
 /* --- the way through --- */
 
-test("a form in the group opens at its first line and is an agent's plain text inside the page's frame", async ({ page, mock, phone }) => {
+test("a form in the group opens at its first line and is an agent's text inside the page's frame, never its HTML", async ({ page, mock, phone }) => {
   const written = '先部署到 <b>哪一個</b> 環境？'
   await ask(mock, FORM.with(0, { ...FORM[0]!, question: `${written}\n計畫在 https://example.com/plan` }))
   await visit(page, HERE)
@@ -75,7 +75,9 @@ test("a form in the group opens at its first line and is an agent's plain text i
   const first = question(page, 1)
   await expect(first).toHaveAccessibleName(`第 1 題，共 4 題 ${written}`)
   await expect(first).toHaveAccessibleDescription('計畫在 https://example.com/plan')
-  await expect(form.locator('b, a')).toHaveCount(0)
+  await expect(form.locator('b')).toHaveCount(0)
+  // Below the question an address can be pressed, itself alone.
+  await expect(form.locator('a')).toHaveText(['https://example.com/plan'])
   await expect(first.getByRole('radio')).toHaveCount(3)
   await expect(first.getByRole('radio', { name: 'staging', exact: true })).toHaveAccessibleDescription('沒有客戶在用，可以隨時重來。')
   await expect(first.getByRole('radio').last()).toHaveAccessibleName('都不是，看我寫的')
@@ -112,6 +114,117 @@ test('a form that arrives in the open conversation is read out by its line and s
   await expect.poll(() => below(page, message)).toBeGreaterThanOrEqual(-1)
   if (phone) expect(await below(page, message)).toBeLessThan(24)
   await expect(message).toBeInViewport()
+})
+
+/* Placed once was not enough: the group's data bring the badge of its lead, which can take a line of its own in every
+   message above, and the message box. Both came after the form was in its place on a slow machine. */
+test.describe('what comes late leaves a form where the conversation opened', () => {
+  /** The group's data wait until the test lets them come. */
+  async function held(page: Page): Promise<() => Promise<void>> {
+    let release = () => {}
+    const waiting = new Promise<void>((resolve) => (release = resolve))
+    await page.route(`**/api/groups/${API}`, async (route) => {
+      await waiting
+      await route.fallback()
+    })
+    return async () => {
+      release()
+      await expect(main(page).getByRole('form', { name: '傳送訊息' })).toBeVisible()
+      await expect(main(page).getByRole('article').locator('header .tag.gold').first()).toBeVisible()
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    }
+  }
+  const message = (page: Page) => main(page).getByRole('article').filter({ has: card(page) })
+  /** Of the form's message and of the conversation: heights, and how far the first line is from the upper edge. */
+  const place = (page: Page) => message(page).evaluate((el) => {
+    const [item, box] = [el.closest<HTMLElement>('.item')!, el.closest<HTMLElement>('.scroller')!]
+    return { off: item.getBoundingClientRect().top - box.getBoundingClientRect().top, tall: item.offsetHeight, room: box.clientHeight }
+  })
+  const LONG = FORM.with(0, { ...FORM[0]!, question: `先部署到哪一個環境？\n${'兩個環境用同一份設定，只差資料庫。'.repeat(20)}` })
+
+  test('a form that is taller than the window', async ({ page, mock }) => {
+    await ask(mock, LONG)
+    const come = await held(page)
+    await page.goto(HERE)
+    await expect(message(page)).toBeVisible()
+    expect(Math.abs((await place(page)).off)).toBeLessThan(2)
+    const above = () => message(page).evaluate((el) => el.closest<HTMLElement>('.item')!.offsetTop)
+    const before = await above()
+    await come()
+    // At 320 px the badge does take a line of its own: without that this would prove nothing.
+    if (page.viewportSize()!.width === 320) expect(await above()).toBeGreaterThan(before + 20)
+    expect(Math.abs((await place(page)).off)).toBeLessThan(2)
+    await expect(main(page).locator('.jump')).toHaveCount(0)
+  })
+
+  test('a form that was half filled in the to-do', async ({ page, mock }) => {
+    await ask(mock, LONG)
+    await visit(page, '/todo')
+    await enter(page, { picked: ['staging'] })
+    const come = await held(page)
+    await main(page).getByRole('link', { name: `在對話中查看 ${ASKER} 的問題` }).click()
+    await expect(message(page)).toBeInViewport()
+    await expect(card(page).getByRole('radio', { name: 'staging', exact: true })).toBeChecked()
+    await come()
+    expect(Math.abs((await place(page)).off)).toBeLessThan(2)
+  })
+
+  test('a form that fits only until the message box is there', async ({ page, mock }) => {
+    await ask(mock)
+    const come = await held(page)
+    await page.goto(HERE)
+    await expect(message(page)).toBeVisible()
+    const { tall, room } = await place(page)
+    const { width, height } = page.viewportSize()!
+    await page.setViewportSize({ width, height: height - room + tall + 20 })
+    // Read at once: the browser has moved the conversation to its end, and the page may not have been told yet.
+    expect((await place(page)).off).toBeGreaterThan(0)
+    await come()
+    const after = await place(page)
+    expect(after.tall).toBeGreaterThan(after.room)
+    expect(Math.abs(after.off)).toBeLessThan(2)
+  })
+
+  test('whoever has scrolled on is not pulled back', async ({ page, mock }) => {
+    await ask(mock, LONG)
+    const come = await held(page)
+    await page.goto(HERE)
+    await expect(message(page)).toBeVisible()
+    // Told to the page before anything else comes.
+    await scroller(page).evaluate((box) => new Promise((resolve) => {
+      box.addEventListener('scroll', () => requestAnimationFrame(resolve), { once: true })
+      box.scrollTop -= 150
+    }))
+    await come()
+    expect((await place(page)).off).toBeGreaterThan(140)
+  })
+
+  test('what comes while the information of the group covers the conversation moves nothing', async ({ page, mock }) => {
+    test.skip(page.viewportSize()!.width >= 1180, 'both have a pane there')
+    await ask(mock, LONG)
+    await visit(page, HERE)
+    expect(Math.abs((await place(page)).off)).toBeLessThan(2)
+    await main(page).getByRole('link', { name: '查看群組資料與成員' }).click()
+    await expect(card(page)).toBeHidden()
+    await mock.do('say', ASKER, { group: GROUP, to: 'user' }, '我先做別的，等你回覆。')
+    // The covered conversation has it.
+    await expect(page.locator('.thread').getByText('我先做別的，等你回覆。')).toHaveCount(1)
+    await page.getByRole('button', { name: '返回上一頁' }).click()
+    await expect(main(page).locator('.jump')).toHaveText('1 則新訊息')
+    expect(Math.abs((await place(page)).off)).toBeLessThan(2)
+  })
+
+  test('a form that a search leads to begins at its first line, too', async ({ page, mock }) => {
+    await ask(mock, LONG)
+    await visit(page, `/search?q=${encodeURIComponent('部署前確認')}`)
+    const come = await held(page)
+    await main(page).getByRole('list', { name: '搜尋結果' }).getByRole('link').first().click()
+    await expect(message(page)).toBeInViewport()
+    expect(Math.abs((await place(page)).off)).toBeLessThan(2)
+    await come()
+    expect(Math.abs((await place(page)).off)).toBeLessThan(2)
+    await expect(main(page).locator('.jump')).toHaveCount(0)
+  })
 })
 
 test('next never blocks, back brings everything back, and every step begins with its question', async ({ page, mock }) => {

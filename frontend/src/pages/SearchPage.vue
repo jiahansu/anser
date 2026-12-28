@@ -14,6 +14,7 @@ import { t, type MessageKey } from '../i18n/index.ts'
 import { announce } from '../lib/a11y.ts'
 import { useNow } from '../lib/clock.ts'
 import { behind as standsBehind, dateTime, fileNote, fileSize, fileState, formText, senderName } from '../lib/format.ts'
+import { parse, plain } from '../lib/markdown.ts'
 import { usePaged } from '../lib/paged.ts'
 import { dayRange, excerpt } from '../lib/search.ts'
 import { useChats } from '../stores/chats.ts'
@@ -76,25 +77,36 @@ function place(message: MessageOut): { to: string; label: string } {
 }
 /** The hub is named by the page, and what it said is worded by the page; so are its own choices in the answers to a form. */
 const from = (message: MessageOut) => (message.kind === 'system' ? t('common.label.system') : senderName(message))
-function body(message: MessageOut): string {
+function body(message: MessageOut, words = (text: string) => text): string {
   if (message.kind === 'system') return eventText(message)
   if (message.kind === 'announcement' && !message.text) return t('status.line.announcementRemoved')
   const { question } = message
   if (message.kind === 'answer' && question?.answers) return formText(question, question.answers)
   // Found by the answer its agent reported from the terminal too: no message of its own has that one.
   const reported = message.kind === 'question' && question?.answered_via === 'cli' ? (question.answers ? formText(question, question.answers) : question.answer) : null
-  return reported ? [message.text, t('question.cliAnswer', { name: question!.agent.name }), reported].join('\n') : message.text
+  const text = words(message.text)
+  return reported ? [text, t('question.cliAnswer', { name: question!.agent.name }), reported].join('\n') : text
+}
+/** Without the marks; as typed where only that has what was searched for: a mark, the address behind a label. */
+function found(message: MessageOut, typed: string) {
+  const { q } = asked.value
+  const said = excerpt(body(message, (text) => plain(parse(text))), q)
+  const other = q && !said.hit ? excerpt(typed, q) : said
+  return other.hit ? other : said
 }
 const rows = computed(() =>
-  items.value.map((message) => ({
-    message,
-    ...place(message),
-    behind: standsBehind(message.sender, session.me?.id),
-    full: body(message),
-    text: excerpt(body(message), asked.value.q),
-    /** A file is found by its name too. */
-    name: message.file ? excerpt(message.file.name, asked.value.q, 120) : null,
-  })),
+  items.value.map((message) => {
+    const full = body(message)
+    return {
+      message,
+      ...place(message),
+      behind: standsBehind(message.sender, session.me?.id),
+      full,
+      text: found(message, full),
+      /** A file is found by its name too. */
+      name: message.file ? excerpt(message.file.name, asked.value.q, 120) : null,
+    }
+  }),
 )
 /** Opened whole: a long message can be read without leaving the list. */
 const whole = reactive(new Set<string>())

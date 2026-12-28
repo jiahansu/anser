@@ -6,7 +6,7 @@ import { announced, expect, info, main, test, type Mock } from './app.ts'
 const fold = (page: Page) => info(page).locator('details')
 const summary = (page: Page) => fold(page).locator('summary')
 /** One of the two facts in it, by its label. */
-const fact = (page: Page, label: string) => fold(page).locator('.has-acts').filter({ hasText: label })
+const fact = (page: Page, label: string) => fold(page).locator('.fact').filter({ hasText: label })
 /** The row of the computer's name, which stands open. */
 const computer = (page: Page) => info(page).locator('.facts > div').filter({ hasText: '主機名稱' })
 const visit = async (page: Page, mock: Mock, name: string) => page.goto(`/agents/${(await mock.agent(name)).id}/info`)
@@ -21,7 +21,7 @@ test('its own user opens it, copies what is copied, and finds the next agent clo
   // With the keyboard, too.
   await summary(page).focus()
   await page.keyboard.press('Enter')
-  await expect(fold(page).locator('.has-acts .wrap > .tiny')).toHaveText(['連入 IP，最後一次呼叫的來源', 'Session ID'])
+  await expect(fold(page).locator('.fact > .tiny:first-child')).toHaveText(['連入 IP，最後一次呼叫的來源', 'Session ID'])
   await expect(fact(page, 'Session ID')).toContainText('3f6c1d2e-8a47-4b19-9e53-7c0d5a2b8f14')
   await expect(fact(page, 'Session ID')).toContainText('agent 自己填的，平台沒有查證。清除對話（/clear）之後，可能還是前一個對話的。要在別的地方接續這個對話，請先關掉它的終端機。')
   await expect(fold(page)).toContainText('只有你和管理員看得到。')

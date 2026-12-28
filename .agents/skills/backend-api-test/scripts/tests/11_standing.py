@@ -6,7 +6,7 @@ import subprocess
 
 from lib import hub, mcp
 from lib.hub import BASE, EDGE, asserted, eq, expect, once, send
-from lib.mcp import Agent
+from lib.mcp import MODERN, OLDER, Agent
 
 ITEM = "11 Public agents, agents without a session, the wake check"
 
@@ -147,6 +147,11 @@ def t11_2() -> str:
     refused = wrong_place.refused("INVALID_KEY", "whoami")
     expect("runs without a session" in refused["message"], "a session agent's key in the header is refused: it would lie in a file")
     Agent("hermes", bearer="ak_" + agent.id[2:] + "A" * 43).refused("INVALID_KEY", "whoami")
+    # Hermes 1.1.1 calls through a library that puts its own name and number into the User-Agent.
+    eq(hub.admin().get(f"/agents/{agent.id}")["client_version"], "1.0", "the number beside the CLI's own name")
+    for era in (OLDER, MODERN):
+        Agent("hermes", bearer=made()["agent_key"], era=era, client_name="mcp", user_agent="python-httpx2/2.18.1").ok("whoami")
+        eq(hub.admin().get(f"/agents/{agent.id}")["client_version"], None, "a library's number is not the CLI's version")
     return "Bearer key for /mcp; no result restates it; KEY_CONFLICT; a session key in the header is refused"
 
 

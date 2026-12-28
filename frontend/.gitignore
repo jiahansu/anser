@@ -6,3 +6,5 @@ playwright-report/
 .env*
 ios/
 android/
+# the HEIC decoder, compiled for a local run
+vendor/libheif/built/

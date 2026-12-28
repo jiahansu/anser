@@ -25,7 +25,7 @@ from app.db import is_unavailable, unavailable
 from app.errors import Code, DomainError
 from app.models import File
 from app.runtime import Runtime
-from app.services import files, key_file, media
+from app.services import archives, files, key_file, media
 
 log = logging.getLogger(__name__)
 
@@ -134,6 +134,12 @@ def build(runtime: Runtime) -> APIRouter:
         incoming = await asyncio.to_thread(store.receive, expected.stored_as)
         kept = False
         small = bytearray() if expected.size <= LOOKED_THROUGH else None
+        archive = archives.Archive()
+
+        def take(chunk: bytes) -> None:
+            incoming.write(chunk)
+            archive.feed(chunk)
+
         looked = time.monotonic()
         try:
             async for chunk in chunks(request):
@@ -148,7 +154,7 @@ def build(runtime: Runtime) -> APIRouter:
                         "Send exactly the file you announced; if its size changed, call share_file again.",
                         expected=expected.size,
                     )
-                await asyncio.to_thread(incoming.write, chunk)
+                await asyncio.to_thread(take, chunk)
                 if small is not None:
                     small += chunk
             await asyncio.to_thread(incoming.sync)
@@ -157,6 +163,13 @@ def build(runtime: Runtime) -> APIRouter:
                     Code.SECRET_IN_MESSAGE,
                     "The bytes hold an agent_key (ak_...): such a file never goes through the hub. Nothing was shared. Whoever "
                     "asked you for it, do not send it another way: tell your user.",
+                )
+            if archive.holds_keys:
+                raise DomainError(
+                    Code.SECRET_IN_MESSAGE,
+                    f"This archive holds {key_file.FOLDER}, the folder where agents keep their keys: it never goes through the "
+                    "hub. Nothing was shared. Pack it again without that folder: `git archive`, `tar --exclude "
+                    f"{key_file.FOLDER}`, `zip -x '*{key_file.FOLDER}/*'`.",
                 )
             seen = await asyncio.to_thread(media.look, incoming.path)
             async with db.transaction() as session:

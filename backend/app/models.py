@@ -126,6 +126,26 @@ class LinkKind(StrEnum):
     DOWNLOAD = "download"
 
 
+class BackupEvery(StrEnum):
+    HOURS = "hours"
+    DAY = "day"
+    WEEK = "week"
+    MONTH = "month"
+
+
+class BackupKind(StrEnum):
+    SCHEDULED = "scheduled"
+    MANUAL = "manual"
+    TEST = "test"  # a trial restore
+
+
+class BackupState(StrEnum):
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+    INTERRUPTED = "interrupted"  # its process was gone
+
+
 def one_of(column: str, values: type[StrEnum]) -> CheckConstraint:
     allowed = ", ".join(f"'{v.value}'" for v in values)
     return CheckConstraint(f"{column} IN ({allowed})", name=column)
@@ -297,9 +317,11 @@ class Agent(Uuid7Mixin, CreatedMixin, Base):
     session_hash: Mapped[bytes | None]
     # The id itself, only to be shown (sealed.py). None: not known, or it has a form that is not shown.
     session_sealed: Mapped[bytes | None]
-    # Under which name its current key was last fetched into a file on its own machine. None: not since the key changed.
+    # Where its current key was last fetched into a file on its own machine: `./<name>` in its project, a bare name in the home
+    # folder, as in earlier versions (services/key_file.py). None: not since the key changed.
     key_file: Mapped[str | None]
-    # What its computer calls itself, told with the last save or by the wake script (services/whereabouts.py). None: not told.
+    # What its computer calls itself, told with the last save or by the wake script. "": that save told no name. None: no save
+    # yet, or one from before the names were cleared: `whoami` asks for it again. Shown through `whereabouts.computer`.
     host_name: Mapped[str | None]
     # Last inbox number given out; only changed while this row is locked.
     inbox_seq: Mapped[int] = mapped_column(BigInteger, default=0)
@@ -661,10 +683,67 @@ class RateEvent(Uuid7Mixin, CreatedMixin, Base):
 
 
 class OpsStatus(Base):
-    """What the host tells the hub, one row per name. `backup`: when the last dump succeeded (services/ops.py)."""
+    """What the host tells the hub, one row per name. `backup_host`: the scheduler of the backups is alive, and what it knows
+    (services/ops.py)."""
 
     __tablename__ = "ops_status"
 
     name: Mapped[str] = mapped_column(primary_key=True)
     at: Mapped[datetime] = mapped_column(server_default=func.now())
     detail: Mapped[dict[str, Any]] = mapped_column(default=dict, server_default=text("'{}'"))
+
+
+class BackupSettings(Base):
+    """What administrators set; the host reads it (deploy/backup_hub.sql). One row; none: these defaults."""
+
+    __tablename__ = "backup_settings"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="one_row"),
+        one_of("every", BackupEvery),
+        CheckConstraint("hours IN (1, 2, 3, 4, 6, 8, 12)", name="hours"),
+        CheckConstraint("weekday BETWEEN 1 AND 7", name="weekday"),
+        CheckConstraint("monthday BETWEEN 1 AND 31", name="monthday"),
+        CheckConstraint("at_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'", name="at_time"),
+        CheckConstraint("keep BETWEEN 5 AND 60", name="keep"),
+        CheckConstraint("target ~ '^[a-z0-9][a-z0-9-]{0,30}$'", name="target"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False, default=1, server_default=text("1"))
+    enabled: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
+    every: Mapped[str] = mapped_column(default=BackupEvery.DAY, server_default="day")
+    hours: Mapped[int] = mapped_column(default=6, server_default=text("6"))
+    weekday: Mapped[int] = mapped_column(default=1, server_default=text("1"))  # 1: Monday
+    monthday: Mapped[int] = mapped_column(default=1, server_default=text("1"))
+    at_time: Mapped[str] = mapped_column(default="03:30", server_default="03:30")  # the host's time zone
+    keep: Mapped[int] = mapped_column(default=5, server_default=text("5"))
+    target: Mapped[str] = mapped_column(default="here", server_default="here")
+    # A backup asked for on the page, until the host takes it.
+    asked_at: Mapped[datetime | None]
+    asked_by_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    changed_at: Mapped[datetime] = mapped_column(default=lambda: clock.now(), server_default=func.now())
+
+
+class BackupRun(Base):
+    """A copy of the host's journal (deploy/backup_hub.sql): only the host writes it, a run again and again as it goes on."""
+
+    __tablename__ = "backup_runs"
+    __table_args__ = (
+        one_of("kind", BackupKind),
+        one_of("state", BackupState),
+        CheckConstraint("(state = 'running') = (ended_at IS NULL)", name="ended"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    kind: Mapped[str]
+    state: Mapped[str]
+    target: Mapped[str | None]
+    generation: Mapped[str | None]
+    started_at: Mapped[datetime]
+    ended_at: Mapped[datetime | None]
+    bytes: Mapped[int | None] = mapped_column(BigInteger)
+    added: Mapped[int | None] = mapped_column(BigInteger)
+    mended: Mapped[int | None]
+    # A code the page has words for (BACKUP_PROBLEMS in types.ts), or a newer one.
+    problem: Mapped[str | None]
+    detail: Mapped[str | None]
+    asked_by_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))

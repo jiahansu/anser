@@ -5,6 +5,8 @@ import type {
   AgentOut,
   ApprovedDomainOut,
   AuthOptions,
+  BackupOut,
+  BackupSettings,
   Brand,
   ChatsOut,
   ConnectCodeOut,
@@ -88,6 +90,12 @@ export const api = {
   addDomain: (domain: string) => http.post<DomainAdded>('/admin/domains', { domain }),
   /** Changes no existing account. 404 `DOMAIN_NOT_FOUND`. */
   removeDomain: (id: string) => http.delete(`/admin/domains/${enc(id)}`),
+
+  backup: () => http.get<BackupOut>('/admin/backup'),
+  /** 422 `INVALID_INPUT` with the `field`. The host works with it within a minute (`taken`). */
+  updateBackup: (patch: Partial<BackupSettings>) => http.patch('/admin/backup', patch),
+  /** Also while the schedule is off. 409 `BACKUP_RUNNING`: one runs, or was asked for within the hour. 409 `BACKUP_HOST_AWAY`. */
+  backUpNow: () => http.post('/admin/backup/run'),
 
   chats: () => http.get<ChatsOut>('/chats'),
   todo: () => http.get<TodoOut>('/todo'),

@@ -12,8 +12,6 @@
       "open": "密钥不限来源"
     },
     "rename": {
-      "aria": "重命名：{name}",
-      "title": "重命名常驻 agent",
       "hint": "它在每个群组里都会改名。",
       "done": "已重命名为 {name}"
     },

@@ -154,7 +154,8 @@ export default {
         // The hub ends the stream of an account that changes; the page opens a new one without a word about it.
         await sleep(3000);
         equal(await lostConnection(page), 0, "the line about a lost connection, on the way in");
-        await expect(page.getByText("還沒有群組。").or(page.locator(".pane.list .entry").first())).toBeVisible();
+        // The first entry is always 待辦; other items of the run may have made groups by now.
+        await expect(page.getByText("還沒有群組。").or(page.locator(".pane.list .entry").nth(1)).first()).toBeVisible();
       },
     },
     {

@@ -21,6 +21,9 @@
       "name": "This name cannot be used. At most {limit} characters, not empty, no quotation marks, line breaks or invisible characters, and not a reserved word.",
       "display_name": "This display name cannot be used. At most {limit} characters, not empty, no quotation marks, line breaks or invisible characters, and not a reserved word.",
       "alias": "This alias cannot be used. At most {limit} characters, not empty, no quotation marks, line breaks or invisible characters, and not a reserved word.",
+      "time": "Enter a time.",
+      "keep": "The number of backups to keep must be within the limits.",
+      "target": "This destination cannot be used. It may have been removed on the host, or it is for restoring only.",
       "other": "This value cannot be used."
     },
     "TOO_LONG": "This is too long. The limit is {limit} bytes (a letter takes one byte; about {chars} Chinese characters). Split it into several messages.",
@@ -94,6 +97,8 @@
     "LAST_ADMIN": "This is the last admin. Make somebody else an admin first.",
     "DOMAIN_EXISTS": "This domain is already on the list.",
     "TOO_MANY_DOMAINS": "There can be at most {n} approved domain. Remove one you no longer need before you add another. | There can be at most {n} approved domains. Remove one you no longer need before you add another.",
-    "DOMAIN_NOT_FOUND": "This domain cannot be found. It may have been removed already."
+    "DOMAIN_NOT_FOUND": "This domain cannot be found. It may have been removed already.",
+    "BACKUP_RUNNING": "A backup is already running, or waiting for the host to start it.",
+    "BACKUP_HOST_AWAY": "The backup job on the host gives no sign of life, so a backup would not start. Ask whoever runs the host to check it first."
   }
 }

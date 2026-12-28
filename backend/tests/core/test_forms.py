@@ -350,6 +350,9 @@ def test_what_is_printed_in_chinese() -> None:
     # A Chinese character among kana is Japanese.
     assert "Answer here" in forms.printed("これでいいですか", [one("short_answer")], URL).splitlines()[-1]
     assert "Answer here" in forms.printed("これで大丈夫", [one("yes_no", "yes", "no")], URL)
+    # The dot of a list stands among the kana and is none: Chinese texts have it, too.
+    assert "（不同意的話，請寫原因）" in forms.printed("今晚部署嗎？\n・先備份", agreed, URL)
+    assert "Answer here" in forms.printed("今夜デプロイしますか\n・バックアップ", [one("yes_no", "yes", "no")], URL)
 
 
 @pytest.mark.parametrize(

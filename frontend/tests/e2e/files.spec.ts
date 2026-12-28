@@ -308,7 +308,8 @@ test('the operation log tells the life of a file and can be filtered by it', asy
   await main(page).getByLabel('動作').selectOption({ label: '分享檔案' })
   await expect(rows).toHaveText([
     /agy-前端 分享檔案「dark-mode-shots\.zip」到「前端改版」/,
-    /claude-後端 分享檔案「refunds-plan\.pdf」給 lin/,
+    // Sent in private: every user reads the log.
+    /claude-後端 分享檔案「f-[a-z0-9]{8}」給 lin/,
     /claude-後端 分享檔案「orders-v2-對照表\.md」到「API v2 遷移」/,
     /codex-測試 分享檔案「refunds-cases\.csv」到「API v2 遷移」/,
   ])

@@ -34,7 +34,7 @@ from app.models import (
     QuestionStatus,
     User,
 )
-from app.services import announcements, directory, file_facts, history, media, post, reads, whereabouts
+from app.services import announcements, directory, file_facts, history, leads, media, post, reads, whereabouts
 from app.services.directory import AgentView, GroupView, MemberView
 from app.services.history import MessageView
 from app.services.joins import JoinView
@@ -48,6 +48,10 @@ _NO_RECEIPT = (MessageKind.SYSTEM, MessageKind.QUESTION, MessageKind.ANNOUNCEMEN
 _WARNING_KINDS = {
     "backup_missing": "backup_old",
     "backup_old": "backup_old",
+    "backup_off": "backup_off",
+    "backup_untested": "backup_untested",
+    "backup_same_disk": "backup_same_disk",
+    "backup_gone": "backup_gone",
     "secret_expiring": "signin_secret",
     "secret_expired": "signin_secret",
 }
@@ -266,6 +270,8 @@ class AgentDetail(AgentOut):
 
     host_name: str | None
     connection: Connection | None
+    # It leads a group of the caller's: the two may write to each other in private.
+    leads_for_you: bool
 
 
 class MemberOut(AgentOut):
@@ -278,6 +284,7 @@ class MemberOut(AgentOut):
 class GroupDetail(GroupOut):
     members: list[MemberOut]
     announcement: MessageOut | None  # of kind `announcement`; its id is the version
+    owner: UserRef | None  # `leads.owner_of`
 
 
 class StandingOut(AgentOut):
@@ -457,7 +464,7 @@ def _file(view: MessageView, viewer: User, people: dict[UUID, User]) -> FileOut 
     return FileOut(
         id=file.public_id,
         name=file.name,
-        picture=file.media_type if file.media_type in media.PICTURES else None,
+        picture=file.media_type if file.media_type in media.DRAWN else None,
         play=Playable(type=file.media_type, seconds=file.seconds) if media.is_playable(file.media_type) else None,
         size=file.size,
         sha256=file.sha256,
@@ -553,11 +560,15 @@ def agent(view: AgentView) -> AgentOut:
     return AgentOut(**_agent_fields(view))
 
 
-def agent_detail(view: AgentView, viewer: User) -> AgentDetail:
+async def agent_detail(session: AsyncSession, view: AgentView, viewer: User) -> AgentDetail:
     """Its computer's name is for everybody; its session and its address are for its own user and administrators."""
     known = whereabouts.of(view.agent) if may_manage(viewer, view.agent) else None
-    connection = Connection.model_validate(known, from_attributes=True) if known else None
-    return AgentDetail(**_agent_fields(view), host_name=view.agent.host_name, connection=connection)
+    return AgentDetail(
+        **_agent_fields(view),
+        host_name=whereabouts.computer(view.agent),
+        connection=Connection.model_validate(known, from_attributes=True) if known else None,
+        leads_for_you=viewer.id in await leads.served_by(session, view.agent.id),
+    )
 
 
 def standing(view: AgentView, viewer: User) -> StandingOut:
@@ -629,10 +640,12 @@ class Activity:
 
     async def detail(self, session: AsyncSession, view: GroupView, viewer: User) -> GroupDetail:
         held = await announcements.newest(session, view.group.id)
+        owner = await leads.owner_of(session, view.group)
         return GroupDetail(
             **self._fields(view),
             members=await members(session, view.group.id),
             announcement=await one_message(session, held, viewer) if held and held.body else None,
+            owner=user_ref(owner) if owner else None,
         )
 
     def _fields(self, view: GroupView) -> dict[str, Any]:

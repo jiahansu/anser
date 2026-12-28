@@ -14,7 +14,7 @@ beforeEach(() => setLocale('en'))
 
 describe('the filter of the operation log in English', () => {
   it('names its headings and every action, none of them by its code', () => {
-    expect(ACTION_GROUPS.map(({ label }) => label)).toEqual(['Membership', 'Groups', 'Questions', 'Files', 'Accounts', 'Always-on agents'])
+    expect(ACTION_GROUPS.map(({ label }) => label)).toEqual(['Membership', 'Groups', 'Questions', 'Files', 'Accounts', 'Always-on agents', 'Backup'])
     expect(ACTION_GROUPS.find(({ label }) => label === 'Files')!.actions).toEqual({ file_shared: 'File shared', file_downloaded: 'File downloaded', file_expired: 'File expired', file_deleted: 'File deleted' })
     expect(ACTION_GROUPS.find(({ label }) => label === 'Accounts')!.actions).toMatchObject({ connect_code_replaced: 'Connect code replaced', domain_added: 'Domain added', domain_removed: 'Domain removed' })
     // American spelling in what a person reads; the code keeps its own.
@@ -26,7 +26,7 @@ describe('the filter of the operation log in English', () => {
 
   it('has a label for every action in both languages', async () => {
     const actions = offered()
-    expect(actions).toHaveLength(57)
+    expect(actions).toHaveLength(61)
     expect(actions.filter((action) => !has(`ops.action.${action}`))).toEqual([])
     await setLocale('zh-TW')
     expect(actions.filter((action) => !has(`ops.action.${action}`))).toEqual([])

@@ -23,14 +23,18 @@ const error = ref('')
 const agent = computed(() => directory.agent(props.aid))
 const mine = computed(() => agent.value?.owner.id === session.me?.id)
 const allowed = computed(() => !!agent.value && canChat(agent.value, session.me?.id))
-/** What was written while it was public stays readable. */
-const closed = computed(() => !!agent.value && !allowed.value && !!chats.chats?.directs.some((direct) => direct.agent.id === props.aid))
+/** Nothing is said before it is known: that it leads a group of the reader's stands in no list. */
+const unread = computed(() => !!agent.value && !allowed.value && !directory.single.has(props.aid))
+/** What was written while it was public, or led a group of the reader's, stays readable. */
+const closed = computed(() => !!agent.value && !allowed.value && !unread.value && !!chats.chats?.directs.some((direct) => direct.agent.id === props.aid))
 const subtitle = computed(() => {
   const now = agent.value
   if (!now) return error.value ? t('common.state.notFound') : t('common.loading')
+  if (unread.value) return error.value ? '' : t('common.loading')
   if (closed.value) return t('direct.subtitle.closed')
   if (!allowed.value) return t('status.agent.of', { name: now.owner.name })
-  return mine.value ? t('direct.subtitle.own') : t('direct.subtitle.public')
+  if (mine.value) return t('direct.subtitle.own')
+  return now.public ? t('direct.subtitle.public') : t('direct.subtitle.lead')
 })
 
 async function load(): Promise<void> {
@@ -55,7 +59,7 @@ watch(() => props.aid, () => (marked = ''))
     <template #subtitle><AppIcon v-if="agent && (allowed || closed)" name="lock" :size="15" class="lock" />{{ subtitle }}</template>
     <RouterLink v-if="agent" :to="`/a/${aid}/info`" class="btn plain icon-only to-info" :aria-label="t('common.action.viewAgent')"><AppIcon name="info" /></RouterLink>
   </PaneHeader>
-  <div v-if="error && !agent" class="pane-body paper pad">
+  <div v-if="error && (!agent || unread)" class="pane-body paper pad">
     <div class="column">
       <div class="card">
         <p class="error" role="alert">{{ error }}</p>
@@ -63,6 +67,7 @@ watch(() => props.aid, () => (marked = ''))
       </div>
     </div>
   </div>
+  <div v-else-if="unread" class="pane-body paper" />
   <div v-else-if="agent && !allowed && !closed" class="pane-body paper pad">
     <div class="column">
       <div class="card">

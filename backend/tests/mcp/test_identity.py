@@ -10,7 +10,7 @@ from typing import Any
 
 import httpx2
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.mcp_server import texts
 from app.models import Agent, Group, User
@@ -225,16 +225,24 @@ async def test_a_saved_key_is_read_from_its_file(
     assert (await http.get(at(url, me.key_link))).status_code == 404
     again = await cli.call("whoami", agent_key=key, **typed)
     assert "save_with" not in again.body and "save_note" not in again.body and again["next"] == texts.WHOAMI
-    file = me["save_with"].partition(" -o ")[2].split(" ")[0]
+    name = me["save_with"].partition("; f=$c.yanshu/")[2].partition(";")[0]
     lost = await cli.call("whoami", **typed)
     check = f"printenv CLAUDE_CODE_SESSION_ID | grep -qxF '{here}' && " if typed else ""
     assert not lost.error and lost.body == {
         "status": "key_file",
-        "read_with": f"{check}cat {file}",
+        "read_with": f"{check}(f=.yanshu/{name}/agent.key; until [ -s $f ] || [ ${{#f}} -gt 129 ]; do f=../$f; done; "
+        f"cat $f || cat ~/.yanshu/{name}.key)",
         "next": texts.READ_NOTE_CC if typed else texts.READ_NOTE,
     }
-    assert file.startswith(f"{key_file.FOLDER}/") and file.endswith(".key") and joined["agent_id"] not in str(lost.raw)
+    assert len(name) == 12 and joined["agent_id"] not in str(lost.raw)
     assert await world.do(joins.pending_for, ann.id) == []
+
+    # A file in the home folder, from an earlier version: offered once more, and the note names the one act more.
+    await world.do(lambda s: s.execute(update(Agent).values(key_file=name)))
+    moves = await cli.call("whoami", agent_key=key, **typed)
+    assert moves["save_note"] == texts.save_note(60, moves=True) and f"rm -f ~/.yanshu/{name}.key; " in moves["save_with"]
+    assert moves["next"].startswith(texts.WHOAMI_SAVE) and (await http.get(at(url, moves.key_link))).status_code == 200
+    assert "save_with" not in (await cli.call("whoami", agent_key=key, **typed)).body
 
     # The code itself says that the file did not help.
     asked = await cli.call("whoami", **typed, connect_code=await world.connect_code(ann))
@@ -263,10 +271,11 @@ async def test_the_commands_run_as_they_stand(
     joined = await cli.call("join_group", group="Alpha", user_email=ann.email, agent_name="worker", **typed)
     await clients.approve(world, ann, joined["approval_code"])
     save = (await cli.call("check_messages", agent_key=joined["agent_key"]))["save_with"]
-    assert await shell(save) == (0, "*\n")
+    code, out = await shell(save)
+    assert code == 0 and out.endswith("*\nsaved\n")
     assert (await shell(save))[0] == 22  # the link is used up, the file stays
-    folder = tmp_path / key_file.FOLDER.removeprefix("~/")
-    (file,) = folder.glob("*.key")
+    folder = tmp_path / key_file.FOLDER
+    (file,) = folder.glob("*/agent.key")
     assert (folder.stat().st_mode & 0o777, file.stat().st_mode & 0o777) == (0o700, 0o600)
 
     read = (await cli.call("whoami", **typed))["read_with"]
@@ -289,8 +298,8 @@ async def test_a_key_is_saved_for_the_session_that_calls(
     await clients.approve(world, ann, joined["approval_code"])
     got = await cli.call("wait_for_messages" if held else "check_messages", agent_key=joined["agent_key"])
     assert (await http.get(at(url, got.key_link))).status_code == 200
-    file = (await cli.call("whoami"))["read_with"].removeprefix("cat ")
-    assert f" -o {file} " in got["save_with"] and joined["agent_id"] not in file
+    name = (await cli.call("whoami"))["read_with"].rpartition("/")[2].removesuffix(".key)")
+    assert f"; f=$c.yanshu/{name}; " in got["save_with"] and joined["agent_id"] not in name
 
 
 @pytest.mark.parametrize("typed", ["printenv CLAUDE_CODE_SESSION_ID", "$CLAUDE_CODE_SESSION_ID", "your-session-id", "s1"])
@@ -334,11 +343,9 @@ async def test_only_claude_code_types_its_session_id(
         assert not one.error and not two.error and one["agent_id"] != two["agent_id"]
         await clients.approve(world, ann, one["approval_code"])
         got = await cli.call("check_messages", agent_key=one["agent_key"])
-        # The name that the refusal of a call without a key speaks of.
-        assert f" -o {key_file.FOLDER}/{one['agent_id']}.key " in got["save_with"]
         assert (await http.get(at(url, got.key_link))).status_code == 200
         lost = await cli.refused("KEY_REQUIRED", "whoami", session_id=typed)
-        assert f"cat {key_file.FOLDER}/<agent_id>.key" in lost["message"] and one["agent_id"] not in str(lost.raw)
+        assert "grep -rh <agent_id> .yanshu ~/.yanshu" in lost["message"] and one["agent_id"] not in str(lost.raw)
         # Its key works whatever is typed beside it.
         for beside in ("none", "something else"):
             assert (await cli.call("whoami", agent_key=one["agent_key"], session_id=beside))["agent_id"] == one["agent_id"]

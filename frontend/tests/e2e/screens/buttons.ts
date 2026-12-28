@@ -1,7 +1,7 @@
 /** Screens for the sake of their buttons: states with one that no other list reaches. Walked by `../screens.spec.ts` and
     `../buttons.spec.ts`. */
 import type { Page } from '@playwright/test'
-import { API, expect, info, main, opened, tr, updated, type Mock } from '../app.ts'
+import { API, choose, expect, info, main, more, opened, tr, updated, type Mock } from '../app.ts'
 import { askOne, card } from './g6.ts'
 import { agentPath, groupPath, type Screen } from './shared.ts'
 
@@ -73,28 +73,42 @@ export const screens: Screen[] = [
     await expect(card(page).getByRole('alert')).toBeVisible()
   } },
   { name: 'form-colleague-open', path: '/todo', before: (mock) => askOne(mock, '現在可以重啟測試資料庫嗎？', { template: 'agree_disagree' }), after: (page) => card(page).scrollIntoViewIfNeeded() },
-  { name: 'dialog-rename-group', path: `/g/${API}/info`, after: async (page) => {
-    await info(page).getByRole('button', { name: tr('groupInfo.rename.aria') }).click()
-    await opened(page, tr('groupInfo.rename.title'))
+  // Typed where it stands, with the warning that takes the most room; and a lead that waits to be published.
+  { name: 'group-info-rename', path: `/g/${API}/info`, after: async (page) => {
+    await info(page).getByRole('button', { name: tr('common.action.renameOne', { name: 'API v2 遷移' }) }).click()
+    await info(page).getByLabel(tr('group.name.label')).fill('實驗沙盒')
+    await expect(info(page).getByText(tr('group.name.taken'))).toBeVisible()
+  } },
+  { name: 'group-info-lead-chosen', path: `/g/${API}/info`, after: async (page) => {
+    await info(page).getByRole('combobox').selectOption({ index: 2 })
+    await expect(info(page).getByRole('button', { name: tr('groupInfo.lead.publishAria') })).toBeVisible()
   } },
   { name: 'dialog-take-out', path: groupPath('前端改版', '/info'), after: async (page) => {
     await info(page).getByRole('button', { name: tr('groupInfo.takeOut.aria', { name: HELPER }) }).click()
     await opened(page, tr('groupInfo.takeOut.title', { name: HELPER }))
   } },
   { name: 'dialog-disable-user', path: '/me/users', after: async (page) => {
-    await press(page, tr('users.disable.aria', { email: 'chen@example.com' }))
+    await choose(page, 'chen@example.com', tr('users.disable.aria', { email: 'chen@example.com' }))
     await opened(page, tr('users.disable.title', { email: 'chen@example.com' }))
   } },
-  { name: 'dialog-rename-standing', path: '/me/standing', after: async (page) => {
-    await press(page, tr('standing.rename.aria', { name: HELPER }))
-    await opened(page, tr('standing.rename.title'))
+  { name: 'standing-rename', path: '/me/standing', after: async (page) => {
+    await press(page, tr('common.action.renameOne', { name: HELPER }))
+    await expect(main(page).getByRole('textbox', { name: tr('common.label.name'), exact: true }).first()).toBeFocused()
+  } },
+  { name: 'standing-more', path: '/me/standing', after: async (page) => {
+    await more(page, HELPER).click()
+    await expect(page.getByRole('menuitem').first()).toBeFocused()
+  } },
+  { name: 'users-menu', path: '/me/users', after: async (page) => {
+    await more(page, 'chen@example.com').click()
+    await expect(page.getByRole('menuitem').first()).toBeFocused()
   } },
   { name: 'dialog-rotate-key', path: '/me/standing', after: async (page) => {
-    await press(page, tr('standing.rotate.aria', { name: HELPER }))
+    await choose(page, HELPER, tr('standing.rotate.aria', { name: HELPER }))
     await opened(page, tr('standing.rotate.title', { name: HELPER }))
   } },
   { name: 'dialog-disable-standing', path: '/me/standing', after: async (page) => {
-    await press(page, tr('standing.disable.aria', { name: HELPER }))
+    await choose(page, HELPER, tr('standing.disable.aria', { name: HELPER }))
     await opened(page, tr('standing.disable.title', { name: HELPER }))
   } },
 ]

@@ -3,7 +3,7 @@
 // make any agent public.
 "use strict";
 
-import { Agent, assert, BASE_URL, bubble, codeRow, composer, dialog, equal, eventually, expect, fact, field, heard, info, list, main, newestCode, runs, say, scenario, signInAs, toast, unfold } from "../lib/harness.mjs";
+import { Agent, assert, BASE_URL, bubble, choose, codeRow, composer, dialog, equal, eventually, expect, fact, field, heard, info, list, main, more, newestCode, runs, say, scenario, signInAs, toast, unfold } from "../lib/harness.mjs";
 import { factsIn, HERMES, HERMES_STEPS } from "../lib/prompt.mjs";
 
 const s = scenario("08");
@@ -233,16 +233,21 @@ export default {
         const section = list(page).getByRole("region", { name: "公用 agent" });
         await section.getByRole("link", { name: `私下對話：${helperName}` }).click();
         await expect(page).toHaveURL(new RegExp(`/a/${helper.id}$`));
-        await expect(main(page).locator(".pane-head")).toContainText("公用 agent，其他使用者看不到，它的使用者看得到");
+        await expect(main(page).locator(".pane-head")).toContainText("公用 agent，其他使用者看不到，它的使用者和能登入主機的人看得到");
         await expect(main(page).locator(".card.start")).toContainText(`和 ${helperName} 私下對話`);
         await expect(main(page).locator(".card.start")).toContainText("其他使用者看不到這裡的內容，但架設它的人看得到：訊息會經過那台電腦，和那裡登入的 AI 帳號。它會看到你的名稱和 e-mail。");
         const text = `Can you reset my token? ${s.tag}`;
+        await helper.wake(); // it looks for messages, as it does every minute
         await composer(page).getByRole("textbox").fill(text);
         await composer(page).getByRole("button", { name: "傳送" }).click();
         await heard(page, `已傳給 ${helperName}`);
+        const state = bubble(page, text).locator("footer");
+        await expect(state).toContainText("等待中，大約一分鐘內會看到");
         const check = await helper.wake();
         equal([check.wake, check.next.conversation], [true, { type: "private", with: ben.email }], "the wake check");
         const run = await helper.tool("check_messages", {});
+        await expect(state).toContainText("已送達");
+        await expect(state).not.toContainText("一分鐘");
         equal([run.readers, run.reply_with, run.messages[0].from.email], [`one person: ${ben.email}`, { to: ben.email }, ben.email], "what the run is given");
         const answer = `Done, the new token is on its way ${s.tag}`;
         await helper.tool("send_message", { text: answer, ...run.reply_with });
@@ -266,10 +271,11 @@ export default {
         await adminPage(page);
         const renamed = s.label("Desk");
         await row(page).getByRole("button", { name: `改名：${helper.name}` }).click();
-        const box = dialog(page);
-        await expect(box.getByLabel("名稱")).toHaveValue(helper.name);
-        await box.getByLabel("名稱").fill(renamed);
-        await box.getByRole("button", { name: "改名", exact: true }).click();
+        const name = row(page).getByLabel("名稱");
+        await expect(name).toHaveValue(helper.name);
+        await expect(more(row(page), helper.name)).toBeHidden(); // nothing else is to be done with it meanwhile
+        await name.fill(renamed);
+        await row(page).getByRole("button", { name: "儲存", exact: true }).click();
         await heard(page, `已改名為 ${renamed}`);
         await expect(row(page)).toContainText(renamed);
         helper.name = renamed;
@@ -285,7 +291,7 @@ export default {
       name: "限制來源: the key then works from the listed addresses only; an empty list lifts the limit",
       async fn(page) {
         await adminPage(page);
-        await row(page).getByRole("button", { name: `限制來源：${helper.name}` }).click();
+        await choose(row(page), helper.name, `限制來源：${helper.name}`);
         const box = dialog(page);
         await expect(box.getByRole("heading", { name: `限制 ${helper.name} 的金鑰來源` })).toBeVisible();
         await box.getByRole("textbox").fill("203.0.113.7");
@@ -294,7 +300,7 @@ export default {
         const refused = await helper.wake();
         equal([refused.status, refused.error.code], [403, "SOURCE_NOT_ALLOWED"], "the wake check from another address");
         equal((await helper.refused("check_messages", {})).code, "SOURCE_NOT_ALLOWED", "a tool call from another address");
-        await row(page).getByRole("button", { name: `限制來源：${helper.name}` }).click();
+        await choose(row(page), helper.name, `限制來源：${helper.name}`);
         await expect(dialog(page).getByRole("textbox")).toHaveValue(/^203\.0\.113\.7(\/32)?$/); // kept as a network of one address
         await dialog(page).getByRole("textbox").fill("");
         await dialog(page).getByRole("button", { name: "儲存" }).click();
@@ -309,7 +315,7 @@ export default {
         await boss.web.patch(`/admin/standing-agents/${helper.id}`, { allowed_sources: [] }); // whatever 8.9 left
         await adminPage(page);
         const old = helper.key;
-        await row(page).getByRole("button", { name: `更換金鑰：${helper.name}` }).click();
+        await choose(row(page), helper.name, `更換金鑰：${helper.name}`);
         await expect(dialog(page)).toContainText("舊的金鑰會馬上失效。");
         equal((await helper.wake()).status, 200, "the old key before the confirmation");
         await dialog(page).getByRole("button", { name: "更換金鑰" }).click();
@@ -348,11 +354,11 @@ export default {
       async fn(page) {
         await workingKey();
         await adminPage(page);
-        await row(page).getByRole("button", { name: `停用 ${helper.name}` }).click();
+        await choose(row(page), helper.name, `停用 ${helper.name}`);
         await expect(dialog(page)).toContainText("它會離開所有群組，金鑰也不能再用。恢復以後，要重新把它加進群組。");
         await dialog(page).getByRole("button", { name: "停用", exact: true }).click();
         await expect(row(page).locator(".tag:not(.public)")).toHaveText("已停用");
-        await expect(row(page).getByRole("button", { name: `更換金鑰：${helper.name}` })).toHaveCount(0);
+        await expect(more(row(page), helper.name)).toHaveCount(0);
         const refused = await helper.wake();
         equal([refused.status, refused.error.code], [403, "AGENT_DISABLED"], "the wake check of a disabled agent");
         equal((await ana.web.get(`/groups/${group.id}`)).members.some((one) => one.id === helper.id), false, "still a member of its group");
@@ -510,7 +516,7 @@ export default {
         // Ben keeps what was written, and is told why he cannot go on.
         await signInAs(page, ben, `/a/${shared.id}`);
         await expect(bubble(page, `The lab is yours on Friday ${s.tag}`)).toBeVisible();
-        await expect(main(page)).toContainText(`${shared.name} 不再是公用 agent，現在只有 ${ana.name} 能私下寫給它。這裡的訊息還可以看。`);
+        await expect(main(page)).toContainText(`現在只有 ${ana.name} 能私下寫給 ${shared.name}。`);
         await expect(bubble(page, unread)).toContainText("沒有收到");
         await expect(composer(page)).toHaveCount(0);
         const told = await shared.receive((message) => message.kind === "system" && /no public agent any more/.test(message.text), { what: "that it is private again" });

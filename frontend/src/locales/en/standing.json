@@ -12,8 +12,6 @@
       "open": "The key works from anywhere"
     },
     "rename": {
-      "aria": "Rename {name}",
-      "title": "Rename always-on agent",
       "hint": "It is renamed in every group.",
       "done": "Renamed to {name}"
     },

@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
 import AgentPage from './pages/AgentPage.vue'
+import BackupPage from './pages/BackupPage.vue'
 import ConnectPage from './pages/ConnectPage.vue'
 import DirectPage from './pages/DirectPage.vue'
 import GroupPage from './pages/GroupPage.vue'
@@ -78,6 +79,7 @@ export function makeRouter(history: RouterHistory = createWebHistory()) {
       { path: '/me/connect', name: 'connect', component: ConnectPage, meta: { tab: 'me', list: 'me', view: 'main', titleKey: 'common.page.connect' } },
       { path: '/me/users', name: 'users', component: UsersPage, meta: { tab: 'me', list: 'me', view: 'main', titleKey: 'common.page.users' } },
       { path: '/me/standing', name: 'standing', component: StandingPage, meta: { tab: 'me', list: 'me', view: 'main', titleKey: 'common.page.standing' } },
+      { path: '/me/backup', name: 'backup', component: BackupPage, meta: { tab: 'me', list: 'me', view: 'main', titleKey: 'common.page.backup' } },
 
       // A page of its own, not a part of the account: its contents stand beside it. A phone reaches it from the account menu.
       { path: '/help', name: 'help', component: HelpPage, meta: { tab: 'help', view: 'main', titleKey: 'common.page.help' } },

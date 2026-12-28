@@ -179,6 +179,8 @@ test.describe('nobody is signed in', () => {
         const [box, list] = [(await languageButton(page).boundingBox())!, (await menu(page).boundingBox())!]
         expect([list.x, list.width].map(Math.round), 'as wide as its button').toEqual([box.x, box.width].map(Math.round))
         expect([list.y >= 0, list.y + list.height <= height, list.y >= box.y + box.height || list.y + list.height <= box.y], `at ${height} px ${size}`).toEqual([true, true, true])
+        // The keys go to the menu once it has the focus, a moment after it is seen.
+        await expect(menu(page).locator(':focus')).toHaveCount(1)
         await page.keyboard.press('End')
         await expect(option(page, 'en')).toBeInViewport({ ratio: 0.9 })
         await page.keyboard.press('Escape')

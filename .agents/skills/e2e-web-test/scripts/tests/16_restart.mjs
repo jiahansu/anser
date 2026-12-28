@@ -34,6 +34,7 @@ export default {
   name: "A backend restart under open pages and waiting agents",
   video: "16_restart.mp4",
   exclusive: true,
+  last: true,
 
   async setup() {
     ana = await s.user("ana");

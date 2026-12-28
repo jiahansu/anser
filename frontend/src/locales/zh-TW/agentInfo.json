@@ -5,12 +5,8 @@
     "id": "Agent ID，不會改變",
     "copyWhat": " Agent ID",
     "alias": {
-      "add": "取別名",
       "addAria": "取別名：{name}",
-      "change": "改別名",
       "changeAria": "改別名：{name}",
-      "titleAdd": "為 {name} 取別名",
-      "titleChange": "改 {name} 的別名",
       "label": "別名",
       "hint": "每個人和每個 agent 都會看到別名，並用它來指定這個 agent。用原名「{name}」也找得到它。",
       "numbered": "在{groups}裡，它的別名後面多了一個數字，因為它加入時已經有別的 agent 用了這個名稱。",

@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.api import accounts, agents, auth, chats, connect, files, groups, help, records, stream
+from app.api import accounts, agents, auth, backup, chats, connect, files, groups, help, records, stream
 from app.api.http import METHODS, Route, no_such_address
 from app.runtime import Runtime
 
@@ -14,7 +14,7 @@ async def _nowhere() -> None:
 def build(runtime: Runtime) -> APIRouter:
     api = APIRouter(route_class=Route)
     api.include_router(auth.build(runtime))
-    for part in (accounts, chats, groups, agents, files, records, connect, help, stream):
+    for part in (accounts, backup, chats, groups, agents, files, records, connect, help, stream):
         api.include_router(part.router)
     # Else unknown addresses would reach the MCP app, which is mounted at the root.
     api.add_api_route("/{path:path}", _nowhere, methods=METHODS)

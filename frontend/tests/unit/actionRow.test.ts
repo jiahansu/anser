@@ -26,7 +26,7 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     if (this.classList.contains('actions')) return { width: wide, height: 44 } as DOMRect
     const row = this.parentElement!
-    const columns = row.classList.contains('under') ? 1 : row.classList.contains('pairs') ? 2 : row.children.length
+    const columns = row.classList.contains('under') ? 1 : row.children.length
     return { width: row.classList.contains('measured') ? label : room / columns } as DOMRect
   })
 })
@@ -100,17 +100,4 @@ it('keeps its buttons when one before them goes away', async () => {
   await nextTick()
   expect([...root.querySelectorAll('button')]).toEqual([back, go])
   expect(document.activeElement).toBe(go)
-})
-
-it('puts four of one entry two by two before under each other, and never three', async () => {
-  const looks = async (n: number, need: number) => {
-    label = need
-    const root = document.body.appendChild(document.createElement('div'))
-    createApp({ render: () => h(ActionRow, { pairs: true }, () => Array.from({ length: n }, (_, k) => h('button', String(k)))) }).mount(root)
-    await nextTick()
-    await nextTick()
-    return root.firstElementChild!.className.trim()
-  }
-  expect([await looks(4, 75), await looks(4, 76), await looks(4, 150), await looks(4, 151)]).toEqual(['actions', 'actions pairs', 'actions pairs', 'actions under'])
-  expect([await looks(3, 101), await looks(2, 150), await looks(2, 151)]).toEqual(['actions under', 'actions', 'actions under'])
 })

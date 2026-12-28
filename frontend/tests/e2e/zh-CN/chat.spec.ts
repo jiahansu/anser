@@ -29,12 +29,11 @@ test('the info pane: the lead, renaming, a pause and the way back', async ({ pag
   await openInfo(page, narrow, '查看群组资料与成员')
   await expect(info(page).getByRole('heading', { name: '群组资料', exact: true })).toBeVisible()
   await expect(info(page).getByRole('heading', { name: '4 个成员' })).toBeVisible()
-  await expect(info(page)).toContainText('群主（替指定它的人协调，其他 agent 向它汇报）')
-  await info(page).getByRole('button', { name: '重命名，群组名称' }).click()
-  await opened(page, '重命名群组')
-  await dialog(page).getByLabel('群组名称').fill('API v3 迁移')
-  await dialog(page).getByRole('button', { name: '重命名', exact: true }).click()
-  await expect(dialog(page)).toHaveCount(0)
+  await expect(info(page)).toContainText('群主（替所有者协调，其他 agent 向它汇报）')
+  await info(page).getByRole('button', { name: '重命名：API v2 遷移' }).click()
+  await info(page).getByLabel('群组名称').fill('API v3 迁移')
+  await info(page).getByRole('button', { name: '保存' }).click()
+  await expect(info(page).getByRole('button', { name: '重命名：API v3 迁移' })).toBeVisible()
   await expect(announced(page)).toHaveText('群组已重命名，已通知全群')
   await info(page).getByRole('button', { name: '暂停群组' }).click()
   await expect(announced(page)).toHaveText('群组已暂停，已通知全群')
@@ -51,14 +50,14 @@ test('a private chat says who reads it', async ({ page, mock }) => {
   await page.goto(`/a/${(await mock.agent('公用助理')).id}`)
   await expect(main(page).getByRole('heading', { name: '和 公用助理 私聊' })).toBeVisible()
   await expect(text(page)).toHaveAttribute('placeholder', '发给 公用助理')
-  await expect(main(page)).toContainText('只有你和它能看到')
+  await expect(main(page)).toContainText('只有你和能登录主机的人能看到')
 })
 
 test.describe('of a colleague', () => {
   test.use({ me: 'chen@example.com' })
   test('a private chat with a public agent says that its user reads it too', async ({ page, mock }) => {
     await page.goto(`/a/${(await mock.agent('公用助理')).id}`)
-    await expect(main(page)).toContainText('公共 agent，其他用户看不到，它的用户能看到')
+    await expect(main(page)).toContainText('公共 agent，其他用户看不到，它的用户和能登录主机的人能看到')
   })
 })
 
@@ -73,4 +72,17 @@ test('a group is created by its name, and has no member yet', async ({ page }) =
   await expect(main(page).getByRole('heading', { name: '发布列车' })).toBeVisible()
   await expect(main(page)).toContainText('点下面的按钮，复制里面的那段话，发给你的 agent，按它说的做，再到“待办”批准。')
   await expect(main(page).getByRole('link', { name: '怎么连接 agent' })).toBeVisible()
+})
+
+test('the owner of a group, and the private chat with its lead', async ({ page, mock }) => {
+  await page.goto(`/g/${API}/info`)
+  await expect(info(page).locator('.facts > div').filter({ hasText: '所有者' }).first()).toHaveText(/^所有者\s*lin（你）\s*lin@example\.com$/)
+  const [me, night, agent] = [await mock.user('lin@example.com'), await mock.group('夜間回歸'), await mock.agent('gemini-翻譯')]
+  await mock.do('setLead', me.id, night.id, agent.id)
+  await mock.do('say', 'gemini-翻譯', { to: 'lin@example.com', kind: 'progress' }, '完成一半。')
+  await page.goto(`/a/${agent.id}`)
+  await expect(main(page).locator('.pane-head')).toContainText('群主，其用户和登录主机的人能看到')
+  await expect(bubble(page, '完成一半。')).toContainText('汇报进度')
+  await mock.do('setLead', me.id, night.id, null)
+  await expect(main(page)).toContainText('现在只有 chen 能和 gemini-翻譯 私聊。')
 })

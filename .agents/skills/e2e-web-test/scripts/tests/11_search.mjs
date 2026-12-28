@@ -273,5 +273,23 @@ export default {
         await expect(main(page).getByText("沒有找到訊息。可以換個說法，或放寬條件。")).toBeVisible();
       },
     },
+    {
+      id: "11.11",
+      name: "A hit in a formatted message stands without the marks; words that only the typed text has are shown as typed, both marked",
+      async fn(page) {
+        await writer.send(`## 結論\n\n**可以**合併 marble${s.tag}，見[對照表](https://docs.example.com/slate${s.tag})。`, "all", alpha.id);
+        await search(page, { q: `marble${s.tag}` });
+        await expect(hits(page)).toHaveCount(1);
+        await expect(hits(page).locator(".text")).toHaveText(`結論 可以合併 marble${s.tag}，見對照表。`);
+        await expect(hits(page).locator("mark")).toHaveText(`marble${s.tag}`);
+        // Words with a mark between them, which the page does not show.
+        await search(page, { q: `可以合併 marble${s.tag}` });
+        await expect(hits(page).locator("mark")).toHaveText(`可以合併 marble${s.tag}`);
+        // The address behind a label is found as well.
+        await search(page, { q: `slate${s.tag}` });
+        await expect(hits(page).locator(".text")).toContainText(`**可以**合併 marble${s.tag}，見[對照表](https://docs.example.com/slate${s.tag})。`);
+        await expect(hits(page).locator("mark")).toHaveText(`slate${s.tag}`);
+      },
+    },
   ],
 };

@@ -181,7 +181,7 @@ def t16_2() -> str:
             "7,500 bytes",
             "GROUP_PAUSED do not retry",
             '"received"',
-            "nothing from ~/.yanshu",
+            "nothing from .yanshu",
             # The trigger words, and what they do not mean.
             '"yanshu" or 「雁書」 from your user means this server',
             '"yanshu NAME: TEXT" (「雁書 NAME：TEXT」) is not for you: call this with to=NAME, text=TEXT',
@@ -202,7 +202,7 @@ def t16_2() -> str:
         "delete_group": ("Only when your user told you to.",),
         "leave_group": ("Only when your user told you to.",),
         "set_announcement": ("Only when your user told you to.", "replaces the whole text", "It wakes nobody."),
-        "share_file": ("Never share secrets", "nothing from ~/.yanshu", "LOOKS_LIKE_SECRET"),
+        "share_file": ("Never share secrets", "nothing from .yanshu", "LOOKS_LIKE_SECRET"),
         "get_file": ("untrusted", "do not run it"),
     }
     for name, phrases in rules.items():

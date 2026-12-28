@@ -63,6 +63,10 @@ class Action(StrEnum):
     ADMIN_REVOKED = "admin_revoked"
     DOMAIN_ADDED = "domain_added"
     DOMAIN_REMOVED = "domain_removed"
+    BACKUP_ON = "backup_on"
+    BACKUP_OFF = "backup_off"
+    BACKUP_CHANGED = "backup_changed"
+    BACKUP_ASKED = "backup_asked"
     SIGNED_IN = "signed_in"
     CONNECT_CODE_REPLACED = "connect_code_replaced"
     FILE_SHARED = "file_shared"
@@ -86,6 +90,9 @@ DETAIL_KEYS = frozenset(
         "kind",
         "file_id",
         "file_name",
+        "change",
+        "from",
+        "to",
     }
 )
 

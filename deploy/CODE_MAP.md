@@ -1,13 +1,21 @@
 # deploy
 
 - `remote.sh` — every command, run on a developer's machine; reaches the host over SSH
-- `host.sh` — its host side (Linux); also what the nightly job on the host runs
+- `host.sh` — its host side (Linux)
+- `backup.sh` — regular backups on the host: `tick`, started every minute by the user's crontab, and `remote.sh backup`; reads `host.sh` as a library
+- `backup_due.sh` — when one is due; `backup_stage.sh`, `backup_pieces.pl` — from the dump to the newest backup as it will lie there
+- `backup_target.sh` — the side of the destination: here, on a mount, or sent to another machine; also what a restricted key may do there
+- `backup_mount.sh` — the guard around a network mount that may hang; `backup_trial.sh` — the trial restore, inside its container
+- `backup_restore.txt`, `backup_restore_encrypted.txt` — `RESTORE.txt` of a backup: a restore by hand
+- `backup_hub.sql` — every statement of the backup job against the hub's database; its head says how to call it
 - `private.sh` — finds the untracked `private/` folder and the logo in it
 - `snapshot.sh` — version and tree ids of the files as they are, id of the logo; asked by `remote.sh code` and the live-stack test runners
 - `DEPLOY.md` — first installation: your steps and the host administrator's
 - `OPERATIONS.md` — a shared host, versions, renewal, backups, recovery, troubleshooting, local run
 - `compose.local.yml` — the host port, for a run on a developer's machine only
-- `age/` — image of the tool that encrypts dumps
-- `tests/run.sh` — packaging tests; `guard` attacks `.githooks/guard`; groups `real` (the real images) and `platforms` (both processors) on request
+- `age/` — image of the tool that encrypts backups
+- `tests/run.sh` — packaging tests in groups; its head lists them; `guard` attacks `.githooks/guard`
+- `tests/backup/` — the backup's scripts by themselves: group `parts`; `tables.sql`, `seed.sql`: a database to dump
 - `tests/host/` — image of the Linux container that plays the host in the tests: with cron, or with systemd; `start.sh` writes the file through which `host.sh` gets the tests' stub
+- `tests/together/` — people, agents and an administrator in Chromium on a real hub; every row before and after: group `together`
 - `tests/stub_backend.py` — stands in for the application in the other groups

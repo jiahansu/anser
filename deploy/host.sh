@@ -1,16 +1,18 @@
 #!/bin/bash
-# The host side of remote.sh, which streams it over SSH. The nightly job runs the copy in the current release
-# ("backup nightly"). For Linux: bash 4 or newer, GNU tools, Docker Engine with the Compose and buildx plugins, and a user
-# who may use Docker. Nothing here needs root. The host is shared with other projects; this script touches only:
+# The host side of remote.sh, which streams it over SSH. The regular backups are backup.sh, which reads this file and runs
+# from the release on the host. For Linux: bash 4 or newer, GNU tools, Docker Engine with the Compose and buildx plugins, and
+# a user who may use Docker. Nothing here needs root. The host is shared with other projects; this script touches only:
 #
-# ~/yanshu                  .env, secrets/, backups/ (dumps, nightly.log), releases/<short commit>/ (from "remote.sh code"),
-#                           current -> the release that runs, rollback (what "rollback" returns to), project (the name
-#                           under which Docker things were made from here), .lock (who is changing things right now)
+# ~/yanshu                  .env, secrets/, backups/ (backup.sh lists what is in it), releases/<short commit>/ (from
+#                           "remote.sh code"), current -> the release that runs, rollback (what "rollback" returns to),
+#                           project (the name under which Docker things were made from here), .lock (who is changing
+#                           things right now)
 # The Compose project       yanshu, or COMPOSE_PROJECT_NAME of .env: its containers, networks, images <project>-*
 #                           and volumes <project>_db (the database), <project>_files (what agents hand each other, in no
 #                           backup)
 # The user's scheduler      one line in the crontab, or where cron is missing two units yanshu-backup.* of a
 #                           systemd user timer. "setup" installs it, "setup --remove-job" takes it out again
+# A destination of backups  only through backup.sh: a folder that was named with "remote.sh backup target"
 set -euo pipefail
 if [ "${BASH_VERSINFO[0]}" -lt 4 ] || [ "$(uname -s)" != Linux ]; then
   echo "ERROR: host.sh is the side of the Linux host and needs bash 4 or newer. On your own machine use deploy/remote.sh" >&2
@@ -19,14 +21,16 @@ fi
 
 DIR=$HOME/yanshu
 BACKUPS=$DIR/backups
-KEEP=14
 KEEP_RELEASES=3
 UNITS=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
 UNIT=yanshu-backup
-# The end of our line in the crontab: what "setup" finds it by.
-MARK='# yanshu: nightly backup'
+# The end of our line in the crontab: what it is found by. _BEFORE: of releases without backup.sh, for the way back to one.
+MARK='# yanshu: backup'
+MARK_BEFORE='# yanshu: nightly backup'
 # shellcheck disable=SC2016
-JOB='30 3 * * * /bin/bash "$HOME/yanshu/current/deploy/host.sh" backup nightly >> "$HOME/yanshu/backups/nightly.log" 2>&1'
+JOB='* * * * * [ ! -e "$HOME/yanshu/current/deploy/backup.sh" ] || /bin/bash "$HOME/yanshu/current/deploy/backup.sh" tick >> "$HOME/yanshu/backups/backup.log" 2>&1'
+# shellcheck disable=SC2016
+JOB_BEFORE='30 3 * * * /bin/bash "$HOME/yanshu/current/deploy/host.sh" backup nightly >> "$HOME/yanshu/backups/nightly.log" 2>&1'
 RELEASE=
 VERSION=
 # cron starts a job with /usr/bin:/bin only.
@@ -47,7 +51,7 @@ me() { id -un; }
 
 # The account's own environment (~/.bashrc, sshd's SetEnv) may hold settings of Compose for another project on this
 # host: COMPOSE_FILE made "up" start that project's service under our name. None of them is obeyed, and cron, which
-# starts the nightly job, never had them. FOUND keeps their names for "check". Which Docker is asked (DOCKER_HOST,
+# starts the backup job, never had them. FOUND keeps their names for "check". Which Docker is asked (DOCKER_HOST,
 # DOCKER_CONTEXT, DOCKER_CONFIG) stays the account's choice: a Docker without root is reached that way.
 FOUND=$(compgen -v | grep -E '^(COMPOSE_|DOCKER_DEFAULT_PLATFORM$|BUILDX_BUILDER$)' | xargs || true)
 # shellcheck disable=SC2086
@@ -94,7 +98,9 @@ need_env() {
     die "YANSHU_DEV_LOGIN and TUNNEL_TOKEN are both set in .env. The developer sign-in never runs behind the tunnel: remove that line."
   fi
   file_limit >/dev/null || die "YANSHU_FILE_MAX_MB in .env must be a number from 1 to 95: Cloudflare refuses larger uploads."
+  heic_known || die "HEIC_DECODER in .env must be 1 (the page has a decoder for HEIC pictures) or 0."
 }
+heic_known() { [[ $(env_value HEIC_DECODER) =~ ^[01]?$ ]]; }
 # MB per file. nginx and the backend both read the setting; above 95 an upload would not get through Cloudflare (100 MB).
 file_limit() {
   local mb
@@ -169,7 +175,7 @@ taken() {
   fi
 }
 
-# --- the nightly job ---
+# --- the backup job ---
 
 running() { grep -qsxE "$1" /proc/[0-9]*/comm; } # a process of that name, whoever owns it
 lingers() { [ -e "/var/lib/systemd/linger/$(me)" ]; }
@@ -190,34 +196,58 @@ scheduler() { # cron | systemd | none
   else echo none; fi
 }
 
+# Which job belongs to the release that runs. Before the first "up" the one of today: it is silent until then.
+regular() { [ ! -e "$DIR/current/VERSION" ] || [ -e "$DIR/current/deploy/backup.sh" ]; }
+ours_in() { grep -F -e "$MARK" -e "$MARK_BEFORE" <<< "$1"; } # lines of a crontab
+
 install_job() {
-  local lines
+  local lines line="$JOB $MARK" what='Backup job (every minute it looks whether a backup is due)' runs='*-*-* *:*:00'
+  # Only the process itself is ended with the service: what hangs on a silent mount cannot be, and systemd would wait for it.
+  local service=('ConditionPathExists=%h/yanshu/current/deploy/backup.sh' '' '[Service]' 'Type=oneshot' 'KillMode=process'
+    'ExecStart=/bin/bash %h/yanshu/current/deploy/backup.sh tick' 'StandardOutput=append:%h/yanshu/backups/backup.log')
+  if ! regular; then
+    line="$JOB_BEFORE $MARK_BEFORE" what='Nightly backup (03:30)' runs='*-*-* 03:30:00'
+    service=('' '[Service]' 'Type=oneshot' 'ExecStart=/bin/bash %h/yanshu/current/deploy/host.sh backup nightly'
+      'StandardOutput=append:%h/yanshu/backups/nightly.log')
+    # From now on "status" expects a dump every night.
+    date '+%F %T' > "$BACKUPS/nightly.since"
+  fi
   case "$(scheduler)" in
     cron)
       # Never written unless it could be read: every other line goes back as it was.
       lines=$(cron_lines) || die "The crontab of $(me) could not be read, so it was not changed."
-      { [ -z "$lines" ] || grep -vF "$MARK" <<< "$lines" || true; echo "$JOB $MARK"; } | crontab -
+      { [ -z "$lines" ] || grep -vF -e "$MARK" -e "$MARK_BEFORE" <<< "$lines" || true; echo "$line"; } | crontab -
       remove_units
-      echo "Nightly backup (03:30): one line in the crontab of $(me)."
+      echo "$what: one line in the crontab of $(me)."
       ;;
     systemd)
       mkdir -p "$UNITS"
       printf '%s\n' "# Installed by yanshu's \"setup\"; \"setup --remove-job\" takes it out." '[Unit]' \
-        'Description=yanshu: nightly dump of the database' '' '[Service]' 'Type=oneshot' \
-        'ExecStart=/bin/bash %h/yanshu/current/deploy/host.sh backup nightly' \
-        'StandardOutput=append:%h/yanshu/backups/nightly.log' 'StandardError=inherit' > "$UNITS/$UNIT.service"
+        'Description=yanshu: backup' "${service[@]}" 'StandardError=inherit' > "$UNITS/$UNIT.service"
       printf '%s\n' "# Installed by yanshu's \"setup\"; \"setup --remove-job\" takes it out." '[Unit]' \
-        'Description=yanshu: nightly dump of the database' '' '[Timer]' 'OnCalendar=*-*-* 03:30:00' '' \
+        'Description=yanshu: backup' '' '[Timer]' "OnCalendar=$runs" 'AccuracySec=5s' '' \
         '[Install]' 'WantedBy=timers.target' > "$UNITS/$UNIT.timer"
       systemctl --user daemon-reload
-      systemctl --user enable -q --now "$UNIT.timer"
-      echo "Nightly backup (03:30): the systemd user timer $UNIT.timer, as this host has no cron for $(me)."
+      systemctl --user enable -q "$UNIT.timer"
+      systemctl --user restart "$UNIT.timer"
+      echo "$what: the systemd user timer $UNIT.timer, as this host has no cron for $(me)."
       lingers || echo "NOTE: it runs only while $(me) is logged in, until the administrator has run once: sudo loginctl enable-linger $(me)"
       ;;
     none)
-      echo "NOTE: nothing on this host can start the nightly backup: no cron for $(me), and no systemd user session. See 'remote.sh check'."
+      echo "NOTE: nothing on this host can start the backups: no cron for $(me), and no systemd user session. See 'remote.sh check'."
       ;;
   esac
+}
+# After another release began to run: is the job that is installed the one that belongs to it? One that was taken out stays out.
+switch_job() {
+  local mark=$MARK other=$MARK_BEFORE lines='' word='backup.sh tick'
+  regular || mark=$MARK_BEFORE other=$MARK word='backup nightly'
+  if command -v crontab >/dev/null && lines=$(cron_lines) && ours_in "$lines" >/dev/null; then
+    if grep -qF "$mark" <<< "$lines" && ! grep -qF "$other" <<< "$lines"; then return; fi
+  elif [ -e "$UNITS/$UNIT.service" ]; then
+    ! grep -qF "$word" "$UNITS/$UNIT.service" || return 0
+  else return 0; fi
+  install_job
 }
 remove_units() {
   [ -e "$UNITS/$UNIT.timer" ] || [ -e "$UNITS/$UNIT.service" ] || return 0
@@ -230,35 +260,48 @@ remove_units() {
 }
 remove_job() {
   local lines rest
-  if command -v crontab >/dev/null && lines=$(cron_lines) && grep -qF "$MARK" <<< "$lines"; then
-    rest=$(grep -vF "$MARK" <<< "$lines" || true)
+  if command -v crontab >/dev/null && lines=$(cron_lines) && ours_in "$lines" >/dev/null; then
+    rest=$(grep -vF -e "$MARK" -e "$MARK_BEFORE" <<< "$lines" || true)
     if [ -n "$rest" ]; then printf '%s\n' "$rest" | crontab -; else crontab -r; fi
-    echo "The nightly backup is out of the crontab of $(me); its other lines are as they were."
+    echo "The backup job is out of the crontab of $(me); its other lines are as they were."
   fi
   remove_units
 }
-# For "check" and "status": is it installed, and will it run without anyone logged in.
+# For "check" and "status": is it installed, does it run, and will it without anyone logged in.
 job() {
-  local how
+  local how name='the backup job' mark=$MARK often='every minute' looked age=''
+  regular || name='the nightly backup' mark=$MARK_BEFORE often='03:30'
   how=$(scheduler)
+  if [ "$mark" = "$MARK" ] && [ -e "$DIR/current/VERSION" ]; then
+    looked=$(stat -c %Y "$BACKUPS/.looked" 2>/dev/null || stat -c %Y "$DIR/current")
+    age=$(($(date +%s) - looked))
+    [ ! -e "$BACKUPS/.looked" ] || often="$often; last look $(if [ "$age" -lt 120 ]; then echo "$age s"; else echo "$((age / 60)) minutes"; fi) ago"
+  fi
   case "$how" in
     cron)
-      if ! grep -qF "$MARK" <<< "$(cron_lines)"; then how=''
-      elif running 'cron|crond' || systemctl is-active -q cron crond 2>/dev/null; then ok "nightly backup: a line in the crontab of $(me), 03:30"
-      else bad "the nightly backup is in the crontab, but no cron runs on this host. The administrator: sudo systemctl enable --now cron"; fi
+      if ! grep -qF "$mark" <<< "$(cron_lines)"; then how=''
+      elif ! running 'cron|crond' && ! systemctl is-active -q cron crond 2>/dev/null; then
+        bad "$name is in the crontab, but no cron runs on this host. The administrator: sudo systemctl enable --now cron"
+        age=''
+      else ok "$name: a line in the crontab of $(me), $often"; fi
       ;;
     systemd)
       lingers || bad "no cron here, and a systemd user timer runs only while $(me) is logged in. The administrator, once: sudo loginctl enable-linger $(me)"
       if ! systemctl --user is-active -q "$UNIT.timer" 2>/dev/null; then how=''
-      else ok "nightly backup: systemd user timer $UNIT.timer, next run $(systemctl --user show "$UNIT.timer" -p NextElapseUSecRealtime --value)"; fi
+      else ok "$name: systemd user timer $UNIT.timer, $often; next $(systemctl --user show "$UNIT.timer" -p NextElapseUSecRealtime --value)"; fi
       ;;
     none)
-      bad "nothing here can start the nightly backup: no cron for $(me), and no systemd user session. The administrator: install cron, or sudo loginctl enable-linger $(me)"
+      bad "nothing here can start the backups: no cron for $(me), and no systemd user session. The administrator: install cron, or sudo loginctl enable-linger $(me)"
+      return
       ;;
   esac
-  if [ -n "$how" ]; then return
-  elif [ -e "$DIR/.env" ]; then bad "the nightly backup is not installed: run 'setup'"
-  else note "the nightly backup comes with 'setup' ($(scheduler))"; fi
+  if [ -n "$how" ]; then
+    # While a run is at work there are no looks.
+    if [ "${age:-0}" -gt 600 ] && { [ ! -e "$BACKUPS/.backup.lock" ] || flock -n "$BACKUPS/.backup.lock" true; }; then
+      bad "$name has not looked for $((age / 60)) minutes, although it is installed: see $BACKUPS/backup.log, and this host's log of cron"
+    fi
+  elif [ -e "$DIR/.env" ]; then bad "$name is not installed: run 'setup'"
+  else note "the backup job comes with 'setup' ($(scheduler))"; fi
 }
 
 # --- releases ---
@@ -324,6 +367,29 @@ look() {
     CID[$service]=$id STATE[$service]="$status ($health)" SINCE[$service]=$since RUNS[$service]=$runs IMAGE[$service]=$image
     POLICY[$service]=$policy PORTS[$service]=$ports
   done < <(docker ps -aq --filter "$OURS" --filter label=com.docker.compose.oneoff=False | xargs -r docker inspect -f "$ask")
+}
+# The regular backups: backup.sh of the release that runs, or before the first "up" of the newest one.
+has_backups() { [ -e "$RELEASE/deploy/backup.sh" ]; }
+backups() { bash "$RELEASE/deploy/backup.sh" "$@" < /dev/null 9>&-; }
+regular_backup() { # words of backup.sh
+  use_release
+  if has_backups; then exec bash "$RELEASE/deploy/backup.sh" "$@"; fi
+  # A release from before them: a dump of now, by its own script.
+  [ $# = 0 ] || [ "$1" = now ] || die "The version that runs here ($VERSION) has no such backups, only a nightly dump. First 'code' and 'up' of a newer one."
+  exec bash "$RELEASE/deploy/host.sh" backup manual
+}
+# For "check" and "status", with a release here.
+backup_section() {
+  local last
+  echo "Backup"
+  job
+  [ -e "$DIR/current/VERSION" ] || return 0
+  use_release
+  if has_backups; then backups status || BAD=1; return 0; fi
+  last=$(find "$BACKUPS" -maxdepth 1 -name 'yanshu_nightly_*.dump*' ! -name '*.part' -mmin -1560 2>/dev/null | sort | tail -n 1)
+  if [ -n "$last" ]; then ok "last nightly: $(basename "$last")"
+  elif [ -n "$(find "$BACKUPS/nightly.since" -mmin +1560 2>/dev/null)" ]; then bad "no nightly dump in the last 26 hours: see $BACKUPS/nightly.log"
+  else note "no nightly dump yet (03:30)"; fi
 }
 schema() { compose exec -T db psql -qtAX -U yanshu -d yanshu -c 'select version_num from alembic_version' 2>/dev/null || true; }
 
@@ -427,7 +493,7 @@ check_host() {
   # shellcheck disable=SC1091
   os=$(. /etc/os-release 2>/dev/null && echo "${PRETTY_NAME:-}")
   ok "Linux on $(uname -m), ${os:-an unnamed system}, bash ${BASH_VERSION%%[^0-9.]*}"
-  for tool in awk curl df find flock grep od rsync sed sort stat tac xargs; do
+  for tool in awk comm curl df find findmnt flock grep gzip lsblk od rsync sed setsid sha256sum sort stat tac tar xargs; do
     command -v "$tool" >/dev/null || missing="$missing $tool"
   done
   if [ -n "$missing" ]; then
@@ -440,11 +506,14 @@ check_host() {
     bad "date, stat, df, find, sort, xargs or sed is not the GNU one: the scripts would misread their answers"
     return 1
   fi
+  for tool in ssh ssh-keygen ssh-keyscan; do
+    command -v "$tool" >/dev/null || note "no $tool: backups cannot go to another machine over SSH"
+  done
   command -v openssl >/dev/null || note "no openssl: 'status' cannot read when a sign-in certificate ends"
   if [ "$(id -u)" = 0 ]; then note "logged in as root: no command here needs it, an ordinary user who may use Docker is enough"
   else ok "$(me) is an ordinary user; no command here asks for root"; fi
   free=$(df -BG --output=avail "$HOME" | tail -n 1 | tr -dc 0-9)
-  if [ "$free" -ge 5 ]; then ok "$free GB free in $HOME, for releases and dumps"; else bad "$free GB free in $HOME, 5 needed for releases and dumps"; fi
+  if [ "$free" -ge 5 ]; then ok "$free GB free in $HOME, for releases and backups"; else bad "$free GB free in $HOME, 5 needed for releases and backups"; fi
   total=$(awk '/^MemTotal/ { print int($2 / 1024) }' /proc/meminfo)
   avail=$(awk '/^MemAvailable/ { print int($2 / 1024) }' /proc/meminfo)
   if [ "$total" -lt 3800 ]; then bad "$total MB of memory, 4096 needed (the build of the web page takes most)"
@@ -480,7 +549,7 @@ check_environment() {
   done
   for name in DOCKER_HOST DOCKER_CONTEXT DOCKER_CONFIG; do
     [ -z "${!name-}" ] ||
-      unknown "$name is set in the environment of $(me): these commands ask the Docker it names. The nightly job is started without it: make sure it reaches the same Docker (see 'Backup' in 'status')"
+      unknown "$name is set in the environment of $(me): these commands ask the Docker it names. The backup job is started without it: make sure it reaches the same Docker (see 'Backup' in 'status')"
   done
 }
 
@@ -612,6 +681,14 @@ check_services() { # after "look"
   done
 }
 
+# The database keeps the password of its first start. By its name in the network: from 127.0.0.1 it asks for none.
+db_password() {
+  local id said
+  id=$(container db 2>/dev/null); [ -n "$id" ] || return 0
+  said=$(PGPASSWORD=$(env_value POSTGRES_PASSWORD) docker exec -e PGPASSWORD "$id" psql -qtAX -h db -U yanshu -d postgres -c 'select 1' 2>&1 < /dev/null) || true
+  ! grep -q 'password authentication failed' <<< "$said" ||
+    bad "the database here does not take POSTGRES_PASSWORD of .env: it has the one it was first started with. Was an old .env put in place of the one 'setup' made? Put that one back and take single values over (OPERATIONS.md, 'Moving to another machine')"
+}
 check() {
   local mode key crypt=''
   check_host || return 1
@@ -629,13 +706,14 @@ check() {
     echo "Restart without anyone at the machine"
     unknown "Docker could not be asked: its start with the machine and the restart policies are not checked"
   fi
-  job
   note "the machine runs since $(up_since)"
   ! grep -qx crypt <<< "$(lsblk -rno TYPE 2>/dev/null)" || crypt=" An encrypted disk is in use here."
   unknown "not visible from a shell: whether the machine asks for a passphrase when it starts.$crypt Ask its administrator (DEPLOY.md, step 2)"
   unknown "not visible from a shell: whether the machine switches itself on again after a power cut. Ask its administrator (DEPLOY.md, step 2)"
   [ "$(cat /sys/fs/selinux/enforce 2>/dev/null)" != 1 ] ||
     unknown "SELinux is enforcing: the backend may be refused the files in secrets/ (OPERATIONS.md, 'When something is wrong')"
+
+  if [ -f "$DIR/.env" ] && docker version >/dev/null 2>&1; then backup_section; else echo "Backup"; job; fi
 
   echo "Settings"
   if [ ! -f "$DIR/.env" ]; then
@@ -645,14 +723,19 @@ check() {
     if [ "$mode" = 600 ]; then ok ".env is readable by its owner only"; else bad ".env has mode $mode, not 600"; fi
     mode=$(stat -c %a "$DIR")
     if [ "$mode" = 700 ]; then ok "$DIR is closed to every other user of this host"; else bad "$DIR has mode $mode, not 700: other users of this host can read secrets and dumps"; fi
+    for key in $(sed -n 's/^\([A-Z_][A-Z0-9_]*\)=.*/\1/p' "$DIR/.env" | sort | uniq -d); do
+      bad "$key stands twice in .env, and only the last line counts. Remove the other"
+    done
     for key in $REQUIRED; do
       [ -n "$(env_value "$key")" ] || bad "$key is empty in .env"
     done
+    db_password
     [ -z "$(env_value YANSHU_DEV_LOGIN)" ] || bad "YANSHU_DEV_LOGIN is set: the developer sign-in needs no proof of who signs in. Remove the line"
     file_limit >/dev/null || bad "YANSHU_FILE_MAX_MB must be a number from 1 to 95: Cloudflare refuses larger uploads"
+    heic_known || bad "HEIC_DECODER must be 1 or 0"
     [ -n "$(env_value TUNNEL_TOKEN)" ] || note "TUNNEL_TOKEN is empty: the site answers inside Docker only"
     [ -n "$(env_value YANSHU_AUTH_MICROSOFT_CLIENT_ID)" ] || note "YANSHU_AUTH_MICROSOFT_CLIENT_ID is empty: nobody can sign in"
-    [ -n "$(env_value BACKUP_AGE_RECIPIENT)" ] || note "BACKUP_AGE_RECIPIENT is empty: dumps are not encrypted, keep copies of them off other machines"
+    [ -n "$(env_value BACKUP_AGE_RECIPIENT)" ] || note "BACKUP_AGE_RECIPIENT is empty: backups are not encrypted, and .env and secrets/ are in none"
   fi
   return "$BAD"
 }
@@ -675,17 +758,6 @@ start_db() { # fails early when the server keeps crashing, as with a damaged vol
 }
 sql() { compose exec -T db psql -qX -v ON_ERROR_STOP=1 -U yanshu -d postgres -c "$1"; }
 
-# The row from which the hub warns administrators when the last dump is too old (backend/app/services/ops.py).
-record_backup() { # file
-  local kind=${1##*/yanshu_}
-  compose exec -T db psql -qX -v ON_ERROR_STOP=1 -U yanshu -d yanshu >/dev/null 2>&1 \
-    -v detail="{\"file\": \"$(basename "$1")\", \"kind\": \"${kind%%_*}\", \"bytes\": $(stat -c %s "$1")}" <<'SQL' ||
-INSERT INTO ops_status (name, at, detail) VALUES ('backup', now(), :'detail'::jsonb)
-ON CONFLICT (name) DO UPDATE SET at = EXCLUDED.at, detail = EXCLUDED.detail;
-SQL
-    echo "NOTE: the dump is good, but the database took no note of it (table ops_status): administrators will see a backup warning."
-}
-
 # Dumped and read back inside the container, so only a complete archive leaves it.
 dump_out() {
   compose exec -T db sh -c 'f=/tmp/yanshu.$$.dump; trap "rm -f $f" EXIT
@@ -693,40 +765,27 @@ dump_out() {
 }
 
 LAST_DUMP=
-backup() {
-  local kind=${1:-manual} keep=$KEEP recipient='' file part
-  case "$kind" in
-    nightly | manual) recipient=$(env_value BACKUP_AGE_RECIPIENT) ;;
-    # What "rollback" and an undone restore read on this machine: few, and never encrypted.
-    update | restore) keep=3 ;;
-    *) die "unknown kind of backup: $kind" ;;
-  esac
-  [ -n "$RELEASE" ] || { use_docker; use_release; }
+# What "rollback" and an undone restore read on this machine: few, and never encrypted. The regular ones: backup.sh.
+backup() { # update | restore
+  local kind=$1 file part
   umask 077
   mkdir -p "$BACKUPS"
   file=$BACKUPS/yanshu_${kind}_$(date +%Y%m%d_%H%M%S).dump
-  [ -z "$recipient" ] || file=$file.age
   part=$file.$$.part
-  if [ -n "$recipient" ]; then
-    # Only the owner's private key, which is not on this machine, opens it again.
-    if dump_out | compose run --rm -T age -r "$recipient" > "$part" && [ "$(head -c 18 "$part")" = age-encryption.org ]; then mv "$part" "$file"; fi
-  elif dump_out > "$part"; then mv "$part" "$file"
-  fi
+  if dump_out > "$part"; then mv "$part" "$file"; fi
   if [ ! -f "$file" ]; then
-    rm -f "$part"
-    die "$(date '+%F %T') backup failed"
+    rm -f "${part:?}"
+    die "$(date '+%F %T') the dump failed"
   fi
-  # Each kind has its own quota, so manual ones never push out the nightly ones.
-  find "$BACKUPS" -maxdepth 1 -name "yanshu_${kind}_*.dump*" ! -name '*.part' | sort -r | tail -n +$((keep + 1)) |
-    while IFS= read -r old; do rm -f "$old"; done
-  record_backup "$file"
+  # Each kind has its own quota.
+  find "$BACKUPS" -maxdepth 1 -name "yanshu_${kind}_*.dump" | sort -r | tail -n +4 | while IFS= read -r old; do rm -f "${old:?}"; done
   LAST_DUMP=$(basename "$file")
   echo "$(date '+%F %T') $file ($(stat -c %s "$file") bytes)"
 }
 
 list_dumps() {
-  echo "Dumps in $BACKUPS, newest last:"
-  find "$BACKUPS" -maxdepth 1 -name 'yanshu_*.dump*' ! -name '*.part' -printf '%f\n' | sort -t_ -k3,4
+  echo "Dumps in $BACKUPS (from 'up', 'restore' and the earlier nightly job), newest last:"
+  find "$BACKUPS" -maxdepth 1 -name 'yanshu_*.dump*' ! -name '*.part' -printf '  %f\n' | sort -t_ -k3,4
 }
 
 # Keys and connect codes follow from counters, and a dump brings back the counters of its day: the next key would be one
@@ -789,8 +848,9 @@ SQL
     '') echo "Since this dump nobody was shut out: no account, administrator, approved domain, agent or key." ;;
     'not known') from_memory ;;
     *)
-      UNDONE=1
-      printf '%s\n' "Undone by loading this dump; do these again first, in this order (times in UTC):" "$list"
+      UNDONE=$BACKUPS/undone_$(date +%Y%m%d_%H%M%S).txt
+      printf '%s\n' "Undone by loading this dump; do these again first, in this order (times in UTC):" "$list" | (umask 077; tee "$UNDONE")
+      echo "The same list: $UNDONE"
       ;;
   esac
 }
@@ -802,11 +862,25 @@ from_memory() {
 }
 again() { [ -z "$UNDONE" ] || echo "Before you tell anybody: do again what is listed above; until then it is undone."; }
 
-load_dump() { # file: replaces the live database; the backend is stopped and stays stopped
+load() { # dump file, or nothing for the generation in backups/restore; database
+  local restore=(pg_restore -U yanshu -d "$2" --no-owner --exit-on-error --single-transaction) c=0
+  if [ -n "$1" ]; then compose exec -T db "${restore[@]}" < "$1"; return; fi
+  { backups join && compose exec -T db "${restore[@]}" /tmp/yanshu-restore/dump; } || c=1
+  compose exec -T db rm -rf /tmp/yanshu-restore || true
+  return $c
+}
+# A loaded database has the backup settings and runs of its day: this host's take their place, or the dump's stay.
+keep_settings() { # database, [fresh]
+  if has_backups; then backups restored "$@" || echo "NOTE: look at the page Backup: its settings may be those of the dump."
+  # A release from before them: the next one with backup.sh puts them back.
+  elif [ -s "$BACKUPS/settings" ]; then : > "$BACKUPS/again"; fi
+}
+
+load_dump() { # [file]: replaces the live database; the backend is stopped and stays stopped
   # Restored beside the live database first: a bad dump changes nothing.
   sql 'DROP DATABASE IF EXISTS yanshu_restore'
   sql 'CREATE DATABASE yanshu_restore TEMPLATE template0'
-  if ! compose exec -T db pg_restore -U yanshu -d yanshu_restore --no-owner --exit-on-error --single-transaction < "$1"; then
+  if ! load "$1" yanshu_restore; then
     sql 'DROP DATABASE yanshu_restore'
     die "The dump could not be restored. The live database is unchanged."
   fi
@@ -823,13 +897,12 @@ load_dump() { # file: replaces the live database; the backend is stopped and sta
     die "No safety copy, so the restore was given up. The live database is unchanged."
   fi
   undone
+  keep_settings yanshu_restore
   sql 'DROP DATABASE yanshu WITH (FORCE)'
   sql 'ALTER DATABASE yanshu_restore RENAME TO yanshu'
-  # The restored rows remember an older backup.
-  record_backup "$(find "$BACKUPS" -maxdepth 1 -name 'yanshu_restore_*.dump' | sort | tail -n 1)"
 }
 
-restore_fresh() { # file: for a database server that no longer starts
+restore_fresh() { # [file]: for a database server that no longer starts
   local volume=${P}_db aside image
   aside=${P}_db_damaged_$(date +%Y%m%d_%H%M%S)
   image=$(compose config --images | grep '^postgres')
@@ -847,39 +920,72 @@ restore_fresh() { # file: for a database server that no longer starts
     echo "The old data is kept in the Docker volume $aside."
   fi
   start_db || die "A new, empty database does not start either: remote.sh logs db"
-  compose exec -T db pg_restore -U yanshu -d yanshu --no-owner --exit-on-error --single-transaction < "$1" ||
+  load "$1" yanshu ||
     die "The dump could not be restored into the new database. Try an older one: remote.sh restore --fresh <dump>"
   unrepeat yanshu ||
     die "The dump is loaded, but its keys could not be made safe. Do not start the site: run 'restore' again, without --fresh"
-  record_backup "$1"
+  keep_settings yanshu fresh
   from_memory
 }
 
-restore() {
-  local file='' fresh='' arg running
-  for arg in "$@"; do
-    if [ "$arg" = --fresh ]; then fresh=1; else file=$arg; fi
+# Before .lock, always in this order. Nobody waits for a slow line in an emergency: a run is ended after a minute.
+end_run() {
+  local id group
+  [ -d "$BACKUPS" ] || return 0
+  exec 8>> "$BACKUPS/.backup.lock"
+  ! flock -n 8 || return 0
+  echo "A backup is at work; in a minute it is ended."
+  ! flock -w 60 8 || return 0
+  id=$(sed -n 's/.*process \([0-9]*\)$/\1/p' "$BACKUPS/.backup.lock" | tail -n 1)
+  if [ -n "$id" ] && tr '\0' ' ' < "/proc/$id/cmdline" 2>/dev/null | grep 'backup\.sh' >/dev/null; then
+    # Its whole group: bash does what its trap says only when the command it waits for has ended.
+    group=$(group_of "$id")
+    if [ -n "$group" ] && [ "$group" != "$(group_of $$)" ]; then kill -TERM -- "-$group"; else kill -TERM "$id"; fi 2>/dev/null || true
+  fi
+  flock -w 30 8 || die "The backup that is at work does not end: $(head -n 1 "$BACKUPS/.backup.lock"). Look at it on the host: ps -ef | grep backup.sh"
+  echo "It was ended. The backups from before it are as they were."
+}
+group_of() { sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | cut -d ' ' -f 3; } # process
+restore() { # [<generation> | newest | stage | opened | <dump>] [--from <destination>] [--fresh] [--look]
+  local file='' fresh='' look='' from='' generation='' running
+  while [ $# != 0 ]; do
+    case "$1" in --fresh) fresh=1 ;; --look) look=1 ;; --from) from=${2:-}; shift ;; *) file=$1 ;; esac
+    shift
   done
-  if [ -z "$file" ] || [ ! -f "$BACKUPS/$file" ]; then
+  if [[ $file =~ ^([0-9]{6}_[0-9]{8}-[0-9]{6}(_manual)?|newest|stage|opened)$ ]]; then generation=$file file=''
+  elif [ -z "$file" ] || [ ! -f "$BACKUPS/$file" ]; then
     [ -z "$file" ] || echo "Not found in $BACKUPS: $file"
+    if [ -n "$(newest_release)" ]; then use_release; ! has_backups || backups list || true; fi
     list_dumps
     return 1
   fi
   case "$file" in
     *.age) die "$file is encrypted and its key is not on this machine. From your own machine: remote.sh restore $file --identity <key file>" ;;
   esac
-  chmod 600 "$BACKUPS/$file"
+  [ -z "$file" ] || chmod 600 "$BACKUPS/$file"
   use_docker
   need_env
   use_release
+  if [ -n "$generation" ]; then
+    has_backups || die "The version here ($VERSION) cannot read a generation. First 'code' of a newer one."
+    # --look brings it anew and says what it is; the call after it takes what lies here.
+    if [ -n "$look" ]; then
+      [ "$generation" = opened ] || backups forget
+      backups fetch "$generation" ${from:+"$from"} || return 1
+    else backups fetch "$generation" ${from:+"$from"} > /dev/null || return 1; fi
+    [ -n "$look" ] || [ ! -e "$BACKUPS/restore/db/LIST.age" ] ||
+      die "It is encrypted and its key is not on this machine: remote.sh restore $generation --identity <key file>"
+  fi
+  [ -z "$look" ] || return 0
   echo "$P" > "$DIR/project"
   running=$(compose ps -q --status running --status restarting backend)
   if [ -n "$fresh" ]; then
-    restore_fresh "$BACKUPS/$file"
+    restore_fresh "${file:+$BACKUPS/$file}"
   else
-    start_db || die "The database does not start, so nothing can be loaded into it. If its data is damaged: remote.sh restore --fresh $file (OPERATIONS.md, 'The database does not start')"
-    load_dump "$BACKUPS/$file"
+    start_db || die "The database does not start, so nothing can be loaded into it. If its data is damaged: remote.sh restore --fresh ${file:-$generation} (OPERATIONS.md, 'The database does not start')"
+    load_dump "${file:+$BACKUPS/$file}"
   fi
+  [ -z "$generation" ] || backups forget
   if [ -n "$running" ]; then
     # Its start brings an older dump to the current schema.
     compose up -d --no-build --wait --wait-timeout 180 backend
@@ -994,9 +1100,9 @@ up() {
   away=$(gap "$seen")
   ln -sfn "releases/$target" "$DIR/current"
   rm -f "$RELEASE/ROLLED_BACK"
-  # From this moment a nightly dump is expected.
-  [ -e "$BACKUPS/nightly.since" ] || date '+%F %T' > "$BACKUPS/nightly.since"
+  switch_job
   prune
+  rm -f "$BACKUPS/.told" # after a "rollback" the page has forgotten what the host had told: the next look tells it again
   [ -z "$away" ] || echo "The backend was away for $away s; agents that were waiting were told to call again."
   found_again
   status
@@ -1041,6 +1147,7 @@ rollback() {
   ln -sfn "releases/$to" "$DIR/current"
   [ -z "$tried" ] || [ "$tried" = "$to" ] || [ ! -d "$DIR/releases/$tried" ] || touch "$DIR/releases/$tried/ROLLED_BACK"
   rm -f "$DIR/rollback"
+  switch_job
   echo "Back on version $to.${tried:+ 'up' will not start $tried again unless you name it.}"
   again
   found_again
@@ -1171,7 +1278,7 @@ status() {
   use_docker
   need_env
   use_release
-  local url host service state have last since
+  local url host service state have since
   url=$(env_value YANSHU_PUBLIC_URL)
   host=http://127.0.0.1:8080
   look
@@ -1221,14 +1328,7 @@ status() {
   echo "Disk"
   room
 
-  echo "Backup"
-  job
-  last=$(find "$BACKUPS" -maxdepth 1 -name 'yanshu_nightly_*.dump*' ! -name '*.part' -mmin -1560 2>/dev/null | sort | tail -n 1)
-  if [ -n "$last" ]; then ok "last nightly: $(basename "$last")"
-  elif [ -n "$(find "$BACKUPS/nightly.since" -mmin +1560 2>/dev/null)" ]; then
-    bad "no nightly dump in the last 26 hours: see $BACKUPS/nightly.log"
-  else note "no nightly dump yet (03:30)"; fi
-  [ -n "$(env_value BACKUP_AGE_RECIPIENT)" ] || note "dumps are not encrypted (BACKUP_AGE_RECIPIENT is empty)"
+  backup_section
 
   echo "Restart without anyone at the machine"
   boot
@@ -1257,12 +1357,11 @@ main() {
     stop) alone stop 0; stop ;;
     status) status ;;
     logs) logs "$@" ;;
-    # The nightly job has nobody to run it again: it waits for a command that is at work.
-    backup) if [ "${1:-}" = nightly ]; then alone "backup nightly" 600; else alone backup 0; fi; backup "$@" ;;
-    # Without a dump it only lists them.
-    restore) [ $# = 0 ] || alone restore 0; restore "$@" ;;
+    backup) regular_backup "$@" ;;
+    # Without a name it only lists them; --look brings one here and says what it is.
+    restore) case " $* " in "  " | *" --look "*) ;; *) end_run; alone restore 0 ;; esac; restore "$@" ;;
     *) die "usage: host.sh check | prepare | setup | release | up | rollback | restart | stop | status | logs | backup | restore" ;;
   esac
 }
-# remote.sh sends this file on standard input: no command in it may read from there.
-main "$@" < /dev/null
+# remote.sh sends this file on standard input: no command in it may read from there. backup.sh reads it for its helpers.
+(return 0 2>/dev/null) || main "$@" < /dev/null

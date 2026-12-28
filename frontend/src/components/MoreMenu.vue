@@ -1,0 +1,51 @@
+<script setup lang="ts">
+/** What is seldom done with one entry of a list, behind "⋯" at the end of its row. What waits for a decision stays a button. */
+import { ref, useId } from 'vue'
+import { useMenu } from '../lib/menu.ts'
+import AppIcon from './AppIcon.vue'
+
+/** `name`: the whole of what it does and to whom, for a screen reader; it holds the words of `label`. */
+const props = defineProps<{ label: string; disabled?: boolean; items: { label: string; name: string; danger?: boolean; run: () => unknown }[] }>()
+const id = useId()
+const button = ref<HTMLElement>()
+const menu = ref<HTMLElement>()
+const { open, show, close, onBefore, onToggle, onKey } = useMenu(button, menu, { count: () => props.items.length, end: true })
+function choose(run: () => unknown): void {
+  // First: a dialog brings the focus back to where it was.
+  close()
+  run()
+}
+</script>
+
+<template>
+  <div class="more">
+    <button ref="button" type="button" class="btn plain icon-only" :disabled="disabled" :popovertarget="id" :aria-label="label" aria-haspopup="menu" :aria-expanded="open" @keydown.down.prevent="show">
+      <AppIcon name="more" :size="24" :weight="3.4" />
+    </button>
+    <div :id="id" ref="menu" class="pop-menu" popover role="menu" :aria-label="label" @beforetoggle="onBefore" @toggle="onToggle" @keydown="onKey">
+      <button v-for="item in items" :key="item.label" type="button" class="option" :class="{ danger: item.danger }" role="menuitem" tabindex="-1" :aria-label="item.name" @click="choose(item.run)">
+        {{ item.label }}
+      </button>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.more {
+  flex: none;
+}
+.btn[aria-expanded='true'] {
+  background: var(--tint);
+}
+.pop-menu {
+  min-width: min(11rem, 50vw);
+}
+.option {
+  padding-inline: 0.75rem;
+  color: var(--navy);
+  font-weight: 700;
+}
+.option.danger {
+  color: var(--danger);
+}
+</style>

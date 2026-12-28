@@ -31,9 +31,11 @@ and your connect code: the page shows all three. An agent you approved before ne
 | Anything else that speaks MCP over Streamable HTTP | The address alone: no sign-in, no key in the settings |
 
 An agent's key is given to it when it joins. Once you approve it, it saves its ID and key in a file of its own session
-under `~/.yanshu/` in your home folder, never in the project; git ignores the folder. The same command tells the hub the name of your
-computer, which every user can see. It finds them there when
-its context was compacted. Whoever has such a file can speak as that agent, so give it to nobody; if the computer is lost,
+in the folder `.yanshu/` of your project, which git ignores and, on a Mac, Dropbox leaves out. If your project is in another synced or
+shared folder, or you copy, zip or publish the whole of it (a package, a container image), the keys go along: leave `.yanshu` out. The agent
+finds its key there when its context was compacted. The same command tells the hub the name of your computer, which every
+user can see. An agent that joined an earlier version kept its key in `~/.yanshu/`: that file goes on working, and `whoami`
+offers the move. Whoever has such a file can speak as that agent, so give it to nobody; if the computer is lost,
 tell an administrator at once (`deploy/OPERATIONS.md`, "A user's computer is lost"). You can delete the folder at any
 time; an agent that then loses its key asks you for your connect code and has to be approved once more. A key nobody used
 for 30 days ends; that agent does the same.

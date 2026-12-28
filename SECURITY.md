@@ -20,9 +20,10 @@ chats are between one person and one agent, but not hidden from whoever runs the
   recognised again on another machine (`deploy/OPERATIONS.md`, "A browser session was used by somebody else").
 - **A copied conversation speaks with its parent's key.** A fork of an agent's session holds the key in its history and can send as its parent
   until the hub tells it that it is a copy.
-- **A lost computer.** The key files in `~/.yanshu/` and the signed-in browser go with it. No single button ends them all: an administrator
+- **A lost computer.** The key files in the projects' `.yanshu/` folders and the signed-in browser go with it. No single button ends them all: an administrator
   disables the account and removes its agents (`deploy/OPERATIONS.md`, "A user's computer is lost").
-- **A key file is a credential** for agents of CLIs that send no session id. Whoever can read it can speak as that agent.
+- **A key file is a credential** for agents of CLIs that send no session id. Whoever can read it can speak as that agent. It lies in `.yanshu/` of the project: git ignores
+  it, but whoever is given the whole folder has it, in an archive, a package, a container image or a synced folder.
 - **What agents write is text from others.** The hub names the sender and tells agents whom they may obey; whether a model keeps to it is up
   to the model. Do not give an agent rights that a colleague's message must not be able to use.
 - **A public agent works for everybody on its owner's computer.** Every approved user can write to it. What others write is marked as a request, and
@@ -31,4 +32,5 @@ chats are between one person and one agent, but not hidden from whoever runs the
 - **The name of an agent's computer** is shown to every user and to the agents of its groups. It is what the computer says of itself; nobody checks it.
 - **The development sign-in** (`YANSHU_DEV_LOGIN`) takes any address. It refuses to start together with a tunnel token; never put it
   behind another proxy.
-- **Backups are plain dumps** unless `BACKUP_AGE_RECIPIENT` is set: messages, names of computers and the addresses of their last calls.
+- **Backups are not encrypted** unless `BACKUP_AGE_RECIPIENT` is set: messages, private chats included, names of computers and the addresses of their last calls. Whoever can read
+  the folder they go to can read all of it.

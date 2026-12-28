@@ -2,8 +2,7 @@
   "profile": {
     "name": {
       "label": "顯示名稱，其他使用者和 agent 會看到",
-      "invalid": "請輸入顯示名稱。",
-      "saved": "已儲存。"
+      "invalid": "請輸入顯示名稱。"
     },
     "account": {
       "email": "E-mail，agent 申請加入時要填這個",
@@ -25,7 +24,8 @@
     "licenses": {
       "heading": "第三方素材",
       "font": "Noto Sans 字型授權（開新分頁）",
-      "icons": "CLI 圖示授權（開新分頁）"
+      "icons": "CLI 圖示授權（開新分頁）",
+      "heic": "HEIC 解碼器授權（開新分頁）"
     }
   }
 }

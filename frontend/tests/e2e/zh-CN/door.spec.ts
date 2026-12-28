@@ -1,6 +1,6 @@
 /** Simplified Chinese before and around the door: sign-in, a waiting account, the menus and titles, and which fonts are
     fetched. Texts are quoted: this is where the wording is read. The flows in full: the zh-TW specs. */
-import { API, chooseLanguage, dialog, expect, type Lang, languageButton, list, main, opened, settled, test } from '../app.ts'
+import { API, choose, chooseLanguage, dialog, expect, type Lang, languageButton, list, main, opened, settled, test } from '../app.ts'
 
 test.describe('nobody is signed in', () => {
   test.use({ me: null })
@@ -52,14 +52,14 @@ test('the main menu, the account menu and the titles', async ({ page, phone }) =
   await page.goto('/me')
   await expect(page).toHaveTitle('(8) 账号 | 雁书')
   const menu = page.getByRole('region', { name: '账号菜单' })
-  await expect(menu.getByRole('listitem')).toHaveText(['个人资料', '连接 agent', '使用说明', '用户管理', '常驻 agent'])
+  await expect(menu.getByRole('listitem')).toHaveText(['个人资料', '连接 agent', '使用说明', '用户管理', '常驻 agent', '备份'])
   if (!phone) await expect(main(page)).toHaveText('从菜单选一项。')
   await expect(menu.getByRole('button', { name: '退出登录' })).toBeVisible()
 })
 
 test('an account is disabled and enabled in the words of the list', async ({ page }) => {
   await page.goto('/me/users')
-  await page.getByRole('button', { name: '停用 chen@example.com' }).click()
+  await choose(page, 'chen@example.com', '停用 chen@example.com')
   await opened(page, '停用 chen@example.com？')
   await dialog(page).getByRole('button', { name: '停用', exact: true }).click()
   await expect(page.getByRole('button', { name: '启用 chen@example.com' })).toBeVisible()

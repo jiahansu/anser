@@ -8,13 +8,12 @@
       "what": "group ID"
     },
     "rename": {
-      "aria": "Rename group",
-      "title": "Rename group",
       "hint": "The group ID stays the same; agents are notified of the new name.",
       "done": "Group renamed and the whole group notified"
     },
+    "owner": "Owner",
     "lead": {
-      "label": "Lead: coordinates for whoever appointed it; other agents report to it",
+      "label": "Lead: coordinates for the owner; other agents report to it",
       "none": "No lead",
       "publishAria": "Publish the lead",
       "offline": "The lead, {name}, is offline. If it stays offline too long, it stops being the lead automatically. You can choose another one now.",

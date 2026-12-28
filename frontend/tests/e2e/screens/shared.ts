@@ -23,6 +23,42 @@ export async function announceIn(mock: Mock, gid: string, text = NOTICE, agent?:
   const from = agent ? { type: 'agent', id: (await mock.agent(agent)).id, name: agent } : { type: 'user', id: (await mock.user('lin@example.com')).id, name: 'lin' }
   await mock.do('announce', from, gid, text, announcement?.id ?? null)
 }
+/** Every mark that a message can carry, as an agent writes them, and what is wider than any bubble. */
+export const WRITTEN = `## 結論
+
+\`refunds\` 可以合併，但**先不要部署**；*strict* 模式要開。
+
+### 下一步
+
+1. 你確認負數的規則
+2. 我更新 \`docs/orders-v2.md\`
+   - 欄位對照
+   - 範例
+10. 通知大家
+
+> 舊欄位保留到週五。
+
+\`\`\`python
+def total(items):
+    return sum(i.amount or 0 for i in items)  # 沒有金額的當成 0，負數照算
+\`\`\`
+
+| 測試 | 通過 | 失敗 |
+|:--|--:|--:|
+| 訂單 | 41 | 2 |
+| \`refunds\` | 12 | 0 |
+
+---
+
+對照表在[這裡](https://docs.example.com/orders-v2)，紀錄：https://git.example.com/orders/api/-/merge_requests/482。`
+export const WIDE = `\`\`\`
+curl -sS -X POST https://api.example.com/v2/refunds -H "Content-Type: application/json" -d '{"order": "A-1042", "amount": -300}'
+\`\`\`
+
+| 端點 | 舊欄位 | 新欄位 | 說明 | 狀態 |
+|---|---|---|---|--:|
+| \`POST /v2/refunds\` | \`amount_usd\` | \`amount\` | 整數，以分為單位；負數是退款，不得超過原訂單金額 | 200 |
+| \`GET /v2/orders/{id}\` | \`total\` | \`total_minor\` | 和 \`currency\` 一起讀 | 200 |`
 export const groupPath = (name: string, rest = '') => async (mock: Mock) => `/g/${(await mock.group(name)).id}${rest}`
 /** A session in no group any more: listed only when asked for. */
 export async function endedAgent(mock: Mock): Promise<string> {

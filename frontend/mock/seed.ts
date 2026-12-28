@@ -1,4 +1,5 @@
 /** The scene the mock server starts with. Its people, agents and groups are invented. */
+import { going } from './backup.ts'
 import { World } from './world.ts'
 
 const MINUTE = 60_000
@@ -8,6 +9,7 @@ export function seed(kind: 'full' | 'empty' = 'full'): World {
   const lin = world.addUser('lin@example.com', 'lin', 'active', true)
   const chen = world.addUser('chen@example.com', 'chen', 'active')
   if (kind === 'empty') return world
+  world.backup = going(world.userRef(lin.id))
   world.addUser('wang@example.com', 'wang')
   world.addUser('former@example.com', 'former', 'disabled')
   world.addUser('intern@example.com', 'intern', 'rejected')
@@ -46,7 +48,7 @@ export function seed(kind: 'full' | 'empty' = 'full'): World {
   world.runsAt('公用助理', { host: 'hermes-01' })
 
   const api = world.addGroup('API v2 遷移', { id: 'g-7qk2m9xd4tfa', icon: 'branch', color: 'navy' })
-  const web = world.addGroup('前端改版', { icon: 'palette', color: 'white' })
+  const web = world.addGroup('前端改版', { icon: 'palette', color: 'white', creator: chen.id })
   const labels = world.addGroup('資料標註')
   const ship = world.addGroup('每週發版', { leadLost: true, icon: 'rocket' })
   const night = world.addGroup('夜間回歸', { icon: 'moon', color: 'graphite' })
@@ -104,7 +106,7 @@ export function seed(kind: 'full' | 'empty' = 'full'): World {
   send(chen, { group: web.id }, '先合併間距的修改，深色模式明天再看。', 11)
   world.say('claude-標註', { group: '資料標註' }, '第 3 批完成 120 張。', at(9))
 
-  world.groupNamed('API v2 遷移').lead = backend.id
+  Object.assign(world.groupNamed('API v2 遷移'), { lead: backend.id, appointedBy: lin.id })
   for (const [user, group] of [
     [lin, api],
     [lin, ship],

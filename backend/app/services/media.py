@@ -25,6 +25,10 @@ type _Span = tuple[int, int]
 
 # With the ending that tools go by. Never SVG, which is a program.
 PICTURES = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}
+_HEIC = "image/heic"
+# What the web page draws: HEIC too, turned into a JPEG in the browser (frontend/src/lib/heic.ts). No agent can open that.
+DRAWN = PICTURES.keys() | {_HEIC}
+_HEIC_KINDS = {b"heic", b"heix", b"heim", b"heis"}
 _STARTS = (
     (b"\x89PNG\r\n\x1a\n", "image/png"),
     (b"\xff\xd8\xff", "image/jpeg"),
@@ -64,6 +68,8 @@ def _known(file: BinaryIO, head: bytes, size: int) -> Media | None:
     if picture := next((kind for start, kind in _STARTS if head.startswith(start)), None):
         return Media(picture)
     if head[4:8] == b"ftyp":
+        if _is_heic(head):
+            return Media(_HEIC)
         return _mp4(file, size, quicktime=head[8:12] == b"qt  ")
     match head[:4], head[8:12]:
         case b"RIFF", b"WEBP":
@@ -79,6 +85,12 @@ def _known(file: BinaryIO, head: bytes, size: int) -> Media | None:
         case b"fLaC", _:
             return Media("audio/flac", _flac_seconds(head))
     return _mp3(file, head, size)
+
+
+def _is_heic(head: bytes) -> bool:
+    """The kind it is, four bytes for its version, then the kinds it can be read as."""
+    end = min(struct.unpack(">I", head[:4])[0], 64)
+    return any(at != 12 and head[at : at + 4] in _HEIC_KINDS for at in range(8, end - 3, 4))
 
 
 def _whole(seconds: float) -> int | None:
@@ -123,7 +135,7 @@ def _box(file: BinaryIO, span: _Span | None, *way: bytes) -> _Span | None:
 
 
 def _mp4(file: BinaryIO, size: int, *, quicktime: bool) -> Media | None:
-    """By its tracks: a HEIC or AVIF picture has the same first bytes and no video in it."""
+    """By its tracks: an AVIF picture has the same first bytes and no video in it."""
     movie = _box(file, (0, size), b"moov")
     if movie is None:
         return None

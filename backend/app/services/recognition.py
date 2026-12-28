@@ -62,8 +62,8 @@ async def whoami(
     source = joins.source_of(creds.client_ip)
     if not (connect_code or "").strip():
         saved = await key_file.holder(session, creds)
-        if saved is not None and await _owner_of(session, saved):
-            return SavedKey(key_file.read_command(creds))
+        if saved is not None and saved.key_file and await _owner_of(session, saved):
+            return SavedKey(key_file.read_command(creds, saved.key_file))
         known = await _owner_of(session, await identity.by_session(session, creds.session_hash))
         raise await joins.refused(session, source, connect_codes.refusal_to_recognise(None) if known else _unknown_session())
     # The code first, whatever the session: a wrong one learns nothing about it.

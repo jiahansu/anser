@@ -134,14 +134,13 @@ export function draw(target: HTMLCanvasElement, source: Source, view: View): voi
 
 /** Does this browser give back what was drawn? Against being recognised by it some give out noise instead, while the screen
     shows the picture as it is: everybody else would see the noise. A few steps of brightness are no harm. */
-export function faithful(): boolean {
-  const [small, context] = canvas(16, 16)
+export function faithful(context: CanvasRect & CanvasFillStrokeStyles & CanvasImageData = canvas(16, 16)[1]): boolean {
   const drawn = [[30, 60, 220], [240, 200, 20], [220, 30, 30], [255, 255, 255]]
   drawn.forEach(([r, g, b], at) => {
     context.fillStyle = `rgb(${r} ${g} ${b})`
     context.fillRect((at % 2) * 8, at < 2 ? 0 : 8, 8, 8)
   })
-  const found = context.getImageData(0, 0, small.width, small.height).data
+  const found = context.getImageData(0, 0, 16, 16).data
   return found.every((value, at) => {
     const [x, y] = [(at >> 2) % 16, at >> 6]
     return Math.abs(value - (at % 4 === 3 ? 255 : drawn[(y < 8 ? 0 : 2) + (x < 8 ? 0 : 1)]![at % 4]!)) < 16

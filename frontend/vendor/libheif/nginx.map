@@ -1,0 +1,3 @@
+# The worker that decodes HEIC may run WebAssembly, and nothing else: no network, no eval. This is the policy of its own
+# file; the page's stays. In the image only with HEIC_DECODER=1; the mock reads it, too.
+"~^/assets/heic\.worker-" "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'";

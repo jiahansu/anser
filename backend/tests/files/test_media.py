@@ -1,4 +1,4 @@
-"""What a file is by its bytes (section 13): small real files made with ffmpeg, and what only looks like one."""
+"""What a file is by its bytes (section 13): small real files made with ffmpeg and libheif, and what only looks like one."""
 
 import os
 import random
@@ -19,6 +19,8 @@ SAMPLES = {
     "picture.jpg": Media("image/jpeg"),
     "picture.gif": Media("image/gif"),
     "picture.webp": Media("image/webp"),
+    "photo.heic": Media("image/heic"),
+    "clear.heic": Media("image/heic"),
     "h264.mp4": Media('video/mp4; codecs="avc1.64000D"', 4),
     "hevc.mp4": Media('video/mp4; codecs="hvc1.1.6.L60.B0"', 4),
     "h264.mov": Media('video/quicktime; codecs="avc1.64000D"', 4),
@@ -67,9 +69,11 @@ def test_the_name_says_nothing(tmp_path: Path, name: str) -> None:
         b"%PDF-1.7\n",
         b"",
         b"\0" * 5000,
-        # The first bytes of a video and nothing behind them; a HEIC picture has them, too, and no `moov`.
+        # The first bytes of a video and nothing behind them; an AVIF picture has them, too, and no `moov`.
         box(b"ftyp", b"isom", bytes(4)),
-        box(b"ftyp", b"heic", bytes(4), b"mif1heic") + box(b"meta", bytes(40)) + box(b"mdat", bytes(40)),
+        box(b"ftyp", b"avif", bytes(4), b"mif1avif") + box(b"meta", bytes(40)) + box(b"mdat", bytes(40)),
+        # "heic" as a version, across two kinds, and behind the box: none of them says what it is.
+        box(b"ftyp", b"mif1", b"heic", b"mif1xhei", b"cxxx") + box(b"heic"),
         # An animated AVIF: a movie of pictures.
         box(b"ftyp", b"avis", bytes(4)) + box(b"moov", box(b"trak", box(b"mdia", box(b"hdlr", bytes(8), b"pict", bytes(12))))),
         # The eleven bits an MP3 frame begins with: in a text of two bytes a letter, and by chance.
@@ -82,6 +86,13 @@ def test_the_name_says_nothing(tmp_path: Path, name: str) -> None:
 )
 def test_an_ordinary_file(tmp_path: Path, data: bytes) -> None:
     assert of(tmp_path, data) is None
+
+
+@pytest.mark.parametrize("kinds", [b"heic", b"mif1\0\0\0\0mif1heic", b"msf1\0\0\0\0hevcheis"])
+def test_heic_by_any_of_its_kinds(tmp_path: Path, kinds: bytes) -> None:
+    """Shown on the page, and never called a picture that an agent can open."""
+    assert of(tmp_path, box(b"ftyp", kinds)) == Media("image/heic")
+    assert "image/heic" in media.DRAWN and "image/heic" not in media.PICTURES
 
 
 def movie(handler: bytes, *header: bytes) -> bytes:

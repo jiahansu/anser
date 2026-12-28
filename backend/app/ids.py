@@ -7,6 +7,7 @@ import re
 import secrets
 import unicodedata
 from typing import NamedTuple
+from urllib.parse import unquote
 
 # No 0/o, 1/i/l: people read these aloud and type them.
 _ID_ALPHABET = "23456789abcdefghjkmnpqrstuvwxyz"
@@ -16,6 +17,7 @@ AGENT_ID = re.compile(rf"a-[{_ID_ALPHABET}]{{8}}")
 GROUP_ID = re.compile(rf"g-[{_ID_ALPHABET}]{{12}}")
 QUESTION_ID = re.compile(rf"q-[{_ID_ALPHABET}]{{8}}")
 FILE_ID = re.compile(rf"f-[{_ID_ALPHABET}]{{8}}")
+KEY_LENGTH = 54
 # The id inside says whose key it is, so nothing but the epoch has to be stored.
 _KEY = re.compile(rf"ak_(?P<id>[{_ID_ALPHABET}]{{8}})(?P<mac>[A-Za-z0-9_-]{{43}})")
 # The real shape only, also when it was cut. The id part has no underscore, so `break_on_...` passes.
@@ -133,7 +135,15 @@ def contains_agent_key(text: str) -> bool:
 
 
 def contains_file_link(text: str) -> bool:
-    return _LINK_IN_TEXT.search(text) is not None
+    """Also one in percent escapes, which a server reads all the same, and those escaped again: `%2566` is `%66` is `f`."""
+    for _ in range(8):
+        if _LINK_IN_TEXT.search(text):
+            return True
+        plain = unquote(text)
+        if plain == text:
+            break
+        text = plain
+    return False
 
 
 def key_file_name(secret: str, session_hash: bytes) -> str:

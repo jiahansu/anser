@@ -15,7 +15,7 @@ from app.db import lock_group
 from app.errors import Code, DomainError
 from app.events import HintType, send_hint
 from app.models import ActorType, Agent, Group, GroupPicture, Membership, MemberStatus, Message, PauseReason, RequestKind, User
-from app.services import checks, identity, limits, oplog, post
+from app.services import checks, identity, limits, oplog, post, receipts
 from app.services.names import OPEN
 from app.services.oplog import Action, Actor
 from app.settings import get_settings
@@ -391,6 +391,7 @@ async def set_lead(session: AsyncSession, user_id: UUID, group_ref: str, agent_r
     user = await session.get_one(User, user_id)
     event = {**_place(group), "by": user.display_name}
     old = await lead_fields(session, group)
+    before = members.get(group.lead_agent_id) if group.lead_agent_id else None
     if agent_ref is None:
         had_todo = group.lead_lost_at is not None
         group.lead_agent_id = group.lead_set_at = group.lead_lost_at = None
@@ -412,15 +413,23 @@ async def set_lead(session: AsyncSession, user_id: UUID, group_ref: str, agent_r
         oplog.record(session, oplog.by_user(user_id), Action.LEAD_SET, group_id=group.id, agent_id=agent.id, name=member.name)
         told = {"type": Event.LEAD_SET, "lead": member.name, "lead_id": agent.public_id, **event}
         await post.announce(session, group, members, told)
+    if before is not None:
+        await _leads_no_more(session, before)
     await hint_group(session, group)
     await send_hint(session, HintType.TODO)
     return group
 
 
+async def _leads_no_more(session: AsyncSession, agent: Agent) -> None:
+    """Its private chat with the group's owner ends with the role. It must be locked."""
+    await session.flush()
+    await receipts.drop_private_of_others(session, agent)
+
+
 async def lose_lead(session: AsyncSession, group: Group, members: Mapping[UUID, Agent], name: str, reason: str) -> None:
     """The lead is gone: kicked, left, lapsed, or offline for too long. Nobody replaces it but a user.
 
-    The group and `members`, its remaining active agents, must be locked. `reason`: a key of the texts.
+    The group, the lead and `members`, the active agents that remain, must be locked. `reason`: a key of the texts.
     """
     agent_id = group.lead_agent_id
     lead = await session.get_one(Agent, agent_id)
@@ -429,5 +438,6 @@ async def lose_lead(session: AsyncSession, group: Group, members: Mapping[UUID, 
     oplog.record(session, oplog.SYSTEM, Action.LEAD_LOST, group_id=group.id, agent_id=agent_id, name=name, reason=reason)
     event = {"type": Event.LEAD_LOST, "lead": name, "lead_id": lead.public_id, **_place(group), "reason": reason}
     await post.announce(session, group, members, event)
+    await _leads_no_more(session, lead)
     await hint_group(session, group)
     await send_hint(session, HintType.TODO)

@@ -26,14 +26,23 @@ services:
     dns: [127.0.0.1]
     build:
       dockerfile_inline: |
+        ARG HEIC_DECODER=0
+        FROM scratch AS heic-0
+        WORKDIR /nginx
+        FROM scratch AS heic-1
+        COPY vendor/libheif/nginx.map /nginx/heic.map
+        FROM heic-$${HEIC_DECODER:-0} AS heic
         FROM nginx:1.30.9-alpine
         RUN rm -rf /usr/share/nginx/html/* /etc/nginx/conf.d/* && mkdir /usr/share/nginx/html/assets \
           && echo '<!doctype html><div id=app>page</div>' > /usr/share/nginx/html/index.html \
           && echo '<svg/>' > /usr/share/nginx/html/favicon.svg \
           && echo '{}' > /usr/share/nginx/html/site.en.webmanifest \
           && echo 'picture' > /usr/share/nginx/html/apple-touch-icon.png \
-          && echo 'console.log(1)' > /usr/share/nginx/html/assets/index-abc123.js
+          && echo 'console.log(1)' > /usr/share/nginx/html/assets/index-abc123.js \
+          && echo 'postMessage(1)' > /usr/share/nginx/html/assets/heic.worker-abc123.js \
+          && head -c 4096 /dev/zero > /usr/share/nginx/html/assets/libheif-abc123.wasm
         COPY nginx.conf /etc/nginx/templates/nginx.conf.template
+        COPY --from=heic /nginx/ /etc/nginx/csp/
         ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp NGINX_ENVSUBST_FILTER=^YANSHU_ YANSHU_API_TIMEOUT=4s
         USER nginx
         CMD ["nginx", "-c", "/tmp/nginx.conf"]
