@@ -21,7 +21,8 @@ ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1
 COPY --from=build /opt/venv /opt/venv
 WORKDIR /srv
-COPY --chmod=u=rwX,go=rX . .
+# In numbers: Docker before 28.1 refuses "u=rwX,go=rX" or drops every x.
+COPY --chmod=755 . .
 USER 10001
 EXPOSE 8000
 # env -i: the process that draws pictures (app/picture_worker.py) must find no other one with the secrets in its environment.

@@ -71,6 +71,15 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e -- --shard=${{ matrix.part }}/4
 
+  stack:
+    name: The images build, the whole stack starts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, lfs: true }
+      - run: .agents/skills/backend-api-test/scripts/services.sh ensure # good only when /healthz answers 200 at both doors
+
   deploy:
     name: Packaging, release gate and hooks
     runs-on: ubuntu-24.04

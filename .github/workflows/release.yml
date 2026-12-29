@@ -28,9 +28,9 @@ jobs:
           [ "$passed" -gt 0 ] || { echo "::error::ci.yml has not passed on this commit: wait for it, then run this job again"; exit 1; }
       - run: python3 .agents/skills/backend-api-test/scripts/run_api_tests.py
       - run: tar -czf api_test.tar.gz api_test
-        if: always()
+        if: always() && hashFiles('api_test/**') != '' # nothing there: the test never began
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: always() && hashFiles('api_test.tar.gz') != ''
         with: { name: api_test, path: api_test.tar.gz, if-no-files-found: error }
 
   publish:

@@ -145,6 +145,7 @@ print("; ".join(bad))' "$cache")
   # The first start after an update or a restore may have much to do. Docker calls it unhealthy no sooner than host.sh stops waiting.
   is "a backend that is still starting has as long as host.sh waits for it, and a quick one is seen at once" "180 --start-interval=1s" \
     "$( (grep -oE -- '--start-period=[0-9]+' "$ROOT/backend/Dockerfile"; grep -oE -- '--wait-timeout [0-9]+|wait_healthy "\$service" [0-9]+' "$ROOT/deploy/host.sh") | grep -oE '[0-9]+$' | sort -u | xargs) $(grep -oE -- '--start-interval=[^ ]+' "$ROOT/backend/Dockerfile")"
+  is "modes in the Dockerfiles are numbers: Docker before 28.1 refuses letters, or drops every x" "" "$(git -C "$ROOT" grep -nE -- '--chmod=[^0-7]' -- '*Dockerfile')"
   has "the default timeout of ordinary routes is 60 s" 'ANSER_API_TIMEOUT=60s' "$(cat "$ROOT/frontend/Dockerfile")"
   is "nginx gives up connecting to a backend that is gone after 5 s" 1 "$(grep -c '^ *proxy_connect_timeout 5s;' "$ROOT/frontend/nginx.conf")"
 
