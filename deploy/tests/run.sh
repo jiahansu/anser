@@ -3252,6 +3252,9 @@ skill() {
   for i in TUNNEL_TOKEN=a ANSER_KEY_SECRET=a POSTGRES_PASSWORD=a ANSER_AUTH_MICROSOFT_CLIENT_SECRET=a ANSER_AUTH_GOOGLE_CLIENT_SECRET=a; do out=$(set_it "$i"); is "a secret is refused: ${i%=*}" 1 $?; done
   has "a name that is no setting" 'no setting of' "$(set_it ANSER_NOTHING=1)"
 
+  # Claude Code lists only what has a link in its own folder.
+  for name in "$ROOT"/.agents/skills/*/; do name=$(basename "$name"); is "the skill $name is linked for Claude Code" "../../.agents/skills/$name" "$(readlink "$ROOT/.claude/skills/$name")"; done
+
   # What SKILL.md sends its reader to.
   for name in "Microsoft" "Google" "Zone rules" "Tunnel"; do has "DEPLOY.md has: $name" "^### $name\$" "$(cat "$ROOT/deploy/DEPLOY.md")"; done
   for name in "A shared host" "Versions" "Renewing the Microsoft credential" "The first administrator's address was wrong" "When something is wrong"; do has "OPERATIONS.md has: $name" "^## $name\$" "$(cat "$ROOT/deploy/OPERATIONS.md")"; done
