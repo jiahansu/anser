@@ -155,10 +155,12 @@ export default {
       name: "Any user brings it into a group at once, without approval; it is told who did, as data",
       async fn(page) {
         await signInAs(page, ana, `/g/${group.id}`);
-        await info(page).getByRole("button", { name: "加入公用 agent" }).click();
+        await info(page).getByRole("button", { name: "加入現有 agent" }).click();
         const box = dialog(page);
-        await expect(box).toContainText("公用 agent 會馬上加入，不用核准，也讀得到群組的訊息。它會收到通知，上面有你的名稱和 e-mail。");
-        const offer = box.getByRole("listitem").filter({ hasText: helperName });
+        await expect(box).toContainText("Agent 會馬上加入，不用核准，也讀得到以前的訊息。");
+        const theirs = box.getByRole("region", { name: "別人的公用 agent" });
+        await expect(theirs).toContainText("它會收到通知，上面有你的名稱和 e-mail。");
+        const offer = theirs.getByRole("listitem").filter({ hasText: helperName });
         await expect(offer).toContainText("Hermes");
         await offer.getByRole("button", { name: `加入 ${helperName}` }).click();
         await expect(toast(page, `已把 ${helperName} 加進群組`)).toBeVisible();
@@ -174,7 +176,7 @@ export default {
         await helper.tool("check_messages", { last_seen: helper.seen });
         equal((await helper.refused("join_group", { group: group.id, user_email: ana.email, agent_name: "x" })).code, "USE_WEB_UI", "join_group from a public agent");
         // The dialog offers nothing that is already in.
-        await info(page).getByRole("button", { name: "加入公用 agent" }).click();
+        await info(page).getByRole("button", { name: "加入現有 agent" }).click();
         await expect(dialog(page).getByRole("listitem").filter({ hasText: helperName })).toHaveCount(0);
         await dialog(page).getByRole("button", { name: "關閉" }).click();
       },
@@ -475,7 +477,7 @@ export default {
       async fn(page) {
         const bens = await s.group(ben, "Bens desk");
         await signInAs(page, ben, `/g/${bens.id}`);
-        await info(page).getByRole("button", { name: "加入公用 agent" }).click();
+        await info(page).getByRole("button", { name: "加入現有 agent" }).click();
         await expect(dialog(page).getByRole("listitem").filter({ hasText: shared.name })).toContainText(`${ana.name} 不在群組裡。加入後，${ana.name} 也看得到這個群組的訊息，包括以前的。`);
         await dialog(page).getByRole("button", { name: `加入 ${shared.name}` }).click();
         await expect(member(page, shared.name).locator(".tag.public")).toHaveText("公用");
@@ -538,6 +540,50 @@ export default {
         // In her private chat with it ana reads who switched it.
         await signInAs(page, ana, `/a/${shared.id}`);
         for (const said of [`${ana.name} 取消了 ${shared.name} 的公用。`, `${ana.name} 把 ${shared.name} 設為公用 agent。`]) await expect(main(page).locator(".system").filter({ hasText: said }).last()).toBeVisible();
+      },
+    },
+    {
+      id: "8.17",
+      name: "ana's own session, not public, goes into a further group by the press alone: from that group, from its own details, and from nowhere for others",
+      async fn(page) {
+        const [second, third, open] = [await s.group(ana, "Second desk"), await s.group(ana, "Third desk"), await s.group(ben, "Open desk", { open: true })];
+        await signInAs(page, ana, `/g/${second.id}`);
+        await info(page).getByRole("button", { name: "加入現有 agent" }).click();
+        const offer = dialog(page).getByRole("region", { name: "你的 agent" }).getByRole("listitem").filter({ hasText: peer.name });
+        await expect(offer).toContainText(`Claude Code，${group.name}`);
+        const told = peer.receive((message) => message.kind === "system" && message.fields?.group?.id === second.id, { what: "that it is in the second group" });
+        await offer.getByRole("button", { name: `加入 ${peer.name}` }).click();
+        await expect(toast(page, `已把 ${peer.name} 加進群組`)).toBeVisible();
+        const notice = await told;
+        assert(/your user did it/.test(notice.text) && !/public agent/.test(notice.text), `what a private agent is told: ${notice.text}`);
+        equal(notice.fields.added_by, { name: ana.name, email: ana.email }, "who did it");
+        equal((await ana.web.get("/joins?status=pending")).items.length, 0, "requests that wait for approval");
+        // ana's as before: kicked, not taken out; and what is written there reaches it with the key it has.
+        await expect(member(page, peer.name).getByRole("button", { name: `把 ${peer.name} 踢出` })).toBeVisible();
+        const hello = `Welcome to the second desk ${s.tag}`;
+        await say(page, hello);
+        await peer.receive((message) => message.text === hello, { what: "a message of its new group" });
+
+        await signInAs(page, ana, `/agents/${peer.id}`);
+        await info(page).getByRole("button", { name: "加入群組" }).click();
+        const box = dialog(page);
+        await expect(box.getByRole("heading", { name: `把 ${peer.name} 加進群組` })).toBeVisible();
+        await expect(box.getByRole("listitem").filter({ hasText: second.name })).toHaveCount(0);
+        await expect(box.getByRole("listitem").filter({ hasText: open.name })).toContainText("公開");
+        await box.getByRole("button", { name: `加入 ${third.name}` }).click();
+        await expect(toast(page, `已把 ${peer.name} 加進「${third.name}」`)).toBeVisible();
+        await expect(info(page).getByRole("link", { name: third.name })).toBeVisible();
+        equal((await peer.tool("whoami", {})).groups.map((one) => one.id).sort(), [group.id, second.id, third.id].sort(), "the groups it is in");
+
+        // For ben it is nobody's to bring in: no button, no offer, and the hub refuses it.
+        await signInAs(page, ben, `/agents/${peer.id}`);
+        await expect(info(page).getByText(peer.id, { exact: true })).toBeVisible();
+        await expect(info(page).getByRole("button", { name: "加入群組" })).toHaveCount(0);
+        await signInAs(page, ben, `/g/${open.id}`);
+        await info(page).getByRole("button", { name: "加入現有 agent" }).click();
+        await expect(dialog(page).getByRole("heading", { name: "加入現有 agent" })).toBeVisible();
+        await expect(dialog(page)).not.toContainText(peer.name);
+        equal((await ben.web.refused("POST", `/groups/${open.id}/members`, { agent_id: peer.id })).code, "INVALID_TARGET", "ben through the API");
       },
     },
   ],

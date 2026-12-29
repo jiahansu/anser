@@ -91,6 +91,14 @@ export const screens: Screen[] = [
     await choose(page, 'chen@example.com', tr('users.disable.aria', { email: 'chen@example.com' }))
     await opened(page, tr('users.disable.title', { email: 'chen@example.com' }))
   } },
+  { name: 'users-menu-unused', path: '/me/users', before: (mock) => mock.do('addUser', 'sun@example.com', 'sun', 'active'), after: async (page) => {
+    await more(page, 'sun@example.com').click()
+    await expect(page.getByRole('menuitem').first()).toBeFocused()
+  } },
+  { name: 'dialog-withdraw-user', path: '/me/users', before: (mock) => mock.do('addUser', 'sun@example.com', 'sun', 'active'), after: async (page) => {
+    await choose(page, 'sun@example.com', tr('users.withdraw.aria', { email: 'sun@example.com' }))
+    await opened(page, tr('users.withdraw.title', { email: 'sun@example.com' }))
+  } },
   { name: 'standing-rename', path: '/me/standing', after: async (page) => {
     await press(page, tr('common.action.renameOne', { name: HELPER }))
     await expect(main(page).getByRole('textbox', { name: tr('common.label.name'), exact: true }).first()).toBeFocused()

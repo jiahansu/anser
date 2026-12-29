@@ -46,7 +46,8 @@ SILENT=$(hook_value silent) # deploy/tests does not wait for two minutes each ti
 # shellcheck source=backup_stage.sh
 . "$HERE/backup_stage.sh"
 PIECES=$(cat "$HERE/backup_pieces.pl") TARGET=$(cat "$HERE/backup_target.sh") TRIAL=$(cat "$HERE/backup_trial.sh")
-HUB_SQL=$(cat "$HERE/backup_hub.sql") BY_HAND=$(cat "$HERE/backup_restore.txt") BY_HAND_AGE=$(cat "$HERE/backup_restore_encrypted.txt")
+HUB_SQL=$(cat "$HERE/backup_hub.sql") BY_HAND=$(cat "$HERE/backup_restore.txt") BY_HAND_AGE=$(cat "$HERE/backup_restore_encrypted.txt") AFTER=$(unrepeat_sql)
+BY_HAND=${BY_HAND/-- AFTER/"$AFTER"} BY_HAND_AGE=${BY_HAND_AGE/-- AFTER/"$AFTER"}
 # shellcheck disable=SC2034 # both for backup_stage.sh
 HUB=$DIR SECRET=$(env_value ANSER_KEY_SECRET)
 JOURNAL=$BACKUPS/runs.tsv FACTS=$BACKUPS/facts O=$BACKUPS/.said

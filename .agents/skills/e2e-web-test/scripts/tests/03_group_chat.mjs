@@ -2,7 +2,7 @@
 // list around it, and the group's own settings (name, deletion, icon and picture, announcement).
 "use strict";
 
-import { assert, bubble, clockOf, composer, dialog, equal, eventually, expect, heard, info, list, main, quarters, quartersOf, say, scenario, secondBrowser, signInAs, sleep, strip, toast } from "../lib/harness.mjs";
+import { assert, bubble, clockOf, composer, dialog, equal, eventually, expect, heard, info, list, main, messageMenu, quarters, quartersOf, say, scenario, secondBrowser, signInAs, sleep, strip, toast } from "../lib/harness.mjs";
 import { media } from "../lib/pictures.mjs";
 
 const s = scenario("03");
@@ -122,6 +122,8 @@ export default {
         await expect(composer(page).getByLabel("傳給")).toHaveValue("all");
         await expect(composer(page).getByRole("textbox")).toHaveAttribute("placeholder", "對全群組說");
         await composer(page).getByRole("textbox").fill(text);
+        await expect(composer(page).getByRole("button", { name: "廣播" })).toHaveText("");
+        await expect(composer(page).getByRole("button", { name: "廣播" })).toHaveAttribute("title", "廣播");
         await composer(page).getByRole("button", { name: "廣播" }).click();
         await expect(bubble(page, text)).toHaveClass(/mine/);
         await expect(bubble(page, text).locator("header")).toContainText("你");
@@ -743,33 +745,85 @@ export default {
     },
     {
       id: "3.26",
-      name: "複製訊息: behind every time an icon copies the text as written, of an agent, of a person, of a question with its choices",
+      name: "複製訊息: the right mouse button, or Enter, opens the menu of a message; it copies the text as written, of an agent, of a person, of a question with its choices",
       async fn(page) {
         await openGroup(page);
         const written = `**結論** ${s.tag}：\n\n1. 先跑測試\n2. 再合併\n\n| 測試 | 通過 |\n|---|--:|\n| 訂單 | 41 |`;
         const mineToo = `收到 ${s.tag}\n明天部署`;
-        const copy = async (one, text, what) => {
-          const icon = one.getByRole("button", { name: "複製訊息", exact: true });
-          await expect(icon).toBeVisible();
-          await icon.click();
-          await expect(one.getByRole("button", { name: "已複製訊息" })).toBeVisible();
-          await heard(page, "已複製訊息");
+        const copy = async (one, text, choices, what) => {
+          await expect(one.locator("footer button")).toHaveCount(0);
+          const menu = await messageMenu(page, one);
+          await expect(menu.getByRole("menuitem")).toHaveText(choices);
+          await menu.getByRole("menuitem", { name: "複製", exact: true }).click();
+          await expect(menu).toBeHidden();
+          await expect(toast(page, "已複製訊息").first()).toBeVisible();
           equal(await page.evaluate(() => navigator.clipboard.readText()), text, what);
         };
         await mine.send(`${written}\u200b\u{e0041}`, "all", group.id);
-        await copy(bubble(page, `結論 ${s.tag}`), written, "the agent's message in the clipboard");
+        await copy(bubble(page, `結論 ${s.tag}`), written, ["回覆", "複製"], "the agent's message in the clipboard");
         await say(page, mineToo);
-        await copy(bubble(page, `收到 ${s.tag}`), mineToo, "the person's message in the clipboard");
+        await copy(bubble(page, `收到 ${s.tag}`), mineToo, ["回覆", "複製"], "the person's message in the clipboard");
         const asked = `先部署哪一個？ ${s.tag}`;
         const question = await mine.tool("ask_user", { text: asked, group: group.id, options: ["訂單", "退款"] });
-        await copy(bubble(page, asked), `${asked}\n\n- 訂單\n- 退款`, "the question in the clipboard");
+        await copy(bubble(page, asked), `${asked}\n\n- 訂單\n- 退款`, ["複製"], "the question in the clipboard");
         await mine.tool("resolve_question", { question_id: question.question_id, withdrawn: true });
 
-        await bubble(page, asked).locator("footer .btn").focus();
+        await bubble(page, asked).locator(".opener").focus();
         await page.keyboard.press("ArrowUp");
-        await expect(bubble(page, `收到 ${s.tag}`).locator("footer .btn")).toBeFocused();
+        await expect(bubble(page, `收到 ${s.tag}`).locator(".opener")).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(page.getByRole("menuitem", { name: "回覆", exact: true })).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(bubble(page, `收到 ${s.tag}`).locator(".opener")).toBeFocused();
         await expect(main(page).locator(".system").first()).toBeAttached();
         await expect(main(page).locator(".system button")).toHaveCount(0);
+      },
+    },
+    {
+      id: "3.27",
+      name: "回覆一則訊息: the line above the text field, to the agent that wrote; the quote leads to the original; the agent learns which message is meant",
+      async fn(page) {
+        await openGroup(page);
+        await mine.drain();
+        const [first, second] = [`合約測試 41 項通過，2 項失敗 ${s.tag}`, `換一件事：文件寫好了 ${s.tag}`];
+        await mine.send(first, "all", group.id);
+        await mine.send(second, "all", group.id);
+        await expect(bubble(page, second)).toBeVisible();
+        const form = composer(page);
+        const to = form.getByLabel("傳給");
+        const chosen = () => to.evaluate((el) => el.selectedOptions[0].text);
+        const everyone = await chosen();
+        const answer = async (text) => (await messageMenu(page, bubble(page, text).first())).getByRole("menuitem", { name: "回覆", exact: true }).click();
+
+        await answer(first);
+        const line = form.locator(".reply");
+        await expect(line).toContainText(`回覆 ${mine.name}：${first}`);
+        // Behind the name may stand that it does not wait at this moment.
+        assert((await chosen()).startsWith(`只傳給 ${mine.name}`), `to the agent that wrote it, not to ${await chosen()}`);
+        await page.keyboard.press("Escape");
+        await expect(line).toHaveCount(0);
+        equal(await chosen(), everyone, "given up: to whom it was before");
+
+        await answer(first);
+        await say(page, `先跳過這兩項 ${s.tag}`);
+        await expect(line).toHaveCount(0);
+        equal(await chosen(), everyone, "sent: for everyone again");
+        const quote = bubble(page, `先跳過這兩項 ${s.tag}`).getByRole("button", { name: /^回覆的訊息：/ });
+        await expect(quote).toContainText(mine.name);
+        await expect(quote).toContainText(first);
+        await quote.click();
+        // The original, not the reply that quotes it.
+        await expect(main(page).locator(".item.found")).toContainText(first);
+        await expect(main(page).locator(".item.found")).not.toContainText("先跳過這兩項");
+
+        const got = (await mine.tool("check_messages")).messages.find((one) => one.text === `先跳過這兩項 ${s.tag}`);
+        equal([got.reply_to.from, got.reply_to.text], ["you", first], "what the agent is told");
+        // A person of the group sees the quote, too; what the agent gets of an ordinary message says nothing of one.
+        const seen = (await ben.web.get(`/groups/${group.id}/messages?limit=5`)).items.find((one) => one.text === `先跳過這兩項 ${s.tag}`);
+        equal([seen.reply_to.text, seen.reply_to.sender.name], [first, mine.name], "on ben's page");
+        await say(page, `好了 ${s.tag}`);
+        const plain = (await mine.tool("check_messages")).messages.find((one) => one.text === `好了 ${s.tag}`);
+        assert(!("reply_to" in plain), "no reply, no word of one");
       },
     },
   ],

@@ -37,6 +37,8 @@ INSTALLED: dict[str, str] = {
     "0008_host_names_told_before.py": "b2a28db87a0c9543b728b4b8326d903be3aa8b6e74f0aa9156854fbe4f5060cd",
     "0009_backup.py": "bbd7f32844c81d6374aa0453a0a36b2227b16cc860fd95a783fd38ba25d2d0fa",
     "0010_group_people.py": "a77f30d3ff6ff4774d1bb2a93f3ee31c9a807b92e7826f63b40cd2833c974543",
+    "0011_reply_to.py": "0cdd10fe4819b9e210a364aae7202ff0b9768d34a753f5fe8350731cdb047735",
+    "0012_second_identity.py": "94f46a4cd547dbd467ec4faf10c93e20761a80f6ecbcb8f5f8fc2e82f78f5cf8",
 }
 
 type Migrate = Callable[..., subprocess.CompletedProcess[str]]
@@ -372,14 +374,13 @@ def test_the_backups_take_nothing_and_leave_nothing(migrate: tuple[str, Migrate]
 
 def test_the_people_of_groups_come_and_go_without_a_trace(migrate: tuple[str, Migrate]) -> None:
     """0010 on a database in use makes empty tables: who is in a group is decided at the first start (test_first_people.py)."""
-    url, run = migrate
+    url, _ = migrate
     _alembic(url, "upgrade", "0003")
     ann = asyncio.run(_with_hermes(url))["ann"]
     _alembic(url, "upgrade", "0009")
     before = asyncio.run(_everything(url))
     for _ in range(2):
-        done = run()
-        assert done.returncode == 0, done.stderr
+        _alembic(url, "upgrade", "0010")
         after = asyncio.run(_everything(url))
         assert after.keys() - before.keys() == {"group_people", "group_invitations"}
         assert after["group_people"] == after["group_invitations"] == []
@@ -399,6 +400,62 @@ def test_the_people_of_groups_come_and_go_without_a_trace(migrate: tuple[str, Mi
         )
         _down(url, "0009")
         assert asyncio.run(_everything(url)) == before
+
+
+def test_replies_come_and_go_without_a_trace(migrate: tuple[str, Migrate]) -> None:
+    """0011 on a database in use: one empty column, beside which the release before goes on writing."""
+    url, run = migrate
+    _alembic(url, "upgrade", "0003")
+    asyncio.run(_with_hermes(url))
+    _alembic(url, "upgrade", "0010")
+    said = (
+        "INSERT INTO messages (group_id, kind, audience, sender_type, sender_name, body) SELECT id, 'system', 'group', 'system', "
+    )
+    for body in ("one", "two"):
+        asyncio.run(_run(url, f"{said} 'Anser', '{body}' FROM groups"))
+    before = asyncio.run(_everything(url))
+    assert len(before["messages"]) == 2
+    for _ in range(2):
+        done = run()
+        assert done.returncode == 0, done.stderr
+        after = asyncio.run(_everything(url))
+        same = before.keys() - {"messages", "alembic_version"}
+        assert after.keys() == before.keys() and {t: after[t] for t in same} == {t: before[t] for t in same}
+        rows = [json.loads(row) for row in after["messages"]]
+        assert [row.pop("reply_to_id") for row in rows] == [None] * len(rows)
+        assert sorted(rows, key=str) == sorted((json.loads(row) for row in before["messages"]), key=str)
+        # Replies that were written hold nothing back: they stay messages.
+        asyncio.run(_run(url, "UPDATE messages SET reply_to_id = (SELECT id FROM messages LIMIT 1)"))
+        _down(url, "0010")
+        assert asyncio.run(_everything(url)) == before
+
+
+def test_a_second_way_to_sign_in_comes_and_goes(migrate: tuple[str, Migrate]) -> None:
+    """0012: no row changes; back, the ways by Google go and the accounts stay."""
+    url, run = migrate
+    _alembic(url, "upgrade", "0011")
+    person = (
+        "INSERT INTO users (email, display_name, status, is_admin, connect_tag) "
+        "VALUES ('{0}@example.com', '{0}', 'active', false, '{0:2<8}')"
+    )
+    way = "INSERT INTO user_identities (user_id, tid, oid) SELECT id, '{1}', '{2}' FROM users WHERE display_name = '{0}'"
+    for name in ("ann", "bob"):
+        asyncio.run(_run(url, person.format(name)))
+    asyncio.run(_run(url, way.format("ann", "tenant", "a")))
+    before = asyncio.run(_everything(url))
+    for _ in range(2):
+        done = run()
+        assert done.returncode == 0, done.stderr
+        after = asyncio.run(_everything(url))
+        assert {**after, "alembic_version": None} == {**before, "alembic_version": None}
+        for name, number in (("ann", "1"), ("bob", "2")):
+            asyncio.run(_run(url, way.format(name, "accounts.google.com", number)))
+        with pytest.raises(asyncpg.UniqueViolationError):
+            asyncio.run(_run(url, way.format("ann", "accounts.google.com", "3")))
+        _down(url, "0011")
+        assert asyncio.run(_everything(url)) == before
+        with pytest.raises(asyncpg.UniqueViolationError):
+            asyncio.run(_run(url, way.format("ann", "accounts.google.com", "1")))
 
 
 async def test_backup_settings_hold_only_what_the_host_can_read(db: Database) -> None:

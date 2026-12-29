@@ -55,9 +55,11 @@
       "file_expired": "文件过期",
       "file_deleted": "删除文件",
       "signed_in": "登录",
+      "identity_added": "新增登录方式",
       "connect_code_replaced": "更换连接码",
       "user_requested": "申请账号",
       "user_added": "预先批准账号",
+      "user_withdrawn": "撤回预先批准",
       "user_approved": "批准账号",
       "user_rejected": "拒绝账号",
       "user_disabled": "停用账号",
@@ -173,9 +175,11 @@
       "file_expired": "{agent} 分享的文件“{file}”过期，已清除",
       "file_deleted": "{who} 删除了 {agent} 分享的文件“{file}”",
       "signed_in": "{who} 登录",
+      "identity_added": "{who} 现在也用 {way} 登录",
       "connect_code_replaced": "{who} 更换了自己的连接码",
       "user_requested": "{user} 申请使用",
       "user_added": "{who} 预先批准 {user}",
+      "user_withdrawn": "{who} 撤回 {user} 的预先批准",
       "user_approved": {
         "domain": "{user} 的账号自动批准：{domain} 是免审批的域名",
         "other": "{who} 批准 {user} 的账号"

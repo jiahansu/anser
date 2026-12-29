@@ -174,12 +174,13 @@ async def end_all(
 
     `reason`: `removed`, `owner_disabled`, `disabled` (without a session), `taken_out` (no longer public) or `lapsed`. `told`:
     the groups get a system message. `close_requests`: what the agents still ask for is refused, too. `silent_before`: only
-    agents that were not seen since then; the others are returned untouched. `brought_in`: only where another user than its
+    agents that were not seen since then, and not where their own user brought them in since; the others are returned untouched.
+    `brought_in`: only where another user than its
     own brought it in, and private groups that its own user is not in: there an agent is only as a public one.
     """
     active_ones = [Membership.agent_id.in_(agent_ids), Membership.status == MemberStatus.ACTIVE]
+    own = select(Agent.user_id).where(Agent.id == Membership.agent_id).scalar_subquery()
     if brought_in:
-        own = select(Agent.user_id).where(Agent.id == Membership.agent_id).scalar_subquery()
         active_ones.append(or_(Membership.user_id != own, access.user_outside()))
     in_groups = select(Membership.group_id).where(*active_ones)
     found, active, agents = await lock_groups_with_members(session, await session.scalars(in_groups.distinct()), *agent_ids)
@@ -189,6 +190,7 @@ async def end_all(
     if silent_before is not None:
         agent_ids = [i for i in agent_ids if not ((seen := agents[i].last_seen_at) and seen > silent_before)]
         active_ones[0] = Membership.agent_id.in_(agent_ids)
+        active_ones.append(or_(Membership.joined_at <= silent_before, Membership.user_id != own))
     out = reason in REASONS[Event.REMOVED]
     actor = oplog.by_user(by.id) if by else oplog.SYSTEM
     for group in found.values():
@@ -229,7 +231,7 @@ async def end_all(
 
 async def lapse(session: AsyncSession, agent_id: UUID, silent_before: datetime) -> bool:
     """For the sweeper: a session that fell silent for days leaves its groups, and is public no more: nobody should write to a
-    closed terminal. Log rows, no message to the groups."""
+    closed terminal. Log rows, no message to the groups. Where its own user brought it in meanwhile it has as long from then."""
     agents = await end_all(session, [agent_id], MemberStatus.LAPSED, "lapsed", told=False, silent_before=silent_before)
     agent = agents[agent_id]
     if agent.last_seen_at and agent.last_seen_at > silent_before:

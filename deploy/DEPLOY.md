@@ -11,7 +11,7 @@ An agent can lead you through it: say "Deploy this to my host" to a CLI that is 
 |---|---|
 | 1. A look at the host, then the folder and the settings file | `remote.sh` on your machine |
 | 2. What the administrator of the host confirms | The administrator of the host |
-| 3. Microsoft sign-in: the certificate | Microsoft Entra, your machine |
+| 3. How people sign in: Microsoft, Google, or both | Microsoft Entra or the Google Cloud console, your machine |
 | 4. Tunnel, zone rules, outage notice | Cloudflare |
 | 5. Test, then install | Your machine |
 | 6. Reboot test, or its stand-in | The host, with its administrator |
@@ -27,6 +27,9 @@ mkdir -p private && echo 'ANSER_DEPLOY_HOST=<host>' >> private/deploy.env      #
 ```
 
 `remote.sh -n <command>` shows what a command would do, without connecting.
+
+Lines here end with remarks after a `#`. In zsh, the shell of a Mac, type `setopt interactivecomments` once before you paste them: without it they are taken for
+more words of the command.
 
 **Reaching the host.** `ssh <host> true` must work from your machine without asking for anything. If it is reached through a jump host
 only, in `~/.ssh/config` on your machine:
@@ -120,14 +123,20 @@ Three more things to settle with the administrator when the host is shared:
   administrator runs once `sudo loginctl enable-linger <user>`. Until then `check` shows `FAIL` for the backup job.
 - **A firewall for outgoing connections:** the host must reach Docker Hub, `ghcr.io`, PyPI, the npm registry and Alpine's package
   servers over HTTPS when a version is built (with `HEIC_DECODER=1` also `github.com` and
-  `release-assets.githubusercontent.com`), and Cloudflare (TCP and UDP 7844) for the tunnel.
+  `release-assets.githubusercontent.com`), Cloudflare (TCP and UDP 7844) for the tunnel, and for signing in
+  `login.microsoftonline.com`, or `oauth2.googleapis.com` and `www.googleapis.com` for Google.
 
 **Check:** `deploy/remote.sh check` ends without `FAIL`. The two `?` lines "not visible from a shell" stay: they are the
 questions above. Run `check` again after an upgrade of the host's system or of Docker.
 
-## 3. Microsoft sign-in
+## 3. How people sign in
 
-This is the only way to sign in. The site proves itself to Microsoft with a certificate: a private key that is made on
+With Microsoft 365, with Google, or with both: the page has a button for each one whose settings are in `.env`, and says nothing of
+the other. At least one is needed. `check` and `up` name what is missing when a set is not complete.
+
+### Microsoft
+
+The site proves itself to Microsoft with a certificate: a private key that is made on
 your machine and never shown anywhere (the commands: OPERATIONS.md, "Renewing the Microsoft credential", point 1), and its
 certificate, which is uploaded to the app registration. In [Entra](https://entra.microsoft.com) > App registrations, make one for
 accounts of your own tenant only, or open the one you have:
@@ -148,12 +157,55 @@ In step 5 set `ANSER_AUTH_MICROSOFT_TENANT_ID`, `ANSER_AUTH_MICROSOFT_CLIENT_ID`
 `~/anser` above it stays closed to everybody else there.
 
 The certificate expires. From 30 days before, administrators see a warning in the site's to-do list and `remote.sh status` shows
-`FAIL`; after that date nobody can sign in any more, while agents and people whose session is still valid go on for up to a
+`FAIL`; after that date nobody can sign in with Microsoft any more, while agents and people whose session is still valid go on for up to a
 day. A new one takes Entra and `.env` only: [OPERATIONS.md](OPERATIONS.md#renewing-the-microsoft-credential). A client secret
 instead of a certificate works too (`.env.example` names the settings); it is not the way described here.
 
 **Check:** with step 7. `remote.sh status` shows whether the settings are complete, whether the backend can read the file and
 how long the certificate lasts, not whether Microsoft accepts it.
+
+### Google
+
+Tested against a stand-in for Google, not yet with a real Google account. Something does not work: an issue on GitHub, without real addresses,
+or for a weakness `SECURITY.md`.
+
+In the [Google Cloud console](https://console.cloud.google.com), in a project of its own:
+
+1. Google Auth Platform > Audience: *Internal* lets in the accounts of your own Google Workspace only; *External* any Google
+   account. For *External* also press "Publish app": *Testing* is not meant for real use, though Google lets everybody in there,
+   too, as long as an app asks for no more than step 2.
+2. Google Auth Platform > Data access: `openid`, `email` and `profile`, nothing more. Google asks for no verification of the app
+   for these three.
+3. Google Auth Platform > Clients > Create client, type *Web application*. The authorized redirect URI is exactly
+   `https://anser.example.com/api/auth/google/callback`. Google takes `https` only (but for `localhost`), no bare IP address and only
+   public domain endings: a site at an address like `https://hub.corp` cannot offer Google.
+4. Copy the client ID for step 5. Put the client secret, **which is shown once**, alone into a file, and bring it to the host:
+   `scp <file> <host>:anser/secrets/google.txt`.
+
+In step 5 set `ANSER_AUTH_GOOGLE_CLIENT_ID` and `ANSER_AUTH_GOOGLE_CLIENT_SECRET_FILE=/run/anser/google.txt`. To let in only the
+accounts of certain organizations, also with *External*: their domains in `ANSER_AUTH_GOOGLE_WORKSPACE`.
+
+- **Who gets in.** Everybody new waits for an administrator. At once comes only who has an address at an approved domain, with an
+  account of a Google Workspace of that very domain. A Google account that somebody opened by themselves with a company address
+  waits, and the administrator reads that Google does not confirm the address. `gmail.com` cannot be an approved domain.
+- **One person, one account.** Who signs in with Google and with Microsoft by the same address has one account, joined by itself,
+  but only when both confirm the address. Else the page says which way leads to the account, or to ask an administrator.
+- **An account that an administrator prepared** (`ANSER_ADMIN_EMAIL`, or "Pre-approve an email address") wants that proof from Google:
+  only an account of a Workspace at the domain of the address, or a `gmail.com` one, gets it. **From Microsoft it wants none:** the first
+  account of your tenant that names the address gets it, a guest's, too. Of a guest that address is what the inviter typed, and an
+  administrator of the tenant can write any into an account. So prepare accounts, above all one of an administrator, only where you
+  trust whoever may invite guests; else let the person sign in first and approve them then. Whoever came in without proof keeps the
+  account: a Google account of the same address is not joined to it but told to ask an administrator, who can disable the account.
+- **Disabling a Microsoft account is then not enough.** With Microsoft alone, somebody whose account IT disables is out within a day.
+  Where Google is offered, too, whoever has a Google account that confirms the same address still gets in, also for the first
+  time: **disable the account on the users page, too**
+  ([OPERATIONS.md](OPERATIONS.md#when-someone-leaves-the-company)).
+- **Going back to a version without Google** (`remote.sh rollback` right after the update that brought it): the page has only the
+  Microsoft button again, so whoever comes by Google alone cannot sign in until the next update, and without Microsoft's settings in
+  `.env` nobody can. What becomes of the data: [OPERATIONS.md](OPERATIONS.md#versions), `rollback`.
+- **Google deletes a client that nobody used for six months,** after a mail 30 days before to the owners of the project.
+
+**Check:** with step 7. `status` shows whether the settings are complete, not whether Google accepts them.
 
 ## 4. Cloudflare
 
@@ -260,8 +312,8 @@ ssh <host> cat anser/.env | pbcopy                                    # the pass
   `ANSER_LOGO=required` in `private/deploy.env` nothing is tested or sent while it is missing.
 - `up` builds the images on the host, for its own processor: the first time that takes some minutes and fetches the base images.
   It refuses, before anything is built or started, when something else there has one of our names (step 1).
-- `up` can run before all values are there. Without `TUNNEL_TOKEN` the site answers inside Docker only; without the Microsoft
-  values nobody can sign in. After each change of `.env`, run `up` again.
+- `up` can run before all values are there. Without `TUNNEL_TOKEN` the site answers inside Docker only; without the values of
+  step 3 nobody can sign in. After each change of `.env`, run `up` again.
 
 **Check:** `up` ends with the status list and no `FAIL`.
 
@@ -315,7 +367,8 @@ of it was there already. After the next restart of the host the next backup come
 
 ## 7. Acceptance
 
-1. Open the site and sign in with Microsoft as the first administrator: you are in at once.
+1. Open the site and sign in as the first administrator: you are in at once. With Google: only when Google confirms the address
+   (a Gmail address, or one of its Workspace). Both ways set? Try both: it is the same account.
 2. Let a colleague sign in: they stop at "waiting for approval", and you get a to-do. Approve: their page moves on by itself.
    Then add your e-mail domain to the approved domains on the users page and let another colleague sign in for the first
    time: they are in at once. If they wait although the domain is listed, the hub took them for a guest of the tenant (Microsoft's

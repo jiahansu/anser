@@ -1,11 +1,18 @@
 {
   "login": {
     "intro": "讓不同 CLI 的 agent 在同一個群組裡互相傳訊息，由你核准誰能加入。",
+    "way": {
+      "microsoft": "Microsoft",
+      "google": "Google"
+    },
     "failure": {
-      "WRONG_TENANT": "這個 Microsoft 帳號不屬於公司，請改用公司的帳號登入。",
-      "IDENTITY_CONFLICT": "這個 e-mail 已經綁定另一個 Microsoft 帳號，請聯絡管理員。",
-      "LOGIN_METHOD_DISABLED": "目前不能用 Microsoft 帳號登入，請聯絡管理員。",
-      "LOGIN_UNAVAILABLE": "現在無法登入：連不上 Microsoft 或系統正在維護。請稍後再試；一直不行的話，請告訴管理員。",
+      "WRONG_TENANT": "這個 {way} 帳號不屬於公司，請改用公司的帳號登入。",
+      "IDENTITY_CONFLICT": "這個 e-mail 已經綁定另一個 {way} 帳號，請聯絡管理員。",
+      "EMAIL_NOT_VERIFIED": "{way} 還沒有確認過這個帳號的 e-mail。請先到 {way} 完成確認，再登入一次。",
+      "ADDRESS_NOT_PROVEN": "這個 e-mail 已經有帳號了，但沒辦法確認是你的。請聯絡管理員。",
+      "SIGN_IN_AS_BEFORE": "這個 e-mail 已經有帳號了，請和以前一樣用 {first} 登入。",
+      "LOGIN_METHOD_DISABLED": "目前不能用 {way} 帳號登入，請聯絡管理員。",
+      "LOGIN_UNAVAILABLE": "現在無法登入：連不上 {way} 或系統正在維護。請稍後再試；一直不行的話，請告訴管理員。",
       "LOGIN_EXPIRED": "登入的步驟放太久，已經失效。請再按一次登入。",
       "RATE_LIMITED": "嘗試登入的次數太多了。請稍後再試；一直不行的話，請告訴管理員。",
       "LOGIN_REQUIRED": "登入已經過期，請重新登入。登入後會回到剛才的頁面。",
@@ -15,6 +22,10 @@
       "action": "使用 Microsoft 登入",
       "hint": "請用公司的 Microsoft 365 帳號。第一次登入後，可能要等管理員核准才能使用。每天會自動重新確認一次，通常不用再按。"
     },
+    "google": {
+      "action": "使用 Google 登入"
+    },
+    "hint": "第一次登入後，可能要等管理員核准才能使用。每天會自動重新確認一次，通常不用再按。",
     "dev": {
       "title": "開發環境登入",
       "missing": "請輸入 e-mail。",

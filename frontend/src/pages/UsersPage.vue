@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
 import { errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
 import type { UserOut, UserStatus } from '../api/types.ts'
@@ -9,11 +9,12 @@ import ApprovedDomains from '../components/ApprovedDomains.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import MoreMenu from '../components/MoreMenu.vue'
 import PaneHeader from '../components/PaneHeader.vue'
-import { byName, t, type MessageKey } from '../i18n/index.ts'
+import { byName, list as inARow, t, type MessageKey } from '../i18n/index.ts'
 import { announce } from '../lib/a11y.ts'
-import { dateTime } from '../lib/format.ts'
+import { dateTime, ruleDomain } from '../lib/format.ts'
 import { usePaged } from '../lib/paged.ts'
 import { useRest } from '../lib/rest.ts'
+import { useOffered, wayName } from '../lib/ways.ts'
 import { useChats } from '../stores/chats.ts'
 import { useLive } from '../stores/live.ts'
 import { useSession } from '../stores/session.ts'
@@ -24,6 +25,7 @@ const ORDER: UserStatus[] = ['pending', 'active', 'disabled', 'rejected']
 const session = useSession()
 const chats = useChats()
 const live = useLive()
+const { google, both } = useOffered()
 const list = usePaged<UserOut>((before) => api.users(before))
 const { items, next, loading, loaded, error } = list
 const users = computed(() =>
@@ -70,9 +72,42 @@ async function disable(): Promise<void> {
   await Promise.allSettled([list.reload(), chats.load(), chats.loadTodo()])
 }
 
-const more = (user: UserOut) => [
+/** Prepared, and not used yet: the row goes. Both keep the words while the dialog closes. */
+const withdrawing = ref<UserOut | null>(null)
+const letIn = ref('')
+const askingToWithdraw = ref(false)
+const approved = useTemplateRef('approved')
+function askToWithdraw(user: UserOut): void {
+  withdrawing.value = user
+  const domain = ruleDomain(user.email)
+  letIn.value = (domain && approved.value?.domains?.find((item) => item.domain === domain)?.domain) || ''
+  askingToWithdraw.value = true
+}
+const heading = ref<HTMLElement>()
+/** The pressed button went with its row, by this withdrawal or by another admin's. */
+const settle = () => nextTick(() => void (items.value.some((user) => user.id === withdrawing.value?.id) || heading.value?.focus()))
+async function withdraw(): Promise<void> {
+  const user = withdrawing.value!
+  try {
+    await api.withdrawUser(user.id)
+  } catch (reason) {
+    // Somebody has just come: what the list says of the account is old.
+    void list.reload()
+    throw reason
+  }
+  // What the form still says of an add is over, most of all when it was this address.
+  added.value = ''
+  announce(t('users.withdraw.done', { email: user.email }))
+  await list.reload()
+}
+
+const active = (user: UserOut) => [
   { label: t(user.is_admin ? 'users.admin.remove' : 'users.admin.make'), name: t(user.is_admin ? 'users.admin.removeAria' : 'users.admin.makeAria', { email: user.email }), run: () => setAdmin(user) },
   { label: t('common.action.disable'), name: t('users.disable.aria', { email: user.email }), danger: true, run: () => (disabling.value = user) },
+]
+const more = (user: UserOut) => [
+  ...(user.status === 'active' ? active(user) : []),
+  ...(user.withdrawable ? [{ label: t('users.withdraw.action'), name: t('users.withdraw.aria', { email: user.email }), danger: true, run: () => askToWithdraw(user) }] : []),
 ]
 
 const form = reactive({ email: '', name: '', admin: false })
@@ -87,7 +122,7 @@ async function add(): Promise<void> {
   adding.value = true
   try {
     await api.addUser({ email, is_admin: form.admin, ...(form.name.trim() ? { display_name: form.name.trim() } : {}) })
-    added.value = t('users.add.done', { email })
+    added.value = t(google.value ? 'users.add.doneAny' : 'users.add.done', { email })
     Object.assign(form, { email: '', name: '', admin: false })
     await list.reload()
   } catch (reason) {
@@ -109,7 +144,8 @@ const refresh = () => Promise.allSettled([list.reload(), chats.loadTodo()])
     </div>
     <div v-else class="column broad">
       <section class="card" aria-labelledby="u-list">
-        <h3 id="u-list">{{ t('common.label.accounts') }}</h3>
+        <h3 id="u-list" ref="heading" tabindex="-1">{{ t('common.label.accounts') }}</h3>
+        <p v-if="both" class="small muted">{{ t('users.bothWays') }}</p>
         <template v-if="error">
           <p class="error" role="alert">{{ error }}</p>
           <button type="button" class="btn" @click="list.reload()">{{ t('common.action.retry') }}</button>
@@ -126,9 +162,11 @@ const refresh = () => Promise.allSettled([list.reload(), chats.loadTodo()])
                   <span class="tag" :class="{ gold: user.status === 'pending' }">{{ t(STATUS[user.status]) }}</span>
                   <span v-if="user.is_admin" class="tag">{{ t('common.label.admin') }}</span>
                   <span class="tiny muted">{{ user.last_login_at ? t('users.list.lastLogin', { time: dateTime(user.last_login_at) }) : t('users.list.neverLoggedIn') }}</span>
+                  <span v-if="both && user.ways.length" class="tiny muted">{{ t('users.list.ways', { ways: inARow(user.ways.map(wayName)) }) }}</span>
                 </div>
+                <p v-if="user.unconfirmed && user.status !== 'active'" class="small">{{ t('users.unconfirmed') }}</p>
               </div>
-              <MoreMenu v-if="user.status === 'active'" :label="t('common.action.more', { name: user.email })" :disabled="busy.has(user.id)" :items="more(user)" />
+              <MoreMenu v-if="more(user).length" :label="t('common.action.more', { name: user.email })" :disabled="busy.has(user.id)" :items="more(user)" />
             </div>
             <ActionRow v-if="user.status !== 'active'" :decision="user.status === 'pending'">
               <button v-if="user.status === 'pending'" type="button" class="btn" :disabled="busy.has(user.id)" :aria-label="t('users.reject.aria', { email: user.email })" @click="decide(user, 'reject')">
@@ -149,7 +187,7 @@ const refresh = () => Promise.allSettled([list.reload(), chats.loadTodo()])
 
       <form class="card" aria-labelledby="u-add" novalidate @submit.prevent="add">
         <h3 id="u-add">{{ t('users.add.heading') }}</h3>
-        <p class="small muted">{{ t('users.add.about') }}</p>
+        <p class="small muted">{{ google ? t('users.add.aboutAny') : t('users.add.about') }}</p>
         <div class="fields">
           <label class="field"
             >{{ t('common.label.email') }}<input v-model="form.email" class="input" type="email" autocomplete="off" :aria-invalid="addError ? 'true' : undefined" aria-describedby="add-error"
@@ -164,11 +202,14 @@ const refresh = () => Promise.allSettled([list.reload(), chats.loadTodo()])
         </div>
       </form>
 
-      <ApprovedDomains @added="refresh" />
+      <ApprovedDomains ref="approved" @added="refresh" />
     </div>
     <ConfirmDialog v-model:open="asking" :title="t('users.disable.title', { email: disabling?.email ?? '' })" :action="t('common.action.disable')" danger :run="disable">
       <p>{{ t('users.disable.signedOut') }}</p>
       <p>{{ t('users.disable.lost') }}</p>
+    </ConfirmDialog>
+    <ConfirmDialog v-model:open="askingToWithdraw" :title="t('users.withdraw.title', { email: withdrawing?.email ?? '' })" :action="t('users.withdraw.action')" danger :run="withdraw" @closed="settle">
+      <p>{{ letIn ? t('users.withdraw.aboutApproved', { domain: letIn }) : t('users.withdraw.about') }}</p>
     </ConfirmDialog>
   </div>
 </template>

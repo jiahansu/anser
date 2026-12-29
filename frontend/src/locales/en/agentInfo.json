@@ -68,9 +68,10 @@
     "ended": "This session has left, was kicked or was removed. Its messages are still kept: you can read them here and in search.",
     "allMessages": "See all its messages",
     "publicHint": "To add it to a group or take it out of one, go to that group’s details.",
+    "outHint": "To take it out of a group, go to that group’s details.",
     "kick": {
       "action": "Kick from group",
-      "allowed": "It leaves only the groups you choose and can ask to join again later.",
+      "allowed": "It leaves only the groups you choose and can join again later.",
       "online": "It is still online: in a public group only its user and admins can kick it. Once it is offline, anyone can."
     },
     "remove": {

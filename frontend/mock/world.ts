@@ -34,8 +34,8 @@ import type {
   Hint,
   HintType,
   JoinOut,
-  MemberOut,
   MeOut,
+  MemberOut,
   MessageKind,
   MessageOut,
   MessagePage,
@@ -44,7 +44,9 @@ import type {
   Playable,
   Presence,
   QuestionOut,
+  QuotedOut,
   Sender,
+  SignInWay,
   StandingOut,
   SystemEvent,
   TodoOut,
@@ -192,6 +194,8 @@ interface Message {
   deliveries: Map<string, Delivery>
   question: string | null
   file: string | null
+  /** The message that it answers. */
+  reply: string | null
 }
 /** Section 13. */
 interface SharedFile {
@@ -400,12 +404,11 @@ export class World {
   /** What admins are warned about. */
   warnings: AdminWarning[] = []
   backup: Backup = installed()
-  options = { microsoft: true, dev: true }
-  /** Who the Microsoft button signs in, or an error code it comes back with. */
-  microsoft = 'lin@example.com'
-  microsoftError = ''
-  /** False: Microsoft wants a click, so a silent sign-in fails. */
-  microsoftAlive = true
+  options = { microsoft: true, google: false, dev: true }
+  /** Per button: whom it signs in, or an error code it comes back with. Not `alive`: it wants a click, so a silent sign-in
+      fails. Not `sure`: Google does not vouch for the address. */
+  microsoft = { who: 'lin@example.com', error: '', alive: true }
+  google = { who: 'lin@example.com', error: '', alive: true, sure: true }
   /** Every /api request answers 503 while true. */
   down = false
   /** While true an answer to a question is taken and no reply arrives; the browser may send it once more by itself. */
@@ -485,7 +488,7 @@ export class World {
   /** Of a row of the log: who sees its group; without one as `oplog.LOG_READERS` says. */
   readsLog(op: OpOut, me: string): boolean {
     if (op.group) return this.sees(this.groups.find((group) => group.id === op.group!.id)!, me)
-    if (/^(user|admin|domain|backup)_|^(signed_in|connect_code_replaced|made_public|made_private)$/.test(op.action)) return true
+    if (/^(user|admin|domain|backup)_|^(signed_in|identity_added|connect_code_replaced|made_public|made_private)$/.test(op.action)) return true
     if (/^(join|question|file)_/.test(op.action)) return [op.user?.id, op.actor.id].includes(me)
     const agent = op.agent && this.agent(op.agent.id)
     return !!agent && (agent.owner === me || this.#placesOf(agent.id, me).length > 0 || (agent.kind === 'standing' && this.user(me).is_admin))
@@ -622,7 +625,12 @@ export class World {
       mine: message.sender.type === 'user' && message.sender.id === me,
       question: question ? this.questionOut(question, me) : null,
       file: message.file ? this.fileOut(this.files.find((item) => item.id === message.file)!, me) : null,
+      reply_to: message.reply ? this.#quoted(this.messages.find((item) => item.id === message.reply)!, me) : null,
     }
+  }
+  #quoted(message: Message, me: string): QuotedOut {
+    const { id, kind, sender, mine, text, question, file } = this.messageOut({ ...message, reply: null }, me)
+    return { id, kind, sender, mine, text: [...text].slice(0, 300).join(''), question, file: file && { name: file.name } }
   }
 
   /** The sweeper: files whose time is up lose their bytes. Runs before every request. */
@@ -980,6 +988,7 @@ export class World {
       deliveries: new Map(),
       question: null,
       file: null,
+      reply: null,
       ...input,
     }
     const receivers = message.to ? (message.to.type === 'agent' ? [message.to.id] : []) : message.group && message.kind !== 'question' ? this.membersOf(message.group).map((agent) => agent.id) : []
@@ -1052,20 +1061,27 @@ export class World {
     return texts[type] ?? type
   }
 
-  sendFromUser(me: string, target: { group?: string; agent?: string }, text: string, file: string | null = null): Message {
+  sendFromUser(me: string, target: { group?: string; agent?: string }, text: string, reply: string | null = null, file: string | null = null): Message {
     if (text || !file) this.#checkText(text)
-    const what = { text, file, kind: file ? ('file' as const) : ('message' as const) }
+    const what = { text, file, reply, kind: file ? ('file' as const) : ('message' as const) }
     const sender = { type: 'user' as const, id: me, name: this.user(me).display_name }
     if (!target.group) {
       const agent = this.partnerOf(me, target.agent!)
       if (!agent.public && agent.owner !== me && !this.leadsFor(agent.id, me)) throw new Refusal(403, 'FORBIDDEN', "Only the agent's own user can write to it in private.")
       if (agent.removed) throw new Refusal(409, 'AGENT_REMOVED', 'This agent was removed; its chat can only be read.')
+      this.#answers(reply, this.privateChat(target.agent!, me))
       return this.post({ chat: target.agent!, with: me, sender, to: { type: 'agent', id: target.agent! }, ...what })
     }
     const group = this.groupFor(me, target.group)
+    this.#answers(reply, this.messages.filter((message) => message.group === group.id))
     if (target.agent && !this.#isMember(group.id, target.agent)) throw new Refusal(409, 'TARGET_NOT_FOUND', 'This agent is not in the group.')
     this.#attended(group)
     return this.post({ group: group.id, sender, to: target.agent ? { type: 'agent', id: target.agent } : null, ...what })
+  }
+
+  #answers(reply: string | null, there: Message[]): void {
+    const kind = reply && there.find((message) => message.id === reply)?.kind
+    if (reply && (!kind || kind === 'system' || kind === 'announcement')) throw new Refusal(404, 'MESSAGE_NOT_FOUND', 'There is no such message in this conversation to reply to.')
   }
 
   /** Of a private chat: also one that `me` does not see any more, for what is written there. */
@@ -1403,14 +1419,18 @@ export class World {
     for (const { group } of this.#placesOf(aid)) this.system(group, 'key_renewed', { agent: agent.name, by: this.user(me).display_name })
     return newKey(agent)
   }
-  /** Into a private group: one's own agent; one of somebody else by its owner alone. */
+  /** One's own into every group that one sees; a public one of somebody else into a private group by its owner alone. */
   addMember(me: string, gid: string, aid: string): void {
     const group = this.groupFor(me, gid)
     const agent = this.agentFor(me, aid)
-    if (!agent.public && (agent.kind !== 'standing' || agent.owner !== me)) throw new Refusal(409, 'INVALID_TARGET', 'This agent is not public: it joins a group when its own user tells it to.')
+    if (!agent.public && agent.owner !== me) throw new Refusal(409, 'INVALID_TARGET', 'This agent is not public: only its own user brings it into a group.')
+    if (!agent.approved) throw new Refusal(409, 'NOT_APPROVED', "Approve one of the agent's requests first.")
+    if (agent.removed) throw new Refusal(409, 'AGENT_REMOVED', 'This agent was removed.')
     if (!group.public && ![agent.owner, group.owner].includes(me)) throw new Refusal(403, 'FORBIDDEN', 'Only the owner of the group can bring in agents of others.')
     if (agent.disabled) throw new Refusal(409, 'AGENT_DISABLED', 'An administrator disabled this agent.')
     if (this.#isMember(gid, aid)) return
+    // What it asked its own user for this very group.
+    for (const join of this.joins.filter((item) => item.agent === aid && item.group === gid)) this.#withdraw(join)
     // Who is there keeps the name; one without a session has its own everywhere (the mock renames nobody for it).
     const called = agent.kind === 'session' && this.#holder(gid, agent, agent.name) ? `${agent.name}-2` : undefined
     this.members.push({ group: gid, agent: aid, by: me, joined_at: new Date().toISOString(), ...(called ? { called } : {}) })
@@ -1574,6 +1594,27 @@ export class World {
     for (const stream of [...this.streams]) if (stream.user === user.id) stream.end()
   }
   #admins = () => this.users.filter((user) => user.is_admin && user.status === 'active').length
+  /** Its places in groups are invitations of its address again; the log keeps the address. */
+  withdrawUser(me: string, id: string): void {
+    const user = this.users.find((item) => item.id === id)
+    if (!user) throw new Refusal(404, 'USER_NOT_FOUND', 'There is no such user.')
+    if (!user.withdrawable || this.messages.some((one) => one.with === id || one.to?.id === id) || this.questions.some((one) => one.user === id))
+      throw new Refusal(409, 'ACCOUNT_USED', 'Somebody signed in with this account, or wrote to it. Disable it instead.')
+    user.status = 'disabled'
+    this.#cleanUp(user)
+    for (const group of this.groups.filter((one) => one.people.has(id))) {
+      group.people.delete(id)
+      if (group.owner === id) group.owner = null
+      if (group.deleted) continue
+      if (group.owner) group.invited.push({ id: uuid(), email: user.email, created_at: new Date().toISOString(), by: group.owner })
+      this.op(World.SYSTEM, 'person_removed', { group: group.id }, { name: user.display_name })
+      this.#groupHint(group.id)
+    }
+    this.users = this.users.filter((item) => item !== user)
+    for (const op of this.ops.filter((item) => item.user?.id === id)) Object.assign(op, { user: null, detail: { email: user.email, ...op.detail } })
+    this.op(this.byUser(me), 'user_withdrawn', {}, { email: user.email })
+    this.hint('todo')
+  }
   setAdmin(me: string, id: string, is_admin: boolean): void {
     const user = this.user(id)
     if (!is_admin && user.is_admin && this.#admins() === 1) throw new Refusal(409, 'LAST_ADMIN', 'This is the last administrator. Make somebody else one first.')
@@ -1582,7 +1623,10 @@ export class World {
     this.hint('me', {}, [id])
   }
   addUser(email: string, display_name = '', status: UserOut['status'] = 'pending', is_admin = false): UserOut {
-    const user: UserOut = { id: uuid(), email: email.toLowerCase(), display_name: display_name || email.split('@')[0]!, status, is_admin, created_at: new Date().toISOString(), last_login_at: null }
+    // The others asked for theirs, so they came.
+    const prepared = status === 'active'
+    const user: UserOut = { id: uuid(), email: email.toLowerCase(), display_name: display_name || email.split('@')[0]!, status, is_admin, created_at: new Date().toISOString(), last_login_at: prepared ? null : new Date().toISOString(), ways: [], unconfirmed: false,
+      get withdrawable() { return !user.last_login_at && !user.ways.length } }
     this.users.push(user)
     if (status === 'active') this.#claim(user)
     return user
@@ -1777,13 +1821,14 @@ export class World {
     const domain = hostName(input)
     if (!domain)
       throw new Refusal(422, 'INVALID_INPUT', 'domain is no domain of an e-mail address.', { field: 'domain' })
+    if (/^(gmail|googlemail)\.com$/.test(domain)) throw new Refusal(409, 'DOMAIN_OF_ANYBODY', `Everybody can have an address at ${domain}.`)
     if (this.domains.some((item) => item.domain === domain)) throw new Refusal(409, 'DOMAIN_EXISTS', `${domain} is on the list already.`)
     if (this.domains.length >= MAX_DOMAINS) throw new Refusal(409, 'TOO_MANY_DOMAINS', `The list is full (${MAX_DOMAINS} domains). Remove one first.`, { limit: MAX_DOMAINS })
     const item: Domain = { id: uuid(), domain, addedBy: me, created_at: at ?? new Date().toISOString() }
     this.domains.push(item)
     this.op(this.byUser(me), 'domain_added', {}, { domain }, at)
     // Rejected and disabled accounts stay as an admin left them.
-    const waiting = this.users.filter((user) => user.status === 'pending' && ruleDomain(user.email) === domain)
+    const waiting = this.users.filter((user) => user.status === 'pending' && !user.unconfirmed && ruleDomain(user.email) === domain)
     for (const user of waiting) this.#admit(user, domain)
     if (waiting.length) this.hint('todo')
     return { domain: this.domainOut(item), approved: waiting.length }
@@ -1844,17 +1889,22 @@ export class World {
     this.backupHost({ seen_at: ago(minutes) })
   }
 
-  /** What a Microsoft or development sign-in does: a new address becomes an account that waits for approval, unless its
-      domain is an approved one. */
-  signIn(email: string): string {
+  /** What a sign-in does: a new address becomes an account that waits for approval, unless its domain is an approved one.
+      `by`: null for the development sign-in. */
+  signIn(email: string, by: SignInWay | null = null): string {
     let user = this.userByEmail(email)
     if (!user) {
       user = this.addUser(email)
-      const domain = this.#approvedDomain(user.email)
+      user.unconfirmed = by === 'google' && !this.google.sure
+      const domain = user.unconfirmed ? undefined : this.#approvedDomain(user.email)
       if (domain) this.#admit(user, domain)
       else this.op(World.SYSTEM, 'user_requested', { user: user.id }, { email: user.email })
       // Also when nothing waits: an open account list lacks the newcomer.
       this.hint('todo')
+    }
+    if (by && !user.ways.includes(by)) {
+      if (user.ways.length) this.op(this.byUser(user.id), 'identity_added', { user: user.id }, { method: by })
+      user.ways = by === 'microsoft' ? [by, ...user.ways] : [...user.ways, by]
     }
     user.last_login_at = new Date().toISOString()
     const token = pick(24)
@@ -1972,13 +2022,13 @@ export class World {
     this.uploads = []
   }
   /** One message for each file, the text as the note of the first. The same call again: the same messages. */
-  sendFiles(me: string, target: { group?: string; agent?: string }, ids: string[], text: string): Message[] {
+  sendFiles(me: string, target: { group?: string; agent?: string }, ids: string[], text: string, reply: string | null = null): Message[] {
     const before = ids.map((id) => this.files.find((file) => file.id === id && file.user === me))
     if (ids.length && before.every(Boolean)) return before.map((file) => this.messages.find((message) => message.id === file!.message)!)
     const held = ids.map((id) => this.uploads.find((upload) => upload.id === id && upload.user === me && upload.bytes))
     if (!held.length || !held.every((upload) => !!upload)) throw new Refusal(404, 'FILE_NOT_FOUND', 'There is no such file.')
     const sent = held.map((upload, at) => {
-      const message = this.sendFromUser(me, target, at ? '' : text, upload.id)
+      const message = this.sendFromUser(me, target, at ? '' : text, at ? null : reply, upload.id)
       this.#stored(this.byUser(me), message, { id: upload.id, agent: null, user: me, name: upload.name, size: upload.size, bytes: upload.bytes })
       return message
     })

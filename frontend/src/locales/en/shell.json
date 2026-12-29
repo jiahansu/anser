@@ -8,7 +8,7 @@
     "boot": {
       "connecting": "Connecting…",
       "unreachable": "Cannot reach the server. Retrying automatically. If this goes on, check your network.",
-      "renewing": "Your sign-in expired. Checking your Microsoft account again…"
+      "renewing": "Your sign-in expired. Checking your {way} account again…"
     },
     "skip": "Skip to main content",
     "live": {

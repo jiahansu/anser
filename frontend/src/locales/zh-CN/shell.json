@@ -8,7 +8,7 @@
     "boot": {
       "connecting": "正在连接…",
       "unreachable": "连不上服务器，会自动重试。如果一直连不上，请检查网络。",
-      "renewing": "登录已过期，正在重新验证你的 Microsoft 账号…"
+      "renewing": "登录已过期，正在重新验证你的 {way} 账号…"
     },
     "skip": "跳到主要内容",
     "live": {

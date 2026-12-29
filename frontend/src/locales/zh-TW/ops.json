@@ -55,9 +55,11 @@
       "file_expired": "檔案過期",
       "file_deleted": "刪除檔案",
       "signed_in": "登入",
+      "identity_added": "多一種登入方式",
       "connect_code_replaced": "更換連接碼",
       "user_requested": "申請帳號",
       "user_added": "預先核准帳號",
+      "user_withdrawn": "收回預先核准",
       "user_approved": "核准帳號",
       "user_rejected": "拒絕帳號",
       "user_disabled": "停用帳號",
@@ -173,9 +175,11 @@
       "file_expired": "{agent} 分享的檔案「{file}」過期，已清除",
       "file_deleted": "{who} 刪除了 {agent} 分享的檔案「{file}」",
       "signed_in": "{who} 登入",
+      "identity_added": "{who} 現在也用 {way} 登入",
       "connect_code_replaced": "{who} 更換了自己的連接碼",
       "user_requested": "{user} 申請使用",
       "user_added": "{who} 預先核准 {user}",
+      "user_withdrawn": "{who} 收回 {user} 的預先核准",
       "user_approved": {
         "domain": "{user} 的帳號自動核准：{domain} 是免核准的網域",
         "other": "{who} 核准 {user} 的帳號"

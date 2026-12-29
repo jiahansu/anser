@@ -311,7 +311,7 @@ test('a group from creation to deletion, and readable afterwards through a searc
   await dialog(page).getByRole('button', { name: '建立' }).click()
   // The new group opens when the dialog is gone, and takes the focus.
   await expect(main(page).getByRole('heading', { name: '文件整理' })).toBeFocused()
-  await expect(main(page)).toContainText('先邀請同事，或連接你的 agent。公用 agent 可以在群組資料直接加入。')
+  await expect(main(page)).toContainText('先邀請同事，或連接你的 agent。已經連接過的 agent 和公用 agent，可以在「群組資料」直接加入。')
   const gid = new URL(page.url()).pathname.split('/')[2]!
   await composer(page).getByLabel('訊息內容').fill('刪除以前的最後一句話：鳳梨酥。')
   await composer(page).getByRole('button', { name: '廣播' }).click()
@@ -640,7 +640,7 @@ test('wide: opening a chat moves the focus to it, and the 對話 tab returns to 
     await page.keyboard.press('Tab')
     presses++
   }
-  // The open question in this chat has four controls and the shared file two, the paper clip is one, and so are all copy icons together; the number of chats in the list no longer counts.
+  // The open question in this chat has four controls and the shared file two, the paper clip is one, and so are the menus of all messages together; the number of chats in the list no longer counts.
   expect(presses).toBeLessThanOrEqual(12)
   await expect(entry).toHaveAttribute('aria-current', 'page')
   await page.getByRole('navigation').getByRole('link', { name: 'Agents' }).click()

@@ -26,6 +26,7 @@ import type {
   NewStanding,
   OpOut,
   QuestionOut,
+  SignInWay,
   StandingOut,
   TodoOut,
   UploadOut,
@@ -43,8 +44,8 @@ export interface Cursor {
 }
 const paged = (cursor: Cursor = {}) => ({ ...cursor, limit: 50 })
 
-/** A page load, not a fetch. `silent`: no click while the Microsoft account is alive; `/login?error=LOGIN_REQUIRED` otherwise. */
-export const microsoftStart = (next: string, silent = false) => withQuery('/api/auth/microsoft/start', { next, silent: silent ? 1 : null })
+/** A page load, not a fetch. `silent`: no click while the account there is alive; `/login?error=LOGIN_REQUIRED` otherwise. */
+export const signInStart = (way: SignInWay, next: string, silent = false) => withQuery(`/api/auth/${way}/start`, { next, silent: silent ? 1 : null })
 
 /** For a link, not a fetch: the browser saves what comes (section 13), as large as it is. */
 export const fileUrl = (fid: string) => `/api/files/${enc(fid)}`
@@ -83,6 +84,7 @@ export const api = {
   addUser: (body: { email: string; display_name?: string; is_admin?: boolean }) => http.post('/admin/users', body),
   decideUser: (id: string, action: 'approve' | 'reject' | 'disable' | 'enable') =>
     http.post(`/admin/users/${enc(id)}/${action}`),
+  withdrawUser: (id: string) => http.delete(`/admin/users/${enc(id)}`),
   setAdmin: (id: string, is_admin: boolean) => http.patch(`/admin/users/${enc(id)}`, { is_admin }),
 
   /** One complete page (`next` is null), sorted by domain. */
@@ -139,8 +141,10 @@ export const api = {
   dismissWarning: (gid: string) => http.post(`/groups/${enc(gid)}/dismiss-warning`),
   deleteGroup: (gid: string) => http.delete(`/groups/${enc(gid)}`),
   groupMessages: (gid: string, cursor?: Cursor) => http.get<MessagePage>(`/groups/${enc(gid)}/messages`, paged(cursor)),
-  sendToGroup: (gid: string, text: string, to_agent_id?: string) =>
-    http.post<MessageOut>(`/groups/${enc(gid)}/messages`, to_agent_id ? { text, to_agent_id } : { text }),
+  /** `reply_to`, in all four: the message of the same conversation that it answers; of several files the first message has it.
+      404 `MESSAGE_NOT_FOUND`. */
+  sendToGroup: (gid: string, text: string, to_agent_id?: string, reply_to?: string) =>
+    http.post<MessageOut>(`/groups/${enc(gid)}/messages`, { text, ...(to_agent_id ? { to_agent_id } : {}), ...(reply_to ? { reply_to } : {}) }),
   markRead: (gid: string, message_id: string) => http.post(`/groups/${enc(gid)}/read`, { message_id }),
   /** An offline agent of a public group: any user. Its own user or an admin: also while online. Else 409 `AGENT_ONLINE`. */
   kick: (gid: string, aid: string) => http.post(`/groups/${enc(gid)}/members/${enc(aid)}/kick`),
@@ -165,7 +169,7 @@ export const api = {
   setAlias: (aid: string, alias: string | null) => http.patch(`/agents/${enc(aid)}`, { alias }),
   agentMessages: (aid: string, cursor?: Cursor) => http.get<MessagePage>(`/agents/${enc(aid)}/messages`, paged(cursor)),
   direct: (aid: string, cursor?: Cursor) => http.get<MessagePage>(`/agents/${enc(aid)}/direct`, paged(cursor)),
-  sendDirect: (aid: string, text: string) => http.post<MessageOut>(`/agents/${enc(aid)}/direct`, { text }),
+  sendDirect: (aid: string, text: string, reply_to?: string) => http.post<MessageOut>(`/agents/${enc(aid)}/direct`, { text, ...(reply_to ? { reply_to } : {}) }),
   markDirectRead: (aid: string, message_id: string) => http.post(`/agents/${enc(aid)}/direct/read`, { message_id }),
 
   /** Its sender, the sending agent's user or an admin: the bytes go at once, the message stays. Before it is sent: its sender,
@@ -174,10 +178,10 @@ export const api = {
   /** Before its bytes go to `upload_url` (`./upload.ts`). 413 `FILE_TOO_LARGE`, 422 `LOOKS_LIKE_SECRET`, 409 `FILE_QUOTA`, 507 `STORE_FULL`, 429. */
   announceFile: (name: string, size: number) => http.post<UploadOut>('/files', { name, size }),
   /** All of them with the text, or nothing. Repeated after a lost answer: the same messages. 404 `FILE_NOT_FOUND`: upload again. */
-  sendFilesToGroup: (gid: string, file_ids: string[], text: string, to_agent_id?: string) =>
-    http.post<List<MessageOut>>(`/groups/${enc(gid)}/files`, { file_ids, text, ...(to_agent_id ? { to_agent_id } : {}) }),
-  sendFilesDirect: (aid: string, file_ids: string[], text: string) =>
-    http.post<List<MessageOut>>(`/agents/${enc(aid)}/direct/files`, { file_ids, text }),
+  sendFilesToGroup: (gid: string, file_ids: string[], text: string, to_agent_id?: string, reply_to?: string) =>
+    http.post<List<MessageOut>>(`/groups/${enc(gid)}/files`, { file_ids, text, ...(to_agent_id ? { to_agent_id } : {}), ...(reply_to ? { reply_to } : {}) }),
+  sendFilesDirect: (aid: string, file_ids: string[], text: string, reply_to?: string) =>
+    http.post<List<MessageOut>>(`/agents/${enc(aid)}/direct/files`, { file_ids, text, ...(reply_to ? { reply_to } : {}) }),
 
   search: (query: SearchQuery) => http.get<List<MessageOut>>('/search', { ...query }),
   ops: (query: OpsQuery) => http.get<List<OpOut>>('/ops', { ...query }),

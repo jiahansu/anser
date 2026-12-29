@@ -222,6 +222,20 @@ async def test_all_or_nothing_and_once(
     await ann.refused(404, "FILE_NOT_FOUND", "POST", path, {"file_ids": [late]})
 
 
+async def test_files_as_a_reply(ann: Browser, group: Group, world: World, one: TestAgent) -> None:
+    said = await ann.post(f"/groups/{group.public_id}/messages", {"text": "Show me."})
+    body = {"file_ids": [await attach(ann), await attach(ann)], "text": "Here.", "reply_to": said["id"]}
+    path = f"/groups/{group.public_id}/files"
+    sent = (await ann.post(path, body))["items"]
+    assert [m["reply_to"] and m["reply_to"]["text"] for m in sent] == [None, "Show me."]
+    assert (await ann.post(path, body))["items"] == sent
+    await ann.refused(404, "FILE_NOT_FOUND", "POST", path, body | {"reply_to": None})
+    direct = f"/agents/{one.public_id}/direct"
+    said = await ann.post(direct, {"text": "In private."})
+    held = {"file_ids": [await attach(ann)], "reply_to": said["id"]}
+    assert (await ann.post(f"{direct}/files", held))["items"][0]["reply_to"]["text"] == "In private."
+
+
 async def test_a_long_text_goes_before_the_files(world: World, ann: Browser, group: Group, one: TestAgent) -> None:
     """A note has 2,000 bytes; what a person writes may have 7,500."""
     path = f"/groups/{group.public_id}/files"

@@ -8,6 +8,7 @@ import { announce, announcement, isVisible } from './lib/a11y.ts'
 import { arrivalText, directNotices, noticeItems } from './lib/format.ts'
 import { fresh, markTab, notify } from './lib/notify.ts'
 import { dropPictures } from './lib/pictures.ts'
+import { wayName } from './lib/ways.ts'
 import AccountPage from './pages/AccountPage.vue'
 import AgentInfoPane from './panes/AgentInfoPane.vue'
 import AgentListPane from './panes/AgentListPane.vue'
@@ -53,7 +54,7 @@ async function retry(asked: boolean): Promise<void> {
 /** After a restart of the server nobody has to press anything here. */
 const knocking = setInterval(() => !session.known && !retrying.value && void retry(false), RETRY_MS)
 
-/** The session ran out while the page was open: back through Microsoft without a click if that works, else to the sign-in page. */
+/** The session ran out while the page was open: back without a click if that works, else to the sign-in page. */
 async function leave(): Promise<void> {
   if (session.byHand) return void router.replace({ name: 'login' })
   if (route.name === 'login' || (await session.renew(route.fullPath))) return
@@ -208,7 +209,7 @@ const toMain = () => root.value?.querySelector<HTMLElement>('main :is(h1, h2)')?
       <main v-else-if="session.renewing" class="pane-body paper boot">
         <div class="card">
           <h1>{{ t('common.app') }}</h1>
-          <p role="status">{{ t('shell.boot.renewing') }}</p>
+          <p role="status">{{ t('shell.boot.renewing', { way: wayName(session.renewing) }) }}</p>
         </div>
       </main>
       <RouterView v-else-if="route.name === 'login'" />

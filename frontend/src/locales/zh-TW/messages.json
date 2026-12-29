@@ -21,9 +21,15 @@
       "other": "問 {name}"
     },
     "copyWhat": "訊息",
+    "menu": {
+      "open": "訊息選單",
+      "reply": "回覆",
+      "select": "選取文字"
+    },
     "onlyTo": "只傳給 {name}",
     "onlyToYou": "只傳給 你",
     "answerTo": "回答：{question}",
+    "replyTo": "回覆的訊息：",
     "inGroup": "在「{group}」",
     "code": {
       "name": "程式碼",

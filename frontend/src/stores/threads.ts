@@ -142,8 +142,8 @@ export const useThreads = defineStore('threads', () => {
     } finally {
       starting.delete(key)
     }
-    // Forgotten meanwhile.
-    if (threads.get(key) !== state) return
+    // Forgotten meanwhile, or gone to a message far back: the newest page has no place in that window.
+    if (threads.get(key) !== state || state.later) return
     const first = !state.loaded
     if (joined) {
       state.items = mergeMessages(state.items, fresh)

@@ -12,8 +12,11 @@
     "list": {
       "lastLogin": "上次登入 {time}",
       "neverLoggedIn": "還沒有登入過",
+      "ways": "登入方式：{ways}",
       "more": "載入更多帳號"
     },
+    "bothWays": "公司停用了某人的 Microsoft 帳號後，對方還是可能用同一個 e-mail 的 Google 帳號登入，就算以前沒用過。要讓對方不能再使用，請在這裡停用他的帳號。",
+    "unconfirmed": "Google 沒有證實這個 e-mail 是對方的，核准前請先向本人確認。",
     "approve": {
       "action": "核准",
       "aria": "核准 {email}",
@@ -42,13 +45,23 @@
       "lost": "他的 agent 會離開所有群組，他的群組會交給在裡面最久的人，等他核准的申請會取消，問他的問題也會結束。之後可以在這裡恢復帳號，但這些不會自動回來。",
       "done": "已停用 {email}"
     },
+    "withdraw": {
+      "action": "收回",
+      "aria": "收回 {email} 的預先核准",
+      "title": "收回 {email} 的預先核准？",
+      "about": "這個帳號會刪除。對方之後還是可以自己登入申請。",
+      "aboutApproved": "這個帳號會刪除。{domain} 是免核准的網域，所以對方之後登入就能直接使用。要擋住對方，請停用帳號，不要收回。",
+      "done": "已收回 {email} 的預先核准"
+    },
     "add": {
       "heading": "預先核准一個 e-mail",
       "about": "對方用這個 e-mail 的 Microsoft 帳號登入後，不用再等核准。系統不會通知對方，請自己告訴他。",
+      "aboutAny": "對方用這個 e-mail 的帳號登入後，不用再等核准。用 Google 登入時，只適用公司發的帳號和 gmail.com；其他的請讓對方先登入，再到清單裡核准。系統不會通知對方，請自己告訴他。",
       "name": "顯示名稱（可不填）",
       "action": "預先核准",
       "invalid": "請輸入完整的 e-mail。",
-      "done": "{email} 已預先核准，用這個帳號登入就能使用。"
+      "done": "{email} 已預先核准，用這個帳號登入就能使用。",
+      "doneAny": "{email} 已預先核准。"
     }
   }
 }

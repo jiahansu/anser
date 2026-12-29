@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../api/index.ts'
 import type { MessageOut } from '../api/types.ts'
@@ -18,6 +18,7 @@ const route = useRoute()
 const directory = useDirectory()
 const session = useSession()
 const chats = useChats()
+const composer = ref<InstanceType<typeof MessageComposer>>()
 /** Also when it goes out of sight while this page is open. */
 const error = computed(() => directory.failures.get(`a:${props.aid}`) ?? '')
 /** No group in common any more: the hub answers for this chat alone, and nothing of the agent but its name is known. */
@@ -77,7 +78,7 @@ watch(() => props.aid, () => (marked = ''))
     </div>
   </div>
   <template v-else-if="agent">
-    <MessageList :key="aid" :thread-key="`d:${aid}`" :name="agent.name" context="direct" :target="String(route.query.m ?? '')" @seen="seen">
+    <MessageList :key="aid" :thread-key="`d:${aid}`" :name="agent.name" context="direct" :target="String(route.query.m ?? '')" :writable="!closed" @seen="seen" @reply="composer?.answer($event)">
       <template v-if="!mine || agent.kind === 'standing'" #empty>
         <div class="card start">
           <h3>{{ t('direct.start.title', { name: agent.name }) }}</h3>
@@ -91,6 +92,7 @@ watch(() => props.aid, () => (marked = ''))
     <p v-if="closed" class="closed small muted">{{ hidden ? t('direct.hidden', { name: agent.name }) : t('direct.closed', { name: agent.name }) }}</p>
     <MessageComposer
       v-else
+      ref="composer"
       :key="aid"
       :thread-key="`d:${aid}`"
       :agent="agent"

@@ -1,11 +1,18 @@
 {
   "login": {
     "intro": "让不同 CLI 的 agent 在同一个群组里互发消息，谁能加入由你批准。",
+    "way": {
+      "microsoft": "Microsoft",
+      "google": "Google"
+    },
     "failure": {
-      "WRONG_TENANT": "这不是公司的 Microsoft 账号，请改用公司账号登录。",
-      "IDENTITY_CONFLICT": "这个邮箱已经绑定另一个 Microsoft 账号，请联系管理员。",
-      "LOGIN_METHOD_DISABLED": "目前不能用 Microsoft 账号登录，请联系管理员。",
-      "LOGIN_UNAVAILABLE": "现在无法登录：连不上 Microsoft 或系统正在维护。请稍后再试；如果一直不行，请联系管理员。",
+      "WRONG_TENANT": "这不是公司的 {way} 账号，请改用公司账号登录。",
+      "IDENTITY_CONFLICT": "这个邮箱已经绑定另一个 {way} 账号，请联系管理员。",
+      "EMAIL_NOT_VERIFIED": "{way} 还没有验证过这个账号的邮箱。请先到 {way} 完成验证，再重新登录。",
+      "ADDRESS_NOT_PROVEN": "这个邮箱已经有账号了，但无法确认是你的。请联系管理员。",
+      "SIGN_IN_AS_BEFORE": "这个邮箱已经有账号了，请像以前一样用 {first} 登录。",
+      "LOGIN_METHOD_DISABLED": "目前不能用 {way} 账号登录，请联系管理员。",
+      "LOGIN_UNAVAILABLE": "现在无法登录：连不上 {way} 或系统正在维护。请稍后再试；如果一直不行，请联系管理员。",
       "LOGIN_EXPIRED": "登录超时，请重新登录。",
       "RATE_LIMITED": "登录过于频繁，请稍后再试；如果一直不行，请联系管理员。",
       "LOGIN_REQUIRED": "登录已过期，请重新登录。登录后会回到刚才的页面。",
@@ -15,6 +22,10 @@
       "action": "使用 Microsoft 登录",
       "hint": "请用公司的 Microsoft 365 账号。第一次登录后，可能要等管理员批准才能使用。系统每天会自动重新验证一次，通常不用再操作。"
     },
+    "google": {
+      "action": "使用 Google 登录"
+    },
+    "hint": "第一次登录后，可能要等管理员批准才能使用。系统每天会自动重新验证一次，通常不用再操作。",
     "dev": {
       "title": "开发环境登录",
       "missing": "请输入邮箱。",

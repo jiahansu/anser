@@ -6,7 +6,7 @@ test.describe('nobody is signed in', () => {
   test.use({ me: null })
 
   test('the sign-in page words its two ways in and a failed sign-in, and what it says follows a change of language', async ({ page, mock }) => {
-    await mock.set({ options: { microsoft: true, dev: true } })
+    await mock.set({ options: { microsoft: true, google: false, dev: true } })
     await page.goto('/login?error=WRONG_TENANT')
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hans-CN')
     await expect(page).toHaveTitle('登录 | 雁书')

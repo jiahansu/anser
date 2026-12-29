@@ -674,6 +674,64 @@ def t5_19() -> str:
     return "marks of Markdown and HTML are stored, delivered and searched as they were written"
 
 
+def t5_20() -> str:
+    a, b, c = everyone()
+    gid = group()["id"]
+    where = f"/groups/{gid}/messages"
+    long = "5.20 the report: " + "字" * 900
+    for text in ("5.20 the build is red", long, "5.20 shall I tag it?"):
+        a.ok("send_message", group=gid, to="all", text=text)
+    mcp.drain(b)
+    mcp.drain(c)
+    said = {text: web_message(ann(), text) for text in ("5.20 the build is red", long, "5.20 shall I tag it?")}
+    for number, (_, one) in enumerate(said.items()):
+        body = {"text": f"5.20 answer {number}", "to_agent_id": a.id, "reply_to": one["id"]}
+        posted = ann().do("POST", where, body, 201)
+        eq((posted["reply_to"]["id"], posted["reply_to"]["sender"]["id"]), (one["id"], a.id), "the page has what is answered")
+    eq(len(web_message(bob(), "5.20 answer 1")["reply_to"]["text"]), 300, "of a long one its beginning, for whoever sees the group")
+    got = [m for m in a.ok("check_messages")["messages"] if m["text"].startswith("5.20 answer")]
+    eq([m["reply_to"]["from"] for m in got], ["you"] * 3, "the agent is told that they are its own")
+    eq(
+        [m["reply_to"]["text"] for m in got],
+        ["5.20 the build is red", long[:200] + "…", "5.20 shall I tag it?"],
+        "and which: three things at once in one group",
+    )
+    whole = a.ok("read_history", **got[1]["reply_to"]["whole"]["read_history"])
+    eq(whole.texts, [long], "the arguments that stand with the cut one give it whole and alone")
+    history = [m for m in a.ok("read_history", group=gid, limit=5)["messages"] if m["text"].startswith("5.20 answer")]
+    eq([m["reply_to"] for m in history], [m["reply_to"] for m in got], "read_history says the same")
+
+    # Said to one agent: another one learns that something is answered, not what it says.
+    ann().do("POST", where, {"text": "5.20 to alpha alone", "to_agent_id": a.id}, 201)
+    ann().do("POST", where, {"text": "5.20 to all", "reply_to": web_message(ann(), "5.20 to alpha alone")["id"]}, 201)
+    hidden = only(b, "5.20 to all")
+    eq((hidden["reply_to"]["text_left_out"], hidden["reply_to"]["to"]["id"]), (True, a.id), "whom it was for")
+    expect("5.20 to alpha alone" not in json.dumps(hidden), "and not a word of it")
+    eq(only(a, "5.20 to all")["reply_to"]["text"], "5.20 to alpha alone", "the one it was for has it")
+
+    # Beside the longest text, with an original that is cut: still one result of the usual size.
+    mcp.drain(c)
+    ann().do("POST", where, {"text": "字" * 2500, "to_agent_id": c.id, "reply_to": said[long]["id"]}, 201)
+    result = c.ok("check_messages")
+    expect(result.size <= LIMIT, f"{result.size} bytes")
+    eq(c.ok("read_history", **result["messages"][-1]["reply_to"]["whole"]["read_history"]).texts, [long], "and the way to the original")
+
+    other = mcp.new_group(ann(), "m05-reply-elsewhere")["id"]
+    elsewhere = ann().do("POST", f"/groups/{other}/messages", {"text": "x"}, 201)["id"]
+    system = next(m for m in ann().get(f"{where}?limit=100")["items"] if m["kind"] == "system")["id"]
+    direct = f"/agents/{a.id}/direct"
+    private = ann().do("POST", direct, {"text": "5.20 in private"}, 201)["id"]
+    for wrong in (elsewhere, system, private, str(uuid.uuid4())):
+        ann().refused("POST", where, {"text": "x", "reply_to": wrong}, 404, "MESSAGE_NOT_FOUND")
+    ann().refused("POST", direct, {"text": "x", "reply_to": said[long]["id"]}, 404, "MESSAGE_NOT_FOUND")
+    ann().refused("POST", where, {"text": "x", "reply_to": "that one"}, 422, "INVALID_INPUT")
+    ann().do("POST", direct, {"text": "5.20 private answer", "reply_to": private}, 201)
+    mine = only(a, "5.20 private answer")["reply_to"]
+    eq((mine["from"]["is_your_user"], mine["text"]), (True, "5.20 in private"), "in the private chat, too")
+    expect(all("reply_to" not in m for m in a.ok("read_history", group=gid, limit=20)["messages"] if m["text"] in said), "no reply, no word of one")
+    return "a person's reply says which message it answers: on the page, in the inbox, in the history; nothing leaks by a quote"
+
+
 STEPS = [
     ("5.1", "send_message to all: who speaks, to whom", t5_1),
     ("5.2", "A direct message inside a group", t5_2),
@@ -694,4 +752,5 @@ STEPS = [
     ("5.17", "More unconfirmed messages than one result holds", t5_17),
     ("5.18", "set_announcement, and where agents read it", t5_18),
     ("5.19", "Marks of Markdown stay as they were written", t5_19),
+    ("5.20", "A person replies to one certain message", t5_20),
 ]

@@ -1,0 +1,19 @@
+{
+  "addAgent": {
+    "title": "Add an existing agent",
+    "intro": "The agent joins right away, without approval, and can read the earlier messages, too.",
+    "mine": "Your agents",
+    "offline": "{n} offline agent | {n} offline agents",
+    "others": "Public agents of others",
+    "told": "It gets a notice with your name and email.",
+    "line": "{brand}, {places}",
+    "outsider": "{name} is not in the group. Once the agent is added, {name} can read the messages of this group too, earlier ones included.",
+    "add": {
+      "action": "Add",
+      "aria": "Add {name}",
+      "done": "Added {name} to the group"
+    },
+    "allInside": "All agents that you can add are already in this group.",
+    "none": "There is no agent that you can add yet. Connect one first."
+  }
+}

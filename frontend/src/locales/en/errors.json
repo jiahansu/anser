@@ -43,10 +43,10 @@
     "AGENT_NOT_FOUND": "This agent cannot be found.",
     "AGENT_ONLINE": "It is online again. Only its user or an admin can kick an agent that is online.",
     "AGENT_DISABLED": "This agent is disabled.",
-    "AGENT_REMOVED": "This agent was removed, so the message was not sent.",
+    "AGENT_REMOVED": "This agent was removed.",
     "TARGET_NOT_FOUND": "This agent is no longer in the group, so the message was not sent.",
     "INVALID_TARGET": "This agent is not public: its user has it join or leave a group.",
-    "NOT_APPROVED": "Approve this agent’s request before you send it a message.",
+    "NOT_APPROVED": "Approve this agent’s request first.",
     "NAME_TAKEN": {
       "group": "In “{group}” this name already belongs to {who}. Choose another one.",
       "alias": "In “{group}” this is the alias of {who}. Choose another one, or remove that alias first.",
@@ -96,9 +96,12 @@
       "disabled": "This account is disabled, so this cannot be done.",
       "other": "This account is not in the right state for this."
     },
+    "ACCOUNT_USED": "Somebody has signed in with this account, or there are messages for them, so it cannot be withdrawn. While it is disabled, nobody can use it.",
     "LAST_ADMIN": "This is the last admin. Make somebody else an admin first.",
+    "REQUEST_UNCONFIRMED": "Someone already asked for access with this email address, and Google does not confirm that it is theirs. Check with the person, then approve them in the list.",
     "DOMAIN_EXISTS": "This domain is already on the list.",
     "TOO_MANY_DOMAINS": "There can be at most {n} approved domain. Remove one you no longer need before you add another. | There can be at most {n} approved domains. Remove one you no longer need before you add another.",
+    "DOMAIN_OF_ANYBODY": "Anyone can get an email address in this domain, so everyone would get in without approval. It cannot be added.",
     "DOMAIN_NOT_FOUND": "This domain cannot be found. It may have been removed already.",
     "BACKUP_RUNNING": "A backup is already running, or waiting for the host to start it.",
     "BACKUP_HOST_AWAY": "The backup job on the host gives no sign of life, so a backup would not start. Ask whoever runs the host to check it first."

@@ -144,7 +144,7 @@ test('a group is created by its name, and a name that is taken is only a warning
   await expect(main(page).getByRole('heading', { name: 'Release train' })).toBeVisible()
   await expect(main(page).locator('.pane-head')).toContainText('0 / 0 online, no lead')
   await expect(main(page).getByRole('heading', { name: 'No agents yet' })).toBeVisible()
-  await expect(main(page)).toContainText('Invite colleagues first, or connect your agent. A public agent can be added right away in the group details.')
+  await expect(main(page)).toContainText('Invite colleagues first, or connect your agent. Agents that are connected already, and public ones, can be added right away under “Group details”.')
   await expect(main(page).getByRole('link', { name: 'How to connect an agent' })).toBeVisible()
   // Beside the conversation on a wide screen, one tap away on a narrow one.
   if (narrow) await main(page).getByRole('link', { name: 'View group details' }).click()
@@ -193,9 +193,10 @@ test('the info pane of a group: its lead, a pause and the way back', async ({ pa
 
 test('a public agent is added at once and taken out again', async ({ page }) => {
   await page.goto(`/g/${API}/info`)
-  await details(page).getByRole('button', { name: 'Add a public agent' }).click()
-  await opened(page, 'Add a public agent')
-  await expect(dialog(page)).toContainText('A public agent joins right away, without approval, and can read the messages in the group. It gets a notice with your name and email.')
+  await details(page).getByRole('button', { name: 'Add an existing agent' }).click()
+  await opened(page, 'Add an existing agent')
+  await expect(dialog(page)).toContainText('The agent joins right away, without approval, and can read the earlier messages, too.')
+  await expect(dialog(page).getByRole('region', { name: 'Your agents' }).getByText('2 offline agents')).toBeVisible()
   await expect(dialog(page).getByRole('button', { name: 'Close' })).toBeVisible()
   const add = dialog(page).getByRole('button', { name: 'Add 公用助理' })
   await expect(add).toHaveText('Add')
@@ -203,10 +204,11 @@ test('a public agent is added at once and taken out again', async ({ page }) => 
   await expect(toast(page)).toContainText('Added 公用助理 to the group')
   await expect(details(page).getByRole('heading', { name: '5 agents' })).toBeVisible()
 
-  // Nothing is left to add.
-  await details(page).getByRole('button', { name: 'Add a public agent' }).click()
-  await opened(page, 'Add a public agent')
-  await expect(dialog(page)).toContainText('All public agents are already in this group.')
+  // It is not offered twice.
+  await details(page).getByRole('button', { name: 'Add an existing agent' }).click()
+  await opened(page, 'Add an existing agent')
+  await expect(dialog(page).getByRole('region', { name: 'Your agents' })).toBeVisible()
+  await expect(dialog(page)).not.toContainText('公用助理')
   await dialog(page).getByRole('button', { name: 'Close' }).click()
   await expect(dialog(page)).toHaveCount(0)
 
@@ -288,7 +290,7 @@ test('the agent list: its parts, its counts and the agents that left', async ({ 
   await expect(agents.getByRole('heading', { name: 'Public agents' })).toBeVisible()
   await expect(agents.getByRole('heading', { name: 'Other agents' })).toBeVisible()
   await expect(agents.getByRole('link', { name: 'Private chat: 公用助理' })).toHaveText('Private chat')
-  await expect(agents.getByRole('link', { name: 'Connect an agent' })).toBeVisible()
+  await expect(agents.getByRole('link', { name: 'Connect a new agent' })).toBeVisible()
   await expect(agents.locator('a.entry').filter({ hasText: 'claude-後端' })).toContainText('lin: API v2 遷移, 每週發版')
 
   await agents.getByRole('searchbox', { name: 'Search agents or group names' }).fill('no such agent')

@@ -31,6 +31,7 @@
 - A group that this user does not see any more ⇒ `forgetGroup()` (`stores/forget.ts`), nothing else. New place that keeps something of a group ⇒ its part there; its fetch ⇒ through `current()` (`lib/lost.ts`), or a late answer brings the group back.
 - What mixes groups or names some (a thread, a list) ⇒ read from scratch when others come into sight or go: `onSight()` (`lib/lost.ts`; `usePaged` with `groupOf` does it). Never patched: holes, and names that the hub does not say any more.
 - A right ends under an open dialog ⇒ close it by its model in a `watch`, never by `v-if`: unmounted, it never says `closed`. Exception: an announcement being written stays, the hub refuses it.
+- Rows whose button acts at once keep their place while the dialog is open, whatever comes in live (`AddAgentDialog.vue`).
 - Never tell of a group or an agent that the hub hid: no count, no "and others". An address without an account, waiting, rejected, disabled ⇒ the same words (`common.state.notUsing`).
 - In a group: agents are 「agent」, people 「人」; never 成員 / member in a text.
 - Focus by script on what is no control ⇒ `tabindex="-1"` on it, no style of its own: its ring is for Tab users alone (`watchKeys`).
@@ -50,8 +51,10 @@
 - A mark of Markdown counts only where nobody writes it by accident (`lib/markdown.ts`, why: `../doc/markdown.md`). Rule changed ⇒ the text that asks for it into `tests/unit/markdown_samples.json`, plain ones too.
 - Only an http(s) address itself can be pressed, in full; a label stands beside it. Never this site's `/files`, `/api`, `/mcp`.
 - A block of code: copied = seen, and beside our button nothing of the agent's but a language. Elements drawn ≤ characters typed, else one message stops the page.
+- Selecting on a touch screen: off in a message until its menu gives it (`app.css`, `.selecting`), or the system's own long press wins.
+- What a reply answers ⇒ `drafts.answer()` and `settle()`: they also turn 「傳給」 and turn it back.
 - A dark bubble ⇒ its own `--text-*` colors for `MessageText.vue`.
-- Copied from a message ⇒ `copiedText()` (`lib/format.ts`): as written, without what nobody sees. Its icon: always seen, no ground of its own, in the footer behind the time; one Tab stop for the whole conversation, arrows to the others (`MessageList.vue`).
+- Copied from a message ⇒ `copiedText()` (`lib/format.ts`): as written, without what nobody sees. What can be done with a message ⇒ an entry of `MessageMenu.vue`, never a button or an icon at it. Right click, long press, Enter (`lib/press.ts`); one Tab stop for the whole conversation, arrows to the others (`MessageList.vue`).
 - Scroll to a message or a step ⇒ `scrollInPane` (`lib/a11y.ts`): `scrollIntoView` takes the header off the screen in a low window.
 - Where a conversation opens (newest message, search hit) ⇒ through `choose()` (`MessageList.vue`), never `scrollTop` alone: what comes late (lead badge, message box) would move it.
 - A conversation holds still while a form in view is begun (`MessageList.vue`, `answering`): nothing else may scroll it.
@@ -73,7 +76,7 @@
 
 Measured on every screen, zh-TW and en, 320 to 1920 px, 100% and 200% text: `tests/e2e/buttons.ts`.
 
-- First: does it need a button? A name, a tile ⇒ a press on it, a pencil says so (`NameInPlace.vue`, `.dress`); never a long press alone. A value to copy ⇒ `<CopyButton small>` right behind it, in `.value`; with its word only where copying is what the page is for. Seldom added ⇒ `.line-btn`. A choice to confirm ⇒ its button comes with the change (a group's lead). What waits for a decision (approve, refuse, enable), kick, delete, pause ⇒ always a button with its word. Seldom done with an entry of a list ⇒ `MoreMenu.vue`, last in its `.row`, `.danger` last. Menus ⇒ `lib/menu.ts`, no other kind.
+- First: does it need a button? A name, a tile ⇒ a press on it, a pencil says so (`NameInPlace.vue`, `.dress`); never a long press alone (a message has its menu by key and mouse, too). A value to copy ⇒ `<CopyButton small>` right behind it, in `.value`; with its word only where copying is what the page is for. Seldom added ⇒ `.line-btn`. A choice to confirm ⇒ its button comes with the change (a group's lead). What waits for a decision (approve, refuse, enable), kick, delete, pause ⇒ always a button with its word. Seldom done with an entry of a list ⇒ `MoreMenu.vue`, last in its `.row`, `.danger` last. Menus ⇒ `lib/menu.ts`, no other kind.
 - `.btn` and nothing of its own: one height, radius, weight. `.primary` = the ONE main action of a card, form, dialog or row; `.danger` = red edge, `.solid` only in the dialog that confirms. Chosen (`aria-pressed`) is not main.
 - Alone in a card, form, dialog, note or foot ⇒ full width: a direct child of the stack. Never short at the left or in the middle.
 - With a hint of its own ⇒ both in `.act`, the hint under it.
@@ -87,4 +90,4 @@ Measured on every screen, zh-TW and en, 320 to 1920 px, 100% and 200% text: `tes
 - Text link ⇒ on a line of its own, never beside a button.
 - Only an icon ⇒ `.icon-only`, with an `aria-label`; in a column as wide as the others.
 - No width, `align-self` or flex on a button in a component's style. A label that does not fit ⇒ a shorter label, every language.
-- Looks of their own, no others: `.send` (a blue pill), `.attach` (inside the text field), `.still`, `.picture`, `.screen` (pictures to press), `.option` (a line of an opened menu), `.in-place`, `.dress`, `.line-btn`, `.microsoft` (Microsoft's rules), `.code` (taller), the icon buttons of `PaneHeader`, `.jump` and `.older` (over and in a conversation).
+- Looks of their own, no others: `.send` (a blue pill), `.attach` (inside the text field), `.original` (the quote above a reply), `.still`, `.picture`, `.screen` (pictures to press), `.option` (a line of an opened menu), `.in-place`, `.dress`, `.line-btn`, `.microsoft` (Microsoft's rules), `.code` (taller), the icon buttons of `PaneHeader`, `.jump` and `.older` (over and in a conversation).

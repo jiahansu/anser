@@ -64,6 +64,7 @@ class Action(StrEnum):
     QUESTION_EXPIRED = "question_expired"
     USER_REQUESTED = "user_requested"
     USER_ADDED = "user_added"
+    USER_WITHDRAWN = "user_withdrawn"
     USER_APPROVED = "user_approved"
     USER_REJECTED = "user_rejected"
     USER_DISABLED = "user_disabled"
@@ -77,6 +78,7 @@ class Action(StrEnum):
     BACKUP_CHANGED = "backup_changed"
     BACKUP_ASKED = "backup_asked"
     SIGNED_IN = "signed_in"
+    IDENTITY_ADDED = "identity_added"
     CONNECT_CODE_REPLACED = "connect_code_replaced"
     FILE_SHARED = "file_shared"
     FILE_DOWNLOADED = "file_downloaded"
@@ -100,6 +102,7 @@ LOG_READERS: dict[Action, LogReaders] = {
         (
             Action.USER_REQUESTED,
             Action.USER_ADDED,
+            Action.USER_WITHDRAWN,
             Action.USER_APPROVED,
             Action.USER_REJECTED,
             Action.USER_DISABLED,
@@ -113,6 +116,7 @@ LOG_READERS: dict[Action, LogReaders] = {
             Action.BACKUP_CHANGED,
             Action.BACKUP_ASKED,
             Action.SIGNED_IN,
+            Action.IDENTITY_ADDED,
             Action.CONNECT_CODE_REPLACED,
             # Of an agent: everybody saw it come or go.
             Action.MADE_PUBLIC,

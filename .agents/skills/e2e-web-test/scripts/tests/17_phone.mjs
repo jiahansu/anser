@@ -3,7 +3,7 @@
 "use strict";
 
 import { answersTo, asking, begins, button, cardOf, choice, placed, rows, words } from "../lib/forms.mjs";
-import { PHONE, admin, assert, bubble, codeRow, composer, CONNECT_CODE, dialog, equal, eventually, expect, expectLogos, fact, filmAsked, filmStandIn, heard, info, list, main, rail, runs, scenario, sideways, signInAs, strip, toast, unfold } from "../lib/harness.mjs";
+import { PHONE, admin, assert, bubble, codeRow, composer, CONNECT_CODE, dialog, equal, eventually, expect, expectLogos, fact, filmAsked, filmStandIn, heard, info, list, main, messageMenu, rail, runs, scenario, sideways, signInAs, strip, toast, unfold } from "../lib/harness.mjs";
 import { thenSave } from "../lib/prompt.mjs";
 
 const s = scenario("17");
@@ -614,7 +614,7 @@ export default {
     },
     {
       id: "17.19",
-      name: "A long press marks a word of a message and does nothing else; a finger that moves scrolls; buttons cannot be marked",
+      name: "A long press opens the menu of a message and nothing else; 選取文字 gives its text to the system; a finger that moves scrolls",
       async fn(page) {
         for (let n = 1; n <= 12; n++) await ana.web.post(`/groups/${group.id}/messages`, { text: `Ticket ${n} is done ${s.tag}` });
         await signInAs(page, ana, `/g/${group.id}`);
@@ -623,15 +623,51 @@ export default {
         const at = await one.locator(".text").boundingBox();
         const [x, y] = [Math.round(at.x + 14), Math.round(at.y + at.height / 2)];
         const finger = await page.context().newCDPSession(page);
+        const marked = () => page.evaluate(() => getSelection().toString());
         await finger.send("Input.synthesizeTapGesture", { x, y, duration: 900, gestureSourceType: "touch" });
-        await expect.poll(() => page.evaluate(() => getSelection().toString())).toBe("Ticket");
+        const menu = page.locator(".message-menu");
+        // Still there after the finger was lifted, wholly in the window, each choice large enough for it.
+        await expect(menu.getByRole("menuitem")).toHaveText(["回覆", "複製", "選取文字"]);
+        await expect(menu).toBeInViewport({ ratio: 1 });
+        for (const choice of await menu.getByRole("menuitem").all()) assert((await choice.boundingBox()).height >= 44, "44 px for each choice");
+        equal(await marked(), "", "nothing is marked meanwhile");
         await expect(page).toHaveURL(new RegExp(`/g/${group.id}$`));
         await expect(dialog(page)).toHaveCount(0);
+        await menu.getByRole("menuitem", { name: "選取文字" }).click();
+        await expect.poll(marked).toBe(`Ticket 12 is done ${s.tag}`);
         const top = () => main(page).locator(".scroller").evaluate((el) => el.scrollTop);
         const before = await top();
         await finger.send("Input.synthesizeScrollGesture", { x, y: y - 100, yDistance: 200, gestureSourceType: "touch" });
         await expect.poll(top).toBeLessThan(before - 100);
+        await expect(menu).toBeHidden();
         equal(await composer(page).getByRole("button").first().evaluate((el) => getComputedStyle(el).userSelect), "none", "a button's words");
+      },
+    },
+    {
+      id: "17.20",
+      name: "A reply on a phone: at 390 and 320 px the line above the text field and the quote stay inside the window",
+      async fn(page) {
+        const long = `Ticket 20 needs a decision before the freeze on Friday, and nobody has taken it yet ${s.tag}`;
+        await ana.web.post(`/groups/${group.id}/messages`, { text: long });
+        await signInAs(page, ana, `/g/${group.id}`);
+        for (const [width, height] of [[390, 844], [320, 640]]) {
+          await page.setViewportSize({ width, height });
+          const menu = await messageMenu(page, bubble(page, long).first(), { touch: true });
+          await menu.getByRole("menuitem", { name: "回覆", exact: true }).click();
+          const line = composer(page).locator(".reply");
+          await expect(line).toBeInViewport({ ratio: 1 });
+          const cross = await line.getByRole("button", { name: "取消回覆" }).boundingBox();
+          assert(cross.width >= 44 && cross.height >= 44 && cross.x + cross.width <= width, `the cross at ${width} px`);
+          const text = `Mine, at ${width} ${s.tag}`;
+          await composer(page).getByLabel("訊息內容").fill(text);
+          await composer(page).locator("button.send").click();
+          await expect(line).toHaveCount(0);
+          const quote = bubble(page, text).getByRole("button", { name: /^回覆的訊息：/ });
+          await expect(quote).toBeInViewport({ ratio: 1 });
+          const box = await quote.boundingBox();
+          assert(box.x >= 0 && box.x + box.width <= width && box.height >= 44, `the quote at ${width} px`);
+          equal(await page.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth), true, `no sideways scroll at ${width} px`);
+        }
       },
     },
   ],

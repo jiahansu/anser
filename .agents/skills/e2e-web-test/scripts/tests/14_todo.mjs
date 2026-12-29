@@ -138,7 +138,7 @@ export default {
         await expect(badge(page)).toContainText("1");
         equal((await todo(ana)).offline_agents.map((agent) => agent.id), [mine.id], "offline_agents of GET /todo");
         await row.getByRole("button", { name: `把 ${mine.name} 踢出` }).click();
-        await expect(dialog(page)).toContainText(`它會離開「${group.name}」。之後要再加入，需要它的使用者重新核准。`);
+        await expect(dialog(page)).toContainText(`它會離開「${group.name}」。之後要再加入，需要它的使用者同意。`);
         await dialog(page).getByRole("button", { name: "踢出", exact: true }).click();
         await expect(section(page, "offline").locator(".said")).toHaveText("已踢出。");
         await expect(row).toHaveCount(0);
@@ -270,7 +270,7 @@ export default {
         const warnings = main(page).locator('section[aria-labelledby="t-warnings"]');
         await expect(warnings.getByRole("heading", { level: 3 })).toHaveText("系統警示，只有管理員看得到");
         // The test stack sets ANSER_AUTH_MICROSOFT_SECRET_EXPIRES ten days ahead; a run may pass midnight UTC.
-        await expect(warnings.locator('[data-kind="signin_secret"]')).toContainText(/Microsoft 登入的用戶端密碼或憑證再 (8|9|10) 天到期（\d{4}\/\d+\/\d+ \d\d:\d\d）。到期後沒有人能登入，請先到 Entra 換新的。/);
+        await expect(warnings.locator('[data-kind="signin_secret"]')).toContainText(/Microsoft 登入的用戶端密碼或憑證再 (8|9|10) 天到期（\d{4}\/\d+\/\d+ \d\d:\d\d）。到期後沒有人能用 Microsoft 登入，請先到 Entra 換新的。/);
         await expect(warnings.locator('[data-kind="backup_old"]')).toHaveCount(0); // a new installation has a day's grace
         await hook.backupRun({ started_at: Date.now() - 50 * 3_600_000 }); // the host's last good one is two days old
         await expect(warnings.locator('[data-kind="backup_old"]')).toContainText(/資料庫備份已經 2 天沒有成功，上次是 \d{4}\/\d+\/\d+ \d\d:\d\d。請到「備份」頁面看原因。/);

@@ -22,6 +22,7 @@
 #   run.sh <group>...    any of them
 #   SHOW=1 run.sh ...    also the checks that passed
 #   TIMES=1 run.sh ...   also how long each remote.sh command took
+#   UBUNTU=24.04 run.sh ...   on the release that your host runs, not on the newest: "private" and "gate" before an update there
 # host.sh never runs with this machine's own tools: tests/host/ is a Linux container that plays the host (GNU tools,
 # bash, sshd, cron or systemd, the Docker CLI on this machine's Docker socket), and remote.sh reaches it from here with
 # the real ssh and rsync. A second container is the other machine. "backup" plays a host with systemd and without cron (a user timer), "gate" one with both, as
@@ -623,17 +624,29 @@ guard() {
 # --- the pretended host: a Linux container; and beside it somebody else's project, on the same Docker ---
 
 LINUX=$NAMES-linux
+UBUNTU_24=ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
+host_image() { # target: builds it on the Ubuntu of its Dockerfile, or on the one that UBUNTU asks for
+  local from other=()
+  from=$(grep -oE 'ubuntu:[^ ]+' "$TESTS_DIR/host/Dockerfile")
+  case ${UBUNTU:-newest} in
+    newest) ;;
+    24.04) other=(--build-context "$from=docker-image://$UBUNTU_24") ;;
+    *) echo "UBUNTU is 24.04 or not set"; return 1 ;;
+  esac
+  docker build -q --target "$1" ${other[@]+"${other[@]}"} -t "$LINUX:$1-$SUITE" "$TESTS_DIR/host"
+}
 
 # Before the groups start: the key of this run, the two kinds of host, and the neighbour.
 prepare() {
   local kind
   ssh-keygen -q -t ed25519 -N '' -C anser-deploy-test -f "$WORK/id" || return 1
   for kind in cron systemd both; do
-    docker build -q --target $kind -t "$LINUX:$kind-$SUITE" "$TESTS_DIR/host" > "$WORK/linux-$kind.log" 2>&1 &
+    host_image $kind > "$WORK/linux-$kind.log" 2>&1 &
   done
   neighbour > "$WORK/neighbour.log" 2>&1
   wait
   docker image inspect "$LINUX:cron-$SUITE" "$LINUX:systemd-$SUITE" "$LINUX:both-$SUITE" >/dev/null 2>&1 || { cat "$WORK"/linux-*.log; return 1; }
+  echo "The pretended host: Ubuntu $(docker run --rm --entrypoint sh "$LINUX:cron-$SUITE" -c '. /etc/os-release; echo "$VERSION"')"
   neighbour_state > "$WORK/neighbour.before"
 }
 
@@ -1255,7 +1268,8 @@ machines() {
   out=$(asked 'yes\n' backup target nas); ran "'backup target nas' puts this one there" 0 $? "$out"; has "then it goes on" 'good: ' "$(tick_at '2027-03-05 03:41')"
   t 'cp /home/keeper/.ssh/authorized_keys /tmp/keys; head -n 1 /tmp/keys > /home/keeper/.ssh/authorized_keys'; has "the key was taken out there" 'failed: key_refused' "$(tick_at '2027-03-06 03:30')"
   asked 'yes\n' backup target nas > /dev/null; is "'backup target nas' puts it back, once" 1 "$(t 'grep -c "^restrict" /home/keeper/.ssh/authorized_keys')"
-  t 'mkdir /tmp/hk; mv /etc/ssh/ssh_host_*_key* /tmp/hk/; ssh-keygen -q -A'
+  # The listener of newer versions hands its keys on: it has to read them again.
+  t 'mkdir /tmp/hk; mv /etc/ssh/ssh_host_*_key* /tmp/hk/; ssh-keygen -q -A; kill -HUP $(pgrep -o -x sshd)'; sleep 1
   has "it shows another host key" 'failed: host_changed' "$(tick_at '2027-03-06 03:41')"; t 'rm /etc/ssh/ssh_host_*_key*; mv /tmp/hk/* /etc/ssh/'
   docker stop -t 1 "$T" > /dev/null; has "it is switched off" 'failed: target_away' "$(tick_at '2027-03-06 03:52')"; docker start "$T" > /dev/null; t 'mkdir -p /run/sshd'; sleep 1
   has "it is back: the copy of that night" 'good: 0000[0-9]*_20270306-0330' "$(tick_at '2027-03-06 04:03')"
@@ -1283,7 +1297,7 @@ parts() {
   docker rm -fv "$box" >/dev/null 2>&1
   docker build -q -t "$LINUX:nas-$SUITE" - > /dev/null <<< "FROM $alpine
 RUN apk add --no-cache rsync" & docker build -q -t "$LINUX:box-$SUITE" - > /dev/null <<< "FROM $db
-RUN apt-get update && apt-get install -y --no-install-recommends rsync procps age" & docker build -q --target cron -t "$LINUX:cron-$SUITE" "$TESTS_DIR/host" > /dev/null; wait
+RUN apt-get update && apt-get install -y --no-install-recommends rsync procps age" & host_image cron > /dev/null; wait
   each() { grep -E '^(ok|BAD) ' | sed "s/^ok  */ok   $1: /; s/^BAD */FAIL $1: /"; }
   counted() { local bad; bad=$(grep -c '^FAIL' <<< "$1"); FAILS=$((FAILS + bad)); echo "$1"; has "$2: it ran to its end" "$3" "$(grep -c '^ok' <<< "$1") "; }
   out=$(docker run --rm --init -v "$ROOT/deploy:/deploy:ro" --entrypoint bash "$LINUX:cron-$SUITE" /deploy/tests/backup/due.sh 2>&1 | each due); counted "$out" "when a run is due" '^2[0-9] '
@@ -1747,6 +1761,12 @@ target_restore() {
   is "a copy of before is kept" 1 "$(h 'ls anser/backups/anser_restore_*.dump' | tail -n 1 | wc -l | tr -d ' ')"
   is "nothing of it stays on the host" "" "$(h 'ls -d anser/backups/restore anser/backups/restore.name 2>/dev/null'; docker exec "$(cid db)" sh -c 'ls /tmp')"
   use 40; count=$(messages); remote restore newest --yes > /dev/null; is "'newest'" "$had" "$(messages)"
+  # A folder of the time when the hub was called Yanshu: the mark has that name, and the seal is one over it.
+  g=$(generations | cut -d ' ' -f 1); h "mkdir old-place; cp -a $HERE_DIR/$g old-place/; cp $HERE_DIR/.anser-backup old-place/.yanshu-backup; chmod u+w old-place/$g old-place/$g/SEAL"
+  h "{ echo yanshu backup 1; cat old-place/$g/SHA256SUMS; } | openssl dgst -sha256 -hmac \"\$(sed -n 's/^ANSER_KEY_SECRET=//p' anser/.env)\" | sed 's/.* //' > old-place/$g/SEAL"; i=$(h 'ls -lR old-place | cksum')
+  out=$(remote backup target old "$HHOME/old-place" --adopt --yes); ran "a folder of the old name is attached for restoring" 0 $? "$out"; has "known as ours" "this hub's own, of the time before its new name" "$out"
+  out=$(remote restore "$g" --from old --yes); ran "a backup out of it is restored" 0 $? "$out"; has "its seal is right" 'Its seal is right' "$out"
+  is "nothing was changed in the old folder" "$i" "$(h 'ls -lR old-place | cksum')"; remote backup target old --remove > /dev/null; h 'rm -r old-place'
   # The copy that waits on the host.
   use 40; count=$(messages); h "chmod 500 $HERE_DIR"; remote backup > /dev/null; h "chmod 700 $HERE_DIR"; use 40
   out=$(remote restore stage --yes); ran "'stage': the copy on this host that is not stored yet" 0 $? "$out"; is "with its messages" "$count" "$(messages)"
@@ -2043,7 +2063,7 @@ host() {
 
   # A host on which nothing of ours exists yet.
   out=$(remote check); ran "check passes on a good host" 0 $? "$out"
-  has "check: the system" 'ok +Linux on (aarch64|x86_64), Ubuntu 24\.04.*, bash 5' "$out"; has "check: its tools" 'ok +the GNU tools the scripts use are here' "$out"
+  has "check: the system" 'ok +Linux on (aarch64|x86_64), Ubuntu 2[46]\.04.*, bash 5' "$out"; has "check: its tools" 'ok +the GNU tools the scripts use are here' "$out"
   has "check: an ordinary user" 'ok +deploy is an ordinary user; no command here asks for root' "$out"
   has "check: Docker, without sudo" 'ok +Docker Engine [0-9.]+, and deploy may use it without sudo' "$out"
   has "check: Compose" 'ok +Compose [0-9.]+' "$out"; has "check: buildx" 'ok +buildx v[0-9]' "$out"
@@ -2099,7 +2119,8 @@ $ours" "$(h 'crontab -l')"
   is "and our line is there once" 1 "$(h 'crontab -l' | grep -c '# anser: backup$')"
   out=$(remote setup --remove-job); ran "setup --remove-job" 0 $? "$out"
   is "takes our line out and leaves every other" "$cron" "$(h 'crontab -l')"
-  henv NET_PREFIX=10.213.82 "COMPOSE_PROJECT_NAME=$P" ANSER_AUTH_MICROSOFT_CLIENT_ID=00000000-0000-4000-8000-000000000001
+  henv NET_PREFIX=10.213.82 "COMPOSE_PROJECT_NAME=$P" ANSER_AUTH_MICROSOFT_TENANT_ID=00000000-0000-4000-8000-000000000002 \
+    ANSER_AUTH_MICROSOFT_CLIENT_ID=00000000-0000-4000-8000-000000000001 ANSER_AUTH_MICROSOFT_CLIENT_SECRET=not-a-secret
   # Addresses that another network has.
   docker network create --subnet 10.213.82.64/26 "${NB}_overlap-host" >/dev/null
   out=$(remote check); is "check fails without the job and when another network has our addresses" 1 $?
@@ -2127,7 +2148,7 @@ $ours" "$(h 'crontab -l')"
   out=$(remote up); ran "up" 0 $? "$out"
   has "up: version" "ok +$id\$" "$out"; has "up: healthy, and since when" 'ok +backend: running \(healthy\), since 20' "$out"; has "up: MCP" 'ok +MCP endpoint' "$out"
   has "up: public agents" 'ok +wake check' "$out"; has "up: file links" 'ok +file links' "$out"; has "up: no tunnel yet" 'tunnel: no TUNNEL_TOKEN' "$out"
-  has "up: sign-in" 'ok +sign-in with Microsoft' "$out"; has "up: no backup yet" "- +no backup yet; the first one comes within two minutes after 'up'" "$out"
+  has "up: sign-in" 'ok +sign-in with Microsoft' "$out"; hasnt "nothing about Google, which is not set" 'Google' "$out"; has "up: no backup yet" "- +no backup yet; the first one comes within two minutes after 'up'" "$out"
   has "status asks from inside Docker" '^Inside Docker' "$out"; has "status: room for Docker's data" 'ok +[0-9]+ GB free for Docker.s data' "$out"
   has "status: age of the images that come from elsewhere" 'ok +db image: [0-9]+ days old' "$out"
   has "status: the secret's end date is not known" '- +the end date of the sign-in secret is unknown' "$out"
@@ -2230,13 +2251,26 @@ $ours" "$(h 'crontab -l')"
   out=$(remote up); is "up refuses another value" 1 $?; has "and says which there are" 'HEIC_DECODER in .env must be 1 .* or 0' "$out"
   hdel HEIC_DECODER
 
+  # Half a set of a way to sign in: a page without its button, and nobody knows why.
+  henv ANSER_AUTH_GOOGLE_CLIENT_ID=1-a.apps.googleusercontent.com
+  has "check: Google without its secret, by the name of what is missing" 'FAIL +ANSER_AUTH_GOOGLE_\* is not complete.*Empty: ANSER_AUTH_GOOGLE_CLIENT_SECRET_FILE$' "$(remote check)"
+  out=$(remote up); is "up refuses it" 1 $?; has "and names it" 'ANSER_AUTH_GOOGLE_\* in .env is not complete.*Empty: ANSER_AUTH_GOOGLE_CLIENT_SECRET_FILE\. DEPLOY' "$out"
+  hdel ANSER_AUTH_GOOGLE_CLIENT_ID; henv ANSER_AUTH_GOOGLE_WORKSPACE=example.com
+  has "check: only its organization" 'Empty: ANSER_AUTH_GOOGLE_CLIENT_ID ANSER_AUTH_GOOGLE_CLIENT_SECRET_FILE$' "$(remote check)"
+  hdel ANSER_AUTH_GOOGLE_WORKSPACE; hdel ANSER_AUTH_MICROSOFT_TENANT_ID
+  out=$(remote up); is "up refuses Microsoft without its tenant" 1 $?; has "and names it" 'Empty: ANSER_AUTH_MICROSOFT_TENANT_ID\. ' "$out"
+  henv ANSER_AUTH_MICROSOFT_TENANT_ID=00000000-0000-4000-8000-000000000002
+
   out=$(remote stop); is "stop" "0 " "$? $(docker ps -q --filter "label=com.docker.compose.project=$P")"
   out=$(remote up); is "a wrong tunnel token is reported" 1 $?; has "with the reason" 'token is not valid' "$out"
   # The version is the one that ran: an earlier one reads the same .env, so no way back is named.
   has "and what to do: the version did not change" "The version did not change: $id was installed already\\. What changed is \\.env or the host: correct it and run 'up' again" "$out"
   hasnt "going back is not offered as the cure" 'remote\.sh rollback' "$out"
   hdel TUNNEL_TOKEN
+  h 'umask 077; echo GOCSPX-not-one > anser/secrets/google.txt'
+  henv ANSER_AUTH_GOOGLE_CLIENT_ID=1-a.apps.googleusercontent.com ANSER_AUTH_GOOGLE_CLIENT_SECRET_FILE=/run/anser/google.txt
   out=$(remote up); ran "up without the tunnel again" 0 $? "$out"; is "tunnel container is gone" "" "$(cid tunnel)"
+  has "status: Google beside Microsoft" 'ok +sign-in with Google is configured' "$out"
   is "up closes the folder again, and opens the secrets to the user's group and to nobody else" "700 750 640" "$(h 'stat -c %a anser anser/secrets anser/secrets/entra.pem' | xargs)"
   is "through that group the backend, an ordinary user of its own, reads the certificate" "10001 yes" "$(docker exec "$(cid backend)" sh -c 'id -u; test -r /run/anser/entra.pem && echo yes' | xargs)"
   hasnt "status has no complaint about it any more" 'cannot read' "$out"
@@ -2551,6 +2585,7 @@ EOF
 OPEN=${OPEN:-e4bc94e}
 private() {
   local out before new old gid quiet early aid tower who list i at dump safe was url=http://localhost:18187 me=admin@example.com
+  local schema; schema=$(printf '%s\n' "$ROOT"/backend/migrations/versions/[0-9]*.py | tail -n 1); schema=${schema##*/}; schema=${schema%%_*}
   if ! git -C "$ROOT" cat-file -e "$OPEN^{commit}" 2>/dev/null; then echo "skip the update to private groups from $OPEN: this copy of the repository does not have it"; return; fi
   linux_host private cron docker-compose.yml:deploy/tests/compose.stub.yml:deploy/compose.local.yml "$WORK/private-src" --network host --cap-add SYS_ADMIN --security-opt apparmor=unconfined || return
   trap 'clean $P' EXIT
@@ -2659,20 +2694,20 @@ for i in \$(seq 90); do [ "\$(sql "select count(*) from ops_status where name = 
 EOF
   out=$(remote rollback --yes); is "rollback, while the first start comes through: refused" 1 $?; root 'rm /etc/docker-before'
   has "" 'filled the groups while this was at work.*Nothing was changed' "$out"
-  is "and the new version goes on" "yes $new 0010 running healthy" "$(healthy backend 90) $(state)"; is "status: they are filled" "- groups filled: yes, 2 groups, 3 people" "$(marker)"
+  is "and the new version goes on" "yes $new $schema running healthy" "$(healthy backend 90) $(state)"; is "status: they are filled" "- groups filled: yes, 2 groups, 3 people" "$(marker)"
 
   # That "up" did not end well, so the old version is still the installed one, and the groups are private: a restore does not start it.
   i=$(cid backend); at=$(h 'stat -c %Y anser/rollback'); h "mv anser/releases/$new anser/aside"
   out=$(remote restore "$early" --yes); is "restore, when no version that knows private groups is there: refused" 1 $?; has "" "Version $old knows no private groups.*Nothing was changed" "$out"
-  h "mv anser/aside anser/releases/$new"; is "nothing was changed" "$i $new 0010 running healthy" "$(cid backend) $(state)"
+  h "mv anser/aside anser/releases/$new"; is "nothing was changed" "$i $new $schema running healthy" "$(cid backend) $(state)"
   # With the dump from before, the first start fails again. The marker is gone, but not that people were told that groups are private.
   out=$(remote restore "$dump" --yes); is "restore of the dump from before the update; its first start fails" 1 $?; has "it goes on with the new version" "Version $new goes on, not $old" "$out"
-  is "which serves nothing" "503 $new 0010 - groups filled: no" "$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$url/api/me") $(label "$(cid backend)") $(db 'select version_num from alembic_version') $(marker)"
+  is "which serves nothing" "503 $new $schema - groups filled: no" "$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$url/api/me") $(label "$(cid backend)") $(db 'select version_num from alembic_version') $(marker)"
   for who in 'rollback --yes' "up $old"; do out=$(remote $who); is "$who: refused all the same" 1 $?; has "" "Version $old knows no private groups.*Nothing was changed" "$out"; done
   safe=$(h 'ls anser/backups | grep ^anser_restore_ | sort | tail -n 1')
   out=$(remote restore "$early" --yes); ran "then a backup from before" 0 $? "$out"
-  is "the new version again: filled, all private" "$new 0010 running healthy - groups filled: yes, 2 groups, 3 people 0" "$(state) $(marker) $(db 'select count(*) from groups where public')"
-  out=$(remote restore "$safe" --fresh --yes); ran "and with --fresh" 0 $? "$out"; is "where nobody can ask: the new version" "$new 0010 running healthy - groups filled: yes, 2 groups, 3 people" "$(state) $(marker)"
+  is "the new version again: filled, all private" "$new $schema running healthy - groups filled: yes, 2 groups, 3 people 0" "$(state) $(marker) $(db 'select count(*) from groups where public')"
+  out=$(remote restore "$safe" --fresh --yes); ran "and with --fresh" 0 $? "$out"; is "where nobody can ask: the new version" "$new $schema running healthy - groups filled: yes, 2 groups, 3 people" "$(state) $(marker)"
   is "the record has its date still" "$at" "$(h 'stat -c %Y anser/rollback')"
 
   out=$(remote up "$new"); ran "up again" 0 $? "$out"; has "says the two numbers" '^groups filled: 2 groups, 3 people$' "$out"
@@ -2701,6 +2736,13 @@ EOF
   # In that backup, too: something that lets the start after the restore fail at its last step.
   db "create function stays() returns trigger language plpgsql as 'begin raise exception ''MARKER''; end'; create trigger stays before delete on ops_status for each row when (old.name = 'groups_shut') execute function stays()"
   out=$(remote backup); ran "a backup" 0 $? "$out"
+  # By hand, with nothing of ours: a hub that starts on it is as shut as after "restore".
+  h "tar -cf - -C $HERE_DIR $(generations | xargs -n 1 | tail -n 1)" | docker exec -i -u postgres "$(cid db)" sh -c 'mkdir /tmp/hand; tar -xf - -C /tmp/hand --strip-components 1'
+  out=$(docker exec -u postgres -e PGUSER=anser -w /tmp/hand "$(cid db)" sh -c "sed -n '/^(\$/,/^)\$/p' RESTORE.txt | bash 2>&1")
+  has "its RESTORE.txt says what was public" "^NOTE: public on the day of this dump, private now: ($gid, $tower|$tower, $gid)\\." "$out"; has "and ends well" '^RESTORED: [0-9]+ messages' "$(tail -n 1 <<< "$out")"
+  is "nobody signed in, nothing public, the rest for the first start" "0 0 1" "$(docker exec "$(cid db)" psql -U anser -Atc "select (select count(*) from web_sessions), (select count(*) from groups where public), (select count(*) from ops_status where name = 'groups_shut')" anser_restored | tr '|' ' ')"
+  is "the hub itself goes on as it was" 2 "$(db 'select count(*) from groups where public')"
+  docker exec "$(cid db)" sh -c 'dropdb -U anser anser_restored; rm -rf /tmp/hand'
   as ann -o /dev/null -X PATCH -d '{"public":false}' "$url/api/agents/$aid"
   as ann -o /dev/null -X PATCH -d '{"public":false}' "$url/api/groups/$gid"
   as ann -o /dev/null -X DELETE "$url/api/groups/$gid/people/$(user_id bob)"
@@ -2712,13 +2754,15 @@ EOF
   i=$SECONDS; out=$(remote restore newest --yes); ran "restore, and the start after it fails" 1 $? "$out"; i=$((SECONDS - i))
   is "which is noticed at once" yes "$([ $i -lt 90 ] && echo yes || echo "no: $i s")"
   has "it says that the data is there, and what is not" 'The dump is loaded, but the backend is not healthy' "$out"; has "and still reminds of the list" 'do again what is listed above' "$out"
+  i=$SECONDS; remote restart > "$FAKE/said"; is "restart of a backend that cannot start: said" 1 $?; i=$((SECONDS - i)); has "" 'backend did not become healthy; Docker goes on trying' "$(cat "$FAKE/said")"
+  is "without waiting for three minutes" yes "$([ $i -lt 90 ] && echo yes || echo "no: $i s")"
   is "nothing is served, the groups are shut" "503 0 1" "$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$url/api/me") $(db "select (select count(*) from groups where public), (select count(*) from ops_status where name = 'groups_shut')" | tr '|' ' ')"
   out="$out
 $(remote logs backend | grep 'after a restore')"; has "one line of the backend, without a text" 'groups not shut after a restore: [A-Za-z]+ P0001( |$)' "$out"; hasnt "" 'MARKER' "$out"
   db 'drop trigger stays on ops_status; drop function stays'; is "the cause is gone: it comes by itself" yes "$(healthy backend 90)"
   has "what was public is private, by its id" "^NOTE: public on the day of this dump, private now: ($gid, $tower|$tower, $gid)\\. Their owners can make them public again\\. Public agents of people who are not in them are out; the owner can bring them in again\\.\$" "$out"
   is "none is public" 0 "$(db 'select count(*) from groups where public')"
-  has "the list says what 'not found' means" 'Not found on the page: .*nothing to do.*An account that is missing: add it, then disable it\. A person missing in a group: look at its open invitations' "$(tr '\n' ' ' <<< "$out")"
+  has "the list says what 'not found' means" 'Not found on the page: .*nothing to do.*An account that is missing: add it, then disable it, unless it was withdrawn\. A person missing in a group: look at its open invitations' "$(tr '\n' ' ' <<< "$out")"
   hasnt "the restore made it private itself: nothing to do again" 'made private:' "$out"
   has "to do again: an agent that everybody could use" "  no longer public: Builder $aid ann@example.com \\(by ann@example.com\\)" "$out"; has "a person who was removed" "  person removed: bob bob@example.com from $gid \\(by ann@example.com\\)" "$out"
   has "one who left" "  person left: cat cat@example.com from $gid \\(by cat@example.com\\)" "$out"
@@ -2918,7 +2962,9 @@ real() {
 
   remote setup $url $me >/dev/null
   henv ANSER_DEV_LOGIN=true NET_PREFIX=10.213.83 WEB_PORT=18183 "COMPOSE_PROJECT_NAME=$P" 'ANSER_HELP_VIDEO_ZH=https://youtu.be/deploytest0?si=x'
-  out=$(remote code); ran "code" 0 $? "$out"; id=$(newest)
+  # From somebody whose files are their own alone: what is in the images has to be readable for the users in there all the same.
+  out=$(umask 077; remote code); ran "code" 0 $? "$out"; id=$(newest)
+  is "the files came as private as they were" "600 600" "$(h "stat -c %a anser/releases/$id/frontend/nginx.conf anser/releases/$id/backend/alembic.ini" | xargs)"
   out=$(remote up); result=$?
   if grep -q 'Error loading ASGI app' <<< "$out"; then
     out=$(docker run --rm -e ANSER_DATABASE_URL=postgresql://u:p@127.0.0.1:1/x -e ANSER_KEY_SECRET=0123456789abcdef0123456789abcdef0123 \
@@ -2933,7 +2979,7 @@ real() {
   if ! grep -q 'ok *web: ' <<< "$out"; then tail -n 60 <<< "$out"; return; fi
   has "web page" 'ok +web page' "$out"; has "backend and database" 'ok +backend and database' "$out"
   has "version" "ok +$id\$" "$out"
-  has "status says that sign-in is off" '- +sign-in with Microsoft is off' "$out"
+  has "status says that nobody can sign in" '- +nobody can sign in: neither ANSER_AUTH_MICROSOFT_\* nor ANSER_AUTH_GOOGLE_\* is set' "$out"
   is "backend user" 10001 "$(docker exec "$(cid backend)" id -u)"; is "web user" 101 "$(docker exec "$(cid web)" id -u)"
   out=$(docker version --format '{{.Server.Arch}}')
   is "built on the host for the host's own processor ($out)" "$out $out" "$(docker image inspect -f '{{.Architecture}}' "$P-backend:$id" "$P-web:$id" | xargs)"
@@ -3091,12 +3137,14 @@ before_dump() {
   PUBLIC=$(api "$url/api/standing-agents" | json 'd["items"][0]["id"]')
   api -o /dev/null -d '{"email":"'"$LEAVER"'"}' "$url/api/admin/users"
   is "a colleague signs in" "204 200" "$(leaver -d '{"email":"'"$LEAVER"'"}' "$url/api/auth/dev") $(leaver "$url/api/me")"
+  api -o /dev/null -d '{"email":"mistyped@example.com"}' "$url/api/admin/users"
   KEYS=("$(rotate)"); CODES=("$(code_now)")
 }
 after_dump() {
   local id
   id=$(db "select id from users where email = '$LEAVER'")
   api -o /dev/null -X POST "$url/api/admin/users/$id/disable"
+  api -o /dev/null -X DELETE "$url/api/admin/users/$(db "select id from users where email = 'mistyped@example.com'")"
   id=$(api "$url/api/agents" | json '[a["id"] for a in d["items"] if a["name"] == "Tester"][0]')
   api -o /dev/null -X POST "$url/api/agents/$id/remove"
   api -o /dev/null -X DELETE "$url/api/groups/$(db "select public_id from groups where name = 'Test'")/members/$PUBLIC"
@@ -3116,10 +3164,10 @@ site_backup() { # what an administrator sets on the page is what the host does
 after_restore() { # $out: what "restore" printed
   local new id
   is "the site answers when 'restore' says that the backend runs again" 200 "$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$url/healthz")"
-  has "restore lists what it undid: the account" "20[0-9-]+ [0-9:]+  user disabled: $LEAVER \\(by $me\\)" "$out"
+  has "restore lists what it undid: the account" "20[0-9-]+ [0-9:]+  user disabled: $LEAVER \\(by $me\\)" "$out"; has "one that was withdrawn" "user withdrawn: mistyped@example.com \\(by $me\\)" "$out"
   has "the agent" "agent removed: Tester a-[0-9a-z]+ $me \\(by $me\\)" "$out"; has "a public agent taken out of a group" "member removed: Helper a-[0-9a-z]+ $me from g-[0-9a-z]+ \\(by $me\\)" "$out"
   is "and the key, as often as it was replaced" 2 "$(grep -c "key rotated: Helper a-" <<< "$out")"
-  is "that is all: what followed from these, and what was done before the dump, is left out" 5 "$(grep -cE '^  20[0-9-]+ [0-9:]+  ' <<< "$out")"
+  is "that is all: what followed from these, and what was done before the dump, is left out" 6 "$(grep -cE '^  20[0-9-]+ [0-9:]+  ' <<< "$out")"
   has "and says so again at the end" 'do again what is listed above' "$(tail -n 1 <<< "$out")"
   is "the account is active again, but no browser is signed in, the colleague's no more than ours" "active 401 401 0" \
     "$(db "select status from users where email = '$LEAVER'") $(leaver "$url/api/me") $(api -o /dev/null -w '%{http_code}' "$url/api/me") $(db 'select count(*) from web_sessions')"
@@ -3134,12 +3182,16 @@ after_restore() { # $out: what "restore" printed
 
 # The web image as .env asks for it: without the decoder for HEIC pictures, which is the default, and with it.
 heic() {
-  local p=$NAMES-heic v at out files text
+  local p=$NAMES-heic v at out files text src=$WORK/heic-src
   clean $p; trap 'clean '$p EXIT
+  # As a checkout under umask 077 has them: nginx, a user of its own, has to read what comes of it.
+  mkdir "$src" && tar -C "$ROOT/frontend" --exclude ./node_modules --exclude ./dist -cf - . | (umask 077; tar -C "$src" -xf -)
+  is "the source is readable for its owner alone" "" "$(find "$src" -mindepth 1 ! -type l \( -perm -040 -o -perm -004 \) | head -n 3)"
   look() { docker run --rm --entrypoint sh "$p-web:v$1" -c "$2" 2>&1; }
   for v in '' 0 1; do
     at=$SECONDS
-    out=$(docker build -q --build-arg "HEIC_DECODER=$v" -t "$p-web:v$v" "$ROOT/frontend" 2>&1); ran "HEIC_DECODER=$v: the web page builds" 0 $? "$out"
+    out=$(docker build -q --build-arg "HEIC_DECODER=$v" -t "$p-web:v$v" "$src" 2>&1); ran "HEIC_DECODER=$v: the web page builds" 0 $? "$out"
+    is "HEIC_DECODER=$v: nginx can read all of it" "" "$(look "$v" 'find /usr/share/nginx/html /etc/nginx/csp /etc/nginx/templates \( -type d ! -perm -005 -o ! -perm -004 \) | head -n 3')"
     [ -z "${TIMES:-}" ] || echo "     $((SECONDS - at)) s"
   done
   files='ls /usr/share/nginx/html/assets | grep "^libheif" | sed "s/-.*[.]/./" | sort | xargs; ls /etc/nginx/csp | xargs'
@@ -3195,11 +3247,11 @@ skill() {
   out=$(set_it ANSER_AUTH_MICROSOFT_TENANT_ID=1-2 'ANSER_HELP_VIDEO_EN=https://youtu.be/a?b=c'); ran "settings: two" 0 $? "$out"; hasnt "shows no line of the file" 'keep' "$out"
   is "over the line that was there, the others as they were" "POSTGRES_PASSWORD=keep #HEIC_DECODER=0 ANSER_AUTH_MICROSOFT_TENANT_ID=1-2 ANSER_HELP_VIDEO_EN='https://youtu.be/a?b=c'" "$(tr '\n' ' ' < "$d/home/anser/.env" | sed 's/ $//')"
   is "for its owner alone" "-rw-------" "$(find "$d/home/anser/.env" -exec ls -l {} + | cut -c1-10)"
-  for i in TUNNEL_TOKEN=a ANSER_KEY_SECRET=a POSTGRES_PASSWORD=a ANSER_AUTH_MICROSOFT_CLIENT_SECRET=a; do out=$(set_it "$i"); is "a secret is refused: ${i%=*}" 1 $?; done
+  for i in TUNNEL_TOKEN=a ANSER_KEY_SECRET=a POSTGRES_PASSWORD=a ANSER_AUTH_MICROSOFT_CLIENT_SECRET=a ANSER_AUTH_GOOGLE_CLIENT_SECRET=a; do out=$(set_it "$i"); is "a secret is refused: ${i%=*}" 1 $?; done
   has "a name that is no setting" 'no setting of' "$(set_it ANSER_NOTHING=1)"
 
   # What SKILL.md sends its reader to.
-  for name in "Zone rules" "Tunnel"; do has "DEPLOY.md has: $name" "^### $name\$" "$(cat "$ROOT/deploy/DEPLOY.md")"; done
+  for name in "Microsoft" "Google" "Zone rules" "Tunnel"; do has "DEPLOY.md has: $name" "^### $name\$" "$(cat "$ROOT/deploy/DEPLOY.md")"; done
   for name in "A shared host" "Versions" "Renewing the Microsoft credential" "The first administrator's address was wrong" "When something is wrong"; do has "OPERATIONS.md has: $name" "^## $name\$" "$(cat "$ROOT/deploy/OPERATIONS.md")"; done
   while read -r _ name; do has "remote.sh has: $name" "^#   $name( |\$)" "$(cat "$ROOT/deploy/remote.sh")"; done < <(grep -ohE 'deploy/remote\.sh [a-z]+' "$s/SKILL.md" | sort -u)
 }

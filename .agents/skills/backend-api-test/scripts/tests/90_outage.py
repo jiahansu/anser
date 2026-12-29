@@ -127,61 +127,72 @@ def restarted() -> dict:
     pending = Agent("claude", tasks=False)
     asked = pending.call("join_group", group=gid, user_email=ann().email, agent_name="asked-before")
     mcp.drain(holder)
+    mcp.drain(sender)
     task = tasker.start_task()
     stream = ann().events()
-    held = spawn(holder.call, "wait_for_messages", _timeout=120)
+    held = [spawn(agent.call, "wait_for_messages", _timeout=120) for agent in (holder, sender)]
     time.sleep(1.0)
     stopping = spawn(service, "stop", "backend")
+    # What is wrong here is told to 90.2 alone: the sub-items after it need the backend, not a good end of it.
+    first = error = None
     try:
-        notice = held.result(40)
+        first = while_it_stops(held, (holder, sender), stream, stopping)
+    except Exception as wrong:
+        error = wrong
+    finally:
+        try:
+            stopping.result(60)
+        finally:
+            service("start", "backend")
+            wait_for(healthy, "the backend is back", 90, 1.0)
+    return {"task": task, "file": told["file_id"], "sha": hashlib.sha256(data).hexdigest(), "shown": shown.last_no, "asked": asked,
+            "pending": pending, "first": first, "error": error}  # fmt: skip
+
+
+def while_it_stops(held: list, agents: tuple, stream: hub.Stream, stopping: hub.Future) -> float:
+    """Seconds until nginx gave its first 503."""
+    for call, agent in zip(held, agents, strict=True):
+        notice = call.result(40)
         eq(
             (notice.error, notice["status"]),
             (False, "hub_restarts"),
-            f"on SIGTERM a held call ends with the restart notice: {notice.body}",
+            f"on SIGTERM every held call ends with the restart notice: {notice.body}",
         )
         expect(
             "Wait 30 seconds" in notice["next"] and "same agent_key" in notice["next"] and "Do not join again" in notice["next"],
             f"which says how long to wait: {notice['next']}",
         )
-        eq(notice["agent_key"], holder.key, "and restates the key")
-        stream.read(8)
-        expect(stream.ended, "event streams end, so that pages reconnect")
-        stream.close()
-        stopping.result(60)
-        # A request that finds the container gone: nothing answers at its address, and nginx gives up connecting
-        # after 5 s (frontend/nginx.conf). Often the kernel knows sooner and it answers at once.
-        first = send("GET", f"{BASE}/api/me", headers={"Cookie": ann().cookie}, timeout=30)
+        eq(notice["agent_key"], agent.key, "and restates the key")
+    stream.read(8)
+    expect(stream.ended, "event streams end, so that pages reconnect")
+    stream.close()
+    stopping.result(60)
+    # A request that finds the container gone: nothing answers at its address, and nginx gives up connecting
+    # after 5 s (frontend/nginx.conf). Often the kernel knows sooner and it answers at once.
+    first = send("GET", f"{BASE}/api/me", headers={"Cookie": ann().cookie}, timeout=30)
+    eq(
+        (first.status, first.code, first.headers.get("retry-after")),
+        (503, "UNAVAILABLE", "10"),
+        "nginx answers for a backend that is away",
+    )
+    expect(first.seconds <= 8, f"within the 5 s nginx tries to connect: {first.seconds:.1f} s")
+    expect("json" in first.headers["content-type"] and first.headers.get("cache-control") == "no-store", "as JSON, not cached")
+    for path in ("/api/groups", "/healthz", "/mcp", "/files/dl/" + "x" * 43, "/api/agent/wake"):
+        away = send("POST" if path == "/mcp" else "GET", f"{BASE}{path}", headers={"Cookie": ann().cookie}, timeout=15)
         eq(
-            (first.status, first.code, first.headers.get("retry-after")),
+            (away.status, away.code, away.headers.get("retry-after")),
             (503, "UNAVAILABLE", "10"),
-            "nginx answers for a backend that is away",
+            f"{path} while the backend is away",
         )
-        expect(first.seconds <= 8, f"within the 5 s nginx tries to connect: {first.seconds:.1f} s")
-        expect(
-            "json" in first.headers["content-type"] and first.headers.get("cache-control") == "no-store", "as JSON, not cached"
-        )
-        for path in ("/api/groups", "/healthz", "/mcp", "/files/dl/" + "x" * 43, "/api/agent/wake"):
-            away = send("POST" if path == "/mcp" else "GET", f"{BASE}{path}", headers={"Cookie": ann().cookie}, timeout=15)
-            eq(
-                (away.status, away.code, away.headers.get("retry-after")),
-                (503, "UNAVAILABLE", "10"),
-                f"{path} while the backend is away",
-            )
-            expect(away.seconds <= 8, f"{path}: within the same few seconds ({away.seconds:.1f} s)")
-        eq(send("GET", f"{BASE}/").status, 200, "the page itself still loads")
-    finally:
-        # Whatever failed above: the sub-items and items after this one need the backend again.
-        try:
-            stopping.result(60)
-        finally:
-            service("start", "backend")
-    wait_for(healthy, "the backend is back", 90, 1.0)
-    return {"task": task, "file": told["file_id"], "sha": hashlib.sha256(data).hexdigest(), "shown": shown.last_no, "asked": asked,
-            "pending": pending, "first": first.seconds}  # fmt: skip
+        expect(away.seconds <= 8, f"{path}: within the same few seconds ({away.seconds:.1f} s)")
+    eq(send("GET", f"{BASE}/").status, 200, "the page itself still loads")
+    return first.seconds
 
 
 def t90_2() -> str:
     found = restarted()
+    if found["error"]:
+        raise found["error"]
     return f"SIGTERM: held calls end with 'the hub restarts: wait 30 seconds'; nginx answers 503 UNAVAILABLE (the first after {found['first']:.0f} s)"
 
 

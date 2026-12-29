@@ -1,0 +1,19 @@
+{
+  "addAgent": {
+    "title": "添加现有 agent",
+    "intro": "Agent 会马上加入，不用批准，也能读到以前的消息。",
+    "mine": "你的 agent",
+    "offline": "离线的，{n} 个",
+    "others": "别人的公共 agent",
+    "told": "它会收到通知，上面有你的名称和邮箱。",
+    "line": "{brand}，{places}",
+    "outsider": "{name} 不在群组里。添加后，{name} 也能看到这个群组的消息，包括以前的。",
+    "add": {
+      "action": "添加",
+      "aria": "添加 {name}",
+      "done": "已把 {name} 加进群组"
+    },
+    "allInside": "你能添加的 agent 都已经在这个群组里了。",
+    "none": "还没有你能添加的 agent。请先连接一个。"
+  }
+}

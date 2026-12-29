@@ -18,5 +18,6 @@
     "noEmit": true,
     "tsBuildInfoFile": "./node_modules/.tmp/app.tsbuildinfo"
   },
+  "contentMappers": [{ "package": "@vue/content-mapper" }],
   "include": ["src/**/*.ts", "src/**/*.vue", "vendor/**/*.ts"]
 }

@@ -19,7 +19,8 @@ const HOURS = [1, 2, 3, 4, 6, 8, 12]
 const HOUR = 3_600_000
 
 const now = useNow()
-const form = reactive<BackupSettings>({ ...props.data.settings })
+/** An emptied number is a text. */
+const form = reactive<Omit<BackupSettings, 'keep'> & { keep: number | '' }>({ ...props.data.settings })
 /** What the form began with. What differs from it was changed here. */
 let base: BackupSettings = { ...props.data.settings }
 const changes = () => Object.fromEntries(Object.entries(form).filter(([field, value]) => base[field as keyof BackupSettings] !== value)) as Partial<BackupSettings>
@@ -56,7 +57,7 @@ let agreed = false
 const words = computed(() => {
   switch (asking.value[0]) {
     case 'fewer':
-      return { title: t('backup.fewer.title', { n: form.keep }), about: t('backup.fewer.about', { n: surplus(props.data.targets.find((item) => item.name === form.target), form.keep) }), action: t('backup.fewer.action'), warned: false }
+      return { title: t('backup.fewer.title', { n: Number(form.keep) }), about: t('backup.fewer.about', { n: surplus(props.data.targets.find((item) => item.name === form.target), Number(form.keep)) }), action: t('backup.fewer.action'), warned: false }
     case 'nearer':
       return { title: t('backup.nearer.title'), about: t('backup.nearer.about', { name: targetName(form.target) }), action: t('backup.nearer.action'), warned: true }
     default:
@@ -77,10 +78,10 @@ async function save(): Promise<void> {
   saved.value = false
   refused.value = null
   const { min, max } = props.data.limits
-  // An emptied number is a text.
-  if (!Number.isInteger(form.keep) || form.keep < min || form.keep > max) return refuse('keep')
+  const { keep } = form
+  if (keep === '' || !Number.isInteger(keep) || keep < min || keep > max) return refuse('keep')
   if (!form.time) return refuse('time')
-  asking.value = questions(base, form, props.data.targets)
+  asking.value = questions(base, { ...form, keep }, props.data.targets)
   if (asking.value.length) return void (open.value = true)
   busy.value = true
   try {

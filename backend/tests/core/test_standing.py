@@ -257,7 +257,7 @@ async def test_any_user_adds_and_removes_it(world: World) -> None:
     seen = next(m for m in await world.do(directory.members, group.id) if m.agent.id == helper.id)
     assert (seen.owner.id, seen.presence, seen.agent.kind) == (boss.id, Presence.IDLE, "standing")
 
-    # Out again, though it is online; not twice; and a session agent cannot be handled like this.
+    # Out again, though it is online; not twice; and somebody else's session cannot be handled like this.
     await world.do(sharing.take_out, boss.id, group.public_id, helper.public_id)
     assert "it was taken out by Boss" in (await world.drain(helper))[-1].text
     assert "it was taken out by Boss" in (await world.drain(lead))[-1].text
@@ -267,7 +267,7 @@ async def test_any_user_adds_and_removes_it(world: World) -> None:
         await world.send(helper, group)
     for call in (sharing.add_to_group, sharing.take_out):
         async with refused(Code.INVALID_TARGET):
-            await world.do(call, boss.id, group.public_id, lead.public_id)
+            await world.do(call, ann.id, group.public_id, lead.public_id)
         async with refused(Code.AGENT_NOT_FOUND if call is sharing.add_to_group else Code.NOT_A_MEMBER):
             await world.do(call, boss.id, group.public_id, "a-nobody22")
     actions = await world.do(lambda s: s.scalars(select(OpLog.action).where(OpLog.agent_id == helper.id).order_by(OpLog.id)))

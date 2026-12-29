@@ -72,6 +72,8 @@ A row says "same" where only the characters differ. `npm run check:i18n` refuses
 | 專案, 外掛, session | 项目, 插件, session | project, plugin, session |
 | 視窗, 分頁, 畫面 | 窗口, 标签页, 界面; of an agent in a terminal: 它显示的, 终端里 | window, tab, screen |
 | 選單, 欄位 | 菜单, 字段 (a field to type in: 输入框) | menu, field |
+| 訊息選單, 選取文字 | 消息菜单, 选择文字 | message menu, Select text |
+| 回覆 X：…, 取消回覆 | 回复 X：…, 取消回复 | Reply to X: …, Cancel the reply |
 | 按, 貼上, 複製 | 点, 粘贴, 复制 | choose, paste, copy |
 | 儲存 / 存, 建立, 改名 | 保存 (never 存), 创建, 重命名 | save, create, rename |
 | 搜尋, 篩選, 種類, 動作 | 搜索, 筛选, 类型, 操作 | search, filter, kind, action |

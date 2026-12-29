@@ -1,8 +1,8 @@
 // Major item 13 of doc/e2e_test_plan.md: one's own account page, and the administrators' list of users:
-// pre-approve, approve, reject, administrators, disable and enable, and the e-mail domains that need no approval.
+// pre-approve and withdraw, approve, reject, administrators, disable and enable, and the e-mail domains that need no approval.
 "use strict";
 
-import { BASE_URL, Web, admin, assert, choose, dialog, equal, eventually, expect, heard, list, main, rail, scenario, secondBrowser, signInAs } from "../lib/harness.mjs";
+import { BASE_URL, Web, admin, assert, choose, dialog, equal, eventually, expect, heard, list, main, more, rail, scenario, secondBrowser, signInAs } from "../lib/harness.mjs";
 
 const s = scenario("13");
 let boss; // an administrator
@@ -449,6 +449,38 @@ export default {
         for (const who of ["wei", "kai"]) equal((await account(`${who}.${s.tag}@${SUBDOMAIN}`))?.status, "active", `the account of ${who} after the removal`);
         const again = await boss.web.refused("DELETE", `/admin/domains/${id}`);
         equal([again.status, again.code], [404, "DOMAIN_NOT_FOUND"], "removing it a second time");
+      },
+    },
+    {
+      id: "13.14",
+      name: "收回 a pre-approval that nobody used: asked first, the row goes, the group that invited the address keeps the invitation",
+      async fn(page) {
+        const email = s.email("fay");
+        await boss.web.post("/admin/users", { email });
+        await ana.web.post(`/groups/${group.id}/people`, { email });
+        await openUsers(page);
+        await expect(row(page, email)).toContainText("還沒有登入過");
+        // Nobody who has signed in can be withdrawn.
+        await more(row(page, ana.email), ana.email).click();
+        await expect(row(page, ana.email).getByRole("menuitem")).toHaveText(["設為管理員", "停用"]);
+        await page.keyboard.press("Escape");
+        const name = `收回 ${email} 的預先核准`;
+        await choose(row(page, email), email, name);
+        const box = dialog(page);
+        await expect(box.getByRole("heading", { name: `${name}？` })).toBeVisible();
+        await expect(box).toContainText("這個帳號會刪除。對方之後還是可以自己登入申請。");
+        await box.getByRole("button", { name: "取消" }).click();
+        await expect(row(page, email)).toBeVisible();
+        await choose(row(page, email), email, name);
+        await dialog(page).getByRole("button", { name: "收回", exact: true }).click();
+        await heard(page, `已收回 ${email} 的預先核准`);
+        await expect(row(page, email)).toHaveCount(0);
+        await expect(users(page).getByRole("heading", { level: 3, name: "帳號" })).toBeFocused();
+        equal(await account(email), undefined, "the account in GET /admin/users");
+        const { people, invited } = await ana.web.get(`/groups/${group.id}`);
+        equal([people.some((one) => one.email === email), invited.map((one) => one.email)], [false, [email]], "the people of the group, and who is invited");
+        const [entry] = (await boss.web.get("/ops?action=user_withdrawn")).items;
+        equal([entry.detail.email, entry.actor.email, entry.user], [email, boss.email, null], "the operation log");
       },
     },
   ],

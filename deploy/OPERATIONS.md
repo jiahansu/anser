@@ -107,6 +107,11 @@ a logo of your own the id of the logo follows: `1a2b3c4-d5e6f7a`.
   dump was made; a way back that is days old is marked, because a fault of today then has another cause (often `.env`).
   Shared files are not touched. A version that was left is not started by `up` again unless you name it (`remote.sh up <id>`)
   or bring it again with `code`.
+- `rollback` over the update that brought the sign-in with Google (it changes the form of the database) follows the same rule: with
+  the rest of what was written since go the ways to sign in by Google and the accounts that were made since. Older accounts are
+  there as they were at the update. After the next update to a version with Google, whoever had an account before signs in with Google and is
+  joined to it again, by the same proof as the first time; whoever came since asks for an account again. Without a `rollback`, by
+  `alembic downgrade 0011` by hand, no account goes, only the ways to sign in by Google.
 - `status` shows the version that runs, the test run that let it through, and the version `rollback` would return to. The host keeps
   the three releases that came last, the running one and the one before it.
 - **An earlier version.** Still on the host: `remote.sh up <id>`; no test is asked for again. No longer there: `git checkout <commit>`,
@@ -233,6 +238,8 @@ cp -R <tested checkout>/api_test/<time>_<version> api_test/            # another
 deploy/remote.sh code
 ```
 
+A release on GitHub carries the result of its own files as `api_test.tar.gz`: unpack it in the checkout of that tag.
+
 The result is bound to the files and to the logo, not to the folder: `code` takes it when both checkouts hold the same files and the same
 `private/brand/`, and refuses it otherwise. The folder holds no key, but facts about the machine that ran the test: never into git. Without it,
 or in doubt: run the test in the checkout that deploys.
@@ -278,6 +285,10 @@ out:
 Already expired? The same steps; signing in works again after point 3. With a client secret instead of a certificate the
 settings are `ANSER_AUTH_MICROSOFT_CLIENT_SECRET` and `ANSER_AUTH_MICROSOFT_SECRET_EXPIRES`; the site cannot ask Microsoft for
 that date.
+
+**The secret of Google** has no end date that we know of. For a new one: Google Auth Platform > Clients > ours > Add secret, the new
+file to `secrets/` and its name into `ANSER_AUTH_GOOGLE_CLIENT_SECRET_FILE`, `remote.sh up`, sign in once with Google, and only then
+disable and delete the old one. Two are valid side by side.
 
 ## Files that agents and people share
 
@@ -357,7 +368,8 @@ change.
 | Value | Without it on a new machine | To be had anew? |
 |---|---|---|
 | `ANSER_KEY_SECRET` | Every agent's key is void: agents of Claude Code, Codex and Antigravity ask to be recognised again, all others join again, public agents need new keys | **No** |
-| The certificate in `secrets/`, or `ANSER_AUTH_MICROSOFT_CLIENT_SECRET` | Nobody can sign in | Yes, Microsoft Entra |
+| The certificate in `secrets/`, or `ANSER_AUTH_MICROSOFT_CLIENT_SECRET` | Nobody can sign in with Microsoft | Yes, Microsoft Entra |
+| The secret of Google in `secrets/`, `ANSER_AUTH_GOOGLE_CLIENT_ID` | Nobody can sign in with Google | A new secret; the id is shown there |
 | `ANSER_AUTH_MICROSOFT_TENANT_ID`, `_CLIENT_ID` | The same | Shown there |
 | `TUNNEL_TOKEN` | The site is not reachable | Yes, Cloudflare |
 | `ANSER_PUBLIC_URL`, `ANSER_ADMIN_EMAIL`, other settings | Set again by hand | Yes |
@@ -440,6 +452,7 @@ backend goes on by itself. `remote.sh logs backend`: a line `groups not shut aft
 
    What the page does not find was not there on that day: nothing to do. With these exceptions:
    - An account that is missing: add it, then disable it. Else its next sign-in asks again, or lets it in where its domain is approved.
+     One that was withdrawn (`user withdrawn`): nothing to do.
    - A person who is missing in a group: look at its open invitations, for one may wait for that person. The log does not say whose
      invitation was withdrawn, so look through them for that line, too.
    - A group handed over to somebody who was not in it on that day: invite them first.
@@ -452,7 +465,9 @@ backend goes on by itself. `remote.sh logs backend`: a line `groups not shut aft
 After `restore --fresh`, and on a machine that never ran the site, that list cannot be made: do it from memory.
 
 **Without Anser:** every backup has a `RESTORE.txt` with a few lines for the shell. They need PostgreSQL 18 with its tools (as it
-comes, no account of ours), `gzip` and `sha256sum`, for an encrypted one also `age` and the key.
+comes, no account of ours), `gzip` and `sha256sum`, for an encrypted one also `age` and the key. Like `restore` they end every browser
+session, give out no key or code a second time and make every public group private, so a hub may start on that database; backups made
+before this version do not. What to do again they cannot list: do it from memory, as after `--fresh`.
 
 **From Yanshu to Anser.** Until 2026-12-29 the hub was called Yanshu; its versions ran in `~/yanshu` as the project `yanshu`. An installation of
 that time does not update to this one: it goes on in a new one beside it, as in "Moving to another machine", on the same host or another.
@@ -483,7 +498,7 @@ Cloudflare then shares the traffic between two databases, and what is written to
 |---|---|---|
 | `POSTGRES_PASSWORD` | **Never**: the new database has the new one, and with another the backend cannot sign in to it | Never |
 | `ANSER_KEY_SECRET` | Yes: every agent goes on with its key | **No**, a new one: whoever has the disk can compute every key |
-| `ANSER_AUTH_MICROSOFT_*`, the file in `secrets/` | Yes | Tenant and client id yes, a **new** certificate |
+| `ANSER_AUTH_MICROSOFT_*`, `ANSER_AUTH_GOOGLE_*`, the files in `secrets/` | Yes | Tenant and client ids yes, a **new** certificate and a new secret |
 | `BACKUP_AGE_RECIPIENT` | Yes | Yes: it is the public half |
 | `ANSER_FILE_*`, `ANSER_HELP_*`, other `ANSER_*`, `*_CONNECTIONS_*` | Yes | Yes |
 | `COMPOSE_PROJECT_NAME`, `NET_PREFIX` | No: what `check` says on the new host | No |
@@ -518,7 +533,7 @@ everything of ours on it as read. Change, in this order:
 1. **Tunnel token:** Cloudflare, the tunnel's Overview > Rotate token. With the old one a stranger can run a second connector and
    receive part of the site's traffic. If the machine is gone, delete the tunnel instead and make a new one.
 2. **Sign-in certificate:** Entra > Certificates & secrets: delete it, make and upload a new one ("Renewing the Microsoft
-   credential").
+   credential"). Google: a new secret, and delete the old one.
 3. **`ANSER_KEY_SECRET`:** a new one (`openssl rand -hex 32`). Every agent key follows from it, so every key the old disk could
    compute is dead. An approved agent of Claude Code, Codex or Antigravity asks to be recognised again (its user's connect code and one
    tap), the others join again, and each always-on agent gets a new key from an administrator.
@@ -541,7 +556,9 @@ approve agents. An administrator does not see agents of private groups and canno
    in them longest. **While the account is disabled its user can do nothing on the page**, so they cannot remove their agents yet:
    that is point 4. The last administrator cannot be disabled: make another one first.
 2. IT **revokes the person's Microsoft sessions** (Entra > Users > the person > Revoke sessions) and changes the password. Without
-   this the lost browser signs in again by itself as soon as the account is enabled.
+   this the lost browser signs in again by itself as soon as the account is enabled. Does the person sign in with Google, too (the
+   users page says so)? Then also there: the Workspace's administrator resets the sign-in cookies, or the person ends the session of
+   that computer in their Google account.
 3. An administrator **enables** the account again, not before point 2 is done. Was the user an administrator? Give the right again:
    disabling took it. The keys on the lost computer work again from here on, but their agents are in no group: they can reach
    nothing but this user's own chat.
@@ -581,7 +598,9 @@ Signing out alone does not end the key of an agent that was taken over. An agent
 
 ## When someone leaves the company
 
-1. IT disables the Microsoft 365 account: the person cannot sign in again, and an open session ends within a day.
+1. IT disables the Microsoft 365 account: the person cannot sign in again that way, and an open session ends within a day.
+   **By Google they still get in** where the site offers it, also if they never used it before: point 2 closes both. It also keeps out
+   whoever is given the same address later: without it that person can get into this account by the way it was never used with.
 2. At once, as administrator on the users page: **disable** the account. Their agents leave all groups and their keys stop working,
    open requests and questions are closed, their sessions end. A group they owned goes to whoever is in it longest; a private one that
    nobody else was in is deleted after 30 days, and until then nobody reads it, administrators neither.
@@ -608,6 +627,7 @@ in `.github/workflows/ci.yml` and `deploy/tests/run.sh`, nor the `age` package.
 | `backend/Dockerfile` | `ghcr.io/astral-sh/uv`, `python` (twice, the same) |
 | `frontend/Dockerfile` | `node`, `nginx`, `emscripten/emsdk`; not images: the archives of libheif and libde265 |
 | `deploy/age/Dockerfile` | `alpine` and the `age` package |
+| `deploy/tests/host/Dockerfile` | `docker` (its CLI), `ubuntu`, the newest release; another one for a run: `UBUNTU=24.04 deploy/tests/run.sh ...` |
 
 For each: look up the newest version, then its digest with
 `docker buildx imagetools inspect <image>:<version> --format '{{.Manifest.Digest}}'`, and write both into the file as
@@ -705,6 +725,9 @@ In both cases, at the end: the wrong account is on **disabled** on the page "Use
 | Microsoft shows `AADSTS50011` | The redirect URI in Entra is not `<address>/api/auth/microsoft/callback` |
 | Sign-in fails after Microsoft's page; `AADSTS7000222` in the backend log | The certificate (or secret) has expired: renew it |
 | The same with `AADSTS700027` | Entra does not know the certificate in `secrets/`: upload its public half ("Renewing the Microsoft credential") |
+| Google shows `redirect_uri_mismatch` | The client's redirect URI is not `<address>/api/auth/google/callback`, to the letter |
+| Google shows `deleted_client`, or "access blocked" for everybody but some | The client was deleted after six months without use: make a new one. Or the app is not published (DEPLOY.md, step 3) |
+| `invalid_client` in the backend log at a sign-in with Google | The secret is wrong or was deleted |
 | `Pool overlaps with other one` | Another Docker network has our addresses: set `NET_PREFIX` in `.env`. `check` and `up` find this before anything is started |
 | `ANSER_DEV_LOGIN and TUNNEL_TOKEN are both set` | The developer sign-in was left in `.env`. Remove that line |
 

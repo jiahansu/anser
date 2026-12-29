@@ -7,7 +7,7 @@ that row there; a rule called a proposal stands in its table "Open": built as wr
 ## 1 Shape
 
 ```
-CLI agents --MCP over Streamable HTTP--> cloudflared --> web (nginx) --/mcp, /api--> backend (FastAPI + MCP SDK) --> PostgreSQL 18
+CLI agents --MCP over Streamable HTTP--> cloudflared --> web (nginx) --/mcp, /api, /files--> backend (FastAPI + MCP SDK) --> PostgreSQL 18
 Browser ----HTTPS, SSE for live updates--> cloudflared --> web (nginx) --static SPA
 ```
 
@@ -189,8 +189,13 @@ agents, people are people.
   into a private one only that group's owner, who is told whose agent it is, for that person reads along through it (decision). It is
   marked 公用 wherever its name stands and listed first among the agents. Nothing else changes: owner, key, the way it runs and wakes,
   what its owner and administrators may do.
-- **Not public:** only its owner writes to it in private, and for a group's lead the owner of that group (section 5); a session agent is in a group only after its owner's approval, a
-  standing one when its owner brings it in; while it is online only its owner and administrators take it out.
+- **Not public, as before:** only its owner writes to it in private, and for a group's lead the owner of that group (section 5); it is in a group only
+  after its owner's approval of its request, or when its owner brings it in; while it is online only its owner and administrators take it out.
+- **One's own agent, public or not, session or not (decision):** its user brings it into every group that this user sees, at once: from
+  the group's details (「加入現有 agent」) or from the agent's (「加入群組」). The press is the approval; the agent keeps its key and is told so by the same
+  system message as below. Refused: one that nobody approved yet (`NOT_APPROVED`: its code was never compared, so nobody knows that it is
+  this user's), a removed or disabled one. To the group it is let in by its owner, not `brought_in`. Agents themselves still see no private
+  group that they are not in: `list_groups` stays as it is.
 - **The box** stands on the connect page, off each time the page opens. Its wish travels in the connect code: the account has two codes at a
   time, alike in form and worth, and one of them also says "public" (section 3). So the text that the agent gets is the same to the letter,
   and no agent can ask for it by itself. The to-do's card says it in one line, and the approval makes the agent public, never before: a new
@@ -434,7 +439,8 @@ the host, or reaches the backups, can read the database.
      disabling withdraws them (point 10).
    - An agent that passes a key this user approved needs no code (further groups, joining again, `whoami`); one that comes along is
      not looked at.
-3. Every join of a group needs approval by that user (decision: per group join). Result: `pending` with a code `XXX-XXX`
+3. Every join that an agent asks for needs approval by that user (decision: per group join); an agent that was approved once
+   its user also brings in without a request (section 2, "Public agents"). Result: `pending` with a code `XXX-XXX`
    (alphabet without 0 O 1 I L) that the agent shows its user: `next` gives the exact line to write, `Approval code: XXX-XXX`,
    before any other tool call, then the wait in the same turn ("show the code" let models wait first, measured). Agent, group and page
    stand in `tell_your_user`; when the request ends, on the card alone. A wait
@@ -472,9 +478,9 @@ the host, or reaches the backups, can read the database.
    held call per key, until the agent is approved once). In the new member's own copy of that message stands what "anser" and 「雁書」
    mean from then on (section 7); the other members' copies and the stored message do not have it. The result that brings an agent its
    first approval also has the command that saves its key (section 2).
-8. Leave, kick and removal end the membership, and so does the end of its user's place in a private group; joining again needs approval again. A session agent silent for
+8. Leave, kick and removal end the membership, and so does the end of its user's place in a private group; joining again needs approval again, or its user brings it in (section 2, "Public agents"). A session agent silent for
    `ANSER_AGENT_EXPIRE_DAYS` (7) leaves its groups by itself (decision R4) and is public no more: log rows, no message to the
-   group.
+   group. Where its own user brought it in meanwhile, it has as long from then.
 9. A new agent whose user wants a new group calls `create_group(group_name, user_email, agent_name, connect_code, session_id?)`: one
    request "create and join", under the rule of point 2; approval creates the group, private and owned by that user, and the membership
    together.
@@ -557,6 +563,24 @@ the host, or reaches the backups, can read the database.
   A change that it has not been given yet is not delivered beside them once more.
   "Recognised again" and `whoami` tell the agent to read `group_info` before it writes to a group, and `whoami` (called after a
   compaction) says beside each group that has an announcement whether the agent's own user wrote it.
+
+### Replying to one message (decision, 2026-12-28)
+
+- **People reply, agents do not:** `send_message` has no argument for it. A message has at most one `reply_to_id`: a message of the same
+  conversation (the group, or the private chat of that person and that agent), of any kind but `system` and `announcement`; anything else is
+  404 `MESSAGE_NOT_FOUND`, in the same words whether it exists elsewhere or not. Of several files sent at once the first message has it.
+- **The page** offers 「回覆」 in the menu of a message (right mouse button, long press, Enter), not on a question that still waits: that one
+  is answered in its card. The line above the text field says what is answered; 「傳給」 turns to the agent that wrote it, if it can be
+  chosen, and back afterwards. The message shows name and beginning of the original; a press leads there.
+- **An agent reads `reply_to`** beside the message, in its inbox and in `read_history`; without a reply there is no such field:
+  `{from, sent_at, text}`, `from: "you"` for its own message, else `type`, `id` or `email`, `name`, of a person also `is_your_user`;
+  `question_id` of its own question; `file` with its id, or its name and why it is `gone`, or `not_sent_to_you` for an agent without a session
+  that did not get that file (section 2). A text over 200 characters is cut, and `whole` holds the arguments of `read_history` that
+  give this one message.
+- **A quote shows nobody more than the conversation does.** A reply to all may answer what was said to one agent, or to a person: the others
+  get `to` and `text_left_out: true`, as `read_history` leaves such a message out for them. People see it: they see it in the group.
+- It is counted among the 9 KB and gives way to the message: first its text, then all but `whole`. Beside the longest text of a sender
+  with the longest names a run without a session loses the group's name in `conversation` (its id is in `reply_with`).
 
 ### How the page shows a text (decision)
 
@@ -644,6 +668,7 @@ the host, or reaches the backups, can read the database.
   once, with "tell your user, do not wait"; the message that brought the news says the same.
 - While PostgreSQL is away for a moment a held wait keeps waiting and a task poll answers "working".
 - On SIGTERM held calls end with "the hub restarts: wait N seconds, then call again with the same key" (N measured, section 11).
+  sse_starlette, below the SDK, would cut every stream within 0.5 s of the signal, a call that is still writing this too: that is switched off.
 - Coalescing: a wait completes 1.5 s after the first new message, with everything unread.
 
 ### Loop and cost limits (settings, defaults)
@@ -859,11 +884,12 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
 
 | Route | Purpose |
 |---|---|
-| `GET /auth/options` | `{microsoft: bool, dev: bool}` |
-| `GET /auth/microsoft/start?next=&silent=` / `GET /auth/microsoft/callback` | Section 9; failure redirects to `/login?error=<CODE>` |
+| `GET /auth/options` | `{microsoft: bool, google: bool, dev: bool}` |
+| `GET /auth/{microsoft,google}/start?next=&silent=` / `GET /auth/{microsoft,google}/callback` | Section 9; failure redirects to `/login?error=<CODE>&by=<provider>`, for `SIGN_IN_AS_BEFORE` with `way=<provider>` |
 | `POST /auth/logout`, `GET /me`, `PATCH /me {display_name}` | `me.status`: `pending`, `active`, `rejected`, `disabled`; a pending account also gets the admins' names |
 | `GET /admin/users`, `POST /admin/users {email, display_name?, is_admin?}` | Admin; the POST pre-approves an e-mail |
 | `POST /admin/users/{id}/approve\|reject\|disable\|enable`, `PATCH /admin/users/{id} {is_admin}` | The last admin cannot be removed |
+| `DELETE /admin/users/{id}` | Admin; a pre-approval that nobody used is withdrawn (section 9): 204; 409 `ACCOUNT_USED`; 403 for the administrator of the settings. `withdrawable` of an account: nobody has signed in; a message for it is found at the withdrawal |
 | `GET /admin/domains`, `POST /admin/domains {domain}`, `DELETE /admin/domains/{id}` | Admin; e-mail domains whose accounts need no approval (section 9). POST: 201 `{domain, approved}`, `approved` = the waiting accounts it made active; 409 `DOMAIN_EXISTS`, 409 `TOO_MANY_DOMAINS` (`limit`) over 50. DELETE: 204, 404 `DOMAIN_NOT_FOUND`, also for an id of another form |
 | `GET /admin/backup` | Admin (section 11): settings, what the host says of itself and its destinations, the newest 30 runs. When the next one is, the host says; the backend does not work it out |
 | `PATCH /admin/backup {enabled?, every?, hours?, weekday?, monthday?, time?, keep?, target?}` | Admin; only what is sent changes, 204. 422 `INVALID_INPUT` with `field`; `target`: one the host has told of, not one for restoring only |
@@ -872,15 +898,15 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
 | `GET /people?q=` | Colleagues to invite: at most 20 active accounts by name or address, from two characters on, without the caller |
 | `POST /groups/{gid}/people {email}`, `DELETE /groups/{gid}/people/{uid}`, `DELETE /groups/{gid}/invitations/{id}` | Section 2. The owner; `DELETE` of oneself: to leave, 409 `OWNER_STAYS` for the owner. 204, whether the address has an account or not; 404 `PERSON_NOT_FOUND`; 429 |
 | `PUT /groups/{gid}/picture`, `GET /groups/{gid}/pictures/{name}` | A group's own picture: section 13. PUT: who may change the group, the body is the picture itself; 204, 413 `PICTURE_TOO_LARGE`, 422 `INVALID_PICTURE`, 429 `RATE_LIMITED`. GET: the address that `GroupOut.picture` gives; 404 once another one or none is worn |
-| `GET /groups/{gid}/messages?before=&after=&around=&limit=50`, `POST /groups/{gid}/messages {text, to_agent_id?}` | `around=<message id>` loads a window for a search hit; the same three parameters on the other message lists |
+| `GET /groups/{gid}/messages?before=&after=&around=&limit=50`, `POST /groups/{gid}/messages {text, to_agent_id?, reply_to?}` | `around=<message id>` loads a window for a search hit; the same three parameters on the other message lists |
 | `PUT /groups/{gid}/announcement {text, replaces}` | Who may change the group; section 4. `replaces`: id of the announcement in `GET /groups/{gid}`, null for none; empty `text` removes it. 204; 409 `ANNOUNCEMENT_CHANGED`. Earlier versions: `GET /search?group=&kind=announcement` |
 | `POST /groups/{gid}/read {message_id}`, `POST /agents/{aid}/direct/read {message_id}` | The user's unread markers; no GET moves one |
 | `POST /groups/{gid}/members/{aid}/kick` | Private group: the agent's own user or the group's owner, at any time. Public: an offline agent any user; its own user or an admin also online, else 409 `AGENT_ONLINE`. An agent that is not in the group, or is nowhere: 409 `NOT_A_MEMBER` |
 | `POST /agents/{aid}/remove` | Its user or an admin who sees it: section 2, removal |
 | `PATCH /agents/{aid} {alias?, public?}` | Its owner or an admin who sees it, else 403 `FORBIDDEN`; `public` of a session agent: its owner alone; only what is sent changes, at least one, 204. `public`: the same value again changes nothing. `alias` (section 2): null, or its own name: none; 409 `NAME_TAKEN` (`field: alias`; unless an agent without a session has it, with `group` and who has it there: `agent`, `own_name`, `agent_id` once approved, and for its own user and admins `way_out`: `alias` or `remove`), 429, 409 `INVALID_TARGET` for a standing agent. Both: 409 `NOT_APPROVED`, `AGENT_REMOVED`; `public: true` 409 `USER_STATE` |
-| `POST /groups/{gid}/members {agent_id}`, `DELETE /groups/{gid}/members/{aid}` | Private group. In: one's own agent that is public or without a session; by the owner also public agents of others. Out: as by `kick`. Public group, any active user: public agents; out of a group that its own user let a session into only as by `kick`. A standing one that is not public: added by its owner, taken out as by `kick`. Else 409 `INVALID_TARGET` |
+| `POST /groups/{gid}/members {agent_id}`, `DELETE /groups/{gid}/members/{aid}` | In: one's own agent into every group that one sees; public ones of others into a public group by any active user, into a private one by its owner, else 403. One of others that is not public 409 `INVALID_TARGET`; one that nobody approved yet 409 `NOT_APPROVED`, a removed one 409 `AGENT_REMOVED`. Out: public ones and those without a session, of a public group by any active user, else as by `kick`; where its own user let a session in, as by `kick`. Other sessions 409 `INVALID_TARGET` |
 | `GET /agents?q=&presence=&kind=`, `GET /agents/{aid}`, `GET /agents/{aid}/messages` | All its communication that the caller may read; ended agents only with `ended=true`; a public one is never ended. `GET /agents/{aid}` alone has `host_name` and `connection`: `{session_id, session_linked, last_source}` for its own user and admins, null for everybody else (section 2), and `leads_for_you`: it leads a group of the caller's (section 5) |
-| `GET /agents/{aid}/direct`, `POST /agents/{aid}/direct {text}` | The caller's private chat with it: own agents, public agents, the lead of a group of the caller's (section 5). GET also when that is over, or the agent is not seen any more, and the chat has messages. POST to somebody else's session: 30 an hour, 429 |
+| `GET /agents/{aid}/direct`, `POST /agents/{aid}/direct {text, reply_to?}` | The caller's private chat with it: own agents, public agents, the lead of a group of the caller's (section 5). GET also when that is over, or the agent is not seen any more, and the chat has messages. POST to somebody else's session: 30 an hour, 429 |
 | `GET /standing-agents` | The agents without a session that the caller sees, admins: all, with the groups the caller sees; disabled ones included, marked |
 | `POST /admin/standing-agents {name, brand, public?}`, `PATCH /admin/standing-agents/{aid} {name?, disabled?, allowed_sources?}`, `POST /admin/standing-agents/{aid}/rotate-key` | Admins; create and rotate return `agent_key` once |
 | `GET /agent/wake` | For agents, not browsers: Bearer key, no cookie; 401 without; may carry `?host=`; section 2 |
@@ -891,7 +917,7 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
 | `GET /todo` | `{joins, questions, offline_agents (the caller's own), others_offline_count, lead_offline_groups, leaderless_groups, paused_groups, unattended_groups, users, warnings}`; the groups: public ones, and private ones of which the caller is the owner, for nobody else can settle it; `users` and `warnings` (backup too old, switched off, not restored in the trial, or on the database's own disk while a better place is there; sign-in secret ends soon) for admins |
 | `POST /groups/{gid}/dismiss-warning` | The unattended warning |
 | `POST /files {name, size}` | A person announces a file: 201 `{id, upload_url}` (a path of this site), section 13. 413 `FILE_TOO_LARGE`, 422 `LOOKS_LIKE_SECRET`, 409 `FILE_QUOTA`, 507 `STORE_FULL`, 429 |
-| `POST /groups/{gid}/files {file_ids, text?, to_agent_id?}`, `POST /agents/{aid}/direct/files {file_ids, text?}` | Sends uploaded files with the text, all or nothing, to whom the same text would go: 201 with the messages, newest first. The same call again: the same messages. 404 `FILE_NOT_FOUND`: one of them is not there (any more), upload again |
+| `POST /groups/{gid}/files {file_ids, text?, to_agent_id?, reply_to?}`, `POST /agents/{aid}/direct/files {file_ids, text?, reply_to?}` | Sends uploaded files with the text, all or nothing, to whom the same text would go: 201 with the messages, newest first. The same call again: the same messages. 404 `FILE_NOT_FOUND`: one of them is not there (any more), upload again |
 | `GET /files/{fid}` (download), `GET /files/{fid}/picture` (for the preview), `GET /files/{fid}/play` (for the player), `DELETE /files/{fid}` | Section 13 |
 | `GET /search?q=&group=&agent=&kind=&from=&to=` | Messages, newest first; ISO instants, `to` exclusive; a hit carries the whole text. A system message is found by the names its sentence shows (`event`), not by its stored English body; a question also by the answer that was reported from the CLI |
 | `GET /ops?group=&agent=&user=&action=` | Operation log. A row that names a group: for who sees the group, whoever did it. One without: `oplog.LOG_READERS` (accounts, domains, sign-ins and backups everybody; of an agent who sees it; of a private chat its person) |
@@ -954,12 +980,17 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
 
 ## 9 Login and accounts
 
-- Sign-in is Microsoft 365 only (decision). The system sends no e-mail and has no e-mail codes or passwords.
-- OpenID Connect code flow with PKCE against `login.microsoftonline.com/<tenant>/v2.0` only. State and nonce in a short-lived
-  `__Host-` cookie bound to the browser; verify signature, `iss`, `aud`, `exp`, `nonce` and `tid`. `next` must be a path of this
+- **Sign-in is Microsoft 365, Google, or both: the settings decide** (decision). A way
+  without settings appears nowhere. The system sends no e-mail and has no e-mail codes or passwords.
+- OpenID Connect code flow with PKCE, against `login.microsoftonline.com/<tenant>/v2.0` and `accounts.google.com`. What they have in
+  common is `api/openid.py`, what differs an entry of its own (`microsoft.py`, `google.py`). State, nonce and which provider was asked in a
+  short-lived `__Host-` cookie bound to the browser; an answer at the other one's callback is refused. Verify signature, `iss`, `aud`, `exp`,
+  `nonce` and `tid`; of Google also `iss` of the answer and, with `ANSER_AUTH_GOOGLE_WORKSPACE`, `hd`. `next` must be a path of this
   site (one leading slash, no backslash, no scheme). Microsoft's error codes (AADSTS...) are logged, without tokens.
-- A session lasts `ANSER_SESSION_HOURS` (24). When it ends the UI goes through `start?silent=1` (`prompt=none`): no click while the
-  Microsoft account is alive, the sign-in page otherwise. A Microsoft account that IT disabled therefore loses the hub within a day.
+- A session lasts `ANSER_SESSION_HOURS` (24). When it ends the UI goes through `start?silent=1` (`prompt=none`) of the way that was used
+  last: no click while that account is alive, the sign-in page otherwise. A Microsoft account that IT disabled therefore loses the hub
+  within a day, **unless Google is offered, too, and confirms the same address for them**, also for the first time: only disabling the user here closes both. For Google the server adds which
+  account (`login_hint` = `sub`), from the HttpOnly cookie `anser_account`, which a sign-out by hand ends.
   What was being typed (messages, answers to questions, an announcement) is kept in the tab's own storage across that reload and put back for
   the same account; the same holds for the reload that the page offers when the server has a newer one (it compares the name of its own
   script with that in `/`, after each connection but the first). It is gone with the tab, after a sign-out by hand, and for any other account. A half-filled question form is also
@@ -967,7 +998,9 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
   out by hand ends the account's connect codes (section 3). A session that runs out or is renewed silently does not: the code runs
   its time, and no request gets in without a tap on a signed-in page.
 - First admin: `ANSER_ADMIN_EMAIL`, created active at start. Anyone else of the tenant who signs in becomes `pending` and appears in
-  the admins' to-do. Nobody is notified: the waiting page says so and names the admins.
+  the admins' to-do. Nobody is notified: the waiting page says so and names the admins. **A mistyped address is mended by the setting and a
+  start:** an administrator that an earlier setting made and as whom nobody ever signed in is disabled then (its address may be somebody
+  else's) and does not count; without another one the account of the setting becomes active and administrator, also one that waited.
 - **Approved e-mail domains (decision):** admins keep a list of e-mail domains in the web UI. An account whose address has a
   listed domain after its `@` is `active` from its first sign-in, without an admin's click; the operation log records the approval as
   made by the rule (`user_approved`, actor `system`, `detail.domain`). The match is exact and case-insensitive: `example.com` does
@@ -986,8 +1019,26 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
   Such an account has no connect code, and none of its earlier ones works.
 - An account that becomes active, by whatever way, is in the private groups that its e-mail or its Microsoft sign-in name was invited to
   (section 2).
-- A Microsoft identity binds to an existing user row by e-mail only when that row has no identity yet, the token's `tid` is the
-  configured tenant and the e-mail claim or UPN equals it; afterwards only `tid`+`oid` count. Both e-mail and UPN are kept.
+- **An identity** is `tid`+`oid` (Google: `accounts.google.com` and `sub`); once bound only these count, whatever the address says later. A
+  user has at most one per provider. It binds to an existing row by the row's e-mail, under the lock of the accounts:
+  - nobody signed in with the row yet: with Microsoft, when the token's `tid` is the configured tenant and the e-mail claim or UPN equals
+    it, a guest's, too (decision); with Google only when it vouches for the address (`email_verified`, and `gmail.com` or `hd` equal
+    to its domain), else `ADDRESS_NOT_PROVEN`;
+  - somebody does, by the other provider: **joined** when both vouch for the address (Microsoft: no guest, and the address is the UPN, or has its
+    domain or an approved one), logged as `identity_added`; the row keeps its status. Else `SIGN_IN_AS_BEFORE` (the address was proven) or
+    `ADDRESS_NOT_PROVEN`. A request that was never let in and whose address nobody proved goes to whoever proves it.
+- **A pre-approval is withdrawn** as though it had not been: the account that an administrator prepared, active or disabled, is deleted
+  while nobody has signed in with it; whoever comes with the address asks, or is let in by an approved domain (the page says so). Groups it owned go to who is in them longest; its places become invitations of its address,
+  by whoever invited it; log entries keep the address and lose the account. A message, question or file for it stays, so then it is
+  refused, and disabling is what is left (`users.withdraw`: any other reference that the database knows refuses it, too). Not the
+  address of `ANSER_ADMIN_EMAIL`: the next start would make it again.
+- What a provider says of an address is written down at every sign-in, also that it says nothing any more: an address that was taken away may be
+  somebody else's one day.
+- A request for which Google does not vouch is let in only on its own entry, which says so: adding its address is refused
+  (`REQUEST_UNCONFIRMED`), and `ANSER_ADMIN_EMAIL` takes the row without its maker.
+- A Google account that does not vouch waits like a guest, also when its domain is approved (`user_identities.guest`); the card says so.
+  `gmail.com` and `googlemail.com` cannot be approved domains (`DOMAIN_OF_ANYBODY`).
+- `ANSER_AUTH_GOOGLE_*`: client id, secret or secret file, optionally the Workspace domains that alone get in.
 - `ANSER_AUTH_MICROSOFT_*`: tenant, client id, a secret (or secret file) or a certificate, and `..._SECRET_EXPIRES` (a date; for a
   certificate read from the file). Admins get a warning from 30 days before.
 - Development only: `ANSER_DEV_LOGIN=true` adds `POST /auth/dev {email}`; refused when the public URL is https, when the request
@@ -1004,7 +1055,7 @@ group), `agents` (`public`;
 file, the host name that came with it, the sealed session id and the address of its last call), `key_links` (hashed, with the key's epoch), `memberships`
 (`pending|active|rejected|expired|left|kicked|lapsed`; one open row per group and agent; requests of kind `join|create|recognise`, with
 `public` as its code asked),
-`messages`, `deliveries` (with an offer count), `files` (of an agent or of a person, exactly one), `file_links` (upload and download links, hashed), `questions` (a form and
+`messages` (`reply_to_id`: the one it answers), `deliveries` (with an offer count), `files` (of an agent or of a person, exactly one), `file_links` (upload and download links, hashed), `questions` (a form and
 its answers as jsonb in the row), `user_reads` (groups and private chats), `wait_tasks`, `op_logs` (`actor_type
 user|agent|system`, action, group, agent, user, `detail` jsonb from an allow-list), `rate_events`, `ops_status` (what the host says: the row
 `backup_host`), `backup_settings` (one row: what administrators set; none: the defaults), `backup_runs` (a copy of the host's journal,
@@ -1116,7 +1167,7 @@ are logged without parameters.
   and no connect code a second time:** before it goes live, `restore` and `rollback` move the counters from which these follow past
   every value given out so far and end all browser sessions and key links; working agent keys stay. In the same transaction they
   shut its public groups ("After a restore", section 2); a row `groups_shut` that the dump had is kept, both lists together. Then they
-  list, from the database that goes, which accounts, rights, domains, agents and keys were ended since the dump, which agent stopped
+  list, from the database that goes, which accounts (also withdrawn ones), rights, domains, agents and keys were ended since the dump, which agent stopped
   being public, who was removed from a group or left it, which invitation was withdrawn, which group was handed over: that has to be
   done again. A group stands there by its id.
 - During `up` held calls end with the restart notice of section 4; DEPLOY.md has an acceptance step with one waiting agent of each

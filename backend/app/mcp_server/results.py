@@ -107,6 +107,9 @@ def fit(body: Body) -> Body:
         body = body | {"context": body["context"][1:], "context_left_out": left_out}
     if "agent_key" in body and size(body) > limit:
         body = {name: value for name, value in body.items() if name not in _OF_THE_KEY} | {"key_note": texts.TOO_BIG}
+    if "conversation" in body and size(body) > limit:
+        # The longest message as a reply; `reply_with` has the id, too.
+        body = body | {"conversation": {name: value for name, value in body["conversation"].items() if name != "name"}}
     return body
 
 
@@ -172,6 +175,7 @@ def inbox_message(item: Item, reader: Caller) -> Body:
         | group
         | {"from": _speaks(item.sender), "sent_at": item.created_at}
         | _some(again=item.again, question_id=item.question_id, your_question=item.question_text, fields=item.fields)
+        | _some(reply_to=item.reply_to)
         | _some(
             note=forms.NOTE
             if item.answers
@@ -204,6 +208,7 @@ def old_message(entry: Entry, reader: Caller) -> Body:
         | {"from": _speaks(sender), "sent_at": message.created_at}
         | _some(from_you=mine, question_id=view.question.public_id if view.question else None)
         | (entry.became or {})
+        | _some(reply_to=entry.reply_to)
         | _some(
             fields=core_texts.fields(message.event),
             note=None if mine else _note(message.kind, sender, reader, file=file, served=reader.public),

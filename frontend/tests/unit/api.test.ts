@@ -17,6 +17,17 @@ describe('client', () => {
       ['1', 'application/json'],
     ])
   })
+  it('says what is answered in every way to send, and nothing of it otherwise', async () => {
+    const bodies: unknown[] = []
+    const take = (_: URL, body: unknown) => bodies.push(body) && {}
+    fakeFetch({ 'POST /groups/g-1/messages': take, 'POST /groups/g-1/files': take, 'POST /agents/a-1/direct': take, 'POST /agents/a-1/direct/files': take })
+    await api.sendToGroup('g-1', 'x')
+    await api.sendToGroup('g-1', 'x', 'a-1', 'm-1')
+    await api.sendFilesToGroup('g-1', ['f-1'], 'x', undefined, 'm-1')
+    await api.sendDirect('a-1', 'x', 'm-1')
+    await api.sendFilesDirect('a-1', ['f-1'], 'x', 'm-1')
+    expect(bodies.map((body) => (body as { reply_to?: string }).reply_to ?? null)).toEqual([null, 'm-1', 'm-1', 'm-1', 'm-1'])
+  })
   it('leaves empty filters out of the address', () => {
     expect(withQuery('/search', { q: 'a b', group: '', before: null, limit: 50 })).toBe('/search?q=a+b&limit=50')
     expect(withQuery('/search', {})).toBe('/search')

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AgentConnection from '../components/AgentConnection.vue'
 import AppAvatar from '../components/AppAvatar.vue'
 import AppIcon from '../components/AppIcon.vue'
 import CopyButton from '../components/CopyButton.vue'
+import JoinGroupDialog from '../components/JoinGroupDialog.vue'
 import KickDialog, { type KickTarget } from '../components/KickDialog.vue'
 import NameInPlace from '../components/NameInPlace.vue'
 import OnlineStatus from '../components/OnlineStatus.vue'
@@ -33,6 +34,10 @@ const missing = computed(() => directory.failures.has(`a:${props.aid}`))
 const chat = computed(() => !!agent.value && canChat(agent.value, session.me?.id))
 const mine = computed(() => agent.value?.owner.id === session.me?.id)
 const switching = ref(false)
+/** Also of a session that is in no group any more: its key still works. */
+const joins = computed(() => mine.value && !!agent.value && !agent.value.removed)
+const joining = ref(false)
+watch(joins, (can) => can || (joining.value = false))
 /** Beside the private chat; otherwise beside the agent's full history. */
 const direct = computed(() => route.meta.tab === 'chats')
 const kicking = ref<KickTarget | null>(null)
@@ -45,9 +50,11 @@ const places = computed(() => (agent.value?.groups ?? []).flatMap((ref) => chats
 const kickable = computed(() => places.value.filter(({ place }) => canKick(agent.value!, place, session.me)).map(({ ref }) => ref))
 /** Somebody else's in public groups: not before it is offline, and that is said. */
 const later = computed(() => agent.value?.kind === 'session' && places.value.some(({ place }) => place.public))
-/** In a group's details there is a button for it: for one it is in, or one it can be brought into. */
-const elsewhere = computed(
-  () => mine.value || places.value.some(({ place }) => mayChange(place, session.me?.id)) || !!chats.chats?.groups.some((group) => canBringIn(agent.value!, group, session.me?.id)),
+/** In a group's details there is a button for it: for one it is in, or one it can be brought into. Its own user has the latter here. */
+const elsewhere = computed(() =>
+  mine.value
+    ? !!places.value.length
+    : places.value.some(({ place }) => mayChange(place, session.me?.id)) || !!chats.chats?.groups.some((group) => canBringIn(agent.value!, group, session.me?.id)),
 )
 /** Kept while the dialog closes, when the agent has been read again already. */
 const own = computed(() => agent.value?.own_name ?? agent.value?.name ?? '')
@@ -81,6 +88,8 @@ const settle = () => nextTick(() => heading.value?.focus())
   <aside class="pane info" :aria-label="t('agentInfo.title')">
     <PaneHeader :title="t('agentInfo.title')" :back="{ to: direct ? `/a/${aid}` : `/agents/${aid}`, label: t('agentInfo.back') }" />
     <template v-if="agent">
+      <!-- One column of actions for the facts and the groups. -->
+      <div class="about rows">
       <div class="facts rows">
         <div class="row top">
           <AppAvatar :brand="agent.brand" />
@@ -127,7 +136,12 @@ const settle = () => nextTick(() => heading.value?.focus())
         <!-- Another agent: closed again. -->
         <AgentConnection :key="agent.id" :agent="agent" />
       </div>
-      <h3 ref="heading" tabindex="-1">{{ agent.ended ? t('common.state.leftAllGroups') : agent.groups.length ? t('agentInfo.groups', { n: agent.groups.length }) : t('common.state.inNoGroup') }}</h3>
+      <div class="places rows"><div class="has-acts">
+        <h3 ref="heading" tabindex="-1">{{ agent.ended ? t('common.state.leftAllGroups') : agent.groups.length ? t('agentInfo.groups', { n: agent.groups.length }) : t('common.state.inNoGroup') }}</h3>
+        <!-- Above the groups, however many they are. -->
+        <button v-if="joins" type="button" class="btn" @click="joining = true">{{ t('joinGroup.action') }}</button>
+      </div></div>
+      </div>
       <ul class="pane-body groups">
         <li v-for="group in agent.groups" :key="group.id">
           <RouterLink :to="`/g/${group.id}`" class="entry"><AppAvatar :group="chats.look(group)" :size="44" /><span class="grow wrap">
@@ -141,7 +155,7 @@ const settle = () => nextTick(() => heading.value?.focus())
       <div class="foot">
         <RouterLink v-if="direct" :to="`/agents/${aid}`" class="btn">{{ t('agentInfo.allMessages') }}</RouterLink>
         <RouterLink v-else-if="chat" :to="`/a/${aid}`" class="btn"><AppIcon name="chats" :size="20" />{{ t('common.label.privateChat') }}</RouterLink>
-        <span v-if="agent.kind === 'standing' || (agent.public && !kickable.length)" v-show="elsewhere" class="tiny muted">{{ t('agentInfo.publicHint') }}</span>
+        <span v-if="agent.kind === 'standing' || (agent.public && !kickable.length)" v-show="elsewhere" class="tiny muted">{{ mine ? t('agentInfo.outHint') : t('agentInfo.publicHint') }}</span>
         <div v-else-if="kickable.length || later" class="act">
           <button
             type="button"
@@ -163,30 +177,34 @@ const settle = () => nextTick(() => heading.value?.focus())
       <KickDialog v-model:target="kicking" @done="settle" />
       <RemoveDialog v-model:target="removing" @done="settle" />
       <PublicDialog v-model:open="switching" :agent="agent" />
+      <JoinGroupDialog v-model:open="joining" :agent="agent" />
     </template>
     <p v-else class="facts muted">{{ missing ? t('common.empty.data') : t('common.loading') }}</p>
   </aside>
 </template>
 
 <style scoped>
-.facts {
+.about {
   flex: none;
-  row-gap: 0.875rem;
+}
+.facts {
+  row-gap: 0.75rem;
   padding: 0.875rem 1rem;
   border-bottom: 1px solid var(--line);
 }
 .name {
   gap: 2px 0.5rem;
 }
-h3 {
-  flex: none;
+.places {
   padding: 0.875rem 1rem 0;
+}
+h3 {
   font-size: 1rem;
 }
 .groups {
   /* One and the edge of a second: "Remove this agent" stays in view on a phone. */
-  min-height: 6rem;
-  padding: 0.5rem 0.375rem;
+  min-height: 5.5rem;
+  padding: 0 0.375rem 0.5rem;
 }
 /* A sentence in place of groups: shown whole. Scrolled, it would be out of a keyboard's reach. */
 .groups:not(:has(a)) {

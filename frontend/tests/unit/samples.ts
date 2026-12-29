@@ -23,6 +23,7 @@ export function message(over: Partial<MessageOut> = {}): MessageOut {
     mine: false,
     question: null,
     file: null,
+    reply_to: null,
     ...over,
   }
 }

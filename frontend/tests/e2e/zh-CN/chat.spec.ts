@@ -70,7 +70,7 @@ test('a group is created by its name, and has no agent yet', async ({ page }) =>
   await dialog(page).getByLabel('群组名称').fill('发布列车')
   await dialog(page).getByRole('button', { name: '创建', exact: true }).click()
   await expect(main(page).getByRole('heading', { name: '发布列车' })).toBeVisible()
-  await expect(main(page)).toContainText('先邀请同事，或连接你的 agent。公共 agent 可以在群组资料里直接添加。')
+  await expect(main(page)).toContainText('先邀请同事，或连接你的 agent。已经连接过的 agent 和公共 agent，可以在“群组资料”里直接添加。')
   await expect(main(page).getByRole('link', { name: '怎么连接 agent' })).toBeVisible()
 })
 

@@ -1,5 +1,7 @@
 """Groups, their messages and members, unread counts, public agents in groups, questions."""
 
+from uuid import uuid4
+
 import pytest
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -343,6 +345,51 @@ async def test_messages_of_every_kind(browser: OpenBrowser, world: World) -> Non
     assert last["last_message"]["text"] == "for my user"
 
 
+async def test_a_reply(browser: OpenBrowser, world: World) -> None:
+    ann_user, bob_user = await world.user("ann"), await world.user("bob")
+    ann, bob = await browser(ann_user), await browser(bob_user)
+    group = await world.group(ann_user)
+    a = await world.agent(ann_user, group, name="a")
+    path = f"/groups/{group.public_id}/messages"
+    await world.send(a, group, "字" * 400)
+    said = (await bob.get(path, limit=1))["items"][0]
+    assert said["reply_to"] is None
+
+    sent = await bob.post(path, {"text": "That one.", "to_agent_id": a.public_id, "reply_to": said["id"]})
+    quoted = {"id": said["id"], "kind": "message", "sender": said["sender"], "mine": False, "text": "字" * 300}
+    assert sent["reply_to"] == quoted | {"question": None, "file": None}
+    # Whose it is depends on who looks. One level: what the answered one answers is not told.
+    again = await ann.post(path, {"text": "And yours.", "reply_to": sent["id"]})
+    assert (again["reply_to"]["text"], again["reply_to"]["mine"]) == ("That one.", False)
+    assert again["reply_to"].keys() == quoted.keys() | {"question", "file"}
+    assert (await bob.get(path, limit=1))["items"][0]["reply_to"]["mine"] is True
+    # In every list of messages.
+    for listed in (await ann.get("/search", q="That one"), await ann.get(f"/agents/{a.public_id}/messages")):
+        assert next(m for m in listed["items"] if m["id"] == sent["id"])["reply_to"]["id"] == said["id"]
+
+    # A question that still waits, one that is settled, and a file: as the page shows them in one line.
+    await world.do(questions.ask, a.id, "Which one?", group_ref=group.public_id, options=["left", "right"])
+    asked = (await ann.get(path, limit=1))["items"][0]
+    answered = await ann.post(path, {"text": "Later.", "reply_to": asked["id"]})
+    assert answered["reply_to"]["question"] == asked["question"] and answered["reply_to"]["kind"] == "question"
+    file = await world.file(a, group, name="log.txt")
+    held = (await ann.get(path, limit=1))["items"][0]
+    assert (await ann.post(path, {"text": "Thanks", "reply_to": held["id"]}))["reply_to"]["file"] == {"name": "log.txt"}
+    await ann.http.delete(f"/api/files/{file.public_id}")
+    assert (await ann.get(path, limit=1))["items"][0]["reply_to"]["file"] == {"name": "log.txt"}
+
+    other = await world.group(ann_user, "Other")
+    system = (await ann.get(path))["items"][-1]
+    elsewhere = await ann.post(f"/groups/{other.public_id}/messages", {"text": "x"})
+    private = await ann.post(f"/agents/{a.public_id}/direct", {"text": "x"})
+    for wrong in (system["id"], elsewhere["id"], private["id"], str(uuid4())):
+        await ann.refused(404, "MESSAGE_NOT_FOUND", "POST", path, {"text": "x", "reply_to": wrong})
+    await ann.refused(422, "INVALID_INPUT", "POST", path, {"text": "x", "reply_to": "that one"})
+    direct = f"/agents/{a.public_id}/direct"
+    assert (await ann.post(direct, {"text": "y", "reply_to": private["id"]}))["reply_to"]["text"] == "x"
+    await ann.refused(404, "MESSAGE_NOT_FOUND", "POST", direct, {"text": "x", "reply_to": said["id"]})
+
+
 async def test_delivered_and_never_confirmed(browser: OpenBrowser, world: World) -> None:
     """An agent that takes its mail twice without confirming: 已送達，未確認."""
     user = await world.user()
@@ -514,8 +561,10 @@ async def test_public_agents_in_groups(browser: OpenBrowser, world: World) -> No
     # Taken out by anybody, online or not.
     await ann.delete(f"{path}/{helper.public_id}")
     await ann.refused(409, "NOT_A_MEMBER", "DELETE", f"{path}/{helper.public_id}")
-    # The others come and go by themselves.
-    await ann.refused(409, "INVALID_TARGET", "POST", path, {"agent_id": own.public_id})
+    # One's own is brought in, too (here already), somebody else's comes and goes by itself.
+    theirs = await world.agent(boss, group)
+    await ann.refused(409, "INVALID_TARGET", "POST", path, {"agent_id": theirs.public_id})
+    assert (await ann.call("POST", path, {"agent_id": own.public_id})).status_code == 204
     await ann.refused(409, "INVALID_TARGET", "DELETE", f"{path}/{own.public_id}")
     await ann.refused(404, "AGENT_NOT_FOUND", "POST", path, {"agent_id": "a-22222222"})
 

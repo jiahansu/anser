@@ -31,14 +31,14 @@ def dev_app(settings: Settings, world: World, database_url: str, monkeypatch: py
 
 async def test_dev_sign_in_does_not_exist_unless_switched_on(browser: OpenBrowser) -> None:
     visitor = await browser(None)
-    assert await visitor.get("/auth/options") == {"microsoft": False, "dev": False}
+    assert await visitor.get("/auth/options") == {"microsoft": False, "google": False, "dev": False}
     await visitor.refused(404, "NOT_FOUND", "POST", "/auth/dev", {"email": "ann@example.com"})
 
 
 async def test_dev_sign_in(dev_app: FastAPI, world: World) -> None:
     await world.user("ann")
     known, unknown = Browser(dev_app), Browser(dev_app)
-    assert await known.get("/auth/options") == {"microsoft": False, "dev": True}
+    assert await known.get("/auth/options") == {"microsoft": False, "google": False, "dev": True}
     # The answer does not tell who has an account.
     answers = [
         await known.call("POST", "/auth/dev", {"email": " Ann@Example.com"}),
@@ -72,7 +72,7 @@ async def test_dev_sign_in_never_answers_from_outside(
     await world.user("boss", admin=True)
     outside = Browser(dev_app, base_url=base_url)
     outside.http.headers.update(headers)
-    assert await outside.get("/auth/options") == {"microsoft": False, "dev": False}
+    assert await outside.get("/auth/options") == {"microsoft": False, "google": False, "dev": False}
     await outside.refused(404, "NOT_FOUND", "POST", "/auth/dev", {"email": "boss@example.com"})
     async with world.db.transaction() as session:
         assert not (await session.scalars(select(WebSession))).all()
@@ -144,7 +144,11 @@ async def test_the_cookie_of_a_plain_address_is_not_taken_on_https(
     assert (await Browser(app, token, base_url="https://anser.example.com").get("/me"))["email"] == "ann@example.com"
 
 
-OPEN = {"/auth/options", "/auth/microsoft/start", "/auth/microsoft/callback", "/auth/logout"}
+OPEN = {
+    "/auth/options",
+    "/auth/logout",
+    *(f"/auth/{by}/{step}" for by in ("microsoft", "google") for step in ("start", "callback")),
+}
 
 
 async def test_every_route_asks_who_it_is(app: FastAPI, browser: OpenBrowser, world: World) -> None:
@@ -372,6 +376,22 @@ async def test_administrators_manage_accounts(browser: OpenBrowser, world: World
     await boss.refused(422, "INVALID_INPUT", "POST", "/admin/users", {"email": "nobody"})
     await boss.refused(404, "USER_NOT_FOUND", "POST", "/admin/users/01900000-0000-7000-8000-000000000000/approve")
     await boss.refused(422, "INVALID_INPUT", "POST", f"/admin/users/{pat_user.id}/promote")
+
+
+async def test_a_prepared_account_is_withdrawn(browser: OpenBrowser, world: World) -> None:
+    boss_user = await world.user("boss", admin=True)
+    boss, pat = await browser(boss_user), await browser(await world.user("pat"))
+    await boss.post("/admin/users", {"email": "new@example.com"})
+    listed = (await boss.get("/admin/users"))["items"]
+    assert [u["withdrawable"] for u in listed] == [True, False, False]
+    place = f"/admin/users/{listed[0]['id']}"
+    await pat.refused(403, "FORBIDDEN", "DELETE", place)
+    await boss.delete(place)
+    await boss.refused(404, "USER_NOT_FOUND", "DELETE", place)
+    await boss.refused(409, "ACCOUNT_USED", "DELETE", f"/admin/users/{boss_user.id}")
+    assert [u["id"] for u in (await boss.get("/admin/users"))["items"]] == [u["id"] for u in listed[1:]]
+    [entry] = (await boss.get("/ops", action="user_withdrawn"))["items"]
+    assert (entry["user"], entry["detail"], entry["actor"]["name"]) == (None, {"email": "new@example.com"}, "Boss")
 
 
 async def test_accounts_page_by_page(browser: OpenBrowser, world: World) -> None:

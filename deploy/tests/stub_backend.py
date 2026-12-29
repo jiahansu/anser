@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -79,7 +80,8 @@ class Handler(BaseHTTPRequestHandler):
             self.chunk("")
             return
         if path == "/api/auth/options":
-            body = b'{"microsoft": true, "dev": false}'
+            google = b"true" if os.environ.get("ANSER_AUTH_GOOGLE_CLIENT_ID") else b"false"
+            body = b'{"microsoft": true, "google": ' + google + b', "dev": false}'
             self.start("application/json", len(body))
             self.wfile.write(body)
             return

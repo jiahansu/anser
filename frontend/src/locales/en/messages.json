@@ -21,9 +21,15 @@
       "other": "Asks {name}"
     },
     "copyWhat": "the message",
+    "menu": {
+      "open": "Message menu",
+      "reply": "Reply",
+      "select": "Select text"
+    },
     "onlyTo": "Only to {name}",
     "onlyToYou": "Only to you",
     "answerTo": "Answer to: {question}",
+    "replyTo": "In reply to:",
     "inGroup": "In “{group}”",
     "code": {
       "name": "Code",

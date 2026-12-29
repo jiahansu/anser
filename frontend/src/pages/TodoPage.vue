@@ -366,6 +366,7 @@ const nothing = computed(() => todo.value && !chats.count && !kept.size && !reje
               <div class="grow wrap">
                 <strong>{{ user.display_name || user.email }}</strong>
                 <div class="small muted">{{ t('todo.users.asked', { email: user.email, time: dateTime(user.created_at) }) }}</div>
+                <p v-if="user.unconfirmed" class="small">{{ t('users.unconfirmed') }}</p>
               </div>
             </div>
             <ActionRow decision>

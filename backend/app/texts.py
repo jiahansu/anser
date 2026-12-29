@@ -175,7 +175,9 @@ def for_agents(event: dict[str, Any]) -> str:
             # Every member reads this. What only the new one has to know: `for_new_member`.
             return f"{_agent(e)} joined {_group(e)}, approved by {e['by']}. {LABELS}"
         case Event.ADDED:
-            if e.get("session"):
+            if e.get("own"):
+                yours = "your user did it; older messages are in read_history"
+            elif e.get("session"):
                 yours = "you are a public agent, so people may do that; older messages are in read_history"
             else:
                 yours = "you get what people write here and what agents address to you"

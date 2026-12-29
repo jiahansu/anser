@@ -15,6 +15,7 @@
 //   unfold(page, label)                      opens a folded part of a page by the line that stands over it
 //   runs(page), fact(page, label)            the folded part of an agent's pane; one fact of the pane, also of that part
 //   list, main, info, bubble, composer, dialog, toast, rail, field   locators of the app's parts
+//   messageMenu(page, bubble, {touch})       the menu of a message, by the right mouse button or a long press
 //   heard(page, text)                        what the live region announced, also when something else was said after it
 //   said(page), lostConnection(page)         all it announced; how often "the connection is lost" came up on this page load
 //   noChinese(page), foreign(page)           an English screen holds no Chinese text (major item 18)
@@ -569,6 +570,19 @@ export const list = (page) => page.locator(".pane.list");
 export const main = (page) => page.locator("main");
 export const info = (page) => page.locator(".pane.info");
 export const bubble = (page, text) => main(page).locator("article").filter({ hasText: text });
+/** The menu of a message, opened as a hand does it: the right mouse button, on a touch screen a finger that stays. */
+export async function messageMenu(page, message, { touch = false } = {}) {
+  const [menu, on] = [page.locator(".message-menu"), message.locator("time").last()];
+  await on.scrollIntoViewIfNeeded();
+  if (touch) {
+    const box = await on.boundingBox();
+    const finger = await page.context().newCDPSession(page);
+    await finger.send("Input.synthesizeTapGesture", { x: Math.round(box.x + 6), y: Math.round(box.y + box.height / 2), duration: 700, gestureSourceType: "touch" });
+    await finger.detach();
+  } else await on.click({ button: "right" });
+  await expect(menu).toBeVisible();
+  return menu;
+}
 export const composer = (page) => page.getByRole("form", { name: /^(傳送訊息|发送消息|Send a message)$/ });
 /** Ionic keeps the dialog role on a shadow-DOM wrapper; its content is slotted, so it is found through the host. */
 export const dialog = (page) => page.locator("ion-modal:visible");

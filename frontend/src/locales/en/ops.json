@@ -55,9 +55,11 @@
       "file_expired": "File expired",
       "file_deleted": "File deleted",
       "signed_in": "Signed in",
+      "identity_added": "Another way to sign in",
       "connect_code_replaced": "Connect code replaced",
       "user_requested": "Account requested",
       "user_added": "Account pre-approved",
+      "user_withdrawn": "Pre-approval withdrawn",
       "user_approved": "Account approved",
       "user_rejected": "Account rejected",
       "user_disabled": "Account disabled",
@@ -173,9 +175,11 @@
       "file_expired": "The file “{file}” that {agent} shared expired and was cleared",
       "file_deleted": "{who} deleted the file “{file}” that {agent} shared",
       "signed_in": "{who} signed in",
+      "identity_added": "{who} now signs in with {way}, too",
       "connect_code_replaced": "{who} replaced their connect code",
       "user_requested": "{user} asked for an account",
       "user_added": "{who} pre-approved {user}",
+      "user_withdrawn": "{who} withdrew the pre-approval of {user}",
       "user_approved": {
         "domain": "{user}’s account was approved automatically: {domain} is an approved domain",
         "other": "{who} approved {user}’s account"

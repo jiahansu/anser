@@ -2,19 +2,18 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { errorText } from '../api/client.ts'
-import type { AgentOut, Brand, Presence } from '../api/types.ts'
+import type { AgentOut, Brand } from '../api/types.ts'
 import AppAvatar from '../components/AppAvatar.vue'
 import AppIcon from '../components/AppIcon.vue'
 import OnlineStatus from '../components/OnlineStatus.vue'
 import OwnName from '../components/OwnName.vue'
-import { byName, list, t } from '../i18n/index.ts'
+import { list, t } from '../i18n/index.ts'
 import { BRANDS } from '../lib/brand.ts'
-import { isCalled, PRESENCE } from '../lib/format.ts'
+import { byPresence, isCalled, PRESENCE, PRESENCES } from '../lib/format.ts'
 import { useChats } from '../stores/chats.ts'
 import { useDirectory } from '../stores/directory.ts'
 import { useSession } from '../stores/session.ts'
 
-const ORDER: Presence[] = ['listening', 'idle', 'offline']
 /** Sessions that are in no group any more: asked for by name, never listed by default. */
 const ENDED = 'ended'
 
@@ -31,7 +30,7 @@ const error = ref('')
 watch(
   () => route.query.presence,
   (asked) => {
-    if (typeof asked === 'string' && (ORDER as string[]).includes(asked)) status.value = asked
+    if (typeof asked === 'string' && (PRESENCES as string[]).includes(asked)) status.value = asked
   },
   { immediate: true },
 )
@@ -59,7 +58,7 @@ function matching(agents: AgentOut[]): AgentOut[] {
         (!owner.value || agent.owner.id === owner.value) &&
         (!needle || isCalled(agent, needle) || [agent.id, ...agent.groups.map((group) => group.name)].some((text) => text.toLowerCase().includes(needle))),
     )
-    .sort((a, b) => ORDER.indexOf(a.presence) - ORDER.indexOf(b.presence) || byName(a.name, b.name))
+    .sort(byPresence)
 }
 const sections = computed(() =>
   (status.value === ENDED
@@ -96,7 +95,7 @@ const nothing = computed(() => {
         <label class="field"
           >{{ t('agentList.filter.status') }}<select v-model="status" class="input">
             <option value="">{{ t('agentList.filter.inGroups') }}</option>
-            <option v-for="value in ORDER" :key="value" :value="value">{{ PRESENCE[value] }}</option>
+            <option v-for="value in PRESENCES" :key="value" :value="value">{{ PRESENCE[value] }}</option>
             <option :value="ENDED">{{ t('agentList.filter.ended') }}</option>
           </select></label
         >

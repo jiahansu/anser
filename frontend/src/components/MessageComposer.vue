@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { I18nT } from 'vue-i18n'
 import { errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
 import type { GroupDetail, MessageOut } from '../api/types.ts'
 import { list, t } from '../i18n/index.ts'
 import { announce } from '../lib/a11y.ts'
 import { useFileDrop, type Dropped } from '../lib/drop.ts'
-import { agentNote, fileSize, lengthNote } from '../lib/format.ts'
+import { agentNote, fileSize, lengthNote, lineOf, senderName } from '../lib/format.ts'
+import { onTouch } from '../lib/press.ts'
 import { toast } from '../lib/toast.ts'
 import { useDrafts } from '../stores/drafts.ts'
 import { useOutbox, type Refused } from '../stores/outbox.ts'
@@ -24,6 +26,7 @@ const props = defineProps<{
 }>()
 const hintId = useId()
 const textId = useId()
+const replyId = useId()
 const threads = useThreads()
 const drafts = useDrafts()
 const outbox = useOutbox()
@@ -41,6 +44,8 @@ const error = ref('')
 const members = computed(() => [...(props.group?.members ?? [])].sort((a, b) => Number(b.is_lead) - Number(a.is_lead)))
 const chosen = computed(() => members.value.find((member) => member.id === draft.value.to))
 const everyone = computed(() => !props.agent && draft.value.to === 'all')
+/** What the button to send does: its name and its tooltip, the picture is the same. */
+const action = computed(() => t(everyone.value ? 'composer.send.all' : 'composer.send.one'))
 /** The chosen agent left: never fall back to "everyone", the text was meant for one. */
 const gone = computed(() => !props.agent && !everyone.value && !chosen.value)
 const target = computed(() => props.agent?.name ?? chosen.value?.name ?? draft.value.toName)
@@ -58,7 +63,26 @@ function setTarget(event: Event): void {
   const id = (event.target as HTMLSelectElement).value
   draft.value.to = id
   draft.value.toName = members.value.find((member) => member.id === id)?.name ?? ''
+  // Chosen by hand: it stays after the reply.
+  delete draft.value.before
 }
+
+/** From the menu of a message. To an agent's message the reply goes to that agent, if it is here; it can be changed. */
+function answer(message: MessageOut): void {
+  drafts.answer(props.threadKey, message, members.value.find((member) => member.id === message.sender.id))
+  box.value?.focus()
+}
+function cancelReply(): void {
+  drafts.settle(props.threadKey)
+  // The cross is gone. A phone would raise its keyboard.
+  if (!onTouch()) box.value?.focus()
+}
+function onEscape(event: KeyboardEvent): void {
+  if (!draft.value.reply || event.isComposing || event.keyCode === 229 || sending.value) return
+  event.preventDefault()
+  cancelReply()
+}
+defineExpose({ answer })
 
 function grow(): void {
   const area = box.value
@@ -76,8 +100,6 @@ function onKey(event: KeyboardEvent): void {
   event.preventDefault()
   void send()
 }
-
-const onTouch = () => matchMedia('(pointer: coarse)').matches
 
 /** A few names; of a hundred nobody reads the rest. */
 const named = (names: string[]) => list(names.length > 3 ? [...names.slice(0, 3), '…'] : names)
@@ -127,10 +149,11 @@ onBeforeUnmount(() => (left = true))
 async function post(text: string): Promise<MessageOut[] | null> {
   const { agent, group } = props
   const to = everyone.value ? undefined : draft.value.to
+  const reply = draft.value.reply?.id
   if (parcel.value.items.length)
-    return outbox.send(props.threadKey, (ids) => (agent ? api.sendFilesDirect(agent.id, ids, text) : api.sendFilesToGroup(group!.id, ids, text, to)))
+    return outbox.send(props.threadKey, (ids) => (agent ? api.sendFilesDirect(agent.id, ids, text, reply) : api.sendFilesToGroup(group!.id, ids, text, to, reply)))
   posting.value = true
-  return [agent ? await api.sendDirect(agent.id, text) : await api.sendToGroup(group!.id, text, to)]
+  return [agent ? await api.sendDirect(agent.id, text, reply) : await api.sendToGroup(group!.id, text, to, reply)]
 }
 
 let waiting = false
@@ -158,6 +181,7 @@ async function send(): Promise<void> {
   // All of it as it is now: with files this takes a while, and another chat may be open at its end.
   const { threadKey, group, agent } = props
   const mine = draft.value
+  const reply = mine.reply?.id
   const all = everyone.value
   const name = target.value
   const typing = document.activeElement === box.value
@@ -167,6 +191,8 @@ async function send(): Promise<void> {
     if (!sent) return announce(t('composer.files.stopped'))
     mine.text = ''
     delete mine.lost
+    // Meanwhile another message may have been chosen to reply to: that is the next one.
+    if (mine.reply?.id === reply) drafts.settle(threadKey)
     for (const message of sent) threads.add(threadKey, message)
     announce(all ? t('composer.sent.all') : t('composer.sent.one', { name }))
   } catch (reason) {
@@ -183,7 +209,7 @@ async function send(): Promise<void> {
 </script>
 
 <template>
-  <form ref="form" class="composer" :class="{ single }" :aria-label="t('composer.aria')" @submit.prevent="send">
+  <form ref="form" class="composer" :class="{ single }" :aria-label="t('composer.aria')" @submit.prevent="send" @keydown.esc="onEscape">
     <label v-if="group" class="to">
       {{ t('composer.to.label') }}<select class="input" :value="draft.to" :disabled="sending" @change="setTarget">
         <option value="all">{{ t('composer.to.all', { n: members.length }) }}</option>
@@ -199,6 +225,10 @@ async function send(): Promise<void> {
     <p v-for="one in parcel.refused" :key="one.why" class="error small wrap" role="alert">{{ refusal(one) }}</p>
     <p v-if="draft.lost?.length" class="small wrap" role="status">{{ t('composer.files.lost', { names: named(draft.lost) }) }}</p>
     <p v-if="length.text" class="small" :class="length.over ? 'error' : 'muted'" role="status">{{ length.text }}</p>
+    <div v-if="draft.reply" class="reply">
+      <p :id="replyId" class="clip grow"><I18nT keypath="common.labelled" scope="global"><template #label><strong>{{ t('composer.reply.to', { name: senderName(draft.reply) }) }}</strong></template><template #value><span>{{ lineOf(draft.reply) }}</span></template></I18nT></p>
+      <button type="button" class="btn plain icon-only" :disabled="sending" :aria-label="t('composer.reply.cancel')" :title="t('composer.reply.cancel')" @mousedown.prevent @click="cancelReply"><AppIcon name="close" :size="20" /></button>
+    </div>
     <AttachmentTray v-if="parcel.items.length" :thread-key="threadKey" @emptied="box?.focus()" />
     <div class="line">
       <div class="grow text">
@@ -213,14 +243,12 @@ async function send(): Promise<void> {
           :readonly="!!parcel.phase"
           :placeholder="placeholder"
           :aria-invalid="length.over ? 'true' : undefined"
-          :aria-describedby="single || note ? hintId : undefined"
+          :aria-describedby="[draft.reply && replyId, (single || note) && hintId].filter(Boolean).join(' ') || undefined"
           @keydown="onKey"
           @paste="onPaste"
         />
       </div>
-      <button type="submit" class="send" :disabled="sending || gone || length.over">
-        <AppIcon name="send" :size="20" />{{ everyone ? t('composer.send.all') : t('composer.send.one') }}
-      </button>
+      <button type="submit" class="send" :disabled="sending || gone || length.over" :aria-label="action" :title="action"><AppIcon name="send" /></button>
     </div>
     <input ref="picker" type="file" multiple hidden @change="onPicked" />
     <Teleport v-if="dragged" :to="pane()">
@@ -258,12 +286,29 @@ async function send(): Promise<void> {
   max-width: min(100%, 22rem);
   flex: 0 1 auto;
 }
-.line {
-  container-type: inline-size;
+.reply {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding-left: 0.625rem;
+  border-left: 3px solid var(--blue);
+}
+/* Both are cut, so that a long name leaves something of the message. */
+.reply p {
+  display: flex;
+  white-space: pre;
+}
+.reply :is(strong, span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reply strong {
+  flex: none;
+  max-width: 65%;
+}
+.line {
+  display: flex;
   align-items: flex-end;
-  justify-content: flex-end;
   gap: 0.5rem;
 }
 /* A low window: the files scroll away below it, the button to send does not. */
@@ -276,7 +321,6 @@ async function send(): Promise<void> {
 .text {
   position: relative;
   display: flex;
-  flex-basis: 9rem;
 }
 .attach {
   position: absolute;
@@ -319,14 +363,15 @@ textarea {
 .send {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  min-height: 3rem;
-  padding: 0 1.25rem;
+  justify-content: center;
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  padding: 0;
   border: 0;
-  border-radius: 1.5rem;
+  border-radius: 50%;
   background: var(--blue);
   color: var(--white);
-  font-weight: 700;
   cursor: pointer;
 }
 .send:hover {
@@ -335,11 +380,5 @@ textarea {
 .send:disabled {
   background: var(--off);
   cursor: default;
-}
-/* Large text on a narrow screen: less room around the label, so that a longer word stays whole. */
-@container (width < 9rem) {
-  .send {
-    padding: 0 0.5rem;
-  }
 }
 </style>

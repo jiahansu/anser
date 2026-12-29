@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
-import type { ChatsOut, MeOut, MessageOut, MessagePage } from '../../src/api/types.ts'
+import type { ChatsOut, MeOut, MessageOut, MessagePage, SignInWay } from '../../src/api/types.ts'
 import { useChats } from '../../src/stores/chats.ts'
 import { useDirectory } from '../../src/stores/directory.ts'
 import { useDrafts } from '../../src/stores/drafts.ts'
@@ -115,6 +115,25 @@ describe('threads', () => {
     expect(arrived).toEqual([all.at(-1)!.id])
   })
 
+  it('keeps a window free of the newest page that was on its way when it opened', async () => {
+    const all = Array.from({ length: 12 }, () => message())
+    let arrive = () => {}
+    const held = new Promise<void>((resolve) => (arrive = resolve))
+    let slow = false
+    fakeFetch({ 'GET /groups/g-1/messages': async (url: URL) => {
+      if (slow && !url.searchParams.has('around')) await held
+      return server(all)(url)
+    } })
+    const threads = useThreads()
+    await threads.refresh('g:g-1')
+    slow = true
+    const running = threads.refresh('g:g-1')
+    await threads.around('g:g-1', all[3]!.id)
+    arrive()
+    await running
+    expect(threads.thread('g:g-1')).toMatchObject({ items: all.slice(2, 5), next: all[2]!.id, later: all[4]!.id })
+  })
+
   it('leaves a window for the newest page when the user sends from inside it', async () => {
     const all = Array.from({ length: 12 }, () => message())
     fakeFetch({ 'GET /groups/g-1/messages': server(all, 5) })
@@ -164,7 +183,7 @@ describe('threads', () => {
   })
 })
 
-const me: MeOut = { id: 'u-1', email: 'lin@example.com', display_name: 'lin', status: 'active', is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, admins: null }
+const me: MeOut = { id: 'u-1', email: 'lin@example.com', display_name: 'lin', status: 'active', is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, admins: null }
 const noChats = (): ChatsOut => ({ todo_count: 0, groups: [], directs: [] })
 
 describe('chats', () => {
@@ -307,24 +326,24 @@ describe('session', () => {
   })
 
   it('renews through Microsoft without a click, but only where somebody was signed in', async () => {
-    let options = { microsoft: true, dev: false }
+    let options = { microsoft: true, google: false, dev: false }
     fakeFetch({ 'GET /me': () => me, 'GET /auth/options': () => options, 'POST /auth/logout': () => undefined })
     const go = vi.spyOn(browser, 'go').mockImplementation(() => {})
     const session = useSession()
     // A browser that never signed in gets the sign-in page.
     expect([await session.renew('/g/g-1?m=2'), go.mock.calls]).toEqual([false, []])
     await session.load()
-    expect(session.renewing).toBe(false)
+    expect(session.renewing).toBeNull()
     expect(await session.renew('/g/g-1?m=2')).toBe(true)
     expect(go.mock.calls).toEqual([['/api/auth/microsoft/start?next=%2Fg%2Fg-1%3Fm%3D2&silent=1']])
     // The page says what is going on until the browser has left.
-    expect(session.renewing).toBe(true)
+    expect(session.renewing).toBe('microsoft')
     // Straight again would be a loop: a sign-in that works and a session that does not.
     expect(await session.renew('/chats')).toBe(false)
     sessionStorage.clear()
-    options = { microsoft: false, dev: true }
+    options = { microsoft: false, google: false, dev: true }
     expect(await session.renew('/chats')).toBe(false)
-    options = { microsoft: true, dev: false }
+    options = { microsoft: true, google: false, dev: false }
     expect(await session.renew('//evil.example.com')).toBe(true)
     expect(go.mock.calls.at(-1)).toEqual(['/api/auth/microsoft/start?next=%2F&silent=1'])
     // Signing out by hand is a wish to stay out.
@@ -332,6 +351,32 @@ describe('session', () => {
     await session.logout()
     expect(await session.renew('/chats')).toBe(false)
     go.mockRestore()
+  })
+
+  it.each<[string, SignInWay[], SignInWay | null, string | null, SignInWay]>([
+    ['the only way there is', ['google'], null, null, 'google'],
+    ['the button that was pressed', ['microsoft', 'google'], 'google', null, 'google'],
+    ['the one of the last time', ['microsoft', 'google'], null, 'google', 'google'],
+    ['the button, though the last time was another', ['microsoft', 'google'], 'microsoft', 'google', 'microsoft'],
+    ['not a button whose sign-in led nowhere', ['microsoft'], 'google', null, 'microsoft'],
+    ['a browser of before there were two', ['microsoft'], null, '1', 'microsoft'],
+  ])('renews by %s', async (_, ways, pressed, before, way) => {
+    fakeFetch({ 'GET /me': () => ({ ...me, ways }), 'GET /auth/options': () => ({ microsoft: true, google: true, dev: false }) })
+    const go = vi.spyOn(browser, 'go').mockImplementation(() => {})
+    const session = useSession()
+    if (before) localStorage.setItem('anser.was_signed_in', before)
+    if (pressed) session.pressed(pressed)
+    await session.load()
+    expect(await session.renew('/chats')).toBe(true)
+    expect([go.mock.calls, session.renewing]).toEqual([[[`/api/auth/${way}/start?next=%2Fchats&silent=1`]], way])
+    go.mockRestore()
+  })
+
+  it('does not renew by a way that this hub no longer offers', async () => {
+    fakeFetch({ 'GET /me': () => ({ ...me, ways: ['google'] }), 'GET /auth/options': () => ({ microsoft: true, google: false, dev: false }) })
+    const session = useSession()
+    await session.load()
+    expect(await session.renew('/chats')).toBe(false)
   })
 })
 
@@ -573,6 +618,52 @@ describe('drafts', () => {
     expect(drafts.message('g:1').text).toBe('')
   })
 
+  it('a reply turns the box to the agent that wrote, and back when it is sent or given up', () => {
+    const drafts = useDrafts()
+    const report = message({ text: '2 failed', file: file({ name: 'log.txt' }) })
+    const codex = { id: 'a-1', name: 'claude-one' }
+    drafts.message('g:1').text = 'half'
+    drafts.answer('g:1', report, codex)
+    const draft = drafts.message('g:1')
+    expect([draft.text, draft.to, draft.toName, draft.before]).toEqual(['half', 'a-1', 'claude-one', { to: 'all', toName: '' }])
+    // Only what the line and the quote need; of the file its name.
+    expect(draft.reply).toEqual({ id: report.id, kind: 'message', sender: report.sender, mine: false, text: '2 failed', question: null, file: { name: 'log.txt' } })
+    // Another one in its place: back is still where it was at first.
+    drafts.answer('g:1', message(), { id: 'a-2', name: 'two' })
+    expect([draft.to, draft.before]).toEqual(['a-2', { to: 'all', toName: '' }])
+    drafts.settle('g:1')
+    expect(draft).toEqual({ text: 'half', to: 'all', toName: '' })
+
+    // To a person, or to an agent that cannot be chosen; to the one that is chosen already: nothing to go back to.
+    drafts.answer('g:1', report)
+    expect([draft.to, draft.before]).toEqual(['all', undefined])
+    Object.assign(draft, { to: 'a-1', toName: 'claude-one' })
+    drafts.answer('g:1', report, codex)
+    drafts.settle('g:1')
+    expect(draft).toEqual({ text: 'half', to: 'a-1', toName: 'claude-one' })
+    drafts.settle('g:none')
+    expect(drafts.messages.has('g:none')).toBe(false)
+  })
+
+  it('carries a reply over the renewal of the session, and trusts nothing it finds there', () => {
+    sessionStorage.clear()
+    const drafts = useDrafts()
+    drafts.message('g:1').text = 'half'
+    drafts.answer('g:1', message({ text: 'said' }), { id: 'a-1', name: 'one' })
+    const before = JSON.parse(JSON.stringify(drafts.message('g:1'))) as unknown
+    drafts.keep('user-1')
+    drafts.reset()
+    drafts.restore('user-1')
+    expect(drafts.message('g:1')).toEqual(before)
+    const kept = (over: object) => sessionStorage.setItem('anser.drafts', JSON.stringify({ owner: 'user-1', messages: [['g:1', { text: 'half', to: 'all', toName: '', ...over }]] }))
+    for (const reply of ['m-1', null, {}, { id: 'm-1', kind: 'message', text: 'x', sender: null }, { id: 1, kind: 'message', text: 'x', sender: { name: 'x' } }]) {
+      kept({ reply, before: { to: 'all' } })
+      drafts.reset()
+      drafts.restore('user-1')
+      expect(drafts.message('g:1')).toEqual({ text: 'half', to: 'all', toName: '' })
+    }
+  })
+
   it('carries what was being typed over the renewal of the session, in the tab only and for the same account', () => {
     sessionStorage.clear()
     const drafts = useDrafts()
@@ -594,6 +685,16 @@ describe('drafts', () => {
     expect(drafts.message('g:1')).toEqual({ text: 'half a sentence', to: 'a-22222222', toName: 'codex' })
     expect([...drafts.answers]).toEqual([['q-1', 'yes, but']])
     expect(sessionStorage.getItem('anser.drafts')).toBeNull()
+
+    // A message was chosen to reply to, and nothing is written yet.
+    drafts.reset()
+    drafts.answer('g:1', message({ text: 'Which one?' }))
+    drafts.keep('user-1')
+    drafts.reset()
+    drafts.restore('user-1')
+    expect(drafts.message('g:1').reply?.text).toBe('Which one?')
+    drafts.reset()
+    drafts.message('g:1').text = 'half a sentence'
 
     // Another account comes back: nothing is put in front of it, and nothing is left behind.
     drafts.keep('user-1')

@@ -14,6 +14,9 @@ services:
         ARG VERSION=dev
         LABEL org.opencontainers.image.version=$$VERSION
     env_file: !reset null
+    environment:
+      # What the stub says about ways to sign in.
+      ANSER_AUTH_GOOGLE_CLIENT_ID: ${ANSER_AUTH_GOOGLE_CLIENT_ID:-}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz')"]
       interval: 2s

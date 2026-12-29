@@ -371,6 +371,28 @@ async def account_ended(session: AsyncSession, user: User, places: Mapping[UUID,
         await settle(session, group, {i: a for i, a in here.items() if i not in gone}, here, closing=not left)
 
 
+async def forget(session: AsyncSession, user: User) -> None:
+    """The account goes, and nobody ever used it: where it was, its address is invited again. The accounts must be locked, and it
+    is not active any more."""
+    places = await lock_groups(session, set(await concerned(session, user.id)))
+    gone = delete(GroupPerson).where(GroupPerson.user_id == user.id)
+    for group_id, added_by_id in (await session.execute(gone.returning(GroupPerson.group_id, GroupPerson.added_by_id))).all():
+        group = places[group_id]
+        if group.deleted_at:
+            continue
+        inviter = added_by_id or group.owner_id
+        if inviter and inviter != user.id:
+            row = insert(GroupInvitation).values(group_id=group.id, email=user.email, invited_by_id=inviter)
+            await session.execute(row.on_conflict_do_nothing())
+        oplog.record(session, oplog.SYSTEM, Action.PERSON_REMOVED, group_id=group.id, name=user.display_name, reason="withdrawn")
+        await groups.hint_group(session, group)
+    for group in places.values():
+        if group.owner_id == user.id:
+            # Nobody else is there: whoever comes next takes it over (`without_owner`).
+            group.owner_id = None
+    await session.flush()
+
+
 async def _succeed(session: AsyncSession, group: Group, here: Mapping[UUID, Agent]) -> None:
     """Nobody manages a group whose owner's account is not active: who is in it longest takes over. `here`: its agents, locked."""
     if await _is_active(session, group.owner_id) or not (found := await _heir(session, group.id, public=group.public)):

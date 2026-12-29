@@ -9,6 +9,10 @@
     },
     "gone": "{name} is no longer in this group. Choose a new recipient.",
     "oneHint": "Only {name} receives this, but everyone who can see this group can read it. Use a private chat for what others should not see.",
+    "reply": {
+      "to": "Reply to {name}",
+      "cancel": "Cancel the reply"
+    },
     "text": "Message",
     "placeholder": {
       "direct": "Message {name}",

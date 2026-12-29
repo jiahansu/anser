@@ -93,6 +93,21 @@ describe('the facts of the help page in the mock', () => {
   })
 })
 
+describe('replies in the mock', () => {
+  it('quote the beginning of a message of the same conversation, and nothing else can be answered', () => {
+    const world = seed()
+    const lin = world.userByEmail('lin@example.com')!
+    const gid = world.groupNamed('API v2 遷移').id
+    const said = world.say('claude-後端', { group: 'API v2 遷移' }, '字'.repeat(400))
+    const sent = world.sendFromUser(lin.id, { group: gid }, 'That one.', said.id)
+    const out = world.messageOut(sent, lin.id)
+    expect([out.reply_to?.id, out.reply_to?.text.length, out.reply_to?.mine, out.reply_to?.sender.name]).toEqual([said.id, 300, false, 'claude-後端'])
+    const elsewhere = world.say('公用助理', { group: '前端改版' }, 'x')
+    const system = world.messages.find(({ group, kind }) => group === gid && kind === 'system')!
+    for (const id of [elsewhere.id, system.id, 'nonsense']) expect(refusal(() => world.sendFromUser(lin.id, { group: gid }, 'x', id))).toMatchObject({ status: 404, code: 'MESSAGE_NOT_FOUND' })
+  })
+})
+
 describe('question forms in the mock', () => {
   it('are answered whole or not at all, by the rules both sides share', () => {
     for (const { say, form, answers, missing } of FORM_SAMPLES) {
@@ -276,6 +291,21 @@ describe('what the mock says as the backend does', () => {
     expect(told.map(({ event }) => [event!.type, event!.by, event!.agent])).toEqual([['made_public', 'lin', 'codex-測試'], ['made_private', 'lin', 'codex-測試']])
   })
 
+  it('one\'s own agent joins by the press of its user, public or not, as long as its key works', () => {
+    const { world, lin } = scene()
+    const chen = world.userByEmail('chen@example.com')!
+    const [agent, web] = [world.named('codex-測試'), world.groupNamed('前端改版')]
+    // The press answers what it asks for that very group; one that nobody approved has shown no code yet.
+    const [asked, stranger] = [world.requestJoin('codex-測試', 'codex', lin.email, web.name), world.requestJoin('new', 'codex', lin.email, web.name)]
+    expect(asked.agent).toBe(agent.id)
+    expect(refusal(() => world.addMember(lin.id, web.id, stranger.agent))).toMatchObject({ status: 409, code: 'NOT_APPROVED' })
+    world.addMember(lin.id, web.id, agent.id)
+    expect(world.groupDetail(web.id, chen.id).members.find(({ id }) => id === agent.id)).toMatchObject({ public: false, brought_in: false })
+    expect(world.joins.filter((join) => [asked, stranger].includes(join))).toEqual([stranger])
+    world.removeAgent(lin.id, agent.id)
+    expect(refusal(() => world.addMember(lin.id, web.id, agent.id))).toMatchObject({ status: 409, code: 'AGENT_REMOVED' })
+  })
+
   it('a group has an owner, whose lead writes to them and hears from them as long as it leads', () => {
     const { world, lin } = scene()
     const chen = world.userByEmail('chen@example.com')!
@@ -429,6 +459,7 @@ describe('private groups in the mock', () => {
     world.join(open.id, theirs)
     world.setPublic(wu.id, theirs.id, true)
     const guest = world.addAgent('tsai-1', 'codex', tsai!.email)
+    guest.approved = true
     world.setPublic(tsai!.id, guest.id, true)
     world.addMember(wu.id, open.id, guest.id)
     world.addMember(chen.id, open.id, world.addStanding(hsu!.id, 'hsu-bot', 'hermes', true).id)

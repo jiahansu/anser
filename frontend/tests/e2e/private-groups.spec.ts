@@ -156,12 +156,12 @@ test.describe('as somebody in a group of a colleague', () => {
     await expect(pane).toContainText('群主，代表擁有者協調')
     await expect(pane.getByRole('combobox')).toHaveCount(0)
     await expect(pane.getByRole('checkbox')).toHaveCount(0)
-    // All the buttons there are: to copy, to leave, to write to agents, to kick one's own.
-    await expect(pane.getByRole('button').filter({ visible: true })).toHaveCount(await pane.getByRole('button', { name: /^(返回|複製|離開群組|傳訊息給|把 agy-前端 踢出)/ }).filter({ visible: true }).count())
+    // All the buttons there are: to copy, to leave, to add one's own agents, to write to agents, to kick one's own.
+    await expect(pane.getByRole('button').filter({ visible: true })).toHaveCount(await pane.getByRole('button', { name: /^(返回|複製|離開群組|加入現有 agent|傳訊息給|把 agy-前端 踢出)/ }).filter({ visible: true }).count())
     await expect(pane.getByRole('button', { name: '把 agy-前端 踢出' })).toBeVisible()
     // Neither an offline agent of somebody else.
     await expect(pane.getByRole('button', { name: '把 claude-文件 踢出' })).toHaveCount(0)
-    await expect(pane.getByRole('link', { name: '連接一個 agent' })).toBeVisible()
+    await expect(pane.getByRole('link', { name: '連接新 agent' })).toBeVisible()
     await expect(pane.locator('.foot')).toHaveCount(0)
 
     // The hub keeps the rule too.
@@ -169,12 +169,13 @@ test.describe('as somebody in a group of a colleague', () => {
     expect(refused.status()).toBe(403)
   })
 
-  test('only one\'s own agent can be brought in', async ({ page, mock }) => {
-    await mock.do('setPublic', await id(mock, 'chen'), (await mock.agent('opencode-重構')).id, true)
+  test('only one\'s own agent can be brought in, public or not', async ({ page }) => {
     await page.goto(`/g/${API}/info`)
-    await info(page).getByRole('button', { name: '加入公用 agent' }).click()
-    await opened(page, '加入公用 agent')
-    await expect(dialog(page).getByRole('listitem')).toHaveText([/opencode-重構/])
+    await info(page).getByRole('button', { name: '加入現有 agent' }).click()
+    await opened(page, '加入現有 agent')
+    await expect(dialog(page).getByRole('region')).toHaveCount(1)
+    await expect(dialog(page).getByRole('region', { name: '你的 agent' }).getByRole('listitem').filter({ hasText: 'opencode-重構' })).toHaveCount(1)
+    await expect(dialog(page)).not.toContainText('公用助理')
     await dialog(page).getByRole('button', { name: /opencode-重構/ }).click()
     await expect(info(page).getByRole('link', { name: /opencode-重構/ })).toBeVisible()
   })
@@ -266,8 +267,9 @@ test('a public group is marked and everybody\'s; back to private it says who sta
   await dialog(page).getByRole('button', { name: '公開', exact: true }).click()
   await expect(box).toBeChecked()
   await expect(people(page).getByRole('heading')).toHaveText('所有人都看得到')
-  await expect(people(page).getByRole('listitem')).toHaveText([/^lin（你）/])
-  await expect(people(page).getByRole('button')).toHaveCount(0)
+  await expect(people(page).getByRole('listitem')).toHaveText([/^lin（你）/, /^chen/])
+  await expect(people(page)).toContainText('群組裡有 2 個人，改回私人時會留下。')
+  await expect(people(page).getByRole('button', { name: '邀請同事' })).toHaveCount(0)
   if (!phone) await expect(list(page).getByRole('link', { name: new RegExp(`^${GROUP}`) })).toContainText('公開')
 
   // Everybody changes it, but whose it is and whether it is there stays with its owner.
@@ -277,7 +279,10 @@ test('a public group is marked and everybody\'s; back to private it says who sta
   await expect(info(theirs).getByRole('button', { name: '寫公告' })).toBeVisible()
   await expect(info(theirs).getByRole('button', { name: '刪除群組' })).toHaveCount(0)
   await expect(info(theirs).getByRole('button', { name: '離開群組' })).toHaveCount(0)
-  await expect(people(theirs).getByRole('checkbox')).toHaveCount(0)
+  // Who is on the list is told to the owner alone.
+  await expect(people(theirs).getByRole('listitem')).toHaveText([/^lin擁有者/])
+  await expect(people(theirs)).not.toContainText('改回私人')
+  for (const role of ['checkbox', 'button'] as const) await expect(people(theirs).getByRole(role)).toHaveCount(0)
 
   await box.click()
   await opened(page, `把「${GROUP}」改回私人？`)
@@ -297,8 +302,8 @@ test('a public agent of an outsider: its user will read along, and that is said'
   await colleagues(mock)
   await outsider(mock)
   await page.goto(`/g/${API}/info`)
-  await info(page).getByRole('button', { name: '加入公用 agent' }).click()
-  await opened(page, '加入公用 agent')
+  await info(page).getByRole('button', { name: '加入現有 agent' }).click()
+  await opened(page, '加入現有 agent')
   await expect(dialog(page).getByRole('listitem').filter({ hasText: 'codex-翻譯' })).toContainText('tsai 不在群組裡。加入後，tsai 也看得到這個群組的訊息，包括以前的。')
   await expect(dialog(page).getByRole('listitem').filter({ hasText: '公用助理' })).not.toContainText('不在群組裡')
 })

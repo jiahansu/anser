@@ -63,7 +63,7 @@ services:
     depends_on:
       db: { condition: service_healthy }
     volumes:
-      # For settings that name a file: the Microsoft certificate or client secret.
+      # For settings that name a file: the certificate or client secret of a sign-in.
       - ${ANSER_SECRETS_DIR:-./secrets}:/run/anser:ro
       # What agents hand each other, until it expires. In no backup.
       - files:/data/files

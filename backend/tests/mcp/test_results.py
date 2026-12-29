@@ -3,7 +3,8 @@ around the messages within the rest of the 9 KB."""
 
 import json
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -12,8 +13,8 @@ from app import ids
 from app import texts as core_texts
 from app.errors import DomainError
 from app.mcp_server import results, texts
-from app.models import ActorType, Agent, Presence, User
-from app.services import checks, forms, inbox, key_file, whereabouts
+from app.models import ActorType, Agent, File, Message, Presence, User
+from app.services import checks, forms, inbox, key_file, replies, whereabouts
 from app.services.announcements import Announcement
 from app.services.directory import MemberView
 from app.services.identity import Caller
@@ -251,6 +252,7 @@ def _run_without_a_session(item: Item) -> results.Body:
     return {
         "status": "messages",
         "conversation": {"type": "group", "id": "g-222222222222", "name": "群" * checks.MAX_NAME},
+        # Of a private group addresses, and there the count where these find no room: test_replies.py.
         "readers": inbox.READERS_EVERYONE,
         "reply_with": {"group": "g-222222222222", "to": item.sender.email},
         "rules": texts.STANDING_RULES,
@@ -334,3 +336,40 @@ def test_fit_drops_context_then_the_key(monkeypatch: pytest.MonkeyPatch) -> None
     large = {"messages": ["m" * 700], "agent_key": _KEY, "save_with": "curl", "save_note": "once"}
     huge = results.fit(large)
     assert huge.keys() == {"messages", "key_note"} and "whoami" in huge["key_note"]
+
+
+def _original(sender: Origin, *, room: int) -> dict[str, Any]:
+    """The largest that stands beside a reply: of a person with the longest names, with a file, cut."""
+    reader = Agent(id=uuid4(), public_id="a-33333333", user_id=uuid4(), kind="session")
+    message = Message(
+        id=uuid4(),
+        kind="file",
+        audience="group",
+        group_id=uuid4(),
+        body="字" * 2500,
+        created_at=datetime.now(UTC),
+        sender_type="user",
+        sender_user_id=uuid4(),
+        sender_name=sender.name,
+        sender_email=sender.email,
+    )
+    file = File(public_id="f-22222222", name="名" * 120, state="ready", expires_at=datetime.now(UTC) + timedelta(days=1))
+    return replies.for_agent(message, replies.Original(message, None, None, file, None), reader, "g-222222222222", room)
+
+
+def test_the_estimate_covers_what_is_answered() -> None:
+    sender = _SENDERS["colleague"]
+    for room in (inbox.MAX_BYTES, 700, 0):
+        item = replace(_item(sender, "short", "message"), reply_to=_original(sender, room=room))
+        assert results.size(results.inbox_message(item, _ME)) + 1 <= inbox.cost(item)
+
+
+def test_the_longest_reply_fits_into_a_result() -> None:
+    """It answers a long message with a file: of that one only where to read it still fits."""
+    sender = _SENDERS["colleague"]
+    item = _item(sender, "字" * 2500, "message")
+    item = replace(item, reply_to=_original(sender, room=inbox.MAX_BYTES - inbox.cost(item)))
+    assert item.reply_to and item.reply_to.keys() == {"whole"}
+    for body in (_run_without_a_session(item), _with_the_key([item], more=True)):
+        fitted = results.fit(body)
+        assert results.size(fitted) <= results.LIMIT and fitted["messages"] == body["messages"]

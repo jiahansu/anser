@@ -1,7 +1,7 @@
 import VueI18nPlugin from '@intlify/unplugin-vue-i18n/vite'
 import vue from '@vitejs/plugin-vue'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 import { mockServer } from './mock/server.ts'
@@ -13,7 +13,8 @@ const policy = decoder ? `${createHash('sha256').update(readFileSync(at('./vendo
 
 export default defineConfig(({ mode }) => ({
   plugins: [
-    vue(),
+    // For types of other files in `defineProps`: TypeScript 7 no longer offers Vue's compiler a file system.
+    vue({ script: { fs: { fileExists: (file) => !!statSync(file, { throwIfNoEntry: false })?.isFile(), readFile: (file) => readFileSync(file, 'utf8') } } }),
     // The catalogues are compiled here, and the compiler stays out of the bundle: the CSP allows none in the browser.
     VueI18nPlugin({ include: [at('./src/locales/**/*.json')], dropMessageCompiler: true, fullInstall: false }),
     ...(mode === 'mock' ? [mockServer()] : []),

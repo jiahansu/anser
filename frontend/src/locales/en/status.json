@@ -81,9 +81,9 @@
     },
     "warning": {
       "signin_secret": {
-        "soon": "The client secret or certificate for Microsoft sign-in expires soon. After that, nobody can sign in.",
-        "left": "The client secret or certificate for Microsoft sign-in expires in {duration} ({at}). After that, nobody can sign in. Replace it in Entra before then.",
-        "past": "The client secret or certificate for Microsoft sign-in expired on {at}. Nobody can sign in now. Replace it in Entra."
+        "soon": "The client secret or certificate for Microsoft sign-in expires soon. After that, nobody can sign in with Microsoft.",
+        "left": "The client secret or certificate for Microsoft sign-in expires in {duration} ({at}). After that, nobody can sign in with Microsoft. Replace it in Entra before then.",
+        "past": "The client secret or certificate for Microsoft sign-in expired on {at}. Nobody can sign in with Microsoft now. Replace it in Entra."
       },
       "backup_old": {
         "since": "No database backup has succeeded for {duration}. The last one was on {at}. The Backup page shows why.",

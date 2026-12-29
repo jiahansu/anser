@@ -8,8 +8,10 @@ import type { GroupDetail, InvitationOut, UserRef } from '../api/types.ts'
 import { list, t } from '../i18n/index.ts'
 import { agentsOf, isOwner } from '../lib/format.ts'
 import { toast } from '../lib/toast.ts'
+import { useChats } from '../stores/chats.ts'
 import { useDirectory } from '../stores/directory.ts'
 import { useSession } from '../stores/session.ts'
+import { useThreads } from '../stores/threads.ts'
 import ConfirmDialog from './ConfirmDialog.vue'
 import FoldBox from './FoldBox.vue'
 import InviteDialog from './InviteDialog.vue'
@@ -22,6 +24,8 @@ const SHOWN = 5
 const props = defineProps<{ group: GroupDetail; reload: () => Promise<unknown> }>()
 const emit = defineEmits<{ leave: [] }>()
 const directory = useDirectory()
+const chats = useChats()
+const threads = useThreads()
 const session = useSession()
 const mine = computed(() => isOwner(props.group, session.me?.id))
 const stay = computed(() => props.group.people ?? [])
@@ -31,10 +35,10 @@ interface Row {
   user?: UserRef
   invited?: InvitationOut
 }
-/** Everybody is in a public one: only its owner is named. */
+/** Of a public one the hub tells its owner alone who would stay; the others read whose it is. */
 const rows = computed<Row[]>(() => {
   const { owner, public: open, invited } = props.group
-  const people = open ? (owner ? [owner] : []) : stay.value
+  const people = open && !stay.value.length ? (owner ? [owner] : []) : stay.value
   return [...people.map((user) => ({ key: user.id, user })), ...(open ? [] : (invited ?? [])).map((one) => ({ key: one.id, invited: one }))]
 })
 const parts = computed(() => (rows.value.length > SHOWN ? [rows.value.slice(0, SHOWN), rows.value.slice(SHOWN)] : [rows.value]))
@@ -53,8 +57,22 @@ const giving = ref(false)
 const opening = ref(false)
 /** What the dialog asks must not turn around while it closes. */
 const wasPublic = ref(false)
-const ask = (dialog: typeof removing, one: UserRef) => {
+const error = ref('')
+/** The group as it is now: it says what a dialog asks. */
+async function read(): Promise<boolean> {
+  error.value = ''
+  try {
+    await directory.loadGroup(props.group.id)
+  } catch (reason) {
+    error.value = errorText(reason)
+    return false
+  }
+  return mine.value
+}
+async function ask(dialog: typeof removing, one: UserRef): Promise<void> {
+  if (!(await read()) || !stay.value.some((user) => user.id === one.id)) return
   who.value = one
+  wasPublic.value = props.group.public
   dialog.value = true
 }
 const actions = (user: UserRef) => [
@@ -86,18 +104,20 @@ watch(mine, (now) => {
   inviting.value = removing.value = opening.value = false
   if (!handing) giving.value = false
 })
-const error = ref('')
+/** Both questions say something else then. */
+watch(() => props.group.public, () => (removing.value = giving.value = false))
+/** Whoever writes in a public one is on its list, and the hub tells of the message alone. */
+const newcomer = computed(() => {
+  if (!mine.value || !props.group.public) return undefined
+  const newest = chats.chats?.groups.find((one) => one.id === props.group.id)?.last_message
+  const written = [...(threads.threads.get(`g:${props.group.id}`)?.items ?? []), ...(newest ? [newest] : [])]
+  return written.findLast(({ sender }) => sender.type === 'user' && !stay.value.some((user) => user.id === sender.id))?.id
+})
+watch(newcomer, (id) => void (id && directory.loadGroup(props.group.id).catch(() => undefined)))
 async function askPublic(): Promise<void> {
   const before = props.group.public
-  error.value = ''
-  try {
-    // Whoever wrote here stays, and that may be more people than when the group was read.
-    if (before) await directory.loadGroup(props.group.id)
-  } catch (reason) {
-    error.value = errorText(reason)
-    return
-  }
-  if (!mine.value || props.group.public !== before) return
+  // Whoever wrote here stays, and that may be more people than when the group was read.
+  if ((before && !(await read())) || !mine.value || props.group.public !== before) return
   wasPublic.value = before
   opening.value = true
 }
@@ -123,6 +143,7 @@ async function uninvite(one: InvitationOut): Promise<void> {
   <section class="people" :aria-label="t('people.aria')">
     <h3 ref="heading" tabindex="-1">{{ group.public ? t('people.everybody') : t('people.count', { n: stay.length }) }}</h3>
     <button v-if="mine && !group.public" type="button" class="btn" @click="inviting = true">{{ t('common.action.inviteColleague') }}</button>
+    <p v-if="group.public && rows.length > 1" class="small muted">{{ t('people.inside', { n: rows.length }) }}</p>
     <component :is="k ? FoldBox : 'div'" v-for="(part, k) in parts" :key="k" v-bind="k ? { label: t('people.others', { n: part.length }), open: unfolded, 'onUpdate:open': (now: boolean) => (unfolded = now) } : {}">
       <ul>
         <li v-for="row in part" :key="row.key" class="row">
@@ -154,11 +175,11 @@ async function uninvite(one: InvitationOut): Promise<void> {
 
     <InviteDialog v-model:open="inviting" :group="group" @invited="reload" />
     <ConfirmDialog v-model:open="removing" :title="t('people.remove.title', { name: who?.name ?? '', group: group.name })" :action="t('people.remove.action')" danger :run="remove" @closed="settle">
-      <p>{{ t('people.remove.body', { name: who?.name ?? '' }) }}</p>
-      <p v-if="theirs.length">{{ t('people.agents', { agents: list(theirs) }) }}</p>
+      <p>{{ t(wasPublic ? 'people.remove.bodyPublic' : 'people.remove.body', { name: who?.name ?? '' }) }}</p>
+      <p v-if="theirs.length && !wasPublic">{{ t('people.agents', { agents: list(theirs) }) }}</p>
     </ConfirmDialog>
     <ConfirmDialog v-model:open="giving" :title="t('people.give.title', { name: who?.name ?? '' })" :action="t('people.give.action')" :run="give" @closed="settle">
-      <p>{{ t('people.give.body', { name: who?.name ?? '' }) }}</p>
+      <p>{{ t(wasPublic ? 'people.give.bodyPublic' : 'people.give.body', { name: who?.name ?? '' }) }}</p>
     </ConfirmDialog>
     <ConfirmDialog v-model:open="opening" :title="t(wasPublic ? 'people.private.title' : 'people.public.title', { group: group.name })" :action="t(wasPublic ? 'people.private.action' : 'people.public.action')" :run="setPublic" @closed="settle">
       <template v-if="wasPublic">

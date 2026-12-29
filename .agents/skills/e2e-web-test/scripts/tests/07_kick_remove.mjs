@@ -81,7 +81,7 @@ export default {
         await kick.click();
         const box = dialog(page);
         await expect(box.getByRole("heading", { name: `把 ${sleeper.name} 踢出？` })).toBeVisible();
-        await expect(box).toContainText(`它會離開「${group.name}」。之後要再加入，需要它的使用者重新核准。`);
+        await expect(box).toContainText(`它會離開「${group.name}」。之後要再加入，需要它的使用者同意。`);
         await expect(box).not.toContainText("它現在在線上");
         await box.getByRole("button", { name: "踢出", exact: true }).click();
         await expect(toast(page, `已把 ${sleeper.name} 踢出「${group.name}」`)).toBeVisible();
@@ -117,7 +117,7 @@ export default {
         await openGroup(page);
         await member(page, mine).getByRole("button", { name: `把 ${mine.name} 踢出` }).click();
         const box = dialog(page);
-        await expect(box).toContainText(`它會離開「${group.name}」。它現在在線上，踢出後就收不到這個群組的訊息。之後要再加入，需要它的使用者重新核准。`);
+        await expect(box).toContainText(`它會離開「${group.name}」。它現在在線上，踢出後就收不到這個群組的訊息。之後要再加入，需要它的使用者同意。`);
         const answered = page.waitForResponse((response) => response.url().endsWith(`/api/groups/${group.id}/members/${mine.id}/kick`));
         await box.getByRole("button", { name: "踢出", exact: true }).click();
         equal((await answered).status(), 204, "POST …/kick");

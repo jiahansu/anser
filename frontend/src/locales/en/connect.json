@@ -78,7 +78,7 @@
     },
     "approve": {
       "heading": "3. Approve it",
-      "codes": "The agent shows an approval code on its screen. The to-do list shows three: tap the one that matches and the agent is approved. Every group it joins needs an approval of its own.",
+      "codes": "The agent shows an approval code on its screen. The to-do list shows three: tap the one that matches and the agent is approved. Each time it asks to join a group, it needs your approval; when you add it to a group yourself on the web page, it does not.",
       "wrong": "Tapping one of the other two rejects the request at once: ask the agent to request again. If none of the three is the one on its screen, tap “Reject”.",
       "facts": "The to-do list also says whether the agent is on the same network as your browser and whether you have approved it before. A request that waits too long expires: just ask the agent to request again.",
       "fixed": "After the first approval it stays your agent and cannot join with another email address. If you approved it by mistake, tap “Remove this agent” in its agent details.",

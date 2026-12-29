@@ -4,11 +4,13 @@ import { computed, ref, watch } from 'vue'
 import { errorText } from '../api/client.ts'
 import LanguageSwitch from '../components/LanguageSwitch.vue'
 import PaneHeader from '../components/PaneHeader.vue'
-import { t } from '../i18n/index.ts'
+import { list, t } from '../i18n/index.ts'
 import { notify } from '../lib/notify.ts'
+import { useOffered, wayName } from '../lib/ways.ts'
 import { useSession } from '../stores/session.ts'
 
 const session = useSession()
+const { google } = useOffered()
 const name = ref('')
 const busy = ref(false)
 /** What happened to the last save, not its sentence: the page carries the language switch, and a sentence kept as a
@@ -85,6 +87,10 @@ async function save(): Promise<void> {
             <dt class="tiny muted">{{ t('profile.account.email') }}</dt>
             <dd class="wrap">{{ session.me.email }}</dd>
             <dd class="small muted">{{ t('profile.account.emailNote') }}</dd>
+          </div>
+          <div v-if="google && session.me.ways.length">
+            <dt class="tiny muted">{{ t('profile.account.ways') }}</dt>
+            <dd>{{ list(session.me.ways.map(wayName)) }}</dd>
           </div>
           <div>
             <dt class="tiny muted">{{ t('profile.account.role') }}</dt>

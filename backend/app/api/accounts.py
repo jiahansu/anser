@@ -36,7 +36,7 @@ class NewDomain(Body):
 async def me(user: SignedIn, session: Session) -> MeOut:
     # Nobody is told about a new account, so its page names whom to ask.
     admins = await users.admin_names(session) if user.status == UserStatus.PENDING else None
-    return shapes.me(user, admins)
+    return await shapes.me(session, user, admins)
 
 
 @router.patch("/me", status_code=204)
@@ -49,7 +49,7 @@ async def all_users(admin: Admin, session: Session, before: Before = None, limit
     """Newest first."""
     found = [user for user in reversed(await users.all_users(session, admin.id)) if before is None or user.id < before]
     older = found[limit - 1].id if len(found) > limit else None
-    return Listing(items=[shapes.user(user) for user in found[:limit]], next=older)
+    return Listing(items=await shapes.users(session, found[:limit]), next=older)
 
 
 @router.post("/admin/users", status_code=204)
@@ -62,6 +62,11 @@ async def decide(
     admin: Admin, user_id: UUID, decision: Literal["approve", "reject", "disable", "enable"], session: Session
 ) -> None:
     await users.decide(session, admin.id, user_id, decision)
+
+
+@router.delete("/admin/users/{user_id}", status_code=204)
+async def withdraw(admin: Admin, user_id: UUID, session: Session) -> None:
+    await users.withdraw(session, admin.id, user_id)
 
 
 @router.patch("/admin/users/{user_id}", status_code=204)

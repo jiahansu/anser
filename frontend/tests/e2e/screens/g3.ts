@@ -18,11 +18,23 @@ const numbered = (joined: boolean): Screen['before'] => async (mock, page) => {
   if (joined) await mock.do('decideJoin', lin, id, true, 'B2B-2B2')
 }
 
+/** Google beside Microsoft: an account with both ways, and one that Google does not vouch for. */
+const both: Screen['before'] = async (mock) => {
+  await mock.set({ options: { microsoft: true, google: true, dev: false }, google: { who: '', error: '', alive: true, sure: false } })
+  await mock.do('signIn', 'lin@example.com', 'google')
+  await mock.do('signIn', 'somebody.with.a.long.name@example.com', 'google')
+}
+
 export const screens: Screen[] = [
   { name: 'login', path: '/login', me: null },
   { name: 'login-failed', path: '/login?error=WRONG_TENANT', me: null },
   { name: 'login-expired', path: '/login?error=LOGIN_REQUIRED&next=%2Ftodo', me: null },
-  { name: 'login-not-configured', path: '/login', me: null, before: (mock) => mock.set({ options: { microsoft: false, dev: false } }) },
+  { name: 'login-not-configured', path: '/login', me: null, before: (mock) => mock.set({ options: { microsoft: false, google: false, dev: false } }) },
+  { name: 'login-both', path: '/login', me: null, before: both },
+  { name: 'login-as-before', path: '/login?error=SIGN_IN_AS_BEFORE&by=google&way=microsoft', me: null, before: both },
+  { name: 'users-both-ways', path: '/me/users', before: both },
+  { name: 'profile-both-ways', path: '/me/profile', before: both },
+  { name: 'todo-unconfirmed', path: '/todo', before: both, after: (page) => main(page).getByText(tr('users.unconfirmed')).scrollIntoViewIfNeeded() },
   { name: 'account-pending', path: '/', me: 'wang@example.com' },
   { name: 'account-rejected', path: '/', me: 'intern@example.com' },
   { name: 'account-disabled', path: '/', me: 'former@example.com' },

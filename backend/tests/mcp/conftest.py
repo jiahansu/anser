@@ -148,6 +148,14 @@ class Process:
 
 
 @pytest.fixture
+async def slow_process(world: World, _pages: None) -> AsyncIterator[Process]:
+    process = Process(TEST_ANSWER_SECONDS="1.5")
+    await process.start()
+    yield process
+    await process.stop(signal.SIGKILL)
+
+
+@pytest.fixture
 async def process(world: World, _pages: None) -> AsyncIterator[Process]:
     process = Process(ANSER_COALESCE_SECONDS="0.05", ANSER_DUMP_MCP="1", ANSER_RESTART_GAP_SECONDS="7")
     await process.start()

@@ -91,7 +91,7 @@ afterEach(() => {
   toasts.length = 0
 })
 
-const lin: MeOut = { ...person('u-1', 'lin'), display_name: 'lin', status: 'active', is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, admins: null }
+const lin: MeOut = { ...person('u-1', 'lin'), display_name: 'lin', status: 'active', is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, admins: null }
 const blank = { render: () => null }
 async function mount(component: Component, props: Record<string, unknown> = {}, path = '/', meta: Record<string, unknown> = {}): Promise<HTMLElement> {
   const router = createRouter({
@@ -120,7 +120,7 @@ async function mount(component: Component, props: Record<string, unknown> = {}, 
 describe('the texts of the door and the to-do', () => {
   const KINDS = ['join', 'create', 'recognise', 'other']
   // LOGIN_FAILED has no text of its own: it is what `other` says.
-  const FAILURES = ['WRONG_TENANT', 'IDENTITY_CONFLICT', 'LOGIN_METHOD_DISABLED', 'LOGIN_UNAVAILABLE', 'LOGIN_EXPIRED', 'RATE_LIMITED', 'LOGIN_REQUIRED', 'other']
+  const FAILURES = ['WRONG_TENANT', 'IDENTITY_CONFLICT', 'EMAIL_NOT_VERIFIED', 'ADDRESS_NOT_PROVEN', 'SIGN_IN_AS_BEFORE', 'LOGIN_METHOD_DISABLED', 'LOGIN_UNAVAILABLE', 'LOGIN_EXPIRED', 'RATE_LIMITED', 'LOGIN_REQUIRED', 'other']
   const WAITING: UserStatus[] = ['pending', 'rejected', 'disabled']
   const families = [
     // A request by its kind, a failed sign-in by its code (types.ts), a question by how it ended, an account by its status.
@@ -174,7 +174,7 @@ describe('the texts of the door and the to-do', () => {
 /* --- the sign-in page --- */
 
 describe('the sign-in page', () => {
-  const offers = (microsoft = true, dev = true, more: Record<string, Route> = {}) => fakeFetch({ 'GET /auth/options': () => ({ microsoft, dev }), ...more })
+  const offers = (microsoft = true, dev = true, more: Record<string, Route> = {}, google = false) => fakeFetch({ 'GET /auth/options': () => ({ microsoft, google, dev }), ...more })
   const GENERAL = 'The sign-in did not go through. Try again, and contact an admin if it keeps failing.'
 
   it('says what the service is and how to sign in', async () => {
@@ -188,6 +188,40 @@ describe('the sign-in page', () => {
     expect(text(find(page, 'form button'))).toBe('Sign in without a password')
     expect(page.querySelector('.note')).toBeNull()
     expect(said(page)).not.toMatch(HAN)
+    // Without Google nothing speaks of it.
+    expect(page.querySelector('a.google')).toBeNull()
+    expect(said(page)).toContain('Use your company Microsoft 365 account.')
+    expect(said(page)).not.toContain('Google')
+  })
+
+  it.each([
+    [true, ['Sign in with Microsoft', 'Sign in with Google']],
+    [false, ['Sign in with Google']],
+  ])('offers Google beside Microsoft or alone (Microsoft: %s)', async (microsoft, names) => {
+    offers(microsoft, false, {}, true)
+    const page = await mount(LoginPage, {}, '/login?next=%2Ftodo')
+    const links = [...page.querySelectorAll<HTMLAnchorElement>('a.provider')]
+    expect(links.map(text)).toEqual(names)
+    expect(links.at(-1)!.getAttribute('href')).toBe('/api/auth/google/start?next=%2Ftodo')
+    // One hint for both, and it does not ask for a company account of one of them.
+    expect(said(page)).toContain('After your first sign-in you may have to wait for an admin’s approval.')
+    expect(said(page)).not.toContain('Microsoft 365')
+    expect(page.querySelector('.note, form')).toBeNull()
+  })
+
+  it.each([
+    ['error=WRONG_TENANT&by=google', 'This Google account does not belong to the company. Sign in with your company account instead.'],
+    ['error=LOGIN_UNAVAILABLE&by=google', 'You cannot sign in right now: Google cannot be reached, or the system is under maintenance. Try again later, and tell an admin if it keeps failing.'],
+    ['error=IDENTITY_CONFLICT&by=microsoft', 'This email address is already tied to another Microsoft account. Contact an admin.'],
+    ['error=SIGN_IN_AS_BEFORE&by=google&way=microsoft', 'There is already an account with this email address. Sign in with Microsoft, as before.'],
+    ['error=SIGN_IN_AS_BEFORE&by=microsoft&way=google', 'There is already an account with this email address. Sign in with Google, as before.'],
+    ['error=EMAIL_NOT_VERIFIED&by=google', 'Google has not verified the email address of this account yet. Verify it with Google first, then sign in again.'],
+    // Whatever stands in the address, no name comes from it.
+    ['error=WRONG_TENANT&by=Evil%20Corp', 'This Microsoft account does not belong to the company. Sign in with your company account instead.'],
+  ])('names the one that was used: %s', async (query, sentence) => {
+    offers(true, false, {}, true)
+    const page = await mount(LoginPage, {}, `/login?${query}`)
+    expect(text(find(page, '.note[role=alert]'))).toBe(sentence)
   })
 
   it.each([
@@ -248,7 +282,7 @@ describe('the sign-in page', () => {
 /* --- an account that is not let in --- */
 
 describe('the page of an account that waits, was rejected or is disabled', () => {
-  const me = (status: UserStatus, admins: string[] | null = null): MeOut => ({ id: 'u-9', email: 'wang@example.com', display_name: 'wang', status, is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, admins })
+  const me = (status: UserStatus, admins: string[] | null = null): MeOut => ({ id: 'u-9', email: 'wang@example.com', display_name: 'wang', status, is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, admins })
   async function page(account: MeOut, routes: Record<string, Route> = {}): Promise<HTMLElement> {
     fakeFetch(routes)
     useSession().me = account
@@ -772,7 +806,7 @@ describe('kicking and removing', () => {
     { id: 'g-1', name: 'Group' },
     { id: 'g-2', name: 'Other' },
   ]
-  const AGAIN = 'To join again, it needs a new approval from its user.'
+  const AGAIN = 'To join again, it needs its user’s approval.'
   async function dialog<T extends KickTarget | RemoveTarget>(component: Component, target: T, routes: Record<string, Route> = {}): Promise<HTMLElement> {
     fakeFetch({ 'GET /todo': () => todo(), 'GET /chats': (): ChatsOut => ({ todo_count: 0, groups: [], directs: [] }), 'GET /agents/a-1': () => agent('a-1'), ...routes })
     const shown = ref<T | null>(null)
@@ -1037,7 +1071,7 @@ describe('the to-do', () => {
   })
 
   it('rejecting a request, and deciding about an account', async () => {
-    const wang = { id: 'u-9', email: 'wang@example.com', display_name: '', status: 'pending' as const, is_admin: false, created_at: '2026-01-01T09:12:00+08:00', last_login_at: null }
+    const wang = { id: 'u-9', email: 'wang@example.com', display_name: '', status: 'pending' as const, is_admin: false, created_at: '2026-01-01T09:12:00+08:00', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false }
     const state = server(todo({ joins: asks.slice(0, 1), users: [wang] }), { 'POST /joins/j-1/reject': () => new Reply(204), 'POST /admin/users/u-9/approve': () => new Reply(204), 'POST /admin/users/u-9/reject': () => new Reply(204) })
     const page = await mount(TodoPage)
     const users = section(page, 'users')
@@ -1310,7 +1344,7 @@ describe('the pane with an agent\'s data', () => {
     expect(text(find(root, 'h3'))).toBe('2 groups')
     expect([...root.querySelectorAll('.foot .btn')].map(text)).toEqual(['Private chat', 'Kick from group', 'Remove this agent'])
     expect(hints(root)).toEqual([
-      'It leaves only the groups you choose and can ask to join again later.',
+      'It leaves only the groups you choose and can join again later.',
       'It leaves every group and its key stops working at once. Use this when it was approved by mistake or is out of control.',
     ])
   })

@@ -9,6 +9,10 @@
     },
     "gone": "{name} 已不在這個群組，請重新選擇要傳給誰。",
     "oneHint": "只有 {name} 會收到，但看得到這個群組的人都看得到。不想讓別人看到，請改用私下對話。",
+    "reply": {
+      "to": "回覆 {name}",
+      "cancel": "取消回覆"
+    },
     "text": "訊息內容",
     "placeholder": {
       "direct": "傳給 {name}",

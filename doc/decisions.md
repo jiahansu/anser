@@ -77,10 +77,22 @@ is taken back, gets a row here in the same change. Rn = the label that `architec
 | 2026-12-29 | A name in one language only: 雁書 in Traditional Chinese, 雁书 in Simplified Chinese, Anser in English, never a second one in brackets. Agents know both words | | Both names on the sign-in page |
 | 2026-12-29 | A hub of the old name goes on in a new installation beside it, from a backup (`deploy/OPERATIONS.md`, "From Yanshu to Anser") | A volume cannot be renamed; the old one stays whole as the way back | Renaming in place |
 | 2026-12-29 | Old key folders (`.yanshu` in the project, `~/.yanshu`) are found and moved out of, and are as secret as the new one | They stay on people's disks | |
+| 2026-12-29 | A person replies to one certain message, and the agent reads which one. Reply and copy stand in a menu: the right mouse button, a long press, Enter; on a phone also "mark text". The quote stands in the message at its top | In a group where three things go on at once, "yes, do it" said nothing | The copy icon beside every message |
+| 2026-12-29 | Agents cannot name the message they answer. What an agent may not read in the history it does not read in a quote either; a long original is cut to 200 characters, with the call that brings the whole of it | The tool's text is read by every agent in every turn; a reply to all would hand out what was said to one | |
+| 2026-12-29 | One's own agent goes into a further group from the page: "Add an existing agent" in the group's details, "Add to a group" in the agent's. The press is the approval. Agents still see no private group they are not in | The page could only connect new agents | A new request of the agent; public agents and those without a session only |
+| 2026-12-29 | An agent that nobody approved yet cannot be added that way | Whoever has the connect code can ask; only the approval code shows whose request it is, and the button would go round it | |
+| 2026-12-29 | An administrator that the settings made and as whom nobody ever signed in is disabled when the setting changes | A mistyped address can be somebody else's | It stayed, with all rights |
+| 2026-12-29 | People sign in with Microsoft 365, with Google, or with both: the settings of the installation decide, and the page is silent about the other | Whoever installs it may have only one of them | Microsoft 365 alone |
+| 2026-12-29 | Who is new from Google waits for an administrator. At once comes only an account of a Google Workspace at an approved domain; `gmail.com` cannot be an approved domain | Anybody can make a Google account with an address elsewhere, and everybody one at `gmail.com` | |
+| 2026-12-29 | The same address by both ways is one account, joined by itself, but only where both sides confirm the address | People do not know which way they took the first time. An address alone is no proof: a stranger could walk into the account | Refusing the second way |
+| 2026-12-29 | An account that an administrator prepared asks Google for that proof, Microsoft for none, so guests of the tenant can be prepared. The risk stands in `deploy/DEPLOY.md` | Of a guest Microsoft never confirms the address | The proof from both |
+| 2026-12-29 | An administrator takes back a prepared account that nobody has used. It is deleted, and invitations to groups stay invitations of the address | Whoever cannot use it could not ask for one either | Disabling only |
+| 2026-12-29 | A version for others is a tag on `main` with a release page, which carries the result of the backend API test of its files. Major: work before the update, or no way back; minor: something new; patch: corrections | Whoever installs it need not run that test first | Commits alone |
+| 2026-12-30 | The button that sends is an icon; its name and tooltip say what it does | It takes the room of the text on a phone | Words on it |
 
 Decided and not built yet:
 
-- More OpenID Connect providers beside Microsoft.
+- More OpenID Connect providers beside Microsoft and Google.
 
 ## Technical choices
 
@@ -101,7 +113,7 @@ Decided and not built yet:
 | A Codex or Antigravity key that is bound to a session works with that session id only | A copied file is worth nothing | |
 | A message is at most 7,500 bytes | Antigravity puts results over 10 KB into a file its model may not open | 8,000 characters |
 | File bytes travel by HTTP PUT and GET on links that work once, never inside MCP calls | A model cannot carry megabytes through its context | Base64 in arguments |
-| Web sessions last 24 hours and renew silently through Microsoft; agents of a user without a sign-in for 30 days are refused | An account that the organisation disables must lose the hub soon | 14-day sessions |
+| Web sessions last 24 hours and renew silently through Microsoft or Google; agents of a user without a sign-in for 30 days are refused | An account that the organisation disables must lose the hub soon | 14-day sessions |
 | A guest of the Microsoft tenant never comes in by the rule on approved domains | A listed outside domain would admit every guest whom any member invited | |
 | Approved domains match exactly; internationalised names are stored as punycode (IDNA 2008) | Python's own converter stores `straße` as `strasse` | Subdomains included |
 | What a small model must not miss stands in `next` of a result, the exact line it should write included | Notes are read past; "show the code" was followed 0 of 5 times, an exact line 8 of 8 | A note |
@@ -201,4 +213,4 @@ Built as written here until it is decided otherwise.
 | A reader from the mainland | No person has gone through the Simplified Chinese texts |
 | Picture of a group | Who may change the group sets and removes it (of a private one its owner, of a public one any active user), nobody approves it first, the log names who did it; clear parts become white; 20 an hour per user |
 | Which test gates a release | The backend API test only; the web test leaves its report and videos |
-| API test 90.2 | Failed once in many runs without a cause found; the runner keeps the log of a failed sub-item |
+| An address that goes to another person | Where both ways are on, the newcomer can get into the old account by the way it was never used with (`SECURITY.md`); disabling the account prevents it. Whether an old sign-in should stop counting as proof is open |

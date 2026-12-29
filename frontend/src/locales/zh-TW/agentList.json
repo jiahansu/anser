@@ -18,6 +18,6 @@
       "none": "還沒有 agent 加入。"
     },
     "chatAria": "私下對話：{name}",
-    "connect": "連接一個 agent"
+    "connect": "連接新 agent"
   }
 }

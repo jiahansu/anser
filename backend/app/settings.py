@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     auth_microsoft_certificate_file: Path | None = None
     # When the secret ends. A certificate tells it itself.
     auth_microsoft_secret_expires: date | None = None
+    # Google beside it, or alone. One of the two proofs.
+    auth_google_client_id: str | None = None
+    auth_google_client_secret: SecretStr | None = None
+    auth_google_client_secret_file: Path | None = None
+    # Domains of Google Workspace organizations, comma separated: then only their accounts get in.
+    auth_google_workspace: str = ""
     dev_login: bool = False
     session_hours: int = Field(24, ge=1)
     # Agents of a user who has not signed in for this long are refused.
@@ -171,6 +177,14 @@ class Settings(BaseSettings):
             self.auth_microsoft_client_secret or self.auth_microsoft_client_secret_file or self.auth_microsoft_certificate_file
         )
         return bool(self.auth_microsoft_tenant_id and self.auth_microsoft_client_id and proof)
+
+    @property
+    def google_ready(self) -> bool:
+        return bool(self.auth_google_client_id and (self.auth_google_client_secret or self.auth_google_client_secret_file))
+
+    @property
+    def google_workspaces(self) -> frozenset[str]:
+        return frozenset(name.strip().lower() for name in self.auth_google_workspace.split(",") if name.strip())
 
     @property
     def allowed_hosts(self) -> list[str]:

@@ -6,7 +6,7 @@ export function uneven(): string[] {
   /** What a button is measured against: a card, a dialog, a part of a pane. */
   const SCOPE = '.card, .program, .announcement, .dialog-foot, .dialog-body, .facts, .foot, .members, .entries, .bubble, .box, .code-box, .note, .thread, .pane-body, .pane'
   /** Looks of their own, listed in frontend/AGENTS.md, "Buttons". */
-  const OWN_LOOK = '.btn, .link-btn, .entry, .option, .send, .still, .picture, .screen, .in-place, .dress, .line-btn'
+  const OWN_LOOK = '.btn, .link-btn, .entry, .option, .original, .send, .still, .picture, .screen, .in-place, .dress, .line-btn'
   const near = (a: number, b: number) => Math.abs(a - b) <= 1
   // `checkVisibility`: what a closed fold holds still has a place.
   const shown = (el: Element) => el.checkVisibility() && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('.sr-only')
@@ -136,7 +136,7 @@ export function uneven(): string[] {
   }
   for (const link of document.querySelectorAll('.link-btn:not(.inline)'))
     if (shown(link)) for (const el of buttons) if (el.parentElement === link.parentElement && level(at(el), link.getBoundingClientRect())) found.add(`a text link beside a button: ${name(link)}, ${name(el)}`)
-  for (const link of document.querySelectorAll('a')) if (shown(link) && !link.matches(`${OWN_LOOK}, .microsoft`) && getComputedStyle(link).borderTopStyle !== 'none') found.add(`a link drawn as a button of its own: ${name(link)}`)
+  for (const link of document.querySelectorAll('a')) if (shown(link) && !link.matches(`${OWN_LOOK}, .provider`) && getComputedStyle(link).borderTopStyle !== 'none') found.add(`a link drawn as a button of its own: ${name(link)}`)
   const PART = 'li, form, .item, .card, .dialog-body, .foot'
   for (const part of document.querySelectorAll(PART)) {
     const own = buttons.filter((el) => el.matches('.primary, .solid') && el.closest(PART) === part)

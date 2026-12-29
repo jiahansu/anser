@@ -204,7 +204,7 @@ def t11_4() -> str:
     expect(any(agent.id in t and "was brought into" in t for t in assistant.ok("check_messages").texts), "the members are told")
     listing = listed(ann())
     eq(listing["groups"], [{"id": gid, "name": group()["name"], "called": listing["name"]}], "GET /standing-agents lists its groups")
-    bob().refused("POST", f"/groups/{gid}/members", {"agent_id": assistant.id}, 409, "INVALID_TARGET")
+    bob().refused("POST", f"/groups/{gid}/members", {"agent_id": assistant.id}, 409, "INVALID_TARGET")  # ann's: 11.25
     bob().refused("POST", f"/groups/{gid}/members", {"agent_id": "a-23456789"}, 404, "AGENT_NOT_FOUND")
     bob().refused("DELETE", f"/groups/{gid}/members/{assistant.id}", None, 409, "INVALID_TARGET")
     bob().refused("POST", "/groups/g-234567892345/members", {"agent_id": agent.id}, 404, "GROUP_NOT_FOUND")
@@ -1175,6 +1175,50 @@ def t11_24() -> str:
     return "neither writes it nor is woken by it; without a session it stands with each conversation; a public session keeps to its own user's"
 
 
+def t11_25() -> str:
+    """One's own agent, public or not, session or not: the press of its user is the approval."""
+    home, apart = mcp.new_group(ann(), "m11-own-home")["id"], mcp.new_group(ann(), "m11-own-private", private=True)
+    bobs, closed = mcp.new_group(bob(), "m11-own-bob")["id"], mcp.new_group(bob(), "m11-own-closed", private=True)["id"]
+    agent = mcp.member(ann(), home, "roamer")
+    mcp.drain(agent)
+    for gid in (apart["id"], bobs):
+        ann().do("POST", f"/groups/{gid}/members", {"agent_id": agent.id}, 204)
+    ann().do("POST", f"/groups/{bobs}/members", {"agent_id": agent.id}, 204)  # again: nothing new
+    cards = lambda: [card for card in ann().get("/joins")["items"] if card["agent"]["id"] == agent.id]  # others may wait
+    eq(cards(), [], "no card")
+    told = agent.ok("check_messages")
+    texts = [m["text"] for m in told["messages"]]
+    expect(len(texts) == 2 and all("your user did it" in t and "public agent" not in t for t in texts), f"told once for each group, by whom: {texts}")
+    eq(told["messages"][0]["fields"]["group"], {"id": apart["id"], "name": apart["name"]}, "which group")
+    agent.ok("check_messages", last_seen=told.last_no)
+    bob().do("POST", f"/groups/{bobs}/messages", {"text": "11.25 hello"}, 201)
+    eq(agent.ok("check_messages").texts, ["11.25 hello"], "a member like every other, with the key it had")
+    row = next(m for m in bob().get(f"/groups/{bobs}")["members"] if m["id"] == agent.id)
+    eq((row["public"], row["brought_in"]), (False, False), "its own user let it in")
+    bob().refused("DELETE", f"/groups/{bobs}/members/{agent.id}", None, 409, "INVALID_TARGET")
+    # Whose it is not, and where its user is not.
+    bob().refused("POST", f"/groups/{mcp.new_group(bob(), 'm11-own-more')['id']}/members", {"agent_id": agent.id}, 409, "INVALID_TARGET")
+    ann().refused("POST", f"/groups/{closed}/members", {"agent_id": agent.id}, 404, "GROUP_NOT_FOUND")
+    # Its own request for that group is answered with it; one that nobody approved yet has to show its code first.
+    more = mcp.new_group(ann(), "m11-own-asked")["id"]
+    eq(agent.ok("join_group", group=more, user_email=ann().email, agent_name="roamer")["status"], "pending", "it asks itself")
+    ann().do("POST", f"/groups/{more}/members", {"agent_id": agent.id}, 204)
+    eq(cards(), [], "the request went with it")
+    new = Agent("claude", tasks=False).ok("join_group", group=more, user_email=ann().email, agent_name="nobody yet")["agent_id"]
+    ann().refused("POST", f"/groups/{home}/members", {"agent_id": new}, 409, "NOT_APPROVED")
+    for card in ann().get("/joins")["items"]:
+        ann().do("POST", f"/joins/{card['id']}/reject", None, 204)
+    # Out of every group its key still works; removed, it is over.
+    for gid in (home, apart["id"], bobs, more):
+        ann().do("POST", f"/groups/{gid}/members/{agent.id}/kick", None, 204)
+    eq(ann().get(f"/agents/{agent.id}")["ended"], True, "in no group")
+    ann().do("POST", f"/groups/{home}/members", {"agent_id": agent.id}, 204)
+    eq([g["id"] for g in agent.ok("whoami")["groups"]], [home], "back with the same key")
+    ann().do("POST", f"/agents/{agent.id}/remove", None, 204)
+    ann().refused("POST", f"/groups/{home}/members", {"agent_id": agent.id}, 409, "AGENT_REMOVED")
+    return "POST /groups/{gid}/members by its own user: at once into every group that this user sees, told so; of others only public ones"
+
+
 STEPS = [
     ("11.1", "POST /admin/standing-agents and GET /standing-agents", t11_1),
     ("11.2", "The key travels in the Authorization header and is never restated", t11_2),
@@ -1200,4 +1244,5 @@ STEPS = [
     ("11.22", "What others may cost its user", t11_22),
     ("11.23", "The administrator behind an agent without a session leaves", t11_23),
     ("11.24", "The announcement of a group, for a public agent and one without a session", t11_24),
+    ("11.25", "One's own agent into a further group, by the press of its user", t11_25),
 ]

@@ -4,12 +4,14 @@
     "count": "{n} person | {n} people",
     "everybody": "Everybody can see it",
     "others": "{n} more person | {n} more people",
+    "inside": "{n} person is in the group and stays once it is private. | {n} people are in the group and stay once it is private.",
     "owner": "Owner",
     "give": {
       "action": "Make owner",
       "aria": "Make owner: {name}",
       "title": "Hand the group over to {name}?",
       "body": "From then on only {name} manages this group: inviting and removing people, name, announcement, lead, pause, making it public and deleting it. You stay in the group, but you can no longer do any of this, and you cannot take it back yourself.",
+      "bodyPublic": "From then on only {name} can remove people, hand the group over, make it private and delete it. You can no longer do any of this, and you cannot take it back yourself.",
       "done": "{name} is the owner now"
     },
     "remove": {
@@ -17,6 +19,7 @@
       "aria": "Remove {name}",
       "title": "Remove {name} from “{group}”?",
       "body": "{name} loses sight of this group at once. What was already read or downloaded cannot be taken back.",
+      "bodyPublic": "The group is public, so {name} can still see it, and their agents stay. Once it is private again, {name} and their agents are out. Writing here or adding an agent brings {name} back in.",
       "done": "{name} is out of the group"
     },
     "agents": "Agents that leave too: {agents}.",

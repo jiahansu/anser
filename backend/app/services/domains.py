@@ -1,6 +1,6 @@
 """The e-mail domains whose accounts need no approval (section 9): the list that administrators keep.
 
-What a listed domain does to a first sign-in is in users.py (`_request_account`, `rule_domain`).
+What a listed domain does to a first sign-in is in users.py (`_admit_or_wait`, `rule_domain`).
 """
 
 from dataclasses import dataclass
@@ -16,6 +16,8 @@ from app.services import checks, oplog, users
 from app.services.oplog import Action
 
 MAX_DOMAINS = 50
+# Everybody can have an address there.
+_ANYBODYS = frozenset({"gmail.com", "googlemail.com"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +42,10 @@ async def add(session: AsyncSession, admin_id: UUID, value: str) -> Added:
     await lock_accounts(session)
     await users.require_admin(session, admin_id)
     domain = checks.domain(value)
+    if domain in _ANYBODYS:
+        raise DomainError(
+            Code.DOMAIN_OF_ANYBODY, f"Everybody can have an address at {domain}, so all of them would come in.", domain=domain
+        )
     listed = set(await session.scalars(select(ApprovedDomain.domain)))
     if domain in listed:
         raise DomainError(Code.DOMAIN_EXISTS, f"{domain} is on the list already.")

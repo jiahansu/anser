@@ -213,6 +213,9 @@ class World:
     async def user(self, name: str = "ann", *, status: UserStatus = UserStatus.ACTIVE, admin: bool = False) -> User:
         async with self.db.transaction() as session:
             user = User(email=f"{name}@example.com", display_name=name.title(), status=status, is_admin=admin)
+            if admin:
+                # Else the start of the hub takes it for a mistyped one (`users.seed_admin`).
+                user.last_login_at = clock.now()
             session.add(user)
         return user
 

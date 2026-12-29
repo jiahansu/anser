@@ -8,7 +8,7 @@ import pytest
 
 from app.mcp_server import results, texts
 from app.models import Group, User
-from app.services import forms, messages, questions, sharing
+from app.services import checks, forms, messages, questions, sharing
 from tests.mcp import clients
 from tests.mcp.clients import Cli
 from tests.support import TestAgent, World
@@ -224,3 +224,22 @@ async def test_a_long_message_leaves_less_room_for_what_was_said_before(
     got = await run.call("check_messages")
     assert got["next"] == texts.standing_next(got["messages"][-1]["no"], more=False)
     assert helper.key not in json.dumps(got.raw)
+
+
+async def test_who_reads_a_private_group_beside_the_longest_reply(
+    world: World, url: str, http: httpx2.AsyncClient, root: User
+) -> None:
+    """The addresses, as long as there is room for them; else how many. The message and where to answer always arrive."""
+    others = [await world.user(f"{'x' * 40}{number}") for number in range(10)]
+    group = await world.group(root, "群" * checks.MAX_NAME, *others, private=True)
+    helper = await world.standing(root, group, public=False)
+    run = clients.hermes(url, http, helper.key)
+    said = await world.do(messages.send_by_user, root.id, group.public_id, "字" * 2500)
+    await world.drain(helper)
+    for text, named in (("Yes.", True), ("字" * 2500, False)):
+        await world.do(messages.send_by_user, root.id, group.public_id, text, to_agent=helper.public_id, reply_to=said.id)
+        got = await run.call("check_messages")
+        assert got.size <= results.LIMIT and got.texts == [text] and got["messages"][0]["reply_to"]["whole"]
+        assert ("root@example.com" in got["readers"]) is named and got["reply_with"]["group"] == group.public_id
+        assert named or got["readers"] == "11 people of this group and their agents"
+        await run.call("send_message", text="Fine.", **got["reply_with"])

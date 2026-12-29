@@ -4,8 +4,8 @@
 #   preflight.sh <host> <public-url> <admin e-mail>       <host>: as ssh knows it
 #
 # "ok", "FAIL" (has to be settled first), "?" (a person has to look), "-" (a note). Ends with 1 after a FAIL. The host itself is
-# looked at by "deploy/remote.sh check", which comes next. Asks Cloudflare's public DNS about the site's name and Microsoft's public
-# directory about the domain of the address.
+# looked at by "deploy/remote.sh check", which comes next. Asks Cloudflare's public DNS about the site's name and it and Microsoft's
+# public directory about the domain of the address.
 # shellcheck disable=SC2015  # ok() never fails
 set -uo pipefail
 cd "$(dirname "$0")/../../../.." || exit 2
@@ -59,12 +59,15 @@ echo "Sign-in of $ADMIN"
 domain=$(tr '[:upper:]' '[:lower:]' <<< "${ADMIN##*@}")
 if [[ ! $ADMIN =~ ^[^@[:space:]]+@[A-Za-z0-9.-]+\.[A-Za-z]+$ ]]; then bad "this is no e-mail address"
 else case "$domain" in
-  gmail.com | googlemail.com | outlook.com | hotmail.com | live.com | msn.com | icloud.com | yahoo.com)
-    bad "a personal address: the site takes work or school accounts of one Microsoft 365 tenant only" ;;
+  gmail.com) ok "a Gmail address: with Google, audience \"External\"; not with Microsoft" ;;
+  googlemail.com | outlook.com | hotmail.com | live.com | msn.com | icloud.com | yahoo.com)
+    bad "neither way confirms it: take a work or school address of one Microsoft 365 tenant or Google Workspace, or a gmail.com one" ;;
   *)
     tenant=$(curl -s -m 15 "https://login.microsoftonline.com/$domain/v2.0/.well-known/openid-configuration" | jq -r '.issuer // empty' 2>/dev/null | grep -oE '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}')
     if [ -n "$tenant" ]; then ok "$domain belongs to a Microsoft tenant"; note "its Directory (tenant) ID, to compare with what Entra shows: $tenant"
-    else look "Microsoft knows no tenant for $domain: is this really the address they sign in to Microsoft 365 with?"; fi ;;
+    else note "Microsoft knows no tenant for $domain"; fi
+    if grep -qiE '\.(google|googlemail)\.com\.?$' <<< "$(dns "$domain" MX 15)"; then ok "the mail of $domain is at Google: so probably a Google Workspace"
+    elif [ -z "$tenant" ]; then look "$domain is neither at Microsoft nor with its mail at Google: is this really the address they sign in with there?"; fi ;;
   esac; fi
 
 echo "The way to $HOST"

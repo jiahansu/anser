@@ -196,19 +196,26 @@ class User(Uuid7Mixin, CreatedMixin, Base):
     connect_from: Mapped[datetime] = mapped_column(default=lambda: clock.now(), server_default=func.now())
 
 
+# `UserIdentity.tid` of a Google account; no Microsoft tenant has such an id.
+GOOGLE = "accounts.google.com"
+
+
 class UserIdentity(Uuid7Mixin, CreatedMixin, Base):
-    """A Microsoft account. Only tid + oid identify it. `email` and `upn` are what the token said at the last sign-in:
-    an agent may name its user by either. `guest`: the tenant let it in but did not make it, so its address is whatever
-    the inviter typed and no approved domain speaks for it (section 9)."""
+    """An account at a provider, at most one of each per user. Only tid + oid identify it (Google: `GOOGLE` and its `sub`).
+    `email` and `upn` are what the token said at the last sign-in: an agent may name its user by either. `guest`: the provider
+    does not vouch for the address, so no approved domain speaks for it (section 9). Microsoft: the tenant let the account in
+    but did not make it, so its address is whatever the inviter typed. Google: the address is one elsewhere, and `email` is
+    empty; or it is no longer the one of the user."""
 
     __tablename__ = "user_identities"
     __table_args__ = (
         UniqueConstraint("tid", "oid"),
+        UniqueConstraint("user_id", "tid"),
         Index("ix_user_identities_email", "email"),
         Index("ix_user_identities_upn", "upn"),
     )
 
-    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), unique=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     tid: Mapped[str]
     oid: Mapped[str]
     email: Mapped[str | None]
@@ -517,6 +524,8 @@ class Message(Uuid7Mixin, CreatedMixin, Base):
     event: Mapped[dict[str, Any] | None]
     question_id: Mapped[UUID | None] = mapped_column(ForeignKey("questions.id"))
     file_id: Mapped[UUID | None] = mapped_column(ForeignKey("files.id"))
+    # The message of the same conversation that it answers (services/replies.py).
+    reply_to_id: Mapped[UUID | None] = mapped_column(ForeignKey("messages.id"))
     client_msg_id: Mapped[str | None]
 
 

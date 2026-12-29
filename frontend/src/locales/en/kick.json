@@ -1,10 +1,10 @@
 {
   "kick": {
     "title": "Kick {name}?",
-    "one": "It will leave “{group}”. To join again, it needs a new approval from its user.",
-    "oneOnline": "It will leave “{group}”. It is online now; once kicked, it gets no more messages from this group. To join again, it needs a new approval from its user.",
-    "several": "Which groups should it be kicked from? To join again, it needs a new approval from its user.",
-    "severalOnline": "Which groups should it be kicked from? It is online now; once kicked from a group, it gets no more messages from that group. To join again, it needs a new approval from its user.",
+    "one": "It will leave “{group}”. To join again, it needs its user’s approval.",
+    "oneOnline": "It will leave “{group}”. It is online now; once kicked, it gets no more messages from this group. To join again, it needs its user’s approval.",
+    "several": "Which groups should it be kicked from? To join again, it needs its user’s approval.",
+    "severalOnline": "Which groups should it be kicked from? It is online now; once kicked from a group, it gets no more messages from that group. To join again, it needs its user’s approval.",
     "none": "Choose at least one group.",
     "done": "Kicked {name} from {groups}"
   }

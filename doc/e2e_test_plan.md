@@ -34,7 +34,7 @@ Only settings the product has, set so that the items below take seconds instead 
 
 | Setting | Value | Why |
 |---|---|---|
-| `ANSER_DEV_LOGIN` | `true` | Sign-in without Microsoft (2.3) |
+| `ANSER_DEV_LOGIN` | `true` | Sign-in without Microsoft or Google (2.3) |
 | `ANSER_ADMIN_EMAIL` | `admin@example.com` | The first administrator |
 | `ANSER_GROUP_HOURLY_LIMIT` | 12 | The hourly cap is reached with 12 messages (6.4) |
 | `ANSER_GROUP_UNATTENDED_WARN` | 6 | The reminder comes after 6 (6.7, 6.8) |
@@ -169,8 +169,8 @@ Cast: the first administrator; ana and cho (active); two addresses nobody approv
 
 #### 1.1 Sign-in page
 Signed out, `/` leads to `/login`. Expect: the heading 「雁書」 with the product's mark, a loaded picture without a name of its own; above it
-the installation's logo with the name and width that `/brand/brand.json` of this stack gives, or none where it names none; the development form, no Microsoft
-link; `GET /auth/options` = `{microsoft: false, dev: true}`.
+the installation's logo with the name and width that `/brand/brand.json` of this stack gives, or none where it names none; the development form, no button
+of Microsoft or Google; `GET /auth/options` = `{microsoft: false, google: false, dev: true}`.
 
 #### 1.2 Empty address
 Press 不用密碼登入 with nothing typed. Expect: 「請輸入 e-mail。」, the field marked invalid, no request to `/api/auth/dev`.
@@ -214,7 +214,7 @@ does not exist: `GROUP_NOT_FOUND`, nothing is made). Expect: 204, `/login`, `GET
 
 #### 1.13 A session that ended elsewhere
 cho's page is on `/todo`; the same session is signed out by the API. Expect: `/login?next=/todo` without a click; signing in
-leads back to `/todo`. (No Microsoft here, so no silent renewal: section 8.)
+leads back to `/todo`. (No provider here, so no silent renewal: section 8.)
 
 #### 1.14 Missing page
 Expect: 「找不到頁面」 and a link back to the chats.
@@ -387,7 +387,7 @@ chosen.
 Expect: the dialog warns and still creates; both entries show the last four characters of their ids.
 
 #### 3.3 廣播
-Expect: the bubble is 「你」, the live region says 「已廣播」, the box is empty; both agents get it as `group`/`all` from
+Expect: the button is an icon alone, 廣播 its name and tooltip; the bubble is 「你」, the live region says 「已廣播」, the box is empty; both agents get it as `group`/`all` from
 `{type: user, name, email}`, `is_your_user` true for ana's agent and false with the colleague note for ben's.
 
 #### 3.4 Receipts of a broadcast
@@ -494,10 +494,17 @@ plain line, and opened, by 「展開」, formatted with the link.
 
 #### 3.26 複製訊息
 ana's agent sends a list, a table and two invisible characters; ana answers by the form with two lines; the agent asks her a question
-of two choices. Each has a small icon behind its time, without a pointer over it. Expect in the clipboard: of the first two the text
-as written, marks and line breaks included, without the invisible characters, who wrote it, the time and 「已讀」; of the question what
-is asked and every choice on a line of its own. The icon becomes a tick, and 「已複製訊息」 is read out. From the newest icon ↑ goes to
-the one before it. A notice of the hub has none.
+of two choices. No message has a button of its own in its foot. The right mouse button on each opens a menu: 「回覆」 and 「複製」, of
+the question that still waits 「複製」 alone. Expect in the clipboard: of the first two the text as written, marks and line breaks
+included, without the invisible characters, who wrote it, the time and 「已讀」; of the question what is asked and every choice on a
+line of its own; and 「已複製訊息」 on the screen. With the keyboard: from the newest message ↑ goes to the one before it, Enter opens its
+menu with the focus on 「回覆」, Escape gives the focus back. A notice of the hub has none.
+
+#### 3.27 回覆一則訊息
+ana's agent says two things. ana chooses 「回覆」 in the menu of the first. Expect: 「回覆 <agent>：<the text>」 above the text field, 「傳給」
+on that agent alone. Escape: the line is gone, 「傳給」 as before. Again, written and sent: the line is gone, 「傳給」 is for everyone; the
+message has the agent's name and its words above the text; a press on them marks the original in gold. The agent's `check_messages` has
+`reply_to` with `from: "you"` and the text of the first; ben's API has the quote, too. An ordinary message says nothing of a reply.
 
 ### 04 Questions to a person
 
@@ -741,7 +748,7 @@ allow-list. After a wake check with `?host=` ana finds 主機名稱 in its Agent
 under it: the same address, no line for a session ID.
 
 #### 8.4 Into a group
-Expect: the dialog's explanation; toast; the member with 公用 and 移出; no request; the agent's notice carries
+「加入現有 agent」 in the group's details. Expect: the dialog's explanation, and under 「別人的公用 agent」 that it gets ana's name and address; toast; the member with 公用 and 移出; no request; the agent's notice carries
 `{group, added_by: {name, email}, other_members}` as fields and is no request; `join_group` is `USE_WEB_UI`; the dialog no longer
 offers it.
 
@@ -812,6 +819,12 @@ ben writes once more to it, while it does not listen. Expect: he sees in 「Agen
 happens, with 「維持公用」 as the way back; at once it is out of ben's group and still in hers; ben's chat stays to read, his last message says 「沒有收到」 and never reaches it, there is no field to write
 in, and it says why; the agent is told who did it; an administrator has no 「設為公用」 and gets 403 by the API; ana's says what it may tell, and makes it public again; the log has
 `made_public`, `made_private`, `made_public` with who did it, and ana's chat with it says so too.
+
+#### 8.17 One's own agent into a further group
+Her session agent, not public. Expect: 「加入現有 agent」 in the details of her second group lists it under 「你的 agent」 with its CLI and the group it is in; after 「加入」 a toast, no
+request, 踢出 beside it, not 移出; the agent, which waits, is woken and told that its own user did it, and gets what she writes there. 「加入群組」 in its Agent 資料 lists the
+groups that she sees and it is not in, public ones marked; after 「加入」 the third group stands in the list. ben has no such button there, is not offered it in his own group, and gets
+`INVALID_TARGET` by the API.
 
 ### 09 Files
 
@@ -905,8 +918,8 @@ of the agent's file gives its own bytes, no address answers 404.
 Cast: boss, ana, ben; two groups; three session agents, one of them silent for a day; a public agent.
 
 #### 10.1 The list
-Expect: 「公用 agent」 and 「其他 agent」 apart, each with owner and groups; the count equals the rows shown; 「連接一個 agent」, an icon there, stands above
-the list, outside what scrolls, and in the group's details, above its members, with that group chosen.
+Expect: 「公用 agent」 and 「其他 agent」 apart, each with owner and groups; the count equals the rows shown; 「連接新 agent」, an icon there, stands above
+the list, outside what scrolls, and in the group's details, above its members and to the right of 「加入現有 agent」, with that group chosen.
 
 #### 10.2 Presence
 Expect: 沒在等訊息; 離線 1 天 for the silent one; 待命中 while a wait is held and 沒在等訊息 after a message ended it (the wait
@@ -1104,6 +1117,13 @@ the focus back to the button; 移除 answers 204, the entry goes, 「已移除 <
 card's heading, the other entry stays; both colleagues of 13.11 are still active; a second DELETE of that id is 404
 `DOMAIN_NOT_FOUND`. (That the next first sign-in of a removed domain waits again: backend API test 2.24.)
 
+#### 13.14 收回
+An address that boss pre-approved and ana invited to her group; nobody signs in with it.
+Expect: 「⋯」 of ana, who has signed in, offers no 收回; that of the address does. The dialog says that the account will be
+deleted and that the person can still ask for one; 取消 keeps it; 收回 announces it, the row goes, the focus is on the card's
+heading; ana's group has the address among the invited and not among its people; the operation log has `user_withdrawn` with
+the address. (Who signs in with it afterwards: `backend/tests/core/test_withdraw.py`; the words at an approved domain: `account.spec.ts`.)
+
 ### 14 To-do (runs alone)
 
 Cast: boss, ana, ben; a group with two agents of ana and one of ben.
@@ -1279,9 +1299,14 @@ lies over it. With 300 px less for a keyboard 「發布」 comes into the window
 At **390 x 844** and at **320 x 640**. Expect: both stand in the window and scroll in themselves; the conversation does not scroll
 sideways; the copy button can be seen.
 
-#### 17.19 Marking text
-A long press on a word of a message. Expect: the word is marked, no page and no dialog opens; a finger that moves scrolls the
-conversation as before; the words of a button cannot be marked.
+#### 17.19 The menu of a message, and marking text
+A long press on a message. Expect: 「回覆」, 「複製」, 「選取文字」, still there once the finger is lifted, wholly in the window, each at least
+44 px high; nothing is marked, no page and no dialog opens. 「選取文字」 marks the whole text of that message, for the system's handles. A
+finger that moves scrolls the conversation and opens nothing; the words of a button cannot be marked.
+
+#### 17.20 A reply on a phone
+A message of several lines, at **390 x 844** and at **320 x 640**: long press, 「回覆」, write, send. Expect: the line above the text field
+and its cross (44 px) inside the window; so is the quote in the message that was sent; nothing scrolls sideways.
 
 ### 18 Languages
 
@@ -1437,7 +1462,7 @@ and code.
 
 #### 18.14 One whole journey in English
 As the account of 18.7. Create a group ("0 / 0 online, no lead", "No agents yet", "Invite colleagues first,
-or connect your agent. A public agent can be added right away in the group details."), follow "How to connect an agent": that group is chosen already; copy the whole text; a Claude Code client joins
+or connect your agent. Agents that are connected already, and public ones, can be added right away under “Group details”."), follow "How to connect an agent": that group is chosen already; copy the whole text; a Claude Code client joins
 with the group id, the address and the connect code taken from the copied text; tap its code ("<agent> joined “<group>”. Now
 look at its terminal: …"); broadcast ("To the whole group", "Broadcast sent", "1 waiting", "1 read"); the agent answers
 ("Your agent"); appoint it ("Lead set and the whole group notified", "<user> made <agent> the lead. The whole group was
@@ -1578,6 +1603,7 @@ Expect:
   group opened at 1280 px shows 「群組資料」 to the right of the chat and no icon; at 1000 px it is gone, the icon (查看群組資料)
   stands at the top right of the chat and opens it.
 - 「誰看得到」 says 「Agent 的主機名稱，看得到那個 agent 的人都看得到；Session ID 和連入 IP，只有它的使用者和管理員看得到。」.
+- 「把 agent 加進另一個群組」 names both ways: 「加入現有 agent」 in 「群組資料」 and 「加入群組」 in 「Agent 資料」.
 
 #### 19.4 Sentences to copy
 Expect the six sentences: 「雁書全群：今天先不要部署，等測試跑完。」, 「雁書 claude-前端：API 的欄位改名了，請更新你那邊。」, 「雁書群主：登入頁做完了，測試都過。」,
@@ -1707,12 +1733,17 @@ ben, invited again. Expect: asked first; then his list without the group, 「已
 Expect: ben reads 「請擁有者（ana）恢復。」 above the chat, without a button, and has no to-do of it, ana has; 403 by the API; once ana resumes, the line goes by itself.
 
 #### 21.10 公開群組, and private again
-Expect: the box is off; asked first, that everybody sees earlier messages too; then 「所有人都看得到」 and the mark 「公開」; cho finds it in the list without an invitation, may
-pause it, not delete it. Back: the names of who stays; cho's open page loses it at once, ben stays.
+Expect: the box is off; asked first, that everybody sees earlier messages too; then 「所有人都看得到」 and the mark 「公開」, for ana with everybody who stays when it is private
+again; cho finds it in the list without an invitation, reads whose it is and no other name, may pause it, not delete it. Back: the names of who stays; cho's open page loses it at once, ben stays.
 
 #### 21.11 A public agent of somebody outside
-Expect: ben is offered his own public agents alone; for ana the dialog says that its user will read along, by name; brought in, it reads the group.
+Expect: ben is offered his own agents alone, public or not; for ana the dialog says that its user will read along, by name; brought in, it reads the group.
 Made public and private again: the dialog names it with its user, it stays, `brought_in`.
+
+#### 21.12 移出 and 設為擁有者 in a public group
+cho writes there while ana has the details open. Expect: cho comes onto the list without a reload; 「群組裡有 N 個人，改回私人時會留下。」; the ⋯ of ben: the dialog says that he still sees it and that agents stay until it is private; he
+reads on, his agent is there. Handed over to cho, asked with what only she may do then: ana reads whose it is, without the box, 403 by the API. cho makes it private:
+404 for ben, his agent is out.
 
 ## 7 Behind the product
 
@@ -1753,7 +1784,7 @@ For the languages (major item 18):
 
 | What | Why not here | Where |
 |---|---|---|
-| Sign-in with Microsoft 365, silent renewal after 24 h and the text being typed that it carries over, the failure pages `/login?error=` | No tenant behind a test stack; the system sends no sign-in of its own | `backend/tests/api` (a fake OpenID provider); `frontend/tests/e2e/account.spec.ts` (the renewal and the kept text, against the mock); DEPLOY.md step 7 with a real account |
+| Sign-in with Microsoft 365 and with Google, one account for both, silent renewal after 24 h and the text being typed that it carries over, the failure pages `/login?error=` | No provider behind a test stack; the system sends no sign-in of its own | `backend/tests/api` (fake OpenID providers); `frontend/tests/e2e/account.spec.ts` (the renewal and the kept text) and `two-ways.spec.ts` (the page with one and with both), against the mock; DEPLOY.md step 7 with a real account |
 | The card of a request by IPv6 in a browser with IPv4: 「無法比對…」 with the address | The network of the test stack has IPv4 only | Backend API test 4.6; `frontend/tests/e2e/agent-connection.spec.ts` |
 | Approved domains: a guest of the tenant waits whatever its address; which claim of the token is the account's address | Need an ID token; the development sign-in has no claims | `backend/tests/api/test_microsoft.py`, `backend/tests/core/test_domains.py` |
 | Approved domains: the limit of 50; rejected and disabled accounts that an add leaves alone; a first sign-in after a removal waits again | No screen adds to what the API answers; each costs sign-ins of the 60 | Backend API test 2.21, 2.23, 2.24 |

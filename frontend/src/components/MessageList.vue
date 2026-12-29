@@ -5,11 +5,13 @@ import type { MessageOut } from '../api/types.ts'
 import { t } from '../i18n/index.ts'
 import { scrollInPane } from '../lib/a11y.ts'
 import { useNow } from '../lib/clock.ts'
-import { copiedText, dayKey, dayLabel } from '../lib/format.ts'
+import { answerable, copiedText, dayKey, dayLabel } from '../lib/format.ts'
+import { usePress } from '../lib/press.ts'
 import { useThreads, type ThreadKey } from '../stores/threads.ts'
 import ActionRow from './ActionRow.ts'
 import AppIcon from './AppIcon.vue'
 import MessageBubble from './MessageBubble.vue'
+import MessageMenu from './MessageMenu.vue'
 
 const props = defineProps<{
   threadKey: ThreadKey
@@ -18,8 +20,10 @@ const props = defineProps<{
   lead?: string | null
   /** Message to open the list at, from a search result. */
   target?: string
+  /** A reply can be sent from here. */
+  writable?: boolean
 }>()
-const emit = defineEmits<{ seen: [message: MessageOut] }>()
+const emit = defineEmits<{ seen: [message: MessageOut]; reply: [message: MessageOut] }>()
 
 const threads = useThreads()
 const now = useNow()
@@ -64,22 +68,49 @@ const rows = computed(() => {
     const key = dayKey(message.created_at)
     const day = key === last ? '' : dayLabel(message.created_at, now.value)
     last = key
-    return { message, day }
+    return { message, day, menu: hasMenu(message) }
   })
 })
 
-/** Of all copy buttons one is a stop for the Tab key, or the way to the message box would be as long as the conversation: the
+/* --- the menu of a message --- */
+
+const menu = ref<InstanceType<typeof MessageMenu>>()
+const hasMenu = (message: MessageOut) => (!!props.writable && answerable(message)) || !!copiedText(message)
+/** The message whose text a finger selects a part of, until nothing of it is selected any more. */
+const selecting = ref('')
+usePress(
+  content,
+  (row, opener, spot, held) => {
+    const message = state.value.items.find(({ id }) => id === row.dataset.id)
+    if (message) void menu.value!.open(message, opener, spot, held)
+    return !!message
+  },
+  () => selecting.value,
+)
+async function select({ id }: MessageOut): Promise<void> {
+  selecting.value = id
+  await nextTick()
+  const words = rowOf(id)?.querySelector('.bubble > .text, .question > .text, .question legend .message-text, .sheet')
+  if (words) getSelection()?.selectAllChildren(words)
+  else selecting.value = ''
+}
+function onSelection(): void {
+  const all = getSelection()
+  if (selecting.value && (!all || all.isCollapsed || !rowOf(selecting.value)?.contains(all.anchorNode))) selecting.value = ''
+}
+
+/** Of all messages one is a stop for the Tab key, or the way to the message box would be as long as the conversation: the
     newest, then the one that was gone to. Up and down lead to the others. */
 const gone = ref('')
 const stop = computed(() => {
   const all = state.value.items
-  return (all.find(({ id }) => id === gone.value) ?? all.findLast((message) => copiedText(message)))?.id
+  return (all.find(({ id }) => id === gone.value) ?? all.findLast(hasMenu))?.id
 })
-const COPIES = '.item footer .btn'
+const OPENERS = '.item .opener'
 function onKey(event: KeyboardEvent): void {
   const from = event.target as HTMLElement
-  if (!from.matches(COPIES) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-  const all = [...content.value!.querySelectorAll<HTMLElement>(COPIES)]
+  if (!from.matches(OPENERS) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  const all = [...content.value!.querySelectorAll<HTMLElement>(OPENERS)]
   const at = all.indexOf(from)
   const to = { ArrowUp: all[at - 1], ArrowDown: all[at + 1], Home: all[0], End: all.at(-1) }[event.key]
   if (!to) return
@@ -87,7 +118,7 @@ function onKey(event: KeyboardEvent): void {
   to.focus()
 }
 function onFocus({ target }: FocusEvent): void {
-  if ((target as HTMLElement).matches(COPIES)) gone.value = (target as HTMLElement).closest<HTMLElement>('.item')!.dataset.id!
+  if ((target as HTMLElement).matches(OPENERS)) gone.value = (target as HTMLElement).closest<HTMLElement>('.item')!.dataset.id!
 }
 
 function scrollDown(): void {
@@ -221,6 +252,16 @@ async function newer(): Promise<void> {
   }
 }
 
+/** What a reply answers, marked for a moment. */
+const original = ref('')
+let fading: ReturnType<typeof setTimeout> | undefined
+async function toOriginal(id: string): Promise<void> {
+  clearTimeout(fading)
+  await seek(id)
+  original.value = id
+  fading = setTimeout(() => (original.value = ''), 4000)
+}
+
 /** One request, however far back the message is: the page around it replaces what was loaded. */
 async function seek(id: string): Promise<void> {
   seeking.value = t('messages.seek.busy')
@@ -312,6 +353,7 @@ onMounted(() => {
     { root: scroller.value ?? null, rootMargin: '200px 0px 0px' },
   )
   document.addEventListener('visibilitychange', report)
+  document.addEventListener('selectionchange', onSelection)
   for (const act of ACTS) document.addEventListener(act, acted, { capture: true, passive: true })
 })
 watch(topMark, (mark, before) => {
@@ -322,6 +364,8 @@ onBeforeUnmount(() => {
   sizes?.disconnect()
   marks?.disconnect()
   document.removeEventListener('visibilitychange', report)
+  document.removeEventListener('selectionchange', onSelection)
+  clearTimeout(fading)
   for (const act of ACTS) document.removeEventListener(act, acted, { capture: true })
 })
 defineExpose({ toEnd })
@@ -345,10 +389,10 @@ defineExpose({ toEnd })
         <p v-else-if="!state.loaded" class="chip" role="status">{{ t('common.loading') }}</p>
         <slot v-else-if="!state.items.length" name="empty"><p class="chip">{{ t('common.empty.messages') }}</p></slot>
         <p v-if="seeking" class="chip" role="status">{{ seeking }}</p>
-        <template v-for="{ message, day } in rows" :key="message.id">
+        <template v-for="{ message, day, menu: has } in rows" :key="message.id">
           <div v-if="day" class="chip day">{{ day }}</div>
-          <div class="item" :data-id="message.id" :class="{ found: message.id === target }" tabindex="-1">
-            <MessageBubble :message="message" :context="context" :lead="lead" :stop="message.id === stop" />
+          <div class="item" :data-id="message.id" :class="{ found: message.id === (original || target) }" tabindex="-1">
+            <MessageBubble :message="message" :context="context" :lead="lead" :menu="has" :opened="menu?.of === message.id" :stop="message.id === stop" :selecting="message.id === selecting" @original="toOriginal" />
           </div>
         </template>
         <!-- Both ways on from a window, in the flow: a floating button would lie on top of the other one. -->
@@ -364,6 +408,7 @@ defineExpose({ toEnd })
         <p v-if="newerError" class="error chip-error" role="alert">{{ newerError }}</p>
       </div>
     </div>
+    <MessageMenu ref="menu" :writable="writable" @reply="emit('reply', $event)" @select="select" />
     <button v-if="!atEnd && !windowed && !(held && !missed)" type="button" class="btn jump" @click="toEnd">
       <AppIcon name="down" :size="18" />{{ missed ? t('messages.missed', { n: missed }) : t('messages.latest') }}
     </button>

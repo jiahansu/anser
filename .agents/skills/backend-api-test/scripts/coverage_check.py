@@ -46,8 +46,12 @@ EXPAND = {"POST /api/admin/users/{user_id}/{decision}": ("approve", "reject", "d
 OUT_OF_REACH = {
     "WRONG_TENANT": "needs an ID token signed by Microsoft for another tenant",
     "IDENTITY_CONFLICT": "needs a second genuine Microsoft account with the same address",
+    "EMAIL_NOT_VERIFIED": "needs a token of Google",
+    "ADDRESS_NOT_PROVEN": "needs genuine accounts of both providers with the same address",
+    "SIGN_IN_AS_BEFORE": "the same",
+    "REQUEST_UNCONFIRMED": "needs a token of Google",
     "LOGIN_UNAVAILABLE": "needs Microsoft's token endpoint to refuse or fail; the suite sends nothing to Microsoft",
-    "LOGIN_METHOD_DISABLED": "the test stack has a (made-up) app registration, so the method is on",
+    "LOGIN_METHOD_DISABLED": "the test stack has made-up registrations at both, so the methods are on",
     "INTERNAL": "an unexpected error is a defect, not a rule",
 }
 

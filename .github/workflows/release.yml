@@ -1,10 +1,11 @@
 # A release: an annotated tag on a commit of main that ci.yml has passed; its text is the text of the release's page. Runs the backend
-# API test on it and puts the result there: "remote.sh code" takes that folder like one of its own, since it compares files, not machines
-# (deploy/OPERATIONS.md, "Another checkout deploys than the one that tested"). Started by hand on a branch it only runs the test.
-# The job that runs the project's code cannot write; the one that can runs none of it.
+# API test on it and puts the result there. Started by hand it only runs the test. "remote.sh code" takes that folder like one of its own: it compares files, not machines (deploy/OPERATIONS.md, "Another
+# checkout deploys than the one that tested"). The job that runs the project's code cannot write; the one that can runs none of it.
 name: release
 on:
-  workflow_dispatch: # until the first release there is no other way in
+  push:
+    tags: ["v[0-9]*"]
+  workflow_dispatch:
 permissions: {}
 concurrency:
   group: release-${{ github.ref }}

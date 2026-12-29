@@ -24,7 +24,7 @@ SAMPLE = {
 }  # fmt: skip
 # Routes that are not for a signed-in browser at all.
 OPEN = {"GET /api/auth/options", "GET /api/auth/microsoft/start", "GET /api/auth/microsoft/callback", "POST /api/auth/dev",
-        "POST /api/auth/logout", "GET /api/agent/wake"}  # fmt: skip
+        "GET /api/auth/google/start", "GET /api/auth/google/callback", "POST /api/auth/logout", "GET /api/agent/wake"}  # fmt: skip
 # What an account that is not active may still use (section 9).
 OWN_ACCOUNT = {"GET /api/me", "PATCH /api/me", "GET /api/events"}
 
@@ -187,7 +187,7 @@ def t15_4() -> str:
 
 
 def t15_5() -> str:
-    """Over https there is one way in: Microsoft. The development sign-in is not there, whatever is sent."""
+    """Over https the ways in are Microsoft and Google. The development sign-in is not there, whatever is sent."""
     for method, body in (("POST", {"email": hub.ADMIN}), ("POST", {}), ("GET", None), ("PUT", {"email": hub.ADMIN})):
         answer = send(
             method, f"{EDGE}/api/auth/dev", headers={"X-Anser": "1", "CF-Connecting-IP": "203.0.113.50"}, json_body=body
@@ -202,12 +202,13 @@ def t15_5() -> str:
     )
     eq(spoofed.status, 404, "claiming to be plain http and local does not help: nginx sets those headers itself")
     eq(send("GET", f"{EDGE}/api/auth/options").json()["dev"], False, "and the sign-in page is told so")
-    back = send("GET", f"{EDGE}/api/auth/microsoft/callback?state=x&code=y", headers={"CF-Connecting-IP": "203.0.113.50"})
-    eq(
-        (back.status, back.headers["location"], [c for c in back.all("set-cookie") if c.startswith("anser_session=")]),
-        (302, "/login?error=LOGIN_EXPIRED", []),
-        "a made-up Microsoft callback signs nobody in",
-    )
+    for by in ("microsoft", "google"):
+        back = send("GET", f"{EDGE}/api/auth/{by}/callback?state=x&code=y", headers={"CF-Connecting-IP": "203.0.113.50"})
+        eq(
+            (back.status, back.headers["location"], [c for c in back.all("set-cookie") if c.startswith("anser_session=")]),
+            (302, f"/login?error=LOGIN_EXPIRED&by={by}", []),
+            f"a made-up {by} callback signs nobody in",
+        )
     session_through_edge = ann().at("203.0.113.51")
     eq(session_through_edge.get("/me")["email"], ann().email, "a session works through the edge as anywhere")
     return "the development sign-in answers 404 over https to any request; a forged callback signs nobody in"

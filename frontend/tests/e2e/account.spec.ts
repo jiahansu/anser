@@ -1,4 +1,7 @@
-import { announced, API, choose, composer, dialog, expect, list, main, test } from './app.ts'
+import type { Page } from '@playwright/test'
+import { announced, API, choose, composer, dialog, expect, list, main, type Mock, more, test } from './app.ts'
+
+const uid = async (mock: Mock, name: string) => (await mock.do<'userByEmail', { id: string }>('userByEmail', `${name}@example.com`)).id
 
 test.describe('signed out', () => {
   test.use({ me: null })
@@ -12,20 +15,20 @@ test.describe('signed out', () => {
   })
 
   test('a failed Microsoft sign-in says why', async ({ page, mock }) => {
-    await mock.set({ microsoftError: 'WRONG_TENANT' })
+    await mock.set({ microsoft: { who: '', error: 'WRONG_TENANT', alive: true } })
     await page.goto('/login')
     await page.getByRole('link', { name: '使用 Microsoft 登入' }).click()
     await expect(page.getByRole('alert')).toContainText('不屬於公司')
   })
 
   test('the development sign-in shows only when the server offers it', async ({ page, mock, phone }) => {
-    await mock.set({ options: { microsoft: true, dev: false } })
+    await mock.set({ options: { microsoft: true, google: false, dev: false } })
     await page.goto('/login')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('雁書')
     await expect(page.getByRole('link', { name: '使用 Microsoft 登入' })).toBeVisible()
     await expect(page.getByRole('heading', { name: '開發環境登入' })).toHaveCount(0)
 
-    await mock.set({ options: { microsoft: false, dev: true } })
+    await mock.set({ options: { microsoft: false, google: false, dev: true } })
     await page.reload()
     await expect(page.getByRole('link', { name: '使用 Microsoft 登入' })).toHaveCount(0)
     await page.getByRole('button', { name: '不用密碼登入' }).click()
@@ -121,7 +124,7 @@ test('disabling an account stops it at once, enabling brings it back to the same
   await page.goto(`/g/${API}`)
   await expect(main(page).getByRole('heading', { name: 'API v2 遷移' })).toBeVisible()
   // Disabling ends the web sessions; Microsoft lets the same person in again, and the account stops them.
-  await mock.set({ microsoft: 'chen@example.com' })
+  await mock.set({ microsoft: { who: 'chen@example.com', error: '', alive: true } })
   await mock.do('decideUser', admin.id, chen.id, 'disable')
   await expect(page.getByRole('heading', { name: '帳號已停用' })).toBeFocused()
   await expect(page).toHaveURL(`/g/${API}`)
@@ -164,7 +167,7 @@ test('what was being typed is still there after the renewal, for the same accoun
   // Somebody else comes back from Microsoft in this tab: the text is not theirs to see, and it is gone.
   // The page tries a silent sign-in once a minute at most: let that minute be over.
   await page.evaluate(() => sessionStorage.removeItem('anser.silent_tried'))
-  await mock.set({ microsoft: 'chen@example.com' })
+  await mock.set({ microsoft: { who: 'chen@example.com', error: '', alive: true } })
   renewed = page.waitForRequest((request) => request.url().includes('/api/auth/microsoft/start?') && request.url().includes('silent=1'))
   await mock.do('endSessions')
   await renewed
@@ -177,17 +180,17 @@ test('when Microsoft wants a click, the sign-in page says that the session ran o
   await page.goto('/agents')
   const { id } = await mock.agent('claude-後端')
   // IT disabled the Microsoft account, or the user signed out there.
-  await mock.set({ microsoftAlive: false })
+  await mock.set({ microsoft: { who: 'lin@example.com', error: '', alive: false } })
   await list(page).getByRole('link', { name: /claude-後端/ }).click()
   await expect(main(page).getByRole('heading', { name: 'claude-後端' })).toBeVisible()
   await mock.do('endSessions')
-  await expect(page).toHaveURL(`/login?error=LOGIN_REQUIRED&next=%2Fagents%2F${id}`)
+  await expect(page).toHaveURL(`/login?error=LOGIN_REQUIRED&by=microsoft&next=%2Fagents%2F${id}`)
   await expect(page.getByRole('status').filter({ hasText: '登入已經過期，請重新登入。' })).toBeVisible()
   // No error happened, and the page does not try again by itself.
   await expect(page.getByRole('alert')).toHaveCount(0)
   await page.reload()
   await expect(page).toHaveURL(/\/login\?error=LOGIN_REQUIRED/)
-  await mock.set({ microsoftAlive: true })
+  await mock.set({ microsoft: { who: 'lin@example.com', error: '', alive: true } })
   await page.getByRole('link', { name: '使用 Microsoft 登入' }).click()
   await expect(main(page).getByRole('heading', { name: 'claude-後端' })).toBeVisible()
 })
@@ -255,6 +258,79 @@ test('admins manage accounts', async ({ page }) => {
   await form.getByRole('button', { name: '預先核准' }).click()
   await expect(form.getByRole('status')).toContainText('sun@example.com 已預先核准')
   await expect(row('sun@example.com').locator('.tag', { hasText: '管理員' })).toBeVisible()
+})
+
+test.describe('a prepared account that nobody used', () => {
+  const EMAIL = 'sun@example.com'
+  const row = (page: Page, email = EMAIL) => main(page).getByRole('listitem').filter({ hasText: email })
+  const heading = (page: Page) => main(page).getByRole('heading', { name: '帳號', exact: true })
+  const prepare = async (page: Page) => {
+    await page.goto('/me/users')
+    const form = page.getByRole('form', { name: '預先核准一個 e-mail' })
+    await form.getByLabel('E-mail').fill(EMAIL)
+    await form.getByRole('button', { name: '預先核准' }).click()
+    await expect(row(page)).toContainText('還沒有登入過')
+  }
+  const withdraw = async (page: Page) => {
+    await choose(page, EMAIL, `收回 ${EMAIL} 的預先核准`)
+    await expect(dialog(page)).toContainText('這個帳號會刪除。對方之後還是可以自己登入申請。')
+    await dialog(page).getByRole('button', { name: '收回' }).click()
+  }
+
+  test('is withdrawn, also after it was disabled, and the log says so', async ({ page }) => {
+    await prepare(page)
+    await expect(main(page)).toContainText(`${EMAIL} 已預先核准`)
+    await withdraw(page)
+    await expect(row(page)).toHaveCount(0)
+    await expect(heading(page)).toBeFocused()
+    await expect(main(page)).not.toContainText(`${EMAIL} 已預先核准`)
+    await prepare(page)
+    await choose(page, EMAIL, `停用 ${EMAIL}`)
+    await dialog(page).getByRole('button', { name: '停用' }).click()
+    await expect(row(page)).toContainText('已停用')
+    await more(page, EMAIL).click()
+    await expect(page.getByRole('menuitem')).toHaveText(['收回'])
+    await page.keyboard.press('Escape')
+    await withdraw(page)
+    await expect(row(page)).toHaveCount(0)
+    await page.goto('/log')
+    await expect(main(page)).toContainText(`lin 收回 ${EMAIL} 的預先核准`)
+    await expect(main(page)).toContainText(`lin 預先核准 ${EMAIL}`)
+  })
+
+  test('at an approved domain it is said that the person gets in at once', async ({ page, mock }) => {
+    await mock.do('addDomain', await uid(mock, 'lin'), 'example.com')
+    await prepare(page)
+    await choose(page, EMAIL, `收回 ${EMAIL} 的預先核准`)
+    await expect(dialog(page)).toContainText('example.com 是免核准的網域，所以對方之後登入就能直接使用。要擋住對方，請停用帳號，不要收回。')
+    await expect(dialog(page)).not.toContainText('申請')
+  })
+
+  test('gone meanwhile, by another administrator: said, and the keyboard goes on at the list', async ({ page, mock }) => {
+    await prepare(page)
+    await choose(page, EMAIL, `收回 ${EMAIL} 的預先核准`)
+    await mock.do('withdrawUser', await uid(mock, 'lin'), await uid(mock, 'sun'))
+    await dialog(page).getByRole('button', { name: '收回' }).click()
+    await expect(dialog(page).getByRole('alert')).toHaveText('找不到這個帳號。')
+    await expect(row(page)).toHaveCount(0)
+    await dialog(page).getByRole('button', { name: '取消' }).click()
+    await expect(heading(page)).toBeFocused()
+  })
+
+  test('is no longer one: nothing to withdraw, and who has just come is told of', async ({ page, mock }) => {
+    await prepare(page)
+    await choose(page, EMAIL, `收回 ${EMAIL} 的預先核准`)
+    await mock.do('signIn', EMAIL)
+    await dialog(page).getByRole('button', { name: '收回' }).click()
+    await expect(dialog(page).getByRole('alert')).toHaveText('已經有人用這個帳號登入過，或有訊息給他，所以不能收回。停用帳號，對方就不能使用。')
+    await dialog(page).getByRole('button', { name: '取消' }).click()
+    for (const email of [EMAIL, 'chen@example.com']) {
+      await more(page, email).click()
+      await expect(page.getByRole('menuitem')).toHaveText(['設為管理員', '停用'])
+      await page.keyboard.press('Escape')
+    }
+    await expect(more(page, 'former@example.com')).toHaveCount(0)
+  })
 })
 
 test.describe('without admin rights', () => {

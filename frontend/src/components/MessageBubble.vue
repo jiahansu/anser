@@ -4,11 +4,10 @@ import type { MessageOut } from '../api/types.ts'
 import { eventText } from '../i18n/events.ts'
 import { t } from '../i18n/index.ts'
 import { useNow } from '../lib/clock.ts'
-import { behind as standsBehind, clock, copiedText, inShort, readSoon, receiptText, senderName } from '../lib/format.ts'
+import { behind as standsBehind, clock, inShort, lineOf, readSoon, receiptText, senderName } from '../lib/format.ts'
 import { useDirectory } from '../stores/directory.ts'
 import { useSession } from '../stores/session.ts'
 import AppAvatar from './AppAvatar.vue'
-import CopyButton from './CopyButton.vue'
 import FileCard from './FileCard.vue'
 import FormAnswers from './FormAnswers.vue'
 import LeadBadge from './LeadBadge.vue'
@@ -22,9 +21,16 @@ const props = defineProps<{
   context: 'group' | 'direct' | 'history'
   /** Current lead of the open group; other contexts use what the message says. */
   lead?: string | null
-  /** Its copy button is the one stop of the conversation for the Tab key (MessageList.vue). */
+  /** There is something in its menu (`MessageMenu.vue`): it has the hidden button for keys and screen readers. */
+  menu?: boolean
+  /** The menu is open. */
+  opened?: boolean
+  /** Its button is the one stop of the conversation for the Tab key (MessageList.vue). */
   stop?: boolean
+  /** Its text is being selected by hand. */
+  selecting?: boolean
 }>()
+const emit = defineEmits<{ original: [id: string] }>()
 const session = useSession()
 const directory = useDirectory()
 const now = useNow()
@@ -50,7 +56,6 @@ const receipt = computed(() => {
   const { mine, to } = props.message
   return mine ? receiptText(props.message, !!to && readSoon(props.message, directory.agent(to.id), now.value)) : ''
 })
-const copied = computed(() => copiedText(props.message))
 const question = computed(() => (props.message.kind === 'question' ? props.message.question : null))
 /** Whom a question is put to: without a name, the agent's own user. */
 const asks = computed(() => {
@@ -72,12 +77,13 @@ const file = computed(() => (props.message.kind === 'file' ? props.message.file 
     <MessageText :text="message.text" />
   </details>
   <div v-else-if="message.kind === 'announcement'" class="system">{{ t('announcement.event.removed', { who: senderName(message) }) }}<span v-if="context === 'history' && message.group" class="place tiny">{{ t('messages.inGroup', { group: message.group.name }) }}</span></div>
-  <article v-else class="message" :class="{ mine: message.mine, only: !!only }">
+  <article v-else class="message" :class="{ mine: message.mine, only: !!only, selecting }">
     <template v-if="!message.mine">
       <AppAvatar v-if="message.sender.type === 'agent'" :brand="message.sender.brand" :size="36" />
       <AppAvatar v-else :user="message.sender.name" :size="36" />
     </template>
-    <div class="bubble" :class="{ wide: question || file || (answers && answers.form.length > 1) }">
+    <div class="bubble" :class="{ wide: question || file || (answers && answers.form.length > 1), opened }">
+      <button v-if="menu" type="button" class="opener sr-only" :tabindex="stop ? 0 : -1" aria-haspopup="menu" :aria-expanded="!!opened">{{ t('messages.menu.open') }}</button>
       <header>
         <strong class="wrap">{{ senderName(message) }}</strong>
         <LeadBadge v-if="isLead" />
@@ -87,6 +93,11 @@ const file = computed(() => (props.message.kind === 'file' ? props.message.file 
         <span v-if="question" class="sub">{{ asks }}</span>
         <span v-if="only" class="sub only-to">{{ only }}</span>
       </header>
+      <component :is="context === 'history' ? 'div' : 'button'" v-if="message.reply_to" :type="context === 'history' ? undefined : 'button'" class="original" @click="context === 'history' || emit('original', message.reply_to.id)">
+        <span class="sr-only">{{ t('messages.replyTo') }}</span>
+        <strong class="wrap">{{ senderName(message.reply_to) }}</strong>
+        <span class="words">{{ lineOf(message.reply_to) }}</span>
+      </component>
       <QuestionCard v-if="question" :question="question" />
       <template v-else>
         <p v-if="quoted" class="quote small sub">{{ t('messages.answerTo', { question: inShort(quoted.text) }) }}</p>
@@ -101,7 +112,7 @@ const file = computed(() => (props.message.kind === 'file' ? props.message.file 
         <span v-if="context === 'history' && message.group" class="grow wrap">{{ t('messages.inGroup', { group: message.group.name }) }}</span>
         <span v-else-if="context === 'history'" class="grow">{{ t('common.label.privateChat') }}</span>
         <span v-if="receipt">{{ receipt }}</span>
-        <span class="value"><time :datetime="message.created_at">{{ clock(message.created_at) }}</time><CopyButton v-if="copied" small :text="copied" :what="t('messages.copyWhat')" :tabindex="stop ? 0 : -1" /></span>
+        <time :datetime="message.created_at">{{ clock(message.created_at) }}</time>
       </footer>
     </div>
   </article>
@@ -146,6 +157,7 @@ const file = computed(() => (props.message.kind === 'file' ? props.message.file 
   justify-content: flex-end;
 }
 .bubble {
+  position: relative;
   max-width: min(36.25rem, 84%);
   min-width: 0;
   box-sizing: border-box;
@@ -213,6 +225,43 @@ header {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* Its button is nowhere to be seen: the whole message is what the keys went to. */
+.bubble:has(> .opener:focus-visible),
+.bubble.opened {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+.original {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  min-height: 2.75rem;
+  box-sizing: border-box;
+  margin: 0.25rem 0 0.375rem;
+  padding: 0.25rem 0.625rem;
+  border: 0;
+  border-left: 3px solid var(--text-quiet, var(--edge));
+  border-radius: 4px 8px 8px 4px;
+  background: var(--text-code, var(--tint));
+  color: inherit;
+  font-size: 0.875rem;
+  text-align: start;
+}
+button.original {
+  cursor: pointer;
+}
+button.original:hover {
+  border-left-color: currentColor;
+}
+.original .words {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+}
 .quote {
   margin-top: 0.25rem;
   padding-left: 0.625rem;
@@ -226,19 +275,6 @@ footer {
   gap: 0 0.625rem;
   margin-top: 2px;
   font-size: 0.8125rem;
-}
-/* As high as the time, and its picture near the edge: the rest of the 44 px lies around it, under what can be pressed there. */
-footer .btn {
-  margin: -0.75rem -0.625rem -0.75rem -0.375rem;
-}
-/* Another colour, no ground: that would cover the time and the last line. */
-footer .btn:hover {
-  background: transparent;
-  color: var(--navy);
-}
-.text :deep(:is(a, [tabindex])) {
-  position: relative;
-  z-index: 1;
 }
 .bubble :deep(.question) + footer {
   margin-top: 0.75rem;

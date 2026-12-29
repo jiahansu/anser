@@ -8,6 +8,7 @@ export function seed(kind: 'full' | 'empty' = 'full'): World {
   const world = new World()
   const lin = world.addUser('lin@example.com', 'lin', 'active', true)
   const chen = world.addUser('chen@example.com', 'chen', 'active')
+  for (const user of [lin, chen]) Object.assign(user, { ways: ['microsoft'], last_login_at: new Date(Date.now() - 180 * MINUTE).toISOString() })
   if (kind === 'empty') return world
   world.backup = going(world.userRef(lin.id))
   world.addUser('wang@example.com', 'wang')

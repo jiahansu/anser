@@ -7,6 +7,7 @@
     "account": {
       "email": "E-mail，agent 申請加入時要填這個",
       "emailNote": "你寫的每則訊息，agent 都會看到你的顯示名稱和這個 e-mail。",
+      "ways": "登入方式",
       "role": "身分",
       "user": "一般使用者"
     },

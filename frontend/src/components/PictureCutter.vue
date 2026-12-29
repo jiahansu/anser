@@ -135,7 +135,7 @@ function onKey(event: KeyboardEvent): void {
 const near = (by: number) => change(enlarge(props.source, view.value, by), () => t(by > 1 ? 'groupIcon.picture.largest' : 'groupIcon.picture.smallest'))
 const slider = computed({
   get: () => toSlider(props.source, view.value.zoom),
-  set: (value: number) => (view.value = settle(props.source, { ...view.value, zoom: fromSlider(props.source, Number(value)) })),
+  set: (value: number) => (view.value = settle(props.source, { ...view.value, zoom: fromSlider(props.source, value) })),
 })
 const percent = computed(() => t('common.percent', { percent: Math.round(view.value.zoom * 100) }))
 </script>
@@ -169,7 +169,7 @@ const percent = computed(() => t('common.percent', { percent: Math.round(view.va
     <p :id="`${id}-keys`" hidden>{{ t('groupIcon.picture.keys') }}</p>
     <div class="zoom">
       <button type="button" class="btn icon-only" :aria-label="t('groupIcon.picture.smaller')" @click="near(1 / 1.25)"><AppIcon name="minus" /></button>
-      <input v-model="slider" type="range" min="0" max="100" step="any" :aria-label="t('groupIcon.picture.zoom')" :aria-valuetext="percent" />
+      <input v-model.number="slider" type="range" min="0" max="100" step="any" :aria-label="t('groupIcon.picture.zoom')" :aria-valuetext="percent" />
       <button type="button" class="btn icon-only" :aria-label="t('groupIcon.picture.larger')" @click="near(1.25)"><AppIcon name="plus" /></button>
     </div>
   </div>

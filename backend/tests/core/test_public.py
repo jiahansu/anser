@@ -264,6 +264,106 @@ async def test_brought_in_while_it_waits_for_its_own_user(world: World) -> None:
     assert agent.public_id in await names_in(world, bobs.id)
 
 
+# --- one's own agent, public or not ---
+
+
+@pytest.mark.parametrize("private", [False, True])
+async def test_its_own_user_brings_it_in(world: World, private: bool) -> None:
+    """The press is the approval, also in a private group that somebody else owns: a request would get it in there, too."""
+    ann, bob, cat = await world.user(), await world.user("bob"), await world.user("cat")
+    home = await world.group(ann, "Home")
+    bobs = await world.group(bob, "Bobs", ann, private=private)
+    agent, mate = await world.agent(ann, home, name="tester"), await world.agent(bob, bobs, name="mate")
+    member = await world.do(sharing.add_to_group, ann.id, bobs.public_id, agent.public_id)
+    assert (member.status, member.user_id, member.name) == ("active", ann.id, "tester")
+    (told,) = await world.drain(agent)
+    assert "If that is you: your user did it; older messages are in read_history" in told.text and "public agent" not in told.text
+    assert told.fields and told.fields["added_by"] == {"name": "Ann", "email": "ann@example.com"}
+    assert [m["name"] for m in told.fields["other_members"]] == ["mate"]
+    # From here on it is a member like every other, with the key it has.
+    await world.send(mate, bobs, "to all")
+    assert [i.text for i in await world.drain(agent)] == ["to all"]
+    # Its user let it in: nobody undoes that but by the rule for every agent.
+    (view,) = [m for m in await world.do(directory.members, bobs.id) if m.agent.id == agent.id]
+    assert not view.brought_in
+    async with refused(Code.INVALID_TARGET):
+        await world.do(sharing.take_out, bob.id, bobs.public_id, agent.public_id)
+    # Once more changes nothing, and nobody is told again.
+    assert (await world.do(sharing.add_to_group, ann.id, bobs.public_id, agent.public_id)).id == member.id
+    assert await world.drain(agent) == []
+    # Of others only what is public.
+    async with refused(Code.INVALID_TARGET if not private else Code.GROUP_NOT_FOUND):
+        await world.do(sharing.add_to_group, cat.id, bobs.public_id, agent.public_id)
+
+
+async def test_where_its_own_user_cannot_bring_it(world: World) -> None:
+    ann, bob = await world.user(), await world.user("bob")
+    home, closed, both = (
+        await world.group(ann, "Home"),
+        await world.group(bob, "Closed", private=True),
+        await world.group(ann, "Both"),
+    )
+    agent = await world.agent(ann, home)
+    # A private group that the user is not in is not there.
+    async with refused(Code.GROUP_NOT_FOUND):
+        await world.do(sharing.add_to_group, ann.id, closed.public_id, agent.public_id)
+    # Nobody has compared the code of this one: any program with the connect code could have asked.
+    asked = await world.request(ann, home, "stranger")
+    async with refused(Code.NOT_APPROVED):
+        await world.do(sharing.add_to_group, ann.id, both.public_id, asked.caller.public_id)
+    assert len(await world.do(joins.pending_for, ann.id)) == 1
+    await world.do(members.remove_agent, ann.id, agent.public_id)
+    async with refused(Code.AGENT_REMOVED):
+        await world.do(sharing.add_to_group, ann.id, both.public_id, agent.public_id)
+    assert await names_in(world, both.id) == {}
+
+
+async def test_out_of_every_group_it_comes_back_by_the_press(world: World) -> None:
+    """And a request of its own for that very group is answered with it."""
+    ann = await world.user()
+    home, other = await world.group(ann, "Home"), await world.group(ann, "Other")
+    agent = await world.agent(ann, home, name="tester")
+    await world.do(members.kick, ann.id, home.public_id, agent.public_id)
+    assert (await world.agent_view(agent.public_id)).ended
+    await world.request(ann, other, "tester", agent.creds)
+    await world.do(sharing.add_to_group, ann.id, other.public_id, agent.public_id)
+    assert await world.do(joins.pending_for, ann.id) == [] and not (await world.agent_view(agent.public_id)).ended
+    assert await names_in(world, other.id) == {agent.public_id: "tester"}
+
+
+async def test_a_closed_session_has_a_week_from_the_press(world: World, settings: Settings, fake_clock: FakeClock) -> None:
+    """The sweeper would take it out again within seconds. Its user goes to that terminal now, or it leaves as any other."""
+    ann = await world.user()
+    home, other = await world.group(ann, "Home"), await world.group(ann, "Other")
+    agent = await world.agent(ann, home, name="tester")
+    days = settings.agent_expire_days
+    for _ in range(2):
+        fake_clock.advance(days=days, minutes=1)
+        await world.sweep()
+    assert await names_in(world, home.id) == {}
+    await world.do(sharing.add_to_group, ann.id, other.public_id, agent.public_id)
+    fake_clock.advance(days=days - 1)
+    await world.sweep()
+    assert await names_in(world, other.id) == {agent.public_id: "tester"}
+    fake_clock.advance(days=1, minutes=1)
+    await world.sweep()
+    assert await names_in(world, other.id) == {}
+
+
+async def test_a_press_that_waited_while_the_account_was_disabled(world: World) -> None:
+    """The disabling ends all places of the agents; none begins behind its back."""
+    boss, ann = await world.user("boss", admin=True), await world.user()
+    home, other = await world.group(ann, "Home"), await world.group(ann, "Other", private=False)
+    agent = await world.agent(ann, home)
+    async with world.db.transaction() as session:
+        # Read before, as by the sign-in of this very request.
+        await session.get_one(User, ann.id)
+        await world.do(users.decide, boss.id, ann.id, "disable")
+        async with refused(Code.ACCOUNT_DISABLED):
+            await sharing.add_to_group(session, ann.id, other.public_id, agent.public_id)
+    assert await names_in(world, other.id) == {}
+
+
 # --- off again ---
 
 
@@ -598,4 +698,6 @@ def test_the_words_for_the_agent() -> None:
     session, run = texts.for_agents(event | {"session": True}), texts.for_agents(event)
     assert "you are a public agent, so people may do that" in session and "read_history" in session
     assert "you get what people write here" in run and "read_history" not in run
-    assert "ann@example.com" not in session + run
+    own = texts.for_agents(event | {"session": True, "own": True})
+    assert "your user did it; older messages are in read_history" in own and "public agent" not in own and len(own) < len(session)
+    assert "ann@example.com" not in session + run + own

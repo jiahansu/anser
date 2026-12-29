@@ -75,6 +75,18 @@ ion-app {
   -webkit-user-select: text;
   user-select: text;
 }
+/* A long press on a message opens its menu, whose last entry gives the text back to the system. In a form it opens none. */
+@media (pointer: coarse) {
+  .message:not(.selecting) .bubble,
+  .message:not(.selecting) .bubble :is(.message-text, .text, .quote, .said, .pair):not(.form *) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .message .bubble a {
+    -webkit-touch-callout: default;
+  }
+}
 button,
 input,
 select,

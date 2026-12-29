@@ -39,6 +39,8 @@ const PATHS = {
   pencil: 'M4.5 19.5l1-4.5L16 4.5l3.5 3.5L9 18.5zM13.5 7l3.5 3.5',
   more: 'M6 12v.01M12 12v.01M18 12v.01',
   copy: 'M9 9h10.5v10.5H9zM15 9V4.5H4.5V15H9',
+  reply: 'M9.5 5.5l-5 5 5 5M4.5 10.5H14a5.5 5.5 0 0 1 5.5 5.5v2.5',
+  select: 'M12 6.5v11M8.5 4.5c2 0 3.5.6 3.5 2 0-1.4 1.5-2 3.5-2M8.5 19.5c2 0 3.5-.6 3.5-2 0 1.4 1.5 2 3.5 2',
 } as const
 
 export type IconName = keyof typeof PATHS

@@ -71,7 +71,9 @@ describe('presence', () => {
     const helper = { ...agent('a-3', { kind: 'standing', owner: person('u-2', 'chen') }), brought_in: false }
     expect([f.canKick(helper, open, admin), f.canRemove(helper, chen), f.canTakeOut(helper, open, chen), f.canTakeOut(helper, open, lin)]).toEqual([false, false, true, false])
     expect([f.canTakeOut({ ...helper, public: true }, open, lin), f.canTakeOut({ ...helper, presence: 'offline' }, open, lin)]).toEqual([true, true])
-    expect([f.canBringIn(helper, open, 'u-2'), f.canBringIn(helper, open, 'u-1'), f.canBringIn(shared, open, 'u-1'), f.canBringIn(online, open, 'u-2')]).toEqual([true, false, true, false])
+    expect([f.canBringIn(helper, open, 'u-2'), f.canBringIn(helper, open, 'u-1'), f.canBringIn(shared, open, 'u-1'), f.canBringIn(online, open, 'u-2'), f.canBringIn(online, open, 'u-1')]).toEqual([true, false, true, true, false])
+    // Its key is dead.
+    expect(f.canBringIn({ ...online, removed: true }, open, 'u-2')).toBe(false)
   })
 
   it('leaves a private group to its owner, and to everybody else their own agents', () => {
@@ -95,7 +97,7 @@ describe('presence', () => {
       expect(everybody.map((who) => f.canTakeOut(brought, closed, who))).toEqual([true, false, false, true])
       expect(everybody.map((who) => f.canTakeOut(helper, closed, who))).toEqual([true, false, false, true])
       expect(everybody.map((who) => f.canBringIn({ ...theirs, public: true }, closed, who.id))).toEqual([true, false, false, true])
-      expect(everybody.map((who) => f.canBringIn(helper, closed, who.id))).toEqual([false, false, false, true])
+      for (const own of [helper, theirs]) expect(everybody.map((who) => f.canBringIn(own, closed, who.id))).toEqual([false, false, false, true])
     }
   })
 
@@ -117,6 +119,14 @@ describe('presence', () => {
 })
 
 describe('messages', () => {
+  it('can be answered but for what the hub says, an announcement, and a question that waits in its card', () => {
+    const kinds: MessageOut['kind'][] = ['message', 'progress', 'answer', 'file', 'question', 'system', 'announcement']
+    expect(kinds.filter((kind) => f.answerable(message({ kind })))).toEqual(['message', 'progress', 'answer', 'file', 'question'])
+    const asked = (status: 'open' | 'answered' | 'withdrawn') => f.answerable(message({ kind: 'question', question: question({ status }) }))
+    expect([asked('open'), asked('answered'), asked('withdrawn')]).toEqual([false, true, true])
+    // The answer itself carries its question, too.
+    expect(f.answerable(message({ kind: 'answer', question: question({ status: 'answered' }) }))).toBe(true)
+  })
   const receipt = (audience: MessageOut['audience'], acked: number, offered: number, pending: number, unconfirmed = 0) =>
     f.receiptText({ audience, receipt: { acked, offered, unconfirmed, pending } })
   it('counts receipts of a broadcast and names the state of a message to one agent', () => {

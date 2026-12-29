@@ -101,6 +101,19 @@ need_env() {
   heic_known || die "HEIC_DECODER in .env must be 1 (the page has a decoder for HEIC pictures) or 0."
 }
 heic_known() { [[ $(env_value HEIC_DECODER) =~ ^[01]?$ ]]; }
+# What a way to sign in still lacks when a part of it is set: the page would have no button for it, and say nothing.
+# Asked by "up" and "check" only: a backup does not end for it.
+half_way() { # MICROSOFT or GOOGLE
+  local by=$1 key begun='' proof='' lacks='' needs=CLIENT_ID proofs="CLIENT_SECRET_FILE CLIENT_SECRET"
+  if [ "$by" = MICROSOFT ]; then needs="TENANT_ID CLIENT_ID" proofs="CERTIFICATE_FILE $proofs"
+  elif [ -n "$(env_value ANSER_AUTH_GOOGLE_WORKSPACE)" ]; then begun=1; fi
+  for key in $needs; do
+    if [ -n "$(env_value "ANSER_AUTH_${by}_$key")" ]; then begun=1; else lacks+=" ANSER_AUTH_${by}_$key"; fi
+  done
+  for key in $proofs; do [ -z "$(env_value "ANSER_AUTH_${by}_$key")" ] || begun=1 proof=1; done
+  [ -n "$proof" ] || lacks+=" ANSER_AUTH_${by}_${proofs%% *}"
+  [ -z "$begun" ] || echo "${lacks# }"
+}
 # MB per file. nginx and the backend both read the setting; above 95 an upload would not get through Cloudflare (100 MB).
 file_limit() {
   local mb
@@ -742,7 +755,11 @@ check() {
     file_limit >/dev/null || bad "ANSER_FILE_MAX_MB must be a number from 1 to 95: Cloudflare refuses larger uploads"
     heic_known || bad "HEIC_DECODER must be 1 or 0"
     [ -n "$(env_value TUNNEL_TOKEN)" ] || note "TUNNEL_TOKEN is empty: the site answers inside Docker only"
-    [ -n "$(env_value ANSER_AUTH_MICROSOFT_CLIENT_ID)" ] || note "ANSER_AUTH_MICROSOFT_CLIENT_ID is empty: nobody can sign in"
+    for key in MICROSOFT GOOGLE; do
+      [ -z "$(half_way $key)" ] || bad "ANSER_AUTH_${key}_* is not complete, so nobody can sign in that way. Empty: $(half_way $key)"
+    done
+    [ -n "$(env_value ANSER_AUTH_MICROSOFT_CLIENT_ID)$(env_value ANSER_AUTH_GOOGLE_CLIENT_ID)" ] ||
+      note "ANSER_AUTH_MICROSOFT_CLIENT_ID and ANSER_AUTH_GOOGLE_CLIENT_ID are empty: nobody can sign in"
     [ -n "$(env_value BACKUP_AGE_RECIPIENT)" ] || note "BACKUP_AGE_RECIPIENT is empty: backups are not encrypted, and .env and secrets/ are in none"
   fi
   return "$BAD"
@@ -806,9 +823,10 @@ list_dumps() {
 # In doubt private: a group that was public on the day of the dump may have been made private since. The flag alone shuts out
 # people, not the agents in it: the row "groups_shut" names these groups, deleted ones too, and the next start of the backend goes
 # the rest of the way before it serves anything. The row is there without any group as well: its time is that of the restore.
-# backend/tests/core/test_restore.py runs this block without psql.
-unrepeat() { # database
-  compose exec -T db psql -qtAX -v ON_ERROR_STOP=1 -U anser -d "$1" <<'SQL'
+# backend/tests/core/test_restore.py runs this block without psql, and backup.sh puts it into RESTORE.txt: nothing for psql alone, and
+# no line that is only ")".
+unrepeat_sql() {
+  cat <<'SQL'
 DO $$ DECLARE ids text[]; said text; BEGIN
   PERFORM set_config('anser.said', '', false);
   IF to_regclass('web_sessions') IS NULL THEN RETURN; END IF;
@@ -832,6 +850,7 @@ END $$;
 SELECT current_setting('anser.said') WHERE current_setting('anser.said') <> '';
 SQL
 }
+unrepeat() { unrepeat_sql | compose exec -T db psql -qtAX -v ON_ERROR_STOP=1 -U anser -d "$1"; } # database
 
 # What the operation log of the live database says and the dump cannot: who and what was shut out after it was made, and
 # what of that was allowed again. For whoever loads it: until this is done again, all of them are back.
@@ -865,11 +884,11 @@ SELECT to_regclass('op_logs') IS NOT NULL AS known \gset
     || coalesce(' (by ' || w.email || ')', '')
   FROM op_logs o LEFT JOIN users u ON u.id = o.user_id LEFT JOIN agents a ON a.id = o.agent_id
     LEFT JOIN users w ON w.id = o.actor_user_id LEFT JOIN groups g ON g.id = o.group_id
-  WHERE o.created_at > :'since' AND (o.action IN ('user_disabled', 'user_enabled', 'user_rejected', 'admin_revoked',
+  WHERE o.created_at > :'since' AND (o.action IN ('user_disabled', 'user_enabled', 'user_rejected', 'user_withdrawn', 'admin_revoked',
     'admin_granted', 'domain_removed', 'domain_added', 'agent_removed', 'standing_disabled', 'standing_enabled',
-    'standing_sources', 'key_rotated', 'person_removed', 'person_left', 'invitation_withdrawn')
+    'standing_sources', 'key_rotated', 'person_left', 'invitation_withdrawn')
     -- By hand. With a reason, or with another one, it followed from one of those above. Not a group made private: "unrepeat" does that.
-    OR o.action IN ('member_kicked', 'member_removed', 'made_private') AND o.detail->>'reason' IS NULL
+    OR o.action IN ('member_kicked', 'member_removed', 'person_removed', 'made_private') AND o.detail->>'reason' IS NULL
     OR o.action = 'owner_set' AND o.detail->>'reason' = 'handed_over')
   ORDER BY o.id;
 \else
@@ -884,7 +903,7 @@ SQL
       UNDONE=$BACKUPS/undone_$(date +%Y%m%d_%H%M%S).txt
       printf '%s\n' "Undone by loading this dump; do these again first, in this order (times in UTC)." \
         "Not found on the page: it was not there on that day, so there is nothing to do. But two things:" \
-        "An account that is missing: add it, then disable it. A person missing in a group: look at its open invitations." \
+        "An account that is missing: add it, then disable it, unless it was withdrawn. A person missing in a group: look at its open invitations." \
         "$list" | (umask 077; tee "$UNDONE")
       echo "The same list: $UNDONE"
       ;;
@@ -892,8 +911,8 @@ SQL
 }
 from_memory() {
   UNDONE=1
-  echo "NOTE: what was decided after this dump was made cannot be read here. Do it again first, from memory: accounts disabled,"
-  echo "      administrators, approved domains and agents taken away, agents taken out of groups, keys of always-on agents replaced,"
+  echo "NOTE: what was decided after this dump was made cannot be read here. Do it again first, from memory: accounts disabled"
+  echo "      or withdrawn, administrators, approved domains and agents taken away, agents taken out of groups, keys of always-on agents replaced,"
   echo "      limits on their addresses, agents no longer public, people who left a group or were removed from it, invitations"
   echo "      withdrawn, groups handed over."
 }
@@ -1043,16 +1062,20 @@ restore() { # [<generation> | newest | stage | opened | <dump>] [--from <destina
 
 # --- running ---
 
+container_of() { docker ps -aq --filter "$OURS" --filter "label=com.docker.compose.service=$1" --filter label=com.docker.compose.oneoff=False; } # service
 health() { # service: "running (healthy)", or what it is instead
   local id
-  id=$(docker ps -aq --filter "$OURS" --filter "label=com.docker.compose.service=$1" --filter label=com.docker.compose.oneoff=False)
+  id=$(container_of "$1")
   if [ -z "$id" ]; then echo "not created"; return; fi
   docker inspect -f '{{.State.Status}} ({{with index .State "Health"}}{{.Status}}{{else}}no health check{{end}})' "$id"
 }
-wait_healthy() { # service seconds
-  local i
+wait_healthy() { # service seconds; what has ended three times meanwhile is not waited for
+  local i ended was=
   for ((i = 0; i < $2; i++)); do
     case "$(health "$1")" in *"(healthy)"*) return 0 ;; esac
+    ended=$(docker inspect -f '{{.RestartCount}}' "$(container_of "$1")" 2>/dev/null) || ended=0
+    was=${was:-$ended}
+    [ $((ended - was)) -lt 3 ] || return 1
     sleep 1
   done
   return 1
@@ -1205,9 +1228,12 @@ shows_all() { # version: why it is not started here
 }
 
 up() {
-  local target=${1:-} running data='' dump='' seen away back groups=none first='' hint=''
+  local target=${1:-} running data='' dump='' seen away back groups=none first='' hint='' by
   use_docker
   need_env
+  for by in MICROSOFT GOOGLE; do
+    [ -z "$(half_way $by)" ] || die "ANSER_AUTH_${by}_* in .env is not complete, so nobody could sign in that way. Empty: $(half_way $by). DEPLOY.md, step 3."
+  done
   [ -n "$target" ] || target=$(newest_release)
   [ -n "$target" ] || die "No release on this host. Run: remote.sh code"
   running=$(cat "$DIR/current/VERSION" 2>/dev/null || true)
@@ -1389,7 +1415,7 @@ restart() {
   if ! wait_healthy "$service" 180; then
     kill "$WATCH" 2>/dev/null || true
     rm -f "$seen"
-    die "$service did not become healthy: remote.sh logs $service"
+    die "$service did not become healthy; Docker goes on trying: remote.sh logs $service"
   fi
   away=$(gap "$seen")
   [ "$service" = db ] || [ "$service" = tunnel ] || found_again
@@ -1453,9 +1479,16 @@ credential() {
       return 0
     fi
   fi
-  if [ "$days" -lt 0 ]; then bad "the sign-in secret or certificate ended on $ends: nobody can sign in. OPERATIONS.md, 'Renewing the Microsoft credential'"
+  if [ "$days" -lt 0 ]; then bad "the sign-in secret or certificate ended on $ends: nobody can sign in with Microsoft. OPERATIONS.md, 'Renewing the Microsoft credential'"
   elif [ "$days" -le 30 ]; then bad "the sign-in secret or certificate ends in $days days ($ends): OPERATIONS.md, 'Renewing the Microsoft credential'"
   else ok "the sign-in secret or certificate is good for $days more days"; fi
+}
+
+google_secret() {
+  local file
+  file=$(env_value ANSER_AUTH_GOOGLE_CLIENT_SECRET_FILE)
+  [ -z "$file" ] || docker exec "${CID[backend]:-}" test -r "$file" 2>/dev/null ||
+    bad "the backend cannot read $file (on this host: $DIR/secrets/${file#/run/anser/}). 'up' sets the rights of that folder"
 }
 
 # The two that run as their makers built them. Cloudflare supports a cloudflared version for one year.
@@ -1504,7 +1537,7 @@ status() {
   use_docker
   need_env
   use_release
-  local url host service state have since groups
+  local url host service state have since groups ways by
   url=$(env_value ANSER_PUBLIC_URL)
   host=http://127.0.0.1:8080
   look
@@ -1541,10 +1574,19 @@ status() {
   echo "Inside Docker"
   http "web page" inside "$host/"
   http "backend and database" inside "$host/healthz"
-  if [[ $(docker exec "${CID[web]:-}" curl -s -m 15 "$host/api/auth/options" 2>/dev/null || true) =~ \"microsoft\":\ *true ]]; then
+  ways=$(docker exec "${CID[web]:-}" curl -s -m 15 "$host/api/auth/options" 2>/dev/null || true)
+  if [[ $ways =~ \"microsoft\":\ *true ]]; then
     ok "sign-in with Microsoft is configured"
     credential
-  else note "sign-in with Microsoft is off: ANSER_AUTH_MICROSOFT_* in .env is incomplete"; fi
+  fi
+  if [[ $ways =~ \"google\":\ *true ]]; then
+    ok "sign-in with Google is configured"
+    google_secret
+  fi
+  for by in MICROSOFT GOOGLE; do
+    [ -z "$(half_way $by)" ] || note "ANSER_AUTH_${by}_* in .env is not complete, so nobody can sign in that way. Empty: $(half_way $by)"
+  done
+  [[ $ways =~ \"(microsoft|google)\":\ *true ]] || note "nobody can sign in: neither ANSER_AUTH_MICROSOFT_* nor ANSER_AUTH_GOOGLE_* is set in .env"
   # The backend refuses host names it does not know.
   mcp "MCP endpoint" inside "$host" -H "Host: ${url#*://}"
   wake "wake check of always-on agents" inside "$host"
@@ -1595,8 +1637,7 @@ main() {
     backup) regular_backup "$@" ;;
     # Without a name it only lists them; --look brings one here and says what it is.
     restore) case " $* " in "  " | *" --look "*) ;; *) end_run; alone restore 0 ;; esac; restore "$@" ;;
-    move) exec bash "$DIR/releases/$(newest_release)/deploy/move_to_anser.sh" "$@" ;;
-    *) die "usage: host.sh check | prepare | setup | release | people | up | rollback | restart | stop | status | logs | backup | restore | move" ;;
+    *) die "usage: host.sh check | prepare | setup | release | people | up | rollback | restart | stop | status | logs | backup | restore" ;;
   esac
 }
 # remote.sh sends this file on standard input: no command in it may read from there. backup.sh reads it for its helpers.

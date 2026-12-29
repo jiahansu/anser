@@ -273,7 +273,7 @@ test('accounts: approving, admin rights, disabling and a pre-approved address', 
   await expect(main(page).getByText(/^\d+ accounts$/)).toBeVisible()
   const row = (email: string) => main(page).getByRole('listitem').filter({ hasText: email })
   await expect(row('wang@example.com')).toContainText('Waiting for approval')
-  await expect(row('wang@example.com')).toContainText('Never signed in')
+  await expect(row('wang@example.com')).toContainText(/Last sign-in \S/)
   await expect(row('intern@example.com').locator('.tag')).toHaveText('Rejected')
   await expect(row('lin@example.com')).toContainText('lin (you)')
   await expect(row('lin@example.com')).toContainText(/Last sign-in \S/)
@@ -307,6 +307,7 @@ test('accounts: approving, admin rights, disabling and a pre-approved address', 
   await form.getByRole('button', { name: 'Pre-approve' }).click()
   await expect(form.getByRole('status')).toHaveText('sun@example.com is pre-approved: signing in with this account is all it takes.')
   await expect(row('sun@example.com').locator('.tag')).toHaveText(['Active', 'Admin'])
+  await expect(row('sun@example.com')).toContainText('Never signed in')
 })
 
 test('approved domains: adding one lets the waiting account in and says so, removing one asks first', async ({ page }) => {

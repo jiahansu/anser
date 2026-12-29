@@ -72,15 +72,18 @@ PAGE_CODES = (
     Code.SIZE_MISMATCH,
     Code.USER_NOT_FOUND,
     Code.USER_STATE,
+    Code.ACCOUNT_USED,
     Code.LAST_ADMIN,
+    Code.REQUEST_UNCONFIRMED,
     Code.DOMAIN_EXISTS,
     Code.TOO_MANY_DOMAINS,
+    Code.DOMAIN_OF_ANYBODY,
     Code.DOMAIN_NOT_FOUND,
     Code.BACKUP_RUNNING,
     Code.BACKUP_HOST_AWAY,
 )
 # Every other `Code`: no answer of `/api` carries it to a page. Agents and shells get them (MCP, the wake check, `/files`);
-# the last two end a sign-in, which the page words from `/login?error=` by a list of its own.
+# the last five end a sign-in, which the page words from `/login?error=` by a list of its own.
 # A new `Code` belongs in one of the two lists: a test holds them against `Code`, so the choice is made on purpose.
 NOT_PAGE_CODES = (
     Code.KEY_REQUIRED,
@@ -108,6 +111,9 @@ NOT_PAGE_CODES = (
     Code.UNKNOWN_TASK,
     Code.WRONG_TENANT,
     Code.IDENTITY_CONFLICT,
+    Code.EMAIL_NOT_VERIFIED,
+    Code.ADDRESS_NOT_PROVEN,
+    Code.SIGN_IN_AS_BEFORE,
 )
 
 

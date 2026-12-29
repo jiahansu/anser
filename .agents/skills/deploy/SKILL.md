@@ -2,7 +2,7 @@
 name: deploy
 description: >-
   Put Anser on a Linux host of the user's own and publish it through Cloudflare: asks for what is needed in one go, checks
-  this machine, the domain and the host, runs the API test that a release needs, guides through the Microsoft 365 sign-in, the named
+  this machine, the domain and the host, runs the API test that a release needs, guides through the sign-in with Microsoft 365 or Google, the named
   Cloudflare tunnel, DNS and zone rules, installs, and ends with an acceptance. Also updates, backups, rollback and removal. Use when asked
   to "deploy this to my host / my server", "install Anser", "set up the Cloudflare tunnel for it", "部署到我的主機", "幫我架一個雁書",
   "部署到我的主机", or to update, back up, roll back or remove such an installation. Not for a try on this computer: README, "Try it on your computer".
@@ -19,7 +19,7 @@ where the two differ, DEPLOY.md is right. Speak the user's language. Run everyth
 - **Secrets never pass through you:** the private key, the tunnel token, API tokens, `~/anser/.env` and `~/anser/secrets/` on the host. Do not read, print, search
   or copy them, and put none into a command, a file or a message. Where one has to move, print the command and ask the user to run it **in a
   terminal of their own**, not through you. Pasted to you by mistake: do not repeat it, say that it has to be replaced, and how.
-- **The user does it, not you:** signing in, paying, accepting terms, approving at Cloudflare or Microsoft.
+- **The user does it, not you:** signing in, paying, accepting terms, approving at Cloudflare, Microsoft or Google.
 - **Ask before** each of these, with what exactly will change, and wait for a clear yes: the first change on the host (`setup`), `up`, a DNS record,
   a rule at Cloudflare, anything for the whole domain. One yes is for one step.
 - **Others' things stay as they are:** containers, networks, crontab lines, tunnels, DNS records, rules. The scripts refuse where a name is taken: never
@@ -34,9 +34,11 @@ All in one message; propose what you can see (`~/.ssh/config` has the names of h
 
 1. **Host:** its name for `ssh`. Linux with Docker, reached with a key. Do other projects run there, and who looks after it?
 2. **Address** of the site: `https://<name>.<domain>`, one name in front of the domain, such as `https://anser.example.com`.
-3. **First administrator:** the address with which this person signs in to Microsoft 365. There is no administrator's password: whoever signs in at Microsoft with this
+3. **First administrator:** the address with which this person signs in to Microsoft 365 or Google. There is no administrator's password: whoever signs in there with this
    address is the administrator. So read it back to the user letter by letter: a slip shuts them out, and lets in whoever really has that address.
-4. **Sign-in:** Microsoft 365 is the only way in today. May the user register an app in their organization's Entra, or who does?
+   With Google it has to be a `gmail.com` address, or one at the domain of its Google Workspace: Google confirms no other.
+4. **Sign-in:** Microsoft 365, Google, or both? Microsoft: may the user register an app in their organization's Entra, or who does? Google: whose account makes the project
+   in the Google Cloud console, and may only their own Workspace in, or any Google account (each new one waits for an administrator)?
 5. **Domain:** is it at Cloudflare already, and does it serve other sites? Two settings are for the whole domain.
 
 Something is missing? Say it now, before anything is made:
@@ -45,8 +47,8 @@ Something is missing? Say it now, before anything is made:
   moves the DNS of the *whole* domain, mail records too: compare them first. No domain at all: buy one, at Cloudflare or elsewhere. A quick tunnel
   (`trycloudflare.com`) will not do: its name changes at each start, so the sign-in breaks, and it carries no Server-Sent Events, which the page and waiting agents need.
   Another reverse proxy instead of the tunnel is not supported.
-- **No Microsoft 365 organization.** Nobody could sign in: personal accounts (outlook.com, gmail.com) do not work, and other providers are not built yet. What is left
-  is a try on one computer (README).
+- **No Microsoft 365 organization.** Then Google: any Google account can make the client, and an administrator lets in people with a Gmail address one by one. Personal
+  Microsoft accounts (outlook.com) do not work, nor does any other provider. Neither of the two: what is left is a try on one computer (README).
 - **No Docker here.** The API test runs where the clone is. Install Docker, or do all of this from another computer that has it. Last way out: a second clone on the
   host itself, only with the yes of whoever looks after it; then bring the folder of the run here (OPERATIONS.md, "Another checkout deploys than the one that tested").
 
@@ -60,7 +62,14 @@ deploy/remote.sh check                                                          
 
 Every `FAIL` is settled before the next step (DEPLOY.md, steps 1 and 2); every `?` goes to the user as a question. The two "not visible from a shell" stay.
 
-Then the API test, **in the background**: the images are built first, which takes some minutes, and the user can go on with steps 4 and 5 meanwhile.
+Then the API test. **On a tagged release, unchanged and without a logo of their own,** its result can be fetched instead of made: `code` compares the files with it just the same.
+
+```sh
+tag=$(git describe --tags --exact-match) && repo=$(git remote get-url origin | sed -E 's#^(git@github\.com:|https://github\.com/)##; s#\.git$##')
+curl -fsSL "https://github.com/$repo/releases/download/$tag/api_test.tar.gz" | tar -xzf - api_test     # only that folder is taken out
+```
+
+No tag, no such file, or `code` finds no result for these files: run it here, **in the background**: the images are built first, which takes some minutes, and the user can go on with steps 4 and 5 meanwhile.
 
 ```sh
 python3 .agents/skills/backend-api-test/scripts/run_api_tests.py
@@ -80,9 +89,13 @@ deploy/remote.sh setup https://anser.example.com admin@example.com
 
 The user, in their own terminal: copy that `.env` into their password manager (DEPLOY.md, step 1). `ANSER_KEY_SECRET` cannot be recovered. Again at the end, when it is complete.
 
-## 4. Sign-in with Microsoft
+## 4. How people sign in
 
-DEPLOY.md, step 3. The user makes the certificate in their own terminal, in a folder that is neither this clone nor synced; nothing secret is shown:
+DEPLOY.md, step 3: one of the two, or both.
+
+### Microsoft
+
+The user makes the certificate in their own terminal, in a folder that is neither this clone nor synced; nothing secret is shown:
 
 ```sh
 umask 077; mkdir -p ~/anser-secrets && cd ~/anser-secrets
@@ -108,7 +121,35 @@ administrator has to approve: their Entra administrator does that part (role App
   ANSER_AUTH_MICROSOFT_CERTIFICATE_FILE=/run/anser/entra.pem                                      # refuses secrets
 ```
 
-Note the end date of the certificate (`openssl x509 -enddate -noout -in ~/anser-secrets/entra.crt`): after it nobody can sign in.
+Note the end date of the certificate (`openssl x509 -enddate -noout -in ~/anser-secrets/entra.crt`): after it nobody can sign in with Microsoft.
+
+### Google
+
+Before they choose, say in short who gets in (DEPLOY.md, "Google"), and where Microsoft is on, too: whoever IT disables there still gets in by Google until the hub's
+administrator disables the account. Then in the [Google Cloud console](https://console.cloud.google.com), signed in by themselves, in a project of its own, "Google Auth Platform":
+
+| Field | Value |
+|---|---|
+| Audience | *Internal*: their own Workspace alone. *External*: any Google account may ask; then "Publish app", too |
+| Data access | `openid`, `email`, `profile`, nothing more |
+| Clients > Create client | type **Web application** |
+| Authorized redirect URI | exactly `https://anser.example.com/api/auth/google/callback` |
+
+They send you the client ID, which is no secret. The client secret is one, and is shown once. In their own terminal, not in this clone nor in a synced folder, line by line: `cat` waits for the
+secret (paste it, Enter, Ctrl-D), and `wc` then says 1 line.
+
+```sh
+umask 077; mkdir -p ~/anser-secrets && cd ~/anser-secrets
+cat > google.txt
+wc -l google.txt
+scp google.txt <host>:anser/secrets/google.txt
+```
+
+```sh
+.agents/skills/deploy/scripts/settings.sh ANSER_AUTH_GOOGLE_CLIENT_ID=<id> ANSER_AUTH_GOOGLE_CLIENT_SECRET_FILE=/run/anser/google.txt
+```
+
+*External*, but only certain Workspaces: also `ANSER_AUTH_GOOGLE_WORKSPACE=<domain>,<domain>`.
 
 ## 5. Cloudflare
 
@@ -152,7 +193,7 @@ Every line under "Through Cloudflare" has to be `ok`. The web page is, but MCP, 
 Each one seen, not assumed. Say which were done and which not.
 
 1. From outside: `deploy/remote.sh status` ends without `FAIL`, and the user opens the address on a phone without the office's network.
-2. The user signs in with Microsoft and is in at once, as administrator: "Users" is in the menu. "Waiting for an admin's approval" instead: the address in `.env` is
+2. The user signs in and is in at once, as administrator: "Users" is in the menu. Both ways are set: once with each, it is the same account. "Waiting for an admin's approval" instead: the address in `.env` is
    not theirs. OPERATIONS.md, "The first administrator's address was wrong". More administrators: they sign in, and one who is there makes them that on the page "Users".
 3. They make a group, and paste the text of "How to connect an agent" to you, or to another CLI. The code is on the page's to-do list: they tap it.
 4. You send a message to the group; they see it without reloading. They answer on the page; you receive it.
@@ -163,13 +204,13 @@ More, before many people use it: DEPLOY.md, steps 6 (restart of the host) and 7.
 ## 8. Hand over
 
 Tell the user, in a few lines: the address, the release (`status`), who is administrator, when the certificate ends, what was not tried, and these still to do: the password
-manager's copy of `.env` and of `~/anser-secrets/entra.pem`, then delete that folder; a place for the backups **away from this host**; the reboot test.
+manager's copy of `.env` and of `entra.pem` and `google.txt` in `~/anser-secrets`, then delete that folder; a place for the backups **away from this host**; the reboot test.
 
 | Later | How | Read first |
 |---|---|---|
-| Update | `git pull`, `git lfs pull`, the API test, `deploy/remote.sh backup`, `code`, `up` | The message of each new commit, and OPERATIONS.md, "Versions": some updates have a step before them |
+| Update | `git pull`, `git lfs pull` (or the next tag), the API test or its result, `deploy/remote.sh backup`, `code`, `up` | The message of each new commit, and OPERATIONS.md, "Versions": some updates have a step before them |
 | Backups elsewhere | `deploy/remote.sh backup target <name> <folder>` or `<user>@<machine>:<folder>`, `backup test`; how often: the page Backup | DEPLOY.md, step 6b |
 | Back to the version before | `deploy/remote.sh rollback` says what is lost, and asks. The user answers | OPERATIONS.md, "Versions" |
 | Something is wrong | `deploy/remote.sh status`, `logs [service]` | OPERATIONS.md, "When something is wrong" |
 | New certificate | Every two years, 30 days before | OPERATIONS.md, "Renewing the Microsoft credential" |
-| Remove | Stop the tunnel, last backup, `pull`, `stop`, `setup --remove-job`; then two commands that name our project alone. Each with a yes: the data is gone. At Cloudflare and in Entra the user removes tunnel, record, rules and app | OPERATIONS.md, "A shared host", "Leaving the host" |
+| Remove | Stop the tunnel, last backup, `pull`, `stop`, `setup --remove-job`; then two commands that name our project alone. Each with a yes: the data is gone. At Cloudflare, and in Entra or the Google console, the user removes tunnel, record, rules and app | OPERATIONS.md, "A shared host", "Leaving the host" |

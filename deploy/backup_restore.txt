@@ -22,9 +22,13 @@ while read -r file piece rest; do
 done < db/LIST
 createdb -T template0 anser_restored
 pg_restore -d anser_restored --no-owner --no-privileges --exit-on-error "$work/dump"
+psql -d anser_restored -qtAX -v ON_ERROR_STOP=1 <<'SQL'
+-- AFTER
+SQL
 psql -d anser_restored -Atc "select 'RESTORED: ' || count(*) || ' messages, the newest of ' || max(created_at) from messages"
 )
 
 No GOOD: a file is damaged or missing; take another backup. After any other error: dropdb anser_restored, then again.
-Before a hub runs on it: keys that were given out since then would be given out again, and access that was taken away
-since then is back. deploy/OPERATIONS.md, "A restore", or let the hub's own command do it: deploy/remote.sh restore.
+A hub may run on it: what stands between <<'SQL' and SQL ends every browser session, keeps keys and codes from being given out a
+second time, and makes public groups private (a NOTE names them). But access that was taken away since then is back:
+deploy/OPERATIONS.md, "A restore". The hub's own command does all of this and lists what is back: deploy/remote.sh restore.

@@ -1,6 +1,7 @@
 /** Files on their way from the message box: `stores/outbox.ts` and what it stands on. */
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../../src/api/client.ts'
 import type { HelpOut, MessageOut } from '../../src/api/types.ts'
 import { dropped } from '../../src/lib/drop.ts'
 import { Away, hasPreview, hasThumb, pictureOf } from '../../src/lib/pictures.ts'
@@ -160,7 +161,6 @@ describe('attached files', () => {
     const post = vi.fn(async (list: string[]) => {
       if (late) {
         late = false
-        const { ApiError } = await import('../../src/api/client.ts')
         throw new ApiError(404, 'FILE_NOT_FOUND', '')
       }
       return { items: messagesFor(list), next: null }
@@ -195,7 +195,6 @@ describe('attached files', () => {
     await threads.refresh(KEY)
     drafts.message(KEY).text = 'Look.'
     await outbox.attach(KEY, [some('a.txt')])
-    const { ApiError } = await import('../../src/api/client.ts')
     const lose = async (list: string[]) => {
       all.push(...messagesFor(list, 'Look.'))
       throw new ApiError(0, 'NETWORK', '')
@@ -214,7 +213,6 @@ describe('attached files', () => {
     await threads.refresh(KEY)
     drafts.message(KEY).text = 'Look.'
     await outbox.attach(KEY, [some('a.txt')])
-    const { ApiError } = await import('../../src/api/client.ts')
     const lose = async (list: string[]) => {
       all.push(...messagesFor(list, 'Look.'))
       throw new ApiError(0, 'NETWORK', '')
@@ -223,6 +221,27 @@ describe('attached files', () => {
     drafts.message(KEY).text = 'Look. And the second page, please.'
     await threads.refresh(KEY)
     expect([outbox.parcel(KEY).items, drafts.message(KEY).text]).toEqual([[], 'Look. And the second page, please.'])
+  })
+
+  it('as a reply: once they are seen to have arrived it is over, but not another one that was chosen since', async () => {
+    const [first, second] = [message(), message()]
+    const all: MessageOut[] = [first, second]
+    hub({ 'GET /groups/g-1/messages': () => ({ items: [...all].reverse(), next: null, later: null }) })
+    const [outbox, threads, drafts] = [useOutbox(), useThreads(), useDrafts()]
+    await threads.refresh(KEY)
+    const lose = async (list: string[]) => {
+      all.push({ ...messagesFor(list, 'Look.')[0]!, reply_to: first })
+      throw new ApiError(0, 'NETWORK', '')
+    }
+    for (const since of [undefined, second]) {
+      await outbox.attach(KEY, [some('a.txt')])
+      drafts.message(KEY).text = 'Look.'
+      drafts.answer(KEY, first, { id: 'a-1', name: 'one' })
+      await expect(outbox.send(KEY, lose)).rejects.toMatchObject({ code: 'NETWORK' })
+      if (since) drafts.answer(KEY, since)
+      await threads.refresh(KEY)
+      expect([drafts.message(KEY).text, drafts.message(KEY).to, drafts.message(KEY).reply?.id]).toEqual(['', 'all', since?.id])
+    }
   })
 
   it('are gone with the account: uploads stop, and only their names wait for its return', async () => {

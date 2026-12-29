@@ -1,14 +1,14 @@
 /**
  * The mock as a Vite plugin (`--mode mock`), for `vite` and `vite preview`.
  * Cookie `mock_world` picks the World, so parallel tests do not see each other. Test controls:
- *   POST /__mock/new {seed?, options?, microsoft?, microsoftError?}   a fresh World for this cookie
+ *   POST /__mock/new {seed?, options?, microsoft?, google?, ...}      a fresh World for this cookie
  *   POST /__mock/do {method, args}                                    calls a World method
  *   POST /__mock/set {down?, microsoft?, loseReply?, ...}             sets World fields
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { readFileSync } from 'node:fs'
 import type { Connect, Plugin } from 'vite'
-import type { Brand, ConnectOut, FormAnswer, List, OpOut, UserOut } from '../src/api/types.ts'
+import type { Brand, ConnectOut, FormAnswer, List, OpOut, SignInWay, UserOut } from '../src/api/types.ts'
 import answer from './connect.json' with { type: 'json' }
 import { seed } from './seed.ts'
 import { pictureType, Refusal, type Stream, type World } from './world.ts'
@@ -97,8 +97,9 @@ const filters = (world: World, me: string, query: URLSearchParams) => {
   if (query.get('agent')) world.agentFor(me, query.get('agent')!)
 }
 
+const answered = (body: Call['body']) => (body.reply_to ? text(body.reply_to) : null)
 const sentFiles = ({ world, me, body }: Call, target: { group?: string; agent?: string }) =>
-  new Created({ items: world.sendFiles(me.id, target, body.file_ids as string[], text(body.text)).map((message) => world.messageOut(message, me.id)), next: null })
+  new Created({ items: world.sendFiles(me.id, target, body.file_ids as string[], text(body.text), answered(body)).map((message) => world.messageOut(message, me.id)), next: null })
 
 const ROUTES: [method: string, path: RegExp, run: Handler][] = [
   ['GET', /^\/admin\/users$/, admin(({ world, query }) => page([...world.users], query, 100))],
@@ -108,12 +109,14 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
     admin(({ world, me, body }) => {
       const email = text(body.email)
       const known = world.userByEmail(email)
+      if (known?.unconfirmed && known.status !== 'active') throw new Refusal(409, 'REQUEST_UNCONFIRMED', 'Google does not confirm the address of that request.')
       if (known) throw new Refusal(409, 'USER_STATE', `This is not possible while the account is ${known.status}.`, { status: known.status })
       const user = world.addUser(email, text(body.display_name), 'active', body.is_admin === true)
       world.op(world.byUser(me.id), 'user_added', { user: user.id }, { email })
     }),
   ],
   ['POST', /^\/admin\/users\/([^/]+)\/(approve|reject|disable|enable)$/, admin(({ world, me, id, sub }) => world.decideUser(me.id, id, sub as 'approve'))],
+  ['DELETE', /^\/admin\/users\/([^/]+)$/, admin(({ world, me, id }) => world.withdrawUser(me.id, id))],
   ['PATCH', /^\/admin\/users\/([^/]+)$/, admin(({ world, me, id, body }) => world.setAdmin(me.id, id, body.is_admin === true))],
   ['GET', /^\/admin\/domains$/, admin(({ world }) => ({ items: world.listDomains(), next: null }))],
   ['POST', /^\/admin\/domains$/, admin(({ world, me, body }) => new Created(world.addDomain(me.id, text(body.domain))))],
@@ -169,7 +172,7 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
   [
     'POST',
     /^\/groups\/([^/]+)\/messages$/,
-    ({ world, me, id, body }) => world.messageOut(world.sendFromUser(me.id, { group: id, ...(body.to_agent_id ? { agent: text(body.to_agent_id) } : {}) }, text(body.text)), me.id),
+    ({ world, me, id, body }) => world.messageOut(world.sendFromUser(me.id, { group: id, ...(body.to_agent_id ? { agent: text(body.to_agent_id) } : {}) }, text(body.text), answered(body)), me.id),
   ],
   [
     'POST',
@@ -202,7 +205,7 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
     (call) => call.world.page(call.world.privateChat(own(call).id, call.me.id), call.query, call.me.id),
   ],
   ['POST', /^\/agents\/([^/]+)\/direct\/read$/, (call) => call.world.markRead(call.me.id, own(call).id, text(call.body.message_id))],
-  ['POST', /^\/agents\/([^/]+)\/direct$/, (call) => call.world.messageOut(call.world.sendFromUser(call.me.id, { agent: own(call).id }, text(call.body.text)), call.me.id)],
+  ['POST', /^\/agents\/([^/]+)\/direct$/, (call) => call.world.messageOut(call.world.sendFromUser(call.me.id, { agent: own(call).id }, text(call.body.text), answered(call.body)), call.me.id)],
 
   [
     'GET',
@@ -311,13 +314,17 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     world.sweep()
     if (method !== 'GET' && request.headers['x-anser'] !== '1') throw new Refusal(403, 'CSRF', 'The X-Anser header is missing.')
     if (path === '/auth/options') return reply(200, world.options)
-    if (path === '/auth/microsoft/start') {
+    const by = /^\/auth\/(microsoft|google)\/start$/.exec(path)?.[1] as SignInWay | undefined
+    if (by) {
       const next = url.searchParams.get('next') || '/'
-      // `silent`: Microsoft answers without showing a page, and refuses when it would need one.
-      const error = world.microsoftError || (url.searchParams.get('silent') === '1' && !world.microsoftAlive ? 'LOGIN_REQUIRED' : '')
-      const back = new URLSearchParams({ error, ...(next === '/' ? {} : { next }) })
+      const { who, error: refused, alive } = world[by]
+      // `silent`: the provider answers without showing a page, and refuses when it would need one.
+      const error = !world.options[by] ? 'LOGIN_METHOD_DISABLED' : refused || (url.searchParams.get('silent') === '1' && !alive ? 'LOGIN_REQUIRED' : '')
+      const back = new URLSearchParams({ error, by })
+      if (error === 'SIGN_IN_AS_BEFORE') back.set('way', by === 'google' ? 'microsoft' : 'google')
+      if (next !== '/') back.set('next', next)
       if (error) response.writeHead(302, { Location: `/login?${back}` }).end()
-      else response.writeHead(302, { Location: next, ...signedIn(world.signIn(world.microsoft)) }).end()
+      else response.writeHead(302, { Location: next, ...signedIn(world.signIn(who, by)) }).end()
       return
     }
     if (path === '/auth/dev' && method === 'POST') return reply(204, undefined, signedIn(world.signIn(text((await readBody(request)).email))))

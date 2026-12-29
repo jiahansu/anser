@@ -18,6 +18,6 @@
       "none": "No agent has joined yet."
     },
     "chatAria": "Private chat: {name}",
-    "connect": "Connect an agent"
+    "connect": "Connect a new agent"
   }
 }

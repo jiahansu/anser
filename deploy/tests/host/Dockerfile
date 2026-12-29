@@ -2,12 +2,13 @@
 # Compose and buildx plugins, which talks to the Docker engine of the machine that runs the tests (its socket is mounted
 # at /mnt/docker.sock). The user "deploy" is in the group of that socket and has no other right. The same image plays the
 # machine that backups go to.
+# run.sh builds it on an older Ubuntu, too (UBUNTU=24.04).
 #   --target cron      cron; no systemd
 #   --target systemd   systemd as the first process, with user sessions and a stand-in docker.service; no cron
 #   --target both      systemd, and cron as one of its services: what most servers have
 FROM docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 AS docker
 
-FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 AS base
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS base
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl fuse3 iproute2 iptables openssh-server openssl rsync sshfs \
     && rm -rf /var/lib/apt/lists/* \

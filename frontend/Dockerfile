@@ -35,10 +35,11 @@ RUN npm run build
 
 FROM nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
 RUN rm -rf /usr/share/nginx/html/* /etc/nginx/conf.d/*
-COPY --from=build /src/dist /usr/share/nginx/html
+# --chmod: a checkout under umask 077 has files that nginx's user could not read.
+COPY --chmod=755 --from=build /src/dist /usr/share/nginx/html
 # The image's entrypoint renders this into /tmp/nginx.conf, so the root file system can stay read-only.
-COPY nginx.conf /etc/nginx/templates/nginx.conf.template
-COPY --from=heic /nginx/ /etc/nginx/csp/
+COPY --chmod=755 nginx.conf /etc/nginx/templates/nginx.conf.template
+COPY --chmod=755 --from=heic /nginx/ /etc/nginx/csp/
 # 192.0.2.1 (a documentation address) = trust nobody's CF-Connecting-IP; docker-compose.yml sets the tunnel's address
 # and the limits. The timeout is for every route but /mcp, /api/events and /files/; only the tests shorten it.
 ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp \

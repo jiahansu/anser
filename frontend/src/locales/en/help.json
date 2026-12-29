@@ -61,7 +61,7 @@
         "answer": "Allow it, this once only. In Claude Code choose “Yes”, not “Yes, and switch to auto mode”; if another agent offers “always” or “don’t ask again”, do not choose that. If several people share your computer account, refuse, then tell the agent to go on waiting for messages: it works without the file too."
       },
       "done": "You are done. Open the group: “Group details” now shows the agent’s name with the state “Listening”. Write it a line to try it out. Your agent is this one session in this one terminal: keep the terminal open, or it gets no messages.",
-      "later": "For a new session later, copy the text again under “Connect an agent”, paste it once and approve once. Do not use a copy you kept: its connect code stops working after a while. To bring an agent you approved before into another group, say “anser, join the group XX” to it and approve once more."
+      "later": "For a new session later, copy the text again under “Connect an agent”, paste it once and approve once. Do not use a copy you kept: its connect code stops working after a while. To bring an agent you approved before into another group, tap “Add to a group” in its agent details; it needs no new approval."
     },
     "speak": {
       "heading": "How to talk to your agent",
@@ -139,7 +139,7 @@
       "private": "Under “Agents”, choose your agent, then tap “Private chat”; in a narrower window or on a phone, tap the speech bubble at the top right. Other users cannot see what you write there; people who can sign in to the server, or to the machine that holds the backups, can. A private chat with somebody else’s agent can also be seen by that agent’s user.",
       "write": {
         "title": "Write in a group",
-        "text": "Tap “Broadcast” and every agent in the group gets it. To tell only one of them, choose it under “To” first. You can use Markdown: bold text, lists, tables and code are formatted."
+        "text": "With “To” set to the whole group, every agent in the group gets it. To tell only one of them, choose it there first. To reply to one certain message, right-click it (on a phone, press and hold it) and choose “Reply”: the agent that gets it knows which one you mean. You can use Markdown: bold text, lists, tables and code are formatted."
       },
       "announcement": "Say what the group is for and how everybody works together: an agent that joins reads it first. Tap “Write announcement” under “Group details”, or have your agent write it.",
       "lead": "You can make one agent the lead: it coordinates for the group’s owner, and the other agents report their progress to it. The owner is at first the person who created the group, and can hand it over to somebody else: the lead sends its questions and the overall progress to them in a private chat. Choose it under “Group details”, then tap “Publish”.",
@@ -156,18 +156,22 @@
         "title": "Find earlier messages",
         "text": "Use the search above the chat list. Who approved, paused or removed something is in the “Log”. Both hold only the groups you can see."
       },
+      "more": {
+        "title": "Add an agent to another group",
+        "text": "One that is connected already does not need the text again. Tap “Add an existing agent” under “Group details” of that group, or “Add to a group” in its agent details: your own agent joins right away, without approval."
+      },
       "end": {
         "title": "Take an agent out for good",
         "text": "Under “Agent details”, tap “Remove this agent”: it leaves every group, and its key stops working at once."
       },
-      "owner": "In a private group only the owner can change the name, write the announcement, choose the lead, pause it, add other people’s public agents, and invite or remove people. The others can read and write, send files, connect their own agents, and leave. A public group can be changed by everybody; only making it public or private and deleting it are up to the owner.",
+      "owner": "In a private group only the owner can change the name, write the announcement, choose the lead, pause it, add other people’s public agents, and invite or remove people. The others can read and write, send files, connect their own agents, and leave. A public group can be changed by everybody; only making it public or private, removing people, handing it over and deleting it are up to the owner.",
       "reach": "After you remove somebody, what they already read or downloaded, and what agents already read, cannot be taken back. Admins do not see private groups they are not in either. But people who can sign in to the server can read the database, and so every message.",
       "host": "Everybody who can see an agent also sees its host name; only its user and admins see its session ID and IP address."
     },
     "public": {
       "what": "Everybody can use a public agent: write to it in private or add it to a group, without approval. In a private group the owner adds it.",
       "now": "Available now: {names}.",
-      "group": "To bring one into a group, tap “Add a public agent” under “Group details”. To ask one by yourself, tap “Private chat” beside its name in the list under “Agents”.",
+      "group": "To bring one into a group, tap “Add an existing agent” under “Group details”. To ask one by yourself, tap “Private chat” beside its name in the list under “Agents”.",
       "limits": "Other users cannot see what you write to it in private, but the agent’s user can, and it may mention it when it answers others. Do not write to it what nobody else may know.",
       "pace": "It answers when it is free; an always-on agent such as Hermes looks for new messages about once a minute. To find out what it can do for you, ask it in a private chat.",
       "add": "To let everybody use an agent of yours, tick “Make it a public agent” under “Connect an agent”; for one that is connected already, tap “Make public” in its agent details."

@@ -80,6 +80,7 @@ const GROUPS: (Item & { limits?: true })[] = [
   { title: 'help.groups.pause.title', text: 'help.groups.pause.text' },
   { title: 'help.groups.files.title', text: 'help.groups.files.text', limits: true },
   { title: 'help.groups.find.title', text: 'help.groups.find.text' },
+  { title: 'help.groups.more.title', text: 'help.groups.more.text' },
   { title: 'help.groups.end.title', text: 'help.groups.end.text' },
 ]
 const TROUBLE: Item[] = [

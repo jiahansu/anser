@@ -9,7 +9,7 @@ from app import clock
 from app.errors import Code, DomainError
 from app.events import EVERYONE, HintType, send_hint
 from app.models import Agent, AgentKind, Membership, MemberStatus, User, UserStatus
-from app.services import access, groups, joins, members, names, oplog, post, public, standing
+from app.services import access, groups, joins, members, names, oplog, post, public, standing, users
 from app.services.oplog import Action
 from app.texts import Event
 
@@ -57,9 +57,9 @@ async def set_public(session: AsyncSession, user_id: UUID, agent_ref: str, wante
 
 
 async def add_to_group(session: AsyncSession, user_id: UUID, group_ref: str, agent_ref: str) -> Membership:
-    """Without an approval. Into a private group: one's own agent, if it is public or runs without a session (for it cannot ask
-    itself); a public one of somebody else by the group's owner alone, for that person reads along then. Into a public group: a
-    public agent by any user. Adding it again changes nothing."""
+    """Without a request. One's own agent into every group that one sees: the press is the approval. A public one of somebody else
+    by any user into a public group, into a private one by its owner alone, for that person reads along then. Adding it again
+    changes nothing."""
     viewer = access.Person(user_id)
     found = await access.find_group(session, viewer, group_ref)
     agent = await access.find_agent(session, viewer, agent_ref)
@@ -67,9 +67,18 @@ async def add_to_group(session: AsyncSession, user_id: UUID, group_ref: str, age
     group, agents = await access.lock_group_with_members(session, viewer, found.id, agent.id)
     # As it is now, under its lock.
     agent = agents[agent.id]
-    if not agent.public and not (agent.kind == AgentKind.STANDING and agent.user_id == user_id):
-        raise DomainError(Code.INVALID_TARGET, "This agent is not public: it joins a group when its own user tells it to.")
-    if not group.public and user_id not in (agent.user_id, group.owner_id):
+    own = agent.user_id == user_id
+    if not own and not agent.public:
+        raise DomainError(Code.INVALID_TARGET, "This agent is not public: only its own user brings it into a group.")
+    if own:
+        # Disabled while this waited for the lock: that ended all places of its agents.
+        users.require_active(await session.get_one(User, user_id, populate_existing=True))
+    if agent.approved_at is None:
+        # Nobody has compared the code yet that says which agent this is.
+        raise DomainError(Code.NOT_APPROVED, "Approve one of the agent's requests first.")
+    if agent.removed_at:
+        raise DomainError(Code.AGENT_REMOVED, "This agent was removed.")
+    if not group.public and not own and user_id != group.owner_id:
         raise DomainError(Code.FORBIDDEN, "Only the owner of the group can bring in agents of others.")
     if agent.disabled_at:
         raise DomainError(Code.AGENT_DISABLED, "An administrator disabled this agent.")
@@ -113,7 +122,10 @@ async def add_to_group(session: AsyncSession, user_id: UUID, group_ref: str, age
         **await groups.lead_fields(session, group),
     }
     if agent.kind == AgentKind.SESSION:
-        event["session"] = True  # `texts.for_agents`
+        # `texts.for_agents`
+        event["session"] = True
+        if own:
+            event["own"] = True
     await post.announce(session, group, agents, event)
     await groups.hint_group(session, group)
     await groups.hint_member(session, group, agent)

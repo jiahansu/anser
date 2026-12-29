@@ -1,8 +1,8 @@
 /** Texts derived from API data, in the language in use: every sentence, date and count comes from the catalogues
     (`time`, `status`, `notices`). Pure but for that language: `now` is always an argument. */
-import type { AdminWarning, AgentOut, DirectChat, FileOut, FileState, FormAnswer, FormQuestion, GroupDetail, GroupOut, JoinOut, MemberOut, MessageOut, Presence, QuestionOut, Receipt, Sender, TodoOut, UserRef } from '../api/types.ts'
+import type { AdminWarning, AgentOut, DirectChat, FileOut, FileState, FormAnswer, FormQuestion, GroupDetail, GroupOut, JoinOut, MemberOut, MessageOut, Presence, QuestionOut, QuotedOut, Receipt, Sender, TodoOut, UserRef } from '../api/types.ts'
 import { eventText } from '../i18n/events.ts'
-import { list, t, tCode, type MessageKey } from '../i18n/index.ts'
+import { byName, list, t, tCode, type MessageKey } from '../i18n/index.ts'
 import { visible } from './announcement.ts'
 import { headOf, isFixed, lettered } from './forms.ts'
 import { parse, plain } from './markdown.ts'
@@ -161,7 +161,7 @@ export function shortName(name: string): string {
   return [...text].slice(0, 2).join('') || '?'
 }
 
-export function senderName(message: Pick<MessageOut, 'mine' | 'sender'>): string {
+export function senderName(message: Pick<QuotedOut, 'mine' | 'sender'>): string {
   return message.mine ? t('common.you') : message.sender.name
 }
 
@@ -207,7 +207,7 @@ export function fileNote(file: Pick<FileOut, 'state' | 'expires_at' | 'deleted_b
 }
 
 /** A message as one line of text: a file by its name, then the sender's note; a system message and a form in the page's words. */
-export function lineOf(message: Pick<MessageOut, 'text' | 'file'> & Partial<Pick<MessageOut, 'kind' | 'event' | 'question' | 'group' | 'to'>>): string {
+export function lineOf(message: Pick<QuotedOut, 'text' | 'file'> & Partial<Pick<MessageOut, 'kind' | 'event' | 'question' | 'group' | 'to'>>): string {
   const { kind, question } = message
   if (kind === 'question' && question) return questionLine(question)
   if (kind === 'answer' && question?.answers) return (question.form?.length ?? 0) > 1 ? t('status.line.formAnswer', { text: inShort(question.text) }) : oneLine(formText(question, question.answers))
@@ -271,10 +271,13 @@ export const canRemove = (agent: Pick<AgentOut, 'kind' | 'owner'>, me: Me): bool
 /** The agents that leave a private group together with this person: all of them, also those that somebody else brought in. */
 export const agentsOf = (group: Pick<GroupDetail, 'members'>, uid: string | undefined): string[] =>
   group.members.filter((member) => member.owner.id === uid).map((member) => member.name)
-/** Bring into a group without its asking: a public one, and one's own without a session, which cannot ask. Other people's only by
-    whoever may change the group. */
-export const canBringIn = (agent: Pick<AgentOut, 'kind' | 'public' | 'owner'>, group: Place, me: string | undefined): boolean =>
-  agent.owner.id === me ? agent.public || agent.kind === 'standing' : agent.public && mayChange(group, me)
+/** Bring into a group without its asking: one's own, while its key works; a public one of others by whoever may change the group. */
+export const canBringIn = (agent: Pick<AgentOut, 'public' | 'owner' | 'removed'>, group: Place, me: string | undefined): boolean =>
+  !agent.removed && (agent.owner.id === me || (agent.public && mayChange(group, me)))
+/** Who can answer comes first. */
+export const PRESENCES: Presence[] = ['listening', 'idle', 'offline']
+export const byPresence = (a: Pick<AgentOut, 'presence' | 'name'>, b: Pick<AgentOut, 'presence' | 'name'>): number =>
+  PRESENCES.indexOf(a.presence) - PRESENCES.indexOf(b.presence) || byName(a.name, b.name)
 /** Write to it in private: its own user, everybody to a public one, and a group's owner to its lead (`AgentDetail`). */
 export const canChat = (agent: Pick<AgentOut, 'owner' | 'public'> & { leads_for_you?: boolean }, me: string | undefined): boolean =>
   agent.public || agent.owner.id === me || !!agent.leads_for_you
@@ -335,6 +338,8 @@ export function copiedText({ kind, text, question }: Pick<MessageOut, 'kind' | '
   if (kind === 'system' || kind === 'announcement') return ''
   return visible(kind === 'question' && question ? askedText(question) : kind === 'answer' && question?.answers ? formText(question, question.answers) : text)
 }
+/** Whether a reply to it can be written: not to what the hub says, and a question that waits has its own place for the answer. */
+export const answerable = ({ kind, question }: Pick<MessageOut, 'kind' | 'question'>): boolean => kind !== 'system' && kind !== 'announcement' && !(kind === 'question' && question?.status === 'open')
 const askedLine = (text: string, form: QuestionOut['form']): string => (form && form.length > 1 ? t('status.line.form', { text, n: form.length }) : text)
 /** What is asked, on one line: the heading, and how many when there are several. */
 export const questionLine = ({ text, form }: Pick<QuestionOut, 'text' | 'form'>): string => askedLine(inShort(text), form)

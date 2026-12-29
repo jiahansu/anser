@@ -37,6 +37,7 @@ const missing = computed(() => directory.lost.has(props.gid))
 const may = computed(() => !!group.value && !group.value.deleted && mayChange(group.value, session.me?.id))
 const mine = computed(() => !!group.value && isOwner(group.value, session.me?.id))
 const inviting = ref(false)
+const composer = ref<InstanceType<typeof MessageComposer>>()
 const known = computed(() => group.value ?? chats.chats?.groups.find((item) => item.id === props.gid))
 const name = computed(() => (known.value ? chats.label(known.value) : t('common.label.group')))
 const subtitle = computed(() => {
@@ -155,7 +156,7 @@ watch(
     </section>
     <AnnouncementBar v-if="group?.announcement" :key="`a:${gid}`" :group="group" @edit="announcing = true" />
     <AnnouncementDialog v-if="group && !group.deleted" :key="`d:${gid}`" v-model:open="announcing" :group="group" @closed="settle" />
-    <MessageList :key="gid" :class="{ low: group?.announcement }" :thread-key="`g:${gid}`" :name="name" context="group" :lead="group?.lead?.id" :target="String(route.query.m ?? '')" @seen="seen">
+    <MessageList :key="gid" :class="{ low: group?.announcement }" :thread-key="`g:${gid}`" :name="name" context="group" :lead="group?.lead?.id" :target="String(route.query.m ?? '')" :writable="!!group && !group.deleted" @seen="seen" @reply="composer?.answer($event)">
       <template v-if="group && !group.member_count && !group.deleted" #empty>
         <div class="card start">
           <h3>{{ t('common.empty.members') }}</h3>
@@ -169,7 +170,7 @@ watch(
       </template>
     </MessageList>
     <InviteDialog v-if="group && mine" v-model:open="inviting" :group="group" @invited="load" />
-    <MessageComposer v-if="group && !group.deleted" :key="gid" :thread-key="`g:${gid}`" :group="group" />
+    <MessageComposer v-if="group && !group.deleted" ref="composer" :key="gid" :thread-key="`g:${gid}`" :group="group" />
   </template>
 </template>
 

@@ -56,6 +56,7 @@ class NewPerson(Body):
 class NewMessage(Body):
     text: str
     to_agent_id: str | None = None
+    reply_to: UUID | None = None
 
 
 class NewAnnouncement(Body):
@@ -69,6 +70,7 @@ class NewFiles(Body):
     file_ids: list[str]
     text: str = ""
     to_agent_id: str | None = None
+    reply_to: UUID | None = None
 
 
 class ReadUpTo(Body):
@@ -194,13 +196,15 @@ async def messages_of(me: Me, gid: GroupId, session: Session, at: Page) -> Messa
 
 @router.post("/groups/{gid}/messages", status_code=201)
 async def send(me: Me, gid: GroupId, body: NewMessage, session: Session) -> MessageOut:
-    message = await messages.send_by_user(session, me.id, gid, body.text, to_agent=body.to_agent_id)
+    message = await messages.send_by_user(session, me.id, gid, body.text, to_agent=body.to_agent_id, reply_to=body.reply_to)
     return await shapes.one_message(session, message, me)
 
 
 @router.post("/groups/{gid}/files", status_code=201)
 async def send_files(me: Me, gid: GroupId, body: NewFiles, session: Session) -> Listing[MessageOut]:
-    sent = await attachments.send_to_group(session, me, gid, body.file_ids, body.text, to_agent=body.to_agent_id)
+    sent = await attachments.send_to_group(
+        session, me, gid, body.file_ids, body.text, to_agent=body.to_agent_id, reply_to=body.reply_to
+    )
     return await shapes.sent(session, sent, me)
 
 
@@ -244,10 +248,10 @@ async def kick(me: Me, gid: GroupId, aid: AgentId, session: Session) -> None:
 
 
 @router.post("/groups/{gid}/members", status_code=204)
-async def add_public_agent(me: Me, gid: GroupId, body: NewMember, session: Session) -> None:
+async def add_agent(me: Me, gid: GroupId, body: NewMember, session: Session) -> None:
     await sharing.add_to_group(session, me.id, gid, agent_ref(body.agent_id))
 
 
 @router.delete("/groups/{gid}/members/{aid}", status_code=204)
-async def take_out_public_agent(me: Me, gid: GroupId, aid: AgentId, session: Session) -> None:
+async def take_out_agent(me: Me, gid: GroupId, aid: AgentId, session: Session) -> None:
     await sharing.take_out(session, me.id, gid, aid)

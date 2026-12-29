@@ -210,6 +210,20 @@ export async function colleague(mock: Mock, name = 'API v2 遷移'): Promise<str
   await mock.do('open', name)
   return (await mock.do<'userByEmail', { id: string }>('userByEmail', 'chen@example.com')).id
 }
+/** What can be done with a message, opened as a hand does it: the right mouse button, or a finger that stays where it is. */
+export async function messageMenu(page: Page, message: Locator, phone: boolean): Promise<Locator> {
+  const [menu, on] = [page.locator('.message-menu'), message.locator('time').last()]
+  await on.scrollIntoViewIfNeeded()
+  if (phone) {
+    const box = (await on.boundingBox())!
+    const finger = { pointerType: 'touch', isPrimary: true, clientX: box.x + 4, clientY: box.y + 4 }
+    await on.dispatchEvent('pointerdown', finger)
+    await expect(menu).toBeVisible()
+    await on.dispatchEvent('pointerup', finger)
+  } else await on.click({ button: 'right' })
+  await expect(menu).toBeVisible()
+  return menu
+}
 export const announced = (page: Page) => page.locator('[aria-live=polite]').last()
 
 /** `link`: the name of the link to the info pane where the page is not in zh-TW. */

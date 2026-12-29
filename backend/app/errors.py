@@ -88,12 +88,21 @@ class Code(StrEnum):
     FORBIDDEN = "FORBIDDEN"
     USER_NOT_FOUND = "USER_NOT_FOUND"
     USER_STATE = "USER_STATE"
+    # Not one to withdraw: somebody signed in with it, or wrote to it.
+    ACCOUNT_USED = "ACCOUNT_USED"
     LAST_ADMIN = "LAST_ADMIN"
     WRONG_TENANT = "WRONG_TENANT"
     IDENTITY_CONFLICT = "IDENTITY_CONFLICT"
+    # A second way to sign in, to an account that is there (services/users.py, `_may_join`).
+    EMAIL_NOT_VERIFIED = "EMAIL_NOT_VERIFIED"
+    ADDRESS_NOT_PROVEN = "ADDRESS_NOT_PROVEN"
+    SIGN_IN_AS_BEFORE = "SIGN_IN_AS_BEFORE"
+    # An administrator adds the address of a request for which Google does not vouch.
+    REQUEST_UNCONFIRMED = "REQUEST_UNCONFIRMED"
     # The administrators' list of e-mail domains that need no approval.
     DOMAIN_EXISTS = "DOMAIN_EXISTS"
     TOO_MANY_DOMAINS = "TOO_MANY_DOMAINS"
+    DOMAIN_OF_ANYBODY = "DOMAIN_OF_ANYBODY"
     DOMAIN_NOT_FOUND = "DOMAIN_NOT_FOUND"
     # "Back up now": one runs or is asked for; the host gave no sign of life, so it would never start.
     BACKUP_RUNNING = "BACKUP_RUNNING"

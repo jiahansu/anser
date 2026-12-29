@@ -8,6 +8,7 @@ Never sent, they go within an hour (`files.forget`); taken out again on the page
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import timedelta
 from pathlib import PurePosixPath
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -67,7 +68,14 @@ def _name(given: str) -> str:
 
 
 async def send_to_group(
-    session: AsyncSession, user: User, group_ref: str, file_refs: Sequence[str], text: str, *, to_agent: str | None = None
+    session: AsyncSession,
+    user: User,
+    group_ref: str,
+    file_refs: Sequence[str],
+    text: str,
+    *,
+    to_agent: str | None = None,
+    reply_to: UUID | None = None,
 ) -> list[Message]:
     """In the order they were posted. The same rules as `messages.send_by_user`."""
     group = await access.find_group(session, access.Person(user.id), group_ref, deleted_ok=True)
@@ -76,12 +84,14 @@ async def send_to_group(
         return message.group_id == group.id and to == (checks.ref(to_agent) if to_agent is not None else None)
 
     async def send(letters: Sequence[Letter]) -> list[Message]:
-        return await messages.send_letters_by_user(session, user.id, group_ref, letters, to_agent=to_agent)
+        return await messages.send_letters_by_user(session, user.id, group_ref, letters, to_agent=to_agent, reply_to=reply_to)
 
-    return await _send(session, user, file_refs, text, send, same_place)
+    return await _send(session, user, file_refs, text, send, same_place, reply_to)
 
 
-async def send_to_agent(session: AsyncSession, user: User, agent_ref: str, file_refs: Sequence[str], text: str) -> list[Message]:
+async def send_to_agent(
+    session: AsyncSession, user: User, agent_ref: str, file_refs: Sequence[str], text: str, *, reply_to: UUID | None = None
+) -> list[Message]:
     """In the private chat of the two. The same rules as `messages.send_directly`."""
     agent = await messages.private_agent(session, user.id, agent_ref)
 
@@ -89,13 +99,19 @@ async def send_to_agent(session: AsyncSession, user: User, agent_ref: str, file_
         return message.chat_agent_id == agent.id
 
     async def send(letters: Sequence[Letter]) -> list[Message]:
-        return await messages.send_letters_directly(session, user.id, agent_ref, letters)
+        return await messages.send_letters_directly(session, user.id, agent_ref, letters, reply_to=reply_to)
 
-    return await _send(session, user, file_refs, text, send, same_place)
+    return await _send(session, user, file_refs, text, send, same_place, reply_to)
 
 
 async def _send(
-    session: AsyncSession, user: User, file_refs: Sequence[str], text: str, send: _Way, same_place: _Same
+    session: AsyncSession,
+    user: User,
+    file_refs: Sequence[str],
+    text: str,
+    send: _Way,
+    same_place: _Same,
+    reply_to: UUID | None,
 ) -> list[Message]:
     text = checks.text(text) if checks.repair(text).strip() else ""
     refs = list(dict.fromkeys(file_refs))
@@ -111,7 +127,10 @@ async def _send(
         raise files.unknown()
     mine = [found[ref] for ref in refs]
     if any(file.state != FileState.PENDING for file in mine):
-        return await _sent_before(session, mine, text, same_place)
+        sent = await _sent_before(session, mine, text, same_place)
+        if sent[0].reply_to_id != reply_to:
+            raise files.unknown()
+        return sent
     now = clock.now()
     if any(file.uploaded_at is None or file.upload_until <= now for file in mine):
         raise files.unknown()

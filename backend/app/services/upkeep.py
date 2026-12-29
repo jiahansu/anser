@@ -136,10 +136,12 @@ async def silent_before(session: AsyncSession) -> datetime:
 
 
 async def silent_agents(session: AsyncSession) -> list[UUID]:
-    """Session agents, public or in some group, that nobody heard of for days: their terminal is closed, and nothing else
-    tells."""
+    """Session agents, public or in some group for as long, that nobody heard of for days: their terminal is closed, and nothing
+    else tells."""
     cutoff = await silent_before(session)
-    member = exists().where(Membership.agent_id == Agent.id, Membership.status == MemberStatus.ACTIVE)
+    member = exists().where(
+        Membership.agent_id == Agent.id, Membership.status == MemberStatus.ACTIVE, Membership.joined_at <= cutoff
+    )
     query = select(Agent.id).where(
         Agent.kind == AgentKind.SESSION,
         func.coalesce(Agent.last_seen_at, Agent.created_at) <= cutoff,

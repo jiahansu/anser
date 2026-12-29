@@ -17,5 +17,6 @@
     "noEmit": true,
     "tsBuildInfoFile": "./node_modules/.tmp/node.tsbuildinfo"
   },
-  "include": ["*.config.ts", "mock/**/*.ts", "tests/**/*.ts", "src/api/**/*.ts", "src/lib/**/*.ts", "src/stores/**/*.ts"]
+  "contentMappers": [{ "package": "@vue/content-mapper" }],
+  "include": ["src/env.d.ts", "*.config.ts", "mock/**/*.ts", "tests/**/*.ts", "src/api/**/*.ts", "src/lib/**/*.ts", "src/stores/**/*.ts"]
 }

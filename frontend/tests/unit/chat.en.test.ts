@@ -24,7 +24,7 @@ import { useSession } from '../../src/stores/session.ts'
 import { useThreads } from '../../src/stores/threads.ts'
 import { agent, fakeFetch, file, formQuestion, group, message, person, question, Reply, user } from './samples.ts'
 
-const ME: MeOut = { id: 'u-1', email: 'lin@example.com', display_name: 'lin', status: 'active', is_admin: true, created_at: '2026-01-01T00:00:00Z', last_login_at: null, admins: null }
+const ME: MeOut = { id: 'u-1', email: 'lin@example.com', display_name: 'lin', status: 'active', is_admin: true, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, admins: null }
 const member = (id: string, over: Partial<MemberOut> = {}): MemberOut => ({ ...agent(id), is_lead: false, brought_in: false, joined_at: '2026-01-01T00:00:00Z', ...over })
 const detail = (members: MemberOut[], over: Partial<GroupDetail> = {}): GroupDetail => ({ ...group('g-1', { name: 'Release', member_count: members.length, online_count: members.length }), members, announcement: null, people: [{ ...person('u-1', 'lin'), is_owner: true, since: '2026-01-01T00:00:00Z' }], guests: null, invited: [], ...over })
 
@@ -123,7 +123,7 @@ describe('the composer in English', () => {
     expect(options(root)[0]).toBe('Whole group (2 agents)')
     expect(options(show(MessageComposer, { threadKey: 'g:g-2', group: detail(members.slice(0, 1)) }))[0]).toBe('Whole group (1 agent)')
     expect(options(show(MessageComposer, { threadKey: 'g:g-3', group: detail([]) }))[0]).toBe('Whole group (0 agents)')
-    expect([box(root).placeholder, words(root.querySelector('.send'))]).toEqual(['To the whole group', 'Broadcast'])
+    expect([box(root).placeholder, root.querySelector('.send')!.getAttribute('aria-label')]).toEqual(['To the whole group', 'Broadcast'])
   })
 
   it('says that a message to one agent is no secret, and sends instead of broadcasting', async () => {
@@ -133,7 +133,7 @@ describe('the composer in English', () => {
     await nextTick()
     const hint = root.querySelector('.hint')!
     expect(words(hint)).toBe('Only codex-test receives this, but everyone who can see this group can read it. Use a private chat for what others should not see.')
-    expect([box(root).placeholder, box(root).getAttribute('aria-describedby') === hint.id, words(root.querySelector('.send'))]).toEqual(['Only to codex-test', true, 'Send'])
+    expect([box(root).placeholder, box(root).getAttribute('aria-describedby') === hint.id, root.querySelector('.send')!.getAttribute('aria-label')]).toEqual(['Only to codex-test', true, 'Send'])
   })
 
   it('keeps the name of an agent that left, and says that somebody else must be chosen', async () => {
@@ -145,7 +145,7 @@ describe('the composer in English', () => {
 
   it('writes to the agent of a private chat by its name', () => {
     const root = show(MessageComposer, { threadKey: 'd:a-1', agent: { id: 'a-1', name: 'Helper' }, note: t('direct.ended', { name: 'Helper' }) })
-    expect([box(root).placeholder, words(root.querySelector('.send')), root.querySelector('select')]).toEqual(['Message Helper', 'Send', null])
+    expect([box(root).placeholder, root.querySelector('.send')!.getAttribute('aria-label'), root.querySelector('select')]).toEqual(['Message Helper', 'Send', null])
     expect(words(root.querySelector('.hint'))).toBe('Helper is no longer in any group. If its session has ended or it was removed, nobody will read messages sent here.')
   })
 })
@@ -396,7 +396,7 @@ describe('the agent list in English', () => {
     expect(all(root, '.entry .tiny')).toEqual(['wang: Group', 'lin: Release, Night run', 'chen: No group that you can see'])
     const chat = root.querySelector('a.btn[aria-label]:not(.icon-only)')!
     expect([words(chat), chat.getAttribute('aria-label')]).toEqual(['Private chat', 'Private chat: Helper'])
-    expect(root.querySelector('.head a.btn')!.getAttribute('aria-label')).toBe('Connect an agent')
+    expect(root.querySelector('.head a.btn')!.getAttribute('aria-label')).toBe('Connect a new agent')
   })
 
   it('says why the list is empty', async () => {
@@ -424,13 +424,14 @@ describe('the texts of conversations', () => {
     ['groupInfo.takeOut.action', 'groupInfo.takeOut.aria'],
     ['file.download.action', 'file.download.aria'],
     ['common.action.delete', 'file.delete.aria'],
-    ['addPublic.add.action', 'addPublic.add.aria'],
+    ['addAgent.add.action', 'addAgent.add.aria'],
+    ['joinGroup.join', 'joinGroup.aria'],
     ['common.label.privateChat', 'agentList.chatAria'],
   ]
 
   it.each(LOCALES)('name every such button by its visible word in %s', async (language) => {
     await setLocale(language)
-    expect(NAMED.filter(([seen, name]) => !t(name, { name: 'X' }).includes(t(seen))).map(([, name]) => name)).toEqual([])
+    expect(NAMED.filter(([seen, name]) => !t(name, { name: 'X', group: 'X' }).includes(t(seen))).map(([, name]) => name)).toEqual([])
   })
 
 })

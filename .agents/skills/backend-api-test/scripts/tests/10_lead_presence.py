@@ -326,8 +326,13 @@ def t10_8() -> str:
 
 
 def silent(agent: Agent, period: str) -> None:
-    """Not heard of for that long (time travel)."""
+    """Not heard of for that long, and in its groups since before (time travel): where its user brings it in meanwhile, the time
+    counts from then."""
     hub.shift(f"UPDATE agents SET last_seen_at = now() - interval '{period}', listen_until = NULL WHERE public_id = '{agent.id}'")
+    hub.shift(
+        f"UPDATE memberships SET joined_at = least(joined_at, now() - interval '{period}') "
+        f"WHERE agent_id = (SELECT id FROM agents WHERE public_id = '{agent.id}')"
+    )
 
 
 def hub_was_away(period: str | None) -> None:

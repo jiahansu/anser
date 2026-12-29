@@ -4,6 +4,7 @@
 """
 
 from mcp.server.transport_security import TransportSecuritySettings
+from sse_starlette.sse import AppStatus
 
 from app.main import McpMount
 from app.mcp_server.repair import RepairedBodies
@@ -13,6 +14,9 @@ from app.settings import Settings
 
 
 def build(runtime: Runtime) -> McpMount:
+    # Else every stream is cut within half a second of SIGTERM, also one whose call is about to say "the hub restarts". Each one
+    # here answers a call and ends with it (`EventHub.begin_shutdown`): without sessions the SDK refuses GET.
+    AppStatus.disable_automatic_graceful_drain()
     server = make_server(runtime)
     app = server.streamable_http_app(
         stateless_http=True,

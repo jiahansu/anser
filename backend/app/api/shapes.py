@@ -47,6 +47,7 @@ from app.services import (
     reads,
     whereabouts,
 )
+from app.services import users as accounts
 from app.services.directory import AgentView, GroupView, MemberView
 from app.services.history import MessageView
 from app.services.joins import JoinView
@@ -55,6 +56,8 @@ from app.services.ops import Warning
 from app.services.questions import QuestionView
 from app.services.todo import Todo
 
+# Characters of a message above the reply to it: the page shows two lines.
+_QUOTED = 300
 # Messages that no agent is meant to receive, or to act on, carry no receipt.
 _NO_RECEIPT = (MessageKind.SYSTEM, MessageKind.QUESTION, MessageKind.ANNOUNCEMENT)
 _WARNING_KINDS = {
@@ -103,6 +106,9 @@ class UserOut(BaseModel):
     is_admin: bool
     created_at: datetime
     last_login_at: datetime | None
+    ways: list[str]
+    unconfirmed: bool
+    withdrawable: bool
 
 
 class MeOut(UserOut):
@@ -183,6 +189,10 @@ class Playable(BaseModel):
     seconds: int | None
 
 
+class FileName(BaseModel):
+    name: str
+
+
 class FileOut(BaseModel):
     id: str
     name: str
@@ -212,6 +222,18 @@ class SystemEvent(BaseModel):
     person: str | None
 
 
+class QuotedOut(BaseModel):
+    """Of the message that a reply answers. `text`: its beginning."""
+
+    id: UUID
+    kind: str
+    sender: Sender
+    mine: bool
+    text: str
+    question: QuestionOut | None
+    file: FileName | None
+
+
 class MessageOut(BaseModel):
     id: UUID
     group: GroupRef | None
@@ -226,6 +248,7 @@ class MessageOut(BaseModel):
     mine: bool
     question: QuestionOut | None
     file: FileOut | None
+    reply_to: QuotedOut | None
 
 
 class MessagePage(Listing[MessageOut]):
@@ -409,12 +432,20 @@ def user_ref(user: User, name: str | None = None) -> UserRef:
     return UserRef(id=user.id, name=name or user.display_name, email=user.email)
 
 
-def user(row: User) -> UserOut:
-    return UserOut.model_validate(row, from_attributes=True)
+async def users(session: AsyncSession, rows: Sequence[User]) -> list[UserOut]:
+    """In the same order."""
+    ways = await accounts.ways_of(session, [row.id for row in rows])
+    return [_user(row, ways[row.id]) for row in rows]
 
 
-def me(row: User, admins: list[str] | None) -> MeOut:
-    return MeOut(**user(row).model_dump(), admins=admins)
+def _user(row: User, ways: accounts.Ways) -> UserOut:
+    own = {name: getattr(row, name) for name in UserOut.model_fields if name not in ("ways", "unconfirmed", "withdrawable")}
+    return UserOut(**own, ways=list(ways.names), unconfirmed=ways.unconfirmed, withdrawable=accounts.withdrawable(row, ways))
+
+
+async def me(session: AsyncSession, row: User, admins: list[str] | None) -> MeOut:
+    [own] = await users(session, [row])
+    return MeOut(**own.model_dump(), admins=admins)
 
 
 async def domains(session: AsyncSession, rows: Sequence[ApprovedDomain]) -> list[ApprovedDomainOut]:
@@ -431,7 +462,8 @@ async def domains(session: AsyncSession, rows: Sequence[ApprovedDomain]) -> list
 
 async def messages(session: AsyncSession, views: Sequence[MessageView], viewer: User) -> list[MessageOut]:
     """In the same order. One query more, whatever their number: the people who were written to or asked."""
-    wanted = {v.message.to_user_id for v in views} | {v.question.user_id for v in views if v.question}
+    wanted = {v.message.to_user_id for v in views}
+    wanted |= {v.question.user_id for one in views for v in (one, one.reply_to) if v and v.question}
     wanted |= {v.file.ended_by_user_id for v in views if v.file}
     people = await _rows(session, User, wanted - {viewer.id}) | {viewer.id: viewer}
     # The hub's word in a private chat may name a group that this person is out of by now.
@@ -488,6 +520,20 @@ def _message(view: MessageView, viewer: User, people: dict[UUID, User], hides: C
         mine=m.sender_user_id == viewer.id,
         question=_question_of(view, group, viewer, people),
         file=_file(view, viewer, people),
+        reply_to=_quoted(view.reply_to, viewer, people) if view.reply_to else None,
+    )
+
+
+def _quoted(view: MessageView, viewer: User, people: dict[UUID, User]) -> QuotedOut:
+    m = view.message
+    return QuotedOut(
+        id=m.id,
+        kind=m.kind,
+        sender=_sender(view),
+        mine=m.sender_user_id == viewer.id,
+        text=m.body[:_QUOTED],
+        question=_question_of(view, group_ref(view.group) if view.group else None, viewer, people),
+        file=FileName(name=view.file.name) if view.file else None,
     )
 
 

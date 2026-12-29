@@ -40,14 +40,14 @@ export default {
   tests: [
     {
       id: "1.1",
-      name: "Sign-in page: the logos, development form, no Microsoft button while it is not set up",
+      name: "Sign-in page: the logos, development form, no button of a provider while none is set up",
       async fn(page) {
         await openSignIn(page);
         await expect(page).toHaveURL(/\/login$/);
         await expect(heading(page, "雁書")).toBeVisible();
         await expectLogos(page, "雁書");
-        await expect(page.getByRole("link", { name: /Microsoft/ })).toHaveCount(0);
-        equal((await fetchInPage(page, "GET", "/auth/options")).body, { microsoft: false, dev: true }, "GET /auth/options");
+        await expect(page.getByRole("link", { name: /Microsoft|Google/ })).toHaveCount(0);
+        equal((await fetchInPage(page, "GET", "/auth/options")).body, { microsoft: false, google: false, dev: true }, "GET /auth/options");
       },
     },
     {

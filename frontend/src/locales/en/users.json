@@ -12,8 +12,11 @@
     "list": {
       "lastLogin": "Last sign-in {time}",
       "neverLoggedIn": "Never signed in",
+      "ways": "Signs in with {ways}",
       "more": "Load more accounts"
     },
+    "bothWays": "After the company disables someone’s Microsoft account, they may still sign in with a Google account of the same email address, even if they never did before. To keep them out, disable their account here.",
+    "unconfirmed": "Google does not confirm that this email address is theirs. Check with the person before you approve.",
     "approve": {
       "action": "Approve",
       "aria": "Approve {email}",
@@ -42,13 +45,23 @@
       "lost": "Their agents leave every group, their groups go to whoever has been in them longest, requests waiting for their approval are withdrawn, and questions asked of them are closed. You can enable the account here later, but none of this comes back automatically.",
       "done": "Disabled {email}"
     },
+    "withdraw": {
+      "action": "Withdraw",
+      "aria": "Withdraw the pre-approval of {email}",
+      "title": "Withdraw the pre-approval of {email}?",
+      "about": "This account will be deleted. The person can still sign in and ask for one.",
+      "aboutApproved": "This account will be deleted. {domain} is an approved domain, so the person can sign in and use the site at once. To keep them out, disable the account instead.",
+      "done": "Pre-approval of {email} withdrawn"
+    },
     "add": {
       "heading": "Pre-approve an email address",
       "about": "Once this person signs in with the Microsoft account of this email address, no approval is needed. The system does not notify them: tell them yourself.",
+      "aboutAny": "Once this person signs in with an account of this email address, no approval is needed. With Google this works only for accounts that a company gave out and for gmail.com. Let anyone else sign in first, then approve them in the list. The system does not notify them: tell them yourself.",
       "name": "Display name (optional)",
       "action": "Pre-approve",
       "invalid": "Enter a complete email address.",
-      "done": "{email} is pre-approved: signing in with this account is all it takes."
+      "done": "{email} is pre-approved: signing in with this account is all it takes.",
+      "doneAny": "{email} is pre-approved."
     }
   }
 }

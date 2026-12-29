@@ -51,7 +51,10 @@ async def test_first_admin(world: World, settings: Settings, monkeypatch: pytest
     admin = await world.do(lambda s: s.scalar(select(User)))
     assert (admin.email, admin.status, admin.is_admin, admin.display_name) == ("admin@example.com", "active", True, "admin")
     # Later changes by people are not undone at the next start.
+    monkeypatch.setattr(settings, "dev_login", True)
     other = await world.user("other", admin=True)
+    for user in (other, admin):
+        await world.do(users.sign_in_dev, user.email)
     await world.do(users.set_admin, other.id, admin.id, False)
     await world.do(users.seed_admin)
     assert not (await world.reload(admin)).is_admin
@@ -59,6 +62,54 @@ async def test_first_admin(world: World, settings: Settings, monkeypatch: pytest
     monkeypatch.setattr(settings, "admin_email", "second@example.com")
     await world.do(users.seed_admin)
     assert await world.do(lambda s: s.scalar(select(func.count()).where(User.is_admin))) == 2
+
+
+async def test_a_mistyped_first_admin(world: World, settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "dev_login", True)
+    monkeypatch.setattr(settings, "admin_email", "amdin@example.com")
+    await world.do(users.seed_admin)
+    wrong = await world.do(lambda s: s.scalar(select(User)))
+    # The right person tried, and waits: the only administrator is an address that nobody has.
+    waiting = await world.do(users.sign_in_dev, "admin@example.com")
+    assert waiting.status == UserStatus.PENDING
+    await world.do(users.seed_admin)
+    assert not (await world.reload(waiting)).is_admin
+    # The setting mended, and a start: twice is as once.
+    monkeypatch.setattr(settings, "admin_email", "Admin@Example.com")
+    for _ in range(2):
+        await world.do(users.seed_admin)
+        right, wrong = await world.reload(waiting), await world.reload(wrong)
+        assert (right.status, right.is_admin) == (UserStatus.ACTIVE, True)
+        # Whoever has that address gets nothing by it.
+        assert (wrong.status, wrong.is_admin) == (UserStatus.DISABLED, False)
+    done = await world.do(lambda s: s.scalars(select(OpLog.action).order_by(OpLog.id)))
+    assert list(done) == ["user_added", "user_requested", "signed_in", "user_disabled", "admin_granted"]
+
+
+async def test_a_mistyped_first_admin_before_anybody_came(
+    world: World, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "admin_email", "amdin@example.com")
+    await world.do(users.seed_admin)
+    monkeypatch.setattr(settings, "admin_email", "admin@example.com")
+    await world.do(users.seed_admin)
+    rows = await world.do(lambda s: s.execute(select(User.email, User.status, User.is_admin).order_by(User.id)))
+    assert [tuple(row) for row in rows] == [("amdin@example.com", "disabled", False), ("admin@example.com", "active", True)]
+
+
+async def test_who_stays_admin_when_the_setting_changes(
+    world: World, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One that signed in, and one that an administrator prepared and who has not come yet."""
+    monkeypatch.setattr(settings, "dev_login", True)
+    await world.do(users.seed_admin)
+    first = await world.do(users.sign_in_dev, "admin@example.com")
+    prepared = await world.do(users.add, first.id, "boss@example.com", is_admin=True)
+    waiting = await world.do(users.sign_in_dev, "third@example.com")
+    monkeypatch.setattr(settings, "admin_email", "third@example.com")
+    await world.do(users.seed_admin)
+    for user, admin in ((first, True), (prepared, True), (waiting, False)):
+        assert (await world.reload(user)).is_admin is admin
 
 
 async def test_seed_promotes_when_nobody_is_admin(world: World) -> None:

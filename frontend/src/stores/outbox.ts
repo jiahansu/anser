@@ -255,8 +255,10 @@ export const useOutbox = defineStore('outbox', () => {
     const box = parcels.get(key)
     if (!box || box.phase || !arrived(box, messages)) return
     const draft = drafts.message(key)
-    // Not what was written since.
-    if (messages.some(({ mine, text }) => mine && text === draft.text.trim())) draft.text = ''
+    const own = messages.filter(({ mine }) => mine)
+    // Not what was written, or chosen to answer, since.
+    if (own.some(({ text }) => text === draft.text.trim())) draft.text = ''
+    if (own.some(({ reply_to }) => reply_to && reply_to.id === draft.reply?.id)) drafts.settle(key)
   })
 
   /** The session ended under an open page: files cannot be put away, their names can. */

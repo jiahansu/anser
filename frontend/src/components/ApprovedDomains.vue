@@ -8,6 +8,7 @@ import type { ApprovedDomainOut } from '../api/types.ts'
 import { t } from '../i18n/index.ts'
 import { announce } from '../lib/a11y.ts'
 import { dateTime, domainInput, waitingAt } from '../lib/format.ts'
+import { useOffered } from '../lib/ways.ts'
 import { useChats } from '../stores/chats.ts'
 import ConfirmDialog from './ConfirmDialog.vue'
 
@@ -15,6 +16,8 @@ import ConfirmDialog from './ConfirmDialog.vue'
 const emit = defineEmits<{ added: [] }>()
 
 const domains = ref<ApprovedDomainOut[] | null>(null)
+/** What the withdrawal of a pre-approval says depends on them. */
+defineExpose({ domains })
 const loadError = ref('')
 async function load(): Promise<void> {
   loadError.value = ''
@@ -54,10 +57,11 @@ async function add(): Promise<void> {
     `domain` and `waiting` keep the words while the dialog closes. */
 const offer = reactive({ open: false, domain: '', waiting: 0 })
 const chats = useChats()
+const { google, both } = useOffered()
 function submit(): void {
   if (adding.value) return
   const domain = domainInput(typed.value).trim().toLowerCase()
-  const waiting = waitingAt(domain, chats.todo?.users ?? [])
+  const waiting = waitingAt(domain, (chats.todo?.users ?? []).filter((user) => !user.unconfirmed))
   if (waiting) Object.assign(offer, { open: true, domain, waiting })
   else void add()
 }
@@ -88,8 +92,9 @@ const settle = () => nextTick(() => void (domains.value?.some((item) => item.id 
   <section class="card rows" aria-labelledby="u-domains">
     <h3 id="u-domains" ref="heading" tabindex="-1">{{ t('domains.heading') }}</h3>
     <div class="small muted wrap about">
-      <p>{{ t('domains.about.who') }}</p>
-      <p>{{ t('domains.about.guests') }}</p>
+      <p>{{ both ? t('domains.about.whoEither') : google ? t('domains.about.whoGoogle') : t('domains.about.who') }}</p>
+      <p v-if="both || !google">{{ t('domains.about.guests') }}</p>
+      <p v-if="google">{{ t('domains.about.elsewhere') }}</p>
       <p>{{ t('domains.about.exact') }}</p>
       <p>{{ t('domains.about.adding') }}</p>
       <p>{{ t('domains.about.removing') }}</p>

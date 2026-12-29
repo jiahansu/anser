@@ -7,7 +7,7 @@ for what stands around it: in a mixed batch nothing would tell for whom it works
 
 import json
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any, NamedTuple
 from uuid import UUID
@@ -35,7 +35,7 @@ from app.models import (
     Question,
     User,
 )
-from app.services import access, announcements, directory, file_facts, forms, leads, receipts
+from app.services import access, announcements, directory, file_facts, forms, leads, receipts, replies
 from app.services.access import LOUD_OFFERS
 from app.services.announcements import Announcement
 from app.services.origin import Origin, origin_of, target_of
@@ -92,6 +92,7 @@ class Item:
     answers: list[dict[str, Any]] | None = None  # of an answer to a form (`forms.for_agent`), in place of `text`
     file: dict[str, Any] | None = None  # of kind `file`: `file_facts.for_agents`; `text` is the sender's note
     saves_key: bool = False  # `texts.saves_key`; the key and the link are never in an item
+    reply_to: dict[str, Any] | None = None  # `replies.for_agent`
 
     stranger: bool = False  # from a person who is not its user, and the reader is a public session: any user may write to it
 
@@ -126,7 +127,7 @@ class Waiting:
     person: str | None  # e-mail of the private chat's person
     sender: Origin
     keys: _Keys = field(repr=False, compare=False)  # the same, as the database knows it
-    group_readers: str | None = None  # `_group_readers`, of a private group
+    group_readers: tuple[str, str] | None = None  # `_group_readers`, of a private group
     out: bool = False  # of a private group that the agent is out of: it hears that, and nothing else of the group
 
     @property
@@ -139,8 +140,13 @@ class Waiting:
     def readers(self) -> str:
         """Who can read an answer posted there. Not to be told when `out`."""
         if self.group_id:
-            return self.group_readers or READERS_EVERYONE
+            return self.group_readers[0] if self.group_readers else READERS_EVERYONE
         return f"one person: {self.person}"
+
+    @property
+    def readers_counted(self) -> str:
+        """The same where there is no room for addresses."""
+        return self.group_readers[1] if self.group_readers else self.readers
 
     @property
     def private_group(self) -> bool:
@@ -195,7 +201,9 @@ def cost(item: Item) -> int:
     if item.kind == MessageKind.ANNOUNCEMENT:
         said += len(texts.announcement_note(item.sender.is_your_user, standing=False))
     saving = SAVE_BYTES if item.saves_key else 0
-    return said + item.sender.size + around + data + file_cost(item.file) + saving + WRAPPER_BYTES
+    return (
+        said + item.sender.size + around + data + file_cost(item.file) + saving + replies.size_of(item.reply_to) + WRAPPER_BYTES
+    )
 
 
 def file_cost(facts: dict[str, Any] | None) -> int:
@@ -348,12 +356,14 @@ async def take(
             return Batch()
         query = query.where(_same_conversation(_keys_of(first[1])))
     rows = (await session.execute(query.order_by(None).order_by(*order).limit(max_items + 1))).all()
+    answered = await replies.originals(session, agent, [row[1] for row in rows])
     # As they were before this call.
     offers = {row[0].inbox_no: row[0].offers for row in rows}
     chosen: list[Item] = []
     size = 0
     for row in rows[:max_items]:
         item = _item(agent, row, facts=await _facts(session, agent, row), duties=await _duties(session, agent, row))
+        item = _replying(agent, row, item, answered)
         if chosen and size + cost(item) > max_bytes:
             break
         size += cost(item)
@@ -413,13 +423,15 @@ async def reread(session: AsyncSession, agent_id: UUID, numbers: Sequence[int], 
     """A batch that was given out before, whatever happened to it since."""
     agent = await session.get_one(Agent, agent_id)
     rows = (await session.execute(_items_query(agent).where(Delivery.inbox_no.in_(numbers)))).all()
+    answered = await replies.originals(session, agent, [row[1] for row in rows])
     items = [
         _item(agent, row, shown=1, facts=await _facts(session, agent, row), duties=await _duties(session, agent, row))
         for row in rows
     ]
+    items = [_replying(agent, row, item, answered) for row, item in zip(rows, items, strict=True)]
     if len(items) > 1 and sum(cost(item) for item in items) > MAX_BYTES:
         # What is told about the group is as of now, and can have grown.
-        items = [_item(agent, row, shown=1) for row in rows]
+        items = [_replying(agent, row, _item(agent, row, shown=1), answered) for row in rows]
     conversation = None
     if agent.kind == AgentKind.STANDING and rows:
         spoken = next((row for row in rows if row[1].kind != MessageKind.SYSTEM), rows[0])
@@ -493,16 +505,17 @@ async def _waiting_of(session: AsyncSession, agent: Agent, row: Row[*_Found]) ->
     )
 
 
-async def _group_readers(session: AsyncSession, group: Group) -> str:
-    """Who can read an answer in a private group: its people, and the users of the public agents in it, by address."""
+async def _group_readers(session: AsyncSession, group: Group) -> tuple[str, str]:
+    """Who can read an answer in a private group: its people, and the users of the public agents in it. By address; counted."""
     members = select(Agent.user_id).join(Membership, Membership.agent_id == Agent.id)
     members = members.where(Membership.group_id == group.id, Membership.status == MemberStatus.ACTIVE)
     ids = {*await access.person_ids(session, group.id), *await session.scalars(members)}
     known = list(await session.scalars(select(User.email).where(User.id.in_(ids)).order_by(User.email)))
     addresses = ", ".join(known)
+    counted = f"{len(known)} people of this group and their agents"
     if len(known) > MAX_READERS or text_size(addresses) > MAX_READER_BYTES:
-        return f"{len(known)} people of this group and their agents"
-    return f"only these people and their agents: {addresses}"
+        return counted, counted
+    return f"only these people and their agents: {addresses}", counted
 
 
 async def _conversation(session: AsyncSession, agent: Agent, waiting: Waiting, items: Sequence[Item]) -> Conversation:
@@ -634,6 +647,15 @@ async def _report_to(session: AsyncSession, agent: Agent, rows: Sequence[Row[*_F
 def _name_then(agent: Agent, message: Message, group: Group) -> str:
     out = message.event and message.event.get("agent_id") == agent.public_id and message.event["type"] in texts.ENDS
     return message.event["group"] if out and message.event else group.name
+
+
+def _replying(agent: Agent, row: Row[*_Found], item: Item, answered: dict[UUID, replies.Original]) -> Item:
+    """With what its message answers, as far as there is room beside it."""
+    message = row[1]
+    if message.reply_to_id is None:
+        return item
+    original = answered[message.reply_to_id]
+    return replace(item, reply_to=replies.for_agent(message, original, agent, item.group_id, MAX_BYTES - cost(item)))
 
 
 def _item(agent: Agent, row: Row[*_Found], shown: int = 0, facts: dict[str, Any] | None = None, duties: str = "") -> Item:

@@ -215,6 +215,27 @@ async def test_history_marks_what_still_waits(
     await cli.refused("NOT_A_MEMBER", "read_history", **key, group=(await world.group(ann, "Elsewhere")).public_id)
 
 
+async def test_a_person_replies_to_one_message(
+    world: World, url: str, http: httpx2.AsyncClient, ann: User, group: Group, agent: TestAgent, peer: TestAgent
+) -> None:
+    """Three things go on in one group: the agent is told which of its messages the person means."""
+    cli = clients.claude(url, http, tasks=False)
+    key = {"agent_key": agent.key}
+    long = "The contract test: " + "字" * 300
+    sent = [(await world.send(agent, group, text)).message for text in ("The build is red.", long, "Shall I tag it?")]
+    for number, message in enumerate(sent):
+        await world.do(messages.send_by_user, ann.id, group.public_id, f"answer {number}", reply_to=message.id)
+    got = (await cli.call("check_messages", **key))["messages"]
+    assert [m["reply_to"]["from"] for m in got] == ["you"] * 3
+    assert [m["reply_to"]["text"] for m in got] == ["The build is red.", long[:200] + "…", "Shall I tag it?"]
+    # Its arguments as they stand there give that message, whole and alone.
+    whole = await cli.call("read_history", **key | got[1]["reply_to"]["whole"]["read_history"])
+    assert whole.texts == [long]
+    # In the history, too; and what is no reply says nothing of one.
+    old = (await cli.call("read_history", **key, group="Alpha", limit=4))["messages"]
+    assert [m.get("reply_to") for m in old] == [None, *(m["reply_to"] for m in got)]
+
+
 async def test_history_of_the_private_chat(
     world: World, url: str, http: httpx2.AsyncClient, ann: User, group: Group, agent: TestAgent
 ) -> None:

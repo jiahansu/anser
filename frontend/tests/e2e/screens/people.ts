@@ -5,11 +5,19 @@ import { API, dialog, expect, info, list, main, type Mock, more, opened, tr } fr
 import { groupPath, type Screen } from './shared.ts'
 
 const GROUP = 'API v2 遷移'
+/** Public, and chen's. */
+const WEB = '前端改版'
 const lin = async (mock: Mock) => (await mock.user('lin@example.com')).id
 /** Colleagues with an account; the first ones are taken in. */
 export async function colleagues(mock: Mock, inside: string[] = []): Promise<void> {
   for (const name of ['wu', 'tsai', 'hsu', 'liu', 'huang', 'kuo']) await mock.do('addUser', `${name}@example.com`, name, 'active')
   for (const name of inside) await mock.do('invite', await lin(mock), API, `${name}@example.com`)
+}
+/** Two people write in the public group, so its owner has them on the list. */
+async function known(mock: Mock): Promise<void> {
+  await colleagues(mock)
+  const { id: group } = await mock.group(WEB)
+  for (const name of ['lin', 'wu']) await mock.do('sendFromUser', (await mock.do<'userByEmail', { id: string }>('userByEmail', `${name}@example.com`)).id, { group }, '深色模式我也看一下。')
 }
 /** A public agent whose user is not in the group. */
 export async function outsider(mock: Mock): Promise<void> {
@@ -52,8 +60,8 @@ export const screens: Screen[] = [
     await more(page, 'chen').click()
     await expect(page.getByRole('menuitem')).toHaveCount(2)
   } },
-  { name: 'group-public-owner', path: groupPath('前端改版', '/info'), me: 'chen@example.com' },
-  { name: 'group-public-others', path: groupPath('前端改版', '/info') },
+  { name: 'group-public-owner', path: groupPath(WEB, '/info'), me: 'chen@example.com', before: known },
+  { name: 'group-public-others', path: groupPath(WEB, '/info') },
   { name: 'dialog-invite', path: `/g/${API}/info`, before: (mock) => colleagues(mock), after: async (page) => {
     await inviting(page, 'hs')
     await expect(invite(page, 'hsu')).toBeVisible()
@@ -73,6 +81,8 @@ export const screens: Screen[] = [
   } },
   { name: 'dialog-hand-over', path: `/g/${API}/info`, after: (page, mock, narrow) => act('chen', 'give', tr('people.give.title', { name: 'chen' }))!(page, mock, narrow) },
   { name: 'dialog-remove-person', path: `/g/${API}/info`, after: (page, mock, narrow) => act('chen', 'remove', tr('people.remove.title', { name: 'chen', group: GROUP }))!(page, mock, narrow) },
+  { name: 'dialog-hand-over-public', path: groupPath(WEB, '/info'), me: 'chen@example.com', before: known, after: (page, mock, narrow) => act('wu', 'give', tr('people.give.title', { name: 'wu' }))!(page, mock, narrow) },
+  { name: 'dialog-remove-person-public', path: groupPath(WEB, '/info'), me: 'chen@example.com', before: known, after: (page, mock, narrow) => act('wu', 'remove', tr('people.remove.title', { name: 'wu', group: WEB }))!(page, mock, narrow) },
   { name: 'dialog-make-public', path: `/g/${API}/info`, after: async (page) => {
     await people(page).getByRole('checkbox').click()
     await opened(page, tr('people.public.title', { group: GROUP }))
@@ -94,9 +104,9 @@ export const screens: Screen[] = [
     await colleagues(mock)
     await outsider(mock)
   }, after: async (page) => {
-    await info(page).getByRole('button', { name: tr('addPublic.title') }).click()
-    await opened(page, tr('addPublic.title'))
-    await expect(dialog(page).getByText(tr('addPublic.outsider', { name: 'tsai' }))).toBeVisible()
+    await info(page).getByRole('button', { name: tr('addAgent.title') }).click()
+    await opened(page, tr('addAgent.title'))
+    await expect(dialog(page).getByText(tr('addAgent.outsider', { name: 'tsai' }))).toBeVisible()
   } },
   { name: 'group-paused-others', path: groupPath('夜間回歸'), me: 'chen@example.com' },
   { name: 'group-others-writing', path: `/g/${API}`, me: 'chen@example.com', before: async (mock) => {

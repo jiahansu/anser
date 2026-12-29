@@ -45,9 +45,9 @@ test('agents: filters and the whole history of one', async ({ page, narrow }) =>
 
 test('the way to connect an agent stands above the list and stays there, however long the list is', async ({ page }) => {
   await page.goto('/agents')
-  const connect = list(page).getByRole('link', { name: '連接一個 agent' })
+  const connect = list(page).getByRole('link', { name: '連接新 agent' })
   await expect(connect).toHaveText('')
-  await expect(connect).toHaveAttribute('title', '連接一個 agent')
+  await expect(connect).toHaveAttribute('title', '連接新 agent')
   const last = list(page).getByRole('listitem').last()
   await expect(last).toBeAttached()
   await last.scrollIntoViewIfNeeded()
@@ -59,10 +59,16 @@ test('the way to connect an agent stands above the list and stays there, however
 
 test('a group that has members already names the ways to bring in another above them, and that group is chosen', async ({ page }) => {
   await page.goto(`/g/${API}/info`)
-  const connect = info(page).getByRole('link', { name: '連接一個 agent' })
+  const connect = info(page).getByRole('link', { name: '連接新 agent' })
   const first = info(page).locator('.members li').first()
   expect((await connect.boundingBox())!.y).toBeLessThan((await first.boundingBox())!.y)
-  await expect(info(page).getByRole('button', { name: '加入公用 agent' })).toBeVisible()
+  // Which one is here already comes first: on the screen, by the keyboard and read out.
+  const existing = info(page).getByRole('button', { name: '加入現有 agent' })
+  const [left, right] = [(await existing.boundingBox())!, (await connect.boundingBox())!]
+  expect(left.x < right.x || left.y < right.y).toBe(true)
+  await existing.focus()
+  await page.keyboard.press('Tab')
+  await expect(connect).toBeFocused()
   await connect.click()
   await expect(page).toHaveURL(`/me/connect?group=${API}`)
   await expect(main(page).getByLabel('要加入的群組')).toHaveValue(API)
@@ -359,7 +365,7 @@ const hour = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia
 const universal = (page: Page) => main(page).getByRole('region', { name: '最快的方法：讓 agent 自己設定' })
 const codeRow = (page: Page) => main(page).getByRole('region', { name: '連接碼', exact: true })
 /** What opens a folded part of the connect page. */
-const fold = (page: Page, label: '看整段話' | '看換網址的話' | '自己動手設定') => main(page).locator('summary').filter({ hasText: label })
+const fold = (page: Page, label: '看整段話' | '自己動手設定') => main(page).locator('summary').filter({ hasText: label })
 
 test('connecting an agent by hand: copyable steps, and the one text of the page for the last', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])

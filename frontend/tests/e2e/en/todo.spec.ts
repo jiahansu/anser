@@ -97,7 +97,7 @@ test('kicks an own offline agent from a chosen group, then removes it', async ({
   const offline = card(page, 'Your offline agents')
   await offline.getByRole('button', { name: 'Kick claude-文件' }).click()
   await expect(dialog(page).getByRole('heading', { name: 'Kick claude-文件?' })).toBeVisible()
-  await expect(dialog(page)).toContainText('Which groups should it be kicked from? To join again, it needs a new approval from its user.')
+  await expect(dialog(page)).toContainText('Which groups should it be kicked from? To join again, it needs its user’s approval.')
   await dialog(page).getByLabel('每週發版').uncheck()
   await dialog(page).getByLabel('API v2 遷移').uncheck()
   await expect(dialog(page).getByRole('button', { name: 'Kick', exact: true })).toBeDisabled()
@@ -123,7 +123,7 @@ test.describe('nobody is signed in', () => {
   test.use({ me: null })
 
   test('the sign-in page words a failed sign-in, and what it says follows a change of language', async ({ page, mock }) => {
-    await mock.set({ options: { microsoft: true, dev: true } })
+    await mock.set({ options: { microsoft: true, google: false, dev: true } })
     await page.goto('/login?error=WRONG_TENANT')
     const failure = main(page).locator('.note[role=alert]')
     await expect(failure).toHaveText('This Microsoft account does not belong to the company. Sign in with your company account instead.')

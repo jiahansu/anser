@@ -35,7 +35,7 @@ from app.models import (
     User,
     UserStatus,
 )
-from app.services import access, checks, file_facts, forms, groups, identity, inbox, leads, people
+from app.services import access, checks, file_facts, forms, groups, identity, inbox, leads, people, replies
 from app.services.origin import Origin, origin_of, target_of
 
 MAX_PAGE = 200
@@ -70,6 +70,7 @@ class MessageView:
     question: Question | None
     question_agent_name: str | None  # as it is called where it asked
     file: File | None = None  # of kind `file`
+    reply_to: "MessageView | None" = None
 
     def origin(self, reader: UUID | None) -> Origin:
         """For agents. `reader`: the user of the agent that reads (`Caller.user_id`)."""
@@ -89,11 +90,12 @@ class Page(NamedTuple):
 
 class Entry(NamedTuple):
     """`inbox_no`: the message still waits in the reader's own inbox under this number: handle it once, and confirm it
-    with `last_seen` when all up to it are done. `became`: of a question (`_became`)."""
+    with `last_seen` when all up to it are done. `became`: of a question (`_became`). `reply_to`: `replies.for_agent`."""
 
     view: MessageView
     inbox_no: int | None
     became: dict[str, Any] | None = None
+    reply_to: dict[str, Any] | None = None
 
 
 class AgentPage(NamedTuple):
@@ -355,12 +357,24 @@ async def _for_agent(
     items, next_ = page.items, page.next
     size = 0
     became: list[dict[str, Any] | None] = []
+    answered: list[dict[str, Any] | None] = []
+    reader = await session.get_one(Agent, agent_id)
+    of = [view.reply_to for view in items if view.reply_to]
+    known = [replies.Original(one.message, one.sender_agent, one.to_agent, one.file, one.question) for one in of]
+    originals = {one.message.id: one for one in await replies.for_reader(session, reader, known)}
     for count, view in enumerate(items):
         attached = inbox.file_cost(file_facts.for_agents(view.file)) if view.file else 0
         around = inbox.text_size(view.message.body) + view.origin(None).size + attached + inbox.WRAPPER_BYTES
         state = _became(view.question, inbox.MAX_BYTES - around) if view.message.kind == MessageKind.QUESTION else None
         became.append(state)
-        size += around + (_json_size(state) if state else 0)
+        around += _json_size(state) if state else 0
+        quoted = None
+        if view.reply_to:
+            here = view.group.public_id if view.group else None
+            original = originals[view.reply_to.message.id]
+            quoted = replies.for_agent(view.message, original, reader, here, inbox.MAX_BYTES - around)
+        answered.append(quoted)
+        size += around + replies.size_of(quoted)
         if count and size > inbox.MAX_BYTES:
             items, next_ = items[:count], items[count - 1].message.id
             break
@@ -370,7 +384,8 @@ async def _for_agent(
         Delivery.state != DeliveryState.ACKED,
     )
     numbers = await _pairs(session, waiting) if items else {}
-    return AgentPage([Entry(v, numbers.get(v.message.id), state) for v, state in zip(items, became, strict=False)], next_)
+    told = zip(items, became, answered, strict=False)
+    return AgentPage([Entry(v, numbers.get(v.message.id), state, quoted) for v, state, quoted in told], next_)
 
 
 def _became(question: Question | None, room: int) -> dict[str, Any] | None:
@@ -401,10 +416,14 @@ async def views(session: AsyncSession, message_ids: Sequence[UUID]) -> dict[UUID
     return {view.message.id: view for view in await describe(session, messages)}
 
 
-async def describe(session: AsyncSession, messages: Sequence[Message]) -> list[MessageView]:
-    """In the same order, with a fixed number of queries."""
+async def describe(session: AsyncSession, messages: Sequence[Message], *, quoted: bool = False) -> list[MessageView]:
+    """In the same order, with a fixed number of queries. `quoted`: they stand above replies, without what they answer."""
     if not messages:
         return []
+    originals: dict[UUID, MessageView] = {}
+    if not quoted and (answered := {m.reply_to_id for m in messages if m.reply_to_id}):
+        found = (await session.scalars(select(Message).where(Message.id.in_(answered)))).all()
+        originals = {view.message.id: view for view in await describe(session, found, quoted=True)}
     questions = await _by_id(session, Question, {m.question_id for m in messages})
     agents = await _by_id(
         session,
@@ -436,6 +455,7 @@ async def describe(session: AsyncSession, messages: Sequence[Message]) -> list[M
             question=questions.get(m.question_id) if m.question_id else None,
             question_agent_name=asked_by.get(m.question_id) if m.question_id else None,
             file=files.get(m.file_id) if m.file_id else None,
+            reply_to=originals.get(m.reply_to_id) if m.reply_to_id else None,
         )
 
     return [view(m) for m in messages]

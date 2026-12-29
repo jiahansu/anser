@@ -19,13 +19,15 @@ from app.services.identity import Credentials, bearer_key
 router = APIRouter(route_class=Route)
 
 
-class NewText(Body):
+class NewMessage(Body):
     text: str
+    reply_to: UUID | None = None
 
 
 class NewFiles(Body):
     file_ids: list[str]
     text: str = ""
+    reply_to: UUID | None = None
 
 
 class ReadUpTo(Body):
@@ -110,13 +112,15 @@ async def chat(me: Me, aid: AgentId, session: Session, at: Page) -> MessagePage:
 
 
 @router.post("/agents/{aid}/direct", status_code=201)
-async def write(me: Me, aid: AgentId, body: NewText, session: Session) -> MessageOut:
-    return await shapes.one_message(session, await messages.send_directly(session, me.id, aid, body.text), me)
+async def write(me: Me, aid: AgentId, body: NewMessage, session: Session) -> MessageOut:
+    message = await messages.send_directly(session, me.id, aid, body.text, reply_to=body.reply_to)
+    return await shapes.one_message(session, message, me)
 
 
 @router.post("/agents/{aid}/direct/files", status_code=201)
 async def send_files(me: Me, aid: AgentId, body: NewFiles, session: Session) -> Listing[MessageOut]:
-    return await shapes.sent(session, await attachments.send_to_agent(session, me, aid, body.file_ids, body.text), me)
+    sent = await attachments.send_to_agent(session, me, aid, body.file_ids, body.text, reply_to=body.reply_to)
+    return await shapes.sent(session, sent, me)
 
 
 @router.post("/agents/{aid}/direct/read", status_code=204)

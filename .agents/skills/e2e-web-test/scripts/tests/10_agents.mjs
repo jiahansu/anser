@@ -78,10 +78,13 @@ export default {
         await eventually(async () => equal(await list(page).getByRole("status").innerText(), `${await shown(page)} 個 agent`, "the count line against the rows on the screen"));
         const api = (await ana.web.get("/agents")).items;
         equal(["session", "session", "session"], [alpha, beta, gamma].map((agent) => api.find((item) => item.id === agent.id)?.kind), "the three in GET /agents");
-        await expect(list(page).locator(".head").getByRole("link", { name: "連接一個 agent" })).toBeVisible();
+        await expect(list(page).locator(".head").getByRole("link", { name: "連接新 agent" })).toBeVisible();
         // From the details of a group that has members: that group is chosen.
         await page.goto(`${BASE_URL}/g/${one.id}/info`);
-        await info(page).getByRole("link", { name: "連接一個 agent" }).click();
+        const connect = info(page).getByRole("link", { name: "連接新 agent" });
+        const [existing, further] = [await info(page).getByRole("button", { name: "加入現有 agent" }).boundingBox(), await connect.boundingBox()];
+        assert(existing.x < further.x && existing.y === further.y, `the existing agents to the left, a new one to the right: ${JSON.stringify([existing, further])}`);
+        await connect.click();
         await expect(page).toHaveURL(`${BASE_URL}/me/connect?group=${one.id}`);
         await expect(main(page).getByLabel("要加入的群組")).toHaveValue(one.id);
       },

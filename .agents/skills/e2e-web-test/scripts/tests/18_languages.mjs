@@ -672,7 +672,7 @@ export default {
         await expect(section(page, "offline")).toContainText("Sessions that have not shown up for a long time. Keep the ones you still use and remove the ones you have closed.");
         await row.getByRole("button", { name: `Kick ${sleeper.name}` }).click();
         await expect(dialog(page).getByRole("heading", { name: `Kick ${sleeper.name}?` })).toBeVisible();
-        await expect(dialog(page)).toContainText(`It will leave “${group.name}”. To join again, it needs a new approval from its user.`);
+        await expect(dialog(page)).toContainText(`It will leave “${group.name}”. To join again, it needs its user’s approval.`);
         await dialog(page).getByRole("button", { name: "Kick", exact: true }).click();
         await expect(section(page, "offline").locator(".said")).toHaveText("Kicked.");
         // The paused group: resumed by the confirmation.
@@ -762,7 +762,7 @@ export default {
         equal(await clipboard(page), code, "the clipboard after the connect code");
         await expect(main(page).getByRole("heading", { level: 3, name: "3. Approve it" })).toBeVisible();
         const approve = main(page).locator('section[aria-labelledby="c3"]');
-        await expect(approve).toContainText("The agent shows an approval code on its screen. The to-do list shows three: tap the one that matches and the agent is approved. Every group it joins needs an approval of its own.");
+        await expect(approve).toContainText("The agent shows an approval code on its screen. The to-do list shows three: tap the one that matches and the agent is approved. Each time it asks to join a group, it needs your approval; when you add it to a group yourself on the web page, it does not.");
         await expect(approve.locator("p").filter({ hasText: ".anser" })).toHaveText(KEY_FILE.en);
         await expect(approve.locator("p").filter({ hasText: "start with “anser”" })).toHaveText(SPEAK.en);
         await noChinese(page, OTHERS);
@@ -842,7 +842,7 @@ export default {
         await expect(head(page)).toContainText("0 / 0 online, no lead");
         const start = main(page).locator(".card.start");
         await expect(start.getByRole("heading", { name: "No agents yet" })).toBeVisible();
-        await expect(start).toContainText("Invite colleagues first, or connect your agent. A public agent can be added right away in the group details.");
+        await expect(start).toContainText("Invite colleagues first, or connect your agent. Agents that are connected already, and public ones, can be added right away under “Group details”.");
         await step();
 
         // The text for the agent, with this group chosen; the agent does what it says.

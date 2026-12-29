@@ -9,7 +9,7 @@ import pytest
 
 from app.models import Group, User
 from tests.mcp import clients
-from tests.mcp.clients import at, told
+from tests.mcp.clients import Cli, Told, at, told
 from tests.mcp.conftest import Process
 from tests.support import TestAgent, World
 
@@ -92,3 +92,32 @@ async def test_restart(
     assert here not in process.log and link.rsplit("/", 1)[1] not in process.log
     assert "/files/key/[removed]" in process.log and "grep -qxF '[removed]'" in process.log
     assert code[3:] not in process.log.lower()
+
+
+async def test_every_wait_hears_of_the_restart(
+    world: World, slow_process: Process, http: httpx2.AsyncClient, ann: User, group: Group
+) -> None:
+    """At every restart and however long its answer takes: nobody else ends the stream before the call has written it."""
+    hub = slow_process
+    agents = [await world.agent(ann, group, name=f"waits-{n}") for n in range(4)]
+    clis = [clients.codex(hub.url, http, f"session-{n}") for n in range(3)] + [clients.claude(hub.url, http, tasks=False)]
+
+    async def waits(cli: Cli, agent: TestAgent) -> tuple[Told, float]:
+        got = await cli.call("wait_for_messages", agent_key=agent.key)
+        return got, time.monotonic()
+
+    # A stream that is no answer to a call would now hold up the stop.
+    for cli in clis:
+        assert (await http.get(hub.url, headers=cli.request("ping", {})["headers"])).status_code == 405
+    for _ in range(3):
+        held = [asyncio.create_task(waits(cli, agent)) for cli, agent in zip(clis, agents, strict=True)]
+        await asyncio.sleep(0.7)
+        assert not any(call.done() for call in held)
+        began = time.monotonic()
+        stopping = asyncio.create_task(hub.stop(signal.SIGTERM))
+        answers = await asyncio.wait_for(asyncio.gather(*held), 8)
+        assert [got["status"] for got, _ in answers] == ["hub_restarts"] * 4
+        assert all(at >= began + 1.4 for _, at in answers), "the answers were slow, as this test needs them"
+        await asyncio.wait_for(stopping, 5)
+        await hub.start()
+    assert "Traceback" not in hub.log and "without completing" not in hub.log and "timeout graceful shutdown" not in hub.log

@@ -698,7 +698,7 @@ test('what is half filled comes back after the session is renewed, and for nobod
   await expect(card(page).getByRole('textbox')).toHaveValue('下班前')
 
   await page.evaluate(() => sessionStorage.removeItem('anser.silent_tried'))
-  await mock.set({ microsoft: 'chen@example.com' })
+  await mock.set({ microsoft: { who: 'chen@example.com', error: '', alive: true } })
   left = renewed()
   await mock.do('endSessions')
   await left

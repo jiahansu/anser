@@ -220,7 +220,7 @@ describe('questions and to-do in English', () => {
       list.warnings = [{ kind, at: null }]
       expect(f.todoPreview(list)).toBe(said)
     }
-    list.users = [{ id: 'u-3', email: 'wang@example.com', display_name: 'wang', status: 'pending', is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null }]
+    list.users = [{ id: 'u-3', email: 'wang@example.com', display_name: 'wang', status: 'pending', is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false }]
     expect(f.todoPreview(list)).toBe('1 account is waiting for approval')
     list.users.push({ ...list.users[0]!, id: 'u-4', email: 'lee@example.com' })
     expect(f.todoPreview(list)).toBe('2 accounts are waiting for approval')

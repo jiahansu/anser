@@ -318,11 +318,15 @@ export default {
         await expect(box).toBeChecked();
         await expect(people(page).getByRole("heading", { level: 3 })).toHaveText("所有人都看得到");
         await expect(entry(page, group)).toContainText("公開");
+        await expect(people(page).getByRole("listitem")).toHaveCount((await inside()).length);
+        await expect(people(page)).toContainText("改回私人時會留下。");
         await elsewhere(page, cho, async (hers) => {
           await expect(entry(hers, group)).toContainText("公開");
           await expect(bubble(hers, PAST)).toBeVisible();
           await expect(info(hers).getByRole("button", { name: "暫停群組" })).toBeVisible();
           await expect(info(hers).getByRole("button", { name: "刪除群組" })).toHaveCount(0);
+          await expect(people(hers).getByRole("listitem")).toHaveCount(1);
+          await expect(people(hers).getByRole("button")).toHaveCount(0);
           equal((await cho.web.refused("DELETE", `/groups/${group.id}`)).status, 403, "deleted by her through the API");
           await box.click();
           await expect(dialog(page).getByRole("heading", { name: `把「${group.name}」改回私人？` })).toBeVisible();
@@ -346,7 +350,7 @@ export default {
         const user = (await ana.web.get("/standing-agents")).items.find((one) => one.id === helper.id).owner.name;
         equal((await ben.web.refused("POST", `/groups/${group.id}/members`, { agent_id: helper.id })).status, 403, "brought in by somebody who is not the owner");
         await open(page, ana);
-        await info(page).getByRole("button", { name: "加入公用 agent" }).click();
+        await info(page).getByRole("button", { name: "加入現有 agent" }).click();
         const row = dialog(page).getByRole("listitem").filter({ hasText: helper.name });
         await expect(row).toContainText(`${user} 不在群組裡。加入後，${user} 也看得到這個群組的訊息，包括以前的。`);
         await row.getByRole("button", { name: `加入 ${helper.name}` }).click();
@@ -365,6 +369,44 @@ export default {
         await press(page, "改回私人").click();
         await expect(box).not.toBeChecked();
         equal((await ana.web.get(`/groups/${group.id}`)).members.find((one) => one.id === helper.id)?.brought_in, true, "the agent, brought in by the owner");
+      },
+    },
+    {
+      id: "21.12",
+      name: "The owner of a public group: who is taken off its list reads on until it turns private; handed over, the box is the other one's",
+      async fn(page) {
+        await asItWas();
+        await ana.web.patch(`/groups/${group.id}`, { public: true });
+        await open(page, ana);
+        await expect(person(page, ben.name)).toContainText(ben.email);
+        await expect(person(page, cho.name)).toHaveCount(0);
+        await cho.web.post(`/groups/${group.id}/messages`, { text: `I read along ${s.tag}` });
+        await expect(person(page, cho.name)).toContainText(cho.email);
+        await expect(people(page)).toContainText(`群組裡有 ${(await inside()).length} 個人，改回私人時會留下。`);
+
+        await choose(person(page, ben.name), ben.name, `把 ${ben.name} 移出`);
+        await expect(dialog(page)).toContainText(`群組是公開的，所以 ${ben.name} 還是看得到，agent 也會留下。`);
+        await expect(dialog(page)).not.toContainText("一起離開的 agent");
+        await press(page, "移出").click();
+        await expect(person(page, ben.name)).toHaveCount(0);
+        const members = async (user) => (await user.web.get(`/groups/${group.id}`)).members.map((one) => one.id);
+        equal((await members(ben)).includes(theirs.id), true, "his agent, read by him, who is off the list");
+
+        await choose(person(page, cho.name), cho.name, `把 ${cho.name} 設為擁有者`);
+        await expect(dialog(page)).toContainText(`之後只有 ${cho.name} 能移出人、換擁有者、改回私人和刪除群組。`);
+        await press(page, "設為擁有者").click();
+        await expect(toast(page, `擁有者現在是 ${cho.name}`)).toBeVisible();
+        await expect(people(page).getByRole("listitem")).toHaveCount(1);
+        await expect(person(page, cho.name)).toContainText("擁有者");
+        await expect(people(page).getByRole("checkbox")).toHaveCount(0);
+        equal((await ana.web.refused("PATCH", `/groups/${group.id}`, { public: false })).status, 403, "made private by the owner of before");
+
+        await cho.web.patch(`/groups/${group.id}`, { public: false });
+        equal((await ben.web.refused("GET", `/groups/${group.id}`)).status, 404, "read by him now that it is private");
+        await expect(info(page).locator(".members li").filter({ hasText: theirs.name })).toHaveCount(0);
+        equal((await members(ana)).includes(theirs.id), false, "his agent");
+        await cho.web.patch(`/groups/${group.id}`, { owner_id: ana.id });
+        await ana.web.delete(`/groups/${group.id}/people/${cho.id}`);
       },
     },
   ],

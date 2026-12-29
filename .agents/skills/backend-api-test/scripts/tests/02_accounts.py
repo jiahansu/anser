@@ -15,6 +15,11 @@ ITEM = "02 Sign-in states and accounts"
 
 TENANT = "00000000-0000-4000-8000-00000000a001"
 CLIENT = "00000000-0000-4000-8000-00000000a002"
+# Per way to sign in: its page, and the hub's id there (scripts/services.sh).
+WAYS = {
+    "microsoft": (("https", "login.microsoftonline.com", f"/{TENANT}/oauth2/v2.0/authorize"), CLIENT),
+    "google": (("https", "accounts.google.com", "/o/oauth2/v2/auth"), "1-apitest.apps.googleusercontent.com"),
+}
 
 
 @once
@@ -33,8 +38,8 @@ def _row(email: str) -> dict:
 
 
 def t2_1() -> str:
-    eq(send("GET", f"{BASE}/api/auth/options").json(), {"microsoft": True, "dev": True}, "on a developer's machine")
-    eq(send("GET", f"{EDGE}/api/auth/options").json(), {"microsoft": True, "dev": False}, "through the edge")
+    eq(send("GET", f"{BASE}/api/auth/options").json(), {"microsoft": True, "google": True, "dev": True}, "on a developer's machine")
+    eq(send("GET", f"{EDGE}/api/auth/options").json(), {"microsoft": True, "google": True, "dev": False}, "through the edge")
     marked = send("GET", f"{BASE}/api/auth/options", headers={"CF-Ray": "8f1-TPE"})
     eq(marked.json()["dev"], False, "a request that carries a Cloudflare header")
     return "dev: true only on the plain door"
@@ -277,8 +282,8 @@ def t2_13() -> str:
     return f"{len(paths)} routes answer 401 AUTH_REQUIRED without a session and with a made-up cookie"
 
 
-def _start(query: str, ip: str) -> hub.Response:
-    return send("GET", f"{EDGE}/api/auth/microsoft/start{query}", headers={"CF-Connecting-IP": ip})
+def _start(query: str, ip: str, by: str = "microsoft") -> hub.Response:
+    return send("GET", f"{EDGE}/api/auth/{by}/start{query}", headers={"CF-Connecting-IP": ip})
 
 
 def _login_cookie(answer: hub.Response) -> str:
@@ -288,23 +293,26 @@ def _login_cookie(answer: hub.Response) -> str:
 
 
 def t2_14() -> str:
+    for by in WAYS:
+        _starts(by)
+    return "302 to the page of Microsoft's one tenant, or Google's: code + PKCE S256, state, nonce; prompt=none when silent"
+
+
+def _starts(by: str) -> None:
     ip = hub.new_ip()
-    answer = _start("", ip)
-    eq(answer.status, 302, "GET /auth/microsoft/start")
+    page, client = WAYS[by]
+    answer = _start("", ip, by)
+    eq(answer.status, 302, f"GET /auth/{by}/start")
     target = urlsplit(answer.headers["location"])
-    eq(
-        (target.scheme, target.netloc, target.path),
-        ("https", "login.microsoftonline.com", f"/{TENANT}/oauth2/v2.0/authorize"),
-        "the one tenant's sign-in page",
-    )
+    eq((target.scheme, target.netloc, target.path), page, "the provider's sign-in page, of the one tenant")
     query = {name: values[0] for name, values in parse_qs(target.query).items()}
-    eq(query["client_id"], CLIENT, "client_id")
+    eq(query["client_id"], client, "client_id")
     eq(
         (query["response_type"], query["scope"], query["code_challenge_method"]),
         ("code", "openid profile email", "S256"),
         "code flow with PKCE",
     )
-    eq(query["redirect_uri"], f"{BASE}/api/auth/microsoft/callback", "back to this site only")
+    eq(query["redirect_uri"], f"{BASE}/api/auth/{by}/callback", "back to this site only")
     eq(query["prompt"], "select_account", "a click by default")
     expect(
         len(query["state"]) >= 40 and len(query["nonce"]) >= 40 and len(query["code_challenge"]) == 43,
@@ -313,16 +321,15 @@ def t2_14() -> str:
     parts = [p.strip().lower() for p in _login_cookie(answer).split(";")[1:]]
     for wanted in ("httponly", "path=/", "samesite=lax", "max-age=600"):
         expect(wanted in parts, f"the sign-in cookie has {wanted}")
-    silent = _start("?silent=1", ip)
-    eq(parse_qs(urlsplit(silent.headers["location"]).query)["prompt"], ["none"], "silent=1 asks Microsoft not to show a page")
-    other = parse_qs(urlsplit(_start("", ip).headers["location"]).query)
+    silent = _start("?silent=1", ip, by)
+    eq(parse_qs(urlsplit(silent.headers["location"]).query)["prompt"], ["none"], "silent=1 asks for no page")
+    other = parse_qs(urlsplit(_start("", ip, by).headers["location"]).query)
     expect(other["state"][0] != query["state"] and other["nonce"][0] != query["nonce"], "every start has its own state and nonce")
-    return "302 to login.microsoftonline.com/<tenant>: code + PKCE S256, state, nonce; prompt=none when silent"
 
 
-def _finish(cookie: str | None, query: str, ip: str) -> str:
+def _finish(cookie: str | None, query: str, ip: str, by: str = "microsoft") -> str:
     headers = {"CF-Connecting-IP": ip} | ({"Cookie": cookie.split(";")[0]} if cookie else {})
-    answer = send("GET", f"{EDGE}/api/auth/microsoft/callback{query}", headers=headers)
+    answer = send("GET", f"{EDGE}/api/auth/{by}/callback{query}", headers=headers)
     eq(answer.status, 302, f"the callback always redirects: {answer!r}")
     expect(
         not any(c.startswith("anser_session=") and "max-age=0" not in c.lower() for c in answer.all("set-cookie")),
@@ -333,37 +340,47 @@ def _finish(cookie: str | None, query: str, ip: str) -> str:
 
 def t2_15() -> str:
     ip = hub.new_ip()
-    eq(_finish(None, "?state=abc&code=whatever", ip), "/login?error=LOGIN_EXPIRED", "a callback nobody started")
+    eq(_finish(None, "?state=abc&code=whatever", ip), "/login?error=LOGIN_EXPIRED&by=microsoft", "a callback nobody started")
     started = _start("?next=/groups/g-234567892345", ip)
     state = parse_qs(urlsplit(started.headers["location"]).query)["state"][0]
     cookie = _login_cookie(started)
     eq(
         _finish(cookie, "?state=somebody-elses&code=whatever", ip),
-        "/login?error=LOGIN_EXPIRED",
+        "/login?error=LOGIN_EXPIRED&by=microsoft",
         "a state that is not this browser's",
     )
     asserted("LOGIN_EXPIRED")
     refused = _finish(cookie, f"?state={state}&error=access_denied&error_description=AADSTS65004", ip)
     eq(
         refused,
-        "/login?error=LOGIN_FAILED&next=%2Fgroups%2Fg-234567892345",
+        "/login?error=LOGIN_FAILED&by=microsoft&next=%2Fgroups%2Fg-234567892345",
         "refused on Microsoft's page: back to the sign-in page, with where to go",
     )
     asserted("LOGIN_FAILED")
     again = _finish(cookie, f"?state={state}&error=access_denied", ip)
-    expect(again.startswith("/login?error=LOGIN_EXPIRED"), f"a state works once: {again}")
+    expect(again.startswith("/login?error=LOGIN_EXPIRED&by=microsoft"), f"a state works once: {again}")
 
     quiet = _start("?silent=1", ip)
     quiet_state = parse_qs(urlsplit(quiet.headers["location"]).query)["state"][0]
     needs = _finish(_login_cookie(quiet), f"?state={quiet_state}&error=login_required", ip)
-    eq(needs, "/login?error=LOGIN_REQUIRED", "silent renewal when Microsoft wants a click")
+    eq(needs, "/login?error=LOGIN_REQUIRED&by=microsoft", "silent renewal when the provider wants a click")
     asserted("LOGIN_REQUIRED")
+
+    # Google: the same, and an answer that belongs to one is worth nothing at the other's address.
+    begun = _start("?silent=1&next=/todo", ip, "google")
+    its_state = parse_qs(urlsplit(begun.headers["location"]).query)["state"][0]
+    cookie = _login_cookie(begun)
+    eq(_finish(cookie, f"?state={its_state}&code=x", ip), "/login?error=LOGIN_EXPIRED&by=microsoft", "Google's at Microsoft's address")
+    foreign = _finish(cookie, f"?state={its_state}&code=x&iss=https://evil.example.com", ip, "google")
+    eq(foreign, "/login?error=LOGIN_FAILED&by=google", "an answer that names another issuer")
+    needs = _finish(cookie, f"?state={its_state}&error=interaction_required&iss=https://accounts.google.com", ip, "google")
+    eq(needs, "/login?error=LOGIN_REQUIRED&by=google&next=%2Ftodo", "silent renewal when Google wants a click")
 
     for unsafe in ("//evil.example.com", "https://evil.example.com/x", "/%5Cevil.example.com", "/api/me", "/login"):
         begun = _start(f"?next={unsafe}", ip)
         its_state = parse_qs(urlsplit(begun.headers["location"]).query)["state"][0]
         back = _finish(_login_cookie(begun), f"?state={its_state}&error=access_denied", ip)
-        eq(back, "/login?error=LOGIN_FAILED", f"next={unsafe} is not a page of this site and is dropped")
+        eq(back, "/login?error=LOGIN_FAILED&by=microsoft", f"next={unsafe} is not a page of this site and is dropped")
     return "LOGIN_EXPIRED (no cookie, foreign state, reuse), LOGIN_FAILED, LOGIN_REQUIRED; unsafe `next` dropped"
 
 
@@ -485,11 +502,13 @@ def t2_20() -> str:
     for body, field in (({}, "domain"), ({"domain": 5}, "domain"), ({"domain": None}, "domain"), ({"domain": [base]}, "domain"),
                         ({"domain": base, "approved": 3}, "approved")):  # fmt: skip
         eq(boss.refused("POST", "/admin/domains", body, 422, "INVALID_INPUT").get("field"), field, f"a body of {body}")
+    for value in ("gmail.com", " GMail.com ", "googlemail.com"):
+        boss.refused("POST", "/admin/domains", {"domain": value}, 409, "DOMAIN_OF_ANYBODY")
     eq([d["domain"] for d in _domains()], before, "nothing of it was stored")
     fits = _list(just_fits)
     eq(fits["domain"], just_fits, "253 characters are a name")
     _unlist(fits)
-    return f"{len(wrong)} texts that are no domain and 5 malformed bodies: 422 INVALID_INPUT, nothing stored; 253 characters pass"
+    return f"{len(wrong)} texts that are no domain and 5 malformed bodies: 422 INVALID_INPUT; gmail.com: 409; nothing stored; 253 characters pass"
 
 
 def t2_21() -> str:
@@ -672,6 +691,37 @@ def t2_25() -> str:
     return "the three routes: 403 FORBIDDEN for users before anything else, 401 without a session, 403 CSRF; domain_added and domain_removed logged"
 
 
+def t2_26() -> str:
+    boss, me = hub.admin(), member()
+    email = hub.address("m02-mistyped")
+    group = me.do("POST", "/groups", {"name": hub.name("m02-withdrawn")}, 201)["id"]
+    boss.do("POST", "/admin/users", {"email": email}, 204)
+    row = _row(email)
+    expect(row["withdrawable"] and not _row(me.email)["withdrawable"], "only the one that nobody used can be withdrawn")
+    me.do("POST", f"/groups/{group}/people", {"email": email}, 204)
+    me.refused("DELETE", f"/admin/users/{row['id']}", None, 403, "FORBIDDEN")
+    boss.do("POST", f"/admin/users/{row['id']}/disable", None, 204)
+    expect(_row(email)["withdrawable"], "also after it was disabled")
+    boss.do("DELETE", f"/admin/users/{row['id']}", None, 204)
+    boss.refused("DELETE", f"/admin/users/{row['id']}", None, 404, "USER_NOT_FOUND")
+    expect(all(u["email"] != email for u in boss.get("/admin/users?limit=200")["items"]), "the account is gone")
+    detail = me.get(f"/groups/{group}")
+    eq(
+        ([p["email"] for p in detail["people"]], [i["email"] for i in detail["invited"]]),
+        ([me.email], [email]),
+        "its place in a private group is an invitation again",
+    )
+    logged = [r for r in boss.get("/ops?limit=200")["items"] if r["detail"].get("email") == email]
+    eq([r["action"] for r in logged], ["user_withdrawn", "user_disabled", "user_added"], "the log keeps the address")
+    expect(all(r["user"] is None for r in logged), "and names no account")
+    used = _row(hub.address("m02-invited"))
+    expect(not used["withdrawable"], "nor one that was prepared and used (2.9)")
+    boss.refused("DELETE", f"/admin/users/{used['id']}", None, 409, "ACCOUNT_USED")
+    settings = _row(hub.ADMIN)
+    expect(not settings["withdrawable"], "nor the administrator of the settings")
+    return "a prepared account that nobody used goes, its places become invitations, the log keeps the address; a used one 409 ACCOUNT_USED"
+
+
 STEPS = [
     ("2.1", "GET /auth/options says which sign-ins this door offers", t2_1),
     ("2.2", "Development sign-in: the session cookie and what it refuses", t2_2),
@@ -686,8 +736,8 @@ STEPS = [
     ("2.11", "Administrator routes are closed to ordinary users", t2_11),
     ("2.12", "POST /auth/logout", t2_12),
     ("2.13", "Without a session every route answers 401", t2_13),
-    ("2.14", "Microsoft sign-in starts with code flow, PKCE, state and nonce", t2_14),
-    ("2.15", "Microsoft callback: the states that end at the sign-in page", t2_15),
+    ("2.14", "Microsoft and Google sign-in start with code flow, PKCE, state and nonce", t2_14),
+    ("2.15", "Microsoft and Google callback: the states that end at the sign-in page", t2_15),
     ("2.16", "A sign-in always makes a new session", t2_16),
     ("2.17", "A session ends after its time", t2_17),
     ("2.18", "GET /admin/users pages", t2_18),
@@ -698,4 +748,5 @@ STEPS = [
     ("2.23", "Approved domains: adding lets the waiting accounts in; rejected and disabled stay", t2_23),
     ("2.24", "Approved domains: DELETE /admin/domains/{id} changes no account", t2_24),
     ("2.25", "Approved domains: administrators only; added and removed are logged", t2_25),
+    ("2.26", "DELETE /admin/users/{id} withdraws a pre-approval that nobody used", t2_26),
 ]

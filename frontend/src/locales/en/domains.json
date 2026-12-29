@@ -3,7 +3,10 @@
     "heading": "Approved domains",
     "about": {
       "who": "People whose email address is in one of these domains can use the site as soon as they sign in with their company Microsoft 365 account, without waiting for approval by an admin.",
+      "whoGoogle": "People whose email address is in one of these domains can use the site as soon as they sign in with their company Google Workspace account, without waiting for approval by an admin.",
+      "whoEither": "People whose email address is in one of these domains can use the site as soon as they sign in with their company Microsoft 365 or Google Workspace account, without waiting for approval by an admin.",
       "guests": "External accounts invited into the company Microsoft 365 (guests) do not count: even with an email address in one of these domains, they wait for approval by an admin.",
+      "elsewhere": "A Google account that somebody opened with a company email address does not count: it waits for approval by an admin.",
       "exact": "Only the part after the {'@'} counts, and it must match exactly: example.com does not include tw.example.com, so a subdomain has to be added separately.",
       "adding": "When you add a domain, the accounts of that domain that are waiting for approval can use the site at once.",
       "removing": "Removing a domain does not affect accounts that can already use the site: only people who sign in for the first time after that wait for approval."

@@ -10,7 +10,8 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, wr
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import ts from 'typescript'
+import * as ts from 'typescript/ast'
+import { API } from 'typescript/sync'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, watchEffect } from 'vue'
 import { I18nT } from 'vue-i18n'
@@ -168,7 +169,9 @@ interface Source {
   template: Node[]
   styles: string[]
 }
-const typescript = (code: string) => ts.createSourceFile('x.ts', code, ts.ScriptTarget.Latest, true)
+const compiler = new API()
+afterAll(() => compiler.close())
+const typescript = (code: string) => compiler.createSourceFile('/x.ts', code).sourceFile
 
 function read(path: string): Source {
   const text = readFileSync(path, 'utf8')
@@ -248,7 +251,7 @@ function rawLiterals(expression: string): string[] {
     if (ts.isElementAccessExpression(node)) return visit(node.expression)
     const text = literal(node)
     if (text !== null && LETTER.test(text) && !/^[/#]/.test(text) && !NAMES.has(text.trim())) found.push(text.trim())
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(file)
   return found
@@ -388,7 +391,7 @@ function scriptText({ where, scripts }: Source): string[] {
     if (ts.isCaseClause(node)) return node.statements.forEach(visit)
     const text = literal(node)
     if (text !== null && READS_AS_TEXT(text) && !/^[<.#/]/.test(text) && !NOT_OURS.has(text)) found.push(`${where}: '${text}'`)
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   scripts.forEach(visit)
   return found
@@ -399,7 +402,7 @@ function unworded(source: Source): string[] {
   const found: string[] = []
   const say = (node: ts.Node, text: string) => found.push(`${source.where}: ${text}: ${node.getText().replace(/\s+/g, ' ').slice(0, 60)}`)
   const bare = (node: ts.Expression): ts.Expression => (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node) ? bare(node.expression) : node)
-  const holds = (node: ts.Node, test: (inner: ts.Node) => boolean): boolean => test(node) || ts.forEachChild(node, (child) => holds(child, test)) === true
+  const holds = (node: ts.Node, test: (inner: ts.Node) => boolean): boolean => test(node) || node.forEachChild((child) => holds(child, test)) === true
   const visit = (node: ts.Node): void => {
     if (ts.isPropertyAccessExpression(node)) {
       const [owner, name] = [bare(node.expression), node.name.text]
@@ -414,7 +417,7 @@ function unworded(source: Source): string[] {
       const worded = (side: ts.Expression) => holds(side, (inner) => calls(inner, 'eventText'))
       if ((stored(node.left) && worded(node.right)) || (worded(node.left) && stored(node.right))) say(node, 'the stored sentence of a system message')
     }
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   code(source).forEach(visit)
   return found
@@ -429,10 +432,10 @@ function valueFaults(source: Source, counted = { calls: 0 }): string[] {
     const text = key && ts.isStringLiteral(key) ? zh.texts.get(key.text) : undefined
     if (text !== undefined && (!named || (ts.isObjectLiteralExpression(named) && !named.properties.some(ts.isSpreadAssignment)))) {
       counted.calls++
-      const given = (named && ts.isObjectLiteralExpression(named) ? named.properties.map((property) => (property.name && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) ? property.name.text : '?')) : []).sort()
+      const given = (named && ts.isObjectLiteralExpression(named) ? named.properties.map((property) => (!ts.isSpreadAssignment(property) && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) ? property.name.text : '?')) : []).sort()
       if (String(given) !== String(values(text))) found.push(`${source.where}: t('${(key as ts.StringLiteral).text}') passes [${given}], its message takes [${values(text)}]`)
     }
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   code(source).forEach(visit)
   return found
@@ -518,7 +521,7 @@ describe('the keys', () => {
       if (ts.isTemplateExpression(node)) starts.push(node.head.text)
       if (calls(node, 'tCode') && node.arguments[0] && ts.isStringLiteral(node.arguments[0])) coded.push(node.arguments[0].text)
       if (ts.isAsExpression(node) && node.type.getText() === 'MessageKey' && !source.where.startsWith('src/i18n/')) casts.push(`${source.where}: ${node.getText()}`)
-      ts.forEachChild(node, visit)
+      node.forEachChild(visit)
     }
     code(source).forEach(visit)
     const keypaths = (node: Node): void => {
@@ -560,6 +563,8 @@ describe('the keys', () => {
   /** The same words for two different things: each stays a key of its own. Everything else that reads the same in both
       languages is one key, in `common` when two parts of the app say it. */
   const APART = [
+    // An agent is added (添加), a group is joined (加入): two verbs in Simplified Chinese.
+    ['addAgent.add.action', 'joinGroup.join'],
     // The tab with its menu; a card of the profile page.
     ['common.label.account', 'common.page.account'],
     // An icon of a group; a block of code in a message.

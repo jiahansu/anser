@@ -632,6 +632,9 @@ class Tools:
             told = place | {"announcement": about.for_agent(standing=True)} | body
             # The request and what was said before it matter more.
             body = told if results.fits(told) else body | {"announcement_left_out": "group_info shows it"}
+        if waiting.private_group and not results.fits(body | {"context": []}):
+            # The longest message, and a quote beside it.
+            body["readers"] = waiting.readers_counted
         return body
 
     async def _confirmed(self, caller: Caller) -> CallToolResult:

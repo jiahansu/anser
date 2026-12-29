@@ -69,7 +69,7 @@ async def todo_list(request: Request, me: Me, session: Session) -> TodoOut:
         leaderless_groups=activity.groups(found.leaderless_groups),
         paused_groups=activity.groups(found.paused_groups),
         unattended_groups=activity.groups(found.unattended_groups),
-        users=[shapes.user(user) for user in found.users] if me.is_admin else None,
+        users=await shapes.users(session, found.users) if me.is_admin else None,
         warnings=[shapes.warning(warning) for warning in found.warnings] if me.is_admin else None,
     )
 

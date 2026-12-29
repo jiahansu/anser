@@ -61,7 +61,7 @@ def test_the_reader_takes_what_fits() -> None:
         ("AgentRef", {**REF, "brand": "emacs"}, "$.brand: fits no alternative"),
         ("Hint", {"type": "chat"}, "is none of HINT_TYPES"),
         ("Hint", {"type": "chats", "user": "x"}, "$.user: not in the type"),
-        ("AuthOptions", {"microsoft": 1, "dev": False}, "$.microsoft: int is not a boolean"),
+        ("AuthOptions", {"microsoft": 1, "google": False, "dev": False}, "$.microsoft: int is not a boolean"),
         ("Receipt", {"acked": True, "offered": 0, "unconfirmed": 0, "pending": 0}, "$.acked: bool is not a number"),
         ("AdminWarning", {"kind": "backup_old", "at": "2026-12-26T10:00:00"}, "has no offset"),
         ("AdminWarning", {"kind": "backup_old", "at": "yesterday"}, "is not an ISO 8601 instant"),
@@ -241,6 +241,8 @@ def test_every_declared_type_can_be_read() -> None:
 ELSEWHERE = {
     ("GET", "/auth/microsoft/start"),
     ("GET", "/auth/microsoft/callback"),
+    ("GET", "/auth/google/start"),
+    ("GET", "/auth/google/callback"),
     ("GET", "/events"),
     ("GET", "/agent/wake"),
     # Opened as a link, so that the browser saves it: `fileUrl` of index.ts (tests/api/test_files.py).
@@ -312,11 +314,11 @@ def test_an_answer_that_differs_fails(app: FastAPI) -> None:
             return self._body
 
     check_answer("POST", "/joins/x/approve", Answer(204))  # type: ignore[arg-type]
-    check_answer("GET", "/auth/options", Answer(200, {"microsoft": True, "dev": False}))  # type: ignore[arg-type]
+    check_answer("GET", "/auth/options", Answer(200, {"microsoft": True, "google": False, "dev": False}))  # type: ignore[arg-type]
     for method, path, answer in (
         ("POST", "/joins/x/approve", Answer(200, {"id": "x"})),
-        ("GET", "/auth/options", Answer(200, {"microsoft": True})),
-        ("GET", "/auth/options", Answer(200, {"microsoft": True, "dev": False, "password": True})),
+        ("GET", "/auth/options", Answer(200, {"microsoft": True, "dev": False})),
+        ("GET", "/auth/options", Answer(200, {"microsoft": True, "google": False, "dev": False, "password": True})),
         ("GET", "/nothing", Answer(200, {})),
     ):
         with pytest.raises(AssertionError):

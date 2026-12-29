@@ -1,6 +1,7 @@
 /** Screens of conversations: the lists, groups, private chats, files, their dialogs. Walked by `../screens.spec.ts`. */
 import type { Locator, Page } from '@playwright/test'
-import { API, colleague, composer, dialog, expect, info, list, main, type Mock, opened, openInfo, tr } from '../app.ts'
+import type { MessagePage } from '../../../src/api/types.ts'
+import { API, colleague, composer, dialog, expect, info, list, main, messageMenu, type Mock, opened, openInfo, tr } from '../app.ts'
 import { choose, drag, media, picture, plain, png } from '../attached.ts'
 import { cutter, cutting, photo } from '../pictures.ts'
 import { agentPath, announceIn, endedAgent, firstMessage, groupPath, NOTICE, type Screen, WIDE, WRITTEN } from './shared.ts'
@@ -21,6 +22,25 @@ async function attach(page: Page): Promise<void> {
   await choose(writing(page), picture('錯誤畫面.png'), plain('contract-test-results-refunds-negative-amounts-2026-12-26.tar.gz', 12 * 1024 * 1024))
   await text(page).fill('Both belong to the refunds.')
   await drawn(writing(page))
+}
+
+const latest = (page: Page) => main(page).locator('article').last()
+const touched = (page: Page) => page.evaluate(() => matchMedia('(pointer: coarse)').matches)
+async function replying(page: Page): Promise<void> {
+  await (await messageMenu(page, latest(page), await touched(page))).getByRole('menuitem', { name: tr('messages.menu.reply'), exact: true }).click()
+  await expect(writing(page).locator('.reply')).toBeVisible()
+}
+/** Replies in every kind of bubble: to a long message, to a file without a note, to a question; by this user and by another. */
+async function answerEach(mock: Mock): Promise<void> {
+  const [lin, chen] = [(await mock.user('lin@example.com')).id, (await mock.user('chen@example.com')).id]
+  const { items } = (await (await mock.get(`/api/groups/${API}/messages`)).json()) as MessagePage
+  const said = await mock.do<'say', { id: string }>('say', 'claude-後端', { group: 'API v2 遷移' }, WRITTEN)
+  const file = items.find((one) => one.file)!
+  const question = items.find((one) => one.question)!
+  await mock.do('open', 'API v2 遷移')
+  await mock.do('sendFromUser', lin, { group: API }, 'Fine, go on.', said.id)
+  await mock.do('sendFromUser', lin, { group: API, agent: (await mock.agent('claude-後端')).id }, 'This one is old.', file.id)
+  await mock.do('sendFromUser', chen, { group: API }, 'I would say no.', question.id)
 }
 
 const shareMedia = (mock: Mock, name: string, file: string, note: string, play = {}) =>
@@ -48,6 +68,11 @@ export const screens: Screen[] = [
   { name: 'group-written-own', path: `/g/${API}`, before: async (mock) => mock.do('sendFromUser', (await mock.user('lin@example.com')).id, { group: API }, WRITTEN) },
   { name: 'group-written-to-one', path: `/g/${API}`, before: (mock) => mock.do('say', 'claude-後端', { group: 'API v2 遷移', to: 'codex-測試' }, WRITTEN) },
   { name: 'group-written-wide', path: `/g/${API}`, before: (mock) => mock.do('say', 'claude-後端', { group: 'API v2 遷移' }, WIDE) },
+  { name: 'group-message-menu', path: `/g/${API}`, after: async (page) => void (await messageMenu(page, latest(page), await touched(page))) },
+  // The longest line there is: a name and a text that do not fit.
+  { name: 'group-reply', path: `/g/${API}`, before: (mock) => mock.do('say', 'claude-後端', { group: 'API v2 遷移' }, WRITTEN), after: replying },
+  { name: 'group-replied', path: `/g/${API}`, before: answerEach },
+  { name: 'direct-reply', path: agentPath('claude-後端', '/a'), after: replying },
   { name: 'group-composer-near-limit', path: `/g/${API}`, after: (page) => text(page).fill('字'.repeat(2400)) },
   { name: 'group-composer-too-long', path: `/g/${API}`, after: (page) => text(page).fill('字'.repeat(2600)) },
   { name: 'group-info', path: `/g/${API}/info` },
@@ -285,9 +310,19 @@ export const screens: Screen[] = [
     await opened(page)
   } },
   { name: 'dialog-add-public', path: `/g/${API}`, after: async (page, _mock, narrow) => {
-    await (await openInfo(page, narrow, tr('group.infoLink'))).getByRole('button', { name: tr('addPublic.title') }).click()
-    await opened(page, tr('addPublic.title'))
-    await expect(dialog(page).getByRole('button', { name: tr('addPublic.add.aria', { name: '公用助理' }) })).toBeVisible()
+    await (await openInfo(page, narrow, tr('group.infoLink'))).getByRole('button', { name: tr('addAgent.title') }).click()
+    await opened(page, tr('addAgent.title'))
+    await expect(dialog(page).getByRole('button', { name: tr('addAgent.add.aria', { name: '公用助理' }) })).toBeVisible()
+  } },
+  { name: 'dialog-add-agents', me: 'chen@example.com', path: `/g/${API}`, after: async (page, _mock, narrow) => {
+    await (await openInfo(page, narrow, tr('group.infoLink'))).getByRole('button', { name: tr('addAgent.title') }).click()
+    await opened(page, tr('addAgent.title'))
+    await dialog(page).getByText(tr('addAgent.offline', { n: 1 })).click()
+    await expect(dialog(page).getByText('cursor-樣式')).toBeVisible()
+  } },
+  { name: 'dialog-join-group', path: agentPath('codex-測試', '/agents', '/info'), after: async (page) => {
+    await info(page).getByRole('button', { name: tr('joinGroup.action') }).click()
+    await opened(page, tr('joinGroup.title', { name: 'codex-測試' }))
   } },
   { name: 'dialog-delete-group', path: groupPath('實驗沙盒'), after: async (page, _mock, narrow) => {
     await openInfo(page, narrow, tr('group.infoLink'))

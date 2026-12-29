@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { reactive } from 'vue'
-import type { QuestionOut } from '../api/types.ts'
+import type { MessageOut, QuestionOut, QuotedOut } from '../api/types.ts'
 import { begun, isFormDraft, type FormDraft } from '../lib/forms.ts'
 
 export interface Draft {
@@ -13,6 +13,10 @@ export interface Draft {
   lost?: string[]
   /** What stood in the field before anything was written, where that was not nothing. */
   began?: string
+  /** What it answers. */
+  reply?: QuotedOut
+  /** Whom it was for before the reply turned it to one agent: back to that afterwards. */
+  before?: Pick<Draft, 'to' | 'toName'>
 }
 
 /** Where `keep` puts them: the tab's own storage, gone with the tab. */
@@ -21,6 +25,12 @@ const KEPT = 'anser.drafts'
 function isDraft(value: unknown): value is Draft {
   const draft = value as Draft | null
   return typeof draft?.text === 'string' && typeof draft.to === 'string' && typeof draft.toName === 'string'
+}
+
+const isTarget = (value: unknown): value is NonNullable<Draft['before']> => typeof (value as Draft | null)?.to === 'string' && typeof (value as Draft).toName === 'string'
+function isQuoted(value: unknown): value is QuotedOut {
+  const quoted = value as QuotedOut | null
+  return [quoted?.id, quoted?.kind, quoted?.text, quoted?.sender?.name].every((part) => typeof part === 'string')
 }
 
 const namesOf = (value: unknown) => (Array.isArray(value) ? value.filter((name) => typeof name === 'string') : [])
@@ -45,6 +55,24 @@ export const useDrafts = defineStore('drafts', () => {
   function message(key: string): Draft {
     if (!messages.has(key)) messages.set(key, { text: '', to: 'all', toName: '' })
     return messages.get(key)!
+  }
+
+  /** `to`: the agent that wrote it, where it can be chosen. */
+  function answer(key: string, { id, kind, sender, mine, text, question, file }: MessageOut, to?: { id: string; name: string }): void {
+    settle(key)
+    const draft = message(key)
+    draft.reply = { id, kind, sender, mine, text, question, file: file && { name: file.name } }
+    if (!to || draft.to === to.id) return
+    draft.before = { to: draft.to, toName: draft.toName }
+    Object.assign(draft, { to: to.id, toName: to.name })
+  }
+  /** The reply was sent, or given up. */
+  function settle(key: string): void {
+    const draft = messages.get(key)
+    if (!draft) return
+    Object.assign(draft, draft.before)
+    delete draft.reply
+    delete draft.before
   }
 
   /** Something is about to be written for this question. */
@@ -105,7 +133,7 @@ export const useDrafts = defineStore('drafts', () => {
     const where = [...places].filter(([id]) => [...half, ...texts].some(([held]) => held === id))
     const kept = {
       owner,
-      messages: all ? [...messages].filter(([, draft]) => draft.text.trim() || draft.lost?.length) : [],
+      messages: all ? [...messages].filter(([, draft]) => draft.text.trim() || draft.lost?.length || draft.reply) : [],
       answers: texts,
       ...(half.length ? { forms: half } : {}),
       ...(where.length ? { places: where } : {}),
@@ -139,6 +167,8 @@ export const useDrafts = defineStore('drafts', () => {
           toName: draft.toName,
           ...(namesOf(draft.lost).length ? { lost: namesOf(draft.lost) } : {}),
           ...(typeof draft.began === 'string' ? { began: draft.began } : {}),
+          ...(isQuoted(draft.reply) ? { reply: draft.reply } : {}),
+          ...(isTarget(draft.before) ? { before: draft.before } : {}),
         })
     }
     for (const entry of Array.isArray(kept.answers) ? kept.answers : []) {
@@ -164,5 +194,5 @@ export const useDrafts = defineStore('drafts', () => {
     }
   }
 
-  return { messages, answers, forms, ended, answered, message, begin, written, drop, lose, regain, reset, keep, restore, forget }
+  return { messages, answers, forms, ended, answered, message, answer, settle, begin, written, drop, lose, regain, reset, keep, restore, forget }
 })

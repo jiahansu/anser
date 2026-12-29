@@ -17,7 +17,7 @@
   - `http.py` — route class: transaction, CSRF, errors; who is signed in
   - `shapes.py` — JSON output, and the queries behind it
   - `wording.py` — refusals for the page: facts beside the code; the codes a page can get and those it cannot; no sentence
-  - `auth.py` / `microsoft.py` — sign-in; OpenID Connect client
+  - `auth.py` — sign-in; `openid.py` — OpenID Connect client; `microsoft.py`, `google.py` — its two providers
   - `chats.py` — also to-do, joins (the tapped code), questions
   - `files.py` — shared files: announce one from the page, download, preview, early deletion
   - `records.py` — search, operation log
@@ -36,6 +36,7 @@
   - `whereabouts.py` — session id, computer's name and address of an agent: noted, who may see which, forgotten
   - `connect_codes.py` — the code that a first request and a lost key need: made, checked, ended, refused; never stored
   - `post.py` — only writer of messages and inbox numbers
+  - `replies.py` — which message a person answers; what of it an agent may read, cut to its room
   - `announcements.py` — which version of a group's announcement holds; written in `messages.py`
   - `receipts.py` — ack, its hint, private mail that nobody may answer any more
   - `inbox.py` — offer, re-offer; one conversation per run for standing agents
@@ -67,7 +68,7 @@
 - `tests/support.py` — builders, `FakeClock`, a database proxy that can be cut; for all backend tests
 - `tests/pictures.py` — picture files for tests, good and bad
 - `tests/api/contract.py` — reads the web UI's `types.ts` and `index.ts`, and says where its catalogues are; every API answer in tests is held against them
-- `tests/api/fake_microsoft.py` — OpenID provider for sign-in tests
+- `tests/api/fake_microsoft.py`, `fake_google.py` — OpenID providers for sign-in tests
 - `tests/api/served.py` — the application with the web API only, for a real server in tests
 - `tests/mcp/clients.py` — raw-HTTP stand-ins for each CLI
 - `tests/access/` — a private group seen from outside: every route (`routes.py`), tool (`tools.py`), list, hint, log action; `scene.py`: the group in full use

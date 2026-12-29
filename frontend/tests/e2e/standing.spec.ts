@@ -11,7 +11,7 @@ test('any user brings one into a public group at once and takes it out again', a
   await page.goto(`/g/${API}`)
   const pane = await openInfo(page, narrow)
   await expect(pane.getByRole('heading', { name: '4 個 agent' })).toBeVisible()
-  await pane.getByRole('button', { name: '加入公用 agent' }).click()
+  await pane.getByRole('button', { name: '加入現有 agent' }).click()
   await dialog(page).getByRole('button', { name: `加入 ${HELPER}` }).click()
   await expect(dialog(page)).toHaveCount(0)
   await expect(pane.getByRole('heading', { name: '5 個 agent' })).toBeVisible()
@@ -19,8 +19,9 @@ test('any user brings one into a public group at once and takes it out again', a
   await expect(row.locator('.tag', { hasText: '公用' })).toBeVisible()
   await expect(row.getByRole('button', { name: '踢出' })).toHaveCount(0)
 
-  await pane.getByRole('button', { name: '加入公用 agent' }).click()
-  await expect(dialog(page)).toContainText('公用 agent 都已經在這個群組裡')
+  await pane.getByRole('button', { name: '加入現有 agent' }).click()
+  await expect(dialog(page).getByRole('region', { name: '你的 agent' })).toBeVisible()
+  await expect(dialog(page).getByRole('region', { name: '別人的公用 agent' })).toHaveCount(0)
   await dialog(page).getByRole('button', { name: '關閉' }).click()
 
   // Online, and still removable: nobody would have to stop it first.
@@ -232,8 +233,10 @@ test('admins rename, re-key, disable and restore one', async ({ page, mock }) =>
   await expect(more(page, '小幫手')).toHaveCount(0)
   expect((await mock.group('前端改版')).member_count).toBe(5)
   await page.goto(`/g/${API}/info`)
-  await info(page).getByRole('button', { name: '加入公用 agent' }).click()
-  await expect(dialog(page)).toContainText('還沒有公用 agent')
+  await info(page).getByRole('button', { name: '加入現有 agent' }).click()
+  await opened(page, '加入現有 agent')
+  await expect(dialog(page).getByRole('region', { name: '你的 agent' })).toBeVisible()
+  await expect(dialog(page)).not.toContainText('小幫手')
   await page.goto('/me/standing')
   await page.getByRole('button', { name: '恢復 小幫手' }).click()
   await expect(rows).toContainText(['離線'])

@@ -3,6 +3,7 @@
 import type { OpOut } from '../api/types.ts'
 import { t, tCode, type MessageKey } from '../i18n/index.ts'
 import { targetName, whenText } from './backup.ts'
+import { wayName, wayOf } from './ways.ts'
 
 /** A heading of the filter with its actions. Worded when read, so that a list drawn from it follows the language. */
 const heading = (label: () => string, actions: readonly string[]) => ({
@@ -28,7 +29,7 @@ export const ACTION_GROUPS: { label: string; actions: Record<string, string> }[]
   heading(() => t('ops.group.files'), ['file_shared', 'file_downloaded', 'file_expired', 'file_deleted']),
   heading(
     () => t('common.label.accounts'),
-    ['signed_in', 'connect_code_replaced', 'user_requested', 'user_added', 'user_approved', 'user_rejected', 'user_disabled', 'user_enabled', 'admin_granted', 'admin_revoked', 'domain_added', 'domain_removed'],
+    ['signed_in', 'identity_added', 'connect_code_replaced', 'user_requested', 'user_added', 'user_withdrawn', 'user_approved', 'user_rejected', 'user_disabled', 'user_enabled', 'admin_granted', 'admin_revoked', 'domain_added', 'domain_removed'],
   ),
   heading(() => t('common.page.standing'), ['standing_created', 'standing_renamed', 'standing_disabled', 'standing_enabled', 'standing_taken_over', 'standing_sources', 'key_rotated']),
   heading(() => t('common.page.backup'), ['backup_on', 'backup_off', 'backup_changed', 'backup_asked']),
@@ -177,12 +178,16 @@ export function describeOp(op: OpOut): string {
       return t('ops.text.question_closed', { agent })
     case 'signed_in':
       return t('ops.text.signed_in', { who })
+    case 'identity_added':
+      return t('ops.text.identity_added', { who, way: wayName(wayOf(text('method'))) })
     case 'connect_code_replaced':
       return t('ops.text.connect_code_replaced', { who })
     case 'user_requested':
       return t('ops.text.user_requested', { user })
     case 'user_added':
       return t('ops.text.user_added', { who, user })
+    case 'user_withdrawn':
+      return t('ops.text.user_withdrawn', { who, user })
     case 'user_approved':
       // No admin clicked: the address has an approved domain.
       return op.actor.type === 'system' && domain ? t('ops.text.user_approved.domain', { user, domain }) : t('ops.text.user_approved.other', { who, user })

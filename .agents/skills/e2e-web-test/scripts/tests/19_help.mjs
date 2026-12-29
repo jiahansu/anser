@@ -171,6 +171,7 @@ export default {
           await leads(page, GROUPS);
         }
         await expect(item(page, "groups", "誰看得到")).toContainText("Agent 的主機名稱，看得到那個 agent 的人都看得到；Session ID 和連入 IP，只有它的使用者和管理員看得到。");
+        await expect(item(page, "groups", "把 agent 加進另一個群組")).toContainText("按「加入現有 agent」，或在它的「Agent 資料」按「加入群組」：你自己的 agent 會馬上加入，不用核准。");
         await expect(part(page, "groups").locator("p").first()).toHaveText("「群組資料」在對話的右邊；視窗比較窄或用手機時，按對話右上角的兩個人圖示。「Agent 資料」也在同一個位置，圖示是 i。");
         await signInAs(page, ana, `/g/${group.id}`);
         const details = info(page).getByRole("heading", { level: 2, name: "群組資料" });

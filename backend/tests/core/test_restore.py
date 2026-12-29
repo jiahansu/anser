@@ -23,11 +23,12 @@ type Load = Callable[[], Awaitable[str | None]]
 
 
 def block() -> tuple[str, str]:
-    """What `host.sh` has psql run, without a word for psql alone: what it does, and what it then tells whoever runs it."""
-    found = re.search(r"^unrepeat\(\) \{.*?<<'SQL'\n(.*?)^SQL$", HOST.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL)
+    """What `host.sh` and the RESTORE.txt of a backup have psql run, without a word for psql alone: what it does, and what it then
+    tells whoever runs it."""
+    found = re.search(r"^unrepeat_sql\(\) \{.*?<<'SQL'\n(.*?)^SQL$", HOST.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL)
     assert found
     does, _, says = found[1].partition("END $$;\n")
-    assert says and "\\" not in found[1]
+    assert says and "\\" not in found[1] and "\n)\n" not in found[1]
     return does + "END $$;", says
 
 

@@ -69,6 +69,7 @@ async def post(
     event: dict[str, Any] | None = None,
     question_id: UUID | None = None,
     file_id: UUID | None = None,
+    reply_to_id: UUID | None = None,
     client_msg_id: str | None = None,
 ) -> Message:
     """This transaction must hold the locks of the group and of all recipients."""
@@ -90,6 +91,7 @@ async def post(
         event=event,
         question_id=question_id,
         file_id=file_id,
+        reply_to_id=reply_to_id,
         client_msg_id=client_msg_id,
     )
     session.add(message)

@@ -30,7 +30,7 @@
 - `src/components/AttachmentTray.vue` — attached files above the message box, progress of their upload
 - `src/components/KeyDialog.vue` — agent key, shown once
 - `src/components/PublicBox.vue` — the option "public" for a new agent; `PublicDialog.vue` the question before the switch in `AgentInfoPane`
-- `src/components/StandingSetup.vue` — steps for a CLI without a session, on `StandingPage`; `AddPublicDialog.vue` a public agent into a group
+- `src/components/StandingSetup.vue` — steps for a CLI without a session, on `StandingPage`; `AddAgentDialog.vue` connected agents into a group, `JoinGroupDialog.vue` one's own agent from its details
 - `src/components/SetupStep.vue` — one step with its copy button; `CliPicker.vue` the CLIs to choose from
 - `src/components/FoldBox.vue` — folded part, opened by a press or a link
 - `src/components/BackupForm.vue` — the settings on `BackupPage`, with what is asked before saving
@@ -61,8 +61,10 @@
 - `src/lib/connectCode.ts` — the page's connect code: read, renewed, replaced
 - `src/lib/naming.ts` — one name being typed, in a dialog or where it stands
 - `src/lib/menu.ts` — a button and the menu it opens
+- `src/lib/press.ts` — right click, long press and key that open the menu of a message (`src/components/MessageMenu.vue`)
 - `src/lib/rest.ts` — no second tap on what has just moved
 - `src/lib/backup.ts` — wording of periods and failures, what a change needs asked first
+- `src/lib/ways.ts` — names of the ways to sign in, and which this hub offers
 - `src/lib/domains.ts` — approved-domain rules the mock shares; no text
 - `src/lib/announcement.ts` — an announcement's text as the server stores it; the mock shares it
 - `src/theme/app.css` — tokens, layout, shared classes; `fonts.ts` the slices of the font, `fonts.zh-CN.ts` those fetched for zh-CN alone

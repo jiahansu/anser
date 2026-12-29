@@ -3,9 +3,9 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
-import type { MemberOut, Presence } from '../api/types.ts'
+import type { MemberOut } from '../api/types.ts'
 import ActionRow from '../components/ActionRow.ts'
-import AddPublicDialog from '../components/AddPublicDialog.vue'
+import AddAgentDialog from '../components/AddAgentDialog.vue'
 import AnnouncementDialog from '../components/AnnouncementDialog.vue'
 import AppAvatar from '../components/AppAvatar.vue'
 import AppIcon from '../components/AppIcon.vue'
@@ -21,8 +21,8 @@ import OwnName from '../components/OwnName.vue'
 import PaneHeader from '../components/PaneHeader.vue'
 import PublicBadge from '../components/PublicBadge.vue'
 import { brandLook } from '../lib/brand.ts'
-import { byName, list, t } from '../i18n/index.ts'
-import { agentNote, agentsOf, canBringIn, canKick, canTakeOut, isOwner, mayChange } from '../lib/format.ts'
+import { list, t } from '../i18n/index.ts'
+import { agentNote, agentsOf, byPresence, canKick, canTakeOut, isOwner, mayChange } from '../lib/format.ts'
 import { toast } from '../lib/toast.ts'
 import { useChats } from '../stores/chats.ts'
 import { useDirectory } from '../stores/directory.ts'
@@ -30,7 +30,6 @@ import { useDrafts } from '../stores/drafts.ts'
 import { forgetGroup } from '../stores/forget.ts'
 import { useSession } from '../stores/session.ts'
 
-const ORDER: Presence[] = ['listening', 'idle', 'offline']
 
 const props = defineProps<{ gid: string }>()
 const router = useRouter()
@@ -45,22 +44,14 @@ const mine = computed(() => !!group.value && isOwner(group.value, session.me?.id
 const may = computed(() => !!group.value && !group.value.deleted && mayChange(group.value, session.me?.id))
 const members = computed(() =>
   [...(group.value?.members ?? [])].sort(
-    (a, b) => Number(b.is_lead) - Number(a.is_lead) || ORDER.indexOf(a.presence) - ORDER.indexOf(b.presence) || byName(a.name, b.name),
+    (a, b) => Number(b.is_lead) - Number(a.is_lead) || byPresence(a, b),
   ),
 )
 
-const inside = (id: string) => members.value.some((member) => member.id === id)
 const goes = (member: MemberOut) => canTakeOut(member, group.value!, session.me)
 const kickable = (member: MemberOut) => canKick(member, group.value!, session.me)
 /** Somebody here can be kicked or taken out: a second column of actions. */
 const anyOut = computed(() => members.value.some((member) => goes(member) || kickable(member)))
-/** In a private group of somebody else: only with an agent of one's own to bring. */
-const mayBring = computed(() => !!group.value && (may.value || (directory.agents ?? []).some((agent) => canBringIn(agent, group.value!, session.me?.id) && !inside(agent.id))))
-watch(
-  () => !!group.value && !group.value.deleted && !may.value,
-  (now) => now && !directory.agents && void directory.loadAgents().catch(() => {}),
-  { immediate: true },
-)
 
 /** Under a member's name: its CLI, and whose it is. */
 function about(member: MemberOut): string {
@@ -155,12 +146,6 @@ const asking = computed({ get: () => !!removing.value, set: (open: boolean) => v
 const membersHeading = ref<HTMLElement>()
 /** The pressed button went away with the member. */
 const settle = () => nextTick(() => membersHeading.value?.focus())
-/** Or with the last agent that this user can bring in. */
-const brought = () => caught(() => membersHeading.value)
-async function added(): Promise<void> {
-  await reload()
-  await brought()
-}
 async function takeOut(): Promise<void> {
   await api.removeMember(props.gid, out.value!.id)
   void toast(t('groupInfo.takeOut.done', { name: out.value!.name }))
@@ -183,10 +168,10 @@ async function leave(): Promise<void> {
 }
 /** The right has ended, for this user or for this group: nothing that needs it is asked any further. Only an announcement
     that is being written stays: the hub refuses it, and the words are not lost. */
-watch([may, mine, mayBring], () => {
+watch([may, mine, () => !group.value || group.value.deleted], ([, , gone]) => {
   if (!may.value) dressing.value = false
   if (!mine.value) deleting.value = false
-  if (!mayBring.value) adding.value = false
+  if (gone) adding.value = false
   if (!group.value) return
   const now = (one: { id: string } | null) => members.value.find((member) => member.id === one?.id)
   const [taken, kicked] = [now(removing.value), now(kicking.value)]
@@ -273,8 +258,8 @@ async function wentOut(): Promise<void> {
             <h3 ref="membersHeading" tabindex="-1">{{ t('common.agents', { n: members.length }) }}</h3>
             <!-- Above the members, however many they are. -->
             <ActionRow>
+              <button type="button" class="btn" @click="adding = true">{{ t('addAgent.title') }}</button>
               <RouterLink :to="{ path: '/me/connect', query: { group: gid } }" class="btn">{{ t('agentList.connect') }}</RouterLink>
-              <button v-if="mayBring" type="button" class="btn" @click="adding = true">{{ t('addPublic.title') }}</button>
             </ActionRow>
           </div>
           <ul class="pane-body members rows">
@@ -326,7 +311,7 @@ async function wentOut(): Promise<void> {
       <AnnouncementDialog v-if="!group.deleted" v-model:open="announcing" :group="group" @closed="announced" />
       <GroupIconDialog v-model:open="dressing" :group="group" @saved="dressed" />
       <KickDialog v-model:target="kicking" @done="settle" />
-      <AddPublicDialog v-model:open="adding" :group="group" @added="added" @closed="brought" />
+      <AddAgentDialog v-model:open="adding" :group="group" @added="reload" />
       <ConfirmDialog v-model:open="asking" :title="t('groupInfo.takeOut.title', { name: out?.name ?? '' })" :action="t('groupInfo.takeOut.action')" danger :run="takeOut" @done="settle">
         <p>{{ t('groupInfo.takeOut.body', { group: group.name }) }}</p>
       </ConfirmDialog>

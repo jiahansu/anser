@@ -1,6 +1,7 @@
 /** A button and the menu it opens (`LanguageSwitch.vue`, `MoreMenu.vue`): the browser's popover, which Esc and a press beside it
     close. Under the button, or above it where there is more room; arrows, Home and End go through it, Tab goes on from the
-    button. Looks: `.pop-menu` and `.option` in `theme/app.css`. */
+    button. The menu of a message (`MessageMenu.vue`) stands at a spot instead. Looks: `.pop-menu` and `.option` in
+    `theme/app.css`. */
 import { onBeforeUnmount, ref, type Ref } from 'vue'
 
 interface Options {
@@ -10,19 +11,28 @@ interface Options {
   at?: () => number
   /** As wide as its words, with its right edge under the button's; else as wide as the button. */
   end?: boolean
+  /** Where it stands, if not at the button: as wide as its words, inside the window. */
+  spot?: () => Spot
 }
+export type Spot = Pick<DOMRect, 'left' | 'top' | 'bottom'>
 
-export function useMenu(button: Ref<HTMLElement | undefined>, menu: Ref<HTMLElement | undefined>, { count, at = () => 0, end = false }: Options) {
+export function useMenu(button: Ref<HTMLElement | undefined>, menu: Ref<HTMLElement | undefined>, { count, at = () => 0, end = false, spot }: Options) {
   const open = ref(false)
 
   /** Never higher than the room there is. */
   function place(): void {
-    const [box, { clientHeight, clientWidth }] = [button.value!.getBoundingClientRect(), document.documentElement]
+    const { clientHeight, clientWidth } = document.documentElement
+    const own = button.value?.getBoundingClientRect()
+    const box = spot?.() ?? own!
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
     const [above, below] = [box.top - rem, clientHeight - box.bottom - rem]
     const down = below >= Math.min(above, (count() * 2.75 + 0.75) * rem)
     Object.assign(menu.value!.style, {
-      ...(end ? { right: `${clientWidth - box.right}px`, maxWidth: `${box.right - rem / 2}px` } : { left: `${box.left}px`, width: `${box.width}px` }),
+      ...(spot
+        ? { left: `${Math.max(rem / 2, Math.min(box.left, clientWidth - menu.value!.offsetWidth - rem / 2))}px` }
+        : end
+          ? { right: `${clientWidth - own!.right}px`, maxWidth: `${own!.right - rem / 2}px` }
+          : { left: `${own!.left}px`, width: `${own!.width}px` }),
       top: down ? `${box.bottom + rem / 4}px` : 'auto',
       bottom: down ? 'auto' : `${clientHeight - box.top + rem / 4}px`,
       maxHeight: `${down ? below : above}px`,
@@ -52,11 +62,15 @@ export function useMenu(button: Ref<HTMLElement | undefined>, menu: Ref<HTMLElem
     event.preventDefault()
     all[next]!.focus()
   }
-  const show = () => menu.value!.showPopover()
+  function show(): void {
+    menu.value!.showPopover()
+    // Only now it has a width.
+    if (spot) place()
+  }
   /** Safari gives a pressed button no focus, so the browser would not bring it back there. */
   function close(): void {
     menu.value!.hidePopover()
-    button.value!.focus()
+    button.value?.focus({ preventScroll: true })
   }
   return { open, show, close, onBefore, onToggle, onKey }
 }

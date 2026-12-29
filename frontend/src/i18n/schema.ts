@@ -1,7 +1,7 @@
 /** The shape of the catalogues. zh-TW is the source: its files are the type of every key, and those of the others
     are held against them by `scripts/check-i18n.mjs`. One file per namespace; its one top-level key is its name. */
 import type account from '../locales/zh-TW/account.json'
-import type addPublic from '../locales/zh-TW/addPublic.json'
+import type addAgent from '../locales/zh-TW/addAgent.json'
 import type agentInfo from '../locales/zh-TW/agentInfo.json'
 import type agentList from '../locales/zh-TW/agentList.json'
 import type agentPage from '../locales/zh-TW/agentPage.json'
@@ -22,6 +22,7 @@ import type groupIcon from '../locales/zh-TW/groupIcon.json'
 import type groupInfo from '../locales/zh-TW/groupInfo.json'
 import type help from '../locales/zh-TW/help.json'
 import type invite from '../locales/zh-TW/invite.json'
+import type joinGroup from '../locales/zh-TW/joinGroup.json'
 import type keyDialog from '../locales/zh-TW/keyDialog.json'
 import type kick from '../locales/zh-TW/kick.json'
 import type language from '../locales/zh-TW/language.json'
@@ -43,7 +44,7 @@ import type todo from '../locales/zh-TW/todo.json'
 import type users from '../locales/zh-TW/users.json'
 
 export type MessageSchema = typeof account &
-  typeof addPublic &
+  typeof addAgent &
   typeof agentInfo &
   typeof agentList &
   typeof agentPage &
@@ -64,6 +65,7 @@ export type MessageSchema = typeof account &
   typeof groupInfo &
   typeof help &
   typeof invite &
+  typeof joinGroup &
   typeof keyDialog &
   typeof kick &
   typeof language &

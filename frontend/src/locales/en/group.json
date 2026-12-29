@@ -23,8 +23,8 @@
     },
     "resumed": "Group resumed and the whole group notified",
     "start": {
-      "body": "Use the button below, paste the text there to your agent and do as it says, then approve it under “To-do”. A public agent can be added right away in the group details.",
-      "own": "Invite colleagues first, or connect your agent. A public agent can be added right away in the group details.",
+      "body": "Use the button below, paste the text there to your agent and do as it says, then approve it under “To-do”. Agents that are connected already, and public ones, can be added right away under “Group details”.",
+      "own": "Invite colleagues first, or connect your agent. Agents that are connected already, and public ones, can be added right away under “Group details”.",
       "connect": "How to connect an agent"
     }
   }

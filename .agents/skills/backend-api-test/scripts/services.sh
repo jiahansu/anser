@@ -68,6 +68,8 @@ ANSER_AUTH_MICROSOFT_TENANT_ID=00000000-0000-4000-8000-00000000a001
 ANSER_AUTH_MICROSOFT_CLIENT_ID=00000000-0000-4000-8000-00000000a002
 ANSER_AUTH_MICROSOFT_CLIENT_SECRET=not-a-real-secret
 ANSER_AUTH_MICROSOFT_SECRET_EXPIRES=$(later 10)
+ANSER_AUTH_GOOGLE_CLIENT_ID=1-apitest.apps.googleusercontent.com
+ANSER_AUTH_GOOGLE_CLIENT_SECRET=not-a-real-secret
 # One video of the help page, as a link of no real video; the other one is not set.
 ANSER_HELP_VIDEO_ZH=https://youtu.be/apitest-zh0?si=x
 EOF

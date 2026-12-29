@@ -95,7 +95,7 @@ export function makeRouter(history: RouterHistory = createWebHistory()) {
     if (!session.known) return true
     if (session.me) return to.name === 'login' ? safeNext(to.query.next) : true
     if (to.name === 'login') return true
-    // A session that ran out comes back through Microsoft without a click, when that account is still signed in.
+    // A session that ran out comes back without a click, when the account at Microsoft or Google is still signed in.
     if (await session.renew(to.fullPath)) return false
     return { name: 'login', query: to.fullPath === '/chats' ? {} : { next: to.fullPath } }
   })

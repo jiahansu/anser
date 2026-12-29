@@ -7,6 +7,7 @@
     "account": {
       "email": "邮箱（agent 申请加入时填写）",
       "emailNote": "你每次发消息，agent 都会看到你的显示名称和这个邮箱。",
+      "ways": "登录方式",
       "role": "身份",
       "user": "普通用户"
     },

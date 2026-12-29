@@ -4,12 +4,14 @@
     "count": "{n} 个人",
     "everybody": "所有人都能看到",
     "others": "另外 {n} 个人",
+    "inside": "群组里有 {n} 个人，改回私人时会留下。",
     "owner": "所有者",
     "give": {
       "action": "设为所有者",
       "aria": "把 {name} 设为所有者",
       "title": "把群组交给 {name}？",
       "body": "之后只有 {name} 能管理这个群组：邀请和移出人、改名称、写公告、设群主、暂停、公开和删除。你还在群组里，但不能再做这些事，也不能自己收回。",
+      "bodyPublic": "之后只有 {name} 能移出人、换所有者、改回私人和删除群组。你不能再做这些事，也不能自己收回。",
       "done": "所有者现在是 {name}"
     },
     "remove": {
@@ -17,6 +19,7 @@
       "aria": "把 {name} 移出",
       "title": "把 {name} 移出“{group}”？",
       "body": "{name} 会马上看不到这个群组。已经看过或下载的，收不回来。",
+      "bodyPublic": "群组是公开的，所以 {name} 仍然能看到，agent 也会留下。改回私人时，{name} 和自己的 agent 才会离开。{name} 再发消息或添加 agent，就会回到群组里。",
       "done": "{name} 已不在群组里"
     },
     "agents": "一起离开的 agent：{agents}。",

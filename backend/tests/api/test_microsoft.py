@@ -63,7 +63,7 @@ async def site(
 ) -> Any:
     """`@pytest.mark.parametrize("site", ["https://…"], indirect=True)` for another public URL."""
     microsoft = FakeMicrosoft()
-    monkeypatch.setattr("app.api.microsoft.http_client", microsoft.client)
+    monkeypatch.setattr("app.api.openid.http_client", microsoft.client)
     monkeypatch.setattr(settings, "auth_microsoft_tenant_id", TENANT.upper())
     monkeypatch.setattr(settings, "auth_microsoft_client_id", CLIENT_ID)
     monkeypatch.setattr(settings, "auth_microsoft_client_secret", SecretStr(SECRET))
@@ -372,7 +372,7 @@ async def test_keys_are_cached_and_fetched_again_when_microsoft_changes_them(sit
     # Asked a moment ago, so not again: anybody can invent a key id.
     await site.fails("LOGIN_FAILED")
     assert site.microsoft.key_requests == 1
-    monkeypatch.setattr("app.api.microsoft._KEYS_AGAIN", -1)
+    monkeypatch.setattr("app.api.openid._KEYS_AGAIN", -1)
     assert (await site.sign_in())[1] == "/"
     assert site.microsoft.key_requests == 2
 
@@ -392,7 +392,7 @@ async def test_a_callback_works_once(site: Site) -> None:
     thief = await site.open()
     thief.http.cookies.update(kept)
     again = await thief.http.get(callback)
-    assert again.headers["location"] == "/login?error=LOGIN_EXPIRED" and thief.token is None
+    assert again.headers["location"] == "/login?error=LOGIN_EXPIRED&by=microsoft" and thief.token is None
     assert site.microsoft.token_requests == 1
 
 
@@ -400,10 +400,10 @@ async def test_a_callback_in_another_browser(site: Site) -> None:
     """Somebody sends the victim a link that would sign it in as somebody else."""
     callback = path_of(await site.to_microsoft(await site.open()))
     victim = await site.open()
-    assert (await victim.http.get(callback)).headers["location"] == "/login?error=LOGIN_EXPIRED"
+    assert (await victim.http.get(callback)).headers["location"] == "/login?error=LOGIN_EXPIRED&by=microsoft"
     # Also while the victim has a sign-in of its own open, which stays usable.
     own = path_of(await site.to_microsoft(victim))
-    assert (await victim.http.get(callback)).headers["location"] == "/login?error=LOGIN_EXPIRED"
+    assert (await victim.http.get(callback)).headers["location"] == "/login?error=LOGIN_EXPIRED&by=microsoft"
     assert site.microsoft.token_requests == 0 and victim.token is None
     assert (await victim.http.get(own)).headers["location"] == "/" and victim.token
 
@@ -415,7 +415,7 @@ async def test_a_forged_login_cookie(site: Site) -> None:
     for value in (f"{head}.{body}.{mac[::-1]}", f"{head}.{body}.", "x", ""):
         other = await site.open()
         other.set_cookie("anser_login", value)
-        assert (await other.http.get(callback)).headers["location"] == "/login?error=LOGIN_EXPIRED"
+        assert (await other.http.get(callback)).headers["location"] == "/login?error=LOGIN_EXPIRED&by=microsoft"
     assert site.microsoft.token_requests == 0
 
 
@@ -423,7 +423,7 @@ async def test_a_sign_in_that_took_too_long(site: Site, fake_clock: FakeClock) -
     browser = await site.open()
     callback = path_of(await site.to_microsoft(browser))
     fake_clock.advance(minutes=11)
-    assert (await browser.http.get(callback)).headers["location"] == "/login?error=LOGIN_EXPIRED"
+    assert (await browser.http.get(callback)).headers["location"] == "/login?error=LOGIN_EXPIRED&by=microsoft"
 
 
 async def test_every_sign_in_makes_a_new_session(site: Site, world: World) -> None:
@@ -480,9 +480,9 @@ async def test_next_is_checked_on_the_way(site: Site) -> None:
     assert (await site.sign_in(next="//evil.example"))[1] == "/"
     assert (await site.sign_in(next="/search?q=中文"))[1] == "/search?q=%E4%B8%AD%E6%96%87"
     site.microsoft.claims = {"tid": OTHER_TENANT}
-    assert (await site.sign_in(next="/\\evil.example"))[1] == "/login?error=WRONG_TENANT"
+    assert (await site.sign_in(next="/\\evil.example"))[1] == "/login?error=WRONG_TENANT&by=microsoft"
     # A second try keeps the place.
-    assert (await site.sign_in(next="/todo"))[1] == "/login?error=WRONG_TENANT&next=%2Ftodo"
+    assert (await site.sign_in(next="/todo"))[1] == "/login?error=WRONG_TENANT&by=microsoft&next=%2Ftodo"
 
 
 @pytest.mark.parametrize("site", ["https://anser.example.com"], indirect=True)
@@ -523,7 +523,7 @@ async def test_a_session_that_ended_is_renewed_without_a_click(site: Site, world
     fake_clock.advance(hours=24, minutes=1)
     site.microsoft.session = False
     _, place = await site.sign_in(browser, next="/g/g-abc", silent=True)
-    assert place == "/login?error=LOGIN_REQUIRED&next=%2Fg%2Fg-abc"
+    assert place == "/login?error=LOGIN_REQUIRED&by=microsoft&next=%2Fg%2Fg-abc"
     await browser.refused(401, "AUTH_REQUIRED", "GET", "/me")
     async with world.db.transaction() as session:
         live = select(WebSession).where(WebSession.expires_at > fake_clock.now())
@@ -534,7 +534,7 @@ async def test_a_session_that_ended_is_renewed_without_a_click(site: Site, world
 async def test_microsoft_wants_the_user_to_act(site: Site, caplog: pytest.LogCaptureFixture, error: str) -> None:
     site.microsoft.session, site.microsoft.silent_error = False, error
     browser, place = await site.sign_in(silent=True)
-    assert place == "/login?error=LOGIN_REQUIRED" and browser.token is None
+    assert place == "/login?error=LOGIN_REQUIRED&by=microsoft" and browser.token is None
     # Expected many times a day: nothing for the log, and never the address Microsoft names.
     assert not caplog.records and site.microsoft.token_requests == 0
 
@@ -542,13 +542,13 @@ async def test_microsoft_wants_the_user_to_act(site: Site, caplog: pytest.LogCap
 async def test_only_a_silent_sign_in_ends_that_way(site: Site, caplog: pytest.LogCaptureFixture) -> None:
     # Another failure of a silent sign-in is a failure.
     site.microsoft.session, site.microsoft.silent_error = False, "server_error"
-    assert (await site.sign_in(silent=True))[1] == "/login?error=LOGIN_FAILED"
+    assert (await site.sign_in(silent=True))[1] == "/login?error=LOGIN_FAILED&by=microsoft"
     assert "server_error AADSTS50058" in caplog.text and "@" not in caplog.text
     # And "login_required" after a sign-in with a page is not what was asked for.
     browser = await site.open()
     state = query_of(await site.to_microsoft(browser))["state"]
     back = await browser.http.get("/api/auth/microsoft/callback", params={"error": "login_required", "state": state})
-    assert back.headers["location"] == "/login?error=LOGIN_FAILED"
+    assert back.headers["location"] == "/login?error=LOGIN_FAILED&by=microsoft"
     # Anything but "1" is not silent.
     for value in ("0", "true", ""):
         start = await (await site.open()).http.get("/api/auth/microsoft/start", params={"silent": value})
@@ -591,7 +591,7 @@ async def test_a_code_that_was_used_already(site: Site, caplog: pytest.LogCaptur
     browser = await site.open()
     callback = path_of(await site.to_microsoft(browser))
     site.microsoft._codes.clear()
-    assert (await browser.http.get(callback)).headers["location"] == "/login?error=LOGIN_FAILED"
+    assert (await browser.http.get(callback)).headers["location"] == "/login?error=LOGIN_FAILED&by=microsoft"
     # Microsoft's own text names the person.
     assert "invalid_grant AADSTS54005" in caplog.text and "@" not in caplog.text
 
@@ -603,7 +603,7 @@ async def test_microsoft_does_not_answer(site: Site, monkeypatch: pytest.MonkeyP
     def refuse(_: httpx2.Request) -> httpx2.Response:
         raise httpx2.ConnectError("no route")
 
-    monkeypatch.setattr("app.api.microsoft.http_client", lambda: httpx2.AsyncClient(transport=httpx2.MockTransport(refuse)))
+    monkeypatch.setattr("app.api.openid.http_client", lambda: httpx2.AsyncClient(transport=httpx2.MockTransport(refuse)))
     await site.fails("LOGIN_UNAVAILABLE")
 
 
@@ -613,7 +613,7 @@ async def test_the_person_cancels(site: Site, caplog: pytest.LogCaptureFixture) 
         state = query_of(await site.to_microsoft(browser))["state"]
         query = {"error": error, "error_description": "AADSTS90033: for ann@example.com", "state": state}
         back = await browser.http.get("/api/auth/microsoft/callback", params=query)
-        assert back.headers["location"] == "/login?error=LOGIN_FAILED"
+        assert back.headers["location"] == "/login?error=LOGIN_FAILED&by=microsoft"
         assert ("AADSTS90033" in caplog.text) is logged and "@" not in caplog.text
     assert site.microsoft.token_requests == 0
 
@@ -623,7 +623,7 @@ async def test_attempts_are_limited_per_address(site: Site, monkeypatch: pytest.
     for _ in range(2):
         await site.to_microsoft(await site.open())
     start = await (await site.open()).http.get("/api/auth/microsoft/start?next=/todo")
-    assert start.headers["location"] == "/login?error=RATE_LIMITED&next=%2Ftodo"
+    assert start.headers["location"] == "/login?error=RATE_LIMITED&by=microsoft&next=%2Ftodo"
     await site.to_microsoft(await site.open(ip="10.0.0.2"))
     fake_clock.advance(minutes=11)
     await site.to_microsoft(await site.open())
@@ -633,12 +633,12 @@ async def test_without_an_app_registration(
     browser: Callable[[None], Awaitable[Browser]], caplog: pytest.LogCaptureFixture
 ) -> None:
     visitor = await browser(None)
-    assert await visitor.get("/auth/options") == {"microsoft": False, "dev": False}
+    assert await visitor.get("/auth/options") == {"microsoft": False, "google": False, "dev": False}
     for path in ("start", "callback?code=x&state=y"):
         answer = await visitor.http.get(f"/api/auth/microsoft/{path}")
-        assert (answer.status_code, answer.headers["location"]) == (302, "/login?error=LOGIN_METHOD_DISABLED")
+        assert (answer.status_code, answer.headers["location"]) == (302, "/login?error=LOGIN_METHOD_DISABLED&by=microsoft")
     assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
 
 
 async def test_options_with_microsoft(site: Site) -> None:
-    assert await (await site.open()).get("/auth/options") == {"microsoft": True, "dev": False}
+    assert await (await site.open()).get("/auth/options") == {"microsoft": True, "google": False, "dev": False}

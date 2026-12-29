@@ -1,0 +1,11 @@
+{
+  "joinGroup": {
+    "action": "Add to a group",
+    "title": "Add {name} to a group",
+    "join": "Add",
+    "aria": "Add to {group}",
+    "done": "Added {name} to “{group}”",
+    "allInside": "It is already in every group that you can see.",
+    "none": "You have no group yet. Create one first."
+  }
+}

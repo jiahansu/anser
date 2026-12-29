@@ -29,9 +29,10 @@
  * - `GET /search`: `q` is looked for in the text of a message, for a `file` message also in the file's name, for a `question`
  *   also in the answer its agent reported from the terminal, which no message carries.
  * - `GET /questions/{qid}`: one QuestionOut that the caller was asked, in any state; anybody else's is 404 `QUESTION_NOT_FOUND`.
- * - A failed Microsoft sign-in ends at `/login?error=<CODE>&next=<path>`: `WRONG_TENANT`, `IDENTITY_CONFLICT`,
+ * - A failed sign-in ends at `/login?error=<CODE>&by=<SignInWay>&next=<path>`: `WRONG_TENANT`, `IDENTITY_CONFLICT`,
+ *   `EMAIL_NOT_VERIFIED`, `ADDRESS_NOT_PROVEN`, `SIGN_IN_AS_BEFORE` (`&way=<SignInWay>`: the one that leads to the account),
  *   `LOGIN_METHOD_DISABLED`, `LOGIN_UNAVAILABLE`, `LOGIN_EXPIRED`, `LOGIN_FAILED`, `RATE_LIMITED`, and `LOGIN_REQUIRED` when
- *   `silent=1` was asked and Microsoft wants the user to act.
+ *   `silent=1` was asked and the provider wants the user to act.
  */
 
 /* --- refusals --- */
@@ -86,9 +87,12 @@ export const ERROR_CODES = [
   'SIZE_MISMATCH',
   'USER_NOT_FOUND',
   'USER_STATE',
+  'ACCOUNT_USED',
   'LAST_ADMIN',
+  'REQUEST_UNCONFIRMED',
   'DOMAIN_EXISTS',
   'TOO_MANY_DOMAINS',
+  'DOMAIN_OF_ANYBODY',
   'DOMAIN_NOT_FOUND',
   'BACKUP_RUNNING',
   'BACKUP_HOST_AWAY',
@@ -165,7 +169,15 @@ export interface UserOut {
   is_admin: boolean
   created_at: string
   last_login_at: string | null
+  /** How this person has signed in so far, Microsoft first. */
+  ways: SignInWay[]
+  /** Google does not vouch for the address, so the account may be somebody else's. */
+  unconfirmed: boolean
+  /** An administrator prepared it, and nobody has used it yet: `DELETE /admin/users/{id}`. */
+  withdrawable: boolean
 }
+
+export type SignInWay = 'microsoft' | 'google'
 
 /** `GET /me`, `PATCH /me`. */
 export interface MeOut extends UserOut {
@@ -173,8 +185,10 @@ export interface MeOut extends UserOut {
   admins: string[] | null
 }
 
+/** What this hub offers; its settings decide. */
 export interface AuthOptions {
   microsoft: boolean
+  google: boolean
   /** Development only: sign in with an e-mail address and nothing else. */
   dev: boolean
 }
@@ -325,6 +339,21 @@ export interface MessageOut {
   question: QuestionOut | null
   /** On `file` messages, in its state of now. Their `text` is the sender's note, empty when there is none. */
   file: FileOut | null
+  /** The message of the same conversation that this one answers. */
+  reply_to: QuotedOut | null
+}
+
+/** What is shown of a message above the reply to it. */
+export interface QuotedOut {
+  id: string
+  kind: MessageKind
+  sender: Sender
+  mine: boolean
+  /** Its beginning, as in `MessageOut`. */
+  text: string
+  question: QuestionOut | null
+  /** Its name alone, also when it is gone. */
+  file: { name: string } | null
 }
 
 /** `ready`: the bytes can be downloaded. `expired`: its time was up, they are gone. `deleted`: a user removed them early.

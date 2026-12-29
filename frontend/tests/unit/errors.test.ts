@@ -78,7 +78,7 @@ const CASES: [string, Facts, string, string][] = [
   ['AGENT_NOT_FOUND', {}, '找不到這個 agent。', 'This agent cannot be found.'],
   ['AGENT_ONLINE', {}, '它又上線了。線上的 agent 只有它的使用者或管理員可以踢出。', 'It is online again. Only its user or an admin can kick an agent that is online.'],
   ['AGENT_DISABLED', {}, '這個 agent 已停用。', 'This agent is disabled.'],
-  ['AGENT_REMOVED', {}, '這個 agent 已經被移除，訊息沒有送出。', 'This agent was removed, so the message was not sent.'],
+  ['AGENT_REMOVED', {}, '這個 agent 已經被移除。', 'This agent was removed.'],
   ['TARGET_NOT_FOUND', {}, '這個 agent 已經不在群組裡，訊息沒有送出。', 'This agent is no longer in the group, so the message was not sent.'],
   [
     'INVALID_TARGET',
@@ -86,7 +86,7 @@ const CASES: [string, Facts, string, string][] = [
     '這個 agent 不是公用的：由它的使用者讓它加入或離開群組。',
     'This agent is not public: its user has it join or leave a group.',
   ],
-  ['NOT_APPROVED', {}, '先核准這個 agent 的申請，才能傳訊息給它。', 'Approve this agent’s request before you send it a message.'],
+  ['NOT_APPROVED', {}, '請先核准這個 agent 的申請。', 'Approve this agent’s request first.'],
   ['NAME_TAKEN', { field: 'name' }, '已經有同名的常駐 agent。', 'There is already an always-on agent with this name.'],
   [
     'NAME_TAKEN',
@@ -155,8 +155,26 @@ const CASES: [string, Facts, string, string][] = [
   ['USER_STATE', { status: 'rejected' }, '這個帳號已被拒絕，不能這麼做。', 'This account was rejected, so this cannot be done.'],
   ['USER_STATE', { status: 'disabled' }, '這個帳號已停用，不能這麼做。', 'This account is disabled, so this cannot be done.'],
   ['USER_STATE', {}, '這個帳號的狀態不對，不能這麼做。', 'This account is not in the right state for this.'],
+  [
+    'ACCOUNT_USED',
+    {},
+    '已經有人用這個帳號登入過，或有訊息給他，所以不能收回。停用帳號，對方就不能使用。',
+    'Somebody has signed in with this account, or there are messages for them, so it cannot be withdrawn. While it is disabled, nobody can use it.',
+  ],
   ['LAST_ADMIN', {}, '這是最後一位管理員，要先設另一位才能這麼做。', 'This is the last admin. Make somebody else an admin first.'],
+  [
+    'REQUEST_UNCONFIRMED',
+    {},
+    '已經有人用這個 e-mail 申請，但 Google 沒有證實這個 e-mail 是對方的。請先向本人確認，再到清單裡核准。',
+    'Someone already asked for access with this email address, and Google does not confirm that it is theirs. Check with the person, then approve them in the list.',
+  ],
   ['DOMAIN_EXISTS', {}, '這個網域已經在清單裡了。', 'This domain is already on the list.'],
+  [
+    'DOMAIN_OF_ANYBODY',
+    {},
+    '誰都可以申請這個網域的 e-mail，加進來等於每個人都不用核准，所以不能新增。',
+    'Anyone can get an email address in this domain, so everyone would get in without approval. It cannot be added.',
+  ],
   [
     'TOO_MANY_DOMAINS',
     { limit: 50 },

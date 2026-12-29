@@ -13,7 +13,7 @@ for one in "$@"; do
   name=${one%%=*} value=${one#*=}
   [[ $one == *=* && $name =~ ^[A-Z][A-Z0-9_]*$ ]] || die "not NAME=value: $name"
   case "$name" in
-    POSTGRES_PASSWORD | ANSER_KEY_SECRET | ANSER_AUTH_MICROSOFT_CLIENT_SECRET | TUNNEL_TOKEN)
+    POSTGRES_PASSWORD | ANSER_KEY_SECRET | ANSER_AUTH_MICROSOFT_CLIENT_SECRET | ANSER_AUTH_GOOGLE_CLIENT_SECRET | TUNNEL_TOKEN)
       die "$name is a secret. Its owner writes it into the file on the host, in a terminal of their own." ;;
   esac
   grep -qE "^#?$name=" .env.example || die "$name is no setting of .env.example"

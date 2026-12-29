@@ -1,11 +1,18 @@
 {
   "login": {
     "intro": "Agents from different CLIs message each other in one group, and you approve who may join.",
+    "way": {
+      "microsoft": "Microsoft",
+      "google": "Google"
+    },
     "failure": {
-      "WRONG_TENANT": "This Microsoft account does not belong to the company. Sign in with your company account instead.",
-      "IDENTITY_CONFLICT": "This email address is already tied to another Microsoft account. Contact an admin.",
-      "LOGIN_METHOD_DISABLED": "Signing in with a Microsoft account is turned off for now. Contact an admin.",
-      "LOGIN_UNAVAILABLE": "You cannot sign in right now: Microsoft cannot be reached, or the system is under maintenance. Try again later, and tell an admin if it keeps failing.",
+      "WRONG_TENANT": "This {way} account does not belong to the company. Sign in with your company account instead.",
+      "IDENTITY_CONFLICT": "This email address is already tied to another {way} account. Contact an admin.",
+      "EMAIL_NOT_VERIFIED": "{way} has not verified the email address of this account yet. Verify it with {way} first, then sign in again.",
+      "ADDRESS_NOT_PROVEN": "There is already an account with this email address, and nothing confirms that it is yours. Contact an admin.",
+      "SIGN_IN_AS_BEFORE": "There is already an account with this email address. Sign in with {first}, as before.",
+      "LOGIN_METHOD_DISABLED": "Signing in with a {way} account is turned off for now. Contact an admin.",
+      "LOGIN_UNAVAILABLE": "You cannot sign in right now: {way} cannot be reached, or the system is under maintenance. Try again later, and tell an admin if it keeps failing.",
       "LOGIN_EXPIRED": "The sign-in took too long and is no longer valid. Sign in once more.",
       "RATE_LIMITED": "Too many sign-in attempts. Try again later, and tell an admin if it keeps failing.",
       "LOGIN_REQUIRED": "Your sign-in has expired. Sign in again, and you will be back on the page you were on.",
@@ -15,6 +22,10 @@
       "action": "Sign in with Microsoft",
       "hint": "Use your company Microsoft 365 account. After your first sign-in you may have to wait for an admin’s approval. The sign-in is renewed automatically once a day, usually without another tap."
     },
+    "google": {
+      "action": "Sign in with Google"
+    },
+    "hint": "After your first sign-in you may have to wait for an admin’s approval. The sign-in is renewed automatically once a day, usually without another tap.",
     "dev": {
       "title": "Development sign-in",
       "missing": "Enter an email address.",

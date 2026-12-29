@@ -43,10 +43,10 @@
     "AGENT_NOT_FOUND": "找不到这个 agent。",
     "AGENT_ONLINE": "它又上线了。在线的 agent 只能由它的用户或管理员踢出。",
     "AGENT_DISABLED": "这个 agent 已停用。",
-    "AGENT_REMOVED": "这个 agent 已经被移除，消息没有发出。",
+    "AGENT_REMOVED": "这个 agent 已经被移除。",
     "TARGET_NOT_FOUND": "这个 agent 已经不在群组里，消息没有发出。",
     "INVALID_TARGET": "这不是公共 agent：由它的用户让它加入或离开群组。",
-    "NOT_APPROVED": "先批准这个 agent 的申请，才能发消息给它。",
+    "NOT_APPROVED": "请先批准这个 agent 的申请。",
     "NAME_TAKEN": {
       "group": "在“{group}”里，这个名称已经有 agent 在用：{who}。请换一个。",
       "alias": "在“{group}”里，这个别名已经有 agent 在用：{who}。请换一个，或先移除它的别名。",
@@ -96,9 +96,12 @@
       "disabled": "这个账号已停用，无法执行这个操作。",
       "other": "这个账号当前的状态无法执行这个操作。"
     },
+    "ACCOUNT_USED": "已经有人用这个账号登录过，或有消息发给他，所以不能撤回。停用账号，对方就不能使用。",
     "LAST_ADMIN": "这是最后一位管理员，请先设置另一位管理员。",
+    "REQUEST_UNCONFIRMED": "已有人用这个邮箱申请，但 Google 没有证实这个邮箱属于对方。请先向本人确认，再到列表里批准。",
     "DOMAIN_EXISTS": "这个域名已经在列表里了。",
     "TOO_MANY_DOMAINS": "免审批的域名最多 {n} 个，请先移除不用的，再添加。",
+    "DOMAIN_OF_ANYBODY": "任何人都能注册这个域名的邮箱，添加后等于谁都不用审批，所以不能添加。",
     "DOMAIN_NOT_FOUND": "找不到这个域名，可能已经被移除了。",
     "BACKUP_RUNNING": "已有备份正在进行，或正在等主机开始。",
     "BACKUP_HOST_AWAY": "主机上的备份任务没有响应，点了也不会开始。请先让管理主机的人检查。"

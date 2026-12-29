@@ -3,7 +3,10 @@
     "heading": "免核准的網域",
     "about": {
       "who": "E-mail 是這些網域的人，用公司的 Microsoft 365 帳號登入後就能直接使用，不用等管理員核准。",
+      "whoGoogle": "E-mail 是這些網域的人，用公司的 Google Workspace 帳號登入後就能直接使用，不用等管理員核准。",
+      "whoEither": "E-mail 是這些網域的人，用公司的 Microsoft 365 或 Google Workspace 帳號登入後就能直接使用，不用等管理員核准。",
       "guests": "受邀加入公司 Microsoft 365 的外部帳號（來賓）不算：就算 e-mail 是這些網域，還是要等管理員核准。",
+      "elsewhere": "自己用公司 e-mail 申請的 Google 帳號不算，還是要等管理員核准。",
       "exact": "只看 e-mail 的 {'@'} 後面，而且要完全一樣：example.com 不包含 tw.example.com，子網域要另外新增。",
       "adding": "新增網域時，這個網域正在等待核准的帳號也會馬上可以使用。",
       "removing": "移除網域不會影響已經可以使用的帳號，只有之後第一次登入的人要等核准。"

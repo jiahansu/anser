@@ -5,7 +5,7 @@ files by `with_files`.
 """
 
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from uuid import UUID
 
@@ -29,7 +29,21 @@ from app.models import (
     Presence,
     User,
 )
-from app.services import access, announcements, checks, groups, identity, inbox, leads, limits, oplog, people, post, presence
+from app.services import (
+    access,
+    announcements,
+    checks,
+    groups,
+    identity,
+    inbox,
+    leads,
+    limits,
+    oplog,
+    people,
+    post,
+    presence,
+    replies,
+)
 from app.services.post import Chat, Sender, Target
 from app.settings import get_settings
 
@@ -68,6 +82,7 @@ class Letter:
     text: str
     client_msg_id: str | None = None
     file_id: UUID | None = None  # of kind `file`: the row in `files`
+    reply_to_id: UUID | None = None
 
 
 async def send_by_agent(
@@ -212,18 +227,32 @@ def with_files(file_ids: Sequence[UUID], text: str, note_bytes: int) -> list[Let
 
 
 async def send_by_user(
-    session: AsyncSession, user_id: UUID, group_ref: str, text: str, *, to_agent: str | None = None
+    session: AsyncSession,
+    user_id: UUID,
+    group_ref: str,
+    text: str,
+    *,
+    to_agent: str | None = None,
+    reply_to: UUID | None = None,
 ) -> Message:
     letter = Letter(MessageKind.MESSAGE, checks.text(text))
-    return (await send_letters_by_user(session, user_id, group_ref, [letter], to_agent=to_agent))[0]
+    return (await send_letters_by_user(session, user_id, group_ref, [letter], to_agent=to_agent, reply_to=reply_to))[0]
 
 
 async def send_letters_by_user(
-    session: AsyncSession, user_id: UUID, group_ref: str, letters: Sequence[Letter], *, to_agent: str | None = None
+    session: AsyncSession,
+    user_id: UUID,
+    group_ref: str,
+    letters: Sequence[Letter],
+    *,
+    to_agent: str | None = None,
+    reply_to: UUID | None = None,
 ) -> list[Message]:
-    """To the whole group, or to one agent inside it. Works while the group is paused, but does not resume it."""
+    """To the whole group, or to one agent inside it. Works while the group is paused, but does not resume it. `reply_to`: the
+    message that the first of them answers."""
     viewer = access.Person(user_id)
     group = await access.lock_group(session, viewer, (await access.find_group(session, viewer, group_ref)).id)
+    letters = _answering(letters, await replies.answered(session, reply_to, Message.group_id == group.id))
     user = await session.get_one(User, user_id)
     members = await _active_members(session, group.id)
     chosen = None
@@ -238,6 +267,10 @@ async def send_letters_by_user(
     sent = [await _post(session, group, sender, letter, recipients=agents.values(), to=to) for letter in letters]
     await groups.attended(session, group)
     return sent
+
+
+def _answering(letters: Sequence[Letter], reply_to: UUID | None) -> Sequence[Letter]:
+    return [replace(letters[0], reply_to_id=reply_to), *letters[1:]] if reply_to else letters
 
 
 async def announce_by_agent(session: AsyncSession, agent_id: UUID, group_ref: str, text: str, replaces: str | None) -> Announced:
@@ -340,12 +373,17 @@ async def _announced(session: AsyncSession, group: Group, message: Message, acto
     await groups.hint_group(session, group)
 
 
-async def send_directly(session: AsyncSession, user_id: UUID, agent_ref: str, text: str) -> Message:
-    return (await send_letters_directly(session, user_id, agent_ref, [Letter(MessageKind.MESSAGE, checks.text(text))]))[0]
+async def send_directly(
+    session: AsyncSession, user_id: UUID, agent_ref: str, text: str, *, reply_to: UUID | None = None
+) -> Message:
+    letter = Letter(MessageKind.MESSAGE, checks.text(text))
+    return (await send_letters_directly(session, user_id, agent_ref, [letter], reply_to=reply_to))[0]
 
 
-async def send_letters_directly(session: AsyncSession, user_id: UUID, agent_ref: str, letters: Sequence[Letter]) -> list[Message]:
-    """In the private chat of the user and the agent."""
+async def send_letters_directly(
+    session: AsyncSession, user_id: UUID, agent_ref: str, letters: Sequence[Letter], *, reply_to: UUID | None = None
+) -> list[Message]:
+    """In the private chat of the user and the agent. `reply_to`: as in `send_letters_by_user`."""
     agent = await private_agent(session, user_id, agent_ref)
     agent = await lock_agent(session, agent.id)
     if not agent.public and agent.user_id != user_id and user_id not in await leads.served_by(session, agent.id):
@@ -359,6 +397,8 @@ async def send_letters_directly(session: AsyncSession, user_id: UUID, agent_ref:
         raise DomainError(Code.AGENT_DISABLED, "An administrator disabled this agent.")
     if agent.removed_at:
         raise DomainError(Code.AGENT_REMOVED, "This agent was removed; its chat can only be read.")
+    here = (Message.chat_agent_id == agent.id, Message.chat_user_id == user_id)
+    letters = _answering(letters, await replies.answered(session, reply_to, *here))
     if agent.kind == AgentKind.SESSION and agent.user_id != user_id:
         # Its own user's computer and CLI account do the work.
         limit = get_settings().private_messages_per_hour
@@ -487,6 +527,7 @@ async def _post(
         recipients=recipients,
         to=to,
         file_id=letter.file_id,
+        reply_to_id=letter.reply_to_id,
         client_msg_id=letter.client_msg_id,
     )
 
