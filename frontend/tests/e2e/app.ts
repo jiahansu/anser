@@ -253,6 +253,11 @@ export async function settled(page: Page, { boot = false } = {}): Promise<void> 
   await page.evaluate(() => document.fonts.ready)
 }
 
+/** No hint of the server reaches the page: what changes elsewhere it learns only by asking. Before it is opened. */
+export const deaf = (page: Page) => page.route('**/api/events*', (route) => route.abort())
+/** Has read all that it asks for by itself at the start, some of it twice: a deaf page then stays as it is, on a slow machine too. */
+export const atRest = (page: Page) => page.waitForLoadState('networkidle')
+
 /** The button that opens the list of the languages, whatever language the page is in. */
 export const languageButton = (page: Page) => main(page).locator('.language > [aria-haspopup=menu]')
 export async function chooseLanguage(page: Page, name: string): Promise<void> {

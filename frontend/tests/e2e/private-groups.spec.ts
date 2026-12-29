@@ -234,9 +234,7 @@ test.describe('as somebody in a group of a colleague', () => {
   })
 
   test('a chat with an agent that is out of sight stays to be read, and nothing else', async ({ page, mock }) => {
-    await mock.signIn()
     await hideFromChen(mock)
-    await mock.signIn('chen@example.com')
     await page.goto('/chats')
     await list(page).getByRole('link', { name: /codex-測試/ }).click()
     await expect(bubble(page, '目前 12 個，都在 tests/refunds。')).toBeVisible()

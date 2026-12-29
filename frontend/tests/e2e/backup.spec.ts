@@ -118,14 +118,14 @@ test('period, time and number are saved: only what was changed is sent, and the 
 
 test('each period brings its own field; the time of another zone is explained', async ({ page, mock }) => {
   await page.goto(PATH)
-  const labels = () => form(page).locator('.field').evaluateAll((all) => all.map((one) => one.firstChild!.textContent!.trim()))
-  expect(await labels()).toEqual(['多久一次', '時間', '保留幾代', '目的地'])
+  const fields = () => expect.poll(() => form(page).locator('.field').evaluateAll((all) => all.map((one) => one.firstChild!.textContent!.trim())))
+  await fields().toEqual(['多久一次', '時間', '保留幾代', '目的地'])
   await expect(form(page)).not.toContainText('UTC')
   await field(page, '多久一次').selectOption({ label: '每隔幾小時' })
-  expect(await labels()).toEqual(['多久一次', '間隔', '從幾點算起', '保留幾代', '目的地'])
+  await fields().toEqual(['多久一次', '間隔', '從幾點算起', '保留幾代', '目的地'])
   await expect(field(page, '間隔').locator('option')).toHaveText(['1 小時', '2 小時', '3 小時', '4 小時', '6 小時', '8 小時', '12 小時'])
   await field(page, '多久一次').selectOption({ label: '每月' })
-  expect(await labels()).toEqual(['多久一次', '日期', '時間', '保留幾代', '目的地'])
+  await fields().toEqual(['多久一次', '日期', '時間', '保留幾代', '目的地'])
   await expect(form(page)).not.toContainText('用最後一天')
   await field(page, '日期').selectOption({ label: '31 日' })
   await expect(form(page)).toContainText('沒有這一天的月份，用最後一天。')

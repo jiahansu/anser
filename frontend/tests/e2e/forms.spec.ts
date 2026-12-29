@@ -3,7 +3,7 @@
 import type { Locator, Page } from '@playwright/test'
 import type { FormAnswer, MessageOut, QuestionOut } from '../../src/api/types.ts'
 import type { Asked } from '../../mock/world.ts'
-import { announced, API, bubble, chooseLanguage, expect, list, main, type Mock, settled, test } from './app.ts'
+import { announced, API, atRest, bubble, chooseLanguage, deaf, expect, list, main, type Mock, settled, test } from './app.ts'
 import { ANSWERS, ask, askOne, ASKER, card, disclosure, enter, FORM, GROUP, HEADING, onward, realHeight, rested, walk, type Entry } from './screens/g6.ts'
 
 test.beforeEach(({ page }) => realHeight(page))
@@ -838,10 +838,11 @@ test('a form nobody has begun just turns when the terminal answers', async ({ pa
 })
 
 test('an answer sent a moment too late is refused without a stream, and nothing is swallowed', async ({ page, mock }) => {
-  await page.route('**/api/events', (route) => route.abort())
+  await deaf(page)
   const { id } = await ask(mock)
   await visit(page, HERE)
   await walk(page, FILLED)
+  await atRest(page)
   await mock.do('settleFormInCli', id, REPORTED)
   await send(page).click()
   const notice = card(page).getByRole('alert')
@@ -921,7 +922,7 @@ test.describe('the answer arrived and its reply was lost', () => {
   })
 
   test('a second try finds it, without a stream', async ({ page, mock }) => {
-    await page.route('**/api/events', (route) => route.abort())
+    await deaf(page)
     await ask(mock)
     await visit(page, HERE)
     await walk(page, FILLED)
@@ -935,7 +936,7 @@ test.describe('the answer arrived and its reply was lost', () => {
   })
 
   test('the same for a plain question', async ({ page, mock }) => {
-    await page.route('**/api/events', (route) => route.abort())
+    await deaf(page)
     await visit(page, HERE)
     const plain = card(page, 'codex-測試')
     await plain.locator('input').fill('擋下')

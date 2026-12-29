@@ -1,7 +1,7 @@
 /** What stays right on the page while a group changes hands, is made private or goes out of sight: open dialogs, filters,
     choices and words that were true a moment ago. */
 import type { Page } from '@playwright/test'
-import { API, bubble, composer, dialog, expect, info, list, main, type Mock, more, opened, openInfo, tr, test } from './app.ts'
+import { API, atRest, bubble, composer, deaf, dialog, expect, info, list, main, type Mock, more, opened, openInfo, tr, test } from './app.ts'
 import { announceIn } from './screens/shared.ts'
 import { colleagues, hideFromChen, inviting, outsider, people } from './screens/people.ts'
 
@@ -17,8 +17,6 @@ const choose = async (page: Page, name: string, action: string) => {
   await page.getByRole('menuitem', { name: action, exact: true }).click()
 }
 const toast = (page: Page) => page.locator('ion-toast')
-/** Nothing of what happens elsewhere reaches the page: a phone that has just woken up. */
-const deaf = (page: Page) => page.route('**/api/events*', (route) => route.abort())
 
 test('a dialog goes with the group it was opened for, and never acts on the next one', async ({ page, mock, narrow }) => {
   test.skip(narrow, 'the details of a group stand beside the conversation on a wide window only')
@@ -117,6 +115,7 @@ test.describe('the owner of a public group', () => {
     await deaf(page)
     await page.goto(`/g/${open}/info`)
     await expect(people(page).getByRole('listitem').filter({ hasText: 'wu' })).toBeVisible()
+    await atRest(page)
     await mock.do('setGroupPublic', await uid(mock, 'chen'), open, false)
     await choose(page, 'wu', '把 wu 移出')
     await expect(dialog(page)).toContainText('wu 會馬上看不到這個群組。')
@@ -133,6 +132,7 @@ test('a refusal is said although the button went away with the right', async ({ 
   await deaf(page)
   await page.goto(`/g/${API}/info`)
   await expect(info(page).getByRole('button', { name: '暫停群組' })).toBeVisible()
+  await atRest(page)
   await handOver(mock, 'lin', 'chen')
   await info(page).getByRole('button', { name: '暫停群組' }).click()
   await expect(toast(page)).toContainText(tr('errors.FORBIDDEN'))
@@ -142,6 +142,7 @@ test('a refusal is said although the button went away with the right', async ({ 
   await handOver(mock, 'chen', 'lin')
   await page.reload()
   await info(page).getByRole('combobox').selectOption({ label: 'codex-測試' })
+  await atRest(page)
   await handOver(mock, 'lin', 'chen')
   await info(page).getByRole('button', { name: '發布群主' }).click()
   await expect(toast(page)).toContainText(tr('errors.FORBIDDEN'))
@@ -257,9 +258,7 @@ test.describe('as somebody who is taken out', () => {
     const lead = await mock.agent('claude-後端')
     await page.goto(`/agents/${lead.id}`)
     await expect(main(page).getByRole('heading', { name: 'claude-後端' })).toBeVisible()
-    await mock.signIn()
     await hideFromChen(mock)
-    await mock.signIn('chen@example.com')
     await expect(main(page).getByRole('alert')).toHaveText(tr('errors.AGENT_NOT_FOUND'))
     await expect(main(page)).not.toContainText('載入中')
     await expect(main(page).locator('article')).toHaveCount(0)

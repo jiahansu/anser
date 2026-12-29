@@ -1,7 +1,7 @@
 /** Approved e-mail domains (section 9): the admins' card on the user administration page. */
 import type { Page } from '@playwright/test'
 import type { ApprovedDomainOut } from '../../src/api/types.ts'
-import { announced, dialog, expect, list, main, test, type Mock } from './app.ts'
+import { announced, deaf, dialog, expect, list, main, test, type Mock } from './app.ts'
 
 const card = (page: Page) => main(page).getByRole('region', { name: '免核准的網域' })
 const field = (page: Page) => card(page).getByLabel(/^網域/)
@@ -13,7 +13,7 @@ const posted = (page: Page) => page.waitForRequest((request) => request.method()
 
 test('adding a domain lets the waiting accounts of it in, says how many, and shows them as active', async ({ page, mock, phone }) => {
   // The page reads the accounts and the to-do again by itself: no hint from the server is needed for it.
-  await page.route('**/api/events', (route) => route.abort())
+  await deaf(page)
   await page.goto('/me/users')
   await expect(entry(page, 'example.org')).toContainText(/由 lin 在 \d{4}\/\d{1,2}\/\d{1,2} \d{2}:\d{2} 新增/)
   await expect(account(page, 'wang@example.com')).toContainText('等待核准')

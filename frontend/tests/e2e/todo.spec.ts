@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { announced, API, bubble, dialog, expect, info, list, main, test, type Mock } from './app.ts'
+import { announced, API, atRest, bubble, deaf, dialog, expect, info, list, main, test, type Mock } from './app.ts'
 import { askOne } from './screens/g6.ts'
 
 const card = (page: Parameters<typeof main>[0], title: string) => main(page).getByRole('region', { name: title, exact: true })
@@ -246,10 +246,11 @@ test('a wrong code on a "recognise again" request changes nothing', async ({ pag
 })
 
 test('a join somebody else settled first is explained', async ({ page, mock }) => {
-  await page.route('**/api/events', (route) => route.abort())
+  await deaf(page)
   await page.goto('/todo')
   const joins = card(page, '等你核准')
   await expect(joins).toContainText('K7P-42M')
+  await atRest(page)
   const id = (await pending(page))[0]!.id
   await mock.do('decideJoin', (await mock.user('lin@example.com')).id, id, false)
   await joins.getByRole('button', { name: 'K7P-42M' }).click()
@@ -474,10 +475,11 @@ for (const place of ['to-do', 'conversation'] as const) {
 
 test('an answer that lost the race is not swallowed', async ({ page, mock }) => {
   // No hints: the page still believes that the question is open.
-  await page.route('**/api/events', (route) => route.abort())
+  await deaf(page)
   await page.goto(`/g/${API}`)
   const question = page.getByRole('group', { name: 'codex-測試 的問題' })
   await question.locator('input').fill('擋下')
+  await atRest(page)
   const { questions } = (await (await page.request.get('/api/todo')).json()) as { questions: { id: string }[] }
   await mock.do('settleInCli', questions[0]!.id, '合法')
   await question.getByRole('button', { name: '回覆 codex-測試' }).click()

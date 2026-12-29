@@ -1,7 +1,7 @@
 /** Shared files (doc/architecture.md, section 13): in a conversation, a private chat, an agent's history, the search and the log. */
 import type { Browser, Locator, Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { announced, API, bubble, dialog, expect, list, main, test, type Mock } from './app.ts'
+import { announced, API, atRest, bubble, deaf, dialog, expect, list, main, test, type Mock } from './app.ts'
 
 const READY = 'orders-v2-對照表.md'
 const card = (page: Page, name: string): Locator => main(page).getByRole('group', { name: `檔案 ${name}`, exact: true })
@@ -197,11 +197,12 @@ test('the owner of a group deletes the file of anybody\'s agent, an admin only i
 
 test('a delete that comes too late says why and shows what the file is now', async ({ page, mock }) => {
   // No hints: the page still offers the buttons.
-  await page.route('**/api/events', (route) => route.abort())
+  await deaf(page)
   const { id } = await share(mock, 'claude-後端', { group: 'API v2 遷移' }, 'late.txt')
   await page.goto(`/g/${API}`)
   const file = card(page, 'late.txt')
   await expect(file.getByRole('button', { name: '刪除 late.txt' })).toBeVisible()
+  await atRest(page)
   await mock.do('expireFile', id)
   await file.getByRole('button', { name: '刪除 late.txt' }).click()
   await dialog(page).getByRole('button', { name: '刪除', exact: true }).click()

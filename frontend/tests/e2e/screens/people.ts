@@ -26,15 +26,19 @@ export async function outsider(mock: Mock): Promise<void> {
   const join = await mock.do<'requestJoin', { id: string }>('requestJoin', 'codex-翻譯', 'codex', 'tsai@example.com', null, '翻譯', code, true, codes, true)
   await mock.do('decideJoin', (await mock.do<'userByEmail', { id: string }>('userByEmail', 'tsai@example.com')).id, join.id, true, code)
 }
-/** Not seen by chen from now on; at the end of its private chat there is a message. */
+/** Not seen by chen from now on; at the end of its private chat there is a message. Looked up by lin, but chen is signed in again
+    before anything changes: an open page asks anew at each change, as whoever is signed in then. */
 export async function hideFromChen(mock: Mock): Promise<void> {
+  await mock.signIn()
+  const [me, agent] = [await lin(mock), (await mock.agent('codex-測試')).id]
   const chen = await mock.do<'userByEmail', { id: string }>('userByEmail', 'chen@example.com')
-  await mock.do('setPublic', await lin(mock), (await mock.agent('codex-測試')).id, true)
-  await mock.do('sendFromUser', chen.id, { agent: (await mock.agent('codex-測試')).id }, 'refunds 的測試有哪些？')
+  const { items: groups } = (await (await mock.get('/api/groups')).json()) as { items: { id: string; public: boolean }[] }
+  await mock.signIn('chen@example.com')
+  await mock.do('setPublic', me, agent, true)
+  await mock.do('sendFromUser', chen.id, { agent }, 'refunds 的測試有哪些？')
   await mock.do('say', 'codex-測試', { to: 'chen@example.com' }, '目前 12 個，都在 tests/refunds。')
-  await mock.do('setPublic', await lin(mock), (await mock.agent('codex-測試')).id, false)
-  for (const { id, public: open } of ((await (await mock.get('/api/groups')).json()) as { items: { id: string; public: boolean }[] }).items)
-    if (!open) await mock.do('removePerson', await lin(mock), id, chen.id)
+  await mock.do('setPublic', me, agent, false)
+  for (const group of groups) if (!group.public) await mock.do('removePerson', me, group.id, chen.id)
 }
 
 export const people = (page: Page): Locator => info(page).getByRole('region', { name: tr('people.aria') })
@@ -126,13 +130,8 @@ export const screens: Screen[] = [
     await mock.do('removePerson', owner!.id, API, chen!.id)
     await expect(main(page).getByText(tr('group.unsent'))).toBeVisible()
   } },
-  { name: 'direct-hidden', path: '/chats', before: hideFromChenAs, after: async (page) => {
+  { name: 'direct-hidden', path: '/chats', before: hideFromChen, after: async (page) => {
     await list(page).getByRole('link', { name: 'codex-測試' }).click()
     await expect(main(page).getByText(tr('direct.hidden', { name: 'codex-測試' }))).toBeVisible()
   } },
 ]
-/** Looked up by lin, read by chen. */
-async function hideFromChenAs(mock: Mock): Promise<void> {
-  await hideFromChen(mock)
-  await mock.signIn('chen@example.com')
-}
