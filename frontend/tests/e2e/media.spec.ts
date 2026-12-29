@@ -15,19 +15,24 @@ function parts(page: Page): string[] {
   return asked
 }
 const plays = (one: Locator) => expect.poll(() => one.evaluate((el: HTMLMediaElement) => !el.paused && el.currentTime > 0)).toBe(true)
-/** Goes to a moment and says which colour the video has there. */
-const at = (one: Locator, seconds: number) =>
-  one.evaluate(async (el: HTMLVideoElement, seconds) => {
+/** Goes to a moment and waits until the video has this colour there: `seeked` can come before the new picture can be drawn. */
+async function shows(one: Locator, seconds: number, colour: 'blue' | 'gold'): Promise<void> {
+  await one.evaluate(async (el: HTMLVideoElement, seconds) => {
     el.pause()
     await new Promise((done) => {
       el.addEventListener('seeked', done, { once: true })
       el.currentTime = seconds
     })
-    const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 })
-    canvas.getContext('2d')!.drawImage(el, 0, 0, 1, 1)
-    const [red, , blue] = canvas.getContext('2d')!.getImageData(0, 0, 1, 1).data
-    return red! > blue! ? 'gold' : 'blue'
   }, seconds)
+  const seen = () =>
+    one.evaluate((el: HTMLVideoElement) => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 })
+      canvas.getContext('2d')!.drawImage(el, 0, 0, 1, 1)
+      const [red, , blue] = canvas.getContext('2d')!.getImageData(0, 0, 1, 1).data
+      return red! > blue! ? 'gold' : 'blue'
+    })
+  await expect.poll(seen, `at ${seconds} s`).toBe(colour)
+}
 
 test.beforeEach(async ({ page }) => {
   await page.goto(`/g/${API}`)
@@ -53,7 +58,9 @@ test('a video: nothing is fetched before the press; then it plays in its place, 
   await expect(video).toHaveJSProperty('controls', true)
   expect(asked[0]).toBe('bytes=0-')
   expect((await card(page, 'demo.webm').boundingBox())!.height).toBe(before!.height)
-  expect([await at(video, 0.5), await at(video, 3.2), await at(video, 1)]).toEqual(['blue', 'gold', 'blue'])
+  await shows(video, 0.5, 'blue')
+  await shows(video, 3.2, 'gold')
+  await shows(video, 1, 'blue')
   await video.press('Space')
   await plays(video)
 
@@ -85,7 +92,7 @@ for (const file of ['h264.mp4', 'h264.mov', 'h264.mkv'])
     await share(mock, file, file)
     await start(page, file).click()
     await plays(player(page, file))
-    expect(await at(player(page, file), 3)).toBe('gold')
+    await shows(player(page, file), 3, 'gold')
   })
 
 test('a sound: the controls at once, no byte before play; one at a time is heard', async ({ page, mock }) => {
