@@ -19,7 +19,7 @@
       "approvedBefore": "你以前核准過這個 agent。",
       "neverApproved": "你沒有核准過這個 agent。請確認是你剛剛叫它加入的。",
       "numbered": "那個群組裡已經有別的 agent 叫「{alias}」，所以它在那裡會叫「{name}」。",
-      "public": "核准之後它是公用 agent：每個人都能把它加進群組，也能私下寫給它。",
+      "public": "核准之後它是公用 agent：每個人都能私下寫給它，也能把它加進群組。",
       "duplicates": "{caution}同一個目標還有 {n} 個申請在等你。你的 agent 畫面上的確認碼只會出現在其中一個申請裡，請在那一個上面按。",
       "ask": {
         "join": "{name} 的畫面上是哪一組確認碼？按下那一組，就核准它加入。",
@@ -84,7 +84,7 @@
     },
     "groups": {
       "title": "要有人決定的群組",
-      "pausedHint": "Agent 不能互傳訊息，但仍可傳給使用者和提問。有人確認後才會恢復。",
+      "pausedHint": "Agent 不能互傳訊息，但仍可傳給使用者和提問。",
       "openChat": "查看對話",
       "openChatAria": "查看對話：「{group}」",
       "resumeAria": "確認繼續：「{group}」",

@@ -9,6 +9,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db import lock_accounts
 from app.errors import Code, DomainError
 from app.models import ApprovedDomain
 from app.services import checks, oplog, users
@@ -36,7 +37,7 @@ async def listing(session: AsyncSession, admin_id: UUID) -> list[ApprovedDomain]
 
 async def add(session: AsyncSession, admin_id: UUID, value: str) -> Added:
     """Also lets in the accounts of that domain that wait: nobody has to sign in again for it."""
-    await users.lock_accounts(session)
+    await lock_accounts(session)
     await users.require_admin(session, admin_id)
     domain = checks.domain(value)
     listed = set(await session.scalars(select(ApprovedDomain.domain)))
@@ -55,7 +56,7 @@ async def add(session: AsyncSession, admin_id: UUID, value: str) -> Added:
 
 async def remove(session: AsyncSession, admin_id: UUID, domain_id: UUID) -> None:
     """Changes no account: only later first sign-ins of that domain wait for approval again."""
-    await users.lock_accounts(session)
+    await lock_accounts(session)
     await users.require_admin(session, admin_id)
     row = await session.get(ApprovedDomain, domain_id)
     if row is None:

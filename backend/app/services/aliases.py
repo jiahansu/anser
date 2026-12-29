@@ -11,11 +11,11 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db import advisory_lock, unavailable
+from app.db import advisory_lock, lock_groups_with_members, unavailable
 from app.errors import Code, DomainError
 from app.events import HintType, send_hint
-from app.models import Agent, AgentKind, Membership, MemberStatus, User
-from app.services import checks, groups, joins, limits, members, names, oplog, post
+from app.models import Agent, AgentKind, Group, Membership, MemberStatus, User
+from app.services import access, checks, groups, joins, limits, members, names, oplog, post
 from app.services.oplog import Action
 from app.settings import get_settings
 from app.texts import Event
@@ -28,12 +28,12 @@ async def set_alias(session: AsyncSession, user_id: UUID, agent_ref: str, alias:
     group had put a number behind it, that name is an alias like any other.
 
     Refused when it is taken in one of the agent's groups: a person chose it, so no number is put behind it. A group that
-    the agent joins later may number it, like any name there.
+    the agent joins later may number it, like any name there. So does a group that this user does not see: neither a refusal,
+    nor whether anything changes, nor what is counted or logged may tell of it.
     """
     wanted = checks.agent_name(alias, "alias") if alias is not None else None
-    found = await session.scalar(select(Agent).where(Agent.public_id == checks.ref(agent_ref)))
-    if found is None:
-        raise DomainError(Code.AGENT_NOT_FOUND, "There is no such agent.")
+    viewer = access.Person(user_id)
+    found = await access.find_agent(session, viewer, agent_ref)
     if found.kind == AgentKind.STANDING:
         raise DomainError(Code.INVALID_TARGET, "An agent without a session has one name everywhere: an administrator renames it.")
     if found.approved_at is None:
@@ -49,7 +49,7 @@ async def set_alias(session: AsyncSession, user_id: UUID, agent_ref: str, alias:
     await advisory_lock(session, "standing")
     open_here = (Membership.agent_id == found.id) & Membership.status.in_(names.OPEN)
     places = select(Membership.group_id).where(open_here, Membership.group_id.is_not(None))
-    in_groups, active, agents = await post.lock_all_with_members(session, await session.scalars(places), found.id)
+    in_groups, active, agents = await lock_groups_with_members(session, await session.scalars(places), found.id)
     agent = agents[found.id]
     query = select(Membership).where(open_here).order_by(Membership.group_id, Membership.id)
     mine = (await session.scalars(query.execution_options(populate_existing=True))).all()
@@ -57,23 +57,29 @@ async def set_alias(session: AsyncSession, user_id: UUID, agent_ref: str, alias:
         # The group it asked to create was approved a moment ago; locking it now would break the order of the locks.
         raise unavailable()
 
+    visible = set(await session.scalars(access.visible_groups(viewer).where(Group.id.in_(in_groups))))
+    hidden = {m.id for m in mine if m.group_id and m.group_id not in visible}
     rows = (agent, *mine)
-    if {row.own_name or row.name for row in rows} == {wanted}:
+    seen = [row for row in rows if row.id not in hidden]
+    if {row.own_name or row.name for row in seen} == {wanted}:
         wanted = None
     if wanted:
         if checks.bare(wanted) in await names.reserved(session):
             raise DomainError(Code.NAME_TAKEN, "An agent without a session has this name.", field="alias")
         for m in mine:
-            if m.group_id and (holder := await names.holder(session, wanted, m.group_id, agent.id)):
+            if m.group_id in visible and (holder := await names.holder(session, wanted, m.group_id, agent.id)):
                 raise await _taken(session, user, in_groups[m.group_id].name, holder)
 
     before = {row.id: (row.name, row.own_name) for row in rows}
     after = {row.id: (wanted, row.own_name or row.name) if wanted else (row.own_name or row.name, None) for row in rows}
-    if after == before:
+    if all(after[row.id] == before[row.id] for row in seen):
         return agent
+    for m in mine:
+        if wanted and m.id in hidden and await names.holder(session, wanted, m.group_id, agent.id):
+            after[m.id] = (await names.free(session, wanted, m.group_id), after[m.id][1])
     if wanted:
         await limits.hit(session, f"alias:{agent.id}", get_settings().aliases_per_agent, _HOUR, locked=True)
-    had = [row.name for row in rows if row.own_name is not None and row.name != after[row.id][0]]
+    had = [row.name for row in seen if row.own_name is not None and row.name != after[row.id][0]]
     agent.past_aliases = list(dict.fromkeys([*agent.past_aliases, *had]))
     for row in rows:
         row.name, row.own_name = after[row.id]
@@ -109,9 +115,9 @@ async def set_alias(session: AsyncSession, user_id: UUID, agent_ref: str, alias:
         agent_id=agent.id,
         user_id=agent.user_id,
         name=agent.name,
-        old_name=before[renamed[0].id][0] if renamed else agent.name,
+        old_name=before[agent.id][0],  # not one of a group: its readers may be outside
     )
-    await send_hint(session, HintType.AGENT, agent_id=agent.public_id)
+    await send_hint(session, HintType.AGENT, agent_id=agent.public_id, users=await access.watchers_of(session, agent))
     return agent
 
 

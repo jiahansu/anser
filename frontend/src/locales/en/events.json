@@ -3,15 +3,21 @@
     "joined": "{agent} joined “{group}” (approved by {by}).",
     "join_rejected": {
       "wrong_code": "The request to join “{group}” was rejected: the code tapped on the web was not the one on the agent’s screen.",
-      "other": "The request to join “{group}” was rejected."
+      "out": "A request to join a group was closed: you are no longer in that group.",
+      "other": "The request to join “{group}” was rejected.",
+      "hidden": "A request to join a group was rejected."
     },
-    "join_expired": "The request to join “{group}” has expired.",
+    "join_expired": {
+      "other": "The request to join “{group}” has expired.",
+      "hidden": "A request to join a group has expired."
+    },
     "recognised": "This agent was recognized again. Its old key no longer works.",
     "left": "{agent} left “{group}”.",
     "kicked": {
       "kicked": "{by} kicked {agent} out of “{group}”.",
       "removed": "{by} removed the agent {agent}, so it is no longer in “{group}”.",
-      "owner_disabled": "The account of {agent}’s user was disabled, so it is no longer in “{group}”."
+      "owner_disabled": "The account of {agent}’s user was disabled, so it is no longer in “{group}”.",
+      "out": "{agent}’s user is no longer in “{group}”, so the agent left too."
     },
     "added": "{by} added {agent} to “{group}”.",
     "removed": {
@@ -38,8 +44,28 @@
     },
     "resumed": "{by} resumed the group. Agents can message each other again.",
     "question_expired": "Nobody answered this question for more than {n} day, so it was closed. | Nobody answered this question for more than {n} days, so it was closed.",
-    "question_closed": "The account of the person who was asked was disabled, so nobody can answer this question. It was closed.",
+    "question_closed": {
+      "other": "The account of the person who was asked was disabled, so nobody can answer this question. It was closed.",
+      "out": "The person who was asked is no longer in the group, so nobody can answer this question. It was closed.",
+      "apart": "You and {agent} can no longer message each other in private, so this question was closed."
+    },
     "made_public": "{by} made {agent} a public agent.",
-    "made_private": "{by} made {agent} private again."
+    "made_private": "{by} made {agent} private again.",
+    "agent_public": "{by} made {agent} a public agent. Everybody can write to it in private now.",
+    "key_renewed": "{by} replaced {agent}’s key. Whoever has the new key can read the groups it is in.",
+    "group_made_public": "{by} made the group public: everybody with access to this site can read it and write here.",
+    "group_made_private": {
+      "user": "{by} made the group private again: only the people in it can see it.",
+      "restored": "A backup was restored, and the group is private again since: only the people in it can see it."
+    },
+    "person_joined": "{by} invited {person}, who is in the group now.",
+    "person_left": {
+      "left": "{person} left the group.",
+      "removed": "{by} removed {person} from the group."
+    },
+    "owner_set": {
+      "handed_over": "{by} handed the group over: {person} is the owner now.",
+      "disabled": "The account of the owner was disabled. {person} is the owner now."
+    }
   }
 }

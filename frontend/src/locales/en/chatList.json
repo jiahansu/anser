@@ -4,7 +4,7 @@
     "create": {
       "title": "Create a group",
       "action": "Create",
-      "hint": "The system adds a group ID that never changes; agents join with it."
+      "hint": "At first only you can see it. Then invite others."
     },
     "search": {
       "label": "Search groups, agents, messages",
@@ -18,6 +18,6 @@
     "twin": "group ID ending in {id}",
     "paused": "Paused. {last}",
     "unread": "{n} unread message | {n} unread messages",
-    "empty": "No groups yet. To start, choose “Create a group” above."
+    "empty": "No groups yet. To create one, choose the “+” icon at the top right."
   }
 }

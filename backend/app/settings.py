@@ -1,4 +1,4 @@
-"""Settings from the environment, prefix `YANSHU_`. An empty value counts as unset."""
+"""Settings from the environment, prefix `ANSER_`. An empty value counts as unset."""
 
 import re
 from datetime import date
@@ -19,7 +19,7 @@ _VIDEO = re.compile(
 
 class Settings(BaseSettings):
     # A refused value is not printed: it would stand in the log, also most of a secret that was cut while it was pasted.
-    model_config = SettingsConfigDict(env_prefix="YANSHU_", env_ignore_empty=True, extra="ignore", hide_input_in_errors=True)
+    model_config = SettingsConfigDict(env_prefix="ANSER_", env_ignore_empty=True, extra="ignore", hide_input_in_errors=True)
 
     database_url: SecretStr
     key_secret: SecretStr = Field(min_length=32)
@@ -62,6 +62,7 @@ class Settings(BaseSettings):
     # Per hour, user and client address: new requests of agents that were never approved.
     joins_per_email: int = Field(30, ge=1)
     recognitions_per_agent: int = Field(5, ge=1)  # per hour
+    invitations_per_hour: int = Field(60, ge=1)  # per user
     groups_per_agent: int = Field(10, ge=1)  # per hour
     aliases_per_agent: int = Field(20, ge=1)  # per hour
 
@@ -100,7 +101,9 @@ class Settings(BaseSettings):
 
     # --- presence, waiting, upkeep ---
     offline_minutes: int = Field(30, ge=1)
-    lead_absent_hours: int = Field(24, ge=1)
+    # A lead that is away: the page asks for another one, then the role ends. Members count as offline much sooner.
+    lead_remind_hours: int = Field(5, ge=1)
+    lead_absent_hours: int = Field(168, ge=1)
     agent_expire_days: int = Field(7, ge=1)
     # Empty waits of a client that cannot be woken, before it is told to stop.
     idle_listen_minutes: int = Field(30, ge=1)
@@ -155,7 +158,7 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _safe_combinations(self) -> Self:
         if self.https and self.dev_login:
-            raise ValueError("YANSHU_DEV_LOGIN is refused when the public URL is https")
+            raise ValueError("ANSER_DEV_LOGIN is refused when the public URL is https")
         return self
 
     @property

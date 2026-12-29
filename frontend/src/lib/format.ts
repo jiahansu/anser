@@ -1,6 +1,6 @@
 /** Texts derived from API data, in the language in use: every sentence, date and count comes from the catalogues
     (`time`, `status`, `notices`). Pure but for that language: `now` is always an argument. */
-import type { AdminWarning, AgentOut, DirectChat, FileOut, FileState, FormAnswer, FormQuestion, GroupOut, JoinOut, MemberOut, MessageOut, Presence, QuestionOut, Receipt, Sender, TodoOut, UserRef } from '../api/types.ts'
+import type { AdminWarning, AgentOut, DirectChat, FileOut, FileState, FormAnswer, FormQuestion, GroupDetail, GroupOut, JoinOut, MemberOut, MessageOut, Presence, QuestionOut, Receipt, Sender, TodoOut, UserRef } from '../api/types.ts'
 import { eventText } from '../i18n/events.ts'
 import { list, t, tCode, type MessageKey } from '../i18n/index.ts'
 import { visible } from './announcement.ts'
@@ -207,12 +207,12 @@ export function fileNote(file: Pick<FileOut, 'state' | 'expires_at' | 'deleted_b
 }
 
 /** A message as one line of text: a file by its name, then the sender's note; a system message and a form in the page's words. */
-export function lineOf(message: Pick<MessageOut, 'text' | 'file'> & Partial<Pick<MessageOut, 'kind' | 'event' | 'question'>>): string {
+export function lineOf(message: Pick<MessageOut, 'text' | 'file'> & Partial<Pick<MessageOut, 'kind' | 'event' | 'question' | 'group' | 'to'>>): string {
   const { kind, question } = message
   if (kind === 'question' && question) return questionLine(question)
   if (kind === 'answer' && question?.answers) return (question.form?.length ?? 0) > 1 ? t('status.line.formAnswer', { text: inShort(question.text) }) : oneLine(formText(question, question.answers))
   if (kind === 'announcement') return message.text ? t('status.line.announcement', { text: inShort(message.text) }) : t('status.line.announcementRemoved')
-  const text = message.kind === 'system' ? oneLine(eventText({ text: message.text, event: message.event ?? null })) : inShort(message.text)
+  const text = message.kind === 'system' ? oneLine(eventText({ ...message, event: message.event ?? null })) : inShort(message.text)
   if (!message.file) return text
   return text ? t('status.line.fileWithNote', { name: message.file.name, text }) : t('status.line.file', { name: message.file.name })
 }
@@ -244,18 +244,37 @@ export function agentNote(agent: Pick<AgentOut, 'presence' | 'public'>, isLead =
 }
 
 type Me = { id: string; is_admin: boolean } | null | undefined
-/** Its own user and admins: they switch "public", give it an alias, and remove it. */
+type Place = Pick<GroupOut, 'public' | 'owner'>
+/** Who sees the group, handing it over, deleting it: its owner alone, in every group. */
+export const isOwner = (group: Pick<GroupOut, 'owner'>, me: string | undefined): boolean => !!me && group.owner?.id === me
+/** Everything else that changes the group or concerns other people's agents: everybody in a public one, its owner in a private one.
+    Whoever may not sees no button for it. */
+export const mayChange = (group: Place, me: string | undefined): boolean => group.public || isOwner(group, me)
+/** Its own user and admins: they give it an alias, and remove it. */
 export const canManage = (agent: Pick<AgentOut, 'owner'>, me: Me): boolean => !!me && (me.is_admin || agent.owner.id === me.id)
-/** Out of a group that it was brought into: a public agent by everybody, one without a session also by whoever manages it. */
-export const canTakeOut = (member: Pick<MemberOut, 'kind' | 'public' | 'owner' | 'presence' | 'brought_in'>, me: Me): boolean =>
-  member.kind === 'standing' ? member.public || member.presence === 'offline' || canManage(member, me) : member.public && member.brought_in
-/** Where a session joined with its user's approval: by anybody while it is offline, by its own user and admins at any time. */
-export const canKick = (agent: Pick<AgentOut, 'kind' | 'owner' | 'presence'>, me: Me): boolean =>
-  agent.kind === 'session' && (agent.presence === 'offline' || canManage(agent, me))
+/** The switch "public": its own user, and admins for one without a session. */
+export const canPublish = (agent: Pick<AgentOut, 'owner' | 'kind'>, me: Me): boolean => (agent.kind === 'standing' ? canManage(agent, me) : agent.owner.id === me?.id)
+/** Out of a private group: its own user and the owner of the group. */
+const mayPutOut = (agent: Pick<AgentOut, 'owner'>, group: Place, me: Me): boolean => agent.owner.id === me?.id || isOwner(group, me?.id)
+/** Out of a group that it was brought into. In a public one: a public agent by everybody, one without a session also by whoever
+    manages it. */
+export const canTakeOut = (member: Pick<MemberOut, 'kind' | 'public' | 'owner' | 'presence' | 'brought_in'>, group: Place, me: Me): boolean => {
+  if (member.kind !== 'standing' && !(member.public && member.brought_in)) return false
+  return group.public ? member.public || member.presence === 'offline' || canManage(member, me) : mayPutOut(member, group, me)
+}
+/** Where a session joined with its user's approval. In a public group: by anybody while it is offline, by its own user and admins
+    at any time. */
+export const canKick = (agent: Pick<AgentOut, 'kind' | 'owner' | 'presence'>, group: Place, me: Me): boolean =>
+  agent.kind === 'session' && (group.public ? agent.presence === 'offline' || canManage(agent, me) : mayPutOut(agent, group, me))
 /** Remove: out of every group, and its key dies. One without a session is disabled instead. */
 export const canRemove = (agent: Pick<AgentOut, 'kind' | 'owner'>, me: Me): boolean => agent.kind === 'session' && canManage(agent, me)
-/** Bring into a group without its asking: a public one, and one's own without a session, which cannot ask. */
-export const canBringIn = (agent: Pick<AgentOut, 'kind' | 'public' | 'owner'>, me: string | undefined): boolean => agent.public || (agent.kind === 'standing' && agent.owner.id === me)
+/** The agents that leave a private group together with this person: all of them, also those that somebody else brought in. */
+export const agentsOf = (group: Pick<GroupDetail, 'members'>, uid: string | undefined): string[] =>
+  group.members.filter((member) => member.owner.id === uid).map((member) => member.name)
+/** Bring into a group without its asking: a public one, and one's own without a session, which cannot ask. Other people's only by
+    whoever may change the group. */
+export const canBringIn = (agent: Pick<AgentOut, 'kind' | 'public' | 'owner'>, group: Place, me: string | undefined): boolean =>
+  agent.owner.id === me ? agent.public || agent.kind === 'standing' : agent.public && mayChange(group, me)
 /** Write to it in private: its own user, everybody to a public one, and a group's owner to its lead (`AgentDetail`). */
 export const canChat = (agent: Pick<AgentOut, 'owner' | 'public'> & { leads_for_you?: boolean }, me: string | undefined): boolean =>
   agent.public || agent.owner.id === me || !!agent.leads_for_you
@@ -383,13 +402,13 @@ export function todoPreview(todo: TodoOut): string {
 }
 
 /** What is worth a notice outside the page: only what waits for this user, by a key that stays the same while it waits. */
-export function noticeItems(todo: TodoOut): Map<string, { title: string; body: string }> {
-  const items = new Map<string, { title: string; body: string }>()
+export function noticeItems(todo: TodoOut): Map<string, { title: string; body: string; group?: string }> {
+  const items = new Map<string, { title: string; body: string; group?: string }>()
   // Without a code: which of the card's three is the agent's is for the user to see on the agent's screen.
-  for (const join of todo.joins) items.set(`join:${join.id}`, { title: t('notices.raise.join'), body: joinLine(join) })
-  for (const question of todo.questions) items.set(`question:${question.id}`, { title: t('notices.raise.question', { agent: question.agent.name }), body: askedLine(inShort(question.text).slice(0, 200), question.form) })
+  for (const join of todo.joins) items.set(`join:${join.id}`, { title: t('notices.raise.join'), body: joinLine(join), group: join.group?.id })
+  for (const question of todo.questions) items.set(`question:${question.id}`, { title: t('notices.raise.question', { agent: question.agent.name }), body: askedLine(inShort(question.text).slice(0, 200), question.form), group: question.group?.id })
   for (const group of todo.paused_groups)
-    items.set(`paused:${group.id}:${group.paused_at}`, { title: t('notices.raise.paused', { name: group.name }), body: t('common.sentences', { first: pauseReason(group), second: t('notices.raise.needsConfirm') }) })
+    items.set(`paused:${group.id}:${group.paused_at}`, { title: t('notices.raise.paused', { name: group.name }), body: t('common.sentences', { first: pauseReason(group), second: t('notices.raise.needsConfirm') }), group: group.id })
   return items
 }
 

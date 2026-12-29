@@ -43,7 +43,7 @@ services:
           && head -c 4096 /dev/zero > /usr/share/nginx/html/assets/libheif-abc123.wasm
         COPY nginx.conf /etc/nginx/templates/nginx.conf.template
         COPY --from=heic /nginx/ /etc/nginx/csp/
-        ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp NGINX_ENVSUBST_FILTER=^YANSHU_ YANSHU_API_TIMEOUT=4s
+        ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp NGINX_ENVSUBST_FILTER=^ANSER_ ANSER_API_TIMEOUT=4s
         USER nginx
         CMD ["nginx", "-c", "/tmp/nginx.conf"]
         ARG VERSION=dev

@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import pictures
 from app.models import Group, GroupPicture
-from app.services import groups, members
+from app.services import members
 from app.settings import Settings
 from tests.api.conftest import OpenBrowser
 from tests.api.support import Browser
@@ -38,6 +38,13 @@ async def look(browser: Browser, gid: str) -> tuple[str | None, str | None, str]
     return looks.pop()
 
 
+async def for_all(browser: Browser, name: str = "Made", **look: str) -> str:
+    """A public group, where everybody may change how it looks. Of a private one only its owner: tests/access/."""
+    gid: str = (await browser.post("/groups", {"name": name, **look}))["id"]
+    await browser.patch(f"/groups/{gid}", {"public": True})
+    return gid
+
+
 async def shown(browser: Browser, address: str) -> bytes:
     answer = await browser.call("GET", address.removeprefix("/api"))
     assert answer.status_code == 200, answer.text
@@ -46,7 +53,7 @@ async def shown(browser: Browser, address: str) -> bytes:
 
 async def test_a_picture_from_upload_to_every_page(browser: OpenBrowser, world: World) -> None:
     ann, bob = await browser(await world.user("ann")), await browser(await world.user("bob"))
-    gid = (await ann.post("/groups", {"name": "Made", "icon": "rocket", "color": "navy"}))["id"]
+    gid = await for_all(ann, icon="rocket", color="navy")
     assert await look(ann, gid) == (None, "rocket", "navy")
 
     # Anybody may. The icon goes: behind the picture stand the letters.
@@ -56,13 +63,16 @@ async def test_a_picture_from_upload_to_every_page(browser: OpenBrowser, world: 
     image = await shown(ann, address)
     assert (opened(image).format, opened(image).size) == ("WEBP", (256, 256))
     # The name is made from the bytes that are kept.
-    assert address == f"/api/groups/{gid}/picture/{hashlib.sha256(image).hexdigest()[:32]}"
+    assert address == f"/api/groups/{gid}/pictures/{hashlib.sha256(image).hexdigest()[:32]}"
 
-    # Fixed type, never a page of this site, and kept by this browser alone, for as long as it likes.
+    # Fixed type, never a page of this site, and kept by this browser alone, which asks each time whether it still may.
     headers = (await ann.call("GET", address.removeprefix("/api"))).headers
     assert headers["content-type"] == "image/webp" and headers["x-content-type-options"] == "nosniff"
     assert headers["content-security-policy"] == "default-src 'none'; sandbox"
-    assert headers["cache-control"] == "private, max-age=31536000, immutable"
+    assert headers["cache-control"] == "private, no-cache"
+    again = await ann.http.get(address, headers={"If-None-Match": headers["etag"]})
+    assert (again.status_code, again.content, again.headers["cache-control"]) == (304, b"", "private, no-cache")
+    assert (await ann.http.get(address, headers={"If-None-Match": '"another"'})).content == image
 
     # The same one again changes nothing; another one has another address, and the old one is gone at once.
     await ann.put(f"/groups/{gid}/picture", plain("red"))
@@ -86,7 +96,7 @@ async def test_back_to_the_letters_or_an_icon(
     browser: OpenBrowser, world: World, body: dict[str, object], icon: str | None
 ) -> None:
     ann, bob = await browser(await world.user("ann")), await browser(await world.user("bob"))
-    gid = (await ann.post("/groups", {"name": "Made"}))["id"]
+    gid = await for_all(ann)
     await ann.put(f"/groups/{gid}/picture", plain())
     address = (await look(ann, gid))[0]
     assert address
@@ -121,7 +131,7 @@ async def test_a_paused_group_and_one_with_agents(browser: OpenBrowser, world: W
     user = await world.user("ann")
     ann = await browser(user)
     gid = (await ann.post("/groups", {"name": "Made"}))["id"]
-    agent = await world.agent(user, await world.do(groups.resolve, gid))
+    agent = await world.agent(user, await world.named(gid))
     await ann.patch(f"/groups/{gid}", {"paused": True})
     await ann.put(f"/groups/{gid}/picture", plain())
     assert [m["event"]["type"] for m in (await ann.get(f"/groups/{gid}/messages"))["items"]] == ["paused", "joined"]
@@ -132,7 +142,7 @@ async def test_only_for_users_who_are_signed_in_and_active(browser: OpenBrowser,
     boss_user = await world.user("boss", admin=True)
     ann_user = await world.user("ann")
     boss, ann, nobody = await browser(boss_user), await browser(ann_user), await browser(None)
-    gid = (await boss.post("/groups", {"name": "Made"}))["id"]
+    gid = await for_all(boss)
     await boss.put(f"/groups/{gid}/picture", plain())
     address = str((await look(ann, gid))[0]).removeprefix("/api")
     await nobody.refused(401, "AUTH_REQUIRED", "GET", address)
@@ -142,7 +152,7 @@ async def test_only_for_users_who_are_signed_in_and_active(browser: OpenBrowser,
         refusal = await ann.call(method, path, body)
         assert refusal.status_code in (401, 403) and refusal.json()["error"]["code"] in ("AUTH_REQUIRED", "ACCOUNT_DISABLED")
     # As for every write: only from a page of this site.
-    answer = await boss.http.put(f"/api/groups/{gid}/picture", content=plain("blue"), headers={"X-Yanshu": ""})
+    answer = await boss.http.put(f"/api/groups/{gid}/picture", content=plain("blue"), headers={"X-Anser": ""})
     assert (answer.status_code, answer.json()["error"]["code"]) == (403, "CSRF")
 
 
@@ -150,8 +160,8 @@ async def test_what_is_not_there(browser: OpenBrowser, world: World) -> None:
     ann = await browser(await world.user("ann"))
     gid = (await ann.post("/groups", {"name": "Made"}))["id"]
     for name in ("0" * 32, "x", "%00", "..%2f..%2fme", "Ä"):
-        await ann.refused(404, "NOT_FOUND", "GET", f"/groups/{gid}/picture/{name}")
-    await ann.refused(404, "GROUP_NOT_FOUND", "GET", f"/groups/whatever/picture/{'0' * 32}")
+        await ann.refused(404, "NOT_FOUND", "GET", f"/groups/{gid}/pictures/{name}")
+    await ann.refused(404, "GROUP_NOT_FOUND", "GET", f"/groups/whatever/pictures/{'0' * 32}")
     await ann.refused(404, "GROUP_NOT_FOUND", "PUT", "/groups/g-222222222222/picture", plain())
     await ann.refused(404, "GROUP_NOT_FOUND", "PUT", "/groups/whatever/picture", plain())
 
@@ -203,7 +213,7 @@ async def test_so_many_an_hour(
     """The refused ones count, too: it is decoding that costs. Per user, over all groups."""
     monkeypatch.setattr(settings, "pictures_per_hour", 3)
     ann, bob = await browser(await world.user("ann")), await browser(await world.user("bob"))
-    one, two = [(await ann.post("/groups", {"name": name}))["id"] for name in ("One", "Two")]
+    one, two = [await for_all(ann, name) for name in ("One", "Two")]
     await ann.put(f"/groups/{one}/picture", plain())
     await ann.refused(422, "INVALID_PICTURE", "PUT", f"/groups/{one}/picture", b"no picture")
     await ann.put(f"/groups/{two}/picture", plain())
@@ -230,7 +240,7 @@ sys.stdout.buffer.write(raw)"""
     worker.write_text(code)
     monkeypatch.setattr(pictures, "_WORKER", worker)
     ann, bob = await browser(await world.user("ann")), await browser(await world.user("bob"))
-    gid = (await ann.post("/groups", {"name": "Made"}))["id"]
+    gid = await for_all(ann)
     slow = [asyncio.create_task(ann.call("PUT", f"/groups/{gid}/picture", b"slow")) for _ in range(5)]
 
     def begun() -> int:
@@ -286,7 +296,7 @@ async def test_an_account_that_is_disabled_while_it_is_drawn(
 ) -> None:
     ann_user = await world.user("ann")
     boss, ann = await browser(await world.user("boss", admin=True)), await browser(ann_user)
-    gid = (await boss.post("/groups", {"name": "Made", "icon": "moon"}))["id"]
+    gid = await for_all(boss, icon="moon")
     begun, go = await _held(monkeypatch)
     sending = asyncio.create_task(ann.call("PUT", f"/groups/{gid}/picture", plain()))
     await begun.wait()
@@ -300,7 +310,7 @@ async def test_an_account_that_is_disabled_while_it_is_drawn(
 async def test_many_at_once_leave_one_look(browser: OpenBrowser, world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     """Uploads and choices of an icon by several people, over and over: a picture with its bytes, or none and no bytes."""
     people = [await browser(await world.user(name)) for name in ("ann", "bob", "cid", "dan")]
-    gid = (await people[0].post("/groups", {"name": "Made"}))["id"]
+    gid = await for_all(people[0])
     drawings = {bytes([n]): await pictures.redraw(plain(color)) for n, color in enumerate(("red", "blue", "green", "black"))}
 
     async def at_once(raw: bytes) -> bytes:

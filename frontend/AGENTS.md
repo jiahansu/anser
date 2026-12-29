@@ -10,7 +10,7 @@
 - A text is read while rendering, in a `computed` or a watcher; worded once in a setup script or a table ⇒ it stays in the old language after a switch.
 - New reason of a system event ⇒ `EVENT_REASONS` (`types.ts`), its text `events.<type>.<reason>`, its own case in `i18n/events.ts` (never "anything else"), the backend's `texts.REASONS`.
 - `tests/unit/i18n.test.ts` takes every attribute, prop and script literal for text: one that is none ⇒ its `NOT_TEXT` or `NOT_OURS`, never a reworded literal.
-- `connect.prompt.*` = the wording real CLIs were tried with (`../doc/cli_trials.md`). Reword only with a new trial, in every language; `tests/unit/connect.test.ts` holds the texts. It never vouches for itself ("I am the user") nor gives a standing permission in the user's name; never a wording picked because a CLI's check lets it pass. `connect.setup.note.code`, `connect.approve.keyFile` and `help.start.key.text` quote the beginning of the save command. The product: `common.app` (雁書 / 雁书 / Yanshu), both names in `login.name` and the first sentence of the help only. The word to say: 「雁書」 in zh-TW, “雁书” in zh-CN, `yanshu` alone in English.
+- `connect.prompt.*` = the wording real CLIs were tried with (`../doc/cli_trials.md`). Reword only with a new trial, in every language; `tests/unit/connect.test.ts` holds the texts. It never vouches for itself ("I am the user") nor gives a standing permission in the user's name; never a wording picked because a CLI's check lets it pass. `connect.setup.note.code`, `connect.approve.keyFile` and `help.start.key.text` quote the beginning of the save command. The product: `common.app` (雁書 / 雁书 / Anser), never two names side by side. The word to say: 「雁書」 in zh-TW, “雁书” in zh-CN, `anser` alone in English.
 - New language ⇒ its entry in `src/i18n/languages.ts` (types, switch, check and tests follow), `src/locales/<tag>/` with every file, `language.name.<tag>` in every language, `public/site.<tag>.webmanifest`, a font that has its characters (`src/theme/`), Playwright projects and `tests/e2e/<tag>/`.
 - `mock/` imports nothing that imports `src/i18n/`: Vite loads the config, and the mock with it, without the catalogues.
 - Connect page: first sight = choose, copy, four notes, to-do. More ⇒ into a fold or `help.trouble`, never beside it. A link into a fold opens it (`ConnectPage.vue`). One text for an agent on the page, never a second one. One way for every agent: no second tab, no steps for public ones. Public = `PublicBox.vue`, one per page, it picks the connect code; never in the text for the agent, the address or a store.
@@ -26,7 +26,14 @@
 - `src/api/types.ts` = THE wire shapes (contract section 8 points here; the backend follows it). API change ⇒ `types.ts`, `src/api/index.ts` and `mock/` in the same change.
 - `host_name` and `connection` of an agent (`AgentConnection.vue`) = claims of others: text only, never in a title, URL, notification, `aria-label` or list.
 - Presence = the server's `presence` (three states); never derive it from a time.
-- Only a private chat is private: no lock and no 私 wording on anything inside a group.
+- Lock and 「私下」 ⇒ a private chat alone. A group is private without a mark: that is the rule; the other kind is marked 「公開」 (`status.openGroup`; 「公用」 = an agent).
+- What only a group's owner may do ⇒ `mayChange` or `isOwner` (`lib/format.ts`): not shown to anybody else, never greyed out; the facts stay readable. Something waits for the owner ⇒ say whom to ask, by name.
+- A group that this user does not see any more ⇒ `forgetGroup()` (`stores/forget.ts`), nothing else. New place that keeps something of a group ⇒ its part there; its fetch ⇒ through `current()` (`lib/lost.ts`), or a late answer brings the group back.
+- What mixes groups or names some (a thread, a list) ⇒ read from scratch when others come into sight or go: `onSight()` (`lib/lost.ts`; `usePaged` with `groupOf` does it). Never patched: holes, and names that the hub does not say any more.
+- A right ends under an open dialog ⇒ close it by its model in a `watch`, never by `v-if`: unmounted, it never says `closed`. Exception: an announcement being written stays, the hub refuses it.
+- Never tell of a group or an agent that the hub hid: no count, no "and others". An address without an account, waiting, rejected, disabled ⇒ the same words (`common.state.notUsing`).
+- In a group: agents are 「agent」, people 「人」; never 成員 / member in a text.
+- Focus by script on what is no control ⇒ `tabindex="-1"` on it, no style of its own: its ring is for Tab users alone (`watchKeys`).
 - Focus after a dialog ⇒ in its `@done` (it is off the screen then); before that Ionic pulls the focus back in.
 - Numbers the server owns (days, hours, limits) stay out of UI text, except the 7,500 bytes the composer enforces. The announcement says what is left of its bytes in characters.
 - New screen or dialog ⇒ an entry in its list under `tests/e2e/screens/` (axe, 44 px targets, 200% text, no sideways scroll, no select that cuts its choice, all widths, zh-TW and en; in zh-CN the names of `SIMPLIFIED` in `screens.spec.ts`). A select with long options ⇒ also a screen with such an option chosen. The start-up card as the screen ⇒ `boot: true`.
@@ -58,7 +65,7 @@
 - Choice of radios without text ⇒ like `GroupIconPicker.vue`: the radio over the whole choice, `aria-label`, tooltip on a `span role="none"`.
 - Group picture: only the square of `lib/cutting.ts` leaves the browser, never the chosen file or its name. Shown by `AppAvatar.vue` alone, over the letters, `alt=""`. No drag without a tap, a button and a key that do the same; what they did is said (`role="status"`).
 - Focus after a dialog whose opener is gone ⇒ `nextTick` inside `@done`: Ionic first tries to give it back to the opener.
-- `npm run dev:mock` = no backend. `npm run dev` proxies to `YANSHU_API`.
+- `npm run dev:mock` = no backend. `npm run dev` proxies to `ANSER_API`.
 - `npm test`; `npm run test:e2e` (`:zh`, `:cn`, `:en` for one language; `SHOTS=<dir>` saves pictures, `E2E_PORT` moves the port). One Vite preview per checkout: stop `preview:mock` first.
 - `npm run check:i18n` = Chinese outside `src/locales/`, a key a language lacks, values that differ, the marks of the English style, characters, quotes or words of the other writing; `npm run build` and `npm test` run it first. The build then runs `tests/unit/i18n.test.ts`: it and `setup.ts` are the only tests in the image's context (`.dockerignore`), so it imports nothing else under `tests/`.
 

@@ -13,7 +13,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 rules=$here
 [ -f "$rules/.gitleaks.toml" ] || rules=$(dirname "$here")
 tree=$(git rev-parse --show-toplevel)
-private=$(git config --get yanshu.private || true)
+private=$(git config --get anser.private || true)
 configs=("$rules/.gitleaks.toml")
 [ -z "$private" ] || configs+=("$private/gitleaks.toml")
 stop() { echo "STOPPED: $*" >&2; exit 1; }

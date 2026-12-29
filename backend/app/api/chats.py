@@ -13,6 +13,7 @@ from app.api.shapes import ChatsOut, DirectChat, JoinOut, Listing, QuestionOut, 
 from app.errors import Code, DomainError
 from app.models import QuestionStatus
 from app.services import directory, forms, joins, questions, todo
+from app.services.access import Person
 
 router = APIRouter(route_class=Route)
 
@@ -38,12 +39,17 @@ class Tapped(Body):
 async def chats(request: Request, me: Me, session: Session) -> ChatsOut:
     activity = await shapes.activity(session, me)
     # A chat with an agent nobody approved holds only the hub's word that its request ended: not a conversation.
-    partners = {view.agent.id: view for view in await directory.list_agents(session, only=activity.chats)}
+    partners = await directory.chat_partners(session, Person(me.id), activity.chats)
     return ChatsOut(
         todo_count=(await todo.collect(session, me, client_ip(request))).count,
-        groups=activity.groups(await directory.list_groups(session)),
+        groups=activity.groups(await directory.list_groups(session, Person(me.id))),
         directs=[
-            DirectChat(agent=shapes.agent(partners[id]), last_message=activity.last[id], unread=activity.unread.get(id, 0))
+            DirectChat(
+                agent=shapes.agent(partners[id]),
+                hidden=partners[id].hidden,
+                last_message=activity.last[id],
+                unread=activity.unread.get(id, 0),
+            )
             for id in activity.chats
             if id in partners
         ],

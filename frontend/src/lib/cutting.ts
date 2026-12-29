@@ -12,7 +12,8 @@ const ENOUGH = 1280
 /** And of the long side: a panorama would else take more room than a canvas may have on a phone. */
 const LONGEST = 4096
 
-/** What can be cut. HEIC: some browsers draw it themselves. No name at all: some systems do not know the newer kinds. */
+/** What is tried. HEIC: some browsers draw it themselves, for the others GroupIconPicker makes a JPEG of it. No name at all:
+    some systems do not know the newer kinds. */
 const TRIED = /^(image\/(png|jpeg|webp|heic|heif))?$/
 
 export interface Size {

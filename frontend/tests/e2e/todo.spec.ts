@@ -313,13 +313,13 @@ test.describe('the to-do is one\'s own', () => {
     await expect(offline).toContainText('離線 50 分鐘')
     for (const theirs of ['claude-文件', 'agy-抽檢']) await expect(offline).not.toContainText(theirs)
     await expect(main(page)).toContainText('另外有 2 個不是你的 agent 離線，不算在你的待辦裡。')
-    await expect(main(page)).toContainText('4 件事等你處理')
+    await expect(main(page)).toContainText('1 件事等你處理')
 
     // A colleague's agent works for an hour without a call: no row here, no new count, nothing read out.
     await mock.do('setPresence', 'codex-測試', 'offline', 61)
     await expect(main(page)).toContainText('另外有 3 個不是你的 agent 離線')
-    await expect(main(page)).toContainText('4 件事等你處理')
-    await expect(page).toHaveTitle(/^\(4\) /)
+    await expect(main(page)).toContainText('1 件事等你處理')
+    await expect(page).toHaveTitle(/^\(1\) /)
     await expect(announced(page)).toHaveText('')
 
     await main(page).getByRole('link', { name: '到 Agents 看離線的' }).click()
@@ -341,12 +341,18 @@ test.describe('the to-do is one\'s own', () => {
   })
 })
 
-test('an offline lead is a to-do at once, with a way to change it', async ({ page, mock }) => {
+test('a lead that is away is a to-do after five hours, with a way to change it', async ({ page, mock }) => {
   await page.goto('/todo')
   const groups = card(page, '要有人決定的群組')
   await expect(groups).not.toContainText('API v2 遷移')
-  await mock.do('setPresence', 'claude-後端', 'offline', 40)
+  await mock.do('setPresence', 'claude-後端', 'offline', 299)
   const item = groups.locator('form').filter({ hasText: 'API v2 遷移' })
+  await page.goto(`/g/${(await mock.group('API v2 遷移')).id}/info`)
+  await expect(info(page).getByRole('listitem').filter({ hasText: 'claude-後端' })).toContainText('離線')
+  await page.goto('/todo')
+  await expect(card(page, '你的離線 agent')).not.toContainText('claude-後端')
+  await expect(item).toHaveCount(0)
+  await mock.do('setPresence', 'claude-後端', 'offline', 301)
   await expect(item).toContainText('群主 claude-後端 離線了。離線太久會自動取消群主，可以先換一個。')
   // The lead itself is no choice for a new lead.
   await expect(item.getByLabel('新的群主').locator('option')).toHaveText(['請選擇', '不指定群主', /agy-前端/, /codex-測試/, /claude-文件/])

@@ -1,6 +1,6 @@
 {
   "common": {
-    "app": "Yanshu",
+    "app": "Anser",
     "loading": "Loading…",
     "saved": "Saved.",
     "all": "All",
@@ -12,6 +12,7 @@
     "labelled": "{label}: {value}",
     "percent": "{percent}%",
     "sentences": "{first} {second}",
+    "agents": "{n} agent | {n} agents",
     "action": {
       "retry": "Try again",
       "cancel": "Cancel",
@@ -31,7 +32,8 @@
       "confirmResume": "Confirm and resume",
       "signOut": "Sign out",
       "viewAgent": "View agent details",
-      "close": "Close"
+      "close": "Close",
+      "inviteColleague": "Invite colleagues"
     },
     "label": {
       "group": "Group",
@@ -71,16 +73,17 @@
     },
     "empty": {
       "messages": "No messages yet",
-      "members": "No members yet",
+      "members": "No agents yet",
       "todo": "Nothing to do",
       "data": "No data."
     },
     "state": {
       "disabled": "Disabled",
       "waitingForYou": "Waiting for your answer",
-      "inNoGroup": "In no group",
+      "inNoGroup": "No group that you can see",
       "leftAllGroups": "Left all groups",
-      "notFound": "Not found"
+      "notFound": "Not found",
+      "notUsing": "Not using Anser yet"
     },
     "confirm": {
       "delete": "Delete “{name}”?"

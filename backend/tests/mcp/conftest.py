@@ -15,6 +15,7 @@ from app.models import Group, User
 from app.runtime import Runtime
 from app.services import people
 from app.settings import Settings
+from app.sweeper import Sweeper
 from tests.mcp import clients, served
 from tests.support import TestAgent, World
 
@@ -95,6 +96,8 @@ class Hub:
 async def served_hub(settings: Settings, world: World, _pages: None, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Hub]:
     # Bursts are tested in tests/core/test_waiting.py.
     monkeypatch.setattr(settings, "coalesce_seconds", 0.05)
+    # Its rounds take connections, too, and some tests count those of the calls. Rounds: `World.sweep`.
+    monkeypatch.setattr(Sweeper, "start", lambda _: None)
     hub = Hub()
     await hub.start()
     yield hub
@@ -146,7 +149,7 @@ class Process:
 
 @pytest.fixture
 async def process(world: World, _pages: None) -> AsyncIterator[Process]:
-    process = Process(YANSHU_COALESCE_SECONDS="0.05", YANSHU_DUMP_MCP="1", YANSHU_RESTART_GAP_SECONDS="7")
+    process = Process(ANSER_COALESCE_SECONDS="0.05", ANSER_DUMP_MCP="1", ANSER_RESTART_GAP_SECONDS="7")
     await process.start()
     yield process
     await process.stop(signal.SIGKILL)

@@ -71,7 +71,8 @@ const TODO: Item[] = [
   { title: 'help.todo.offline.title', text: 'help.todo.offline.text' },
 ]
 const GROUPS: (Item & { limits?: true })[] = [
-  { title: 'help.groups.read.title', text: 'help.groups.read.text' },
+  { title: 'help.groups.read.title', text: 'help.groups.read.text', more: 'help.groups.host' },
+  { title: 'people.owner', text: 'help.groups.owner', more: 'help.groups.reach' },
   { title: 'common.label.privateChat', text: 'help.groups.private', to: 'agents' },
   { title: 'help.groups.write.title', text: 'help.groups.write.text' },
   { title: 'announcement.title', text: 'help.groups.announcement' },
@@ -92,6 +93,7 @@ const TROUBLE: Item[] = [
   { title: 'help.trouble.paused.title', text: 'help.trouble.paused.text', to: 'chats' },
   { title: 'help.trouble.cleared.title', text: 'help.trouble.cleared.text', to: 'connect' },
   { title: 'help.trouble.lost.title', text: 'help.trouble.lost.text', to: 'code' },
+  { title: 'help.trouble.group.title', text: 'help.trouble.group.text' },
   { title: 'help.trouble.stranger.title', text: 'help.trouble.stranger.text', to: 'code' },
 ]
 
@@ -249,6 +251,7 @@ watch(
           <li v-for="item in GROUPS" :key="item.title">
             <h3>{{ t(item.title) }}</h3>
             <p>{{ t(item.text) }}</p>
+            <p v-if="item.more">{{ t(item.more) }}</p>
             <p v-if="item.limits && limits">{{ limits }}</p>
             <RouterLink v-if="item.to" :to="PAGES[item.to].to" class="link-btn">{{ t('help.open', { page: t(PAGES[item.to].label) }) }}</RouterLink>
           </li>

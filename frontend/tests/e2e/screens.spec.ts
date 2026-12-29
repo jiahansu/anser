@@ -13,14 +13,16 @@ import { screens as administration } from './screens/g5.ts'
 import { screens as forms } from './screens/g6.ts'
 import { screens as help } from './screens/g7.ts'
 import { screens as buttons } from './screens/buttons.ts'
+import { screens as people } from './screens/people.ts'
 
-const SCREENS = [...shell, ...records, ...door, ...conversations, ...administration, ...forms, ...help, ...backup, ...buttons]
+const SCREENS = [...shell, ...records, ...door, ...conversations, ...administration, ...forms, ...help, ...backup, ...people, ...buttons]
 
 /** One of each kind of page, and the longest texts. */
 const SIMPLIFIED = new Set([
   ...['login', 'login-failed', 'account-pending', 'chats', 'group', 'group-start', 'group-info', 'group-written', 'group-paused', 'group-attached', 'group-file-picture', 'group-video', 'group-announcement-open', 'direct-public', 'direct-lead', 'agents', 'agent-info', 'agent-info-open', 'agent-info-unknown', 'agent-info-forgotten', 'agent-info-colleague', 'agent-info-public'],
   ...['todo', 'todo-joins', 'todo-join-wrong-code', 'todo-warnings', 'dialog-create-group', 'dialog-kick', 'dialog-group-icon', 'dialog-picture', 'dialog-announcement-by-agent', 'dialog-announcement-overtaken', 'search-results', 'log'],
   ...['profile', 'connect', 'connect-prompt', 'connect-code', 'connect-notes', 'connect-hermes', 'connect-approve', 'connect-by-hand', 'connect-public', 'standing', 'standing-steps', 'users', 'help', 'help-playing'],
+  ...['people-many', 'group-public-owner', 'dialog-invite-email', 'dialog-invite-done', 'dialog-hand-over', 'dialog-make-private', 'dialog-leave', 'group-paused-others', 'group-people-events', 'group-missing-unsent'],
   ...['backup', 'backup-settings', 'backup-failed', 'backup-targets', 'dialog-backup-off', 'dialog-backup-fewer', 'todo-backup', 'log-backup'],
 ])
 

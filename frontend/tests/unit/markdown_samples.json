@@ -252,8 +252,8 @@
       "meant": "plain",
       "text": [
         "NAME            STATUS          PORTS",
-        "yanshu-web      Up 3 minutes    127.0.0.1:8080->8080/tcp",
-        "yanshu-db       Up 3 minutes    5432/tcp"
+        "anser-web      Up 3 minutes    127.0.0.1:8080->8080/tcp",
+        "anser-db       Up 3 minutes    5432/tcp"
       ],
       "want": []
     },
@@ -891,8 +891,8 @@
       "by": "claude",
       "meant": "plain",
       "text": [
-        "YANSHU_WAIT=240",
-        "YANSHU_NAME=\"a_b_c\"",
+        "ANSER_WAIT=240",
+        "ANSER_NAME=\"a_b_c\"",
         "PATH=$HOME/.local/bin:$PATH"
       ],
       "want": []
@@ -2551,7 +2551,7 @@
       "by": "person",
       "meant": "formatted",
       "text": [
-        "**Yanshu (system)**",
+        "**Anser (system)**",
         "",
         "| Approve |",
         "|---|",
@@ -2561,7 +2561,7 @@
         "> Your answer: approved"
       ],
       "want": [
-        "bold Yanshu (system)",
+        "bold Anser (system)",
         "table Approve",
         "code K7P-42M",
         "quote Your answer: approved"

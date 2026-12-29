@@ -67,7 +67,7 @@ def build(runtime: Runtime) -> APIRouter:
     settings = runtime.settings
     microsoft = Microsoft(settings)
     cookie = session_cookie(settings)
-    login_cookie = "__Host-yanshu_login" if settings.https else "yanshu_login"
+    login_cookie = "__Host-anser_login" if settings.https else "anser_login"
     login_key = OctKey.import_key(ids.keyed_hash(settings.key_secret.get_secret_value(), "login-cookie"))
 
     def set_cookie(response: Response, name: str, value: str, age: timedelta) -> None:

@@ -23,8 +23,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/long-header":
             self.send_header("Set-Cookie", "state=" + "x" * 9000)
         if kind == "image/webp":
-            # And a group's picture (backend/app/api/groups.py, PICTURE_HEADERS).
-            self.send_header("Cache-Control", "private, max-age=31536000, immutable")
+            # And a group's picture (backend/app/api/groups.py, PICTURE_HEADERS): kept, and asked for again each time.
+            self.send_header("Cache-Control", "private, no-cache")
+            self.send_header("ETag", '"0a1b"')
         if kind in ("application/octet-stream", "image/webp", "video/mp4"):
             # As the application sends file bytes (backend/app/file_routes.py, SAFE_HEADERS).
             self.send_header("X-Content-Type-Options", "nosniff")
@@ -85,7 +86,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/agent/wake" and "Authorization" not in self.headers:
             self.start("text/plain", 0, status=401)
             return
-        if "/picture/" in path:
+        if "/pictures/" in path:
+            if self.headers.get("If-None-Match") == '"0a1b"':
+                self.start("image/webp", 0, status=304)
+                return
             self.start("image/webp", 9)
             self.wfile.write(b"a picture")
             return

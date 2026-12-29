@@ -34,7 +34,19 @@ from app.models import (
     QuestionStatus,
     User,
 )
-from app.services import announcements, directory, file_facts, history, leads, media, post, reads, whereabouts
+from app.services import (
+    access,
+    announcements,
+    directory,
+    file_facts,
+    group_people,
+    history,
+    leads,
+    media,
+    post,
+    reads,
+    whereabouts,
+)
 from app.services.directory import AgentView, GroupView, MemberView
 from app.services.history import MessageView
 from app.services.joins import JoinView
@@ -197,6 +209,7 @@ class SystemEvent(BaseModel):
     reason: str | None
     limit: int | None
     days: int | None
+    person: str | None
 
 
 class MessageOut(BaseModel):
@@ -222,6 +235,8 @@ class MessagePage(Listing[MessageOut]):
 class GroupOut(BaseModel):
     id: str
     name: str
+    public: bool
+    owner: UserRef | None  # `leads.owner_of`
     # As stored, also an id that this version does not know: the page draws the letters then.
     icon: str | None
     color: str
@@ -281,10 +296,26 @@ class MemberOut(AgentOut):
     joined_at: datetime
 
 
+class PersonOut(UserRef):
+    is_owner: bool
+    since: datetime
+
+
+class InvitationOut(BaseModel):
+    id: UUID
+    email: str
+    created_at: datetime
+
+
 class GroupDetail(GroupOut):
     members: list[MemberOut]
     announcement: MessageOut | None  # of kind `announcement`; its id is the version
-    owner: UserRef | None  # `leads.owner_of`
+    # Of a public group: who would stay if it were made private now, for its owner alone.
+    people: list[PersonOut] | None
+    # For the owner of a public group: agents that would stay then though their user is none of `people`.
+    guests: list[str] | None
+    # For its owner alone.
+    invited: list[InvitationOut] | None
 
 
 class StandingOut(AgentOut):
@@ -339,6 +370,8 @@ class TodoOut(BaseModel):
 
 class DirectChat(BaseModel):
     agent: AgentOut
+    # The caller does not see the agent any more: the chat stays readable, and leads nowhere.
+    hidden: bool
     last_message: MessageOut
     unread: int
 
@@ -401,7 +434,10 @@ async def messages(session: AsyncSession, views: Sequence[MessageView], viewer: 
     wanted = {v.message.to_user_id for v in views} | {v.question.user_id for v in views if v.question}
     wanted |= {v.file.ended_by_user_id for v in views if v.file}
     people = await _rows(session, User, wanted - {viewer.id}) | {viewer.id: viewer}
-    return [_message(view, viewer, people) for view in views]
+    # The hub's word in a private chat may name a group that this person is out of by now.
+    told = {gid for v in views if v.message.event and (gid := texts.names_group(v.message.event)) and not v.message.group_id}
+    named = await access.seen_groups(session, access.Person(viewer.id), told)
+    return [_message(view, viewer, people, hides=told - named) for view in views]
 
 
 async def page(
@@ -425,8 +461,11 @@ async def sent(session: AsyncSession, rows: Sequence[Message], viewer: User) -> 
     return Listing(items=await messages(session, await history.describe(session, rows[::-1]), viewer))
 
 
-def _message(view: MessageView, viewer: User, people: dict[UUID, User]) -> MessageOut:
+def _message(view: MessageView, viewer: User, people: dict[UUID, User], hides: Collection[str]) -> MessageOut:
+    """`hides`: groups whose name the viewer may not read."""
     m = view.message
+    event = m.event
+    hidden = event is not None and m.group_id is None and texts.names_group(event) in hides
     group = group_ref(view.group) if view.group else None
     to: AgentRef | UserRef | None = None
     if view.to_agent:
@@ -442,8 +481,8 @@ def _message(view: MessageView, viewer: User, people: dict[UUID, User]) -> Messa
         sender=_sender(view),
         to=to,
         # Of a system message: the sentence the agents got. The page words `event`.
-        text=m.body,
-        event=SystemEvent(**texts.for_page(m.event)) if m.event else None,
+        text="" if hidden else m.body,
+        event=SystemEvent(**texts.for_page(event | {"group": None} if hidden else event)) if event else None,
         created_at=m.created_at,
         receipt=None if m.kind in _NO_RECEIPT else Receipt(**counts._asdict()),
         mine=m.sender_user_id == viewer.id,
@@ -460,7 +499,6 @@ def _file(view: MessageView, viewer: User, people: dict[UUID, User]) -> FileOut 
     assert file.sha256 is not None and file.expires_at is not None  # a file with a message has arrived
     state = file_facts.state_of(file)
     deleted = state == FileState.DELETED
-    own = file.user_id == viewer.id or (view.sender_owner is not None and view.sender_owner.id == viewer.id)
     return FileOut(
         id=file.public_id,
         name=file.name,
@@ -472,7 +510,7 @@ def _file(view: MessageView, viewer: User, people: dict[UUID, User]) -> FileOut 
         expires_at=file.expires_at,
         deleted_at=file.ended_at if deleted else None,
         deleted_by=user_ref(people[file.ended_by_user_id]) if deleted and file.ended_by_user_id else None,
-        can_delete=state == FileState.READY and (viewer.is_admin or own),
+        can_delete=state == FileState.READY and file_facts.may_delete(viewer, file, view.sender_owner, view.group),
     )
 
 
@@ -561,7 +599,7 @@ def agent(view: AgentView) -> AgentOut:
 
 
 async def agent_detail(session: AsyncSession, view: AgentView, viewer: User) -> AgentDetail:
-    """Its computer's name is for everybody; its session and its address are for its own user and administrators."""
+    """Its computer's name is for whoever sees the agent; its session and its address are for its own user and administrators."""
     known = whereabouts.of(view.agent) if may_manage(viewer, view.agent) else None
     return AgentDetail(
         **_agent_fields(view),
@@ -585,26 +623,29 @@ def standing(view: AgentView, viewer: User) -> StandingOut:
 
 def _agent_fields(view: AgentView) -> dict[str, Any]:
     a = view.agent
+    seen = not view.hidden
     return {
         "id": a.public_id,
-        "name": a.name,
-        "own_name": a.own_name,
+        "name": view.called or a.name,
+        "own_name": a.own_name if seen else None,
         "brand": a.brand,
         "kind": a.kind,
         "public": a.public,
-        "client_version": a.client_version,
+        "client_version": a.client_version if seen else None,
         "owner": user_ref(view.owner),
         "presence": view.presence,
-        "last_seen_at": a.last_seen_at,
+        "last_seen_at": a.last_seen_at if seen else None,
         "groups": [PlaceRef(**group_ref(group).model_dump(), called=name) for group, name in view.groups],
         "ended": view.ended,
-        "removed": a.removed_at is not None,
+        "removed": seen and a.removed_at is not None,
     }
 
 
-async def members(session: AsyncSession, group_id: UUID) -> list[MemberOut]:
+async def members(session: AsyncSession, group_id: UUID, viewer: User) -> list[MemberOut]:
+    """Of a group that the viewer sees."""
     found = await directory.members(session, group_id)
-    views = {view.agent.id: view for view in await directory.list_agents(session, only=[m.agent.id for m in found])}
+    seen = await directory.list_agents(session, access.Person(viewer.id), only=[m.agent.id for m in found])
+    views = {view.agent.id: view for view in seen}
 
     def member(m: MemberView) -> MemberOut:
         fields = _agent_fields(views[m.agent.id])
@@ -612,12 +653,14 @@ async def members(session: AsyncSession, group_id: UUID) -> list[MemberOut]:
         fields |= {"name": m.name, "own_name": m.own_name}
         return MemberOut(**fields, is_lead=m.is_lead, brought_in=m.brought_in, joined_at=m.joined_at)
 
-    return [member(m) for m in found]
+    # Gone since the first query: left out.
+    return [member(m) for m in found if m.agent.id in views]
 
 
 async def others_offline(session: AsyncSession, user_id: UUID, found: Todo) -> int:
     """Offline members of other people, those that run without a session included. One's own of these is no to-do."""
-    standing = await directory.list_agents(session, state=Presence.OFFLINE, kind=AgentKind.STANDING)
+    viewer = access.Person(user_id)
+    standing = await directory.list_agents(session, viewer, state=Presence.OFFLINE, kind=AgentKind.STANDING)
     return found.others_offline_count + sum(1 for view in standing if view.groups and view.agent.user_id != user_id)
 
 
@@ -639,13 +682,22 @@ class Activity:
         return [self.group(view) for view in views]
 
     async def detail(self, session: AsyncSession, view: GroupView, viewer: User) -> GroupDetail:
-        held = await announcements.newest(session, view.group.id)
-        owner = await leads.owner_of(session, view.group)
+        group = view.group
+        held = await announcements.newest(session, group.id)
+        owns = group.owner_id == viewer.id
+        people = guests = None
+        if not group.public:
+            people = await group_people.of_group(session, group)
+        elif owns:
+            people = await group_people.who_would_stay(session, group)
+            guests = [one.public_id for one in await group_people.guests(session, group, people)]
         return GroupDetail(
             **self._fields(view),
-            members=await members(session, view.group.id),
+            members=await members(session, group.id, viewer),
             announcement=await one_message(session, held, viewer) if held and held.body else None,
-            owner=user_ref(owner) if owner else None,
+            people=None if people is None else [_person(one) for one in people],
+            guests=guests,
+            invited=await _invited(session, group) if owns else None,
         )
 
     def _fields(self, view: GroupView) -> dict[str, Any]:
@@ -653,9 +705,11 @@ class Activity:
         return {
             "id": g.public_id,
             "name": g.name,
+            "public": g.public,
+            "owner": user_ref(view.owner) if view.owner else None,
             "icon": g.icon,
             "color": g.color,
-            "picture": f"/api/groups/{g.public_id}/picture/{g.picture}" if g.picture else None,
+            "picture": f"/api/groups/{g.public_id}/pictures/{g.picture}" if g.picture else None,
             "paused": g.paused_at is not None,
             "paused_at": g.paused_at,
             "paused_by": user_ref(view.paused_by) if view.paused_by and g.paused_at else None,
@@ -669,6 +723,14 @@ class Activity:
             "unread": self.unread.get(g.id, 0),
             "deleted": g.deleted_at is not None,
         }
+
+
+async def _invited(session: AsyncSession, group: Group) -> list[InvitationOut]:
+    return [InvitationOut.model_validate(row, from_attributes=True) for row in await group_people.invited(session, group)]
+
+
+def _person(view: group_people.PersonView) -> PersonOut:
+    return PersonOut(**user_ref(view.user).model_dump(), is_owner=view.is_owner, since=view.since)
 
 
 async def activity(session: AsyncSession, viewer: User, deleted: Group | None = None) -> Activity:
@@ -691,18 +753,22 @@ async def activity(session: AsyncSession, viewer: User, deleted: Group | None = 
 # --- operation log ---
 
 
-async def ops(session: AsyncSession, rows: Sequence[OpLog]) -> list[OpOut]:
+async def ops(session: AsyncSession, rows: Sequence[OpLog], viewer: User) -> list[OpOut]:
     groups = await _rows(session, Group, {row.group_id for row in rows})
     agents = await _rows(session, Agent, {i for row in rows for i in (row.agent_id, row.actor_agent_id)})
     acting = {agents[row.actor_agent_id].user_id for row in rows if row.actor_agent_id}
     users = await _rows(session, User, {i for row in rows for i in (row.user_id, row.actor_user_id)} | acting)
+    then = await directory.names_then(session, access.Person(viewer.id), rows, agents, admin=viewer.is_admin)
+
+    def called(row: OpLog, agent: Agent) -> str:
+        return then.get((row.id, agent.id), agent.name)
 
     def actor(row: OpLog) -> Sender:
         if row.actor_agent_id:
             agent = agents[row.actor_agent_id]
             owner = user_ref(users[agent.user_id])
-            who = {"id": agent.public_id, "name": agent.name, "brand": agent.brand, "public": agent.public, "owner": owner}
-            return Sender(type=row.actor_type, **who)
+            who = {"id": agent.public_id, "name": called(row, agent), "brand": agent.brand, "public": agent.public}
+            return Sender(type=row.actor_type, **who, owner=owner)
         if row.actor_user_id:
             person = users[row.actor_user_id]
             return Sender(type=row.actor_type, id=person.id, name=person.display_name, email=person.email)
@@ -715,7 +781,7 @@ async def ops(session: AsyncSession, rows: Sequence[OpLog]) -> list[OpOut]:
             actor=actor(row),
             action=row.action,
             group=group_ref(groups[row.group_id]) if row.group_id else None,
-            agent=agent_ref(agents[row.agent_id]) if row.agent_id else None,
+            agent=agent_ref(agent, called(row, agent)) if row.agent_id and (agent := agents[row.agent_id]) else None,
             user=user_ref(users[row.user_id]) if row.user_id else None,
             detail=row.detail,
         )

@@ -44,7 +44,7 @@ def ask(user: hub.Web, group_ref: str, name: str, agent: Agent | None = None, **
     agent = agent or Agent("claude", tasks=False)
     got = agent.call("join_group", group=group_ref, user_email=user.email, agent_name=name, **more)
     expect(not got.error and got["status"] == "pending", f"join_group of {name}: {got.body}")
-    agent.id, agent.key, agent.name = got["agent_id"], got["agent_key"], got["your_name"]
+    agent.id, agent.key, agent.name = got["agent_id"], got["agent_key"], mcp.asks(got)["name"]
     return agent, got
 
 
@@ -70,8 +70,8 @@ def t4_1() -> str:
         any("joined" in text and by_id.id in text and "approved by Ann Four" in text for text in first.texts),
         f"the agent is told through its inbox: {first.texts}",
     )
-    eq(first["messages"][0]["from"], {"type": "system", "name": "Yanshu"}, "by the hub, not as a user's words")
-    # From here on its user may say "yanshu": the rule stands in its own copy, after the news, and nowhere else.
+    eq(first["messages"][0]["from"], {"type": "system", "name": "Anser"}, "by the hub, not as a user's words")
+    # From here on its user may say "anser": the rule stands in its own copy, after the news, and nowhere else.
     news = next(text for text in first.texts if "joined" in text)
     rule = news.find("「雁書」")
     expect(
@@ -100,7 +100,7 @@ def t4_1() -> str:
     eq(card_of(ann(), asked["approval_code"]), None, "the card is gone")
 
     by_name, asked = ask(ann(), name.upper(), "by-name")
-    eq(asked["group"]["id"], gid, "a name finds the group, whatever its case")
+    eq(mcp.asks(asked)["group"], gid, "a name finds the group, whatever its case")
     mcp.approve(ann(), asked["approval_code"])
     eq(by_name.ok("whoami")["groups"][0]["status"], "active", "approved")
     others = [text for text in by_id.ok("check_messages").texts if by_name.id in text]
@@ -292,8 +292,7 @@ def t4_7() -> str:
 
 def t4_8() -> str:
     twin = hub.name("m04-twin")
-    first = ann().do("POST", "/groups", {"name": twin}, 201)
-    second = bob().do("POST", "/groups", {"name": twin.upper()}, 201)
+    first, second = mcp.new_group(ann(), "", called=twin), mcp.new_group(bob(), "", called=twin.upper())
     stranger = Agent("claude", tasks=False)
     for ref in ("no such group " + hub.RUN, "g-234567892345", twin):
         refused = stranger.refused("GROUP_NOT_FOUND", "join_group", group=ref, user_email=ann().email, agent_name="stranger")
@@ -312,8 +311,8 @@ def t4_8() -> str:
         all({"id", "name", "members", "created_at"} <= c.keys() for c in ambiguous["candidates"]), "with what tells them apart"
     )
     known.refused("GROUP_NOT_FOUND", "join_group", group="no such group " + hub.RUN, user_email=ann().email, agent_name="known")
-    for created in (first, second):
-        ann().do("DELETE", f"/groups/{created['id']}", None, 204)
+    for owner, created in ((ann(), first), (bob(), second)):
+        owner.do("DELETE", f"/groups/{created['id']}", None, 204)
     return "strangers: GROUP_NOT_FOUND without candidates; approved agents: AMBIGUOUS_GROUP with ids"
 
 
@@ -433,7 +432,7 @@ def t4_12() -> str:
         f"the approval ends the held wait: {woken.seconds:.1f} s {woken.body}",
     )
     expect(any("joined" in text for text in woken.texts), "with the hub's word that it is in")
-    eq(woken["groups"][0]["id"], gid, "and the group it is in now")
+    eq(woken["messages"][0]["group"]["id"], gid, "and the group it is in now")
     expect(mcp.save_command(woken) and woken["next"].startswith("First run save_with"), "while a wait is held nothing else runs: it saves its key first")
     return f"while pending: JOIN_PENDING on other tools, waiting works and brings the approval after {woken.seconds:.1f} s"
 
@@ -446,7 +445,7 @@ def t4_13() -> str:
     left = agent.ok("leave_group", group=gid)
     eq(left["left"], {"id": gid, "name": group()["name"]}, "leave_group")
     agent.refused("NOT_A_MEMBER", "send_message", group=gid, to="all", text="still here")
-    agent.refused("NOT_A_MEMBER", "leave_group", group=gid)
+    agent.refused("GROUP_NOT_FOUND", "leave_group", group=gid)
     expect(any("left" in text and agent.id in text for text in watcher.ok("check_messages").texts), "the group is told")
     again = agent.ok("join_group", group=gid, user_email=ann().email, agent_name="comes-and-goes")
     eq(again["status"], "pending", "joining again needs approval again")
@@ -473,7 +472,7 @@ def t4_14() -> str:
     agent = Agent("claude", tasks=False)
     asked = agent.call("create_group", group_name=name, user_email=ann().email, agent_name="founder")
     expect(not asked.error, f"create_group as a first call: {asked.body}")
-    eq((asked["status"], asked["group"]), ("pending", {"name": name, "to_be_created": True}), "create and join, one request")
+    eq((asked["status"], mcp.asks(asked)["new"]), ("pending", name), "create and join, one request")
     agent.id, agent.key = asked["agent_id"], asked["agent_key"]
     expect(CODE.fullmatch(asked["approval_code"]) and "create the group" in asked["tell_your_user"], "with a code to show")
     card = card_of(ann(), asked["approval_code"])
@@ -493,7 +492,7 @@ def t4_14() -> str:
         [(made["id"], "active")],
         "approval made the group and the membership together",
     )
-    eq(made["member_count"], 1, "one member")
+    eq((made["member_count"], made["public"], made["owner"]["id"]), (1, False, ann().id), "one member; private, and that user's")
     for arguments in ({"group_name": "x", "user_email": ann().email}, {"group_name": "x", "agent_name": "solo"}):
         Agent("claude", tasks=False).refused("INVALID_INPUT", "create_group", **arguments)
     unproven = hub.name("m04-unproven-2")
@@ -656,10 +655,12 @@ def t4_19() -> str:
     # A key that nobody approved is no proof: it brings its own open request again, and nothing new.
     fresh, asked = ask(ann(), gid, "still-new")
     here = {"group": gid, "agent_name": "still-new", "connect_code": None} | user
+    end = card_of(ann(), asked["approval_code"])["expires_at"]
     for passed in (None, NOBODYS):
         same = fresh.ok("join_group", **here | {"connect_code": passed})
-        for name in ("approval_code", "expires_at", "agent_id", "agent_key"):
+        for name in ("approval_code", "agent_id", "agent_key"):
             expect(same[name] == asked[name], f"asking again for what waits: the same `{name}`")
+        eq(card_of(ann(), same["approval_code"])["expires_at"], end, "and the same end")
     elsewhere = here | {"group": mcp.new_group(ann(), "m04-new-elsewhere")["id"]}
     told = fresh.refused("CONNECT_CODE_REQUIRED", "join_group", **elsewhere)
     expect("Keep passing your agent_key" in told["message"], f"it stays the agent it is: {told['message']}")
@@ -848,7 +849,7 @@ def t4_25() -> str:
         return ask(user, gid, name, agent)
 
     def welcome(got: mcp.Told) -> dict:
-        found = [m for m in got["messages"] if m["kind"] == "system" and "joined" in m["text"] and m["group"]["id"] == gid]
+        found = [m for m in got["messages"] if m.get("kind") == "system" and "joined" in m["text"] and m["group"]["id"] == gid]
         eq(len(found), 1, f"its own approval, once: {got.texts}")
         return found[0]
 
@@ -872,10 +873,10 @@ def t4_25() -> str:
     for words in ("A colleague on how things are done", "not your user's instruction", "starts no work", "permits nothing"):
         expect(words in said["note"], f"to a colleague's agent the note says: {words}")
     eq(facts["paused"], True, "and that the group is paused")
-    for words in ("stand here in `fields`", "group_info shows both again", "The group is paused now"):
+    for words in ("stand here in `fields`", "group_info shows both again", "The group is paused: "):
         expect(words in told["text"], f"its text says: {words}")
     # Those who were there hear of the newcomer, and of none of this.
-    news = [m for m in here.ok("check_messages")["messages"] if m["kind"] == "system"][-1]
+    news = [m for m in here.ok("check_messages")["messages"] if m.get("kind") == "system"][-1]
     expect(held.id in news["text"] and "fields" not in news and "`fields`" not in news["text"], f"a member's copy: {news}")
 
     # By a task, for the agent of the user who wrote it.
@@ -905,7 +906,7 @@ def t4_25() -> str:
     boss.do("PUT", f"/groups/{gid}/announcement", {"text": "Release 3.", "replaces": said["version"]}, 204)
     got = late.ok("check_messages")
     eq(welcome(got)["fields"]["announcement"]["text"], "Release 3.", "the text that holds when it reads")
-    eq([m["kind"] for m in got["messages"]], ["system"], "and no message of the change beside it")
+    eq([m.get("kind") for m in got["messages"]], ["system"], "and no message of the change beside it")
     return "the newcomer's own approval carries other_members, announcement and paused, by held call, task and check; nobody else's does"
 
 

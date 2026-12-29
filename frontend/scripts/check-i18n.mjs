@@ -72,9 +72,6 @@ const CJK_ESCAPED = /\\u(2e[89a-f]|2f|30|31|3[4-9a-f]|[4-9][0-9a-f]|f9|fa|ff)[0-
 const BINARY = /\.(png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|eot|mp4|webm|pdf)$/i
 /** The names of the languages, each in its own words whatever language the page is in. */
 const NAME_OF_LANGUAGE = 'language.name.'
-/** The product's Chinese name, and the English messages that show it beside the Latin one: where people meet the product first. */
-const NAME = '\u96C1\u66F8'
-const NAMED_IN_BOTH = new Set(['login.name', 'help.what.agents'])
 /** Chinese messages of several Latin words and no Chinese character on purpose; any other was left untranslated. */
 const LATIN_IN_ZH = new Set(['agentInfo.copyWhat', 'agentInfo.connection.session', 'agentInfo.connection.copySession'])
 /** English outside ASCII: the typographic marks, which `theme/app.css` gives a Latin face. Any other character would be
@@ -118,9 +115,9 @@ if (!cataloguesOnly) {
   }
   const page = join(root, 'index.html')
   if (existsSync(page) && asked(page)) {
-    // <noscript> cannot be translated by a script: it holds every language. The title until the app runs: both names.
+    // <noscript> cannot be translated by a script: it holds every language. The title until the app runs: the name.
     readFileSync(page, 'utf8')
-      .replace(`<title>${NAME}\uFF08Yanshu\uFF09</title>`, '')
+      .replace('<title>\u96C1\u66F8</title>', '')
       .replace(/<noscript>[\s\S]*?<\/noscript>/g, (part) => part.replace(/[^\n]/g, ' '))
       .split('\n')
       .forEach((text, index) => {
@@ -175,10 +172,9 @@ for (const locale of LOCALES) {
     const namespace = name.slice(0, -5)
     const tops = Object.keys(data)
     if (tops.length !== 1 || tops[0] !== namespace) say(file, 0, `its one top-level key must be '${namespace}', found: ${tops.join(', ') || 'none'}`)
-    for (const [key, message] of leaves(data, '', new Map(), file)) {
+    for (const [key, text] of leaves(data, '', new Map(), file)) {
       if (catalogues[locale].has(key)) say(file, 0, `'${key}' is defined twice`)
-      catalogues[locale].set(key, { text: message, file })
-      const text = !isChinese(locale) && NAMED_IN_BOTH.has(key) ? message.replace(NAME, '') : message
+      catalogues[locale].set(key, { text, file })
       if (!text.trim()) say(file, 0, `'${key}' is empty`)
       if (/<\/?[a-z][^>]*>/i.test(text)) say(file, 0, `'${key}' holds HTML: use <I18nT> with slots`)
       // A message is shown as text: an entity would be read letter by letter.

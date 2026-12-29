@@ -6,8 +6,8 @@ import type { MeOut } from '../api/types.ts'
 import { coalesce } from '../lib/coalesce.ts'
 
 /** This browser was signed in and did not sign out by hand: no secret, only "a silent sign-in is worth a try". */
-const WAS_HERE = 'yanshu.was_signed_in'
-const TRIED = 'yanshu.silent_tried'
+const WAS_HERE = 'anser.was_signed_in'
+const TRIED = 'anser.silent_tried'
 const TRY_EVERY_MS = 60_000
 
 function stored(store: 'localStorage' | 'sessionStorage', key: string, value?: string | null): string | null {

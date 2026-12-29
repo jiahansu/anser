@@ -340,15 +340,15 @@ def t17_13() -> str:
 def t17_14() -> str:
     hub.no_backups()
     private = "-----BEGIN OPENSSH PRIVATE KEY----- b3BlbnNzaC1rZXktbTE3 -----END OPENSSH PRIVATE KEY-----"
-    seen(HERE, target("one", "ssh", key="ssh-ed25519 AAAAm17 yanshu backup"), target("two", "ssh", key=private))
+    seen(HERE, target("one", "ssh", key="ssh-ed25519 AAAAm17 anser backup"), target("two", "ssh", key=private))
     found = shown()
     _, one, two = found["targets"]
-    eq(one["key"], {"public": "ssh-ed25519 AAAAm17 yanshu backup", "limited": True}, "the public half")
+    eq(one["key"], {"public": "ssh-ed25519 AAAAm17 anser backup", "limited": True}, "the public half")
     eq(two["key"], None, "a private one, put there by a fault on the host, is not passed on")
     answer = json.dumps(found)
     expect("PRIVATE KEY" not in answer and "b3BlbnNzaC1rZXktbTE3" not in answer, "in no other field either")
     settings = dict(row.split("=", 1) for row in (hub.STATE / "env").read_text().splitlines() if "=" in row)
-    for name in ("POSTGRES_PASSWORD", "YANSHU_KEY_SECRET", "YANSHU_AUTH_MICROSOFT_CLIENT_SECRET"):
+    for name in ("POSTGRES_PASSWORD", "ANSER_KEY_SECRET", "ANSER_AUTH_MICROSOFT_CLIENT_SECRET"):
         expect(settings[name] and settings[name] not in answer, f"{name} is not in it")
     return "the public half of a login key, and nothing else secret"
 

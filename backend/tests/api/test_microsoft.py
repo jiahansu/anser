@@ -384,9 +384,9 @@ async def test_a_callback_works_once(site: Site) -> None:
     browser = await site.open()
     callback = path_of(await site.to_microsoft(browser))
     kept = dict(browser.http.cookies)
-    assert list(kept) == ["yanshu_login"]
+    assert list(kept) == ["anser_login"]
     first = await browser.http.get(callback)
-    assert first.headers["location"] == "/" and "yanshu_login" not in browser.http.cookies
+    assert first.headers["location"] == "/" and "anser_login" not in browser.http.cookies
 
     # Everything the first call had, the cookie included.
     thief = await site.open()
@@ -411,10 +411,10 @@ async def test_a_callback_in_another_browser(site: Site) -> None:
 async def test_a_forged_login_cookie(site: Site) -> None:
     browser = await site.open()
     callback = path_of(await site.to_microsoft(browser))
-    head, body, mac = browser.http.cookies["yanshu_login"].split(".")
+    head, body, mac = browser.http.cookies["anser_login"].split(".")
     for value in (f"{head}.{body}.{mac[::-1]}", f"{head}.{body}.", "x", ""):
         other = await site.open()
-        other.set_cookie("yanshu_login", value)
+        other.set_cookie("anser_login", value)
         assert (await other.http.get(callback)).headers["location"] == "/login?error=LOGIN_EXPIRED"
     assert site.microsoft.token_requests == 0
 
@@ -485,20 +485,20 @@ async def test_next_is_checked_on_the_way(site: Site) -> None:
     assert (await site.sign_in(next="/todo"))[1] == "/login?error=WRONG_TENANT&next=%2Ftodo"
 
 
-@pytest.mark.parametrize("site", ["https://yanshu.example.com"], indirect=True)
+@pytest.mark.parametrize("site", ["https://anser.example.com"], indirect=True)
 async def test_cookies_on_https(site: Site) -> None:
     browser = await site.open()
     start = await browser.http.get("/api/auth/microsoft/start")
-    assert query_of(start.headers["location"])["redirect_uri"] == "https://yanshu.example.com/api/auth/microsoft/callback"
+    assert query_of(start.headers["location"])["redirect_uri"] == "https://anser.example.com/api/auth/microsoft/callback"
     assert query_of(start.headers["location"])["prompt"] == "select_account"
     login = start.headers["set-cookie"]
-    assert login.startswith("__Host-yanshu_login=") and "domain" not in login.lower()
+    assert login.startswith("__Host-anser_login=") and "domain" not in login.lower()
     async with site.microsoft.client() as client:
         page = await client.get(start.headers["location"])
     back = await browser.http.get(path_of(page.headers["location"]))
     session, cleared = sorted(back.headers.get_list("set-cookie"), key=lambda c: "Max-Age=0" in c)
     # Bound to this host: no other site of the domain can plant or read it. A day long.
-    assert session.startswith("__Host-yanshu_session=") and "Max-Age=86400" in session
+    assert session.startswith("__Host-anser_session=") and "Max-Age=86400" in session
     for cookie in (login, session, cleared):
         assert {"HttpOnly", "Secure", "SameSite=lax", "Path=/"} <= set(cookie.split("; ")) and "domain" not in cookie.lower()
     assert (await browser.get("/me"))["email"] == "ann@example.com"
@@ -577,7 +577,7 @@ async def test_the_secret_can_come_from_a_file_and_change(
 async def test_a_certificate_instead_of_a_secret(
     site: Site, settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    file = tmp_path / "yanshu.pem"
+    file = tmp_path / "anser.pem"
     monkeypatch.setattr(settings, "auth_microsoft_client_secret", None)
     monkeypatch.setattr(settings, "auth_microsoft_certificate_file", file)
     file.write_text("not a certificate")

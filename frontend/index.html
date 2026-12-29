@@ -2,20 +2,22 @@
 <html lang="zh-Hant-TW">
   <head>
     <meta charset="utf-8" />
-    <title>雁書（Yanshu）</title>
+    <title>雁書</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#13294B" />
     <meta name="color-scheme" content="light" />
     <meta name="referrer" content="same-origin" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- Safari draws an SVG on its tabs from 26 on only: without the PNG it shows a letter. `markTab` changes both. -->
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png" />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg" />
     <!-- A phone's home screen. Both names follow the language: `setLocale`. -->
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.en.webmanifest" />
-    <meta name="apple-mobile-web-app-title" content="Yanshu" />
+    <meta name="apple-mobile-web-app-title" content="Anser" />
   </head>
   <body>
     <div id="app"></div>
-    <noscript>請開啟 JavaScript 才能使用雁書。 <span lang="zh-Hans-CN">请开启 JavaScript 才能使用雁书。</span> <span lang="en">Please turn on JavaScript to use Yanshu.</span></noscript>
+    <noscript>請開啟 JavaScript 才能使用雁書。 <span lang="zh-Hans-CN">请开启 JavaScript 才能使用雁书。</span> <span lang="en">Please turn on JavaScript to use Anser.</span></noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

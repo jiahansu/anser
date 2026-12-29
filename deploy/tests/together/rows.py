@@ -12,7 +12,7 @@ import sys
 
 def take(container: str, to: str) -> None:
     def ask(statement: str) -> list[str]:
-        psql = ["docker", "exec", container, "psql", "-qtAX", "-U", "yanshu", "-d", "yanshu", "-c", statement]
+        psql = ["docker", "exec", container, "psql", "-qtAX", "-U", "anser", "-d", "anser", "-c", statement]
         return subprocess.run(psql, capture_output=True, text=True, check=True).stdout.splitlines()
 
     keys = dict(

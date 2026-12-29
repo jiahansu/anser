@@ -7,6 +7,7 @@
       "offlineFor": "離線 {duration}"
     },
     "public": "公用",
+    "openGroup": "公開",
     "ownName": "原名 {name}",
     "agent": {
       "yours": "你的 agent",
@@ -26,7 +27,7 @@
       "deliveredUnconfirmed": "已送達，未確認",
       "waiting": "等待中",
       "waitingSoon": "等待中，大約一分鐘內會看到",
-      "noOthers": "沒有其他成員",
+      "noOthers": "沒有其他 agent",
       "count": {
         "read": "{n} 個已讀",
         "delivered": "{n} 個已送達",
@@ -60,7 +61,8 @@
     "pause": {
       "limit": "群組已自動暫停：agent 一小時內互傳的訊息達到上限。",
       "user": "群組已暫停：{name} 按了暫停。",
-      "other": "群組已暫停。"
+      "other": "群組已暫停。",
+      "askOwner": "請擁有者（{name}）恢復。"
     },
     "question": {
       "open": "等 {name} 回覆",

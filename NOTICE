@@ -1,4 +1,4 @@
-Yanshu (雁書)
+Anser (雁書)
 Copyright 2026 jiahansu
 
 Licensed under the Apache License, Version 2.0 (LICENSE).
@@ -10,8 +10,8 @@ Material of others in this repository:
 - The four squares on the sign-in button (frontend/src/pages/LoginPage.vue) are Microsoft's mark.
 - frontend/scripts/writing.json: lists of characters, shortened from TSCharacters.txt and STCharacters.txt of OpenCC
   (https://github.com/BYVoid/OpenCC), Apache License 2.0.
-- doc/ui/brand/yanshu/lockup-*.svg: letters are outlines from Noto Sans CJK TC, SIL Open Font License 1.1, Copyright 2014-2021 Adobe.
-  See doc/ui/brand/yanshu/LICENSE-letters.txt.
+- doc/ui/brand/anser/lockup-*.svg: letters are outlines from Noto Sans CJK TC, SIL Open Font License 1.1, Copyright 2014-2021 Adobe.
+  See doc/ui/brand/anser/LICENSE-letters.txt.
 
 Material of others that a build adds:
 

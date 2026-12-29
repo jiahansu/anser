@@ -131,34 +131,38 @@ class Rpc:
 
 # --- the key file (architecture, section 2): what a CLI's shell does with the commands of a result ---
 
-FOLDER = ".yanshu"
+FOLDER = ".anser"
+EARLIER = ".yanshu"  # until 2026-12-29
 PROJECT = "專案 one"  # in a throw-away home folder: the folder a CLI works in, a git repository
 SHELLS = [shell for shell in ("bash", "zsh") if shutil.which(shell)]
 _NAME = r"[2-9a-hjkmnp-z]{12}"
 _FILE = r"agent\.key"
 _MARK = "for a in com.dropbox.ignored 'com.apple.fileprovider.ignore#P'; do /usr/bin/xattr -w $a 1 $f; done"
 # All that the save command does, step by step, as the texts for agents and people name it. `name`: of the folder it makes in
-# `FOLDER`; `old`: the file it deletes in the home folder.
+# `FOLDER`; `old`: the file it deletes in the home folder; `before`: in the project's
+# earlier folder.
 SAVE_WITH = re.compile(
-    re.escape("(umask 077; c=./$(git rev-parse --show-cdup); f=$c.yanshu/")
+    re.escape("(umask 077; c=./$(git rev-parse --show-cdup); f=$c.anser/")
     + rf"(?P<name>{_NAME})"
     + re.escape(
-        "; [ -d $c ] || exit; [ ! -L $c.yanshu ] || exit; mkdir -p $f || exit; ! find $f -type l | grep . || exit; "
+        "; [ -d $c -a ! -L $c.anser ] || exit; mkdir -p $f; ! find $f -type l | grep . || exit; "
         f"chmod 700 $f || exit; [ ! -x /usr/bin/xattr ] || {{ chmod -N $f; {_MARK}; }}; "
         "echo '*' | tee $f/.gitignore $f/.ignore || exit; "
         "[ ! -e $c.git ] || { ! git ls-files $f | grep . || exit; git check-ignore -q $f/agent.key || exit; }; "
-        "hostname | curl -fsS -o $f/new '"
+        "hostname | curl -fsS -o $f/n '"
     )
     + rf"(?P<link>{re.escape(BASE)}/files/key/[A-Za-z0-9_-]{{43}})"
-    + re.escape("' -G --data-urlencode host@- || exit; mv -f $f/new $f/agent.key || exit; ")
-    + rf"(rm -f ~/\.yanshu/(?P<old>{_NAME}|a-[2-9a-hjkmnp-z]{{8}})\.key; )?echo saved\)"
+    + re.escape("' -G --data-urlencode host@- || exit; grep -q '^agent_id=' $f/n || exit; mv -f $f/n $f/agent.key || exit; ")
+    + rf"(\[ (?P<gone>~/{re.escape(EARLIER)}/(?P<old>{_NAME}|a-[2-9a-hjkmnp-z]{{8}})\.key"
+    rf"|\$c{re.escape(EARLIER)}/(?P<before>{_NAME})/{_FILE}) -ef \$f/{_FILE} \] \|\| rm -f (?P=gone); )?echo saved\)"
 )
-# From the project upwards, then the old place; or the file of an agent that has not moved.
+# From the project upwards, in the new folder and then in the earlier one, then in the home folder; or only there.
 READ_WITH = re.compile(
     r"(printenv CLAUDE_CODE_SESSION_ID \| grep -qxF '(?P<session>[0-9A-Za-z-]{8,64})' && )?"
-    rf"(cat ~/\.yanshu/(?P<old>{_NAME})\.key"
-    rf"|\(f=\.yanshu/(?P<name>{_NAME})/{_FILE}; until \[ -s \$f \] \|\| \[ \$\{{#f\}} -gt \d+ \]; do f=\.\./\$f; done; "
-    r"cat \$f \|\| cat ~/\.yanshu/(?P=name)\.key\))"
+    rf"(cat ~/{re.escape(EARLIER)}/(?P<old>{_NAME})\.key"
+    rf"|\(for d in {re.escape(FOLDER)} {re.escape(EARLIER)}; do f=\$d/(?P<name>{_NAME})/{_FILE}; "
+    r"until \[ -s \$f \] \|\| \[ \$\{#f\} -gt \d+ \]; do f=\.\./\$f; done; \[ ! -s \$f \] \|\| break; done; "
+    rf"cat \$f \|\| cat ~/{re.escape(EARLIER)}/(?P=name)\.key\))"
 )
 _LINE = re.compile(r"agent_id=(a-[2-9a-hjkmnp-z]{8}) agent_key=(ak_[2-9a-hjkmnp-z]{8}[A-Za-z0-9_-]{43})\n")
 _LINK = re.compile(r"(/files/key/)[A-Za-z0-9_-]+")
@@ -206,7 +210,7 @@ def runs_at(user: hub.Web, agent: Agent) -> tuple[Any, ...]:
 
 def throw_away_home() -> Path:
     """A home folder with a project for the commands of results, with a blank in its name; gone when the run ends."""
-    home = Path(tempfile.mkdtemp(prefix="yanshu home "))
+    home = Path(tempfile.mkdtemp(prefix="anser home "))
     atexit.register(shutil.rmtree, home, ignore_errors=True)
     subprocess.run(["git", "init", "-q", str(home / PROJECT)], check=True, timeout=60)
     return home
@@ -216,7 +220,7 @@ def in_shell(command: str, home: Path, shell: str = "bash", within: str = "", **
     """In the project, or `within` it. Never in the home folder of whoever runs this suite: the keys of their own agents may
     be in it."""
     for real in (pwd.getpwuid(os.getuid()).pw_dir, os.environ.get("HOME") or "/"):
-        for one, other in ((home, Path(real)), (home / FOLDER, Path(real) / FOLDER)):
+        for one, other in ((home, Path(real)), *((home / name, Path(real) / name) for name in (FOLDER, EARLIER))):
             if one.exists() and other.exists() and one.samefile(other):
                 raise AssertionError(f"a command of the hub does not run in a real home folder: {home}")
     return subprocess.run(
@@ -426,6 +430,39 @@ class Agent:
             time.sleep(0.5)
 
 
+# A pending request says who asks for what in the words for the user, and nowhere else.
+_ASKS = re.compile(
+    r"Approval code (?P<code>\S+): agent (?P<id>a-\w+) \((?P<name>.+)\) asks to "
+    r"(?:join group (?P<group>g-\w+) \((?P<called>.+)\)|create the group (?P<new>.+) and to join it)\. On "
+)
+_LINKED = re.compile(r'"(https?://[^"]+)"$')
+
+
+def asks(told: Told) -> dict[str, str | None]:
+    """`code`, `id`, `name`; `group` and `called`, or `new` for a group that is to be created."""
+    found = _ASKS.match(told["tell_your_user"])
+    if not found:
+        raise AssertionError(f"tell_your_user does not say who asks for what: {told['tell_your_user']}")
+    return found.groupdict()
+
+
+def _link(command: str) -> str:
+    found = _LINKED.search(command)
+    if not found:
+        raise AssertionError("the command of a file does not end with its link")
+    return found[1]
+
+
+def upload_link(told: Told) -> str:
+    """Of `share_file`. The link stands in the command alone."""
+    return _link(told["upload_with"])
+
+
+def download_link(told: Told) -> str:
+    """Of `get_file`."""
+    return _link(told["download_with"])
+
+
 def codes(text: str) -> list[str]:
     return re.findall(r"\b[2-9A-HJKMNP-Z]{3}-[2-9A-HJKMNP-Z]{3}\b", text)
 
@@ -444,7 +481,7 @@ def join(agent: Agent, user: hub.Web, group: str, name: str, **more: Any) -> Tol
     answer = agent.call("join_group", group=group, user_email=user.email, agent_name=name, **more)
     if answer.error or answer.get("status") != "pending":
         raise AssertionError(f"join_group of {name} into {group}: {answer.body}")
-    agent.id, agent.key, agent.name = answer["agent_id"], answer.get("agent_key", agent.key), answer["your_name"]
+    agent.id, agent.key, agent.name = answer["agent_id"], answer.get("agent_key", agent.key), asks(answer)["name"]
     approve(user, answer["approval_code"])
     return answer
 
@@ -481,8 +518,13 @@ def member(user: hub.Web, group: str, name: str, kind: str = "claude", **options
     return agent
 
 
-def new_group(user: hub.Web, tag: str) -> dict[str, Any]:
-    return user.do("POST", "/groups", {"name": hub.name(tag)}, 201)
+def new_group(user: hub.Web, tag: str, *, private: bool = False, called: str | None = None, **look: str) -> dict[str, Any]:
+    """A public group unless `private`: most items are about what every user of the hub does. Item 18 is about private ones."""
+    made = user.do("POST", "/groups", {"name": called or hub.name(tag)} | look, 201)
+    if private:
+        return made
+    user.do("PATCH", f"/groups/{made['id']}", {"public": True}, 204)
+    return made | {"public": True}
 
 
 def drain(agent: Agent) -> int:

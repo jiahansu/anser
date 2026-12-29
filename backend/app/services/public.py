@@ -1,18 +1,40 @@
 """An agent becomes public, or stops being it (section 2, "Public agents"): the flag, the log, and what the agent is told. Who
 may decide that, and what others may do with a public agent: sharing.py."""
 
+from collections.abc import Iterable, Mapping
+from uuid import UUID
+
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Agent, AgentKind, User
+from app.models import Agent, AgentKind, Group, Membership, MemberStatus, User
 from app.services import oplog, post, receipts
 from app.services.oplog import Action
 from app.texts import Event
 
 
-async def publish(session: AsyncSession, agent: Agent, by: User) -> None:
-    """The agent must be locked."""
+async def publish(
+    session: AsyncSession, agent: Agent, by: User, groups: Iterable[tuple[Group, Mapping[UUID, Agent]]] = ()
+) -> None:
+    """`groups`: that it is in, with their active agents: who writes there learns that everybody can write to it now. All must be
+    locked."""
     agent.public = True
     await _say(session, agent, by, Action.MADE_PUBLIC, Event.MADE_PUBLIC)
+    for group, here in groups:
+        name = await session.scalar(
+            select(Membership.name).where(
+                Membership.group_id == group.id, Membership.agent_id == agent.id, Membership.status == MemberStatus.ACTIVE
+            )
+        )
+        event = {
+            "type": Event.AGENT_PUBLIC,
+            "group_id": group.public_id,
+            "group": group.name,
+            "agent_id": agent.public_id,
+            "name": name,
+            "by": by.display_name,
+        }
+        await post.announce(session, group, {i: a for i, a in here.items() if i != agent.id}, event)
 
 
 async def close(session: AsyncSession, agent: Agent, by: User) -> None:

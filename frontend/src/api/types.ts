@@ -21,6 +21,8 @@
  *   for, with its own type. Neither is logged as a download.
  * - An attached file goes to its `upload_url` with one PUT of exactly its bytes: 201 when the hub holds them, else `ErrorOut`
  *   as from any route. It is sent when a message names it, within an hour; `DELETE /files/{fid}` takes it back before that.
+ * - What the caller may not see answers like what is not there: 404 `GROUP_NOT_FOUND`, `AGENT_NOT_FOUND` and so on, and no list,
+ *   count or name in another answer tells of it. A private group is seen by the people in it, a public one by everybody.
  * - `PUT /groups/{gid}/picture`: the body is the picture itself, PNG, JPEG or WebP, at most 320 KB and 1024 x 1024 pixels;
  *   the hub draws it anew. It ends `icon`. 413 `PICTURE_TOO_LARGE`, 422 `INVALID_PICTURE`, 429 `RATE_LIMITED`. A `PATCH` of the
  *   group with `icon`, null too, ends the picture; one with `color` alone does not.
@@ -59,6 +61,8 @@ export const ERROR_CODES = [
   'AGENT_ONLINE',
   'AGENT_DISABLED',
   'AGENT_REMOVED',
+  'OWNER_STAYS',
+  'PERSON_NOT_FOUND',
   'TARGET_NOT_FOUND',
   'INVALID_TARGET',
   'NOT_APPROVED',
@@ -202,7 +206,7 @@ export interface Sender {
   type: 'user' | 'agent' | 'system'
   /** Agent: its public id. User: UUID. System: null. */
   id: string | null
-  /** Agent: its name in that group when it wrote. System: `Yanshu`; the page has its own word for the hub. */
+  /** Agent: its name in that group when it wrote. System: `Anser`; the page has its own word for the hub. */
   name: string
   /** Agents only. */
   brand: Brand | null
@@ -248,24 +252,36 @@ export const SYSTEM_EVENTS = [
   'question_closed',
   'made_public',
   'made_private',
+  'agent_public',
+  'key_renewed',
+  'group_made_public',
+  'group_made_private',
+  'person_joined',
+  'person_left',
+  'owner_set',
 ] as const
 
-/** The reasons a system message is sent with, per type that has any; `join_rejected` also comes without one. The page has
-    a text for each (`events.<type>.<reason>`); the backend holds the same table (`texts.REASONS`). */
+/** The reasons a system message is sent with, per type that has any; `join_rejected`, `question_closed` and
+    `group_made_private` also come without one. `out`: a person is not in the group (any more). The page has a text for each (`events.<type>.<reason>`); the backend holds the same table (`texts.REASONS`). */
 export const EVENT_REASONS = {
-  join_rejected: ['wrong_code'],
-  kicked: ['kicked', 'removed', 'owner_disabled'],
+  join_rejected: ['wrong_code', 'out'],
+  kicked: ['kicked', 'removed', 'owner_disabled', 'out'],
   removed: ['taken_out', 'disabled'],
   aliased: ['set', 'removed'],
   lead_lost: ['kicked', 'left', 'lapsed', 'offline'],
   paused: ['limit', 'user'],
+  question_closed: ['out'],
+  person_left: ['left', 'removed'],
+  owner_set: ['handed_over', 'disabled'],
+  group_made_private: ['restored'],
 } as const
 
 /** What a system message reports, as data: the page words it. Every field is there, null where the type has nothing to
     say. Names are as they were then: labels that others chose, shown as text only. */
 export interface SystemEvent {
   type: (typeof SYSTEM_EVENTS)[number]
-  /** The group it is about; for `group_renamed` its new name. Also set in a private chat (a request that ended). */
+  /** The group it is about; for `group_renamed` its new name. Also set in a private chat (a request that ended), there null
+      while the caller does not see that group. */
   group: string | null
   /** The agent it is about, as it is called in that group; for `renamed` and `aliased` its new name. */
   agent: string | null
@@ -273,9 +289,11 @@ export interface SystemEvent {
   old_name: string | null
   /** `lead_set`, `lead_lost`: that lead. `lead_cleared`: the one that was. Null for every other type. */
   lead: string | null
+  /** `person_joined`, `person_left`, `owner_set`: display name of the person it is about. Null for every other type. */
+  person: string | null
   /** Display name of the user who did it. Null: nobody did (a limit, a disabled account, the sweeper). */
   by: string | null
-  /** One of `EVENT_REASONS` for its type; null for a type without reasons, and for a `join_rejected` without one. */
+  /** One of `EVENT_REASONS` for its type; null for a type without reasons, and where there was none to tell. */
   reason: (typeof EVENT_REASONS)[keyof typeof EVENT_REASONS][number] | null
   /** `paused` with reason `limit`: agent messages in an hour. */
   limit: number | null
@@ -288,7 +306,7 @@ export interface MessageOut {
   /** Null: a private chat. */
   group: GroupRef | null
   kind: MessageKind
-  /** `direct` inside a group: delivered to one agent, readable by every user. */
+  /** `direct` inside a group: delivered to one agent, readable by whoever sees the group. */
   audience: 'group' | 'direct'
   sender: Sender
   to: AgentRef | UserRef | null
@@ -438,12 +456,17 @@ export type GroupColor = (typeof GROUP_COLORS)[number]
 export interface GroupOut {
   id: string
   name: string
+  /** Every user sees it. Else: the people in it, which includes the caller. */
+  public: boolean
+  /** Of a private group the only one who may do more than read, write and bring in own agents. Of a public one: whom its lead
+      works for, and who may make it private or delete it. Null: nobody is left who could be. */
+  owner: UserRef | null
   /** One of `GROUP_ICONS`; null: the first letters of the name. One this page does not know is shown as the letters. */
   icon: string | null
   /** One of `GROUP_COLORS`. One this page does not know is shown as `slate`. */
   color: string
-  /** Its own picture, shown instead of both: the address of a square image, for signed-in users. Another picture has another
-      address, and what lies behind one never changes. */
+  /** Its own picture, shown instead of both: the address of a square image, for whoever sees the group. Another picture has
+      another address, and what lies behind one never changes. */
   picture: string | null
   paused: boolean
   /** The three are null while not paused. `paused_by` is null for the hourly cap too. */
@@ -517,6 +540,19 @@ export interface MemberOut extends AgentOut {
   joined_at: string
 }
 
+/** Somebody who is in a group. */
+export interface PersonOut extends UserRef {
+  is_owner: boolean
+  since: string
+}
+
+/** An address that was asked in and has no active account yet: it comes in when it signs in and is let in, within 30 days. */
+export interface InvitationOut {
+  id: string
+  email: string
+  created_at: string
+}
+
 export interface GroupDetail extends GroupOut {
   /** Empty for a deleted group. */
   members: MemberOut[]
@@ -525,9 +561,14 @@ export interface GroupDetail extends GroupOut {
       `text` removes it; 409 `ANNOUNCEMENT_CHANGED` when another one stands there by now. All versions, newest first:
       `GET /search?group={gid}&kind=announcement`. */
   announcement: MessageOut | null
-  /** A person, never the lead: who created the group (of one that an agent created, that agent's user); while that account is not
-      active, who appointed the lead of now, or else the lead's own user. Null: none of them, which a group with a lead never has. */
-  owner: UserRef | null
+  /** The owner first, then as they came. Of a public group: who would stay in it if it were made private now, for its owner
+      alone; null for everybody else. */
+  people: PersonOut[] | null
+  /** Of a public group, for its owner alone, else null: ids of public agents that would stay then though their user is none of
+      `people`. That user reads along through the agent. */
+  guests: string[] | null
+  /** For its owner alone, else null. */
+  invited: InvitationOut[] | null
 }
 
 /** `GET /standing-agents`: every agent that runs without a session, the disabled ones too. */
@@ -610,7 +651,10 @@ export interface TodoOut {
 /* --- left column, records, setup --- */
 
 export interface DirectChat {
+  /** Of a `hidden` one: id, name, brand and user, the rest as of an agent that nothing is known of. */
   agent: AgentOut
+  /** The caller does not see the agent any more: what was written stays readable, no page of it opens and nothing can be sent. */
+  hidden: boolean
   last_message: MessageOut
   unread: number
 }
@@ -770,7 +814,6 @@ export const CONNECT_STEPS = [
   'hermes_key',
   'hermes_config',
   'hermes_script',
-  'hermes_persona',
   'hermes_cron',
   'hermes_tools',
   'hermes_start',

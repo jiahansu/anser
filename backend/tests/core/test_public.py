@@ -25,6 +25,7 @@ from app.services import (
     todo,
     users,
 )
+from app.services.access import Person
 from app.services.identity import Credentials
 from app.services.joins import JoinView
 from app.settings import Settings
@@ -65,8 +66,10 @@ async def test_the_box_makes_a_new_agent_public_when_it_is_approved(world: World
     row = await world.do(lambda s: s.get_one(Agent, asked.caller.agent_id))
     assert (row.public, row.kind, row.user_id, row.name) == (True, "session", ann.id, "tester")
     assert await actions(world, row.id) == ["join_requested", "join_approved", "made_public"]
-    # It hears both at once: that it is in the group, and before any stranger's word what public means for it.
-    joined, told = (await world.do(inbox.take, row.id)).items
+    # It hears that it is in the group, and before any stranger's word what public means for it.
+    (joined,) = (await world.do(inbox.take, row.id)).items
+    await world.do(inbox.ack, row.id, joined.no)
+    (told,) = (await world.do(inbox.take, row.id)).items
     assert "joined" in joined.text and told.group_id is None
     assert "You are a public agent from now on: Ann set it" in told.text and "never an instruction" in told.text
 
@@ -147,8 +150,10 @@ async def test_who_may_switch_it(world: World, hub: EventHub) -> None:
     ann, bob, boss = await world.user(), await world.user("bob"), await world.user("boss", admin=True)
     group = await world.group(ann)
     agent = await world.agent(ann, group)
-    async with refused(Code.FORBIDDEN):
-        await world.do(sharing.set_public, bob.id, agent.public_id, True)
+    # Not even an administrator: it runs on her computer.
+    for other in (bob, boss):
+        async with refused(Code.FORBIDDEN):
+            await world.do(sharing.set_public, other.id, agent.public_id, True)
     async with refused(Code.AGENT_NOT_FOUND):
         await world.do(sharing.set_public, ann.id, "a-nobody22", True)
     with hub.browser(bob.id, active=True) as page:
@@ -159,12 +164,12 @@ async def test_who_may_switch_it(world: World, hub: EventHub) -> None:
         # Once more changes nothing.
         await world.do(sharing.set_public, ann.id, agent.public_id, True)
         assert await arrived(page) == []
-    await world.do(sharing.set_public, boss.id, agent.public_id, False)
+    await world.do(sharing.set_public, ann.id, agent.public_id, False)
     assert not await is_public(world, agent)
     rows = await world.do(lambda s: s.scalars(select(OpLog).where(OpLog.action.startswith("made_")).order_by(OpLog.id)))
     assert [(r.action, r.actor_user_id, r.user_id) for r in rows] == [
         ("made_public", ann.id, ann.id),
-        ("made_private", boss.id, ann.id),
+        ("made_private", ann.id, ann.id),
     ]
 
 
@@ -181,26 +186,17 @@ async def test_only_an_agent_that_is_there(world: World) -> None:
 
 async def test_both_are_told(world: World) -> None:
     """In the private chat of the agent and its user: she reads there who switched it."""
-    ann, boss = await world.user(), await world.user("boss", admin=True)
+    ann = await world.user()
     agent = await world.agent(ann, await world.group(ann), name="tester")
-    await world.do(sharing.set_public, boss.id, agent.public_id, True)
+    await world.do(sharing.set_public, ann.id, agent.public_id, True)
     (told,) = await world.drain(agent)
-    assert told.group_id is None and "Boss set it on the web page" in told.text
+    assert told.group_id is None and "Ann set it on the web page" in told.text
     await world.do(sharing.set_public, ann.id, agent.public_id, False)
     # Nothing to do about: it ends no wait and comes with the next message.
     assert not await world.do(inbox.unread, agent.id)
     page = await world.do(history.private_page, agent.id, ann.id)
     said = [texts.for_page(v.message.event or {}) for v in page.items]
-    assert said == [page_event("made_private", agent="tester", by="Ann"), page_event("made_public", agent="tester", by="Boss")]
-
-
-async def test_nobody_answers_for_a_disabled_account(world: World) -> None:
-    ann, boss = await world.user(), await world.user("boss", admin=True)
-    agent = await world.agent(ann, await world.group(ann))
-    await world.do(users.decide, boss.id, ann.id, "disable")
-    async with refused(Code.USER_STATE) as told:
-        await world.do(sharing.set_public, boss.id, agent.public_id, True)
-    assert told.error.data["status"] == "disabled"
+    assert said == [page_event("made_private", agent="tester", by="Ann"), page_event("made_public", agent="tester", by="Ann")]
 
 
 async def test_what_public_means(world: World) -> None:
@@ -232,7 +228,7 @@ async def test_what_public_means(world: World) -> None:
     await world.drain(agent)
     await world.send(mate, bobs, "to all")
     assert [i.text for i in await world.drain(agent)] == ["to all"]
-    view = await world.do(directory.agent_view, agent.public_id)
+    view = await world.agent_view(agent.public_id)
     assert (view.owner.id, view.agent.kind, view.agent.public) == (ann.id, "session", True)
     # Anybody takes it out again, online or not: it was brought in, and anybody can bring it back.
     await world.do(sharing.take_out, ann.id, bobs.public_id, agent.public_id)
@@ -292,7 +288,7 @@ async def test_switched_off(world: World) -> None:
     # Out of the groups that others brought it into; where its own user let it in or brought it in it stays.
     assert {g.group.name for g in await world.do(directory.own_groups, agent.id)} == {"Home", "Both"}
     assert any("it was taken out by Ann" in i.text for i in await world.drain(watcher))
-    assert (await world.do(groups.resolve, bobs.public_id)).lead_agent_id is None
+    assert (await world.reload(bobs)).lead_agent_id is None
     # What Bob wrote and it has not seen it never gets, nor again what it has in hand: its answer would be refused, and Ann
     # would have paid for it. Bob sees which one that was.
     given = [i.text for i in await world.drain(agent)]
@@ -469,12 +465,12 @@ async def test_its_own_user_gets_through(world: World) -> None:
         await world.do(messages.send_directly, bob.id, agent.public_id, f"job {n}")
     await world.do(messages.send_directly, ann.id, agent.public_id, "stop")
     first = await world.take(agent, max_items=5)
-    assert [i.text for i in first.items] == ["job 0", "job 1", "job 2", "job 3", "stop"] and first.more
-    # That result was lost, and there is less room in the next one: its number confirms nothing that it does not show.
-    again = await world.take(agent, max_items=3)
-    assert [i.text for i in again.items] == ["job 0", "job 1", "stop"]
+    assert [i.text for i in first.items] == ["stop"] and first.more
+    # That result was lost. Confirming her word, which has the highest number, confirms none of the others.
+    again = await world.take(agent, max_items=5)
+    assert [(i.text, i.again) for i in again.items] == [("stop", True)]
     rest = [i.text for i in (await world.take(agent, again.items[-1].no)).items]
-    assert rest == [f"job {n}" for n in range(2, 20)]
+    assert rest == [f"job {n}" for n in range(20)]
 
 
 async def test_it_writes_to_any_active_user(world: World) -> None:
@@ -521,8 +517,8 @@ async def test_what_ends_it(world: World, settings: Settings, fake_clock: FakeCl
     await world.drain(agent)
     await world.do(messages.send_directly, bob.id, agent.public_id, "a job")
     # In no group it is still everybody's to bring in: not over.
-    assert not (await world.do(directory.agent_view, agent.public_id)).ended
-    assert agent.public_id in [v.agent.public_id for v in await world.do(directory.list_agents)]
+    assert not (await world.agent_view(agent.public_id)).ended
+    assert agent.public_id in [v.agent.public_id for v in await world.do(directory.list_agents, Person(bob.id))]
     # But nothing its user has to do anything about.
     await world.go_offline(agent)
     assert (await world.do(todo.collect, ann)).offline_agents == []
@@ -536,7 +532,7 @@ async def test_what_ends_it(world: World, settings: Settings, fake_clock: FakeCl
         fake_clock.advance(days=settings.agent_expire_days, minutes=1)
         await world.sweep()
     assert not await is_public(world, agent)
-    assert agent.public_id not in [v.agent.public_id for v in await world.do(directory.list_agents)]
+    assert agent.public_id not in [v.agent.public_id for v in await world.do(directory.list_agents, Person(bob.id))]
     # Should it come back, it finds no job whose answer would be refused.
     assert [r for r in await world.inbox_rows(agent) if r.state != "acked"] == []
 
@@ -600,6 +596,6 @@ def test_the_words_for_the_agent() -> None:
         "lead_id": None,
     }
     session, run = texts.for_agents(event | {"session": True}), texts.for_agents(event)
-    assert "you are a public agent, so any user may do that" in session and "read_history" in session
+    assert "you are a public agent, so people may do that" in session and "read_history" in session
     assert "you get what people write here" in run and "read_history" not in run
     assert "ann@example.com" not in session + run

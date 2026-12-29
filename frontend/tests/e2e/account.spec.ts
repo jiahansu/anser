@@ -21,7 +21,7 @@ test.describe('signed out', () => {
   test('the development sign-in shows only when the server offers it', async ({ page, mock, phone }) => {
     await mock.set({ options: { microsoft: true, dev: false } })
     await page.goto('/login')
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('雁書（Yanshu）')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('雁書')
     await expect(page.getByRole('link', { name: '使用 Microsoft 登入' })).toBeVisible()
     await expect(page.getByRole('heading', { name: '開發環境登入' })).toHaveCount(0)
 
@@ -79,7 +79,8 @@ test.describe('a new account', () => {
   test.use({ me: 'newcomer@example.com' })
 
   test('waits, and moves on by itself once an admin approves it in the to-do', async ({ page, mock, browser, baseURL, viewport }) => {
-    await page.goto(`/g/${API}`)
+    const { id: open } = await mock.do<'groupNamed', { id: string }>('groupNamed', '前端改版')
+    await page.goto(`/g/${open}`)
     await expect(page.getByRole('heading', { name: '等待管理員核准' })).toBeFocused()
     await expect(page.getByText('newcomer@example.com')).toBeVisible()
     // Nobody is told about a new account, so the page says so and whom to ask.
@@ -98,9 +99,9 @@ test.describe('a new account', () => {
     await admin.close()
 
     // The whole screen changed without a click: say so, and put the focus on the new page.
-    await expect(main(page).getByRole('heading', { name: 'API v2 遷移' })).toBeFocused()
+    await expect(main(page).getByRole('heading', { name: '前端改版' })).toBeFocused()
     await expect(announced(page)).toHaveText('帳號已核准，已進入系統。')
-    await expect(page).toHaveURL(`/g/${API}`)
+    await expect(page).toHaveURL(`/g/${open}`)
   })
 })
 
@@ -159,17 +160,17 @@ test('what was being typed is still there after the renewal, for the same accoun
   await renewed
   await expect(text).toHaveValue('還沒寫完的一句話')
   await expect(composer(page).getByLabel('傳給')).toHaveValue(/^a-/)
-  expect(await page.evaluate(() => [sessionStorage.getItem('yanshu.drafts'), localStorage.getItem('yanshu.drafts')])).toEqual([null, null])
+  expect(await page.evaluate(() => [sessionStorage.getItem('anser.drafts'), localStorage.getItem('anser.drafts')])).toEqual([null, null])
   // Somebody else comes back from Microsoft in this tab: the text is not theirs to see, and it is gone.
   // The page tries a silent sign-in once a minute at most: let that minute be over.
-  await page.evaluate(() => sessionStorage.removeItem('yanshu.silent_tried'))
+  await page.evaluate(() => sessionStorage.removeItem('anser.silent_tried'))
   await mock.set({ microsoft: 'chen@example.com' })
   renewed = page.waitForRequest((request) => request.url().includes('/api/auth/microsoft/start?') && request.url().includes('silent=1'))
   await mock.do('endSessions')
   await renewed
   await expect(main(page).getByRole('heading', { name: 'API v2 遷移' })).toBeVisible()
   await expect(text).toHaveValue('')
-  expect(await page.evaluate(() => sessionStorage.getItem('yanshu.drafts'))).toBeNull()
+  expect(await page.evaluate(() => sessionStorage.getItem('anser.drafts'))).toBeNull()
 })
 
 test('when Microsoft wants a click, the sign-in page says that the session ran out and leads back', async ({ page, mock }) => {
@@ -196,7 +197,7 @@ test('disabling a user takes the agents, requests and questions of that user alo
   await mock.do('ask', 'agy-前端', 'API v2 遷移', '結帳頁要一起改嗎？')
   await page.goto('/me/users')
   await choose(page, 'chen@example.com', '停用 chen@example.com')
-  await expect(dialog(page)).toContainText('他的 agent 會離開所有群組，等他核准的申請會取消，問他的問題也會結束。')
+  await expect(dialog(page)).toContainText('他的 agent 會離開所有群組，他的群組會交給在裡面最久的人，等他核准的申請會取消，問他的問題也會結束。')
   await expect(dialog(page)).toContainText('這些不會自動回來')
   await dialog(page).getByRole('button', { name: '停用' }).click()
   await expect(main(page).getByRole('listitem').filter({ hasText: 'chen@example.com' })).toContainText('已停用')
@@ -263,7 +264,7 @@ test.describe('without admin rights', () => {
     await expect(list(page).getByRole('link', { name: '連接 agent' })).toBeVisible()
     await expect(list(page).getByRole('link', { name: '使用者管理' })).toHaveCount(0)
     await page.goto('/todo')
-    await expect(main(page).getByRole('heading', { name: '要有人決定的群組' })).toBeVisible()
+    await expect(main(page).getByRole('heading', { name: '你的離線 agent' })).toBeVisible()
     // Not the admins' names either: that is for an account that waits.
     await expect(main(page).getByRole('heading', { name: '等你核准的帳號' })).toHaveCount(0)
   })

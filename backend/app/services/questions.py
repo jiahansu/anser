@@ -3,7 +3,7 @@
 An answer never stands for a permission prompt of the CLI: it is a message from a signed-in person, no more.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
@@ -31,7 +31,7 @@ from app.models import (
     User,
     UserStatus,
 )
-from app.services import checks, forms, groups, identity, messages, oplog, people, post
+from app.services import access, checks, forms, groups, identity, leads, messages, oplog, people, post
 from app.services.forms import MAX_OPTION, MAX_OPTIONS
 from app.services.oplog import Action, Actor
 from app.services.post import Chat, Sender, Target
@@ -60,7 +60,7 @@ async def ask(
     """Allowed while the group is paused. Repeating a question that is still open returns that one.
 
     `to`: the default is a session agent's own user. One without a session names the person's e-mail address.
-    With a group the question stands in the group's conversation, where every user can read it; else in the private chat.
+    With a group the question stands in the group's conversation, for whoever sees the group; else in the private chat.
     With a `template`, `questions` or an option that is more than a text it is a form (`forms.take`), else a plain question.
     """
     text = checks.text(text)
@@ -68,9 +68,8 @@ async def ask(
     options = [] if form else _options(forms.plain_options(options))
     group = None
     if group_ref is not None:
-        group = await groups.lock_live(
-            session, (await groups.resolve(session, group_ref, member_id=agent_id, candidates=False)).id
-        )
+        viewer = access.AsAgent(agent_id)
+        group = await access.lock_group(session, viewer, (await access.find_group(session, viewer, group_ref)).id)
     else:
         await identity.require_approved(session, agent_id)
     agent = await lock_agent(session, agent_id)
@@ -78,7 +77,7 @@ async def ask(
     to = checks.tidy(to or "") or "user"
     if not people.is_person(to):
         raise DomainError(Code.INVALID_TARGET, "You can ask a person only. To ask an agent, use send_message.")
-    user = await people.addressee(session, agent, to, group.id if group else None)
+    user = await people.addressee(session, agent, to, group)
 
     query = select(Question).where(Question.agent_id == agent_id, Question.status == QuestionStatus.OPEN).order_by(Question.id)
     # It serves everybody: one person who does not answer must not stop its questions to all others.
@@ -136,9 +135,12 @@ async def answer_on_web(session: AsyncSession, user_id: UUID, question_ref: str,
     one answer per question for a form."""
     text = checks.text(given) if isinstance(given, str) else None
     question = await _find(session, question_ref)
-    if question.user_id != user_id:
-        raise DomainError(Code.FORBIDDEN, "Only the person who was asked can answer.")
+    # One answer for all: nobody is told of a question to somebody else, or in a group that they are out of.
+    if question.user_id != user_id or not await _readable(session, question, user_id):
+        raise _not_found()
     group, agent = await _lock_place(session, question)
+    if not await _readable(session, question, user_id):
+        raise _not_found()
     # First how it stands: a form that has ended is told so, whatever is wrong with the answers.
     await session.refresh(question)
     if question.status != QuestionStatus.OPEN:
@@ -161,7 +163,7 @@ async def answer_on_web(session: AsyncSession, user_id: UUID, question_ref: str,
         kind=MessageKind.ANSWER,
         body=body,
         recipients=[agent],
-        to=Target(member.name if member else agent.name, agent_id=agent.id),
+        to=Target(member.name if member else await _called(session, question, agent), agent_id=agent.id),
         question_id=question.id,
     )
     if group:
@@ -200,12 +202,17 @@ async def resolve_in_cli(
         )
     group, _ = await _lock_place(session, question)
     await session.refresh(question)
+    if group and not await access.sees(session, access.AsAgent(agent_id), group.id):
+        # Out of that private group, which ended its questions there. How they ended is for who is in it.
+        raise DomainError(Code.QUESTION_CLOSED, "You are not in the group any more, so this question has ended.")
+    # For now it is not told what somebody said in that group.
+    bare = group is not None and await access.closed(session, agent_id, group.id)
     if question.status != QuestionStatus.OPEN:
-        return _again(question, answer, answers, withdrawn=withdrawn)
+        return _again(question, answer, answers, withdrawn=withdrawn, bare=bare)
     said, found = (None, None) if withdrawn else _reported(question, answer, answers)
     status = QuestionStatus.WITHDRAWN if withdrawn else QuestionStatus.ANSWERED
     if not await _settle(session, question, status, answer=said, answers=found, via=None if withdrawn else AnsweredVia.CLI):
-        return _again(question, answer, answers, withdrawn=withdrawn)
+        return _again(question, answer, answers, withdrawn=withdrawn, bare=bare)
     action = Action.QUESTION_WITHDRAWN if withdrawn else Action.QUESTION_ANSWERED
     _record(session, oplog.by_agent(agent_id), action, question, **({} if withdrawn else {"via": AnsweredVia.CLI}))
     await _hint(session, question, group)
@@ -225,9 +232,17 @@ def _reported(question: Question, answer: str | None, answers: Any) -> tuple[str
     return checks.text(answer or "", "answer"), None
 
 
-def _again(question: Question, answer: str | None, answers: Any, *, withdrawn: bool) -> Question:
+async def _called(session: AsyncSession, question: Question, agent: Agent) -> str:
+    """In the private chat: whoever was asked and does not see the agent any more reads no name that it got since."""
+    if agent.id in await access.seen_agents(session, access.Person(question.user_id), [agent.id]):
+        return agent.name
+    asked = select(Message.sender_name).where(Message.question_id == question.id, Message.kind == MessageKind.QUESTION)
+    return await session.scalar(asked.limit(1)) or agent.name
+
+
+def _again(question: Question, answer: str | None, answers: Any, *, withdrawn: bool, bare: bool) -> Question:
     """It has ended already. The same report once more is fine; another one learns what counts, never what is wrong with it:
-    nobody is to be asked again for an answer that is there."""
+    nobody is to be asked again for an answer that is there. `bare`: that there is one, not which."""
     if withdrawn:
         same = question.status == QuestionStatus.WITHDRAWN
     else:
@@ -240,6 +255,10 @@ def _again(question: Question, answer: str | None, answers: Any, *, withdrawn: b
         return question
     if question.status != QuestionStatus.ANSWERED:
         raise _closed(question)
+    by_web, reported = question.answered_via == AnsweredVia.WEB, "You already reported an answer to this question."
+    if bare:
+        came = "This question was already answered; the answer comes as a message."
+        raise DomainError(Code.ALREADY_ANSWERED, came if by_web else reported)
     counts: dict[str, Any] = {"answer": question.answer}
     if question.form and question.answers:
         counts = {"answers": forms.for_agent(question.form, question.answers)}
@@ -247,8 +266,8 @@ def _again(question: Question, answer: str | None, answers: Any, *, withdrawn: b
         Code.ALREADY_ANSWERED,
         "Your user already answered this question on the web page; use that answer. If you were told something else in "
         "the CLI, ask your user there which one counts."
-        if question.answered_via == AnsweredVia.WEB
-        else "You already reported an answer to this question.",
+        if by_web
+        else reported,
         **counts,
         answered_via=question.answered_via,
     )
@@ -264,6 +283,50 @@ async def close_all(session: AsyncSession, agent: Agent, group_id: UUID | None =
             _record(session, oplog.SYSTEM, Action.QUESTION_CLOSED, question)
             group = await session.get(Group, question.group_id) if question.group_id else None
             await _hint(session, question, group)
+
+
+async def asked_in(session: AsyncSession, group_id: UUID) -> Sequence[UUID]:
+    """Who has an open question in this group."""
+    query = select(Question.user_id).where(Question.group_id == group_id, Question.status == QuestionStatus.OPEN)
+    return (await session.scalars(query.distinct())).all()
+
+
+async def close_to(session: AsyncSession, user_ids: Collection[UUID], group: Group) -> None:
+    """These people are out of the group: they cannot answer there any more, and who asked is told. The group and all its active
+    agents must be locked: only they have open questions there."""
+    query = select(Question).where(
+        Question.group_id == group.id, Question.user_id.in_(user_ids), Question.status == QuestionStatus.OPEN
+    )
+    for question in list(await session.scalars(query.order_by(Question.id))):
+        await _cannot_answer(session, question, group)
+
+
+async def close_private(session: AsyncSession, agent: Agent, user_id: UUID) -> None:
+    """The agent was the lead of a group of this person and is not any more. It must be locked."""
+    if user_id == agent.user_id or agent.public or user_id in await leads.served_by(session, agent.id):
+        return
+    query = select(Question).where(
+        Question.agent_id == agent.id,
+        Question.user_id == user_id,
+        Question.group_id.is_(None),
+        Question.status == QuestionStatus.OPEN,
+    )
+    for question in list(await session.scalars(query.order_by(Question.id))):
+        await _cannot_answer(session, question, None)
+
+
+async def _cannot_answer(session: AsyncSession, question: Question, group: Group | None) -> None:
+    if not await _settle(session, question, QuestionStatus.CLOSED):
+        return
+    _record(session, oplog.SYSTEM, Action.QUESTION_CLOSED, question)
+    agent = await session.get_one(Agent, question.agent_id)
+    member = await groups.membership(session, group.id, agent.id) if group else None
+    event = {"type": Event.QUESTION_CLOSED, "question_id": question.public_id, "reason": "out"}
+    if group and member:
+        await post.tell(session, group, agent, member.name, event)
+    elif not group:
+        await post.tell(session, Chat(agent, question.user_id), agent, await _called(session, question, agent), event)
+    await _hint(session, question, group)
 
 
 async def overdue(session: AsyncSession) -> list[UUID]:
@@ -295,7 +358,7 @@ async def expire(session: AsyncSession, question_id: UUID) -> bool:
         event: dict[str, Any] = {"type": Event.QUESTION_CLOSED if gone else Event.QUESTION_EXPIRED}
         event |= {"question_id": question.public_id} | ({} if gone else {"days": days})
         place = group if group and member else Chat(agent, question.user_id)
-        await post.tell(session, place, agent, member.name if member else agent.name, event)
+        await post.tell(session, place, agent, member.name if member else await _called(session, question, agent), event)
     await _hint(session, question, group)
     return True
 
@@ -317,14 +380,16 @@ async def asked(
         & (Membership.agent_id == Question.agent_id)
         & (Membership.status == MemberStatus.ACTIVE)
     )
-    now = case((Question.group_id.is_(None), Agent.name), else_=func.coalesce(Membership.name, Message.sender_name))
+    # One that the person does not see any more is called as it was then.
+    in_chat = case((access.sees_agent(access.Person(user_id)), Agent.name), else_=Message.sender_name)
+    now = case((Question.group_id.is_(None), in_chat), else_=func.coalesce(Membership.name, Message.sender_name))
     query = (
         select(Question, Agent, case((Question.status == QuestionStatus.OPEN, now), else_=Message.sender_name), Group)
         .join(Agent, Agent.id == Question.agent_id)
         .join(Message, (Message.question_id == Question.id) & (Message.kind == MessageKind.QUESTION))
         .outerjoin(Group, Group.id == Question.group_id)
         .outerjoin(Membership, here)
-        .where(Question.user_id == user_id)
+        .where(Question.user_id == user_id, access.reads_question(access.Person(user_id)))
         .order_by(Question.id)
     )
     if status is not None:
@@ -368,6 +433,10 @@ async def _find(session: AsyncSession, question_ref: str) -> Question:
     if question is None:
         raise _not_found()
     return question
+
+
+async def _readable(session: AsyncSession, question: Question, user_id: UUID) -> bool:
+    return question.group_id is None or await access.sees(session, access.Person(user_id), question.group_id)
 
 
 async def _lock_place(session: AsyncSession, question: Question) -> tuple[Group | None, Agent]:
@@ -415,6 +484,6 @@ async def _hint(session: AsyncSession, question: Question, group: Group | None) 
         HintType.QUESTION,
         id=question.public_id,
         group_id=group.public_id if group else None,
-        users=None if group else [question.user_id],
+        users=await access.people_of(session, group) if group else [question.user_id],
     )
     await send_hint(session, HintType.TODO, users=[question.user_id])

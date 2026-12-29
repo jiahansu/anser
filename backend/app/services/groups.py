@@ -1,4 +1,5 @@
-"""Groups: finding, creating, renaming, their looks, pausing, deleting, and the lead (sections 2 to 5)."""
+"""Groups: creating, renaming, their looks, pausing, deleting, and the lead (sections 2 to 5). Who may: access.py; the people
+of a group: group_people.py."""
 
 import hashlib
 from collections.abc import Mapping
@@ -11,81 +12,28 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock, ids
-from app.db import lock_group
 from app.errors import Code, DomainError
 from app.events import HintType, send_hint
-from app.models import ActorType, Agent, Group, GroupPicture, Membership, MemberStatus, Message, PauseReason, RequestKind, User
-from app.services import checks, identity, limits, oplog, post, receipts
+from app.models import (
+    ActorType,
+    Agent,
+    AgentKind,
+    Group,
+    GroupPerson,
+    GroupPicture,
+    Membership,
+    MemberStatus,
+    Message,
+    PauseReason,
+    RequestKind,
+    User,
+)
+from app.services import access, checks, identity, limits, oplog, post, receipts
+from app.services.access import Person, Right
 from app.services.names import OPEN
 from app.services.oplog import Action, Actor
 from app.settings import get_settings
 from app.texts import Event
-
-
-def not_found() -> DomainError:
-    return DomainError(
-        Code.GROUP_NOT_FOUND,
-        "There is no such group, or its name does not say which one. Do not create one on your own: ask your user for the "
-        "group id (g-...), or whether to create it.",
-    )
-
-
-async def resolve(
-    session: AsyncSession, ref: str, *, member_id: UUID | None = None, candidates: bool = True, deleted_ok: bool = False
-) -> Group:
-    """By public id or by name, ignoring case. `member_id`: this agent's own groups win over others of the same name.
-
-    `candidates=False`: the caller may learn nothing about groups it is not in, so a name that several of them have is
-    simply not found. `deleted_ok`: by id also a deleted group, for reading its record.
-    """
-    ref = checks.tidy(ref)
-    if ids.GROUP_ID.fullmatch(ref.lower()):
-        by_id = select(Group).where(Group.public_id == ref.lower())
-        group = await session.scalar(by_id if deleted_ok else by_id.where(Group.deleted_at.is_(None)))
-        if group is None:
-            raise not_found()
-        return group
-    named = select(Group).where(func.lower(Group.name) == func.lower(ref), Group.deleted_at.is_(None)).order_by(Group.id)
-    found: list[Group] = []
-    if member_id:
-        mine = select(Membership.group_id).where(Membership.agent_id == member_id, Membership.status.in_(OPEN))
-        found = list(await session.scalars(named.where(Group.id.in_(mine))))
-    own = bool(found)
-    found = found or list(await session.scalars(named.limit(20)))
-    if not found or (len(found) > 1 and not candidates and not own):
-        raise not_found()
-    if len(found) > 1:
-        members = dict(
-            (
-                await session.execute(
-                    select(Membership.group_id, func.count())
-                    .where(Membership.group_id.in_([g.id for g in found]), Membership.status == MemberStatus.ACTIVE)
-                    .group_by(Membership.group_id)
-                )
-            ).all()
-        )
-        raise DomainError(
-            Code.AMBIGUOUS_GROUP,
-            "Several groups have this name. Ask your user which one is meant and use its id.",
-            candidates=[
-                {"id": g.public_id, "name": g.name, "members": members.get(g.id, 0), "created_at": g.created_at} for g in found
-            ],
-        )
-    return found[0]
-
-
-async def lock_live(session: AsyncSession, group_id: UUID) -> Group:
-    group = await lock_group(session, group_id)
-    if group.deleted_at:
-        raise not_found()
-    return group
-
-
-async def lock_live_with_members(session: AsyncSession, group_id: UUID, *also: UUID) -> tuple[Group, dict[UUID, Agent]]:
-    group, agents = await post.lock_with_members(session, group_id, *also)
-    if group.deleted_at:
-        raise not_found()
-    return group, agents
 
 
 async def membership(session: AsyncSession, group_id: UUID, agent_id: UUID) -> Membership | None:
@@ -127,19 +75,42 @@ async def require_active_somewhere(session: AsyncSession, agent_id: UUID) -> Non
     raise _not_a_member("any group")
 
 
-async def hint_group(session: AsyncSession, group: Group) -> None:
-    await send_hint(session, HintType.GROUP, group_id=group.public_id)
-    await send_hint(session, HintType.CHATS)
+async def hint_group(session: AsyncSession, group: Group, *, todo: bool = False) -> None:
+    users = await access.people_of(session, group)
+    await send_hint(session, HintType.GROUP, group_id=group.public_id, users=users)
+    await send_hint(session, HintType.CHATS, users=users)
+    if todo:
+        await hint_todo(session, group)
+
+
+async def hint_todo(session: AsyncSession, group: Group) -> None:
+    await send_hint(session, HintType.TODO, users=await access.people_of(session, group))
+
+
+async def hint_member(session: AsyncSession, group: Group, agent: Agent) -> None:
+    """It came to the group or left it, which is the business of that group alone."""
+    users = await access.people_of(session, group)
+    await send_hint(session, HintType.AGENT, agent_id=agent.public_id, users=users)
+    await send_hint(session, HintType.TODO, users=users)
 
 
 # --- create, rename, pause, delete ---
 
 
 async def add(
-    session: AsyncSession, name: str, actor: Actor, *, agent_id: UUID | None = None, icon: str | None = None, color: str = "slate"
+    session: AsyncSession,
+    name: str,
+    actor: Actor,
+    owner_id: UUID,
+    *,
+    agent_id: UUID | None = None,
+    icon: str | None = None,
+    color: str = "slate",
 ) -> Group:
+    """Private, with its owner as the only person."""
     group = Group(
         public_id=ids.new_group_id(),
+        owner_id=owner_id,
         name=name,
         icon=icon,
         color=color,
@@ -147,6 +118,8 @@ async def add(
         created_by_agent_id=agent_id or actor.agent_id,
     )
     session.add(group)
+    await session.flush()
+    session.add(GroupPerson(group_id=group.id, user_id=owner_id))
     await session.flush()
     oplog.record(session, actor, Action.GROUP_CREATED, group_id=group.id, agent_id=group.created_by_agent_id, name=name)
     await hint_group(session, group)
@@ -160,24 +133,50 @@ async def create_by_user(
         session,
         checks.group_name(name),
         oplog.by_user(user_id),
+        user_id,
         icon=None if icon is None else checks.group_icon(icon),
         color="slate" if color is None else checks.group_color(color),
     )
 
 
 async def create_by_agent(session: AsyncSession, agent_id: UUID, name: str) -> Group:
-    """Creates only. Joining it needs an approval like any other join. For an agent that is in some group now."""
-    identity.refuse_standing(await identity.require_approved(session, agent_id))
+    """Creates only, for its user. Joining it needs an approval like any other join. For an agent that is in some group now."""
+    agent = await identity.require_approved(session, agent_id)
+    identity.refuse_standing(agent)
+    refuse_public(agent, "create")
     name = checks.group_name(name)
     await require_active_somewhere(session, agent_id)
     await limits.hit(session, f"group:{agent_id}", get_settings().groups_per_agent, timedelta(hours=1))
-    return await add(session, name, oplog.by_agent(agent_id))
+    return await add(session, name, oplog.by_agent(agent_id), agent.user_id)
+
+
+def refuse_public(agent: Agent, what: str) -> None:
+    """It does what strangers ask, and its user would own, or lose, what they wanted."""
+    if agent.public and agent.kind == AgentKind.SESSION:
+        raise DomainError(
+            Code.USE_WEB_UI, f"You are a public agent, which does not {what} groups. Whoever asks you does that on the web page."
+        )
+
+
+async def _open(
+    session: AsyncSession, user_id: UUID, group_ref: str, right: Right = Right.CHANGE
+) -> tuple[Group, dict[UUID, Agent]]:
+    """The group, which this user may change, and its active agents, locked."""
+    viewer = Person(user_id)
+    found = await access.find_group(session, viewer, group_ref, right=right)
+    return await access.lock_group_with_members(session, viewer, found.id, right=right)
+
+
+async def _open_alone(session: AsyncSession, user_id: UUID, group_ref: str) -> Group:
+    viewer = Person(user_id)
+    found = await access.find_group(session, viewer, group_ref, right=Right.CHANGE)
+    return await access.lock_group(session, viewer, found.id, right=Right.CHANGE)
 
 
 async def rename(session: AsyncSession, user_id: UUID, group_ref: str, name: str) -> Group:
     """Told to the members: agents that knew the group by its name would look for it in vain."""
     name = checks.group_name(name)
-    group, members = await lock_live_with_members(session, (await resolve(session, group_ref)).id)
+    group, members = await _open(session, user_id, group_ref)
     if group.name != name:
         old_name, group.name = group.name, name
         oplog.record(session, oplog.by_user(user_id), Action.GROUP_RENAMED, group_id=group.id, name=name, old_name=old_name)
@@ -204,7 +203,7 @@ async def set_look(session: AsyncSession, user_id: UUID, group_ref: str, changes
         look["color"] = checks.group_color(changes["color"] or "")
     if not look:
         return
-    group = await lock_live(session, (await resolve(session, group_ref)).id)
+    group = await _open_alone(session, user_id, group_ref)
     undressed = "icon" in look and await _drop_picture(session, group)
     if not undressed and all(getattr(group, field) == value for field, value in look.items()):
         return
@@ -225,14 +224,14 @@ async def _drop_picture(session: AsyncSession, group: Group) -> bool:
 
 async def admit_picture(session: AsyncSession, user_id: UUID, group_ref: str) -> None:
     """Before any of its bytes is read: is there such a group, and has this user sent enough for an hour?"""
-    await resolve(session, group_ref)
+    await access.find_group(session, Person(user_id), group_ref, right=Right.CHANGE)
     await limits.hit(session, f"picture:{user_id}", get_settings().pictures_per_hour, timedelta(hours=1))
 
 
 async def set_picture(session: AsyncSession, user_id: UUID, group_ref: str, image: bytes) -> None:
     """`image`: from `pictures.redraw`. In place of icon and letters; behind it stand the letters, for a page that does not
     get it. Its name comes from its bytes: another picture has another address, the same one changes nothing."""
-    group = await lock_live(session, (await resolve(session, group_ref)).id)
+    group = await _open_alone(session, user_id, group_ref)
     name = hashlib.sha256(image).hexdigest()[:32]
     if group.picture == name:
         return
@@ -242,19 +241,28 @@ async def set_picture(session: AsyncSession, user_id: UUID, group_ref: str, imag
     await hint_group(session, group)
 
 
-async def picture(session: AsyncSession, group_ref: str, name: str) -> bytes | None:
+async def picture(session: AsyncSession, user_id: UUID, group_ref: str, name: str) -> bytes | None:
     """Only the one that is worn now, under its name."""
-    query = select(Group.picture, GroupPicture.image).join(GroupPicture, GroupPicture.group_id == Group.id)
-    row = (await session.execute(query.where(Group.public_id == group_ref))).one_or_none()
-    return row.image if row and row.picture == name else None
+    group = await access.find_group(session, Person(user_id), group_ref, deleted_ok=True)
+    if group.picture != name:
+        return None
+    return await session.scalar(select(GroupPicture.image).where(GroupPicture.group_id == group.id))
 
 
 async def delete(session: AsyncSession, actor: Actor, group_ref: str) -> Group:
-    """Only an empty group. The rows stay: its record can still be read and searched. Its picture goes."""
+    """By its owner, or an agent of the owner. Only a group without agents. The rows stay: its people can still read and search
+    its record. Its picture goes."""
+    viewer: access.Viewer
     if actor.agent_id:
-        identity.refuse_standing(await identity.require_approved(session, actor.agent_id))
-        await require_active_somewhere(session, actor.agent_id)
-    group = await lock_live(session, (await resolve(session, group_ref, member_id=actor.agent_id)).id)
+        agent = await identity.require_approved(session, actor.agent_id)
+        identity.refuse_standing(agent)
+        refuse_public(agent, "delete")
+        viewer = access.Clearing(agent.id)
+    else:
+        assert actor.user_id is not None
+        viewer = Person(actor.user_id)
+    found = await access.find_group(session, viewer, group_ref, right=Right.OWN)
+    group = await access.lock_group(session, viewer, found.id, right=Right.OWN)
     open_members = await session.scalar(select(func.count()).where(Membership.group_id == group.id, Membership.status.in_(OPEN)))
     if open_members:
         raise DomainError(
@@ -266,18 +274,20 @@ async def delete(session: AsyncSession, actor: Actor, group_ref: str) -> Group:
     await _drop_picture(session, group)
     group.lead_agent_id = group.lead_lost_at = None
     oplog.record(session, actor, Action.GROUP_DELETED, group_id=group.id, name=group.name)
-    await hint_group(session, group)
-    await send_hint(session, HintType.TODO)
+    await hint_group(session, group, todo=True)
     return group
 
 
 # --- pause and the limits that watch over a group (section 4) ---
 
 
-def paused_error(group: Group) -> DomainError:
+def paused_error(group: Group, *, closed: bool = False) -> DomainError:
+    """`closed`: `access.closed`."""
+    who = "a user" if group.public else "its owner"
+    which = "This group" if closed else f"Group {group.public_id}"
     return DomainError(
         Code.GROUP_PAUSED,
-        f"Group {group.public_id} is paused, so agents cannot message each other there. Only a user can resume it, on the web "
+        f"{which} is paused, so agents cannot message each other there. Only {who} can resume it, on the web "
         "page. Do not retry: call wait_for_messages, a message tells you when it is resumed. Still allowed: messages to "
         'people (to="user" or an e-mail address), ask_user, resolve_question, reading.',
         reason=group.pause_reason,
@@ -315,14 +325,15 @@ async def pause(session: AsyncSession, group: Group, members: Mapping[UUID, Agen
         event["by"] = (await session.get_one(User, actor.user_id)).display_name
     else:
         event["limit"] = get_settings().group_hourly_limit
+    if not group.public:
+        event["private"] = True  # `texts.for_agents`
     await post.announce(session, group, members, event)
-    await hint_group(session, group)
-    await send_hint(session, HintType.TODO)
+    await hint_group(session, group, todo=True)
 
 
 async def set_paused(session: AsyncSession, user_id: UUID, group_ref: str, paused: bool) -> Group:
     """Resuming is the user's confirmation that the agents may go on: the hourly count starts anew."""
-    group, members = await lock_live_with_members(session, (await resolve(session, group_ref)).id)
+    group, members = await _open(session, user_id, group_ref)
     actor = oplog.by_user(user_id)
     if paused:
         await pause(session, group, members, actor)
@@ -332,8 +343,7 @@ async def set_paused(session: AsyncSession, user_id: UUID, group_ref: str, pause
         oplog.record(session, actor, Action.GROUP_RESUMED, group_id=group.id)
         user = await session.get_one(User, user_id)
         await post.announce(session, group, members, {"type": Event.RESUMED, **_place(group), "by": user.display_name})
-        await hint_group(session, group)
-        await send_hint(session, HintType.TODO)
+        await hint_group(session, group, todo=True)
     return group
 
 
@@ -346,7 +356,7 @@ async def count_unattended(session: AsyncSession, group: Group) -> None:
     warned = is_unattended(group)
     group.unattended_count += 1
     if is_unattended(group) and not warned:
-        await send_hint(session, HintType.TODO)
+        await hint_todo(session, group)
 
 
 async def attended(session: AsyncSession, group: Group) -> None:
@@ -355,16 +365,16 @@ async def attended(session: AsyncSession, group: Group) -> None:
     group.unattended_count = 0
     group.unattended_dismissed_at = None
     if warned:
-        await send_hint(session, HintType.TODO)
+        await hint_todo(session, group)
 
 
 async def dismiss_warning(session: AsyncSession, user_id: UUID, group_ref: str) -> Group:
     """Until a person writes and the agents are on their own for as long again."""
-    group = await lock_live(session, (await resolve(session, group_ref)).id)
+    group = await _open_alone(session, user_id, group_ref)
     if is_unattended(group):
         group.unattended_dismissed_at = clock.now()
         oplog.record(session, oplog.by_user(user_id), Action.WARNING_DISMISSED, group_id=group.id)
-        await send_hint(session, HintType.TODO)
+        await hint_todo(session, group)
     return group
 
 
@@ -387,7 +397,7 @@ async def lead_fields(session: AsyncSession, group: Group) -> dict[str, Any]:
 
 async def set_lead(session: AsyncSession, user_id: UUID, group_ref: str, agent_ref: str | None) -> Group:
     """`None` clears it, which also settles the "pick a new lead" to-do."""
-    group, members = await lock_live_with_members(session, (await resolve(session, group_ref)).id)
+    group, members = await _open(session, user_id, group_ref)
     user = await session.get_one(User, user_id)
     event = {**_place(group), "by": user.display_name}
     old = await lead_fields(session, group)
@@ -401,7 +411,7 @@ async def set_lead(session: AsyncSession, user_id: UUID, group_ref: str, agent_r
             oplog.record(session, oplog.by_user(user_id), Action.LEAD_CLEARED, group_id=group.id, name=old["lead"])
             await post.announce(session, group, members, {"type": Event.LEAD_CLEARED, **old, **event})
     else:
-        agent = await session.scalar(select(Agent).where(Agent.public_id == checks.ref(agent_ref)))
+        agent = await access.find_member(session, group.id, agent_ref)
         member = await membership(session, group.id, agent.id) if agent else None
         if agent is None or member is None or member.status != MemberStatus.ACTIVE:
             raise DomainError(Code.NOT_A_MEMBER, "Only an active member of the group can be its lead.")
@@ -415,8 +425,7 @@ async def set_lead(session: AsyncSession, user_id: UUID, group_ref: str, agent_r
         await post.announce(session, group, members, told)
     if before is not None:
         await _leads_no_more(session, before)
-    await hint_group(session, group)
-    await send_hint(session, HintType.TODO)
+    await hint_group(session, group, todo=True)
     return group
 
 
@@ -439,5 +448,4 @@ async def lose_lead(session: AsyncSession, group: Group, members: Mapping[UUID, 
     event = {"type": Event.LEAD_LOST, "lead": name, "lead_id": lead.public_id, **_place(group), "reason": reason}
     await post.announce(session, group, members, event)
     await _leads_no_more(session, lead)
-    await hint_group(session, group)
-    await send_hint(session, HintType.TODO)
+    await hint_group(session, group, todo=True)

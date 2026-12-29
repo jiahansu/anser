@@ -4,7 +4,7 @@ import { announceIn } from '../screens/shared.ts'
 
 test('an announcement is written, overtaken and removed', async ({ page, mock, narrow }) => {
   await page.goto(`/g/${API}`)
-  const pane = await openInfo(page, narrow, 'Group details and members')
+  const pane = await openInfo(page, narrow, 'View group details')
   await pane.getByRole('button', { name: 'Write announcement' }).click()
   const field = dialog(page).getByLabel('Announcement text')
   await field.fill('Orders move to v2.\n\nTable: docs/orders-v2.md\nSay it here before you change the schema.\n\nMerge only when all tests pass.\nLinks: docs/')

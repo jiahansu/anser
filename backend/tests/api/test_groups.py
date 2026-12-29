@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import DomainError
 from app.models import Group, MessageKind
-from app.services import checks, groups, members, messages, questions, users
+from app.services import checks, members, messages, questions, users
 from app.settings import Settings
 from tests.api.conftest import OpenBrowser
 from tests.support import FakeClock, World, has_no_han, page_event
@@ -22,12 +22,16 @@ async def test_a_group_from_start_to_end(browser: OpenBrowser, world: World) -> 
     assert (created["paused_at"], created["paused_by"], created["pause_reason"]) == (None, None, None)
     assert (created["lead_offline"], created["deleted"]) == (False, False)
     assert (await ann.call("POST", "/groups", {"name": "Alpha"})).status_code == 201
-    assert [g["name"] for g in (await bob.get("/groups"))["items"]] == ["Alpha", "Alpha"]
+    # Her own, and nobody else's before she says so.
+    assert (created["public"], created["owner"]["email"]) == (False, "ann@example.com")
+    assert (await bob.get("/groups"))["items"] == []
+    await ann.patch(f"/groups/{gid}", {"public": True})
+    assert [(g["id"], g["public"]) for g in (await bob.get("/groups"))["items"]] == [(gid, True)]
 
-    group = await world.do(groups.resolve, gid)
+    group = await world.named(gid)
     lead = await world.agent(ann_user, group, name="chief", brand="codex")
     other = await world.agent(bob_user, group, name="other")
-    # Anybody may change any group. A change answers nothing; the page reads the group again.
+    # Anybody may change a public group. A change answers nothing; the page reads the group again.
     answer = await bob.call("PATCH", f"/groups/{gid}", {"name": "Beta", "lead_agent_id": lead.public_id, "paused": True})
     assert (answer.status_code, answer.content) == (204, b"")
     await world.go_offline(other)
@@ -53,7 +57,9 @@ async def test_a_group_from_start_to_end(browser: OpenBrowser, world: World) -> 
     await ann.post(f"/groups/{gid}/members/{other.public_id}/kick")
     await ann.refused(409, "NOT_A_MEMBER", "POST", f"/groups/{gid}/members/{other.public_id}/kick")
     await world.do(members.leave, lead.id, gid)
-    await bob.delete(f"/groups/{gid}")
+    # But not delete it.
+    await bob.refused(403, "FORBIDDEN", "DELETE", f"/groups/{gid}")
+    await ann.delete(f"/groups/{gid}")
     assert len((await ann.get("/groups"))["items"]) == 1
 
 
@@ -138,7 +144,8 @@ async def test_a_group_wears_what_people_give_it(browser: OpenBrowser, world: Wo
     made = await ann.post("/groups", {"name": "Made", "icon": "rocket", "color": "graphite"})
     gid = made["id"]
     assert (look(plain), look(made)) == ((None, "slate"), ("rocket", "graphite"))
-    group = await world.do(groups.resolve, gid)
+    await ann.patch(f"/groups/{gid}", {"public": True})
+    group = await world.named(gid)
     agent = await world.agent(ann_user, group)
 
     async def change(body: dict[str, object], expected: tuple[object, object]) -> None:
@@ -160,7 +167,11 @@ async def test_a_group_wears_what_people_give_it(browser: OpenBrowser, world: Wo
     assert len(rows) == 4 and {(r["actor"]["name"], r["group"]["id"]) for r in rows} == {("Bob", gid)}
     assert (await ann.get("/ops", action="group_created"))["items"][0]["group"]["id"] == gid
     # Agents see nothing of it, and nobody is told.
-    assert [m["event"]["type"] for m in (await ann.get(f"/groups/{gid}/messages"))["items"] if m["event"]] == ["paused", "joined"]
+    assert [m["event"]["type"] for m in (await ann.get(f"/groups/{gid}/messages"))["items"] if m["event"]] == [
+        "paused",
+        "joined",
+        "group_made_public",
+    ]
 
     for field, wrong in (("icon", "whale"), ("icon", ""), ("icon", "Rocket"), ("color", "pink"), ("color", "#ff0000")):
         for method, path in (("POST", "/groups"), ("PATCH", f"/groups/{gid}")):
@@ -320,7 +331,7 @@ async def test_messages_of_every_kind(browser: OpenBrowser, world: World) -> Non
     assert (await ann.get(f"/groups/{gid}/messages", limit=1))["items"][0]["id"] == private["id"]
     system = (await ann.get(f"/groups/{gid}/messages"))["items"][-1]
     # The hub under its stored name; the page has its own word for `type: system`.
-    hub = {"type": "system", "id": None, "name": "Yanshu", "brand": None, "is_lead": False}
+    hub = {"type": "system", "id": None, "name": "Anser", "brand": None, "is_lead": False}
     hub |= {"public": False, "email": None, "owner": None}
     assert system["sender"] == hub and system["receipt"] is None
     # What happened travels as data for the page to word; `text` is the sentence the agents got.
@@ -517,6 +528,8 @@ async def test_an_offline_lead_is_shown_before_it_loses_the_role(browser: OpenBr
     await ann.patch(f"/groups/{group.public_id}", {"lead_agent_id": lead.public_id})
     assert not (await ann.get(f"/groups/{group.public_id}"))["lead_offline"]
     await world.go_offline(lead)
+    assert not (await ann.get(f"/groups/{group.public_id}"))["lead_offline"] and (await ann.get("/todo"))["offline_agents"] == []
+    await world.go_offline(lead, minutes=301)
     shown = await ann.get(f"/groups/{group.public_id}")
     assert shown["lead_offline"] and shown["lead"]["id"] == lead.public_id and shown["online_count"] == 0
     todo = await ann.get("/todo")
@@ -527,11 +540,12 @@ async def test_an_offline_lead_is_shown_before_it_loses_the_role(browser: OpenBr
 
 
 async def test_a_group_has_an_owner(browser: OpenBrowser, world: World) -> None:
-    """A person, whoever leads it; none only without a lead and with the creator's account disabled."""
+    """A person, whoever leads it. While its account is disabled somebody else, who keeps it."""
     ann_user, bob_user, boss = await world.user("ann"), await world.user("bob"), await world.user("boss", admin=True)
     ann, bob = await browser(ann_user), await browser(bob_user)
     gid = (await ann.post("/groups", {"name": "Alpha"}))["id"]
-    group = await world.do(groups.resolve, gid)
+    await ann.patch(f"/groups/{gid}", {"public": True})
+    group = await world.named(gid)
     lead = await world.agent(bob_user, group, name="chief")
 
     async def owner() -> str | None:
@@ -544,7 +558,8 @@ async def test_a_group_has_an_owner(browser: OpenBrowser, world: World) -> None:
     await world.do(users.decide, boss.id, ann_user.id, "disable")
     assert await owner() == "bob@example.com"
     await bob.patch(f"/groups/{gid}", {"lead_agent_id": None})
-    assert await owner() is None
+    await world.do(users.decide, boss.id, ann_user.id, "enable")
+    assert await owner() == "bob@example.com"
 
 
 async def test_a_question_and_its_answer(browser: OpenBrowser, world: World) -> None:
@@ -570,7 +585,7 @@ async def test_a_question_and_its_answer(browser: OpenBrowser, world: World) -> 
     assert (in_group["kind"], in_group["receipt"]) == ("question", None)
     # Everybody reads it and sees who was asked; only that person answers.
     assert in_group["question"] == question | {"can_answer": False} and in_group["to"] == question["to"]
-    await bob.refused(403, "FORBIDDEN", "POST", f"/questions/{asked.public_id}/answer", {"text": "A"})
+    await bob.refused(404, "QUESTION_NOT_FOUND", "POST", f"/questions/{asked.public_id}/answer", {"text": "A"})
     await ann.post(f"/questions/{asked.public_id}/answer", {"text": "B"})
     answer = (await ann.get(path, limit=1))["items"][0]
     assert (answer["kind"], answer["text"], answer["mine"]) == ("answer", "B", True)
@@ -670,7 +685,7 @@ async def test_a_form_and_its_answers(browser: OpenBrowser, world: World) -> Non
     assert (listed[1]["form"], listed[1]["answers"], listed[1]["options"]) == (None, None, ["A", "B"])
     path = f"/groups/{group.public_id}/messages"
     assert (await bob.get(path, limit=1))["items"][0]["question"] == form | {"can_answer": False}
-    await bob.refused(403, "FORBIDDEN", "POST", f"/questions/{asked.public_id}/answer", _GOOD)
+    await bob.refused(404, "QUESTION_NOT_FOUND", "POST", f"/questions/{asked.public_id}/answer", _GOOD)
 
     await ann.post(f"/questions/{asked.public_id}/answer", _GOOD)
     # Whoever sees the group reads the answers.

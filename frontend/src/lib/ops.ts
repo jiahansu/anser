@@ -22,7 +22,7 @@ export const ACTION_GROUPS: { label: string; actions: Record<string, string> }[]
   ),
   heading(
     () => t('ops.group.groups'),
-    ['group_created', 'group_renamed', 'group_icon_changed', 'group_picture_set', 'group_deleted', 'group_paused', 'group_resumed', 'announcement_changed', 'announcement_removed', 'warning_dismissed', 'lead_set', 'lead_cleared', 'lead_lost'],
+    ['group_created', 'group_renamed', 'group_icon_changed', 'group_picture_set', 'group_deleted', 'group_made_public', 'group_made_private', 'owner_set', 'person_invited', 'person_joined', 'person_removed', 'person_left', 'invitation_withdrawn', 'invitation_expired', 'group_paused', 'group_resumed', 'announcement_changed', 'announcement_removed', 'warning_dismissed', 'lead_set', 'lead_cleared', 'lead_lost'],
   ),
   heading(() => t('ops.group.questions'), ['question_asked', 'question_answered', 'question_withdrawn', 'question_closed', 'question_expired']),
   heading(() => t('ops.group.files'), ['file_shared', 'file_downloaded', 'file_expired', 'file_deleted']),
@@ -67,7 +67,7 @@ export function describeOp(op: OpOut): string {
   const agent = op.agent?.name || text('name') || t('ops.unnamed.agent')
   /** The name of a group or a file stands in quotes in every sentence: what somebody chose cannot pass for the hub's own words. */
   const group = op.group?.name || text('group_name') || text('name') || t('ops.unnamed.group')
-  const user = op.user?.name || text('email') || t('ops.unnamed.user')
+  const user = op.user?.name || text('email') || text('name') || t('ops.unnamed.user')
   const file = text('file_name') || text('file_id') || '?'
   /** Who shared the file: an agent, or a person from the web page. */
   const sharer = op.agent?.name || op.user?.name || agent
@@ -82,6 +82,7 @@ export function describeOp(op: OpOut): string {
     case 'join_withdrawn':
       return request(op.action)
     case 'join_rejected':
+      if (text('reason') === 'out') return t('ops.text.join_rejected.out', { agent, group })
       return request(text('reason') === 'wrong_code' ? 'join_wrong_code' : 'join_rejected')
     // Who shared the file stands in `agent` or, for a person, in `user`; whoever did something with it is the actor.
     case 'file_shared':
@@ -121,7 +122,7 @@ export function describeOp(op: OpOut): string {
     case 'member_left':
       return t('ops.text.member_left', { agent, group })
     case 'member_kicked':
-      return t('ops.text.member_kicked', { who, agent, group })
+      return text('reason') === 'out' ? t('ops.text.member_kicked.out', { agent, group }) : t('ops.text.member_kicked.other', { who, agent, group })
     case 'group_created':
       return t('ops.text.group_created', { who, group })
     case 'group_renamed':
@@ -132,6 +133,24 @@ export function describeOp(op: OpOut): string {
       return t('ops.text.group_picture_set', { who, group })
     case 'group_deleted':
       return t('ops.text.group_deleted', { who, group })
+    case 'group_made_public':
+      return t('ops.text.group_made_public', { who, group })
+    case 'group_made_private':
+      return text('reason') === 'restored' ? t('ops.text.group_made_private.restored', { group }) : t('ops.text.group_made_private.user', { who, group })
+    case 'owner_set':
+      return text('reason') === 'disabled' ? t('ops.text.owner_set.disabled', { group, user }) : t('ops.text.owner_set.handed_over', { who, group, user })
+    case 'person_invited':
+      return t('ops.text.person_invited', { who, group })
+    case 'person_joined':
+      return t('ops.text.person_joined', { who, group, user })
+    case 'person_removed':
+      return t('ops.text.person_removed', { who, group, user })
+    case 'person_left':
+      return t('ops.text.person_left', { group, user })
+    case 'invitation_withdrawn':
+      return t('ops.text.invitation_withdrawn', { who, group })
+    case 'invitation_expired':
+      return t('ops.text.invitation_expired', { group })
     case 'group_paused':
       return op.actor.type === 'user' ? t('ops.text.group_paused.user', { who, group }) : t('ops.text.group_paused.limit', { group })
     case 'group_resumed':

@@ -1,4 +1,4 @@
-/** The logo has one source, `doc/ui/brand/yanshu/`: what the page ships are copies. The home screen's names are the catalogues'. */
+/** The logo has one source, `doc/ui/brand/anser/`: what the page ships are copies. The home screen's names are the catalogues'. */
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -11,11 +11,11 @@ const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
 const unnamed = (svg: string) => svg.replace(/ role="img" aria-label="[^"]*"/, '')
 
 it.each([
-  ['src/assets/yanshu/mark.svg', 'mark.svg'],
+  ['src/assets/anser/mark.svg', 'mark.svg'],
   ['public/favicon.svg', 'tile.svg'],
   ['public/favicon-marked.svg', 'tile-marked.svg'],
 ])('%s is the approved %s', (copy, approved) => {
-  expect(read(copy)).toBe(unnamed(read(`../doc/ui/brand/yanshu/${approved}`)))
+  expect(read(copy)).toBe(unnamed(read(`../doc/ui/brand/anser/${approved}`)))
 })
 
 it('each language has its manifest, with the name of the product in it, and the page points to it', async () => {

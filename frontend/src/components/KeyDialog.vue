@@ -22,7 +22,7 @@ import CopyButton from './CopyButton.vue'
 const shown = defineModel<ShownKey | null>('shown', { required: true })
 const open = computed({ get: () => !!shown.value, set: (value: boolean) => void (value || (shown.value = null)) })
 /** As it goes into the agent's settings file. */
-const line = computed(() => `YANSHU_AGENT_KEY=${shown.value?.key ?? ''}`)
+const line = computed(() => `ANSER_AGENT_KEY=${shown.value?.key ?? ''}`)
 </script>
 
 <template>

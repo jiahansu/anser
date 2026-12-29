@@ -12,7 +12,7 @@ import type { MessageKey } from './schema.ts'
 export { LANGUAGES, LOCALES }
 export type { AppLocale, Film, MessageKey }
 
-const STORED = 'yanshu.locale'
+const STORED = 'anser.locale'
 
 // `<false>`: Composition mode, and no type derived from the messages here: `schema.ts` has the keys.
 export const i18n = createI18n<false>({

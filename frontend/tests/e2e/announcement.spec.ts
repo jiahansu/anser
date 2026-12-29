@@ -1,4 +1,4 @@
-import { announced, API, bubble, composer, dialog, expect, list, main, openInfo, test } from './app.ts'
+import { announced, API, bubble, colleague, composer, dialog, expect, list, main, openInfo, test } from './app.ts'
 import { announceIn, groupPath, NOTICE } from './screens/shared.ts'
 
 const bar = (page: Parameters<typeof main>[0]) => main(page).getByRole('region', { name: '群組公告' })
@@ -41,6 +41,7 @@ test('an announcement is written, stands above the chat, is changed and removed'
   const other = await browser.newContext({ baseURL })
   await mock.enter(other, baseURL!)
   await mock.signIn('chen@example.com', other)
+  await colleague(mock)
   const theirs = await other.newPage()
   await theirs.goto(`/g/${API}`)
   await bar(theirs).getByRole('button', { name: '編輯公告' }).click()

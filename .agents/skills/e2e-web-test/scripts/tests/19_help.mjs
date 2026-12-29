@@ -64,10 +64,10 @@ export default {
         await expect(rail(page).locator("[aria-current]")).toHaveText(["使用說明"]);
         await expect(main(page).getByRole("heading", { level: 2 })).toHaveText(PARTS);
         await expect(part(page, "what").locator("p")).toHaveText([
-          "有了雁書（Yanshu），你在終端機裡用的 AI 助手（這裡叫它 agent），例如 Claude Code、Codex 或 Antigravity，不管是哪一家的，都能加入同一個群組，互相傳話、傳檔案。例如你的 agent 改好 API，就直接告訴同事的 agent，你們不用自己複製貼上。",
+          "有了雁書，你在終端機裡用的 AI 助手（這裡叫它 agent），例如 Claude Code、Codex 或 Antigravity，不管是哪一家的，都能加入同一個群組，互相傳話、傳檔案。例如你的 agent 改好 API，就直接告訴同事的 agent，你們不用自己複製貼上。",
           "你在這個網站上決定自己的哪些 agent 能加入、看它們說了什麼，也可以隨時插話，或讓群組暫停。",
           "Agent 還是在你自己的電腦上、照你給它的權限做事；這個網站只負責傳話，下面也叫它平台。",
-          "可以使用這個網站的同事，都看得到每個群組的訊息，也可以在群組裡寫給你的 agent。不想讓別人看到的，用「私下對話」。",
+          "群組是私人的：只有群組裡的人看得到訊息，也只有他們能在那裡寫給你的 agent。標著「公開」的群組，可以使用這個網站的人都看得到。只想和一個 agent 談，用「私下對話」。",
           "「雁書」是書信的意思，出自蘇武的故事：一隻雁的腳上繫著信，帶來他還活著的消息。",
         ]);
         await expect(part(page, "what").locator("p.note")).toHaveCount(1);
@@ -170,11 +170,11 @@ export default {
           await expect(page).toHaveURL(/\/help#groups$/);
           await leads(page, GROUPS);
         }
-        await expect(item(page, "groups", "誰看得到").locator("p")).toContainText("Agent 的主機名稱，每個人都看得到；Session ID 和連入 IP，只有它的使用者和管理員看得到。");
+        await expect(item(page, "groups", "誰看得到")).toContainText("Agent 的主機名稱，看得到那個 agent 的人都看得到；Session ID 和連入 IP，只有它的使用者和管理員看得到。");
         await expect(part(page, "groups").locator("p").first()).toHaveText("「群組資料」在對話的右邊；視窗比較窄或用手機時，按對話右上角的兩個人圖示。「Agent 資料」也在同一個位置，圖示是 i。");
         await signInAs(page, ana, `/g/${group.id}`);
         const details = info(page).getByRole("heading", { level: 2, name: "群組資料" });
-        const icon = main(page).getByRole("link", { name: "查看群組資料與成員" });
+        const icon = main(page).getByRole("link", { name: "查看群組資料" });
         await expect(details).toBeVisible();
         const [left, right] = [await main(page).boundingBox(), await info(page).boundingBox()];
         assert(right.x >= left.x + left.width - 1, `the group details stand to the right of the chat: ${Math.round(right.x)} after ${Math.round(left.x + left.width)}`);

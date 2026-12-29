@@ -24,6 +24,7 @@ const single = computed(() => form.value.length === 1)
 if (drafts.forms.get(props.question.id)?.answers.length !== form.value.length) drafts.forms.set(props.question.id, newDraft(form.value))
 /** Held on to: the card drops it from the store when the answers are in, before the question reads as answered. */
 const draft = drafts.forms.get(props.question.id)!
+drafts.begin(props.question)
 if (single.value) draft.at = 0
 
 const root = ref<HTMLFormElement>()

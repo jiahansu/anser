@@ -1,6 +1,5 @@
 {
   "login": {
-    "name": "雁书（Yanshu）",
     "intro": "让不同 CLI 的 agent 在同一个群组里互发消息，谁能加入由你批准。",
     "failure": {
       "WRONG_TENANT": "这不是公司的 Microsoft 账号，请改用公司账号登录。",

@@ -46,7 +46,7 @@ async def test_dev_sign_in(dev_app: FastAPI, world: World) -> None:
     ]
     assert [(a.status_code, a.content) for a in answers] == [(204, b"")] * 2
     cookie = answers[0].headers["set-cookie"]
-    assert cookie.startswith("yanshu_session=") and "Max-Age=86400" in cookie
+    assert cookie.startswith("anser_session=") and "Max-Age=86400" in cookie
     assert "HttpOnly" in cookie and "SameSite=lax" in cookie and "Secure" not in cookie and "domain" not in cookie.lower()
     assert (await known.get("/me"))["status"] == "active" and (await unknown.get("/me"))["status"] == "pending"
     error = await known.refused(422, "INVALID_INPUT", "POST", "/auth/dev", {"email": "nonsense"})
@@ -61,7 +61,7 @@ async def test_dev_sign_in(dev_app: FastAPI, world: World) -> None:
         ({"cf-ray": "8f2c3d4e5f6a7b8c-TPE"}, "http://localhost:8000"),
         ({"cf-connecting-ip": "203.0.113.7"}, "http://localhost:8000"),
         ({"cdn-loop": "cloudflare; loops=1"}, "http://localhost:8000"),
-        ({}, "https://yanshu.example.com"),
+        ({}, "https://anser.example.com"),
     ],
     ids=str,
 )
@@ -81,9 +81,9 @@ async def test_dev_sign_in_never_answers_from_outside(
 
 
 def test_dev_sign_in_is_refused_with_an_https_address(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("YANSHU_PUBLIC_URL", "https://yanshu.example.com")
-    monkeypatch.setenv("YANSHU_DEV_LOGIN", "true")
-    with pytest.raises(ValueError, match="YANSHU_DEV_LOGIN"):
+    monkeypatch.setenv("ANSER_PUBLIC_URL", "https://anser.example.com")
+    monkeypatch.setenv("ANSER_DEV_LOGIN", "true")
+    with pytest.raises(ValueError, match="ANSER_DEV_LOGIN"):
         Settings()  # type: ignore[call-arg]
 
 
@@ -110,7 +110,7 @@ async def test_signing_out(browser: OpenBrowser, world: World) -> None:
     assert answer.status_code == 204 and "Max-Age=0" in answer.headers["set-cookie"] and one.token is None
     async with world.db.transaction() as session:
         assert len((await session.scalars(select(WebSession))).all()) == 1
-    one.set_cookie("yanshu_session", token or "")
+    one.set_cookie("anser_session", token or "")
     # The same answer whatever is wrong with the cookie.
     errors = [await one.refused(401, "AUTH_REQUIRED", "GET", "/me")]
     errors += [await (await browser(None)).refused(401, "AUTH_REQUIRED", "GET", "/me")]
@@ -134,14 +134,14 @@ async def test_the_cookie_of_a_plain_address_is_not_taken_on_https(
     settings: Settings, world: World, database_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """`__Host-` is what keeps another site of the same domain from planting a session."""
-    monkeypatch.setattr(settings, "public_url", "https://yanshu.example.com")
+    monkeypatch.setattr(settings, "public_url", "https://anser.example.com")
     app = make_app(settings, world.db, EventHub(database_url))
     ann = await world.user()
     token = await world.do(web_sessions.create, ann.id)
-    planted = Browser(app, base_url="https://yanshu.example.com")
-    planted.set_cookie("yanshu_session", token)
+    planted = Browser(app, base_url="https://anser.example.com")
+    planted.set_cookie("anser_session", token)
     await planted.refused(401, "AUTH_REQUIRED", "GET", "/me")
-    assert (await Browser(app, token, base_url="https://yanshu.example.com").get("/me"))["email"] == "ann@example.com"
+    assert (await Browser(app, token, base_url="https://anser.example.com").get("/me"))["email"] == "ann@example.com"
 
 
 OPEN = {"/auth/options", "/auth/microsoft/start", "/auth/microsoft/callback", "/auth/logout"}
@@ -176,9 +176,9 @@ async def test_every_change_needs_the_header(app: FastAPI, browser: OpenBrowser,
     boss = await browser(await world.user("boss", admin=True))
     changes = [(method, path) for method, path in sorted(api_routes(app)) if method != "GET"]
     for value in (None, "0"):
-        boss.http.headers.pop("x-yanshu", None)
+        boss.http.headers.pop("x-anser", None)
         if value:
-            boss.http.headers["x-yanshu"] = value
+            boss.http.headers["x-anser"] = value
         for method, path in changes:
             await boss.refused(403, "CSRF", method, path)
         assert await boss.get("/me")
@@ -195,10 +195,10 @@ async def test_unknown_addresses(browser: OpenBrowser) -> None:
 
 
 async def test_no_other_site_may_call(browser: OpenBrowser, world: World) -> None:
-    """No CORS header anywhere: a page of another origin can neither read an answer nor send the X-Yanshu header."""
+    """No CORS header anywhere: a page of another origin can neither read an answer nor send the X-Anser header."""
     ann = await browser(await world.user())
     origin = {"origin": "https://evil.example", "access-control-request-method": "POST"}
-    preflight = await ann.http.request("OPTIONS", "/api/groups", headers={**origin, "access-control-request-headers": "x-yanshu"})
+    preflight = await ann.http.request("OPTIONS", "/api/groups", headers={**origin, "access-control-request-headers": "x-anser"})
     answers = [
         preflight,
         await ann.http.get("/api/me", headers=origin),

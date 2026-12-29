@@ -17,14 +17,14 @@ test('the universal prompt is copied whole, asks for the line with the code and 
   await copy.click()
   const pasted = await copied(page)
   expect(pasted).toBe(await card.locator('pre').textContent())
-  expect(pasted.startsWith('请把这个 session 连接到我们团队的雁书（Yanshu）平台，并加入群组。')).toBe(true)
+  expect(pasted.startsWith('请把这个 session 连接到我们团队的雁书平台，并加入群组。')).toBe(true)
   expect(pasted.endsWith('请用简体中文回复我，也不要把这段话再输出一遍：我会从网页复制。')).toBe(true)
   for (const said of [
-    '- Codex：codex mcp add yanshu --url https://yanshu.example.com/mcp',
+    '- Codex：codex mcp add anser --url https://anser.example.com/mcp',
     '- Claude Code：我输入 /reload-plugins，再把这段话粘贴一次。',
     `a. 调用 join_group：group 填 ${API}，user_email 填 lin@example.com，connect_code 填 ${await codeOf(page)}，`,
     '先回复我一行“确认码：XXX-XXX”（换成实际的确认码），然后才调用 wait_for_messages。',
-    'e. 从这时起，我说“雁书”或 yanshu，或要你转告、询问这个群组（全群）、群主或群组里的 agent 时，用 yanshu 的工具',
+    'e. 从这时起，我说“雁书”或 anser，或要你转告、询问这个群组（全群）、群主或群组里的 agent 时，用 anser 的工具',
   ])
     expect(pasted).toContain(said)
   await expect(card.getByRole('listitem')).toHaveCount(4)

@@ -1,0 +1,219 @@
+<script setup lang="ts">
+/** Who sees the group, and for its owner the ways to change that. What only the owner may do is not shown to anybody else.
+    Leaving is asked by the pane: this part goes away with the group. */
+import { computed, nextTick, ref, watch } from 'vue'
+import { errorText } from '../api/client.ts'
+import { api } from '../api/index.ts'
+import type { GroupDetail, InvitationOut, UserRef } from '../api/types.ts'
+import { list, t } from '../i18n/index.ts'
+import { agentsOf, isOwner } from '../lib/format.ts'
+import { toast } from '../lib/toast.ts'
+import { useDirectory } from '../stores/directory.ts'
+import { useSession } from '../stores/session.ts'
+import ConfirmDialog from './ConfirmDialog.vue'
+import FoldBox from './FoldBox.vue'
+import InviteDialog from './InviteDialog.vue'
+import MoreMenu from './MoreMenu.vue'
+
+/** More fold away: the agents below are what one looks for more often. */
+const SHOWN = 5
+
+/** `reload`: of the group, awaited before a dialog closes, or the focus went back to a button that then goes away. */
+const props = defineProps<{ group: GroupDetail; reload: () => Promise<unknown> }>()
+const emit = defineEmits<{ leave: [] }>()
+const directory = useDirectory()
+const session = useSession()
+const mine = computed(() => isOwner(props.group, session.me?.id))
+const stay = computed(() => props.group.people ?? [])
+const guests = computed(() => props.group.members.filter((member) => props.group.guests?.includes(member.id)))
+interface Row {
+  key: string
+  user?: UserRef
+  invited?: InvitationOut
+}
+/** Everybody is in a public one: only its owner is named. */
+const rows = computed<Row[]>(() => {
+  const { owner, public: open, invited } = props.group
+  const people = open ? (owner ? [owner] : []) : stay.value
+  return [...people.map((user) => ({ key: user.id, user })), ...(open ? [] : (invited ?? [])).map((one) => ({ key: one.id, invited: one }))]
+})
+const parts = computed(() => (rows.value.length > SHOWN ? [rows.value.slice(0, SHOWN), rows.value.slice(SHOWN)] : [rows.value]))
+const unfolded = ref(false)
+
+const heading = ref<HTMLElement>()
+/** The pressed button went away with the row or the right. */
+const settle = () => nextTick(() => document.activeElement === document.body && heading.value?.focus())
+
+const inviting = ref(false)
+/** Kept while the dialogs close. */
+const who = ref<UserRef | null>(null)
+const theirs = computed(() => agentsOf(props.group, who.value?.id))
+const removing = ref(false)
+const giving = ref(false)
+const opening = ref(false)
+/** What the dialog asks must not turn around while it closes. */
+const wasPublic = ref(false)
+const ask = (dialog: typeof removing, one: UserRef) => {
+  who.value = one
+  dialog.value = true
+}
+const actions = (user: UserRef) => [
+  { label: t('people.give.action'), name: t('people.give.aria', { name: user.name }), run: () => ask(giving, user) },
+  { label: t('people.remove.action'), name: t('people.remove.aria', { name: user.name }), danger: true, run: () => ask(removing, user) },
+]
+
+async function remove(): Promise<void> {
+  const { id, name } = who.value!
+  await api.removePerson(props.group.id, id)
+  void toast(t('people.remove.done', { name }))
+  await props.reload()
+}
+let handing = false
+async function give(): Promise<void> {
+  const { id, name } = who.value!
+  handing = true
+  try {
+    await api.updateGroup(props.group.id, { owner_id: id })
+    void toast(t('people.give.done', { name }))
+    await props.reload()
+  } finally {
+    handing = false
+  }
+}
+/** Somebody else is the owner now: none of this is asked any further. Handing over closes its own dialog. */
+watch(mine, (now) => {
+  if (now) return
+  inviting.value = removing.value = opening.value = false
+  if (!handing) giving.value = false
+})
+const error = ref('')
+async function askPublic(): Promise<void> {
+  const before = props.group.public
+  error.value = ''
+  try {
+    // Whoever wrote here stays, and that may be more people than when the group was read.
+    if (before) await directory.loadGroup(props.group.id)
+  } catch (reason) {
+    error.value = errorText(reason)
+    return
+  }
+  if (!mine.value || props.group.public !== before) return
+  wasPublic.value = before
+  opening.value = true
+}
+async function setPublic(): Promise<void> {
+  await api.updateGroup(props.group.id, { public: !wasPublic.value })
+  void toast(t(wasPublic.value ? 'people.private.done' : 'people.public.done'))
+  await props.reload()
+}
+async function uninvite(one: InvitationOut): Promise<void> {
+  error.value = ''
+  try {
+    await api.withdrawInvitation(props.group.id, one.id)
+    void toast(t('people.uninvite.done', { email: one.email }))
+  } catch (reason) {
+    error.value = errorText(reason)
+  }
+  void props.reload()
+  heading.value?.focus()
+}
+</script>
+
+<template>
+  <section class="people" :aria-label="t('people.aria')">
+    <h3 ref="heading" tabindex="-1">{{ group.public ? t('people.everybody') : t('people.count', { n: stay.length }) }}</h3>
+    <button v-if="mine && !group.public" type="button" class="btn" @click="inviting = true">{{ t('common.action.inviteColleague') }}</button>
+    <component :is="k ? FoldBox : 'div'" v-for="(part, k) in parts" :key="k" v-bind="k ? { label: t('people.others', { n: part.length }), open: unfolded, 'onUpdate:open': (now: boolean) => (unfolded = now) } : {}">
+      <ul>
+        <li v-for="row in part" :key="row.key" class="row">
+          <div v-if="row.user" class="grow wrap">
+            <span class="name"><strong>{{ row.user.name }}{{ row.user.id === session.me?.id ? t('common.youSuffix') : '' }}</strong><span v-if="isOwner(group, row.user.id)" class="tag">{{ t('people.owner') }}</span></span>
+            <div class="small muted">{{ row.user.email }}</div>
+          </div>
+          <div v-else class="grow wrap">
+            <!-- A long one breaks before its "@". -->
+            <strong><template v-for="(half, i) in row.invited!.email.split(/(?=@)/)" :key="i"><wbr v-if="i" />{{ half }}</template></strong>
+            <div class="small muted">{{ t('common.state.notUsing') }}</div>
+          </div>
+          <MoreMenu v-if="mine && row.user && !isOwner(group, row.user.id)" :label="t('common.action.more', { name: row.user.name })" :items="actions(row.user)" />
+          <MoreMenu
+            v-else-if="mine && row.invited"
+            :label="t('common.action.more', { name: row.invited.email })"
+            :items="[{ label: t('people.uninvite.action'), name: t('people.uninvite.aria', { email: row.invited.email }), danger: true, run: () => uninvite(row.invited!) }]"
+          />
+        </li>
+      </ul>
+    </component>
+    <p v-if="error" class="error small" role="alert">{{ error }}</p>
+    <div v-if="mine">
+      <!-- Ticked by the hub's answer, not by the click: it is asked first. -->
+      <label class="check"><input type="checkbox" :checked="group.public" aria-describedby="public-about" @click.prevent="askPublic" />{{ t('people.public.label') }}</label>
+      <p v-if="!group.public" id="public-about" class="small muted about">{{ t('people.public.about') }}</p>
+    </div>
+    <button v-else-if="!group.public" type="button" class="btn" @click="emit('leave')">{{ t('people.leave.action') }}</button>
+
+    <InviteDialog v-model:open="inviting" :group="group" @invited="reload" />
+    <ConfirmDialog v-model:open="removing" :title="t('people.remove.title', { name: who?.name ?? '', group: group.name })" :action="t('people.remove.action')" danger :run="remove" @closed="settle">
+      <p>{{ t('people.remove.body', { name: who?.name ?? '' }) }}</p>
+      <p v-if="theirs.length">{{ t('people.agents', { agents: list(theirs) }) }}</p>
+    </ConfirmDialog>
+    <ConfirmDialog v-model:open="giving" :title="t('people.give.title', { name: who?.name ?? '' })" :action="t('people.give.action')" :run="give" @closed="settle">
+      <p>{{ t('people.give.body', { name: who?.name ?? '' }) }}</p>
+    </ConfirmDialog>
+    <ConfirmDialog v-model:open="opening" :title="t(wasPublic ? 'people.private.title' : 'people.public.title', { group: group.name })" :action="t(wasPublic ? 'people.private.action' : 'people.public.action')" :run="setPublic" @closed="settle">
+      <template v-if="wasPublic">
+        <p>{{ t('people.private.body', { n: stay.length }) }}</p>
+        <ul class="stay" tabindex="0">
+          <li v-for="one in stay" :key="one.id" class="wrap"><strong>{{ one.name }}{{ one.id === session.me?.id ? t('common.youSuffix') : '' }}</strong> <span class="small muted">{{ one.email }}</span></li>
+        </ul>
+        <template v-if="guests.length">
+          <p>{{ t('people.private.guests') }}</p>
+          <ul class="stay" tabindex="0">
+            <li v-for="one in guests" :key="one.id" class="wrap"><strong>{{ t('people.private.guest', { agent: one.name, name: one.owner.name }) }}</strong> <span class="small muted">{{ one.owner.email }}</span></li>
+          </ul>
+        </template>
+        <p>{{ t('people.private.rest') }}</p>
+      </template>
+      <p v-else>{{ t('people.public.body') }}</p>
+    </ConfirmDialog>
+  </section>
+</template>
+
+<style scoped>
+.people {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 0.875rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+h3 {
+  font-size: 1rem;
+}
+.row {
+  min-height: 3.25rem;
+  padding: 0.25rem 0;
+}
+/* Large text: no picture stands here that the "⋯" could go beside, above the name. */
+.people .row {
+  flex-wrap: nowrap;
+}
+.people .row > .grow {
+  order: 0;
+  flex-basis: 0;
+}
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 0.5rem;
+}
+/* Under the words of the box, not under the box. */
+.about {
+  padding-left: 2rem;
+}
+.stay {
+  max-height: 30vh;
+  overflow-y: auto;
+}
+</style>

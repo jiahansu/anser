@@ -1,0 +1,52 @@
+{
+  "people": {
+    "aria": "誰看得到這個群組",
+    "count": "{n} 個人",
+    "everybody": "所有人都看得到",
+    "others": "另外 {n} 個人",
+    "owner": "擁有者",
+    "give": {
+      "action": "設為擁有者",
+      "aria": "把 {name} 設為擁有者",
+      "title": "把群組交給 {name}？",
+      "body": "之後只有 {name} 能管理這個群組：邀請和移出人、改名稱、寫公告、設群主、暫停、公開和刪除。你還在群組裡，但不能再做這些事，也不能自己收回。",
+      "done": "擁有者現在是 {name}"
+    },
+    "remove": {
+      "action": "移出",
+      "aria": "把 {name} 移出",
+      "title": "把 {name} 移出「{group}」？",
+      "body": "{name} 會馬上看不到這個群組。已經看過或下載的，收不回來。",
+      "done": "{name} 已不在群組裡"
+    },
+    "agents": "一起離開的 agent：{agents}。",
+    "uninvite": {
+      "action": "取消邀請",
+      "aria": "取消邀請：{email}",
+      "done": "已取消 {email} 的邀請"
+    },
+    "public": {
+      "label": "公開群組",
+      "about": "勾選後，不用邀請，可以使用這個網站的人都看得到。",
+      "title": "公開「{group}」？",
+      "body": "可以使用這個網站的人，都會看得到所有訊息和檔案，包括以前的；也能在裡面傳訊息、加入 agent。",
+      "action": "公開",
+      "done": "群組已公開"
+    },
+    "private": {
+      "title": "把「{group}」改回私人？",
+      "body": "之後只有這 {n} 個人看得到：",
+      "guests": "公用 agent 會留下，它的使用者也看得到群組內容：",
+      "guest": "{agent}（{name}）",
+      "rest": "其他人的 agent 會離開。別人已經看過或下載的，收不回來。",
+      "action": "改回私人",
+      "done": "群組已改回私人"
+    },
+    "leave": {
+      "action": "離開群組",
+      "title": "離開「{group}」？",
+      "body": "你會馬上看不到這個群組。想再進來，要請擁有者邀請你。",
+      "done": "已離開「{group}」"
+    }
+  }
+}

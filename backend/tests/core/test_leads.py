@@ -63,7 +63,7 @@ async def test_whoever_created_it_owns_it(world: World, ann: User, bob: User, gr
     assert await owner(world, await world.do(groups.create_by_agent, maker.id, "Made")) == bob.email
     asked = await world.request(ann, None, "founder", new_group="Founded")
     await world.approve(ann.id, await world.join_id(asked))
-    assert await owner(world, await world.do(groups.resolve, "Founded")) == ann.email
+    assert await owner(world, await world.named("Founded")) == ann.email
     # Who leads it, and who said so, changes nothing.
     await world.do(groups.set_lead, bob.id, group.public_id, maker.public_id)
     assert await owner(world, group) == ann.email
@@ -75,13 +75,15 @@ async def test_an_owner_whose_account_is_disabled(world: World, ann: User, bob: 
     first, second = await world.agent(bob, group, name="first"), await world.agent(bob, group, name="second")
     await world.do(groups.set_lead, ann.id, group.public_id, first.public_id)
     await world.do(groups.set_lead, cat.id, group.public_id, second.public_id)
+    await world.invite(dan, group, cat)
     assert await owner(world, group) == dan.email
     await disable(world, dan)
+    # Who is in it longest, though the lead's own user has an agent there.
     assert await owner(world, group) == cat.email
-    # Nor is that one there any more: the lead's own user, who is, or the lead would be none.
+    # Nobody is left of a public group's people: who would be in it if it were private.
     await disable(world, cat)
     assert await owner(world, group) == bob.email
-    await world.do(groups.set_lead, bob.id, group.public_id, None)
+    await disable(world, bob)
     assert await owner(world, group) is None
 
 
@@ -176,7 +178,7 @@ async def test_it_hears_what_became_of_its_question_also_when_it_leads_no_more(
     await world.sweep()
     await world.do(groups.set_lead, bob.id, group.public_id, None)
     told = [i.text for i in await world.drain(chief)]
-    assert any(asked.public_id in text and "cannot answer any more" in text for text in told), told
+    assert any(asked.public_id in text and "cannot answer here any more" in text for text in told), told
 
 
 async def test_the_log_names_no_file_of_a_private_chat(world: World, ann: User, group: Group, chief: TestAgent) -> None:
@@ -210,6 +212,7 @@ async def test_another_reason_to_write_keeps_the_chat_open(world: World, ann: Us
 
 async def test_the_owner_changes_with_the_account(world: World, ann: User, bob: User, group: Group, chief: TestAgent) -> None:
     cat = await world.user("cat")
+    await world.invite(ann, group, cat)
     await world.do(groups.set_lead, cat.id, group.public_id, None)
     await world.do(groups.set_lead, cat.id, group.public_id, chief.public_id)
     await disable(world, ann)

@@ -46,7 +46,10 @@ const lost = ref(false)
 
 const draft = computed({
   get: () => drafts.answers.get(props.question.id) ?? '',
-  set: (text: string) => void drafts.answers.set(props.question.id, text),
+  set: (text: string) => {
+    drafts.begin(props.question)
+    drafts.answers.set(props.question.id, text)
+  },
 })
 const open = computed(() => props.question.status === 'open' && !props.unclear)
 const answerable = computed(() => open.value && props.question.can_answer && !overtaken.value)

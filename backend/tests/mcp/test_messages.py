@@ -31,13 +31,12 @@ async def test_answering_the_person_who_wrote(
         "send_message", **key, last_seen=asked["no"], group="Alpha", to=asked["from"]["email"].upper(), text="here it is"
     )
     assert sent.body == {
-        "sent": True, "to": {"type": "user", "name": "Bob"}, "group": place,
-        "note": "It stands in the group's conversation on the web page, where every user can read it; no agent gets it.",
+        "sent": True, "to": {"name": "Bob"}, "note": texts.IN_GROUP_TO_PERSON,
         "next": texts.NOT_WAITING, "unread": 0,
     }  # fmt: skip
     assert await world.drain(peer) == []
     own = await cli.call("send_message", **key, group="Alpha", to="user", text="for my user")
-    assert own["to"] == {"type": "user", "name": "Ann"}
+    assert own["to"] == {"name": "Ann"}
     # A plan to agree to was sent like this: where a question belongs is said where the mistake is made.
     asks = f"{texts.ASKS_NOTHING} {texts.NOT_WAITING}"
     assert (own["note"], own["next"]) == (sent["note"], asks) and "ask_user" in asks
@@ -49,7 +48,7 @@ async def test_answering_the_person_who_wrote(
     # The private chat is with its own user only, and needs no group: also for an agent that is in none.
     private = await cli.call("send_message", **key, to="user", text="in private")
     assert private.body == {
-        "sent": True, "to": {"type": "user", "name": "Ann"}, "next": asks, "unread": 0
+        "sent": True, "to": {"name": "Ann"}, "next": asks, "unread": 0
     }  # fmt: skip
     await cli.refused("INVALID_TARGET", "send_message", **key, to=bob.email, text="x")
     await cli.refused("INVALID_INPUT", "send_message", **key, to="peer", text="x")
@@ -97,23 +96,22 @@ async def test_targets_inside_a_group(
     await world.do(groups.set_lead, ann.id, group.public_id, peer.public_id)
     await world.go_offline(peer)
     report = await cli.call("send_message", **key, group=group.public_id, to="lead", kind="progress", text="half done")
-    assert report["to"] == {"type": "agent", "id": peer.public_id, "name": "peer"} and report["agents_reached"] == 1
+    assert report["to"] == {"id": peer.public_id, "name": "peer"} and "agents_reached" not in report.body
     # The lead is not there to hear it: said at once.
-    assert report["offline"] == ["peer"] and "when they return" in report["note"]
+    assert report["offline"] == ["peer"] and report["note"] == texts.LATER
     by_id = await cli.call("send_message", **key, group="Alpha", to=peer.public_id, text="by id")
     assert by_id["to"]["id"] == peer.public_id
     missing = await cli.refused("TARGET_NOT_FOUND", "send_message", **key, group="Alpha", to="nobody", text="x")
     assert missing["members"] == [peer.public_id] and f"{peer.public_id} (peer)" in missing["message"]
+    # A small model tries the name of a computer first (tried with real CLIs).
+    assert missing["message"].endswith("A computer's name? group_info shows who is on it.")
     await cli.refused("INVALID_TARGET", "send_message", **key, group="Alpha", to="worker", text="x")
     await cli.refused("INVALID_INPUT", "send_message", **key, group="Alpha", to="all", kind="question", text="x")
 
     heard = await clients.claude(url, http, tasks=False).call("check_messages", agent_key=peer.key)
-    kinds = [(m["kind"], m["audience"], m["to"]) for m in heard["messages"]]
-    assert kinds == [("system", "group", "all"), ("progress", "direct", "you"), ("message", "direct", "you")]
-    assert heard["groups"] == [
-        {"id": group.public_id, "name": "Alpha", "your_name": "peer", "lead": {"id": peer.public_id, "name": "peer"},
-         "you_are_lead": True}
-    ]  # fmt: skip
+    kinds = [(m.get("kind"), m["audience"]) for m in heard["messages"]]
+    assert kinds == [("system", "group"), ("progress", "direct"), (None, "direct")]
+    assert not any("to" in m for m in heard["messages"])
     # What the lead says is a colleague's word, too.
     await world.send(peer, group, "do this next", to="worker")
     (order,) = (await cli.call("check_messages", **key))["messages"][-1:]
@@ -176,7 +174,7 @@ async def test_a_paused_group(
     assert not (await cli.call("read_history", **key)).error
     heard = await cli.call("check_messages", agent_key=peer.key)
     assert heard.texts[:3] == ["m0", "m1", "m2"] and heard["messages"][3]["from"]["type"] == "system"
-    assert "is paused" in heard.texts[3] and "Do not retry" in heard.texts[3] and heard["groups"][0]["paused"] is True
+    assert "is paused" in heard.texts[3] and "Do not retry" in heard.texts[3]
     info = await cli.call("group_info", agent_key=agent.key, group="Alpha")
     assert info["group"]["paused"] is True and info["group"]["pause"]["reason"] == "limit"
 
@@ -307,8 +305,6 @@ async def test_results_stay_under_nine_kilobytes(
         seen += [m["text"] for m in got["messages"] if m["from"]["type"] != "system"]
         last = got["messages"][-1]["no"]
         assert (got["unread"] > 0) == got.get("more", False) == ("more are waiting" in got["next"])
-        # The groups give way to the messages, and say so.
-        assert len(got["groups"]) + got.get("groups_left_out", 0) == 13
     assert seen == wanted
 
     answers: dict[str, Any] = {"whoami": {}, "list_groups": {}, "group_info": {"group": homes[0].public_id}}
@@ -336,4 +332,4 @@ async def test_the_key_stays_out_of_a_result_that_is_too_big(
     monkeypatch.setattr(results, "LIMIT", 2048)
     got = await clients.antigravity(url, http, "c").call("check_messages", agent_key=agent.key)
     assert got.texts == ["x" * 3000] and "agent_key" not in got.body and agent.key not in json.dumps(got.raw)
-    assert "whoami" in got["key_note"] and got["agent_id"] == agent.public_id and got["groups"] == []
+    assert "whoami" in got["key_note"] and got["agent_id"] == agent.public_id and "groups" not in got.body

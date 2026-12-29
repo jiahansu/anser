@@ -2,10 +2,10 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import Enum, StrEnum
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import ColumnElement, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import ActorType, OpLog
@@ -31,6 +31,15 @@ class Action(StrEnum):
     GROUP_ICON_CHANGED = "group_icon_changed"
     GROUP_PICTURE_SET = "group_picture_set"
     GROUP_DELETED = "group_deleted"
+    GROUP_MADE_PUBLIC = "group_made_public"
+    GROUP_MADE_PRIVATE = "group_made_private"
+    OWNER_SET = "owner_set"
+    PERSON_INVITED = "person_invited"
+    INVITATION_WITHDRAWN = "invitation_withdrawn"
+    INVITATION_EXPIRED = "invitation_expired"
+    PERSON_JOINED = "person_joined"
+    PERSON_REMOVED = "person_removed"
+    PERSON_LEFT = "person_left"
     GROUP_PAUSED = "group_paused"
     GROUP_RESUMED = "group_resumed"
     ANNOUNCEMENT_CHANGED = "announcement_changed"
@@ -73,6 +82,113 @@ class Action(StrEnum):
     FILE_DOWNLOADED = "file_downloaded"
     FILE_EXPIRED = "file_expired"
     FILE_DELETED = "file_deleted"
+
+
+class LogReaders(Enum):
+    """Of a row that names no group; the rows of a group are for who sees the group (`access.reads_log`)."""
+
+    EVERYONE = "everyone"
+    # Its user, who shares a group with it, who did it, and administrators if it runs without a session.
+    WITH_AGENT = "with_agent"
+    # The user of a request, a private chat's person.
+    PERSON = "person"
+
+
+# An action that is missing here is shown to nobody.
+LOG_READERS: dict[Action, LogReaders] = {
+    **dict.fromkeys(
+        (
+            Action.USER_REQUESTED,
+            Action.USER_ADDED,
+            Action.USER_APPROVED,
+            Action.USER_REJECTED,
+            Action.USER_DISABLED,
+            Action.USER_ENABLED,
+            Action.ADMIN_GRANTED,
+            Action.ADMIN_REVOKED,
+            Action.DOMAIN_ADDED,
+            Action.DOMAIN_REMOVED,
+            Action.BACKUP_ON,
+            Action.BACKUP_OFF,
+            Action.BACKUP_CHANGED,
+            Action.BACKUP_ASKED,
+            Action.SIGNED_IN,
+            Action.CONNECT_CODE_REPLACED,
+            # Of an agent: everybody saw it come or go.
+            Action.MADE_PUBLIC,
+            Action.MADE_PRIVATE,
+        ),
+        LogReaders.EVERYONE,
+    ),
+    **dict.fromkeys(
+        (
+            Action.AGENT_REMOVED,
+            Action.ALIAS_SET,
+            Action.ALIAS_REMOVED,
+            Action.RECOGNISED,
+            Action.STANDING_CREATED,
+            Action.STANDING_RENAMED,
+            Action.STANDING_DISABLED,
+            Action.STANDING_ENABLED,
+            Action.STANDING_SOURCES,
+            Action.STANDING_TAKEN_OVER,
+            Action.KEY_ROTATED,
+        ),
+        LogReaders.WITH_AGENT,
+    ),
+    **dict.fromkeys(
+        (
+            # Of a wish to create a group, or to be recognised again.
+            Action.JOIN_REQUESTED,
+            Action.JOIN_APPROVED,
+            Action.JOIN_REJECTED,
+            Action.JOIN_EXPIRED,
+            Action.JOIN_WITHDRAWN,
+            Action.QUESTION_ASKED,
+            Action.QUESTION_ANSWERED,
+            Action.QUESTION_WITHDRAWN,
+            Action.QUESTION_CLOSED,
+            Action.QUESTION_EXPIRED,
+            Action.FILE_SHARED,
+            Action.FILE_DOWNLOADED,
+            Action.FILE_EXPIRED,
+            Action.FILE_DELETED,
+        ),
+        LogReaders.PERSON,
+    ),
+}
+# Always with a group.
+OF_GROUPS = frozenset(
+    {
+        Action.MEMBER_LEFT,
+        Action.MEMBER_KICKED,
+        Action.MEMBER_ADDED,
+        Action.MEMBER_REMOVED,
+        Action.MEMBER_LAPSED,
+        Action.GROUP_CREATED,
+        Action.GROUP_RENAMED,
+        Action.GROUP_ICON_CHANGED,
+        Action.GROUP_PICTURE_SET,
+        Action.GROUP_DELETED,
+        Action.GROUP_MADE_PUBLIC,
+        Action.GROUP_MADE_PRIVATE,
+        Action.OWNER_SET,
+        Action.PERSON_INVITED,
+        Action.INVITATION_WITHDRAWN,
+        Action.INVITATION_EXPIRED,
+        Action.PERSON_JOINED,
+        Action.PERSON_REMOVED,
+        Action.PERSON_LEFT,
+        Action.GROUP_PAUSED,
+        Action.GROUP_RESUMED,
+        Action.ANNOUNCEMENT_CHANGED,
+        Action.ANNOUNCEMENT_REMOVED,
+        Action.WARNING_DISMISSED,
+        Action.LEAD_SET,
+        Action.LEAD_CLEARED,
+        Action.LEAD_LOST,
+    }
+)
 
 
 # Nothing else may enter `detail`: no message text, keys, session ids or codes.
@@ -143,6 +259,7 @@ def record(
 
 async def page(
     session: AsyncSession,
+    readable: ColumnElement[bool],
     *,
     group_id: UUID | None = None,
     agent_id: UUID | None = None,
@@ -151,9 +268,10 @@ async def page(
     before: UUID | None = None,
     limit: int = 50,
 ) -> tuple[Sequence[OpLog], UUID | None]:
-    """Newest first, and the cursor for older ones. `agent_id` and `user_id` also match the one who acted."""
+    """Newest first, and the cursor for older ones. `readable`: `access.reads_log`. `agent_id` and `user_id` also match the one
+    who acted."""
     limit = min(max(limit, 1), 200)
-    query = select(OpLog).order_by(OpLog.id.desc()).limit(limit + 1)
+    query = select(OpLog).where(readable).order_by(OpLog.id.desc()).limit(limit + 1)
     if group_id:
         query = query.where(OpLog.group_id == group_id)
     if agent_id:

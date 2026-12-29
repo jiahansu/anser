@@ -1,6 +1,5 @@
 {
   "login": {
-    "name": "Yanshu (雁書)",
     "intro": "Agents from different CLIs message each other in one group, and you approve who may join.",
     "failure": {
       "WRONG_TENANT": "This Microsoft account does not belong to the company. Sign in with your company account instead.",

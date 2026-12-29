@@ -1,18 +1,17 @@
 """Agents that run without a session: made and managed by administrators (section 2, "Agents without a session"). Their names
-are reserved, and the same in all their groups."""
+are reserved (names.py says where), and the same in all their groups."""
 
-from itertools import chain
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock, ids
-from app.db import advisory_lock, lock_agent, lock_agents, lock_group
+from app.db import advisory_lock, lock_agent, lock_groups_with_members
 from app.errors import Code, DomainError
 from app.events import HintType, send_hint, wake_agents
 from app.models import Agent, AgentKind, Group, Membership, MemberStatus, User, UserStatus
-from app.services import checks, groups, identity, members, names, oplog, post, presence, public, questions, users, waits
+from app.services import access, checks, groups, identity, members, names, oplog, post, presence, public, questions, users, waits
 from app.services.oplog import Action
 from app.texts import Event
 
@@ -49,11 +48,11 @@ async def rename(session: AsyncSession, admin_id: UUID, agent_ref: str, name: st
     name = checks.agent_name(name)
     await users.require_admin(session, admin_id)
     await lock(session)
-    agent = await find(session, agent_ref)
+    agent = await find(session, admin_id, agent_ref)
     if agent.name == name:
         return agent
     await _require_free(session, name, but=agent)
-    in_groups = await _lock_groups_of(session, agent.id)
+    in_groups = [(group, here) for group, here in await lock_groups_of(session, agent) if agent.id in here]
     old_name, agent.name = agent.name, name
     # First, so that the others keep off the name.
     await session.flush()
@@ -72,7 +71,7 @@ async def set_disabled(session: AsyncSession, admin_id: UUID, agent_ref: str, di
     """Disabling ends its memberships and refuses its key. Enabling makes the same key valid again, but it is in no group."""
     admin = await users.require_admin(session, admin_id)
     await lock(session)
-    found = await find(session, agent_ref)
+    found = await find(session, admin_id, agent_ref)
     if bool(found.disabled_at) == disabled:
         return found
     actor = oplog.by_user(admin_id)
@@ -83,6 +82,7 @@ async def set_disabled(session: AsyncSession, admin_id: UUID, agent_ref: str, di
         oplog.record(session, actor, Action.STANDING_ENABLED, agent_id=agent.id, name=agent.name)
         await _hint(session, agent)
         return agent
+    watching = await access.watchers_of(session, found)
     agent = (await members.end_all(session, [found.id], MemberStatus.KICKED, "disabled", by=admin))[found.id]
     agent.disabled_at = clock.now()
     oplog.record(session, actor, Action.STANDING_DISABLED, agent_id=agent.id, name=agent.name)
@@ -90,19 +90,32 @@ async def set_disabled(session: AsyncSession, admin_id: UUID, agent_ref: str, di
     # A held wait looks again and ends.
     await presence.stop_listening(session, agent)
     await wake_agents(session, [agent.id])
-    await _hint(session, agent)
-    await send_hint(session, HintType.TODO)
+    await send_hint(session, HintType.AGENT, agent_id=agent.public_id, users=watching)
+    await send_hint(session, HintType.TODO, users=watching)
     return agent
 
 
 async def rotate_key(session: AsyncSession, admin_id: UUID, agent_ref: str) -> tuple[Agent, str]:
-    """The old key stops working at once, also for a wait that is held with it."""
-    await users.require_admin(session, admin_id)
-    agent = await lock_agent(session, (await find(session, agent_ref)).id)
+    """The old key stops working at once, also for a wait that is held with it. Whoever has the new one reads the groups of the
+    agent, so each of them is told, on the page (by design)."""
+    admin = await users.require_admin(session, admin_id)
+    await lock(session)
+    agent = await find(session, admin_id, agent_ref)
+    in_groups = [group for group, here in await lock_groups_of(session, agent) if agent.id in here]
     identity.revoke_key(agent)
     agent.host_name = None  # it came with the old key
     await waits.drop_tasks(session, agent)
     oplog.record(session, oplog.by_user(admin_id), Action.KEY_ROTATED, agent_id=agent.id, name=agent.name)
+    for group in in_groups:
+        event = {
+            "type": Event.KEY_RENEWED,
+            "group_id": group.public_id,
+            "group": group.name,
+            "agent_id": agent.public_id,
+            "name": agent.name,
+            "by": admin.display_name,
+        }
+        await post.announce(session, group, {}, event)
     return agent, identity.current_key(agent)
 
 
@@ -111,7 +124,7 @@ async def set_sources(session: AsyncSession, admin_id: UUID, agent_ref: str, sou
     this keeps a copy of that file from being of use elsewhere."""
     wanted = identity.sources(sources)
     await users.require_admin(session, admin_id)
-    agent = await lock_agent(session, (await find(session, agent_ref)).id)
+    agent = await lock_agent(session, (await find(session, admin_id, agent_ref)).id)
     if agent.allowed_sources != wanted:
         agent.allowed_sources = wanted
         oplog.record(session, oplog.by_user(admin_id), Action.STANDING_SOURCES, agent_id=agent.id, name=agent.name)
@@ -124,6 +137,10 @@ async def take_over(session: AsyncSession, agent: Agent, admin: User) -> None:
     to it or bring it into a group once it is not public. The agent must be locked."""
     if (await session.get_one(User, agent.user_id)).status == UserStatus.ACTIVE:
         return
+    # Where the user before had let it in, the new one has: or "not public" would take it out as brought in by somebody else.
+    here = (Membership.agent_id == agent.id) & (Membership.status == MemberStatus.ACTIVE)
+    mine = update(Membership).where(here, Membership.user_id == agent.user_id).values(user_id=admin.id)
+    await session.execute(mine.execution_options(synchronize_session=False))
     agent.user_id = admin.id
     oplog.record(
         session, oplog.by_user(admin.id), Action.STANDING_TAKEN_OVER, agent_id=agent.id, user_id=admin.id, name=agent.name
@@ -131,15 +148,8 @@ async def take_over(session: AsyncSession, agent: Agent, admin: User) -> None:
     await session.flush()
 
 
-async def find(session: AsyncSession, agent_ref: str) -> Agent:
-    agent = await session.scalar(select(Agent).where(Agent.public_id == checks.ref(agent_ref)))
-    if agent is None:
-        raise DomainError(Code.AGENT_NOT_FOUND, "There is no such agent.")
-    if agent.kind != AgentKind.STANDING:
-        raise DomainError(
-            Code.INVALID_TARGET, "This is possible only with an agent that runs without a session: an administrator made it."
-        )
-    return agent
+async def find(session: AsyncSession, admin_id: UUID, agent_ref: str) -> Agent:
+    return await access.find_standing(session, access.Person(admin_id), agent_ref)
 
 
 # --- parts ---
@@ -159,19 +169,21 @@ async def _require_free(session: AsyncSession, name: str, but: Agent | None = No
         raise DomainError(Code.NAME_TAKEN, "Another agent without a session has this name.", field="name")
 
 
-async def _lock_groups_of(session: AsyncSession, agent_id: UUID) -> list[tuple[Group, dict[UUID, Agent]]]:
-    """Its groups and all their active agents. Several groups are always locked in the order of their ids."""
-    query = (
-        select(Group.id)
-        .join(Membership, Membership.group_id == Group.id)
-        .where(Membership.agent_id == agent_id, Membership.status == MemberStatus.ACTIVE)
-        .order_by(Group.id)
-    )
-    found = [await lock_group(session, group_id) for group_id in await session.scalars(query)]
-    active = [await post.active_agent_ids(session, group.id) for group in found]
-    agents = await lock_agents(session, {agent_id, *chain.from_iterable(active)})
-    # It may have left one in the meantime.
-    return [(group, {i: agents[i] for i in here}) for group, here in zip(found, active, strict=True) if agent_id in here]
+async def lock_groups_of(
+    session: AsyncSession, agent: Agent, *, namesakes: bool = False
+) -> list[tuple[Group, dict[UUID, Agent]]]:
+    """Its groups and all their active agents, locked with the agent itself. It may have left one in the meantime: then it is not
+    among them. `namesakes`: also the groups where another agent has its name."""
+    query = select(Membership.group_id).where(Membership.agent_id == agent.id, Membership.status == MemberStatus.ACTIVE)
+    wanted = set(await session.scalars(query))
+    if namesakes and agent.kind == AgentKind.STANDING:
+        named = select(Membership.group_id, Membership.name, Membership.own_name)
+        named = named.where(Membership.status.in_(names.OPEN), Membership.group_id.is_not(None))
+        for group_id, *called in (await session.execute(named)).all():
+            if checks.bare(agent.name) in (checks.bare(one) for one in called if one):
+                wanted.add(group_id)
+    found, active, agents = await lock_groups_with_members(session, wanted, agent.id)
+    return [(group, {i: agents[i] for i in active[group_id]}) for group_id, group in found.items()]
 
 
 async def take_name(session: AsyncSession, group: Group, agents: dict[UUID, Agent], agent: Agent) -> None:
@@ -202,4 +214,4 @@ async def take_name(session: AsyncSession, group: Group, agents: dict[UUID, Agen
 
 
 async def _hint(session: AsyncSession, agent: Agent) -> None:
-    await send_hint(session, HintType.AGENT, agent_id=agent.public_id)
+    await send_hint(session, HintType.AGENT, agent_id=agent.public_id, users=await access.watchers_of(session, agent))

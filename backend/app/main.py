@@ -24,7 +24,7 @@ from app import file_routes, pictures, storage
 from app.db import Database
 from app.events import EventHub
 from app.runtime import Runtime
-from app.services import users
+from app.services import first_people, users
 from app.settings import get_settings
 from app.sweeper import Sweeper
 from app.watchdog import Watchdog
@@ -58,6 +58,9 @@ def create_app() -> FastAPI:
         watchdog = Watchdog(settings.watchdog_seconds) if settings.watchdog_seconds else None
         async with runtime.db.transaction() as session:
             await users.seed_admin(session)
+        # Without its people a group would be open to all: raises, and nothing is served.
+        await first_people.fill_once(runtime.db)
+        await first_people.finish_restore(runtime.db)
         if not await asyncio.to_thread(storage.store().usable):
             # Everything else works; `share_file` answers STORE_FULL until the folder is there and writable.
             log.warning("the file store %s cannot be written: agents cannot share files", settings.file_dir)
@@ -77,7 +80,7 @@ def create_app() -> FastAPI:
             await runtime.hub.stop()
             await runtime.db.dispose()
 
-    app = FastAPI(title="Yanshu", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Anser", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.runtime = runtime
 
     @app.get("/healthz")

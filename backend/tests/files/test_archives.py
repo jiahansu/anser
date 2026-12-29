@@ -10,14 +10,19 @@ from pathlib import Path
 import pytest
 
 from app.models import Group
-from app.services import archives
+from app.services import archives, key_file
 from app.settings import Settings
 from tests.files.conftest import Shell, stored
 from tests.support import TestAgent, World
 
-KEY = ".yanshu/k7q4m2x9bx6t/agent.key"
+KEY = ".anser/k7q4m2x9bx6t/agent.key"
+OLD = f"{key_file.EARLIER}/k7q4m2x9bx6t/agent.key"
 # Names and texts that only look like it.
-HARMLESS = {"docs/key files.md": b"They lie in .yanshu/ of the project: .yanshu/<name>/agent.key\n" * 40, "my.yanshu/a.txt": b"x"}
+HARMLESS = {
+    "docs/key files.md": b"They lie in .anser/ of the project: .anser/<name>/agent.key\n" * 40,
+    "my.anser/a.txt": b"x",
+    f"my{key_file.EARLIER}/a.txt": b"x",
+}
 
 
 def zipped(names: list[str], how: int = zipfile.ZIP_DEFLATED) -> bytes:
@@ -47,16 +52,18 @@ def holds(data: bytes, step: int) -> bool:
     return archive.holds_keys
 
 
+# Capitals too: where a file system ignores them, `.Anser` is that folder.
+@pytest.mark.parametrize("key", [KEY, OLD, KEY.replace("anser", "Anser")])
 @pytest.mark.parametrize("step", [1, 511, 65536])
-def test_a_folder_of_keys_is_found_whatever_the_pieces(step: int) -> None:
+def test_a_folder_of_keys_is_found_whatever_the_pieces(step: int, key: str) -> None:
     for top in ("", "app/", "專案 one/", "a" * 120 + "/"):
         packed = {
-            "zip": zipped([top + KEY]),
-            "zip, stored": zipped([top + KEY], zipfile.ZIP_STORED),
-            "tar": tarred([top + KEY]),
-            "tar, old form": tarred([top + KEY], tarfile.USTAR_FORMAT),
-            "tar, GNU": tarred([top + KEY], tarfile.GNU_FORMAT),
-            "tgz": gzip.compress(tarred([top + KEY])),
+            "zip": zipped([top + key]),
+            "zip, stored": zipped([top + key], zipfile.ZIP_STORED),
+            "tar": tarred([top + key]),
+            "tar, old form": tarred([top + key], tarfile.USTAR_FORMAT),
+            "tar, GNU": tarred([top + key], tarfile.GNU_FORMAT),
+            "tgz": gzip.compress(tarred([top + key])),
         }
         assert [form for form, data in packed.items() if not holds(data, step)] == [], top
     none = [
@@ -64,7 +71,7 @@ def test_a_folder_of_keys_is_found_whatever_the_pieces(step: int) -> None:
         zipped([], zipfile.ZIP_STORED),
         tarred([]),
         gzip.compress(tarred([])),
-        b".yanshu/ is a folder",
+        b".anser/ is a folder",
         b"PK",
         b"",
     ]
@@ -94,7 +101,7 @@ def test_what_unfolds_without_end_is_given_up() -> None:
 
 
 async def test_the_hub_refuses_it(shell: Shell, world: World, settings: Settings, group: Group, agent: TestAgent) -> None:
-    for name, data in {"project.tgz": gzip.compress(tarred([f"app/{KEY}"])), "project.zip": zipped([KEY])}.items():
+    for name, data in {"project.tgz": gzip.compress(tarred([f"app/{KEY}"])), "project.zip": zipped([OLD])}.items():
         answer = await shell.put(await shell.share(agent, group, data, name=name), data)
         said = answer.json()["error"]
         assert (answer.status_code, said["code"]) == (422, "SECRET_IN_MESSAGE") and "git archive" in said["message"]

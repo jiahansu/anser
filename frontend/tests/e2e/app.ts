@@ -79,7 +79,7 @@ export class Mock {
     await context.addCookies([{ name: 'mock_world', value: this.world, url }])
   }
   async #post<T>(path: string, data: unknown): Promise<T> {
-    const response = await this.#request.post(path, { data, headers: { 'X-Yanshu': '1' } })
+    const response = await this.#request.post(path, { data, headers: { 'X-Anser': '1' } })
     expect(response.ok(), `${path}: ${response.status()}`).toBe(true)
     const text = await response.text()
     return (text ? JSON.parse(text) : null) as T
@@ -91,7 +91,7 @@ export class Mock {
     return this.#post<T>('/__mock/do', { method, args })
   }
   signIn = (email = 'lin@example.com', context = this.#context) =>
-    context.request.post('/api/auth/dev', { data: { email }, headers: { 'X-Yanshu': '1' } }).then((response) => expect(response.ok()).toBe(true))
+    context.request.post('/api/auth/dev', { data: { email }, headers: { 'X-Anser': '1' } }).then((response) => expect(response.ok()).toBe(true))
   async #item<T extends { name: string }>(path: string, name: string): Promise<T> {
     const { items } = (await (await this.#request.get(path)).json()) as { items: T[] }
     return items.find((item) => item.name === name)!
@@ -168,10 +168,14 @@ export const test = base.extend<Fixtures>({
     },
     { auto: true },
   ],
-  page: async ({ page, baseURL, film, played }, use) => {
+  page: async ({ page, baseURL, film, played, browserName }, use) => {
     const problems: string[] = []
     if (film) await filmStandIn(page, baseURL!, played, problems)
-    page.on('pageerror', (error) => problems.push(String(error.stack ?? error)))
+    page.on('pageerror', (error) => {
+      // WebKit reports it when an observer changes a size it watches; the rest is delivered with the next frame.
+      if (browserName === 'webkit' && error.message === 'ResizeObserver loop completed with undelivered notifications.') return
+      problems.push(String(error.stack ?? error))
+    })
     page.on('console', (message) => {
       // Failed requests are part of some tests; everything else (Vue warnings, the CSP) is a defect.
       if (['error', 'warning'].includes(message.type()) && !message.text().startsWith('Failed to load resource')) problems.push(message.text())
@@ -201,6 +205,11 @@ export const bubble = (page: Page, text: string | RegExp): Locator => main(page)
 export const composer = (page: Page, name = '傳送訊息') => page.getByRole('form', { name })
 /** Ionic keeps the dialog role on a shadow-DOM wrapper; its content is slotted, so it is found through the host. */
 export const dialog = (page: Page) => page.locator('ion-modal:visible')
+/** chen's id, once this group is public: in a private one only its owner changes anything. */
+export async function colleague(mock: Mock, name = 'API v2 遷移'): Promise<string> {
+  await mock.do('open', name)
+  return (await mock.do<'userByEmail', { id: string }>('userByEmail', 'chen@example.com')).id
+}
 export const announced = (page: Page) => page.locator('[aria-live=polite]').last()
 
 /** `link`: the name of the link to the info pane where the page is not in zh-TW. */
@@ -268,16 +277,15 @@ const TRADITIONAL = (JSON.parse(readFileSync(new URL('../../scripts/writing.json
 /** What no text of ours holds in the page's language (Chinese in English; a Traditional character in Simplified) and is
     neither data nor a language's own name: a text that was not moved, or not translated.
     The scene is Chinese on purpose (a Taipei team's groups under an English page), so data is told apart by where it
-    came from: a run of Chinese characters that stands in some answer of the API, or that the test typed. The product's
-    two names together, where people meet it first, are no text left behind either. */
+    came from: a run of Chinese characters that stands in some answer of the API, or that the test typed. */
 export async function untranslated(page: Page, typed: string[], lang: Lang = language): Promise<string[]> {
   const store = sent.get(page)!
   await Promise.all(store.reading)
   const known = [...store.data, ...typed, ...LOCALES.map((item) => trIn('en', `language.name.${item}`))].join('\n')
-  return page.evaluate(([data, product, foreign]) => {
+  return page.evaluate(([data, foreign]) => {
     const found = new Set<string>()
     const check = (text: string, where: string) => {
-      for (const run of text.replace(product, '').match(/[\u3400-\u9FFF\uF900-\uFAFF]+/g) ?? [])
+      for (const run of text.match(/[\u3400-\u9FFF\uF900-\uFAFF]+/g) ?? [])
         if (new RegExp(foreign).test(run) && !data.includes(run)) found.add(`Chinese text that is no data (${where}): ${text.replace(/\s+/g, ' ').trim().slice(0, 80)}`)
     }
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
@@ -289,7 +297,7 @@ export async function untranslated(page: Page, typed: string[], lang: Lang = lan
     for (const el of document.querySelectorAll('[aria-label], [aria-description], [title], [placeholder], [alt]'))
       for (const name of ['aria-label', 'aria-description', 'title', 'placeholder', 'alt']) check(el.getAttribute(name) ?? '', name)
     return [...found]
-  }, [known, trIn('en', 'login.name'), lang === 'zh-CN' ? `[${TRADITIONAL}]` : '.'] as const)
+  }, [known, lang === 'zh-CN' ? `[${TRADITIONAL}]` : '.'] as const)
 }
 
 function measure(targets: boolean): string[] {

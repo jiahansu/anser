@@ -35,9 +35,10 @@ export default {
   async setup() {
     ana = await s.user("ana");
     ben = await s.user("ben");
-    boss = await s.user("cho", { admin: true });
-    group = await s.group(ana, "Backend");
-    second = await s.group(ana, "Frontend");
+    boss = await s.first();
+    // Public: there an agent of somebody else is kicked only while it is offline. Private groups: item 21.
+    group = await s.group(ana, "Backend", { open: true });
+    second = await s.group(ana, "Frontend", { open: true });
     mine = await s.member(ana, group, "Migrator", "claude");
     await mine.join(second.id, ana.email, mine.name);
     await ana.web.approve(mine.code);
@@ -85,8 +86,8 @@ export default {
         await box.getByRole("button", { name: "踢出", exact: true }).click();
         await expect(toast(page, `已把 ${sleeper.name} 踢出「${group.name}」`)).toBeVisible();
         await expect(member(page, sleeper)).toHaveCount(0);
-        await expect(info(page).getByRole("heading", { level: 3 })).toHaveText("2 個成員");
-        await expect(info(page).getByRole("heading", { level: 3 })).toBeFocused();
+        await expect(info(page).getByRole("heading", { level: 3, name: / 個 agent$/ })).toHaveText("2 個 agent");
+        await expect(info(page).getByRole("heading", { level: 3, name: "2 個 agent" })).toBeFocused();
         equal((await members()).includes(sleeper.id), false, "it is still a member");
         await expect(main(page).locator(".thread .system").last()).toContainText(sleeper.name);
         const told = await theirs.receive((message) => message.kind === "system" && message.text.includes("was removed from group"), { what: "the notice of the kick" });
@@ -205,7 +206,7 @@ export default {
         await expect(info(page).getByRole("button", { name: "移除這個 agent" })).toHaveCount(0);
         // It is online: no kick either, and the page says why.
         await expect(info(page).getByRole("button", { name: "踢出群組" })).toBeDisabled();
-        await expect(info(page).locator("#kick-hint")).toHaveText("它還在線上：只有它的使用者和管理員可以踢出。離線以後，每個人都可以。");
+        await expect(info(page).locator("#kick-hint")).toHaveText("它還在線上：在公開群組裡，只有它的使用者和管理員可以踢出。離線以後，每個人都可以。");
         equal((await ana.web.refused("POST", `/agents/${rogue.id}/remove`)).status, 403, "the removal through the API");
         equal((await rogue.tool("whoami", {})).groups.length, 1, "the agent is untouched");
       },
@@ -222,14 +223,15 @@ export default {
         await info(page).getByRole("button", { name: "移除這個 agent" }).click();
         await dialog(page).getByRole("button", { name: "移除", exact: true }).click();
         await expect(toast(page, `已移除 ${rogue.name}`)).toBeVisible();
-        await expect(info(page).getByRole("heading", { level: 3 })).toHaveText("已離開所有群組");
+        // Nothing is left that the administrator shares with it.
+        await expect(info(page)).toContainText("沒有資料。");
         const ended = await held;
         assert(ended.refused || ended.status, `the held wait ended: ${JSON.stringify(ended).slice(0, 200)}`);
         const dead = await rogue.call("check_messages", {});
         equal(dead.error, true, "a call with its key afterwards");
         equal((await members(second)).includes(rogue.id), false, "member of its group");
         await eventually(async () => {
-          const rows = (await boss.web.get(`/ops?agent=${rogue.id}&action=agent_removed`)).items;
+          const rows = (await ben.web.get(`/ops?agent=${rogue.id}&action=agent_removed`)).items;
           equal([rows.length, rows[0]?.actor.name], [1, boss.name], "the removal in the operation log, by the administrator");
         });
       },

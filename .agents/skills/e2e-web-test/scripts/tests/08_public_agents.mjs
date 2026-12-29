@@ -33,13 +33,13 @@ async function takeKey(page) {
   await expect(box.getByRole("heading", { name: `${helper?.name ?? helperName} 的金鑰`, exact: true })).toBeVisible();
   await expect(box).toContainText("只顯示這一次。");
   const line = await box.locator("pre.code").innerText();
-  const key = line.replace(/^YANSHU_AGENT_KEY=/, "").trim();
-  assert(line.startsWith("YANSHU_AGENT_KEY=") && KEY.test(key), `the dialog shows a key in the hub's form: ${line.slice(0, 30)}…`);
+  const key = line.replace(/^ANSER_AGENT_KEY=/, "").trim();
+  assert(line.startsWith("ANSER_AGENT_KEY=") && KEY.test(key), `the dialog shows a key in the hub's form: ${line.slice(0, 30)}…`);
   await page.keyboard.press("Escape");
   await page.waitForTimeout(400);
   await expect(box.locator("pre.code")).toBeVisible(); // a stray key would lose it for good
   await box.getByRole("button", { name: "複製金鑰" }).click();
-  equal(await page.evaluate(() => navigator.clipboard.readText()), `YANSHU_AGENT_KEY=${key}`, "the clipboard");
+  equal(await page.evaluate(() => navigator.clipboard.readText()), `ANSER_AGENT_KEY=${key}`, "the clipboard");
   await page.evaluate(() => navigator.clipboard.writeText(""));
   await box.getByRole("button", { name: "我已經存好了" }).click();
   await expect(dialog(page)).toHaveCount(0);
@@ -62,7 +62,7 @@ export default {
     boss = await s.user("cho", { admin: true });
     ana = await s.user("ana");
     ben = await s.user("ben");
-    group = await s.group(ana, "Support desk");
+    group = await s.group(ana, "Support desk", { open: true }); // so that ben, too, brings agents in and out
     peer = await s.member(ana, group, "Triage", "claude");
     await peer.drain();
   },
@@ -117,7 +117,7 @@ export default {
         helper.key = await takeKey(page);
         equal(helper.key, created.agent_key, "the key in the dialog is the one the hub made");
         await expect(row(page)).toContainText(helperName);
-        await expect(row(page)).toContainText("不在任何群組");
+        await expect(row(page)).toContainText("沒有你看得到的群組");
         await expect(row(page)).toContainText("還沒有呼叫過。金鑰不限來源");
         const state = await standing(boss);
         equal([state.kind, state.public, state.owner.email, state.disabled, state.groups, "agent_key" in state], ["standing", true, boss.email, false, [], false], "the new agent in GET /standing-agents");
@@ -281,8 +281,8 @@ export default {
         helper.name = renamed;
         equal((await ana.web.get(`/groups/${group.id}`)).members.find((one) => one.id === helper.id).name, renamed, "its name in the group");
         const copycat = s.agent("claude");
-        const asked = await copycat.join(group.id, ana.email, renamed);
-        equal(asked.your_name, `${renamed}-2`, "the name a session agent gets when it asks for the reserved one");
+        await copycat.join(group.id, ana.email, renamed);
+        equal(copycat.name, `${renamed}-2`, "the name a session agent gets when it asks for the reserved one");
         await ana.web.post(`/joins/${(await ana.web.get("/joins?status=pending")).items.find((one) => one.agent.id === copycat.id).id}/reject`);
       },
     },
@@ -338,7 +338,7 @@ export default {
         await member(page, helper.name).getByRole("button", { name: `把 ${helper.name} 移出` }).click();
         const box = dialog(page);
         await expect(box.getByRole("heading", { name: `把 ${helper.name} 移出？` })).toBeVisible();
-        await expect(box).toContainText("在線上也可以移出。之後每個人都能再把它加進來。");
+        await expect(box).toContainText("在線上也可以移出。");
         await box.getByRole("button", { name: "移出", exact: true }).click();
         await expect(toast(page, `已把 ${helper.name} 移出`)).toBeVisible();
         await expect(member(page, helper.name)).toHaveCount(0);
@@ -367,14 +367,14 @@ export default {
         await row(page).getByRole("button", { name: `恢復 ${helper.name}` }).click();
         await heard(page, `已恢復 ${helper.name}`);
         await expect(row(page).locator(".tag:not(.public)")).toHaveCount(0);
-        await expect(row(page)).toContainText("不在任何群組");
+        await expect(row(page)).toContainText("沒有你看得到的群組");
         await eventually(async () => equal((await helper.wake()).status, 200, "the wake check after 恢復"));
         equal((await helper.tool("whoami", {})).groups, [], "its groups: enabling restores none");
       },
     },
     {
       id: "8.13",
-      name: "One way to connect for everybody, one box on the page; how Hermes runs without a session stands with the form under 常駐 agent: seven steps",
+      name: "One way to connect for everybody, one box on the page; how Hermes runs without a session stands with the form under 常駐 agent: six steps",
       async fn(page) {
         for (const [user, ways] of [[ana, 0], [boss, 1]]) {
           await signInAs(page, user, "/me/connect?brand=hermes");
@@ -390,15 +390,15 @@ export default {
         const hermes = items.find((item) => item.brand === "hermes").standing_steps;
         const steps = main(page).getByRole("group", { name: "Hermes", exact: true });
         const listed = steps.locator("ol > li");
-        await expect(listed).toHaveCount(7);
+        await expect(listed).toHaveCount(HERMES_STEPS.length);
         equal(hermes.map((step) => step.kind), HERMES_STEPS.map(([kind]) => kind), "the steps of GET /connect for it, in order");
         for (const [index, [kind, text]] of HERMES_STEPS.entries()) if (text) equal(hermes[index].text, text, `the text of ${kind}`);
         const said = HERMES["zh-TW"];
         for (const [index, sentence] of said.steps.entries()) await expect(listed.nth(index).getByText(sentence, { exact: true })).toBeVisible();
         const job = hermes.find((step) => step.kind === "hermes_cron").text;
         equal([job.trimEnd().endsWith("--deliver local --paused"), hermes.some((step) => step.text.includes("hermes tools"))], [true, false], "the job is made paused, and no step sets the tools of a platform");
-        await steps.getByRole("button", { name: `複製：${said.steps[5]}` }).click();
-        equal(await page.evaluate(() => navigator.clipboard.readText()), hermes[5].text, "the clipboard after the step on the tools");
+        await steps.getByRole("button", { name: `複製：${said.steps[4]}` }).click();
+        equal(await page.evaluate(() => navigator.clipboard.readText()), hermes[4].text, "the clipboard after the step on the tools");
         // Docker before the first step, the guard before the command that starts the job.
         await expect(steps.locator("p").filter({ hasText: "Hermes 在 Docker 裡：" })).toHaveText(said.docker);
         await expect(listed.last().locator("p").first()).toHaveText(said.guard);
@@ -416,14 +416,15 @@ export default {
         const box = dialog(page);
         await expect(box.getByRole("heading", { name: `${name} 的金鑰`, exact: true })).toBeVisible();
         await expect(box).toContainText("請現在複製，貼進 ~/.hermes/.env。");
-        await expect(box.locator("pre.code")).toHaveText(`YANSHU_AGENT_KEY=${created.agent_key}`);
+        await expect(box.locator("pre.code")).toHaveText(`ANSER_AGENT_KEY=${created.agent_key}`);
         await box.getByRole("button", { name: "我已經存好了" }).click();
         await expect(dialog(page)).toHaveCount(0);
         await expect(main(page).getByRole("listitem").filter({ hasText: name })).toContainText("還沒有呼叫過。");
         equal((await page.content()).includes(created.agent_key), false, "the key is still somewhere in the page");
-        const state = (await ana.web.get("/standing-agents")).items.find((one) => one.id === created.id);
+        const state = (await boss.web.get("/standing-agents")).items.find((one) => one.id === created.id);
         equal([state.public, state.owner.email], [false, boss.email], "not public, and whose it is");
-        equal((await ana.web.refused("POST", `/groups/${group.id}/members`, { agent_id: created.id })).code, "INVALID_TARGET", "another user brings it into a group");
+        equal((await ana.web.get("/standing-agents")).items.some((one) => one.id === created.id), false, "another user sees it");
+        equal((await ana.web.refused("POST", `/groups/${group.id}/members`, { agent_id: created.id })).status, 404, "another user brings it into a group");
       },
     },
     {
@@ -457,7 +458,7 @@ export default {
         await shared.join(open.group, open.email, name, open.code);
         await signInAs(page, ana, "/todo");
         const card = main(page).locator(".item[data-kind]").filter({ hasText: name });
-        await expect(card).toContainText("核准之後它是公用 agent：每個人都能把它加進群組，也能私下寫給它。");
+        await expect(card).toContainText("核准之後它是公用 agent：每個人都能私下寫給它，也能把它加進群組。");
         equal((await ben.web.refused("GET", `/agents/${shared.id}`)).status, 404, "a colleague sees nothing of it before the approval");
         await card.getByRole("button", { name: shared.code, exact: true }).click();
         await expect(card).toHaveCount(0);
@@ -470,11 +471,12 @@ export default {
     },
     {
       id: "8.15",
-      name: "A public session: ben brings it into his group and writes to it in private, and reads first whose computer it works on",
+      name: "A public session: ben brings it into his group, warned that ana will read along, and writes to it in private, and reads first whose computer it works on",
       async fn(page) {
         const bens = await s.group(ben, "Bens desk");
         await signInAs(page, ben, `/g/${bens.id}`);
         await info(page).getByRole("button", { name: "加入公用 agent" }).click();
+        await expect(dialog(page).getByRole("listitem").filter({ hasText: shared.name })).toContainText(`${ana.name} 不在群組裡。加入後，${ana.name} 也看得到這個群組的訊息，包括以前的。`);
         await dialog(page).getByRole("button", { name: `加入 ${shared.name}` }).click();
         await expect(member(page, shared.name).locator(".tag.public")).toHaveText("公用");
         const added = await shared.receive((message) => message.kind === "system" && message.fields?.added_by, { what: "who brought it in" });
@@ -494,7 +496,7 @@ export default {
     },
     {
       id: "8.16",
-      name: "取消公用 and 設為公用 in Agent 資料: its user and administrators only, after a question, at once for everybody; the agent and its user are told who did it",
+      name: "取消公用 and 設為公用 in Agent 資料: its user only, after a question, at once for everybody; the agent and its user are told who did it",
       async fn(page) {
         await signInAs(page, ben, `/agents/${shared.id}`);
         await expect(info(page)).toContainText("是，每個人都能用");
@@ -516,22 +518,26 @@ export default {
         // Ben keeps what was written, and is told why he cannot go on.
         await signInAs(page, ben, `/a/${shared.id}`);
         await expect(bubble(page, `The lab is yours on Friday ${s.tag}`)).toBeVisible();
-        await expect(main(page)).toContainText(`現在只有 ${ana.name} 能私下寫給 ${shared.name}。`);
+        await expect(main(page)).toContainText(`你不能再私下寫給 ${shared.name}。`);
         await expect(bubble(page, unread)).toContainText("沒有收到");
         await expect(composer(page)).toHaveCount(0);
-        const told = await shared.receive((message) => message.kind === "system" && /no public agent any more/.test(message.text), { what: "that it is private again" });
+        const told = await shared.receive((message) => message.kind === "system" && /not public any more/.test(message.text), { what: "that it is private again" });
         assert(told.text.includes(ana.name), `it is told who did it: ${told.text}`);
-        // An administrator is asked to ask its user first.
+        // It works on ana's computer: an administrator does not decide this.
         await signInAs(page, boss, `/agents/${shared.id}`);
+        await expect(info(page).getByText(shared.id, { exact: true })).toBeVisible();
+        await expect(info(page).getByRole("button", { name: "設為公用" })).toHaveCount(0);
+        equal((await boss.web.refused("PATCH", `/agents/${shared.id}`, { public: true })).status, 403, "an administrator through the API");
+        await signInAs(page, ana, `/agents/${shared.id}`);
         await info(page).getByRole("button", { name: "設為公用" }).click();
-        await expect(dialog(page)).toContainText(`它用 ${ana.name} 的電腦和 CLI 帳號做事，也可能對別人說出 ${ana.name} 跟它談過的事：請先問過 ${ana.name}。`);
+        await expect(dialog(page)).toContainText("它用你的電腦和 CLI 帳號做事，也可能對別人說出你跟它談過的事，和它在群組裡讀到的：最好用一個新的 session。");
         await dialog(page).getByRole("button", { name: "設為公用" }).click();
         await expect(toast(page, `${shared.name} 現在是公用 agent`)).toBeVisible();
         await expect(info(page).locator(".tag.public")).toHaveText("公用");
-        equal((await ben.web.get("/ops?agent=" + shared.id)).items.filter((row) => row.action.startsWith("made_")).map((row) => [row.action, row.actor.name]), [["made_public", boss.name], ["made_private", ana.name], ["made_public", ana.name]], "the log");
+        equal((await ben.web.get("/ops?agent=" + shared.id)).items.filter((row) => row.action.startsWith("made_")).map((row) => [row.action, row.actor.name]), [["made_public", ana.name], ["made_private", ana.name], ["made_public", ana.name]], "the log");
         // In her private chat with it ana reads who switched it.
         await signInAs(page, ana, `/a/${shared.id}`);
-        for (const said of [`${ana.name} 取消了 ${shared.name} 的公用。`, `${boss.name} 把 ${shared.name} 設為公用 agent。`]) await expect(main(page).locator(".system").filter({ hasText: said })).toBeVisible();
+        for (const said of [`${ana.name} 取消了 ${shared.name} 的公用。`, `${ana.name} 把 ${shared.name} 設為公用 agent。`]) await expect(main(page).locator(".system").filter({ hasText: said }).last()).toBeVisible();
       },
     },
   ],

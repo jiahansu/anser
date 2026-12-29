@@ -13,11 +13,21 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock
-from app.db import advisory_lock
+from app.db import advisory_lock, lock_accounts, lock_groups_with_members
 from app.errors import Code, DomainError
 from app.events import HintType, account_changed, send_hint, wake_agents
-from app.models import Agent, AgentKind, ApprovedDomain, MemberStatus, User, UserIdentity, UserStatus, WebSession
-from app.services import checks, connect_codes, members, oplog, public, questions
+from app.models import (
+    Agent,
+    AgentKind,
+    ApprovedDomain,
+    Membership,
+    MemberStatus,
+    User,
+    UserIdentity,
+    UserStatus,
+    WebSession,
+)
+from app.services import access, checks, connect_codes, group_people, members, oplog, public, questions
 from app.services.oplog import Action
 from app.settings import get_settings
 
@@ -58,10 +68,14 @@ async def seed_admin(session: AsyncSession) -> None:
         session.add(user)
         await session.flush()
         oplog.record(session, oplog.SYSTEM, Action.USER_ADDED, user_id=user.id, email=user.email)
+        await group_people.claim(session, user)
     elif not await _admin_ids(session):
+        came = user.status != UserStatus.ACTIVE
         user.status = UserStatus.ACTIVE
         user.is_admin = True
         oplog.record(session, oplog.SYSTEM, Action.ADMIN_GRANTED, user_id=user.id, email=user.email)
+        if came:
+            await group_people.claim(session, user)
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +123,7 @@ async def _bind_identity(session: AsyncSession, claims: MicrosoftClaims, email: 
         raise DomainError(
             Code.IDENTITY_CONFLICT, "Another Microsoft account is already linked to this e-mail address. Ask an administrator."
         )
+    new = user is None
     if user is None:
         user = await _request_account(session, addresses[0], claims.name, guest=claims.guest)
     elif claims.name and user.last_login_at is None and user.display_name == _name_from(user.email):
@@ -117,6 +132,10 @@ async def _bind_identity(session: AsyncSession, claims: MicrosoftClaims, email: 
     session.add(
         UserIdentity(user_id=user.id, tid=claims.tid.lower(), oid=claims.oid.lower(), email=email, upn=upn, guest=claims.guest)
     )
+    if new and user.status == UserStatus.ACTIVE:
+        # Let in by its domain. Not before: somebody may have been invited by the sign-in name.
+        await session.flush()
+        await group_people.claim(session, user)
     return user
 
 
@@ -132,7 +151,11 @@ async def sign_in_dev(session: AsyncSession, email: str) -> User:
         raise DomainError(Code.FORBIDDEN, "Development sign-in is off.")
     email = checks.email(email)
     await lock_accounts(session)
-    user = await _by_email(session, email) or await _request_account(session, email, None)
+    user = await _by_email(session, email)
+    if user is None:
+        user = await _request_account(session, email, None)
+        if user.status == UserStatus.ACTIVE:
+            await group_people.claim(session, user)
     return _signed_in(session, user, "dev")
 
 
@@ -151,6 +174,7 @@ async def add(
         session.add(user)
         await session.flush()
         oplog.record(session, oplog.by_user(admin_id), Action.USER_ADDED, user_id=user.id, email=email)
+        await group_people.claim(session, user)
     elif user.status in (UserStatus.PENDING, UserStatus.REJECTED):
         await _decide(session, admin_id, user, UserStatus.ACTIVE, Action.USER_APPROVED)
     elif user.status == UserStatus.DISABLED:
@@ -221,14 +245,6 @@ async def hint_admins(session: AsyncSession) -> None:
 # --- parts ---
 
 
-async def lock_accounts(session: AsyncSession) -> None:
-    """Accounts change seldom; one lock keeps "the last admin" and "one row per person" simple.
-
-    Also taken to change the approved domains: a first sign-in and a change of the list never overlap.
-    """
-    await advisory_lock(session, "accounts")
-
-
 async def _by_email(session: AsyncSession, email: str) -> User | None:
     return await session.scalar(select(User).where(User.email == email).execution_options(populate_existing=True))
 
@@ -258,17 +274,24 @@ async def _decide(session: AsyncSession, admin_id: UUID, user: User, status: Use
     await session.flush()
     if status == UserStatus.DISABLED:
         await _clear_out(session, user)
+    elif status == UserStatus.ACTIVE:
+        await group_people.claim(session, user)
     await account_changed(session, user.id)
     await hint_admins(session)
 
 
 async def _clear_out(session: AsyncSession, user: User) -> None:
-    """A disabled account leaves nothing behind that others would have to tidy up. Enabling restores none of it. What agents
-    of others asked this person is closed by the sweeper, which tells them (`questions.expire`)."""
+    """A disabled account leaves nothing behind that others would have to tidy up. Enabling restores none of it but its places in
+    groups. What agents of others asked this person is closed by the sweeper, which tells them (`questions.expire`)."""
     await connect_codes.end(session, user.id)
     # A public one that runs without a session serves everybody and goes on: administrators have it.
     everybodys = (Agent.kind == AgentKind.STANDING) & Agent.public
     own = list(await session.scalars(select(Agent.id).where(Agent.user_id == user.id, ~everybodys)))
+    # All that changes, in one go: its groups, and those its agents are in.
+    here = select(Membership.group_id).where(Membership.agent_id.in_(own), Membership.status == MemberStatus.ACTIVE)
+    concerned = await group_people.concerned(session, user.id)
+    places, _, locked = await lock_groups_with_members(session, {*concerned, *await session.scalars(here.distinct())}, *own)
+    watching = {agent_id: await access.watchers_of(session, locked[agent_id]) for agent_id in own}
     agents = await members.end_all(session, own, MemberStatus.KICKED, "owner_disabled", close_requests=True)
     for agent_id in own:
         agent = agents[agent_id]
@@ -276,11 +299,12 @@ async def _clear_out(session: AsyncSession, user: User) -> None:
         if agent.kind == AgentKind.STANDING:
             agent.disabled_at = clock.now()
         await questions.close_all(session, agent)
-        await send_hint(session, HintType.AGENT, agent_id=agent.public_id)
+        await send_hint(session, HintType.AGENT, agent_id=agent.public_id, users=watching[agent_id])
+        await send_hint(session, HintType.TODO, users=watching[agent_id])
+    await group_people.account_ended(session, user, {i: places[i] for i in concerned})
     await session.execute(delete(WebSession).where(WebSession.user_id == user.id))
     # Their waits look at the account again and end.
     await wake_agents(session, own)
-    await send_hint(session, HintType.TODO)
 
 
 async def _grant(session: AsyncSession, admin_id: UUID, user: User, is_admin: bool) -> None:
@@ -336,8 +360,11 @@ async def admit_waiting(session: AsyncSession, domain: str) -> int:
     waiting = select(User).where(User.status == UserStatus.PENDING, User.id.not_in(guests)).order_by(User.id)
     found = await session.scalars(waiting.execution_options(populate_existing=True))
     admitted = [user for user in found if rule_domain(user.email) == domain]
+    await group_people.lock_invited(session, admitted)
     for user in admitted:
         _admit(session, user, domain)
+        await session.flush()
+        await group_people.claim(session, user)
         await account_changed(session, user.id)
     if admitted:
         await hint_admins(session)

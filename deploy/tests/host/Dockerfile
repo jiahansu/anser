@@ -14,7 +14,7 @@ RUN apt-get update \
     && useradd --uid 1001 --create-home --shell /bin/bash deploy \
     && echo user_allow_other >> /etc/fuse.conf \
     && mkdir -p /etc/ssh/keys /run/sshd /usr/local/libexec/docker \
-    && printf 'AuthorizedKeysFile /etc/ssh/keys/%%u\nPasswordAuthentication no\n' > /etc/ssh/sshd_config.d/yanshu-test.conf \
+    && printf 'AuthorizedKeysFile /etc/ssh/keys/%%u\nPasswordAuthentication no\n' > /etc/ssh/sshd_config.d/anser-test.conf \
     && install -m 666 /dev/null /var/log/docker-commands.log
 COPY --from=docker /usr/local/bin/docker /usr/local/libexec/docker/docker
 COPY --from=docker /usr/local/libexec/docker/cli-plugins /usr/local/libexec/docker/cli-plugins
@@ -33,12 +33,12 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && printf '[Unit]\nDescription=Stand-in for the Docker service of a real host\n\n[Service]\nExecStart=/bin/sleep infinity\n\n[Install]\nWantedBy=multi-user.target\n' \
        > /etc/systemd/system/docker.service \
-    && mkdir -p /etc/systemd/user/yanshu-backup.timer.d /etc/systemd/system/cron.service.d \
-    && printf '# A test starts the job itself.\n[Timer]\nOnCalendar=\nOnCalendar=2100-01-01\n' > /etc/systemd/user/yanshu-backup.timer.d/test.conf \
+    && mkdir -p /etc/systemd/user/anser-backup.timer.d /etc/systemd/system/cron.service.d \
+    && printf '# A test starts the job itself.\n[Timer]\nOnCalendar=\nOnCalendar=2100-01-01\n' > /etc/systemd/user/anser-backup.timer.d/test.conf \
     && printf '[Service]\nExecStartPost=/bin/kill -STOP $MAINPID\n' > /etc/systemd/system/cron.service.d/test.conf \
     && systemctl enable docker.service \
     && systemctl mask getty.target console-getty.service \
-    && printf 'L+ /run/docker.sock - - - - /mnt/docker.sock\nd /run/sshd 0755 root root\n' > /etc/tmpfiles.d/yanshu-test.conf
+    && printf 'L+ /run/docker.sock - - - - /mnt/docker.sock\nd /run/sshd 0755 root root\n' > /etc/tmpfiles.d/anser-test.conf
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]
 

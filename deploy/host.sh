@@ -3,14 +3,14 @@
 # from the release on the host. For Linux: bash 4 or newer, GNU tools, Docker Engine with the Compose and buildx plugins, and
 # a user who may use Docker. Nothing here needs root. The host is shared with other projects; this script touches only:
 #
-# ~/yanshu                  .env, secrets/, backups/ (backup.sh lists what is in it), releases/<short commit>/ (from
-#                           "remote.sh code"), current -> the release that runs, rollback (what "rollback" returns to),
-#                           project (the name under which Docker things were made from here), .lock (who is changing
-#                           things right now)
-# The Compose project       yanshu, or COMPOSE_PROJECT_NAME of .env: its containers, networks, images <project>-*
+# ~/anser                  .env, secrets/, backups/ (backup.sh lists what is in it; people.txt: of "people", until the next
+#                           "up"), releases/<short commit>/ (from "remote.sh code"), current -> the release that runs,
+#                           rollback (what "rollback" returns to; rollback.next: of an "up" at work), project (the name
+#                           under which Docker things were made from here), .lock (who is changing things right now)
+# The Compose project       anser, or COMPOSE_PROJECT_NAME of .env: its containers, networks, images <project>-*
 #                           and volumes <project>_db (the database), <project>_files (what agents hand each other, in no
 #                           backup)
-# The user's scheduler      one line in the crontab, or where cron is missing two units yanshu-backup.* of a
+# The user's scheduler      one line in the crontab, or where cron is missing two units anser-backup.* of a
 #                           systemd user timer. "setup" installs it, "setup --remove-job" takes it out again
 # A destination of backups  only through backup.sh: a folder that was named with "remote.sh backup target"
 set -euo pipefail
@@ -19,18 +19,18 @@ if [ "${BASH_VERSINFO[0]}" -lt 4 ] || [ "$(uname -s)" != Linux ]; then
   exit 1
 fi
 
-DIR=$HOME/yanshu
+DIR=$HOME/anser
 BACKUPS=$DIR/backups
 KEEP_RELEASES=3
 UNITS=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
-UNIT=yanshu-backup
+UNIT=anser-backup
 # The end of our line in the crontab: what it is found by. _BEFORE: of releases without backup.sh, for the way back to one.
-MARK='# yanshu: backup'
-MARK_BEFORE='# yanshu: nightly backup'
+MARK='# anser: backup'
+MARK_BEFORE='# anser: nightly backup'
 # shellcheck disable=SC2016
-JOB='* * * * * [ ! -e "$HOME/yanshu/current/deploy/backup.sh" ] || /bin/bash "$HOME/yanshu/current/deploy/backup.sh" tick >> "$HOME/yanshu/backups/backup.log" 2>&1'
+JOB='* * * * * [ ! -e "$HOME/anser/current/deploy/backup.sh" ] || /bin/bash "$HOME/anser/current/deploy/backup.sh" tick >> "$HOME/anser/backups/backup.log" 2>&1'
 # shellcheck disable=SC2016
-JOB_BEFORE='30 3 * * * /bin/bash "$HOME/yanshu/current/deploy/host.sh" backup nightly >> "$HOME/yanshu/backups/nightly.log" 2>&1'
+JOB_BEFORE='30 3 * * * /bin/bash "$HOME/anser/current/deploy/host.sh" backup nightly >> "$HOME/anser/backups/nightly.log" 2>&1'
 RELEASE=
 VERSION=
 # cron starts a job with /usr/bin:/bin only.
@@ -58,12 +58,12 @@ FOUND=$(compgen -v | grep -E '^(COMPOSE_|DOCKER_DEFAULT_PLATFORM$|BUILDX_BUILDER
 [ -z "$FOUND" ] || unset $FOUND
 # For deploy/tests only: their pretended host has this file from its administrator, as nobody else can write it. It
 # names the project before .env exists, and Compose files to lay over the release's own (a stub for the application).
-HOOK=/etc/yanshu-test
+HOOK=/etc/anser-test
 hook_value() { { sed -n "s/^$1=//p" "$HOOK" 2>/dev/null || true; } | tail -n 1; }
-# Another name is the way out when something else on the host is called yanshu already.
+# Another name is the way out when something else on the host is called anser already.
 COMPOSE_PROJECT_NAME=$(env_value COMPOSE_PROJECT_NAME)
 [ -n "$COMPOSE_PROJECT_NAME" ] || COMPOSE_PROJECT_NAME=$(hook_value project)
-export COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME:-yanshu}
+export COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME:-anser}
 P=$COMPOSE_PROJECT_NAME
 [[ $P =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "COMPOSE_PROJECT_NAME must be small letters, digits, - and _: $P"
 OURS="label=com.docker.compose.project=$P"
@@ -85,7 +85,7 @@ $out
 Ask whose it is. To run under another name: COMPOSE_PROJECT_NAME=<name> in $DIR/.env; other addresses: NET_PREFIX (DEPLOY.md, step 1)."
 }
 
-REQUIRED="POSTGRES_PASSWORD YANSHU_KEY_SECRET YANSHU_PUBLIC_URL YANSHU_ADMIN_EMAIL"
+REQUIRED="POSTGRES_PASSWORD ANSER_KEY_SECRET ANSER_PUBLIC_URL ANSER_ADMIN_EMAIL"
 need_env() {
   local key
   [ -f "$DIR/.env" ] || die "$DIR/.env is missing. Run: remote.sh setup"
@@ -94,17 +94,17 @@ need_env() {
   for key in $REQUIRED; do
     [ -n "$(env_value "$key")" ] || die "$key is empty in $DIR/.env"
   done
-  if [ -n "$(env_value YANSHU_DEV_LOGIN)" ] && [ -n "$(env_value TUNNEL_TOKEN)" ]; then
-    die "YANSHU_DEV_LOGIN and TUNNEL_TOKEN are both set in .env. The developer sign-in never runs behind the tunnel: remove that line."
+  if [ -n "$(env_value ANSER_DEV_LOGIN)" ] && [ -n "$(env_value TUNNEL_TOKEN)" ]; then
+    die "ANSER_DEV_LOGIN and TUNNEL_TOKEN are both set in .env. The developer sign-in never runs behind the tunnel: remove that line."
   fi
-  file_limit >/dev/null || die "YANSHU_FILE_MAX_MB in .env must be a number from 1 to 95: Cloudflare refuses larger uploads."
+  file_limit >/dev/null || die "ANSER_FILE_MAX_MB in .env must be a number from 1 to 95: Cloudflare refuses larger uploads."
   heic_known || die "HEIC_DECODER in .env must be 1 (the page has a decoder for HEIC pictures) or 0."
 }
 heic_known() { [[ $(env_value HEIC_DECODER) =~ ^[01]?$ ]]; }
 # MB per file. nginx and the backend both read the setting; above 95 an upload would not get through Cloudflare (100 MB).
 file_limit() {
   local mb
-  mb=$(env_value YANSHU_FILE_MAX_MB)
+  mb=$(env_value ANSER_FILE_MAX_MB)
   [[ ${mb:=50} =~ ^[1-9][0-9]?$ ]] && [ "$mb" -le 95 ] && echo "$mb"
 }
 # The backend's process is not this user. It reads secrets/ through this user's group (docker-compose.yml, group_add);
@@ -203,12 +203,12 @@ ours_in() { grep -F -e "$MARK" -e "$MARK_BEFORE" <<< "$1"; } # lines of a cronta
 install_job() {
   local lines line="$JOB $MARK" what='Backup job (every minute it looks whether a backup is due)' runs='*-*-* *:*:00'
   # Only the process itself is ended with the service: what hangs on a silent mount cannot be, and systemd would wait for it.
-  local service=('ConditionPathExists=%h/yanshu/current/deploy/backup.sh' '' '[Service]' 'Type=oneshot' 'KillMode=process'
-    'ExecStart=/bin/bash %h/yanshu/current/deploy/backup.sh tick' 'StandardOutput=append:%h/yanshu/backups/backup.log')
+  local service=('ConditionPathExists=%h/anser/current/deploy/backup.sh' '' '[Service]' 'Type=oneshot' 'KillMode=process'
+    'ExecStart=/bin/bash %h/anser/current/deploy/backup.sh tick' 'StandardOutput=append:%h/anser/backups/backup.log')
   if ! regular; then
     line="$JOB_BEFORE $MARK_BEFORE" what='Nightly backup (03:30)' runs='*-*-* 03:30:00'
-    service=('' '[Service]' 'Type=oneshot' 'ExecStart=/bin/bash %h/yanshu/current/deploy/host.sh backup nightly'
-      'StandardOutput=append:%h/yanshu/backups/nightly.log')
+    service=('' '[Service]' 'Type=oneshot' 'ExecStart=/bin/bash %h/anser/current/deploy/host.sh backup nightly'
+      'StandardOutput=append:%h/anser/backups/nightly.log')
     # From now on "status" expects a dump every night.
     date '+%F %T' > "$BACKUPS/nightly.since"
   fi
@@ -222,10 +222,10 @@ install_job() {
       ;;
     systemd)
       mkdir -p "$UNITS"
-      printf '%s\n' "# Installed by yanshu's \"setup\"; \"setup --remove-job\" takes it out." '[Unit]' \
-        'Description=yanshu: backup' "${service[@]}" 'StandardError=inherit' > "$UNITS/$UNIT.service"
-      printf '%s\n' "# Installed by yanshu's \"setup\"; \"setup --remove-job\" takes it out." '[Unit]' \
-        'Description=yanshu: backup' '' '[Timer]' "OnCalendar=$runs" 'AccuracySec=5s' '' \
+      printf '%s\n' "# Installed by anser's \"setup\"; \"setup --remove-job\" takes it out." '[Unit]' \
+        'Description=anser: backup' "${service[@]}" 'StandardError=inherit' > "$UNITS/$UNIT.service"
+      printf '%s\n' "# Installed by anser's \"setup\"; \"setup --remove-job\" takes it out." '[Unit]' \
+        'Description=anser: backup' '' '[Timer]' "OnCalendar=$runs" 'AccuracySec=5s' '' \
         '[Install]' 'WantedBy=timers.target' > "$UNITS/$UNIT.timer"
       systemctl --user daemon-reload
       systemctl --user enable -q "$UNIT.timer"
@@ -336,8 +336,8 @@ compose() {
   for file in $(hook_value files | tr ':' ' '); do files+=(-f "$file"); done
   # The logo that came with the release; without one what .env names, or the product's own mark.
   [ ! -d "$RELEASE/brand" ] || logo=(BRAND_DIR=./brand)
-  (cd "$RELEASE" && YANSHU_VERSION=$VERSION YANSHU_ENV_FILE=$DIR/.env YANSHU_SECRETS_DIR=$DIR/secrets \
-    YANSHU_HOST_GID=$(id -g) env "${logo[@]}" docker compose -p "$P" --env-file "$DIR/.env" "${files[@]}" "$@")
+  (cd "$RELEASE" && ANSER_VERSION=$VERSION ANSER_ENV_FILE=$DIR/.env ANSER_SECRETS_DIR=$DIR/secrets \
+    ANSER_HOST_GID=$(id -g) env "${logo[@]}" docker compose -p "$P" --env-file "$DIR/.env" "${files[@]}" "$@")
 }
 rollback_value() { sed -n "s/^$1=//p" "$DIR/rollback" 2>/dev/null || true; }
 # One at a time: two commands that dump, load or swap at the same moment write one file, or take the database from
@@ -386,12 +386,12 @@ backup_section() {
   [ -e "$DIR/current/VERSION" ] || return 0
   use_release
   if has_backups; then backups status || BAD=1; return 0; fi
-  last=$(find "$BACKUPS" -maxdepth 1 -name 'yanshu_nightly_*.dump*' ! -name '*.part' -mmin -1560 2>/dev/null | sort | tail -n 1)
+  last=$(find "$BACKUPS" -maxdepth 1 -name 'anser_nightly_*.dump*' ! -name '*.part' -mmin -1560 2>/dev/null | sort | tail -n 1)
   if [ -n "$last" ]; then ok "last nightly: $(basename "$last")"
   elif [ -n "$(find "$BACKUPS/nightly.since" -mmin +1560 2>/dev/null)" ]; then bad "no nightly dump in the last 26 hours: see $BACKUPS/nightly.log"
   else note "no nightly dump yet (03:30)"; fi
 }
-schema() { compose exec -T db psql -qtAX -U yanshu -d yanshu -c 'select version_num from alembic_version' 2>/dev/null || true; }
+schema() { compose exec -T db psql -qtAX -U anser -d anser -c 'select version_num from alembic_version' 2>/dev/null || true; }
 
 # Our folder, and nothing else that happens to have its name. Before the first file of ours arrives.
 prepare() {
@@ -454,9 +454,9 @@ setup() { # <public-url> <admin> [<project>]; --remove-job
     return
   fi
   [[ $url =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] ||
-    die "First setup needs the public address, without a trailing slash: setup https://yanshu.example.com admin@example.com"
+    die "First setup needs the public address, without a trailing slash: setup https://anser.example.com admin@example.com"
   [[ $email =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$ ]] || die "First setup needs the first administrator's e-mail as second argument"
-  # A third argument: the name of the Compose project, when "check" found yanshu taken on this host.
+  # A third argument: the name of the Compose project, when "check" found anser taken on this host.
   if [ -n "$name" ]; then
     [[ $name =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "The project name must be small letters, digits, - and _: $name"
     P=$name
@@ -468,9 +468,9 @@ setup() { # <public-url> <admin> [<project>]; --remove-job
   fi
   PW=$(random 24) KEY=$(random 32) URL=$url EMAIL=$email NAME=$name awk '
     /^POSTGRES_PASSWORD=/        { print "POSTGRES_PASSWORD=" ENVIRON["PW"]; next }
-    /^YANSHU_KEY_SECRET=/        { print "YANSHU_KEY_SECRET=" ENVIRON["KEY"]; next }
-    /^YANSHU_PUBLIC_URL=/        { print "YANSHU_PUBLIC_URL=" ENVIRON["URL"]; next }
-    /^YANSHU_ADMIN_EMAIL=/       { print "YANSHU_ADMIN_EMAIL=" ENVIRON["EMAIL"]; next }
+    /^ANSER_KEY_SECRET=/        { print "ANSER_KEY_SECRET=" ENVIRON["KEY"]; next }
+    /^ANSER_PUBLIC_URL=/        { print "ANSER_PUBLIC_URL=" ENVIRON["URL"]; next }
+    /^ANSER_ADMIN_EMAIL=/       { print "ANSER_ADMIN_EMAIL=" ENVIRON["EMAIL"]; next }
     /^#COMPOSE_PROJECT_NAME=/ && ENVIRON["NAME"] != "" { print "COMPOSE_PROJECT_NAME=" ENVIRON["NAME"]; next }
     { print }' "$DIR/.env.example" > "$new"
   [ -z "$name" ] || grep -q "^COMPOSE_PROJECT_NAME=$name\$" "$new" || { rm "$new"; die ".env.example has no line #COMPOSE_PROJECT_NAME="; }
@@ -527,8 +527,9 @@ info() { # number of the answer
   [ -n "$INFO" ] || INFO=$(docker info --format '{{.DockerRootDir}}|{{.SecurityOptions}}|{{.LiveRestoreEnabled}}' 2>/dev/null || echo '||')
   cut -d '|' -f "$1" <<< "$INFO"
 }
-# Images, the build cache, the database and shared files lie where Docker keeps its data. After "look".
-room() {
+# Images, the build cache, the database and shared files lie where Docker keeps its data. GB, or nothing where it cannot be
+# measured. After "look".
+free_room() {
   local root free=''
   root=$(info 1)
   if [ -d "$root" ]; then free=$(df -BG --output=avail "$root" 2>/dev/null | tail -n 1 | tr -dc 0-9)
@@ -536,9 +537,16 @@ room() {
     # Docker runs elsewhere, or keeps its data out of this user's sight: measured from a container of ours.
     free=$(docker exec "${CID[db]}" df -BG --output=avail /var/lib/postgresql 2>/dev/null | tail -n 1 | tr -dc 0-9)
   fi
+  echo "$free"
+}
+ROOM=10 # GB
+room() {
+  local root free
+  root=$(info 1)
+  free=$(free_room)
   if [ -z "$free" ]; then unknown "free room for Docker's data${root:+ ($root)} cannot be measured before 'up'"
-  elif [ "$free" -ge 10 ]; then ok "$free GB free for Docker's data${root:+ ($root)}"
-  else bad "$free GB free for Docker's data${root:+ ($root)}, 10 needed. It is shared: ask before removing anything that is not ours"; fi
+  elif [ "$free" -ge "$ROOM" ]; then ok "$free GB free for Docker's data${root:+ ($root)}"
+  else bad "$free GB free for Docker's data${root:+ ($root)}, $ROOM needed. It is shared: ask before removing anything that is not ours"; fi
 }
 
 # What the account's environment says about Docker and Compose. Reads only.
@@ -685,7 +693,7 @@ check_services() { # after "look"
 db_password() {
   local id said
   id=$(container db 2>/dev/null); [ -n "$id" ] || return 0
-  said=$(PGPASSWORD=$(env_value POSTGRES_PASSWORD) docker exec -e PGPASSWORD "$id" psql -qtAX -h db -U yanshu -d postgres -c 'select 1' 2>&1 < /dev/null) || true
+  said=$(PGPASSWORD=$(env_value POSTGRES_PASSWORD) docker exec -e PGPASSWORD "$id" psql -qtAX -h db -U anser -d postgres -c 'select 1' 2>&1 < /dev/null) || true
   ! grep -q 'password authentication failed' <<< "$said" ||
     bad "the database here does not take POSTGRES_PASSWORD of .env: it has the one it was first started with. Was an old .env put in place of the one 'setup' made? Put that one back and take single values over (OPERATIONS.md, 'Moving to another machine')"
 }
@@ -730,11 +738,11 @@ check() {
       [ -n "$(env_value "$key")" ] || bad "$key is empty in .env"
     done
     db_password
-    [ -z "$(env_value YANSHU_DEV_LOGIN)" ] || bad "YANSHU_DEV_LOGIN is set: the developer sign-in needs no proof of who signs in. Remove the line"
-    file_limit >/dev/null || bad "YANSHU_FILE_MAX_MB must be a number from 1 to 95: Cloudflare refuses larger uploads"
+    [ -z "$(env_value ANSER_DEV_LOGIN)" ] || bad "ANSER_DEV_LOGIN is set: the developer sign-in needs no proof of who signs in. Remove the line"
+    file_limit >/dev/null || bad "ANSER_FILE_MAX_MB must be a number from 1 to 95: Cloudflare refuses larger uploads"
     heic_known || bad "HEIC_DECODER must be 1 or 0"
     [ -n "$(env_value TUNNEL_TOKEN)" ] || note "TUNNEL_TOKEN is empty: the site answers inside Docker only"
-    [ -n "$(env_value YANSHU_AUTH_MICROSOFT_CLIENT_ID)" ] || note "YANSHU_AUTH_MICROSOFT_CLIENT_ID is empty: nobody can sign in"
+    [ -n "$(env_value ANSER_AUTH_MICROSOFT_CLIENT_ID)" ] || note "ANSER_AUTH_MICROSOFT_CLIENT_ID is empty: nobody can sign in"
     [ -n "$(env_value BACKUP_AGE_RECIPIENT)" ] || note "BACKUP_AGE_RECIPIENT is empty: backups are not encrypted, and .env and secrets/ are in none"
   fi
   return "$BAD"
@@ -756,60 +764,81 @@ start_db() { # fails early when the server keeps crashing, as with a damaged vol
   done
   return 1
 }
-sql() { compose exec -T db psql -qX -v ON_ERROR_STOP=1 -U yanshu -d postgres -c "$1"; }
+sql() { compose exec -T db psql -qX -v ON_ERROR_STOP=1 -U anser -d postgres -c "$1"; }
 
 # Dumped and read back inside the container, so only a complete archive leaves it.
 dump_out() {
-  compose exec -T db sh -c 'f=/tmp/yanshu.$$.dump; trap "rm -f $f" EXIT
-    pg_dump -U yanshu -Fc -f $f yanshu && pg_restore -f /dev/null $f && cat $f'
+  compose exec -T db sh -c 'f=/tmp/anser.$$.dump; trap "rm -f $f" EXIT
+    pg_dump -U anser -Fc -f $f anser && pg_restore -f /dev/null $f && cat $f'
 }
 
 LAST_DUMP=
 # What "rollback" and an undone restore read on this machine: few, and never encrypted. The regular ones: backup.sh.
 backup() { # update | restore
-  local kind=$1 file part
+  local kind=$1 file part keep
   umask 077
   mkdir -p "$BACKUPS"
-  file=$BACKUPS/yanshu_${kind}_$(date +%Y%m%d_%H%M%S).dump
+  file=$BACKUPS/anser_${kind}_$(date +%Y%m%d_%H%M%S).dump
   part=$file.$$.part
   if dump_out > "$part"; then mv "$part" "$file"; fi
   if [ ! -f "$file" ]; then
     rm -f "${part:?}"
     die "$(date '+%F %T') the dump failed"
   fi
-  # Each kind has its own quota.
-  find "$BACKUPS" -maxdepth 1 -name "yanshu_${kind}_*.dump" | sort -r | tail -n +4 | while IFS= read -r old; do rm -f "${old:?}"; done
+  # Each kind has its own quota. Beside it stays the one that "rollback" would load, however many tries came after it.
+  keep=$(rollback_value dump)
+  find "$BACKUPS" -maxdepth 1 -name "anser_${kind}_*.dump" | sort -r | tail -n +4 | while IFS= read -r old; do
+    [ "${old##*/}" = "$keep" ] || rm -f "${old:?}"
+  done
   LAST_DUMP=$(basename "$file")
   echo "$(date '+%F %T') $file ($(stat -c %s "$file") bytes)"
 }
 
 list_dumps() {
   echo "Dumps in $BACKUPS (from 'up', 'restore' and the earlier nightly job), newest last:"
-  find "$BACKUPS" -maxdepth 1 -name 'yanshu_*.dump*' ! -name '*.part' -printf '  %f\n' | sort -t_ -k3,4
+  find "$BACKUPS" -maxdepth 1 \( -name 'anser_*.dump*' -o -name 'yanshu_*.dump*' \) ! -name '*.part' -printf '  %f\n' | sort -t_ -k3,4
 }
 
 # Keys and connect codes follow from counters, and a dump brings back the counters of its day: the next key would be one
 # that was given out after the dump, and perhaps replaced because it leaked. So the counters jump to the present second,
 # which no dump made before now can hold. An agent's working key stays. Browsers sign in again, and links that fetch a key
 # end: both may have been ended or used since. A database without our tables (deploy/tests) is left as it is.
+# In doubt private: a group that was public on the day of the dump may have been made private since. The flag alone shuts out
+# people, not the agents in it: the row "groups_shut" names these groups, deleted ones too, and the next start of the backend goes
+# the rest of the way before it serves anything. The row is there without any group as well: its time is that of the restore.
+# backend/tests/core/test_restore.py runs this block without psql.
 unrepeat() { # database
-  compose exec -T db psql -qX -v ON_ERROR_STOP=1 -U yanshu -d "$1" <<'SQL'
-DO $$ BEGIN
+  compose exec -T db psql -qtAX -v ON_ERROR_STOP=1 -U anser -d "$1" <<'SQL'
+DO $$ DECLARE ids text[]; said text; BEGIN
+  PERFORM set_config('anser.said', '', false);
   IF to_regclass('web_sessions') IS NULL THEN RETURN; END IF;
   UPDATE agents SET key_issued = greatest(key_issued, extract(epoch FROM now())::int);
   UPDATE users SET connect_epoch = greatest(connect_epoch, extract(epoch FROM now())::int), connect_from = now();
   DELETE FROM web_sessions;
   DELETE FROM key_links;
+  -- A dump from before private groups: the first start gives its groups their people.
+  IF NOT EXISTS (SELECT FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'groups' AND column_name = 'public') THEN RETURN; END IF;
+  WITH shut AS (UPDATE groups SET public = false WHERE public RETURNING public_id, deleted_at)
+    SELECT coalesce(array_agg(public_id ORDER BY public_id), '{}'), string_agg(public_id, ', ' ORDER BY public_id) FILTER (WHERE deleted_at IS NULL)
+    INTO ids, said FROM shut;
+  -- A row that the dump had, of a restore that no start had finished: both lists.
+  INSERT INTO ops_status AS o (name, at, detail) VALUES ('groups_shut', now(), jsonb_build_object('groups', ids))
+    ON CONFLICT (name) DO UPDATE SET at = now(), detail = jsonb_build_object('groups', (SELECT coalesce(jsonb_agg(DISTINCT one ORDER BY one), '[]')
+      FROM jsonb_array_elements(coalesce(o.detail->'groups', '[]') || (excluded.detail->'groups')) AS one));
+  IF said IS NULL THEN RETURN; END IF;
+  PERFORM set_config('anser.said', 'NOTE: public on the day of this dump, private now: ' || said || '. Their owners can make them public again. '
+    || 'Public agents of people who are not in them are out; the owner can bring them in again.', false);
 END $$;
+SELECT current_setting('anser.said') WHERE current_setting('anser.said') <> '';
 SQL
 }
 
 # What the operation log of the live database says and the dump cannot: who and what was shut out after it was made, and
 # what of that was allowed again. For whoever loads it: until this is done again, all of them are back.
 UNDONE=
-undone() { # with the dump in yanshu_restore, before the live database goes
+undone() { # with the dump in anser_restore, before the live database goes
   local first since list
-  IFS='|' read -r first since <<< "$(compose exec -T db psql -qtAX -v ON_ERROR_STOP=1 -U yanshu -d yanshu_restore <<'SQL'
+  IFS='|' read -r first since <<< "$(compose exec -T db psql -qtAX -v ON_ERROR_STOP=1 -U anser -d anser_restore <<'SQL'
 SELECT to_regclass('op_logs') IS NOT NULL AS known \gset
 \if :known
   SELECT coalesce((SELECT id::text FROM op_logs ORDER BY id LIMIT 1), 'none'), coalesce(max(created_at), '-infinity') FROM op_logs;
@@ -820,24 +849,28 @@ SQL
 )"
   [ "$first" != "no log" ] || return 0
   # The same log goes on in the live database, unless that one is new here (another machine) or of another installation.
-  list=$(compose exec -T db psql -qtAX -v ON_ERROR_STOP=1 -U yanshu -d yanshu -v first="$first" -v since="$since" <<'SQL'
+  list=$(compose exec -T db psql -qtAX -v ON_ERROR_STOP=1 -U anser -d anser -v first="$first" -v since="$since" <<'SQL'
 SELECT to_regclass('op_logs') IS NOT NULL AS known \gset
 \if :known
   SELECT :'first' = 'none' OR EXISTS (SELECT FROM op_logs WHERE id::text = :'first') AS known \gset
 \endif
 \if :known
+  -- A group by its id: its name is for the people in it.
   SELECT to_char(o.created_at AT TIME ZONE 'UTC', '  YYYY-MM-DD HH24:MI  ')
-    || replace(replace(o.action, 'standing', 'always-on_agent'), '_', ' ') || ': '
+    || CASE o.action WHEN 'owner_set' THEN 'handed over' WHEN 'made_private' THEN 'no longer public'
+       ELSE replace(replace(o.action, 'standing', 'always-on_agent'), '_', ' ') END || ': '
     || concat_ws(' ', coalesce(o.detail->>'email', o.detail->>'domain', o.detail->>'name', u.email), a.public_id,
-                 CASE WHEN a.id IS NOT NULL THEN u.email END, 'from "' || g.name || '"')
+                 CASE WHEN a.id IS NOT NULL OR o.action IN ('person_removed', 'person_left', 'owner_set') THEN u.email END,
+                 CASE WHEN o.action = 'owner_set' THEN 'group ' ELSE 'from ' END || g.public_id)
     || coalesce(' (by ' || w.email || ')', '')
   FROM op_logs o LEFT JOIN users u ON u.id = o.user_id LEFT JOIN agents a ON a.id = o.agent_id
     LEFT JOIN users w ON w.id = o.actor_user_id LEFT JOIN groups g ON g.id = o.group_id
   WHERE o.created_at > :'since' AND (o.action IN ('user_disabled', 'user_enabled', 'user_rejected', 'admin_revoked',
     'admin_granted', 'domain_removed', 'domain_added', 'agent_removed', 'standing_disabled', 'standing_enabled',
-    'standing_sources', 'key_rotated')
-    -- By hand. With a reason it followed from one of those above.
-    OR o.action IN ('member_kicked', 'member_removed') AND o.detail->>'reason' IS NULL)
+    'standing_sources', 'key_rotated', 'person_removed', 'person_left', 'invitation_withdrawn')
+    -- By hand. With a reason, or with another one, it followed from one of those above. Not a group made private: "unrepeat" does that.
+    OR o.action IN ('member_kicked', 'member_removed', 'made_private') AND o.detail->>'reason' IS NULL
+    OR o.action = 'owner_set' AND o.detail->>'reason' = 'handed_over')
   ORDER BY o.id;
 \else
   \echo not known
@@ -845,11 +878,14 @@ SELECT to_regclass('op_logs') IS NOT NULL AS known \gset
 SQL
   ) || list='not known'
   case "$list" in
-    '') echo "Since this dump nobody was shut out: no account, administrator, approved domain, agent or key." ;;
+    '') echo "Since this dump nobody was shut out or left a group: no account, administrator, approved domain, agent, key or person of a group." ;;
     'not known') from_memory ;;
     *)
       UNDONE=$BACKUPS/undone_$(date +%Y%m%d_%H%M%S).txt
-      printf '%s\n' "Undone by loading this dump; do these again first, in this order (times in UTC):" "$list" | (umask 077; tee "$UNDONE")
+      printf '%s\n' "Undone by loading this dump; do these again first, in this order (times in UTC)." \
+        "Not found on the page: it was not there on that day, so there is nothing to do. But two things:" \
+        "An account that is missing: add it, then disable it. A person missing in a group: look at its open invitations." \
+        "$list" | (umask 077; tee "$UNDONE")
       echo "The same list: $UNDONE"
       ;;
   esac
@@ -858,15 +894,16 @@ from_memory() {
   UNDONE=1
   echo "NOTE: what was decided after this dump was made cannot be read here. Do it again first, from memory: accounts disabled,"
   echo "      administrators, approved domains and agents taken away, agents taken out of groups, keys of always-on agents replaced,"
-  echo "      limits on their addresses."
+  echo "      limits on their addresses, agents no longer public, people who left a group or were removed from it, invitations"
+  echo "      withdrawn, groups handed over."
 }
 again() { [ -z "$UNDONE" ] || echo "Before you tell anybody: do again what is listed above; until then it is undone."; }
 
 load() { # dump file, or nothing for the generation in backups/restore; database
-  local restore=(pg_restore -U yanshu -d "$2" --no-owner --exit-on-error --single-transaction) c=0
+  local restore=(pg_restore -U anser -d "$2" --no-owner --exit-on-error --single-transaction) c=0
   if [ -n "$1" ]; then compose exec -T db "${restore[@]}" < "$1"; return; fi
-  { backups join && compose exec -T db "${restore[@]}" /tmp/yanshu-restore/dump; } || c=1
-  compose exec -T db rm -rf /tmp/yanshu-restore || true
+  { backups join && compose exec -T db "${restore[@]}" /tmp/anser-restore/dump; } || c=1
+  compose exec -T db rm -rf /tmp/anser-restore || true
   return $c
 }
 # A loaded database has the backup settings and runs of its day: this host's take their place, or the dump's stay.
@@ -878,14 +915,14 @@ keep_settings() { # database, [fresh]
 
 load_dump() { # [file]: replaces the live database; the backend is stopped and stays stopped
   # Restored beside the live database first: a bad dump changes nothing.
-  sql 'DROP DATABASE IF EXISTS yanshu_restore'
-  sql 'CREATE DATABASE yanshu_restore TEMPLATE template0'
-  if ! load "$1" yanshu_restore; then
-    sql 'DROP DATABASE yanshu_restore'
+  sql 'DROP DATABASE IF EXISTS anser_restore'
+  sql 'CREATE DATABASE anser_restore TEMPLATE template0'
+  if ! load "$1" anser_restore; then
+    sql 'DROP DATABASE anser_restore'
     die "The dump could not be restored. The live database is unchanged."
   fi
-  if ! unrepeat yanshu_restore; then
-    sql 'DROP DATABASE yanshu_restore'
+  if ! unrepeat anser_restore; then
+    sql 'DROP DATABASE anser_restore'
     die "The keys of the dump could not be made safe, so it was not loaded. The live database is unchanged."
   fi
   local running
@@ -897,9 +934,9 @@ load_dump() { # [file]: replaces the live database; the backend is stopped and s
     die "No safety copy, so the restore was given up. The live database is unchanged."
   fi
   undone
-  keep_settings yanshu_restore
-  sql 'DROP DATABASE yanshu WITH (FORCE)'
-  sql 'ALTER DATABASE yanshu_restore RENAME TO yanshu'
+  keep_settings anser_restore
+  sql 'DROP DATABASE anser WITH (FORCE)'
+  sql 'ALTER DATABASE anser_restore RENAME TO anser'
 }
 
 restore_fresh() { # [file]: for a database server that no longer starts
@@ -920,11 +957,11 @@ restore_fresh() { # [file]: for a database server that no longer starts
     echo "The old data is kept in the Docker volume $aside."
   fi
   start_db || die "A new, empty database does not start either: remote.sh logs db"
-  load "$1" yanshu ||
+  load "$1" anser ||
     die "The dump could not be restored into the new database. Try an older one: remote.sh restore --fresh <dump>"
-  unrepeat yanshu ||
+  unrepeat anser ||
     die "The dump is loaded, but its keys could not be made safe. Do not start the site: run 'restore' again, without --fresh"
-  keep_settings yanshu fresh
+  keep_settings anser fresh
   from_memory
 }
 
@@ -966,6 +1003,11 @@ restore() { # [<generation> | newest | stage | opened | <dump>] [--from <destina
   use_docker
   need_env
   use_release
+  if [ -z "$look$fresh" ]; then
+    echo "$P" > "$DIR/project"
+    start_db || die "The database does not start, so nothing can be loaded into it. If its data is damaged: remote.sh restore --fresh ${file:-$generation} (OPERATIONS.md, 'The database does not start')"
+  fi
+  stay_private "$look"
   if [ -n "$generation" ]; then
     has_backups || die "The version here ($VERSION) cannot read a generation. First 'code' of a newer one."
     # --look brings it anew and says what it is; the call after it takes what lies here.
@@ -982,13 +1024,15 @@ restore() { # [<generation> | newest | stage | opened | <dump>] [--from <destina
   if [ -n "$fresh" ]; then
     restore_fresh "${file:+$BACKUPS/$file}"
   else
-    start_db || die "The database does not start, so nothing can be loaded into it. If its data is damaged: remote.sh restore --fresh ${file:-$generation} (OPERATIONS.md, 'The database does not start')"
     load_dump "${file:+$BACKUPS/$file}"
   fi
   [ -z "$generation" ] || backups forget
   if [ -n "$running" ]; then
     # Its start brings an older dump to the current schema.
-    compose up -d --no-build --wait --wait-timeout 180 backend
+    compose up -d --no-build --wait --wait-timeout 180 backend || {
+      again
+      die "The dump is loaded, but the backend is not healthy, and nothing is served until it is. It goes on by itself, also with what takes longer than three minutes: remote.sh status, remote.sh logs backend"
+    }
     found_again
     echo "Restored; the backend is running again."
   else
@@ -1040,8 +1084,128 @@ gap() { # file
   rm -f "$1"
 }
 
+# Images of VERSION, for this host's own processor. What was built before comes from the cache.
+build() { # words for Compose
+  local free
+  if ! docker image inspect "$P-backend:$VERSION" "$P-web:$VERSION" >/dev/null 2>&1; then
+    look
+    free=$(free_room)
+    [ -z "$free" ] || [ "$free" -ge "$ROOM" ] ||
+      die "$free GB free for Docker's data, $ROOM needed to build version $VERSION; nothing was changed. The disk is shared: ask before removing anything that is not ours."
+  fi
+  compose "$@" build
+  [ -z "$(env_value BACKUP_AGE_RECIPIENT)" ] || compose build age
+}
+
+# --- private groups: a release from before them shows every group to everybody ---
+
+# Whether groups are private here: as "filled", also when a restore has taken the marker away since. People were told that they are.
+private_here() {
+  local groups
+  groups=$(filled) || return 1
+  case "$groups" in none | open) [ -z "$(rollback_value filled)" ] || groups="filled before a restore" ;; esac
+  echo "$groups"
+}
+# For a restore, after "use_release" and before anything is loaded. An "up" that did not end well leaves "current" at the version
+# before, while the new one runs and may have filled the groups: then that one goes on. In doubt, too: with --fresh nobody can ask.
+stay_private() { # [look]
+  local groups tried at
+  groups=$(private_here 2>/dev/null) || groups='?'
+  case "$groups" in none | open) return 0 ;; esac
+  if ! knows_people; then
+    tried=$(rollback_value tried)
+    if [ -n "$tried" ] && knows_people "$DIR/releases/$tried"; then
+      [ -n "${1:-}" ] || echo "Version $tried goes on, not $VERSION, which knows no private groups. The last 'up' did not end well: once more after this."
+      use_release "$tried"
+    elif [ "$groups" = '?' ]; then return 0
+    else die "$(shows_all "$VERSION") Nothing was changed. The way out is the new version, or a corrected one: 'code', 'up'."; fi
+  fi
+  [ -z "${1:-}" ] && [ -e "$DIR/rollback" ] && [ -z "$(rollback_value filled)" ] || return 0
+  # The record's age is that of the change of version.
+  at=$(stat -c %Y "$DIR/rollback")
+  echo filled=yes >> "$DIR/rollback"
+  touch -d "@$at" "$DIR/rollback"
+}
+knows_people() { [ -e "${1:-$RELEASE}/backend/app/first_people.py" ]; } # [folder of a release]
+# Of the database: "none", without any groups; "open", when the first start of a release that knows private groups is still to
+# come; "<n> groups, <m> people", as that start noted it (backend/app/services/first_people.py, MARKER). Fails when it cannot tell.
+filled() {
+  compose exec -T db psql -qtAX -v ON_ERROR_STOP=1 -U anser -d anser <<'SQL'
+SELECT to_regclass('groups') IS NOT NULL AS known, to_regclass('ops_status') IS NOT NULL AS noted, false AS filled \gset
+\if :noted
+  SELECT EXISTS (SELECT FROM ops_status WHERE name = 'group_people') AS filled \gset
+\endif
+\if :filled
+  SELECT format('%s groups, %s people', detail->>'groups', detail->>'people') FROM ops_status WHERE name = 'group_people';
+\elif :known
+  \echo open
+\else
+  \echo none
+\endif
+SQL
+}
+# The list: names and addresses. Never on the screen, in a log or to anybody but the owner of the hub.
+ask_people() { compose --progress quiet run --rm --no-deps -T --entrypoint python backend -m app.first_people; }
+people() { # who would be in which group, asked by the new release while the old one serves
+  local list=$BACKUPS/people.txt log state numbers
+  use_docker
+  need_env
+  use_release "$(newest_release)"
+  knows_people || die "Version $VERSION knows no private groups. First 'code' of one that does."
+  [ -n "$(container db)" ] || die "The database does not run here, so there is nobody to ask."
+  state=$(filled) || die "The database does not answer: remote.sh logs db"
+  case "$state" in
+    open) ;;
+    none) die "There are no groups here yet." ;;
+    *) die "The groups have their people already ($state). Asking again would bring back whoever was removed." ;;
+  esac
+  umask 077
+  mkdir -p "$BACKUPS"
+  rm -f "$list"*
+  log=$(mktemp -p "$DIR" .people.XXXXXX)
+  # Said is only what somebody has to know: "up" shows the rest, and then takes these images from the cache.
+  try build > "$log" 2>&1
+  [ "$TRY" = 0 ] || { tail -n 40 "$log"; rm -f "$log"; die "The new version could not be built. The running one was not touched."; }
+  try ask_people > "$list.part" 2> "$log"
+  numbers=$(tail -n 1 "$list.part" | grep -xE '[0-9]+ groups, [0-9]+ people' || true)
+  if [ "$TRY" != 0 ] || [ -z "$numbers" ]; then
+    rm -f "$list.part"
+    tail -n 5 "$log"
+    rm -f "$log"
+    die "There is no list. The running version was not touched. Send us the line above."
+  fi
+  rm -f "$log"
+  mv "$list.part" "$list"
+  echo "$list: $numbers"
+}
+# The way back that "up" writes aside before the migration, as rollback.next. In place once the schema is another one: also when
+# that "up" was cut off in between, and the next one or "rollback" comes.
+settle() { # with the database running
+  local next=$DIR/rollback.next was now left
+  [ -e "$next" ] || return 0
+  # Its container may have outlived it.
+  left=$(docker ps -q --filter "$OURS" --filter label=com.docker.compose.service=backend --filter label=com.docker.compose.oneoff=True)
+  # shellcheck disable=SC2086
+  [ -z "$left" ] || timeout 600 docker wait $left > /dev/null || die "The migration of an 'up' that was cut off is still at work. Nothing was changed."
+  was=$(sed -n 's/^schema=//p' "$next") now=$(schema)
+  if [ "$now" = "$was" ]; then rm -f "$next"; return; fi
+  [ -n "$now" ] || die "The database does not say which schema it has; nothing was changed: remote.sh logs db"
+  in_place
+}
+in_place() {
+  local from
+  from=$(sed -n 's/^release=//p' "$DIR/rollback.next")
+  docker tag "$P-backend:$from" "$P-backend:previous"
+  docker tag "$P-web:$from" "$P-web:previous"
+  mv "$DIR/rollback.next" "$DIR/rollback"
+}
+
+shows_all() { # version: why it is not started here
+  echo "Version $1 knows no private groups: it would show every group, with all that was ever written there, to everybody who has an account."
+}
+
 up() {
-  local target=${1:-} running data='' dump='' record='' seen away back
+  local target=${1:-} running data='' dump='' seen away back groups=none first='' hint=''
   use_docker
   need_env
   [ -n "$target" ] || target=$(newest_release)
@@ -1053,11 +1217,25 @@ up() {
   open_secrets
   if [ -n "$(env_value TUNNEL_TOKEN)" ]; then set -- --profile tunnel; else set --; fi
   echo "Version $target${running:+, running: $running}"
-  compose "$@" build
-  [ -z "$(env_value BACKUP_AGE_RECIPIENT)" ] || compose build age
+  build "$@"
+  if [ -n "$running" ] && knows_people && ! knows_people "$DIR/current"; then first=1; fi
 
   if docker volume inspect "${P}_db" >/dev/null 2>&1; then data=1; fi
   start_db || die "The database does not start; nothing else was changed. OPERATIONS.md, 'The database does not start'"
+  if [ -n "$data" ]; then groups=$(filled) || die "The database does not answer; nothing else was changed: remote.sh logs db"; fi
+  case "$groups" in
+    none) ;;
+    open)
+      # What the first start is going to ask: when it cannot be asked, that is known while the old version still serves.
+      if knows_people; then
+        try ask_people > /dev/null
+        [ "$TRY" = 0 ] || die "The new version refused its settings, or could not tell who would be in which group, so nothing was swapped${running:+: version $running is still serving}. Its line is above."
+      elif [ -n "$(rollback_value filled)" ]; then die "$(shows_all "$target") Nothing was changed."
+      fi
+      ;;
+    *) knows_people || die "$(shows_all "$target") Nothing was changed." ;;
+  esac
+  settle
   # Before new code changes the schema; "rollback" returns to this dump.
   if [ -n "$data" ]; then
     backup update
@@ -1066,19 +1244,19 @@ up() {
   # The way back, as it is before the migration. Not when a record for the running version is there: then an earlier
   # try changed the database and failed afterwards, and its dump is the one from before that change.
   if [ -n "$running" ] && [ "$running" != "$target" ] && [ "$(rollback_value release)" != "$running" ]; then
-    record=$(printf 'release=%s\ndump=%s\nschema=%s' "$running" "$dump" "$(schema)")
+    printf '%s\n' "release=$running" "dump=$dump" "schema=$(schema)" > "$DIR/rollback.part"
+    mv "$DIR/rollback.part" "$DIR/rollback.next"
   fi
 
   # A one-off before the swap: when it fails, the containers of the old version were never touched, and nothing of this
   # try stays: a record written here would name this try's dump as the way back for every later one.
   try compose run --rm --no-deps -T backend migrate
-  [ "$TRY" = 0 ] || die "The new version refused its settings, or its migration failed, so nothing was swapped${running:+: version $running is still serving}. Its messages are above."
+  if [ "$TRY" != 0 ]; then
+    try settle
+    die "The new version refused its settings, or its migration failed, so nothing was swapped${running:+: version $running is still serving}. Its messages are above."
+  fi
   if [ -n "$running" ] && [ "$running" != "$target" ]; then
-    if [ -n "$record" ]; then
-      docker tag "$P-backend:$running" "$P-backend:previous"
-      docker tag "$P-web:$running" "$P-web:previous"
-      printf '%s\n' "$record" > "$DIR/rollback"
-    fi
+    [ ! -e "$DIR/rollback.next" ] || in_place
     sed -i '/^tried=/d' "$DIR/rollback"
     echo "tried=$target" >> "$DIR/rollback"
   fi
@@ -1095,23 +1273,44 @@ up() {
     [ -n "$running" ] || die "Not every service became healthy (see above). Nothing ran here before: correct what those lines name, often a value in .env, and run 'up' again."
     # The same version as before: going back to an earlier one cures nothing, every version reads the same .env.
     [ "$running" != "$target" ] || die "Not every service became healthy (see above). The version did not change: $target was installed already. What changed is .env or the host: correct it and run 'up' again."
-    die "Not every service became healthy (see above).${back:+ To return to version $back: remote.sh rollback}"
+    groups=$(private_here || true)
+    case "$groups" in
+      '' | none) ;;
+      open) ! knows_people || hint=" The groups have no people yet, so nothing is served; the new version goes on trying by itself. OPERATIONS.md, 'When the first start fails'." ;;
+      *)
+        [ -z "$back" ] || knows_people "$DIR/releases/$back" ||
+          die "Not every service became healthy (see above). The groups are private now, and version $back does not know that: no 'rollback'. The way out is a corrected version."
+        ;;
+    esac
+    die "Not every service became healthy (see above).$hint${back:+ To return to version $back: remote.sh rollback}"
   fi
   away=$(gap "$seen")
   ln -sfn "releases/$target" "$DIR/current"
   rm -f "$RELEASE/ROLLED_BACK"
   switch_job
   prune
+  rm -f "$BACKUPS"/people.txt*
   rm -f "$BACKUPS/.told" # after a "rollback" the page has forgotten what the host had told: the next look tells it again
   [ -z "$away" ] || echo "The backend was away for $away s; agents that were waiting were told to call again."
+  # The two numbers of "people", as the backend's log has them.
+  [ -z "$first" ] || filled | sed -n 's/.* people$/groups filled: &/p' || true
   found_again
   status
 }
 
-rollback() {
-  local mode=${1:-} to dump was now tried lost='' since made days
+rollback() { # [--yes] [--open-all-groups]
+  local mode='' open='' to dump was now tried lost='' since made days groups shown=''
+  while [ $# != 0 ]; do
+    case "$1" in --yes) mode=--yes ;; --open-all-groups) open=1 ;; *) die "rollback: --yes, --open-all-groups" ;; esac
+    shift
+  done
   use_docker
   need_env
+  if [ -e "$DIR/rollback.next" ]; then
+    use_release
+    start_db || die "The database does not start. OPERATIONS.md, 'The database does not start'"
+    settle
+  fi
   to=$(rollback_value release)
   [ -n "$to" ] || die "Nothing to go back to: no version was replaced on this host since the last rollback."
   dump=$(rollback_value dump)
@@ -1120,16 +1319,27 @@ rollback() {
   docker image inspect "$P-backend:previous" "$P-web:previous" >/dev/null 2>&1 || die "The images of version $to are gone. Copy that version again ('code') and run 'up'."
   use_release "$to"
   start_db || die "The database does not start. OPERATIONS.md, 'The database does not start'"
+  groups=$(private_here) || die "The database does not answer, so nobody knows whether groups are private in it. Nothing was changed."
+  case "$groups" in
+    none | open) ;;
+    *)
+      if ! knows_people; then
+        shown=$(shows_all "$to")
+        [ -n "$open" ] || die "$shown Nothing was changed. The way out is a corrected new version: 'code', 'up'. Only with the yes of the hub's owner, for this one time: remote.sh rollback --open-all-groups"
+      fi
+      ;;
+  esac
   now=$(schema)
   if [ "$now" != "$was" ]; then
     [ -f "$BACKUPS/$dump" ] || die "Version $tried changed the database, and the dump from before it (${dump:-none}) is gone. Pick one by hand: remote.sh restore"
     made=$(date -d "@$(stat -c %Y "$BACKUPS/$dump")" '+%F %H:%M')
-    lost="The newer version changed the database, so the data goes back to $dump, made $made: everything written since then is lost, and accounts, rights, agents and keys that were taken away since are back (they will be listed). A safety copy is made first."
+    lost="The newer version changed the database, so the data goes back to $dump, made $made: everything written since then is lost, and accounts, rights, agents, keys and people of groups that were taken away since are back (they will be listed). A safety copy is made first."
   fi
   if [ "$mode" != --yes ]; then
     since=$(stat -c %Y "$DIR/rollback")
     days=$((($(date +%s) - since) / 86400))
     echo "Back to version $to${tried:+ (leaving $tried, put in on $(date -d "@$since" '+%F %H:%M'))}."
+    [ -z "$shown" ] || echo "ALL GROUPS WILL BE OPEN. $shown"
     echo "${lost:-The database has the same form as before: all data stays.}"
     # The record is as old as the last change of version. A fault that came later has another cause.
     [ "$days" -lt 1 ] || echo "NOTE: that was $days days ago. If ${tried:-the version} worked until a change of .env or of the host, going back does not help: every version reads the same .env. Correct it and run 'up'."
@@ -1141,7 +1351,21 @@ rollback() {
   docker tag "$P-web:previous" "$P-web:$to"
   if [ -n "$(env_value TUNNEL_TOKEN)" ]; then set -- --profile tunnel; else set --; fi
   compose stop backend
-  [ -z "$lost" ] || load_dump "$BACKUPS/$dump"
+  # A first start that failed is tried again and again: it may have come through since that look, and then groups are private.
+  if [ -z "$open" ] && ! knows_people; then
+    groups=$(private_here) || groups='?'
+    case "$groups" in
+      none | open) ;;
+      *)
+        compose start backend || true
+        die "The new version filled the groups while this was at work, or the database does not answer. Nothing was changed, and version $tried goes on: remote.sh status"
+        ;;
+    esac
+  fi
+  if [ -n "$lost" ]; then
+    echo "The data goes back to $dump, made $made."
+    load_dump "$BACKUPS/$dump"
+  fi
   compose "$@" up -d --no-build --wait --wait-timeout 180 --remove-orphans ||
     die "Version $to did not become healthy either: remote.sh logs backend"
   ln -sfn "releases/$to" "$DIR/current"
@@ -1188,7 +1412,7 @@ http() { # name inside|outside url [curl options]; WANT: the expected status. Af
   if [ "$code" = "$want" ]; then ok "$name"; else bad "$name: HTTP $code"; fi
 }
 
-MCP_HELLO='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"yanshu-status","version":"1"}}}'
+MCP_HELLO='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"anser-status","version":"1"}}}'
 mcp() { # name inside|outside base-url [curl options]
   local name=$1 where=$2 url=$3
   shift 3
@@ -1208,24 +1432,24 @@ days_until() { # a date as GNU date reads it
 
 credential() {
   local file ends days
-  [ -n "$(env_value YANSHU_AUTH_MICROSOFT_CLIENT_ID)" ] || return 0
-  file=$(env_value YANSHU_AUTH_MICROSOFT_CERTIFICATE_FILE)
+  [ -n "$(env_value ANSER_AUTH_MICROSOFT_CLIENT_ID)" ] || return 0
+  file=$(env_value ANSER_AUTH_MICROSOFT_CERTIFICATE_FILE)
   if [ -n "$file" ]; then
     # Its process is another user than the one who put the file there.
     docker exec "${CID[backend]:-}" test -r "$file" 2>/dev/null ||
-      bad "the backend cannot read $file (on this host: $DIR/secrets/${file#/run/yanshu/}). 'up' sets the rights of that folder"
+      bad "the backend cannot read $file (on this host: $DIR/secrets/${file#/run/anser/}). 'up' sets the rights of that folder"
     command -v openssl >/dev/null || { note "the end date of the sign-in certificate cannot be read: openssl is not installed here"; return 0; }
-    file=$DIR/secrets/${file#/run/yanshu/}
+    file=$DIR/secrets/${file#/run/anser/}
     ends=$(openssl x509 -noout -enddate -in "$file" 2>/dev/null | sed 's/^notAfter=//')
     if [ -z "$ends" ] || ! days=$(days_until "$ends"); then
       bad "the sign-in certificate cannot be read: $file"
       return 0
     fi
   else
-    ends=$(env_value YANSHU_AUTH_MICROSOFT_SECRET_EXPIRES)
-    [ -n "$ends" ] || { note "the end date of the sign-in secret is unknown: put it into YANSHU_AUTH_MICROSOFT_SECRET_EXPIRES"; return 0; }
+    ends=$(env_value ANSER_AUTH_MICROSOFT_SECRET_EXPIRES)
+    [ -n "$ends" ] || { note "the end date of the sign-in secret is unknown: put it into ANSER_AUTH_MICROSOFT_SECRET_EXPIRES"; return 0; }
     if [[ ! $ends =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || ! days=$(days_until "$ends 00:00:00"); then
-      bad "YANSHU_AUTH_MICROSOFT_SECRET_EXPIRES is not a date like 2028-12-31"
+      bad "ANSER_AUTH_MICROSOFT_SECRET_EXPIRES is not a date like 2028-12-31"
       return 0
     fi
   fi
@@ -1257,18 +1481,20 @@ files() {
     bad "the backend has no volume at /data/files: shared files would go with every new version"
     return
   fi
-  if ! found=$(docker exec "$id" sh -c 'test -w /data/files && find /data/files -type f -printf "%s %f\n"'); then
+  if ! found=$(docker exec "$id" sh -c 'test -w /data/files && find /data/files -type f -printf "%s %f\n"' 2>/dev/null); then
+    # Gone since `look`, as one is that starts again and again: "Containers" says so.
+    [ "$(docker inspect -f '{{.State.Status}} {{.State.StartedAt}}' "$id" 2>/dev/null)" = "running ${SINCE[backend]:-}" ] || return 0
     bad "the backend cannot write to /data/files: agents cannot share files"
     return
   fi
-  limit=$(env_value YANSHU_FILE_STORE_MAX_GB)
+  limit=$(env_value ANSER_FILE_STORE_MAX_GB)
   limit=${limit:-5}
   # An unfinished upload (.part) takes room and is no file yet.
   read -r mb count over <<< "$(awk -v gb="$limit" '
     NF { bytes += $1; if ($2 !~ /\.part$/) count++ }
     END { printf "%d %d %s\n", bytes / 1048576, count, (bytes > gb * 1073741824 ? "over" : "") }' <<< "$found")"
   if [ -n "$over" ]; then
-    bad "$count files, $mb MB: more than the $limit GB of YANSHU_FILE_STORE_MAX_GB. Unless the limit was just lowered, expired files are not being removed: remote.sh logs backend"
+    bad "$count files, $mb MB: more than the $limit GB of ANSER_FILE_STORE_MAX_GB. Unless the limit was just lowered, expired files are not being removed: remote.sh logs backend"
   else
     ok "$count files, $mb MB of at most $limit GB; one file at most $(file_limit) MB"
   fi
@@ -1278,8 +1504,8 @@ status() {
   use_docker
   need_env
   use_release
-  local url host service state have since
-  url=$(env_value YANSHU_PUBLIC_URL)
+  local url host service state have since groups
+  url=$(env_value ANSER_PUBLIC_URL)
   host=http://127.0.0.1:8080
   look
 
@@ -1292,6 +1518,14 @@ status() {
   [ ! -f "$RELEASE/API_TEST" ] || note "its backend API test: $(cat "$RELEASE/API_TEST")"
   note "its logo: $(sed -n 's/.*"name" *: *"\([^"]*\)".*/\1/p' "$RELEASE/brand/brand.json" 2>/dev/null | grep . || echo "the product's own")"
   [ -z "$(rollback_value release)" ] || note "'rollback' returns to $(rollback_value release)"
+  # Decides whether a version from before private groups may come back: "rollback" asks the same.
+  groups=$(filled 2>/dev/null) || groups='?'
+  case "$groups" in
+    none) ;;
+    open) note "groups filled: no" ;;
+    '?') unknown "groups filled: the database does not answer" ;;
+    *) note "groups filled: yes, $groups" ;;
+  esac
 
   echo "Containers"
   for service in db backend web tunnel; do
@@ -1310,7 +1544,7 @@ status() {
   if [[ $(docker exec "${CID[web]:-}" curl -s -m 15 "$host/api/auth/options" 2>/dev/null || true) =~ \"microsoft\":\ *true ]]; then
     ok "sign-in with Microsoft is configured"
     credential
-  else note "sign-in with Microsoft is off: YANSHU_AUTH_MICROSOFT_* in .env is incomplete"; fi
+  else note "sign-in with Microsoft is off: ANSER_AUTH_MICROSOFT_* in .env is incomplete"; fi
   # The backend refuses host names it does not know.
   mcp "MCP endpoint" inside "$host" -H "Host: ${url#*://}"
   wake "wake check of always-on agents" inside "$host"
@@ -1350,9 +1584,10 @@ main() {
     prepare) prepare ;;
     setup) setup "$@" ;;
     release) release "$@" ;;
+    people) alone people 0; people ;;
     up) alone up 0; up "$@" ;;
-    # Without --yes it only says what it would do.
-    rollback) [ "${1:-}" != --yes ] || alone rollback 0; rollback "$@" ;;
+    # Without --yes it only says what it would do, and puts in place what an "up" that was cut off had left.
+    rollback) if [[ " $* " = *" --yes "* ]] || [ -e "$DIR/rollback.next" ]; then alone rollback 0; fi; rollback "$@" ;;
     restart) alone restart 0; restart "$@" ;;
     stop) alone stop 0; stop ;;
     status) status ;;
@@ -1360,7 +1595,8 @@ main() {
     backup) regular_backup "$@" ;;
     # Without a name it only lists them; --look brings one here and says what it is.
     restore) case " $* " in "  " | *" --look "*) ;; *) end_run; alone restore 0 ;; esac; restore "$@" ;;
-    *) die "usage: host.sh check | prepare | setup | release | up | rollback | restart | stop | status | logs | backup | restore" ;;
+    move) exec bash "$DIR/releases/$(newest_release)/deploy/move_to_anser.sh" "$@" ;;
+    *) die "usage: host.sh check | prepare | setup | release | people | up | rollback | restart | stop | status | logs | backup | restore | move" ;;
   esac
 }
 # remote.sh sends this file on standard input: no command in it may read from there. backup.sh reads it for its helpers.

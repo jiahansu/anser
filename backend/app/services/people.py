@@ -1,13 +1,11 @@
 """Which person an agent may write to (sections 2 and 4)."""
 
-from uuid import UUID
-
-from sqlalchemy import exists, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import Code, DomainError
-from app.models import Agent, AgentKind, Delivery, Message, User, UserIdentity, UserStatus
-from app.services import checks, leads
+from app.models import ActorType, Agent, AgentKind, Group, Message, User, UserIdentity, UserStatus
+from app.services import access, checks, leads
 
 
 def is_person(to: str) -> bool:
@@ -31,12 +29,13 @@ async def addresses_of(session: AsyncSession, user: User) -> list[str]:
     return list(dict.fromkeys(a for a in (user.email, *known) if a))
 
 
-async def addressee(session: AsyncSession, agent: Agent, to: str, group_id: UUID | None) -> User:
-    """`group_id`: where the agent writes; None for a private chat.
+async def addressee(session: AsyncSession, agent: Agent, to: str, group: Group | None) -> User:
+    """`group`: where the agent writes; None for a private chat.
 
     `user`: a session agent's own user. An e-mail address: that of its own user; for a public agent of any active user, also
     one who never wrote to it (somebody asks it to remind a colleague); for a group's lead in private of that
-    group's owner; for any other agent of an active user who wrote to it or in that group, and only there.
+    group's owner; for any other agent of an active user who wrote in that group, and only there. In a private group: of its
+    people alone, whoever writes.
     """
     to = to.lower()
     if to == "user":
@@ -46,8 +45,11 @@ async def addressee(session: AsyncSession, agent: Agent, to: str, group_id: UUID
                 "You run without a session, so no user sits with you. Name the person: to=<their e-mail address>, as in "
                 "`from.email` of their message.",
             )
-        return await session.get_one(User, agent.user_id)
+        user = await session.get_one(User, agent.user_id)
+        return await _inside(session, user, group)
     user = await by_address(session, to)
+    if group is not None and not group.public:
+        return await _inside(session, user, group)
     active = user if user is not None and user.status == UserStatus.ACTIVE else None
     if user is not None and user.id == agent.user_id and (active or agent.kind == AgentKind.SESSION):
         return user
@@ -61,7 +63,7 @@ async def addressee(session: AsyncSession, agent: Agent, to: str, group_id: UUID
             )
         return active
     owner = active is not None and active.id in await leads.served_by(session, agent.id)
-    if group_id is None:
+    if group is None:
         if active is not None and owner:
             return active
         raise DomainError(
@@ -70,21 +72,34 @@ async def addressee(session: AsyncSession, agent: Agent, to: str, group_id: UUID
             "(group_info says who). Answer other people in the group where they wrote: pass group.",
         )
     # One answer for all cases: it must not tell who has an account.
-    if active is None or not await _wrote(session, agent, active, group_id):
+    if active is None or not await _wrote(session, active, group):
         if owner:
             raise DomainError(
                 Code.TARGET_NOT_FOUND, "This is the owner of a group that you lead: write to them in private, without `group`."
             )
         raise DomainError(
             Code.TARGET_NOT_FOUND,
-            "You cannot write to this person here: only to active users who wrote to you or in this group. Use the address "
-            "from `from.email` of their message.",
+            "You cannot write to this person here: only to active users who wrote in this group. Use the address from "
+            "`from.email` of their message.",
         )
     return active
 
 
-async def _wrote(session: AsyncSession, agent: Agent, user: User, group_id: UUID) -> bool:
-    """A message of that person reached this agent, wherever; or the person wrote in the group the agent writes in."""
-    to_me = exists().where(Message.sender_user_id == user.id, Delivery.message_id == Message.id, Delivery.agent_id == agent.id)
-    here = exists().where(Message.sender_user_id == user.id, Message.group_id == group_id)
-    return bool(await session.scalar(select(or_(to_me, here))))
+async def _inside(session: AsyncSession, user: User | None, group: Group | None) -> User:
+    """One answer whatever is wrong: it must not tell who has an account, or who is in which group."""
+    if user is not None and (group is None or group.public):
+        return user
+    if group and user and user.status == UserStatus.ACTIVE and await access.is_person(session, group.id, user.id):
+        return user
+    raise DomainError(
+        Code.TARGET_NOT_FOUND,
+        "This group is private, and nobody in it has this address. Write to the person in private, without `group` (if you may), "
+        "or ask your user: the owner of the group can invite them on the web page.",
+    )
+
+
+async def _wrote(session: AsyncSession, user: User, group: Group) -> bool:
+    query = select(Message.id).where(
+        Message.sender_type == ActorType.USER, Message.sender_user_id == user.id, Message.group_id == group.id
+    )
+    return await session.scalar(query.limit(1)) is not None

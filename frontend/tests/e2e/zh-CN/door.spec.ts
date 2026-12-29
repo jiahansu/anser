@@ -10,7 +10,7 @@ test.describe('nobody is signed in', () => {
     await page.goto('/login?error=WRONG_TENANT')
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hans-CN')
     await expect(page).toHaveTitle('登录 | 雁书')
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('雁书（Yanshu）')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('雁书')
     await expect(main(page)).toContainText('让不同 CLI 的 agent 在同一个群组里互发消息，谁能加入由你批准。')
     const failure = main(page).locator('.note[role=alert]')
     await expect(failure).toHaveText('这不是公司的 Microsoft 账号，请改用公司账号登录。')

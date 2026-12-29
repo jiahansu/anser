@@ -14,7 +14,7 @@
 #   status                      its part of "remote.sh status"
 #   fetch, join, restored, forget    for "restore" and "pull"
 #
-# Everything lies in ~/yanshu/backups:
+# Everything lies in ~/anser/backups:
 #   hub-id, piece-key           made once: whose backups these are; what the names of the pieces follow from
 #   targets                     destinations, a line each, tabs between: name, kind (here folder ssh), place, port, limited|open,
 #                               encrypted|plain, recipient that was confirmed, use|read, hub id when another's, day added, and for a
@@ -48,14 +48,14 @@ SILENT=$(hook_value silent) # deploy/tests does not wait for two minutes each ti
 PIECES=$(cat "$HERE/backup_pieces.pl") TARGET=$(cat "$HERE/backup_target.sh") TRIAL=$(cat "$HERE/backup_trial.sh")
 HUB_SQL=$(cat "$HERE/backup_hub.sql") BY_HAND=$(cat "$HERE/backup_restore.txt") BY_HAND_AGE=$(cat "$HERE/backup_restore_encrypted.txt")
 # shellcheck disable=SC2034 # both for backup_stage.sh
-HUB=$DIR SECRET=$(env_value YANSHU_KEY_SECRET)
+HUB=$DIR SECRET=$(env_value ANSER_KEY_SECRET)
 JOURNAL=$BACKUPS/runs.tsv FACTS=$BACKUPS/facts O=$BACKUPS/.said
 HELD=(8 9) # .backup.lock and .lock: what hangs on a mount lets go of them
 BY_HAND_KEPT=3 MONTH=$((30 * 86400)) WEEK=$((7 * 86400))
 GENERATION='^[0-9]{6}_[0-9]{8}-[0-9]{6}(_manual)?$'
 TARGET_VERSION=$(sed -n 's/^VERSION=//p' <<< "$TARGET")
 RECIPIENT=$(env_value BACKUP_AGE_RECIPIENT)
-DB='' KEY='' HUB_ID='' DBDIR=/tmp/yanshu-backup.none TICK='' NOTES='' PROBLEM=''
+DB='' KEY='' HUB_ID='' DBDIR=/tmp/anser-backup.none TICK='' NOTES='' PROBLEM=''
 
 # --- small things ---
 
@@ -85,7 +85,7 @@ log() { # a line of backup.log; the scheduler sends standard output there itself
 # Every minute the same trouble: once in the log is enough.
 complain() { [ "$(cat "$BACKUPS/.trouble" 2>/dev/null)" = "$1" ] || { printf '%s\n' "$1" > "$BACKUPS/.trouble"; [ -z "$1" ] || log "$1"; }; }
 in_db() { docker exec -i "$DB" "$@"; } # one program, no shell with a child: an orphan there makes PostgreSQL restart
-query() { in_db psql -qtAX -U yanshu -d yanshu -c "$1" < /dev/null; }
+query() { in_db psql -qtAX -U anser -d anser -c "$1" < /dev/null; }
 
 # The database of the hub: running or not. Everything has to go on without it.
 find_db() { DB=$(container db 2> "$O" | head -n 1); }
@@ -93,7 +93,7 @@ hub() { # what [name=value ...]; HUB_DB: another database than the live one
   local what=$1 given=() value; shift
   [ -n "$DB" ] || return 1
   for value in "$@"; do given+=(-v "$value"); done
-  timeout 60 docker exec -i "$DB" psql -qX -U yanshu -d "${HUB_DB:-yanshu}" -v "do=$what" ${given[@]+"${given[@]}"} <<< "$HUB_SQL"
+  timeout 60 docker exec -i "$DB" psql -qX -U anser -d "${HUB_DB:-anser}" -v "do=$what" ${given[@]+"${given[@]}"} <<< "$HUB_SQL"
 }
 
 # --- locks ---
@@ -199,7 +199,7 @@ read_settings() {
   if row=$(hub settings 2>/dev/null) && [ -n "$row" ]; then
     TABLES=yes
     if [ -e "$BACKUPS/again" ]; then # a dump from before these tables was loaded, and the backend has made them since
-      put_back yanshu > /dev/null && row=$(hub settings 2>/dev/null)
+      put_back anser > /dev/null && row=$(hub settings 2>/dev/null)
     fi
     if fits "$row" && usable "$(field 8 <<< "$row")"; then
       asked=$(field 9 <<< "$row") by=$(field 10 <<< "$row") LINE=$row
@@ -229,7 +229,7 @@ prepare_folder() { # what is made once
   # shellcheck disable=SC2034 # for backup_stage.sh
   KEY=$(cat "$BACKUPS/piece-key")
   [ -s "$BACKUPS/targets" ] || line here here "$BACKUPS/here" - - plain - use - "$(date +%F)" - - - > "$BACKUPS/targets"
-  [ -s "$BACKUPS/here/.yanshu-backup" ] || sh -c "$TARGET" - "$BACKUPS/here" init "$HUB_ID" > /dev/null # refused: "look_there" says why
+  [ -s "$BACKUPS/here/.anser-backup" ] || sh -c "$TARGET" - "$BACKUPS/here" init "$HUB_ID" > /dev/null # refused: "look_there" says why
   [ -e "$BACKUPS/.stuck" ] || touch -d @0 "$BACKUPS/.stuck"
 }
 target_line() { awk -F '\t' -v name="$1" '$1 == name' "$BACKUPS/targets" 2>/dev/null | head -n 1; }
@@ -267,7 +267,7 @@ there() { # most seconds, word ...
   local most=$1; shift
   case "$T_KIND" in
     ssh)
-      if [ "$T_LIMIT" = limited ]; then timeout -k 10 "$most" "${SSH_THERE[@]}" "$T_LOGIN" "yanshu-backup $*" > "$O" 2>&1 < /dev/null
+      if [ "$T_LIMIT" = limited ]; then timeout -k 10 "$most" "${SSH_THERE[@]}" "$T_LOGIN" "anser-backup $*" > "$O" 2>&1 < /dev/null
       else timeout -k 10 "$most" "${SSH_THERE[@]}" "$T_LOGIN" "sh -s --$(printf ' %q' "$T_FOLDER" "$@")" > "$O" 2>&1 <<< "$TARGET"; fi ;;
     *) if [ -n "$T_MOUNT" ]; then on_mount "$most" "$T_PLACE" "$O" sh -c "$TARGET" - "$T_PLACE" "$@"
       else sh -c "$TARGET" - "$T_PLACE" "$@" > "$O" 2>&1 < /dev/null; fi ;;
@@ -336,7 +336,7 @@ look_there() {
   marker=$(get marker)
   if [ "$(get folder)" != yes ]; then AWAY=target_away; get why > "$O.now"; mv "$O.now" "$O"
   elif [ -z "$marker" ] && [ -n "$(get newest)" ]; then
-    AWAY=no_mark; echo "newest=$(get newest)" > "$O.now"; echo "$T_PLACE has backups, but its mark .yanshu-backup is gone or empty: remote.sh backup target $T_NAME" >> "$O.now"; mv "$O.now" "$O"
+    AWAY=no_mark; echo "newest=$(get newest)" > "$O.now"; echo "$T_PLACE has backups, but its mark .anser-backup is gone or empty: remote.sh backup target $T_NAME" >> "$O.now"; mv "$O.now" "$O"
   elif [ -z "$marker" ]; then AWAY=target_away; echo "$T_PLACE has no mark of ours: another disk, or nothing is mounted there" > "$O"
   elif [ "$marker" != "$T_ID" ]; then AWAY=other_hub; echo "$T_PLACE has the backups of another hub ($marker)" > "$O"
   elif [ "$T_USE" = use ] && [ "$(get writes)" != yes ]; then AWAY=target_away; echo "$T_PLACE cannot be written" > "$O"
@@ -442,11 +442,11 @@ make_copy() { # steps 3 to 5 of a run. Sets PROBLEM when there is none
     [ -z "$TRIAL_DUE" ] || all=all
   fi
   take_lock 600 || { echo "another command was changing things for 10 minutes" > "$O"; return 1; }
-  in_db find /tmp -mindepth 1 -path '/tmp/yanshu-backup.*' -delete < /dev/null > /dev/null 2>&1
-  DBDIR=/tmp/yanshu-backup.${MAIN[id]}
+  in_db find /tmp -mindepth 1 -path '/tmp/anser-backup.*' -delete < /dev/null > /dev/null 2>&1
+  DBDIR=/tmp/anser-backup.${MAIN[id]}
   BEGAN=$(now)
   SCHEMA=$(query 'select version_num from alembic_version' 2>/dev/null) POSTGRES=$(query 'show server_version' 2>/dev/null)
-  if in_db mkdir -p "$DBDIR/out" < /dev/null 2> "$O" && in_db pg_dump -U yanshu -Fd -Z none --no-sync -f "$DBDIR/dump" yanshu < /dev/null 2> "$O" &&
+  if in_db mkdir -p "$DBDIR/out" < /dev/null 2> "$O" && in_db pg_dump -U anser -Fd -Z none --no-sync -f "$DBDIR/dump" anser < /dev/null 2> "$O" &&
     in_db pg_restore -f /dev/null "$DBDIR/dump" < /dev/null 2> "$O" && keep_held 2> "$O" && make_stage "$RECIPIENT" describe "$all" 2> "$O"; then said=yes; else said=''; fi
   in_db rm -rf "$DBDIR/dump" < /dev/null > /dev/null 2>&1
   [ -n "$all" ] || in_db rm -rf "$DBDIR" < /dev/null > /dev/null 2>&1
@@ -668,12 +668,12 @@ clear_old() {
   local cut before since name list n
   cut=$(($(now) - MONTH))
   [ "$(leap)" -le "$cut" ] || return 0
-  before=$(find "$BACKUPS" -maxdepth 1 \( -name 'yanshu_nightly_*' -o -name 'yanshu_manual_*' \) ! -newermt "@$cut" -printf '%f\n')
+  before=$(find "$BACKUPS" -maxdepth 1 \( -name 'anser_nightly_*' -o -name 'anser_manual_*' \) ! -newermt "@$cut" -printf '%f\n')
   if [ -n "$before" ]; then
     while IFS= read -r name; do rm -f "$BACKUPS/$name"; done <<< "$before"
     log "removed: $(wc -l <<< "$before") dumps of the earlier nightly job, older than 30 days"
   fi
-  [ -n "$(find "$BACKUPS" -maxdepth 1 \( -name 'yanshu_nightly_*' -o -name 'yanshu_manual_*' \) -print -quit)" ] || rm -f "$BACKUPS/nightly.log" "$BACKUPS/nightly.since"
+  [ -n "$(find "$BACKUPS" -maxdepth 1 \( -name 'anser_nightly_*' -o -name 'anser_manual_*' \) -print -quit)" ] || rm -f "$BACKUPS/nightly.log" "$BACKUPS/nightly.since"
   IFS=$'\t' read -r name since 2>/dev/null < "$BACKUPS/in-use" || return 0
   [ "$name" != here ] && [ "$name" = "$T_NAME" ] && [ "$since" -le "$cut" ] || return 0
   [ "$(newest_run "\$2 == \"test\" && \$3 == \"done\" && \$4 == \"$name\"" | field 6)" -ge "$since" ] 2>/dev/null || return 0
@@ -916,14 +916,17 @@ bring() { # generation | newest | stage [name of the destination]: into restore/
   echo "$g" > "$RESTORE.name"
 }
 manifest() { sed -n "s/^$1=\\([A-Za-z0-9:._-]*\\)\$/\\1/p" "$RESTORE/MANIFEST" 2>/dev/null | head -n 1; }
-sealed_by_us() { # is the seal over the sums the one that YANSHU_KEY_SECRET of this host makes?
-  local sums=$RESTORE/SHA256SUMS
+sealed_by_us() { # is the seal over the sums the one that ANSER_KEY_SECRET of this host makes?
+  local sums=$RESTORE/SHA256SUMS name
   [ ! -s "$RESTORE/SHA256SUMS.sealed" ] || sums=$RESTORE/SHA256SUMS.sealed # opened with the private key: the seal is over the encrypted files
   if [ -z "$DB" ] || ! in_db true < /dev/null > /dev/null 2>&1; then # a database that does not start any more
     # shellcheck disable=SC2329
     in_db() { docker run --rm -i --network none --label "com.docker.compose.project=$P" --label "com.docker.compose.project.working_dir=$RELEASE" --entrypoint "$1" "$(db_image)" "${@:2}"; }
   fi
-  [ -s "$RESTORE/SEAL" ] && [ "$(proof "$sums")" = "$(cat "$RESTORE/SEAL")" ]
+  [ -s "$RESTORE/SEAL" ] || return 1
+  # yanshu: made before the hub had this name.
+  for name in anser yanshu; do [ "$(proof "$sums" "$name")" != "$(cat "$RESTORE/SEAL")" ] || return 0; done
+  return 1
 }
 fetch() { # generation | newest | stage | opened (it was sent here) [name of the destination]: into restore/, and says what it is
   local g=$1 made run sum newer newest have need
@@ -940,9 +943,9 @@ fetch() { # generation | newest | stage | opened (it was sent here) [name of the
   if [[ $g =~ $GENERATION ]] && [ -n "$run" ] && [ "$(field 4 <<< "$run")" = "$T_NAME" ]; then
     [ "$(field 14 <<< "$run")" = "$sum" ] || { forget; die "$g was changed since this hub stored it. Do not use it; take another one."; }
     echo "It is as this hub stored it."
-  elif sealed_by_us; then echo "Its seal is right: a hub with this YANSHU_KEY_SECRET made it, and nobody changed it."
+  elif sealed_by_us; then echo "Its seal is right: a hub with this ANSER_KEY_SECRET made it, and nobody changed it."
   else
-    echo "NOTE: it cannot be told whether your hub made it: its seal does not fit the YANSHU_KEY_SECRET of this host. That is so when that value"
+    echo "NOTE: it cannot be told whether your hub made it: its seal does not fit the ANSER_KEY_SECRET of this host. That is so when that value"
     echo "      is a new one here. Otherwise somebody else may have made or changed it, and a dump can do anything in the database."
   fi
   if [ "$T_NAME" != 'your machine' ] && [ "$T_NAME" != 'this host' ]; then
@@ -968,7 +971,7 @@ while (<$l>) { chomp; $end = $_; my ($f, $p) = split / /; if ($f eq "end") { die
   open(my $o, ">>:raw", "$d/dump/$f") or die "$f: $!\n"; print {$o} $b or die "$f: $!\n"; close($o) or die "$f: $!\n" }
 die "LIST is cut off\n" unless $end =~ /^end /;'
 join_there() {
-  local to=/tmp/yanshu-restore
+  local to=/tmp/anser-restore
   find_db; [ -n "$DB" ] || die "The database is not running."
   in_db rm -rf "$to" < /dev/null && in_db mkdir -p "$to" < /dev/null && tar -cf - -C "$RESTORE" db | in_db tar -xf - -C "$to" && in_db perl -e "$JOIN" "$to" < /dev/null
 }
@@ -1044,7 +1047,7 @@ backup_status() {
       note "here: $(count_of "$names" backup) of this host from before, the newest of $(at "$(tail -n 1 <<< "$names" | field 3)"), $(size "$(du -sk "$BACKUPS/here" 2>/dev/null | awk '{ print $1 * 1024 }')"); removed on $(n=$(leap); [ "$n" -gt "${since:=$(now)}" ] || n=$since; date -d "@$((n + MONTH))" +%F)"
     fi
   done < <(field 1 < "$BACKUPS/targets")
-  names=$(find "$BACKUPS" -maxdepth 1 \( -name 'yanshu_nightly_*' -o -name 'yanshu_manual_*' \))
+  names=$(find "$BACKUPS" -maxdepth 1 \( -name 'anser_nightly_*' -o -name 'anser_manual_*' \))
   [ -z "$names" ] || note "$(count_of "$names" dump) of the earlier nightly job: each goes when it is 30 days old and a trial restore passed"
   return "$BAD"
 }
@@ -1146,12 +1149,13 @@ try_target() { # name place port adopt limited: makes it, looks at it, and says 
       [[ $marker =~ ^[A-Za-z0-9-]+$ ]] || die "$T_FOLDER has no backups of a hub."
       T_ID=$marker T_HUB=$marker
       [ "$marker" != "$HUB_ID" ] || { T_HUB=- T_USE=use; echo "These are this hub's own backups."; }
+      [ "$marker" != "old-$HUB_ID" ] || echo "These are this hub's own, of the time before its new name."
     fi
     CANDIDATE=$(target_text)
   fi
   if ! look_there; then
     if [ "$AWAY" = no_mark ] && [ -z "${2:-}" ] && [ -n "$(stored_there "$(get newest)")" ]; then
-      echo "$T_PLACE has lost its mark .yanshu-backup, by which a run knows the folder. Its newest backup is $(get newest), and this hub stored that."
+      echo "$T_PLACE has lost its mark .anser-backup, by which a run knows the folder. Its newest backup is $(get newest), and this hub stored that."
       echo "confirm=mark"
       return
     fi
@@ -1228,7 +1232,7 @@ undo_target() { # name [place port]. After a no: a folder that "try" made goes a
   CANDIDATE=$said; load_target ''
   [ "$T_KIND" != folder ] || [ "$T_USE" != use ] || {
     # shellcheck disable=SC2016
-    local undo='cd -P -- "$1" && [ -z "$(ls -A | grep -vx .yanshu-backup)" ] && rm -f .yanshu-backup && cd / && rmdir -- "$1"'
+    local undo='cd -P -- "$1" && [ -z "$(ls -A | grep -vx .anser-backup)" ] && rm -f .anser-backup && cd / && rmdir -- "$1"'
     if [ -n "$T_MOUNT" ]; then on_mount 60 "$T_PLACE" "$O" sh -c "$undo" - "$T_PLACE"; else sh -c "$undo" - "$T_PLACE" > /dev/null 2>&1; fi; }
 }
 stored_there() { # generation: the sum and the seal that this hub noted when it stored it at the loaded destination
@@ -1326,7 +1330,7 @@ make_key() { # name [given]: a pair made here, or the file that was sent to keys
     ssh-keygen -y -P '' -f "$key" > "$key.pub" 2>/dev/null || { rm -f "$key" "$key.pub"; die "That key has a passphrase, or is damaged. Nobody is there at night to type one: give a key without, or let this host make one."; }
   else
     rm -f "$key" "$key.pub"
-    ssh-keygen -q -t ed25519 -N '' -C 'yanshu backup' -f "$key" || die "No key could be made."
+    ssh-keygen -q -t ed25519 -N '' -C 'anser backup' -f "$key" || die "No key could be made."
   fi
   echo "public=$(head -n 1 "$key.pub")"
 }

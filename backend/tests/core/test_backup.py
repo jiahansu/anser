@@ -267,7 +267,7 @@ async def test_one_bad_entry_costs_no_other(world: World) -> None:
 @pytest.mark.parametrize(
     ("told", "shown"),
     [
-        ("ssh-ed25519 AAAAC3Nz+/= yanshu backup", True),
+        ("ssh-ed25519 AAAAC3Nz+/= anser backup", True),
         ('restrict,command="sh $HOME/x.sh /volume1/y" ecdsa-sha2-nistp256 AAAA', True),
         ("-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n-----END OPENSSH PRIVATE KEY-----", False),
         ("-----BEGIN OPENSSH PRIVATE KEY----- b3BlbnNzaC1rZXk ssh-ed25519 AAAA", False),

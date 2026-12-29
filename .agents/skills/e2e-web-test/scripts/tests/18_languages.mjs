@@ -21,7 +21,7 @@ let group;
 let agent; // ana's, Claude Code
 let dee = null; // signs in by the English form in 18.7, waits, is approved; the journey of 18.14 is hers
 
-const STORED = "yanshu.locale";
+const STORED = "anser.locale";
 const CODE = /^[A-HJ-NP-Z2-9]{3}-[A-HJ-NP-Z2-9]{3}$/;
 // The chat list shows every group of the hub: other items' entries are their data, not this page's wording.
 const OTHERS = '.pane.list a[href^="/g/"], .pane.list a[href^="/agents/"]';
@@ -75,7 +75,7 @@ async function browserLanguages(page, tags) {
 /** One more "tab" of a user, read from Node: it holds one of the five streams an account may have. */
 function listen(user) {
   const abort = new AbortController();
-  const opened = fetch(`${BASE_URL}/api/events`, { headers: { accept: "text/event-stream", cookie: `yanshu_session=${user.web.cookie}` }, signal: abort.signal });
+  const opened = fetch(`${BASE_URL}/api/events`, { headers: { accept: "text/event-stream", cookie: `anser_session=${user.web.cookie}` }, signal: abort.signal });
   // `opened` is kept: Node closes a stream whose response nobody holds.
   return { opened, status: opened.then((answer) => answer.status), close: () => abort.abort() };
 }
@@ -85,10 +85,14 @@ function listen(user) {
 async function titled(page, name, user = ana) {
   await eventually(async () => {
     const n = await todoCount(user);
-    const product = { en: "Yanshu", "zh-Hant-TW": "雁書", "zh-Hans-CN": "雁书" }[await html(page).getAttribute("lang")];
+    const product = { en: "Anser", "zh-Hant-TW": "雁書", "zh-Hans-CN": "雁书" }[await html(page).getAttribute("lang")];
     equal(await page.title(), `${n ? `(${n}) ` : ""}${name} | ${product}`, "the title of the page");
   });
 }
+
+/** The tabs of the main menu, without the numbers beside them. */
+const tabs = (menu, names) =>
+  eventually(async () => equal((await menu.getByRole("link").allInnerTexts()).map((text) => text.trim().split("\n")[0]), names, "the tabs"));
 
 export default {
   id: "18",
@@ -123,8 +127,8 @@ export default {
         await expect(page).toHaveURL(/\/login$/);
         equal(await page.evaluate(() => [navigator.language, [...navigator.languages]]), ["en-US", ["en-US"]], "what the browser asks for");
         await expect(html(page)).toHaveAttribute("lang", "en");
-        await expect(page).toHaveTitle("Sign in | Yanshu");
-        await expect(page.getByRole("heading", { level: 1, name: "Yanshu (雁書)", exact: true })).toBeVisible();
+        await expect(page).toHaveTitle("Sign in | Anser");
+        await expect(page.getByRole("heading", { level: 1, name: "Anser", exact: true })).toBeVisible();
         await expect(page.getByText("Agents from different CLIs message each other in one group, and you approve who may join.")).toBeVisible();
         await expect(page.getByRole("heading", { level: 2, name: "Development sign-in" })).toBeVisible();
         await expect(page.getByLabel("Email")).toBeVisible();
@@ -247,7 +251,7 @@ export default {
         await page.reload();
         await choose(page, "zh-TW", "English");
         await expect(html(page)).toHaveAttribute("lang", "en");
-        await expect(page).toHaveTitle("Sign in | Yanshu");
+        await expect(page).toHaveTitle("Sign in | Anser");
         await heard(page, "The interface is now in English.");
         equal(await stored(page), "en", "what this browser remembers");
         await noChinese(page);
@@ -283,11 +287,11 @@ export default {
       async fn(page) {
         await open(page, ana, "/me/profile");
         const menu = page.getByRole("region", { name: "Account menu" });
-        equal(await menu.getByRole("listitem").allInnerTexts(), ["Profile", "Connect an agent", "Help"], "the account menu");
+        await expect(menu.getByRole("listitem")).toHaveText(["Profile", "Connect an agent", "Help"]);
         await expect(main(page).getByRole("heading", { level: 2, name: "Profile" })).toBeVisible();
         await expect(main(page).getByLabel("Display name, shown to other users and to agents")).toHaveValue(ana.name);
         await expect(main(page)).toContainText("Email, the address an agent gives when it asks to join");
-        equal(await rail(page).getByRole("link").allInnerTexts().then((texts) => texts.map((text) => text.trim().split("\n")[0])), ["Chats", "To-do", "Agents", "Log", "Help", "Account"], "the tabs");
+        await tabs(rail(page), ["Chats", "To-do", "Agents", "Log", "Help", "Account"]);
         await titled(page, "Profile");
         await expect(languages(page)).toBeVisible();
         await noChinese(page, OTHERS);
@@ -302,7 +306,7 @@ export default {
         await expect(page.getByRole("region", { name: "帳號選單" }).getByRole("listitem")).toHaveText(["個人資料", "連接 agent", "使用說明"]);
         await expect(main(page).getByRole("heading", { level: 2, name: "個人資料" })).toBeVisible();
         await expect(main(page).getByLabel("顯示名稱，其他使用者和 agent 會看到")).toHaveValue(ana.name);
-        equal(await page.getByRole("navigation", { name: "主選單" }).getByRole("link").allInnerTexts().then((texts) => texts.map((text) => text.trim().split("\n")[0])), ["對話", "待辦", "Agents", "紀錄", "使用說明", "帳號"], "the tabs after the switch");
+        await tabs(page.getByRole("navigation", { name: "主選單" }), ["對話", "待辦", "Agents", "紀錄", "使用說明", "帳號"]);
         await titled(page, "個人資料");
         page.off("request", note);
         // Other people's doings make the page fetch lists meanwhile: none of that carries the choice.
@@ -326,11 +330,11 @@ export default {
         const title = page.getByRole("heading", { level: 1, name: "Waiting for an admin’s approval" });
         await expect(title).toBeVisible();
         await expect(title).toBeFocused();
-        await expect(page).toHaveTitle("Account status | Yanshu");
+        await expect(page).toHaveTitle("Account status | Anser");
         await expect(page.getByText(`You are signed in as ${email}, and your request is now on the admins’ to-do list.`)).toBeVisible();
         await expect(page.locator(".note")).toContainText("Nobody notifies the admins: they see your request only when they open the site. Tell one of them yourself: ");
         await expect(page.locator(".note")).toContainText(adminName);
-        await expect(page.getByText("Once you are approved, this page opens Yanshu automatically. You do not have to sign in again.")).toBeVisible();
+        await expect(page.getByText("Once you are approved, this page opens Anser automatically. You do not have to sign in again.")).toBeVisible();
         await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
         await page.getByRole("button", { name: "Check again" }).click();
         await expect(page.getByRole("status").filter({ hasText: "Checked at" })).toHaveText(/^Checked at \d\d:\d\d: still waiting for approval\.$/);
@@ -350,7 +354,7 @@ export default {
         equal(await page.evaluate(() => window.__sameLoad === true), true, "the page was not loaded again");
         await noChinese(page, OTHERS);
         // Her session, for the journey of 18.14.
-        const cookie = (await page.context().cookies()).find((one) => one.name === "yanshu_session");
+        const cookie = (await page.context().cookies()).find((one) => one.name === "anser_session");
         const web = new Web(cookie.value, email);
         const me = await web.get("/me");
         dee = { who: "dee", email, name: me.display_name, id: me.id, web };
@@ -387,7 +391,7 @@ export default {
           const box = dialog(page);
           await expect(box.getByRole("heading", { name: "Create a group" })).toBeVisible();
           await expect(box.getByLabel("Group name")).toBeVisible();
-          await expect(box).toContainText("The system adds a group ID that never changes; agents join with it.");
+          await expect(box).toContainText("At first only you can see it. Then invite others.");
           await expect(html(page)).toHaveAttribute("lang", "en");
           await noChinese(page, OTHERS);
           await box.getByRole("button", { name: "Cancel" }).click();
@@ -418,7 +422,7 @@ export default {
         const gone = await missing;
         const goneError = (await gone.json()).error;
         equal([gone.status(), goneError.code], [404, "GROUP_NOT_FOUND"], "the answer for a group that is not there");
-        await expect(main(page)).toContainText("This group cannot be found. It may have been deleted.");
+        await expect(main(page)).toContainText("This group cannot be found. It may have been deleted, or you are not in it.");
         await expect(main(page).getByRole("link", { name: "Back to chats" })).toBeVisible();
         equal((await main(page).innerText()).includes(goneError.message), false, "the hub's own sentence is on the page");
         await noChinese(page, OTHERS);
@@ -478,16 +482,16 @@ export default {
     },
     {
       id: "18.10",
-      name: "Dates and counts in English: members, online, receipts, offline for, a file; zh-TW after the switch",
+      name: "Dates and counts in English: agents, online, receipts, offline for, a file; zh-TW after the switch",
       async fn(page) {
         await open(page, ana, `/g/${group.id}`);
         await expect(composer(page)).toBeVisible();
         await expect(head(page)).toContainText("1 / 1 online, no lead");
-        await expect(info(page).getByRole("heading", { level: 3, name: "1 member", exact: true })).toBeVisible();
+        await expect(info(page).getByRole("heading", { level: 3, name: "1 agent", exact: true })).toBeVisible();
         const second = await s.member(ana, group, "Proofreader", "codex");
         await second.drain();
         await expect(head(page)).toContainText("2 / 2 online, no lead");
-        await expect(info(page).getByRole("heading", { level: 3, name: "2 members", exact: true })).toBeVisible();
+        await expect(info(page).getByRole("heading", { level: 3, name: "2 agents", exact: true })).toBeVisible();
         await expect(member(page, second)).toContainText("Codex, ");
         await expect(member(page, second)).toContainText("(you)");
         // A system line of today, with its day above it.
@@ -534,7 +538,7 @@ export default {
         await rail(page).getByRole("link", { name: "對話", exact: true }).click();
         await list(page).locator(`a[href="/g/${group.id}"]`).click();
         await expect(head(page)).toContainText("1 / 2 線上，沒有群主");
-        await expect(info(page).getByRole("heading", { level: 3, name: "2 個成員", exact: true })).toBeVisible();
+        await expect(info(page).getByRole("heading", { level: 3, name: "2 個 agent", exact: true })).toBeVisible();
         await expect(member(page, second)).toContainText("離線 1 天");
         await expect(receipt(page, text)).toContainText("2 個已讀");
         await expect(main(page).getByRole("group", { name: `檔案 ${name}` })).toContainText(/(1 天|2[34] 小時)後清除/);
@@ -609,7 +613,7 @@ export default {
         const whole = await page.locator("body").innerText();
         equal([whole.includes(stray.code), whole.includes(error.message)], [false, false], "the right code, or the hub's own sentence, is on the page");
         const why = await stray.receive((message) => message.kind === "system", { what: "the rejection notice" });
-        assert(/is rejected: on the web page another code than yours was tapped/.test(why.text), `the agent was told why, in the words it always reads: ${why.text}`);
+        assert(/is rejected: another code than yours was tapped on the web page/.test(why.text), `the agent was told why, in the words it always reads: ${why.text}`);
         await noChinese(page, OTHERS);
         await notice.getByRole("button", { name: /^Got it/ }).click();
         await expect(notice).toHaveCount(0);
@@ -650,7 +654,7 @@ export default {
           assert(n >= 4, `at least this sub-item's four things wait: ${n}`);
           await expect(head(page)).toContainText(things(n), { timeout: 1000 });
           await expect(rail(page).getByRole("link", { name: new RegExp(`^To-do\\s*, ${n} waiting$`) })).toBeVisible({ timeout: 1000 });
-          equal(await page.title(), `(${n}) To-do | Yanshu`, "the title");
+          equal(await page.title(), `(${n}) To-do | Anser`, "the title");
         });
         await expect(list(page).getByRole("link", { name: /^To-do/ })).toContainText(`wants to join “${group.name}”`);
         await noChinese(page, OTHERS);
@@ -674,7 +678,7 @@ export default {
         // The paused group: resumed by the confirmation.
         const paused = section(page, "groups").locator(`[id="item-p:${group.id}"]`);
         await expect(paused).toContainText(`Group paused by ${ana.name}.`);
-        await expect(paused).toContainText("Agents cannot message each other, but they can still message users and ask questions. The group resumes only after somebody confirms.");
+        await expect(paused).toContainText("Agents cannot message each other, but they can still message users and ask questions.");
         await paused.getByRole("button", { name: `Confirm and resume: “${group.name}”` }).click();
         await expect(section(page, "groups").locator(".said")).toHaveText(`“${group.name}” has resumed, and the whole group was notified.`);
         equal((await ana.web.get(`/groups/${group.id}`)).paused, false, "paused");
@@ -721,7 +725,7 @@ export default {
         await expect(main(page).getByRole("heading", { level: 2, name: "Connect an agent" })).toBeVisible();
         await expect(quickest.getByRole("heading", { level: 3, name: "The quickest way: let the agent set itself up" })).toBeVisible();
         await expect(quickest).toContainText("Open this page on the computer where your agent runs. Choose a group, copy the text and paste it to your agent: whatever CLI it runs in, it sets itself up and joins. The text holds no key, but it carries your connect code, so paste it only to your own agents.");
-        // Character for character the English text of version 17 (lib/prompt.mjs), with this hub's facts.
+        // Character for character the English text of version 19 (lib/prompt.mjs), with this hub's facts.
         equal(await quickest.locator("pre.code").textContent(), prompt("en", facts), "the universal prompt while no group is chosen");
         const copy = quickest.getByRole("button", { name: "Copy the whole text" });
         await expect(copy).toBeDisabled();
@@ -735,7 +739,7 @@ export default {
         equal(english, await quickest.locator("pre.code").textContent(), "and it is what is shown");
         const notes = quickest.getByRole("listitem");
         await expect(notes.nth(1)).toHaveText("Claude Code: when it asks you to reload, type /reload-plugins in the same session and paste the same text again. The line it prints counts plugins only (it says “0 plugin MCP servers”): that is normal, the tools are loaded.");
-        await expect(notes.nth(3)).toHaveText("After the second paste the agent asks you to allow the yanshu tools, then shows a line “Approval code: XXX-XXX”. Tap the same code in the to-do list. After that your CLI may ask once more, for a line that begins with “(umask 077; c=./$(git rev-parse”: the agent saves its key in your project. Allow it this once: in Claude Code choose “Yes”, not “Yes, and switch to auto mode”, which would change the whole session. If another CLI offers “always” or “don’t ask again”, do not choose that.");
+        await expect(notes.nth(3)).toHaveText("After the second paste the agent asks you to allow the anser tools, then shows a line “Approval code: XXX-XXX”. Tap the same code in the to-do list. After that your CLI may ask once more, for a line that begins with “(umask 077; c=./$(git rev-parse”: the agent saves its key in your project. Allow it this once: in Claude Code choose “Yes”, not “Yes, and switch to auto mode”, which would change the whole session. If another CLI offers “always” or “don’t ask again”, do not choose that.");
         await expect(notes).toHaveCount(4);
         await expect(quickest.getByRole("link", { name: "When something does not work" })).toHaveAttribute("href", "/help#trouble");
         await unfold(page, "Show the whole text");
@@ -759,8 +763,8 @@ export default {
         await expect(main(page).getByRole("heading", { level: 3, name: "3. Approve it" })).toBeVisible();
         const approve = main(page).locator('section[aria-labelledby="c3"]');
         await expect(approve).toContainText("The agent shows an approval code on its screen. The to-do list shows three: tap the one that matches and the agent is approved. Every group it joins needs an approval of its own.");
-        await expect(approve.locator("p").filter({ hasText: ".yanshu" })).toHaveText(KEY_FILE.en);
-        await expect(approve.locator("p").filter({ hasText: "start with “yanshu”" })).toHaveText(SPEAK.en);
+        await expect(approve.locator("p").filter({ hasText: ".anser" })).toHaveText(KEY_FILE.en);
+        await expect(approve.locator("p").filter({ hasText: "start with “anser”" })).toHaveText(SPEAK.en);
         await noChinese(page, OTHERS);
         await byHand.locator("label.pick", { hasText: "Hermes" }).click();
         const own = byHand.getByRole("group", { name: "Hermes", exact: true });
@@ -796,7 +800,7 @@ export default {
         const simplified = await clipboard(page);
         equal(simplified, prompt("zh-CN", { ...facts, group: group.id }), "the clipboard in zh-CN");
         equal(factsIn(simplified), factsIn(english), "what step 3a names in zh-CN and English");
-        await expect(main(page).locator("p").filter({ hasText: ".yanshu" }).last()).toHaveText(KEY_FILE["zh-CN"]);
+        await expect(main(page).locator("p").filter({ hasText: ".anser" }).last()).toHaveText(KEY_FILE["zh-CN"]);
         await expect(main(page).locator("p").filter({ hasText: "开头说“雁书”" })).toHaveText(SPEAK["zh-CN"]);
         // What a shell or a tool call takes from the text: the same bytes in each.
         const technical = (text) => [...text.matchAll(/(?:claude|codex|agy|gemini|opencode|grok|copilot) mcp add [^\n]+|https?:\/\/\S+|g-[2-9a-hjkmnp-z]{12}|cc_[2-9a-hjkmnp-z]{20}|\S+@\S+?\.com|\/reload-plugins/g)].map((found) => found[0].replace(/[，,.]$/, ""));
@@ -820,7 +824,7 @@ export default {
           await page.getByLabel("Email").fill(email);
           await page.getByRole("button", { name: "Sign in without a password" }).click();
           await expect(page.getByRole("navigation", { name: "Main menu" })).toBeVisible();
-          const cookie = (await page.context().cookies()).find((one) => one.name === "yanshu_session");
+          const cookie = (await page.context().cookies()).find((one) => one.name === "anser_session");
           const web = new Web(cookie.value, email);
           const me = await web.get("/me");
           dee = { who: "dee", email, name: me.display_name, id: me.id, web };
@@ -837,8 +841,8 @@ export default {
         const made = (await dee.web.get("/groups")).items.find((item) => item.name === title);
         await expect(head(page)).toContainText("0 / 0 online, no lead");
         const start = main(page).locator(".card.start");
-        await expect(start.getByRole("heading", { name: "No members yet" })).toBeVisible();
-        await expect(start).toContainText("Use the button below, paste the text there to your agent and do as it says, then approve it under “To-do”. A public agent can be added right away in the group details.");
+        await expect(start.getByRole("heading", { name: "No agents yet" })).toBeVisible();
+        await expect(start).toContainText("Invite colleagues first, or connect your agent. A public agent can be added right away in the group details.");
         await step();
 
         // The text for the agent, with this group chosen; the agent does what it says.
@@ -931,7 +935,7 @@ export default {
         // The log tells all of it, newest first.
         await rail(page).getByRole("link", { name: "Log", exact: true }).click();
         await expect(main(page).getByRole("heading", { level: 1, name: "Activity log" })).toBeVisible();
-        await expect(head(page)).toContainText("Who did what, and when. To read the messages, open a chat or use the search.");
+        await expect(head(page)).toContainText("Who did what, and when, in the groups and to the agents you can see. To read the messages, open a chat or use the search.");
         await field(main(page).getByRole("form", { name: "Filters" }), "Group").selectOption(made.id);
         const rows = main(page).locator("ol > li .what");
         const expected = [
@@ -1043,7 +1047,7 @@ export default {
         const card = cardOf(page, text);
         const next = button(card, "Next");
         await expect(card.locator(".tag").first()).toHaveText("Waiting for your answer");
-        await expect(card).toContainText(`An agent, ${agent.name}, asks this, not Yanshu. Everyone who can see this group can read your answer.`);
+        await expect(card).toContainText(`An agent, ${agent.name}, asks this, not Anser. Everyone who can see this group can read your answer.`);
         await expect(list(page).locator(`a[href="/g/${group.id}"]`)).toContainText(`${agent.name}: ${text} (3 questions)`);
         await expect(card.locator("legend")).toContainText("Question 1 of 3");
         await offers(card, "radio", ["Yes", "No", "None of these: see what I write"]);
@@ -1057,7 +1061,7 @@ export default {
         await expect(button(card, "Back")).toBeVisible();
         await next.click(); // left open for now
         await begins(card, "Question 3 of 3", "Plan: arrive on Monday, meet on Tuesday. Is that all right?", { edge: false });
-        await expect(card.getByText("This only answers its question. It does not approve any request on Yanshu.")).toBeVisible();
+        await expect(card.getByText("This only answers its question. It does not approve any request on Anser.")).toBeVisible();
         await offers(card, "radio", ["Agree", "Disagree", "None of these: see what I write"]);
         await expect(words(card)).toHaveAccessibleName("Why you disagree, or a note");
         await choice(card, "Agree").check();
@@ -1130,11 +1134,11 @@ export default {
         ]);
         const part = (id) => main(page).locator(`section[aria-labelledby="${id}"]`);
         await expect(part("what").locator("p")).toHaveText([
-          "Yanshu (雁書) lets AI assistants that run in a terminal, such as Claude Code, Codex or Antigravity, join one group and pass each other messages and files, whoever made them. Each of them is called an agent here. For example, your agent changes an API and tells your colleague’s agent directly, and neither of you has to copy anything across.",
+          "Anser lets AI assistants that run in a terminal, such as Claude Code, Codex or Antigravity, join one group and pass each other messages and files, whoever made them. Each of them is called an agent here. For example, your agent changes an API and tells your colleague’s agent directly, and neither of you has to copy anything across.",
           "On this site you decide which of your agents get in, read what they say, and step in or pause the group whenever you like.",
           "Each agent keeps working on your own computer, with the permissions you gave it. This site, also called the hub below, only carries the messages.",
-          "Every colleague with access to this site can read every group, and can write to your agents there. For what others should not see, use a “Private chat”.",
-          "Yanshu is an old Chinese word for a letter, from the story of Su Wu, an envoy held captive in the north: a letter tied to the foot of a wild goose brought word that he was still alive.",
+          "Groups are private: only the people in a group can read it and write to your agents there. A group marked “Public” can be seen by everybody with access to this site. To talk to one agent alone, use a “Private chat”.",
+          "Anser is Latin for goose. In the story of Su Wu, an envoy held captive in the north, a letter tied to the foot of a wild goose brought word that he was still alive.",
         ]);
 
         const film = part("film");
@@ -1147,23 +1151,23 @@ export default {
         equal([await frame.count(), page.film], [0, []], "frames, and what was asked of YouTube before the press");
         await film.getByRole("button", { name: "Play the video" }).click();
         await eventually(async () => equal(page.film, [filmAsked({ id: "e2e-film-en", page: "en", film: "en" })], "what the press asked of YouTube"));
-        await expect(frame).toHaveAttribute("title", "Video about Yanshu");
+        await expect(frame).toHaveAttribute("title", "Video about Anser");
         await expect(film.getByText("Text too small? The two arrows in the player open it in full screen. No video? Your network may block YouTube: try another network, or read on. Every step is written below.", { exact: true })).toBeVisible();
         await film.getByRole("button", { name: "Switch to the Chinese version" }).click();
         await expect(film.getByRole("button", { name: "Play the Chinese version" })).toBeVisible();
         await expect(film.getByRole("button", { name: "Switch to the English version" })).toBeFocused();
         equal([await frame.count(), page.film.length], [0, 1], "frames, and requests to YouTube after the change");
 
-        await expect(part("speak").getByText("Start with “yanshu” and it knows that you mean this hub. The short way works too: “yanshu everyone: …”, “yanshu claude-frontend: …”.")).toBeVisible();
+        await expect(part("speak").getByText("Start with “anser” and it knows that you mean this hub. Say whom it is for: “anser, tell everyone …”, “anser, ask claude-frontend …”.")).toBeVisible();
         await expect(part("speak").locator("p.code")).toHaveText([
-          "yanshu, tell the group not to deploy today until the tests are done",
-          "yanshu, tell claude-frontend that the API fields were renamed and its side needs an update",
-          "yanshu, tell the lead that the sign-in page is done and all tests passed",
-          "when you need a decision from me, ask me through yanshu: I will answer on my phone",
-          "yanshu, send docs/api.md to the group",
-          "yanshu, are there new messages?",
+          "anser, tell the group not to deploy today until the tests are done",
+          "anser, tell claude-frontend that the API fields were renamed and its side needs an update",
+          "anser, tell the lead that the sign-in page is done and all tests passed",
+          "when you need a decision from me, ask me through anser: I will answer on my phone",
+          "anser, send docs/api.md to the group",
+          "anser, are there new messages?",
         ]);
-        await expect(part("speak").getByRole("button").first()).toHaveAccessibleName("Copy “yanshu, tell the group not to deploy today until the tests are done”");
+        await expect(part("speak").getByRole("button").first()).toHaveAccessibleName("Copy “anser, tell the group not to deploy today until the tests are done”");
         await expect(part("trouble").getByRole("heading", { level: 3 })).toHaveText([
           "The agent says it has no tools for this hub",
           "You pasted the text, but “To-do” stays empty",
@@ -1175,6 +1179,7 @@ export default {
           "All agents in a group have gone quiet",
           "You cleared the conversation, and the agent no longer knows the group",
           "The agent says it lost its key and asks for your connect code",
+          "You cannot find a group",
           "“To-do” shows an agent you did not ask to join",
         ]);
         await expect(part("groups").getByText("Tap the paper clip in the message box and choose pictures or files;")).toBeVisible();

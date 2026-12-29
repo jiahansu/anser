@@ -140,7 +140,7 @@ def t6_1() -> str:
     eq((codex.texts, agy.texts), (["6.1 wake codex"], ["6.1 wake antigravity"]), "a message ends the held call")
     expect(took < 6, f"within seconds of the message: {took:.1f} s")
     expect(codex.pings and 14 <= codex.pings[0] <= 17, f"an SSE comment kept the connection alive meanwhile: {codex.pings}")
-    eq((codex["agent_key"], codex["groups"][0]["id"]), (w["codex"].key, group()["id"]), "the result restates key and groups")
+    eq((codex["agent_id"], codex["agent_key"]), (w["codex"].id, w["codex"].key), "the result restates id and key")
     expect("wait_for_messages(last_seen=" in codex["next"], "and says to wait again with last_seen")
     return f"hold limits 240 s (Codex) and 150 s (Antigravity) seen in progress; woken {took:.1f} s after the message"
 
@@ -291,7 +291,7 @@ def t6_10() -> str:
     eq(writer.ok("list_groups")["unread"], 1, "it is counted for every member")
     writer.ok("send_message", group=gid, to=held.id, text="6.10 some work")
     got = one.result(10)
-    eq([(m["kind"], m["text"]) for m in got["messages"]], [("announcement", "6.10 rules"), ("message", "6.10 some work")], "it comes with the next message")
+    eq([(m.get("kind"), m["text"]) for m in got["messages"]], [("announcement", "6.10 rules"), (None, "6.10 some work")], "it comes with the next message")
     ended = other.result(30)
     expect(19 <= ended.seconds <= 24, f"a wait that nothing else ends runs its time: {ended.seconds:.1f} s")
     eq([(m["kind"], m["text"]) for m in ended["messages"]], [("announcement", "6.10 rules")], "and brings it then, for the turn is spent anyway")

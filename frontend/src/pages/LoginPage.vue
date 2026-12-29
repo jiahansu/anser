@@ -66,7 +66,7 @@ async function devLogin(): Promise<void> {
   <main class="pane-body paper door">
     <div class="card door-card">
       <OperatorLogo />
-      <h1><ProductLogo>{{ t('login.name') }}</ProductLogo></h1>
+      <h1><ProductLogo /></h1>
       <p>{{ t('login.intro') }}</p>
       <p v-if="failure" class="note" role="alert">{{ failure }}</p>
       <p v-if="expired" class="note" role="status">{{ t('login.failure.LOGIN_REQUIRED') }}</p>

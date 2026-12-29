@@ -1,5 +1,5 @@
 /** The icon of a group: chosen when it is created and later, by mouse, touch and keyboard; seen wherever the group is. */
-import { API, dialog, expect, info, list, main, openInfo, test } from './app.ts'
+import { API, colleague, dialog, expect, info, list, main, openInfo, test } from './app.ts'
 import { groupPath } from './screens/shared.ts'
 
 const drawn = (at: import('@playwright/test').Locator) => at.locator('.avatar.group path')
@@ -123,7 +123,7 @@ test('a name that the hub refuses is said beside its field too, and the choice s
 
 test('every choice is one thing for a screen reader, as large as what is seen', async ({ page, narrow }) => {
   await page.goto(`/g/${API}`)
-  const pane = await openInfo(page, narrow, '查看群組資料與成員')
+  const pane = await openInfo(page, narrow, '查看群組資料')
   await pane.getByRole('button', { name: '換圖示' }).click()
   await expect(dialog(page).getByRole('radio')).toHaveCount(33)
   // Named for who does not see them; nothing on the screen says what the tiles show anyway.
@@ -158,14 +158,14 @@ const letters = (page: import('@playwright/test').Page) =>
   )
 
 test('letters keep to one line inside every tile, head, details, dialog and picker', async ({ page, narrow, mock }) => {
-  const chen = (await mock.user('chen@example.com')).id
+  const chen = await colleague(mock)
   await mock.do('setLook', chen, API, { icon: null })
   for (const name of ['mmWave 雷達', 'WWW 官網', '毫米波']) {
     await mock.do('rename', chen, API, name)
     await page.goto(`/g/${API}`)
     await expect(main(page).getByRole('heading', { name })).toBeVisible()
     const seen = await letters(page)
-    const pane = await openInfo(page, narrow, '查看群組資料與成員')
+    const pane = await openInfo(page, narrow, '查看群組資料')
     await pane.getByRole('button', { name: '換圖示' }).click()
     await expect(dialog(page).getByRole('radio')).toHaveCount(33)
     seen.push(...(await letters(page)))
@@ -185,7 +185,7 @@ test('with the keyboard alone: one stop per set, arrows inside, one request, foc
   const sent: string[] = []
   page.on('request', (request) => request.method() === 'PATCH' && sent.push(request.postData() ?? ''))
   await page.goto(`/g/${API}`)
-  const pane = await openInfo(page, narrow, '查看群組資料與成員')
+  const pane = await openInfo(page, narrow, '查看群組資料')
   await pane.getByRole('button', { name: '換圖示' }).focus()
   await page.keyboard.press('Enter')
   await expect(dialog(page).getByRole('heading', { name: '換圖示' })).toBeFocused()
@@ -211,7 +211,7 @@ test('back to the letters; nothing changed sends nothing; no message in the grou
   const sent: string[] = []
   page.on('request', (request) => request.method() === 'PATCH' && sent.push(request.postData() ?? ''))
   await page.goto(`/g/${API}`)
-  const pane = await openInfo(page, narrow, '查看群組資料與成員')
+  const pane = await openInfo(page, narrow, '查看群組資料')
   await pane.getByRole('button', { name: '換圖示' }).click()
   await dialog(page).getByRole('button', { name: '儲存' }).click()
   await expect(dialog(page)).toHaveCount(0)
@@ -229,9 +229,9 @@ test('back to the letters; nothing changed sends nothing; no message in the grou
 })
 
 test('a colleague\u2019s choice shows at once, and what this page did not touch stays theirs', async ({ page, narrow, mock }) => {
-  const chen = (await mock.user('chen@example.com')).id
+  const chen = await colleague(mock)
   await page.goto(`/g/${API}`)
-  const pane = await openInfo(page, narrow, '查看群組資料與成員')
+  const pane = await openInfo(page, narrow, '查看群組資料')
   await pane.getByRole('button', { name: '換圖示' }).click()
   await mock.do('setLook', chen, API, { icon: 'chip' })
   await expect.poll(() => pane.locator('.facts .avatar.group path').getAttribute('d')).toContain('M7 7h10v10H7z')
@@ -244,7 +244,7 @@ test('a colleague\u2019s choice shows at once, and what this page did not touch 
 test('an icon of a later version: the letters stand there, nothing is marked, and it stays', async ({ page, narrow, mock }) => {
   await mock.do('wearLater', 'API v2 遷移')
   await page.goto(`/g/${API}`)
-  const pane = await openInfo(page, narrow, '查看群組資料與成員')
+  const pane = await openInfo(page, narrow, '查看群組資料')
   await expect(pane.locator('.facts .avatar.group')).toHaveText('API')
   await pane.getByRole('button', { name: '換圖示' }).click()
   await expect(dialog(page).locator('input:checked')).toHaveCount(0)

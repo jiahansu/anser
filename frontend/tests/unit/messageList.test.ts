@@ -137,6 +137,17 @@ it('opens at the first line of a form that is taller than the window, and offers
   expect(jump()).toBe('最新訊息')
 })
 
+it('calls nothing new when the newest message went away with its group', async () => {
+  await open(message, undefined, () => message({ group: { id: 'g-2', name: 'Lost' } }))
+  await scrolled()
+  scroller().scrollTop = 0
+  await scrolled()
+  expect(jump()).toBe('最新訊息')
+  useThreads().lose('g-2')
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  expect([items().length, jump()]).toEqual([6, '最新訊息'])
+})
+
 it('stays at the first line of that form when what comes late changes the heights', async () => {
   await open(form)
   await scrolled()

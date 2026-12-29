@@ -155,12 +155,13 @@ async def test_to_one_agent_and_in_a_private_chat(
         held,
     )
     assert [i.text for i in (await world.take(one)).items] == ["for you"] and not (await world.take(two)).items
-    # Nobody else sees that chat: not the file, and in the log, which all read, not its name.
+    # Nobody else sees that chat: not the file, and nothing in the log, where its name is not even for the two.
     boss = await browser(await world.user("boss", admin=True))
     await boss.refused(404, "FILE_NOT_FOUND", "GET", f"/files/{held}")
     assert (await ann.call("GET", f"/files/{held}")).content == b"hello"
     for action in ("file_shared", "file_downloaded"):
-        shown = (await boss.get("/ops", action=action))["items"][0]
+        assert held not in str(await boss.get("/ops", action=action))
+        shown = (await ann.get("/ops", action=action))["items"][0]
         assert (shown["user"]["email"], shown["agent"], shown["group"]) == ("ann@example.com", None, None)
         assert "file_name" not in shown["detail"] and shown["detail"]["file_id"] == held
     stranger = await world.user("bob")
@@ -263,7 +264,7 @@ async def test_names(world: World, ann: Browser, group: Group) -> None:
         await ann.post("/files", {"name": given, "size": 1})
         [row] = await world.do(lambda s: s.scalars(select(File).order_by(File.id.desc()).limit(1)))
         assert row.name == stored_name, given
-    for secret in (".env", "id_rsa", "server.PEM", "credentials.json", ".yanshu.tar.gz"):
+    for secret in (".env", "id_rsa", "server.PEM", "credentials.json", ".anser.tar.gz"):
         await ann.refused(422, "LOOKS_LIKE_SECRET", "POST", "/files", {"name": secret, "size": 1})
 
 
@@ -469,11 +470,11 @@ async def test_the_link_is_the_persons(
 async def test_who_may_attach(browser: OpenBrowser, world: World, ann: Browser, group: Group) -> None:
     body = {"name": "x", "size": 1}
     await (await browser(None)).refused(401, "AUTH_REQUIRED", "POST", "/files", body)
-    del ann.http.headers["x-yanshu"]
+    del ann.http.headers["x-anser"]
     for path, wanted in (("/files", body), (f"/groups/{group.public_id}/files", {"file_ids": []})):
         await ann.refused(403, "CSRF", "POST", path, wanted)
     assert await rows(world) == 0
-    ann.http.headers["x-yanshu"] = "1"
+    ann.http.headers["x-anser"] = "1"
     for bad in ({"name": "x"}, {"size": 1}, {"name": "x", "size": "many"}, body | {"to": "all"}):
         await ann.refused(422, "INVALID_INPUT", "POST", "/files", bad)
 
@@ -640,7 +641,7 @@ async def test_players_that_pause(world: World, ann: Browser, ann_user: User, gr
     server = Server()
     await server.start()
     try:
-        headers = {"cookie": f"yanshu_session={ann.http.cookies['yanshu_session']}", "x-yanshu": "1"}
+        headers = {"cookie": f"anser_session={ann.http.cookies['anser_session']}", "x-anser": "1"}
         everybody = httpx2.Limits(max_connections=None)
         async with (
             httpx2.AsyncClient(base_url=server.url, headers=headers, timeout=20, limits=everybody) as http,

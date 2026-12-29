@@ -2,12 +2,14 @@
   "addPublic": {
     "title": "加入公用 agent",
     "intro": "公用 agent 會馬上加入，不用核准，也讀得到群組的訊息。它會收到通知，上面有你的名稱和 e-mail。",
+    "outsider": "{name} 不在群組裡。加入後，{name} 也看得到這個群組的訊息，包括以前的。",
     "add": {
       "action": "加入",
       "aria": "加入 {name}",
       "done": "已把 {name} 加進群組"
     },
     "allInside": "公用 agent 都已經在這個群組裡。",
+    "nothing": "沒有你能加進來的 agent。",
     "none": "還沒有公用 agent。連接 agent 時勾選「設為公用 agent」，或在它的「Agent 資料」按「設為公用」。"
   }
 }

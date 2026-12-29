@@ -10,7 +10,7 @@ services:
   # Stands where cloudflared stands in production, at the one address whose CF-Connecting-IP web believes and whose
   # traffic it takes as https. It only passes bytes on, so each test client can be "a machine somewhere" of its own.
   edge:
-    image: ${COMPOSE_PROJECT_NAME}-backend:${YANSHU_VERSION:-dev}
+    image: ${COMPOSE_PROJECT_NAME}-backend:${ANSER_VERSION:-dev}
     pull_policy: never
     restart: "no"
     entrypoint:

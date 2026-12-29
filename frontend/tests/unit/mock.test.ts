@@ -234,7 +234,7 @@ describe('what the mock says as the backend does', () => {
     world.decideUser(lin.id, chen.id, 'disable')
     expect(world.questions.find((item) => item.id === id)!.status).toBe('closed')
     const told = world.messages.filter((message) => message.event?.type === 'question_closed')
-    expect(told.map((message) => message.event)).toEqual([{ type: 'question_closed', group: null, agent: null, old_name: null, lead: null, by: null, reason: null, limit: null, days: null }])
+    expect(told.map((message) => message.event)).toEqual([{ type: 'question_closed', group: null, agent: null, old_name: null, lead: null, person: null, by: null, reason: null, limit: null, days: null }])
   })
 
   it('an agent that ended still has its key until it is removed', () => {
@@ -247,13 +247,13 @@ describe('what the mock says as the backend does', () => {
 
   it('names that draw nothing are refused, and the name of an agent without a session is taken whatever its blanks and signs', () => {
     const { world, lin } = scene()
-    const { name } = world.standing()[0]!
+    const { name } = world.standing(lin.id)[0]!
     for (const wrong of ['\u3164', 'bot\u2800', '\ufe0f']) expect([wrong, refusal(() => world.addStanding(lin.id, wrong, 'other'))]).toMatchObject([wrong, { status: 422, code: 'INVALID_INPUT' }])
     for (const isPublic of [true, false]) expect(refusal(() => world.addStanding(lin.id, `${name.toUpperCase()} .`, 'other', isPublic))).toMatchObject({ status: 409, code: 'NAME_TAKEN' })
     for (const fine of ['\u{1f6e0}\ufe0f Build', '\u{1f916}']) expect(world.addStanding(lin.id, fine, 'other').name).toBe(fine)
   })
 
-  it('an agent is made public by its user or an admin, and leaves what others brought it into when it is no more', () => {
+  it('an agent is made public by its user, and leaves what others brought it into when it is no more', () => {
     const { world, lin } = scene()
     const chen = world.userByEmail('chen@example.com')!
     const [agent, web] = [world.named('codex-測試'), world.groupNamed('前端改版')]
@@ -295,19 +295,19 @@ describe('what the mock says as the backend does', () => {
     world.shareFile(agent.name, { to: chen.email }, 'layoffs.xlsx', 10)
     expect(world.ops.at(-1)).toMatchObject({ action: 'file_shared', detail: { file_id: expect.any(String) } })
     expect(world.ops.at(-1)!.detail).not.toHaveProperty('file_name')
-    // Whoever appointed the lead stands in for an owner whose account is disabled; without a lead nobody does.
+    // An owner whose account is disabled is followed by whoever is in it for the longest time: here the user of an agent.
     world.setLead(lin.id, web.id, agent.id)
     world.decideUser(lin.id, chen.id, 'disable')
     expect(seen()).toEqual(['lin', false, true])
-    world.setLead(lin.id, web.id, null)
-    expect(seen()).toEqual([undefined, false, false])
+    expect(world.messages.findLast(({ event }) => event?.type === 'owner_set')!.event).toMatchObject({ person: 'lin', by: null, reason: 'disabled' })
   })
 
-  it('others take a public session out where somebody else brought it in, and nowhere else while it is online', () => {
+  it('in a public group others take a public session out where somebody else brought it in, and nowhere else while it is online', () => {
     const { world, lin } = scene()
     const chen = world.userByEmail('chen@example.com')!
     const [agent, web] = [world.named('codex-測試'), world.groupNamed('前端改版')]
     const own = world.agentOut(agent).groups[0]!.id
+    world.setGroupPublic(lin.id, own, true)
     world.setPublic(lin.id, agent.id, true)
     world.addMember(chen.id, web.id, agent.id)
     const brought = (gid: string) => world.groupDetail(gid, chen.id).members.find(({ id }) => id === agent.id)?.brought_in
@@ -323,5 +323,162 @@ describe('what the mock says as the backend does', () => {
     expect([world.joinOut(join).public, world.agent(join.agent).public, world.agent(join.agent).name]).toEqual([true, false, '公用助理-2'])
     world.decideJoin(lin.id, join.id, true, 'K7P-42N')
     expect(world.agentOut(world.agent(join.agent))).toMatchObject({ public: true, name: '公用助理-2' })
+  })
+})
+
+describe('private groups in the mock', () => {
+  const scene = () => {
+    const world = seed()
+    const [lin, chen] = ['lin', 'chen'].map((name) => world.userByEmail(`${name}@example.com`)!)
+    const wu = world.addUser('wu@example.com', 'wu', 'active')
+    return { world, lin: lin!, chen: chen!, wu, group: world.groupNamed('API v2 遷移'), open: world.groupNamed('前端改版') }
+  }
+  const HIDDEN = { status: 404, code: 'GROUP_NOT_FOUND' }
+  const REFUSED = { status: 403, code: 'FORBIDDEN' }
+  const events = (world: ReturnType<typeof seed>, gid: string, n: number) => world.messages.filter((message) => message.group === gid && message.event).slice(-n).map(({ event }) => [event!.type, event!.reason, event!.person ?? event!.agent, event!.by])
+
+  it('are there for the people in them alone, a public one for everybody', () => {
+    const { world, wu, group, open } = scene()
+    expect(refusal(() => world.groupDetail(group.id, wu.id))).toMatchObject(HIDDEN)
+    expect(world.chats(wu.id).groups.map(({ name }) => name)).toEqual(['前端改版'])
+    // Its agents neither, unless one is public or in a public group.
+    expect(refusal(() => world.agentFor(wu.id, world.named('codex-測試').id))).toMatchObject({ status: 404, code: 'AGENT_NOT_FOUND' })
+    expect(world.agentFor(wu.id, world.named('agy-前端').id).name).toBe('agy-前端')
+    expect(world.groupDetail(open.id, wu.id)).toMatchObject({ public: true, people: null, invited: null, owner: { name: 'chen' } })
+  })
+
+  it('are changed by their owner alone; the others write in them and bring their own agents', () => {
+    const { world, lin, chen, group, open } = scene()
+    const helper = world.named('公用助理')
+    const no = [
+      () => world.rename(chen.id, group.id, 'x'),
+      () => world.setLook(chen.id, group.id, { color: 'navy' }),
+      () => world.setLead(chen.id, group.id, null),
+      () => world.pause(group.id, chen.id),
+      () => world.addMember(chen.id, group.id, helper.id),
+      () => world.kick(chen.id, group.id, world.named('claude-文件').id),
+      () => world.invite(chen.id, group.id, 'x@example.com'),
+      () => world.setGroupPublic(chen.id, group.id, true),
+      () => world.deleteGroup(chen.id, group.id),
+    ]
+    expect(no.map(refusal)).toMatchObject(no.map(() => REFUSED))
+    expect(world.sendFromUser(chen.id, { group: group.id }, 'hello').text).toBe('hello')
+    world.kick(chen.id, group.id, world.named('agy-前端').id)
+    // Of a public group only what decides who sees it is the owner's.
+    world.rename(lin.id, open.id, '前端')
+    expect(refusal(() => world.setGroupPublic(lin.id, open.id, false))).toMatchObject(REFUSED)
+  })
+
+  it('take in whoever has an account at once, and another address when its account becomes active', () => {
+    const { world, lin, wu, group } = scene()
+    world.invite(lin.id, group.id, wu.email)
+    world.invite(lin.id, group.id, 'wang@example.com')
+    expect(world.groupDetail(group.id, lin.id)).toMatchObject({ people: [{ name: 'lin', is_owner: true }, { name: 'chen' }, { name: 'wu' }], invited: [{ email: 'wang@example.com' }] })
+    expect(world.groupDetail(group.id, wu.id).invited).toBeNull()
+    expect(events(world, group.id, 1)).toEqual([['person_joined', null, 'wu', 'lin']])
+    world.decideUser(lin.id, world.userByEmail('wang@example.com')!.id, 'approve')
+    expect(world.groupDetail(group.id, lin.id)).toMatchObject({ people: [{}, {}, {}, { name: 'wang' }], invited: [] })
+    expect(world.findPeople(lin.id, 'w').length).toBe(0)
+    expect(world.findPeople(lin.id, 'WU').map(({ name }) => name)).toEqual(['wu'])
+  })
+
+  it('lose the agents of whoever goes, and the owner hands over first', () => {
+    const { world, lin, chen, group } = scene()
+    expect(refusal(() => world.removePerson(lin.id, group.id, lin.id))).toMatchObject({ status: 409, code: 'OWNER_STAYS' })
+    world.handOver(lin.id, group.id, chen.id)
+    expect(events(world, group.id, 1)).toEqual([['owner_set', 'handed_over', 'chen', 'lin']])
+    world.removePerson(lin.id, group.id, lin.id)
+    expect(refusal(() => world.groupDetail(group.id, lin.id))).toMatchObject(HIDDEN)
+    expect(world.membersOf(group.id).map(({ name }) => name)).toEqual(['agy-前端'])
+    expect(world.messages.some(({ group: at, event }) => at === group.id && event?.type === 'person_left' && event.reason === 'left')).toBe(true)
+  })
+
+  it('made private again keep their owner, who was invited and who has an agent in them', () => {
+    const { world, chen, wu, open } = scene()
+    world.join(open.id, world.addAgent('wu-1', 'codex', wu.email))
+    expect(world.groupDetail(open.id, chen.id).people!.map(({ name }) => name)).toEqual(['chen', 'wu'])
+    world.setGroupPublic(chen.id, open.id, false)
+    expect(refusal(() => world.groupDetail(open.id, world.userByEmail('lin@example.com')!.id))).toMatchObject(HIDDEN)
+    expect(world.membersOf(open.id).map(({ name }) => name)).toContain('公用助理')
+  })
+
+  it('that are public: off the list, or its new owner, is anybody on it; off it until they write there again', async () => {
+    const { world, lin, chen, wu, open } = scene()
+    const listed = (by = chen.id) => world.groupDetail(open.id, by).people!.map(({ name }) => name)
+    const later = () => new Promise((resolve) => setTimeout(resolve, 3))
+    world.sendFromUser(wu.id, { group: open.id }, 'hello')
+    await later()
+    expect(listed()).toEqual(['chen', 'wu'])
+    world.removePerson(chen.id, open.id, wu.id)
+    expect([listed(), world.groupDetail(open.id, wu.id).public]).toEqual([['chen'], true])
+    expect(refusal(() => world.removePerson(chen.id, open.id, wu.id))).toMatchObject({ status: 404, code: 'PERSON_NOT_FOUND' })
+    await later()
+    world.sendFromUser(wu.id, { group: open.id }, 'hello again')
+    expect(listed()).toEqual(['chen', 'wu'])
+    expect(refusal(() => world.handOver(chen.id, open.id, lin.id))).toMatchObject({ code: 'PERSON_NOT_FOUND' })
+    world.handOver(chen.id, open.id, wu.id)
+    expect(listed(wu.id)).toEqual(['wu', 'chen'])
+  })
+
+  /** A public group with public agents of: wu, who is taken off its list; tsai, who never had to do with it; hsu, who wrote
+      there and whose account is disabled. */
+  const visited = async () => {
+    const { world, lin, chen, wu, open } = scene()
+    const [tsai, hsu] = ['tsai', 'hsu'].map((name) => world.addUser(`${name}@example.com`, name, 'active'))
+    const theirs = world.addAgent('wu-1', 'codex', wu.email)
+    world.join(open.id, theirs)
+    world.setPublic(wu.id, theirs.id, true)
+    const guest = world.addAgent('tsai-1', 'codex', tsai!.email)
+    world.setPublic(tsai!.id, guest.id, true)
+    world.addMember(wu.id, open.id, guest.id)
+    world.addMember(chen.id, open.id, world.addStanding(hsu!.id, 'hsu-bot', 'hermes', true).id)
+    world.sendFromUser(hsu!.id, { group: open.id }, 'hello')
+    const detail = () => world.groupDetail(open.id, chen.id)
+    const names = () => [detail().people!.map(({ name }) => name), detail().guests?.map((aid) => world.agent(aid).name)]
+    expect([names(), world.groupDetail(open.id, wu.id).guests]).toEqual([[['chen', 'wu', 'hsu'], ['公用助理', 'tsai-1']], null])
+    world.decideUser(lin.id, hsu!.id, 'disable')
+    await new Promise((resolve) => setTimeout(resolve, 3))
+    world.removePerson(chen.id, open.id, wu.id)
+    expect(names()).toEqual([['chen'], ['公用助理', 'tsai-1', 'hsu-bot']])
+    const here = () => Object.fromEntries(world.members.filter(({ group }) => group === open.id).map(({ agent, by }) => [world.agent(agent).name, world.user(by).display_name]))
+    return { world, lin, chen, hsu: hsu!, open, names, here }
+  }
+
+  it('made private by their owner are as the list said: its public agents are the owner\'s guests, a disabled account has no place', async () => {
+    const { world, lin, chen, hsu, open, names, here } = await visited()
+    const own = Object.keys(here()).filter((name) => !['公用助理', 'tsai-1', 'hsu-bot', 'wu-1'].includes(name))
+    world.setGroupPublic(chen.id, open.id, false)
+    expect(here()).toEqual({ ...Object.fromEntries(own.filter((name) => world.named(name).owner === chen.id).map((name) => [name, 'chen'])), 公用助理: 'chen', 'tsai-1': 'chen', 'hsu-bot': 'chen' })
+    expect(names()).toEqual([['chen'], undefined])
+    world.decideUser(lin.id, hsu.id, 'enable')
+    expect(refusal(() => world.groupDetail(open.id, hsu.id))).toMatchObject(HIDDEN)
+    world.invite(chen.id, open.id, hsu.email)
+    expect(names()[0]).toEqual(['chen', 'hsu'])
+  })
+
+  it('made private by a restore lose every public agent of an outsider, each with a line; a disabled account keeps its place', async () => {
+    const { world, lin, hsu, open, names, here } = await visited()
+    const before = world.messages.length
+    world.restored(open.id)
+    expect(Object.keys(here()).every((name) => world.agentOut(world.named(name)).owner.name === 'chen')).toBe(true)
+    const said = world.messages.slice(before).map(({ event }) => [event!.type, event!.reason, event!.agent])
+    expect(said.at(-1)).toEqual(['group_made_private', 'restored', null])
+    expect(said).toEqual(expect.arrayContaining(['公用助理', 'tsai-1', 'hsu-bot', 'wu-1'].map((name) => ['kicked', 'out', name])))
+    expect(world.ops.findLast(({ action }) => action === 'group_made_private')).toMatchObject({ actor: { type: 'system' }, detail: { reason: 'restored' } })
+    world.decideUser(lin.id, hsu.id, 'enable')
+    expect(names()[0]).toEqual(['chen', 'hsu'])
+  })
+
+  it('that are private: files of others go by their owner, not by an administrator; in a public one as before', () => {
+    const { world, lin, chen, wu, group } = scene()
+    const file = world.shareFile('agy-前端', { group: group.name }, 'draft.fig', 10)
+    const message = world.messages.find(({ id }) => id === file.message)!
+    world.invite(lin.id, group.id, wu.email)
+    world.setAdmin(lin.id, wu.id, true)
+    const may = () => [lin, chen, wu].map((user) => world.messageOut(message, user.id).file!.can_delete)
+    expect(may()).toEqual([true, true, false])
+    expect(refusal(() => world.deleteFile(wu.id, file.id))).toMatchObject(REFUSED)
+    world.setGroupPublic(lin.id, group.id, true)
+    expect(may()).toEqual([true, true, true])
   })
 })

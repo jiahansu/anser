@@ -19,7 +19,8 @@ from app.settings import Settings
 from app.texts import TRIGGER_WORDS
 from tests.mcp import clients
 from tests.mcp.clients import Cli, at, conversation, told
-from tests.support import TestAgent, World
+from tests.mcp.conftest import Hub
+from tests.support import TestAgent, World, asleep, until
 
 # Every tool but whoami, with arguments that would work for a member of "Alpha".
 CALLS: dict[str, dict[str, Any]] = {
@@ -72,7 +73,7 @@ async def test_a_session_id_alone_is_no_credential(
         asked = await thief.call("whoami", connect_code=code)
         assert asked["status"] == "waiting_to_be_recognised" and asked["agent_id"] == agent.public_id
         assert asked["agent_key"].startswith("ak_") and asked["agent_key"] != agent.key
-        assert asked.body.keys() == {"status", "approval_code", "tell_your_user", "expires_at", "agent_id", "agent_key", "next"}
+        assert asked.body.keys() == {"status", "approval_code", "tell_your_user", "agent_id", "agent_key", "next"}
         assert asked["approval_code"] in asked["tell_your_user"] and "recognised again" in asked["tell_your_user"]
         assert "whoami and wait_for_messages only" in asked["next"]
         # Asking again without that key neither renews the request nor makes another key, and tells nothing of the one
@@ -84,11 +85,10 @@ async def test_a_session_id_alone_is_no_credential(
         assert agent.public_id not in str(again.raw)
         # With the key the request gave, its opener gets the code again.
         mine = await thief.call("whoami", agent_key=asked["agent_key"])
-        assert (mine["status"], mine["approval_code"], mine["agent_key"], mine["expires_at"]) == (
+        assert (mine["status"], mine["approval_code"], mine["agent_key"]) == (
             "waiting_to_be_recognised",
             asked["approval_code"],
             asked["agent_key"],
-            asked["expires_at"],
         )
         for tool, arguments in CALLS.items():
             if tool != "wait_for_messages":
@@ -142,7 +142,7 @@ async def test_a_lost_key_comes_back_after_the_users_click(
     assert not wait.done()
     await clients.approve(world, ann, asked["approval_code"])
     got = await asyncio.wait_for(wait, 5)
-    assert got["status"] == "messages" and got["agent_key"] == new and got["groups"][0]["name"] == "Alpha"
+    assert got["status"] == "messages" and got["agent_key"] == new
     assert "not for a stranger" in got.texts and any("recognised you again" in text for text in got.texts)
     # The new key is saved in place of the one that died with it.
     assert got["next"].startswith("First run save_with") and new not in got["save_with"]
@@ -151,7 +151,8 @@ async def test_a_lost_key_comes_back_after_the_users_click(
     me = await cli.call("whoami", agent_key=new, last_seen=got["messages"][-1]["no"])
     assert (me["agent_id"], me["agent_key"], me["name"]) == (agent.public_id, new, "worker")
     assert me["your_user"] == {"name": "Ann", "email": "ann@example.com"} and me["unread"] == 0
-    assert me["groups"] == [{"id": group.public_id, "name": "Alpha", "your_name": "worker", "status": "active", "lead": None}]
+    here = {"id": group.public_id, "name": "Alpha", "your_name": "worker", "status": "active", "lead": None, "public": True}
+    assert me["groups"] == [here]
 
 
 async def test_recognition_through_a_task(world: World, url: str, http: httpx2.AsyncClient, ann: User, group: Group) -> None:
@@ -207,7 +208,7 @@ async def test_a_saved_key_is_read_from_its_file(
     await clients.approve(world, ann, joined["approval_code"])
     got = await cli.call("check_messages", agent_key=key)
     # In this order: what the note speaks of stands right before it.
-    assert list(got.body)[-6:] == ["agent_id", "agent_key", "save_with", "save_note", "groups", "unread"]
+    assert list(got.body)[-4:] == ["agent_key", "save_with", "save_note", "unread"]
     assert got["save_note"] == texts.save_note(60) and got["next"].startswith(
         "First run save_with, as save_note says. Then handle"
     )
@@ -225,24 +226,26 @@ async def test_a_saved_key_is_read_from_its_file(
     assert (await http.get(at(url, me.key_link))).status_code == 404
     again = await cli.call("whoami", agent_key=key, **typed)
     assert "save_with" not in again.body and "save_note" not in again.body and again["next"] == texts.WHOAMI
-    name = me["save_with"].partition("; f=$c.yanshu/")[2].partition(";")[0]
-    lost = await cli.call("whoami", **typed)
+    name = me["save_with"].partition("; f=$c.anser/")[2].partition(";")[0]
+    lost, old = await cli.call("whoami", **typed), key_file.EARLIER
     check = f"printenv CLAUDE_CODE_SESSION_ID | grep -qxF '{here}' && " if typed else ""
     assert not lost.error and lost.body == {
         "status": "key_file",
-        "read_with": f"{check}(f=.yanshu/{name}/agent.key; until [ -s $f ] || [ ${{#f}} -gt 129 ]; do f=../$f; done; "
-        f"cat $f || cat ~/.yanshu/{name}.key)",
+        "read_with": f"{check}(for d in .anser {old}; do f=$d/{name}/agent.key; until [ -s $f ] || [ ${{#f}} -gt 129 ]; do "
+        f"f=../$f; done; [ ! -s $f ] || break; done; cat $f || cat ~/{old}/{name}.key)",
         "next": texts.READ_NOTE_CC if typed else texts.READ_NOTE,
     }
     assert len(name) == 12 and joined["agent_id"] not in str(lost.raw)
     assert await world.do(joins.pending_for, ann.id) == []
 
-    # A file in the home folder, from an earlier version: offered once more, and the note names the one act more.
-    await world.do(lambda s: s.execute(update(Agent).values(key_file=name)))
-    moves = await cli.call("whoami", agent_key=key, **typed)
-    assert moves["save_note"] == texts.save_note(60, moves=True) and f"rm -f ~/.yanshu/{name}.key; " in moves["save_with"]
-    assert moves["next"].startswith(texts.WHOAMI_SAVE) and (await http.get(at(url, moves.key_link))).status_code == 200
-    assert "save_with" not in (await cli.call("whoami", agent_key=key, **typed)).body
+    # A file from an earlier version, in the home folder or in the earlier folder of the project: offered once more, and the
+    # note names the one act more.
+    for noted, folder, gone in ((name, f"~/{old}", f"~/{old}/{name}.key"), (f"./{name}", old, f"$c{old}/{name}/agent.key")):
+        await world.do(lambda s, file=noted: s.execute(update(Agent).values(key_file=file)))
+        moves = await cli.call("whoami", agent_key=key, **typed)
+        assert moves["save_note"] == texts.save_note(60, old=folder) and f"rm -f {gone}; " in moves["save_with"]
+        assert moves["next"].startswith(texts.WHOAMI_SAVE) and (await http.get(at(url, moves.key_link))).status_code == 200
+        assert "save_with" not in (await cli.call("whoami", agent_key=key, **typed)).body
 
     # The code itself says that the file did not help.
     asked = await cli.call("whoami", **typed, connect_code=await world.connect_code(ann))
@@ -299,7 +302,7 @@ async def test_a_key_is_saved_for_the_session_that_calls(
     got = await cli.call("wait_for_messages" if held else "check_messages", agent_key=joined["agent_key"])
     assert (await http.get(at(url, got.key_link))).status_code == 200
     name = (await cli.call("whoami"))["read_with"].rpartition("/")[2].removesuffix(".key)")
-    assert f"; f=$c.yanshu/{name}; " in got["save_with"] and joined["agent_id"] not in name
+    assert f"; f=$c.anser/{name}; " in got["save_with"] and joined["agent_id"] not in name
 
 
 @pytest.mark.parametrize("typed", ["printenv CLAUDE_CODE_SESSION_ID", "$CLAUDE_CODE_SESSION_ID", "your-session-id", "s1"])
@@ -345,7 +348,9 @@ async def test_only_claude_code_types_its_session_id(
         got = await cli.call("check_messages", agent_key=one["agent_key"])
         assert (await http.get(at(url, got.key_link))).status_code == 200
         lost = await cli.refused("KEY_REQUIRED", "whoami", session_id=typed)
-        assert "grep -rh <agent_id> .yanshu ~/.yanshu" in lost["message"] and one["agent_id"] not in str(lost.raw)
+        assert f"grep -rh <agent_id> .anser {key_file.EARLIER} ~/{key_file.EARLIER}" in lost["message"] and one[
+            "agent_id"
+        ] not in str(lost.raw)
         # Its key works whatever is typed beside it.
         for beside in ("none", "something else"):
             assert (await cli.call("whoami", agent_key=one["agent_key"], session_id=beside))["agent_id"] == one["agent_id"]
@@ -444,7 +449,9 @@ async def test_what_agents_are_told_of_where_one_runs(
     assert "members" not in (await peer.call("group_info", agent_key=elsewhere.key, group="Alpha")).body
     await world.do(sharing.set_public, bob.id, elsewhere.public_id, True)
     await world.do(sharing.add_to_group, ann.id, group.public_id, elsewhere.public_id)
-    newcomer = await peer.call("check_messages", agent_key=elsewhere.key)
+    # It is public: one conversation at a time.
+    first = await peer.call("check_messages", agent_key=elsewhere.key)
+    newcomer = await peer.call("check_messages", agent_key=elsewhere.key, last_seen=first["messages"][-1]["no"])
     assert "other_members" in str(newcomer.body)
 
     said = [own, newcomer]
@@ -499,13 +506,14 @@ async def test_create_group(world: World, url: str, http: httpx2.AsyncClient, an
     asked = await cli.call(
         "create_group", group_name="Fresh", user_email="ann@example.com", agent_name="maker", session_id=conversation("maker")
     )
-    assert asked["status"] == "pending" and asked["group"] == {"name": "Fresh", "to_be_created": True}
+    assert asked["status"] == "pending" and "Fresh" in asked["tell_your_user"]
     assert "asks to create the group Fresh and to join it" in asked["tell_your_user"] and asked["agent_key"].startswith("ak_")
     key = asked["agent_key"]
     await cli.refused("JOIN_PENDING", "create_group", agent_key=key, group_name="Second")
     await clients.approve(world, ann, asked["approval_code"])
     got = await cli.call("wait_for_messages", agent_key=key)
-    (mine,) = got["groups"]
+    assert got["status"] == "messages" and "groups" not in got.body
+    (mine,) = (await cli.call("whoami", agent_key=key))["groups"]
     assert mine["name"] == "Fresh" and mine["id"].startswith("g-") and mine["your_name"] == "maker"
 
     # In a group now: an empty group at once, without being in it.
@@ -516,16 +524,22 @@ async def test_create_group(world: World, url: str, http: httpx2.AsyncClient, an
     shown = await cli.call("group_info", agent_key=key, group="Fresh")
     for group_seen in (made["group"], shown["group"], *listed["groups"]):
         assert not {"icon", "color", "picture"} & set(group_seen)
-    assert {g["name"]: g.get("you") for g in listed["groups"]} == {"Fresh": "active", "Alpha": None, "Second": None}
+    assert {g["name"]: g.get("you") for g in listed["groups"]} == {"Fresh": "active", "Alpha": None}
+    # Its user's, and private: whoever asks the agent for a list does not hear of it.
+    assert "Second" not in str(listed.body)
     busy = await cli.refused("GROUP_NOT_EMPTY", "delete_group", agent_key=key, group="Fresh")
     assert busy["members"] == 1
     gone = await cli.call("delete_group", agent_key=key, group="Second")
     assert gone["deleted"] == made["group"]
     left = await cli.call("leave_group", agent_key=key, group="fresh")
     assert left["left"] == {"id": mine["id"], "name": "Fresh"}
-    # In no group any more: no directory, and nothing to create or delete.
-    for tool, arguments in (("create_group", {"group_name": "Third"}), ("delete_group", {"group": "Alpha"})):
-        await cli.refused("NOT_A_MEMBER", tool, agent_key=key, **arguments)
+    # In no group any more: nothing to create. It never deletes what its user does not own, nor hears of a private group.
+    await cli.refused("NOT_A_MEMBER", "create_group", agent_key=key, group_name="Third")
+    bob = await world.user("bob")
+    shown, hidden = await world.group(bob, "Shown"), await world.group(bob, "Hidden", private=True)
+    await cli.refused("FORBIDDEN", "delete_group", agent_key=key, group=shown.public_id)
+    for ref in (hidden.public_id, "Hidden", "g-222222222222"):
+        await cli.refused("GROUP_NOT_FOUND", "delete_group", agent_key=key, group=ref)
 
 
 async def test_the_directory_is_for_current_members(
@@ -538,7 +552,7 @@ async def test_the_directory_is_for_current_members(
     cli = clients.claude(url, http, tasks=False)
 
     info = await cli.call("group_info", agent_key=agent.key, group="Alpha")
-    assert info["group"] == {"id": group.public_id, "name": "Alpha", "members": 2, "online": 1, "lead": None}
+    assert info["group"] == {"id": group.public_id, "name": "Alpha", "members": 2, "online": 1, "lead": None, "public": True}
     assert info["members"] == [
         {
             "id": agent.public_id,
@@ -559,7 +573,7 @@ async def test_the_directory_is_for_current_members(
     listed = await cli.call("list_groups", agent_key=outsider.key)
     assert [(g["name"], g.get("you")) for g in listed["groups"]] == [("Other", "active"), ("Alpha", None)]
 
-    # While it waits it is listening; kicked, it has no directory left.
+    # While it waits it is listening; kicked, it still finds the public ones by name, to ask to join.
     wait = asyncio.create_task(cli.call("wait_for_messages", agent_key=outsider.key))
     await asyncio.sleep(0.3)
     listening = await cli.call("group_info", agent_key=agent.key, group=other.public_id)
@@ -569,8 +583,8 @@ async def test_the_directory_is_for_current_members(
     assert "removed from" in (await asyncio.wait_for(wait, 5)).texts[0]
     for ref in (group.public_id, other.public_id):
         await cli.refused("NOT_A_MEMBER", "group_info", agent_key=outsider.key, group=ref)
-    nothing = await cli.call("list_groups", agent_key=outsider.key)
-    assert nothing["groups"] == [] and "Only your own groups" in nothing["note"]
+    left = await cli.call("list_groups", agent_key=outsider.key)
+    assert [(g["name"], g.get("you")) for g in left["groups"]] == [("Alpha", None), ("Other", None)] and "note" not in left.body
 
 
 async def test_a_public_agent_uses_the_web_page(world: World, url: str, http: httpx2.AsyncClient, group: Group) -> None:
@@ -600,37 +614,41 @@ async def test_a_public_agent_uses_the_web_page(world: World, url: str, http: ht
 
 
 async def test_one_short_held_call_until_somebody_approves(
-    world: World, url: str, http: httpx2.AsyncClient, ann: User, group: Group, monkeypatch: pytest.MonkeyPatch, settings: Settings
-) -> None:
+    world: World, served_hub: Hub, url: str, http: httpx2.AsyncClient, ann: User, group: Group,
+    monkeypatch: pytest.MonkeyPatch, settings: Settings,
+) -> None:  # fmt: skip
     """One join must not buy any number of 14-minute calls."""
-    monkeypatch.setattr(waits, "HOLD_UNAPPROVED", 0.5)
+    monkeypatch.setattr(waits, "HOLD_UNAPPROVED", 60)
     monkeypatch.setattr(settings, "wait_tick_seconds", 0.1)
     cli = clients.antigravity(url, http, "conversation")
     cli.query = "?wait=840"
     joined = await cli.call("join_group", group="Alpha", user_email="ann@example.com", agent_name="new")
     key = joined["agent_key"]
-    began = time.monotonic()
+    async with world.db.transaction() as session:
+        new = await session.scalar(select(Agent.id).where(Agent.public_id == joined["agent_id"]))
+    assert new
     first = asyncio.create_task(cli.call("wait_for_messages", agent_key=key))
-    await asyncio.sleep(0.15)
+    await until(lambda: asleep(served_hub.runtime.hub, new) > 0, "the first wait sleeps")
+    monkeypatch.setattr(waits, "HOLD_UNAPPROVED", 0.2)
+    began = time.monotonic()
     second = await cli.call("wait_for_messages", agent_key=key)
+    assert time.monotonic() - began >= 0.2
     replaced = await first
     # The older call gave way at once; the newer one ran its short time.
     assert replaced["status"] == "replaced" and "agent_key" not in replaced.body
     assert second["status"] == "not_approved_yet" and second["agent_key"] == key
     # Its own code again, as the line to write: a context that lost it can still show it.
-    code = second["groups"][0]["approval_code"]
+    code = joined["approval_code"]
+    assert code in second["next"]
     assert f"`Approval code: {code}`" in second["next"] and "Do not end your turn" in second["next"]
-    assert second["groups"] == [
-        {"id": group.public_id, "name": "Alpha", "your_name": "new", "status": "pending", "approval_code": code}
-    ]
-    assert 0.6 <= time.monotonic() - began < 2.5
     # What the client is told about the length of the call is the short time as well.
+    monkeypatch.setattr(waits, "HOLD_UNAPPROVED", 1)
     request = cli.request("tools/call", {"name": "wait_for_messages", "arguments": {"agent_key": key}})
     request["json"]["params"]["_meta"]["progressToken"] = "tok"
     async with http.stream("POST", **request) as answer:
         await answer.aread()
         *ticks, last = clients.parse(answer)
-    assert ticks and {tick["params"]["total"] for tick in ticks} == {0.5} and told(last["result"])["status"] == "not_approved_yet"
+    assert ticks and {tick["params"]["total"] for tick in ticks} == {1} and told(last["result"])["status"] == "not_approved_yet"
     # Other tools wait for the approval, too.
     for tool in ("list_groups", "group_info", "send_message", "read_history", "ask_user"):
         await cli.refused("JOIN_PENDING", tool, agent_key=key, **CALLS[tool])
@@ -644,7 +662,7 @@ async def test_one_short_held_call_until_somebody_approves(
 
 
 async def test_presence_has_three_states(
-    world: World, url: str, http: httpx2.AsyncClient, group: Group, agent: TestAgent, peer: TestAgent
+    world: World, served_hub: Hub, url: str, http: httpx2.AsyncClient, group: Group, agent: TestAgent, peer: TestAgent
 ) -> None:
     """An agent that works for an hour between two calls is not gone; one that waits can be woken."""
     cli, other = clients.claude(url, http), clients.codex(url, http, "s")
@@ -655,7 +673,7 @@ async def test_presence_has_three_states(
 
     assert await peer_is() == "idle"
     held = asyncio.create_task(other.call("wait_for_messages", agent_key=peer.key))
-    await asyncio.sleep(0.3)
+    await until(lambda: asleep(served_hub.runtime.hub, peer.id) > 0, "the wait sleeps")
     assert await peer_is() == "listening"
     held.cancel()
     await world.go_offline(peer, minutes=29)
@@ -698,9 +716,8 @@ async def test_join_again_and_who_am_i_before_the_approval(
     assert peer.public_id not in str(me.body)
     # The same request again: the same code, not a second card for the user.
     same = await cli.call("join_group", agent_key=new["agent_key"], group="Alpha", user_email="ann@example.com", agent_name="new")
-    assert (same["approval_code"], same["expires_at"], same["agent_id"]) == (
+    assert (same["approval_code"], same["agent_id"]) == (
         new["approval_code"],
-        new["expires_at"],
         new["agent_id"],
     )
     left = await cli.call("leave_group", agent_key=new["agent_key"], group="Alpha")

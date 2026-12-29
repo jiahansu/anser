@@ -43,7 +43,7 @@ def t2_1() -> str:
 def t2_2() -> str:
     answer = hub.dev_sign_in(hub.ADMIN)
     eq((answer.status, answer.body), (204, b""), "POST /auth/dev")
-    cookies = [c for c in answer.all("set-cookie") if c.startswith("yanshu_session=")]
+    cookies = [c for c in answer.all("set-cookie") if c.startswith("anser_session=")]
     eq(len(cookies), 1, "one session cookie")
     parts = [p.strip().lower() for p in cookies[0].split(";")[1:]]
     for wanted in ("httponly", "path=/", "samesite=lax", "max-age=86400"):
@@ -54,7 +54,7 @@ def t2_2() -> str:
     bad = hub.dev_sign_in("not-an-address")
     eq((bad.status, bad.code, bad.error.get("field")), (422, "INVALID_INPUT", "email"), "an address that is none")
     asserted("INVALID_INPUT")
-    extra = send("POST", f"{BASE}/api/auth/dev", headers={"X-Yanshu": "1"}, json_body={"email": hub.ADMIN, "is_admin": True})
+    extra = send("POST", f"{BASE}/api/auth/dev", headers={"X-Anser": "1"}, json_body={"email": hub.ADMIN, "is_admin": True})
     eq((extra.status, extra.code), (422, "INVALID_INPUT"), "a field the route does not know")
     return "204, HttpOnly, SameSite=Lax, Path=/, 24 h, no Domain"
 
@@ -253,7 +253,7 @@ def t2_12() -> str:
     mcp.code_taken(member().email, shown["connect_code"], "a code of the account")
     out = session.call("POST", "/auth/logout")
     eq((out.status, out.body), (204, b""), "POST /auth/logout")
-    cleared = [c for c in out.all("set-cookie") if c.startswith("yanshu_session=")]
+    cleared = [c for c in out.all("set-cookie") if c.startswith("anser_session=")]
     expect(cleared and ("max-age=0" in cleared[0].lower() or "1970" in cleared[0]), f"the cookie is taken back: {cleared}")
     session.refused("GET", "/me", None, 401, "AUTH_REQUIRED")
     eq(member().get("/me")["email"], member().email, "the user's other browser stays signed in")
@@ -267,7 +267,7 @@ def t2_12() -> str:
 
 def t2_13() -> str:
     nobody = hub.Web("nobody@example.com", None)
-    forged = hub.Web("nobody@example.com", "yanshu_session=" + "A" * 43)
+    forged = hub.Web("nobody@example.com", "anser_session=" + "A" * 43)
     paths = ("/me", "/groups", "/chats", "/todo", "/agents", "/joins", "/questions", "/search", "/ops", "/connect",
              "/standing-agents", "/admin/users", "/events", "/files/f-23456789", "/groups/g-234567892345")  # fmt: skip
     for who in (nobody, forged):
@@ -282,7 +282,7 @@ def _start(query: str, ip: str) -> hub.Response:
 
 
 def _login_cookie(answer: hub.Response) -> str:
-    cookie = next((c for c in answer.all("set-cookie") if c.startswith("yanshu_login=")), "")
+    cookie = next((c for c in answer.all("set-cookie") if c.startswith("anser_login=")), "")
     expect(cookie, f"a sign-in that started sets its own short cookie: {answer.all('set-cookie')}")
     return cookie
 
@@ -325,7 +325,7 @@ def _finish(cookie: str | None, query: str, ip: str) -> str:
     answer = send("GET", f"{EDGE}/api/auth/microsoft/callback{query}", headers=headers)
     eq(answer.status, 302, f"the callback always redirects: {answer!r}")
     expect(
-        not any(c.startswith("yanshu_session=") and "max-age=0" not in c.lower() for c in answer.all("set-cookie")),
+        not any(c.startswith("anser_session=") and "max-age=0" not in c.lower() for c in answer.all("set-cookie")),
         "and never signs anybody in here",
     )
     return answer.headers["location"]
@@ -374,7 +374,7 @@ def renewed() -> tuple[hub.Web, str]:
     code = hub.connect_code(first)["connect_code"]
     again = hub.dev_sign_in(member().email, headers={"Cookie": first.cookie})
     eq(again.status, 204, "signing in over an open session")
-    new = hub.Web(member().email, next(c.split(";")[0] for c in again.all("set-cookie") if c.startswith("yanshu_session=")))
+    new = hub.Web(member().email, next(c.split(";")[0] for c in again.all("set-cookie") if c.startswith("anser_session=")))
     expect(new.cookie != first.cookie, "always a new session")
     first.refused("GET", "/me", None, 401, "AUTH_REQUIRED")
     return new, code
@@ -652,7 +652,7 @@ def t2_25() -> str:
         nobody.refused(method, path, body, 401, "AUTH_REQUIRED")
     for method, path, body in (("POST", "/admin/domains", {"domain": hub.domain("m02-not-mine")}), ("DELETE", f"/admin/domains/{row['id']}", None)):  # fmt: skip
         refused = boss.call(method, path, body, csrf=False)
-        eq((refused.status, refused.code), (403, "CSRF"), f"{method} {path} of an administrator without X-Yanshu")
+        eq((refused.status, refused.code), (403, "CSRF"), f"{method} {path} of an administrator without X-Anser")
     eq([d["domain"] for d in _domains() if d["domain"] in (name, hub.domain("m02-not-mine"))], [name], "nothing of it changed the list")
     _unlist(row)
 

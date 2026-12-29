@@ -137,9 +137,8 @@ def t95_4() -> str:
     # 5 GB hold 102 files of 50 MB; what other items left alive takes the place of a few.
     expect(96 <= announced <= 102, f"5 GB in all: {announced} files of 50 MB fitted")
     hub.shift("UPDATE files SET upload_until = now() - interval '1 second' WHERE state = 'pending'")
-    eq(
-        agents[-1].ok("share_file", name="after.bin", size=50 * MB, to="user", group=gid)["size"],
-        50 * MB,
+    expect(
+        agents[-1].ok("share_file", name="after.bin", size=50 * MB, to="user", group=gid)["upload_with"],
         "room comes back as uploads that never came are forgotten",
     )
     return f"{announced} announcements of 50 MB filled the 5 GB store; the next answered STORE_FULL"

@@ -12,7 +12,8 @@ from app.api.http import Admin, AgentId, Body, Me, Page, Route, Session, client_
 from app.api.shapes import AgentDetail, AgentOut, Listing, MessageOut, MessagePage, NewKey, NewStanding, StandingOut
 from app.errors import Code, DomainError
 from app.models import AgentKind, Presence
-from app.services import aliases, attachments, calls, directory, history, members, messages, reads, sharing, standing
+from app.services import access, aliases, attachments, calls, directory, history, members, messages, reads, sharing, standing
+from app.services.access import Person
 from app.services.identity import Credentials, bearer_key
 
 router = APIRouter(route_class=Route)
@@ -66,18 +67,18 @@ async def all_agents(
     ended: bool = False,
 ) -> Listing[AgentOut]:
     """One complete page. `ended`: also the sessions that are in no group any more."""
-    found = await directory.list_agents(session, text=q, state=presence, kind=kind, ended=ended)
+    found = await directory.list_agents(session, Person(me.id), text=q, state=presence, kind=kind, ended=ended)
     return Listing(items=[shapes.agent(view) for view in found])
 
 
 @router.get("/agents/{aid}")
 async def one_agent(me: Me, aid: AgentId, session: Session) -> AgentDetail:
-    return await shapes.agent_detail(session, await directory.agent_view(session, aid), me)
+    return await shapes.agent_detail(session, await directory.agent_view(session, Person(me.id), aid), me)
 
 
 @router.get("/agents/{aid}/messages")
 async def messages_of(me: Me, aid: AgentId, session: Session, at: Page) -> MessagePage:
-    agent = (await directory.agent_view(session, aid)).agent
+    agent = await access.find_agent(session, Person(me.id), aid)
     found = await history.agent_page(session, agent.id, me.id, **at.where)
     return await shapes.page(session, found, me, after=at.after, around=at.around)
 
@@ -128,14 +129,16 @@ async def read(me: Me, aid: AgentId, body: ReadUpTo, session: Session) -> None:
 
 @router.get("/standing-agents")
 async def standing_agents(me: Me, session: Session) -> Listing[StandingOut]:
-    return Listing(items=[shapes.standing(view, me) for view in await directory.list_standing(session)])
+    """An administrator gets all of them, with the groups that the administrator sees."""
+    found = await directory.list_standing(session, Person(me.id), admin=me.is_admin)
+    return Listing(items=[shapes.standing(view, me) for view in found])
 
 
 @router.post("/admin/standing-agents", status_code=201)
 async def create(admin: Admin, body: NewAgent, session: Session) -> NewStanding:
     """One of the two answers that carry a key."""
     agent, key = await standing.create(session, admin.id, body.name, body.brand, body.public)
-    view = await directory.agent_view(session, agent.public_id)
+    view = await directory.agent_view(session, Person(admin.id), agent.public_id, managed=True)
     return NewStanding(**shapes.standing(view, admin).model_dump(), agent_key=key)
 
 
@@ -178,6 +181,9 @@ async def wake(request: Request, session: Session, host: str | None = None) -> R
         {
             "wake": check.wake,
             "unread": check.unread.waiting + check.unread.unacked,
-            "next": {"conversation": waiting.place, "from": waiting.sender.as_dict()} if waiting else None,
+            # Of a private group no name and no sender: this lands in the output and the log of a script.
+            "next": {"conversation": waiting.place, "from": waiting.sender.as_dict()}
+            if waiting and not waiting.private_group
+            else None,
         }
     )

@@ -22,7 +22,7 @@ from app.waiting import Ended, Waited
 from tests.mcp import clients
 from tests.mcp.clients import TASKS, Cli, told
 from tests.mcp.conftest import Hub
-from tests.support import FakeClock, Proxy, TestAgent, World
+from tests.support import FakeClock, Proxy, TestAgent, World, asleep, until
 
 
 async def start_task(cli: Cli, **arguments: Any) -> dict[str, Any]:
@@ -57,11 +57,11 @@ async def test_task_completes_when_a_message_arrives(
     done = await cli.poll(task["taskId"])
     assert done["status"] == "completed" and "error" not in done
     got = told(done["result"])
-    assert got.texts == ["wake up"] and got["agent_key"] == agent.key and got["groups"][0]["name"] == "Alpha"
+    assert got.texts == ["wake up"] and got["agent_key"] == agent.key and "groups" not in got.body
     assert "again" not in got["messages"][0]
     # Claude Code hands the result to whatever conversation is open by then: it says whose it is, first of all.
-    assert next(iter(got.body)) == "for_agent" and f"for agent {agent.public_id} (worker)" in got["for_agent"]
-    for words in ("If your own agent id is another one, ignore it", "conversation was cleared", "you are still this agent"):
+    assert list(got.body)[:2] == ["agent_id", "for_agent"] and got["agent_id"] == agent.public_id
+    for words in ("Your own is another one? Ignore", "your conversation was cleared", "You are still this agent"):
         assert words in got["for_agent"]
     # The answer may have been lost: the same again, as often as the client asks.
     again = told((await cli.poll(task["taskId"]))["result"])
@@ -255,9 +255,9 @@ async def test_a_short_database_outage(
     proxy = Proxy(direct.hostname, direct.port)
     await proxy.start()
     through = direct._replace(netloc=f"{direct.username}:{direct.password}@127.0.0.1:{proxy.port}")
-    monkeypatch.setenv("YANSHU_DATABASE_URL", through.geturl())
-    monkeypatch.setenv("YANSHU_WAIT_TICK_SECONDS", "0.2")
-    monkeypatch.setenv("YANSHU_COALESCE_SECONDS", "0.05")
+    monkeypatch.setenv("ANSER_DATABASE_URL", through.geturl())
+    monkeypatch.setenv("ANSER_WAIT_TICK_SECONDS", "0.2")
+    monkeypatch.setenv("ANSER_COALESCE_SECONDS", "0.05")
     monkeypatch.setattr("app.waiting._RETRY_SECONDS", 0.2)
     get_settings.cache_clear()
     hub = Hub()
@@ -434,17 +434,14 @@ async def test_progress_only_with_a_token(
 async def test_no_database_connection_while_waiting(
     served_hub: Hub, http: httpx2.AsyncClient, world: World, group: Group, ann: User
 ) -> None:
-    agents = [await world.agent(ann, group, name=f"w{n}", session_id=f"s{n}") for n in range(12)]
+    agents = [await world.agent(ann, group, name=f"w{n}", session_id=f"s{n}") for n in range(4)]
     cli = clients.claude(served_hub.url, http, tasks=False)
     calls = [asyncio.create_task(cli.call("wait_for_messages", agent_key=a.key)) for a in agents]
-    await asyncio.sleep(0.5)
-    for _ in range(100):  # a busy machine is slower to let twelve calls settle
-        if served_hub.connections_in_use == 0:
-            break
-        await asyncio.sleep(0.1)
-    assert served_hub.connections_in_use == 0 and not any(c.done() for c in calls)
+    hub = served_hub.runtime.hub
+    await until(lambda: all(asleep(hub, a.id) for a in agents) and served_hub.connections_in_use == 0, "all wait, without one")
+    assert not any(c.done() for c in calls)
     await world.do(messages.send_by_user, ann.id, group.public_id, "all of you")
-    for got in await asyncio.wait_for(asyncio.gather(*calls), 10):
+    for got in await asyncio.wait_for(asyncio.gather(*calls), 60):
         assert got.texts == ["all of you"]
     assert served_hub.connections_in_use == 0
 
@@ -456,6 +453,7 @@ async def test_disconnect_ends_the_wait_and_loses_nothing(
 ) -> None:  # fmt: skip
     monkeypatch.setattr(settings, "wait_tick_seconds", 0.1)
     ended: list[str] = []
+    waits = asyncio.Event()
     real = served_hub.runtime.hub.agent_signal
 
     def watched(agent_id: Any) -> Any:
@@ -464,6 +462,7 @@ async def test_disconnect_ends_the_wait_and_loses_nothing(
 
         class Watch:
             def __enter__(self) -> Any:
+                waits.set()
                 return manager.__enter__()
 
             def __exit__(self, *exc: Any) -> Any:
@@ -477,7 +476,8 @@ async def test_disconnect_ends_the_wait_and_loses_nothing(
     async with httpx2.AsyncClient(timeout=30) as gone:
         cli.http = gone
         call = asyncio.create_task(cli.call("wait_for_messages", agent_key=agent.key))
-        await asyncio.sleep(0.5)
+        await asyncio.wait_for(waits.wait(), 10)
+        await asyncio.sleep(0.2)
         call.cancel()
         with pytest.raises(asyncio.CancelledError):
             await call

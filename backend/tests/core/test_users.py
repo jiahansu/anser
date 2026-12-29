@@ -263,7 +263,7 @@ async def test_warnings_for_administrators(
 
 def test_a_certificate_says_itself_when_it_ends(tmp_path: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "yanshu.example.com")])
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "anser.example.com")])
     ends = datetime(2031, 5, 17, tzinfo=UTC)
     certificate = (
         x509.CertificateBuilder()

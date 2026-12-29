@@ -19,11 +19,14 @@ from app.services import identity, whereabouts
 from app.services.identity import Caller, Credentials
 from app.settings import get_settings
 
-FOLDER = ".yanshu"  # also in strings of the page's connect.json
+FOLDER = ".anser"  # also in strings of the page's connect.json
+EARLIER = ".yanshu"  # until 2026-12-29. Old files stay on people's disks: no less secret
+FOLDERS = (FOLDER, EARLIER)
 FILE = "agent.key"  # in a folder of its own in `FOLDER`, whose name nobody outside can guess
-_HOME = f"~/{FOLDER}"  # where every file lay in earlier versions, as `<name>.key`
-# Before the name in `agents.key_file`: fetched into the project. A bare name: into `_HOME`.
-_IN_PROJECT = "./"
+_HOME = f"~/{EARLIER}"  # where every file lay before 2026-12-28, as `<name>.key`
+# Before the name in `agents.key_file`: fetched into `FOLDER` of the project, or into `EARLIER` there. A bare name: `_HOME`.
+_HERE = f"{FOLDER}/"
+_BEFORE = "./"
 XATTR = "/usr/bin/xattr"  # macOS
 _LEVELS = 33  # that reading climbs: an end also where `/` cannot be reached
 _KEEP = 5  # unused links per agent: a finished task builds its result at every poll
@@ -37,10 +40,10 @@ def _name(session_hash: bytes) -> str:
 
 @dataclass(frozen=True, slots=True)
 class Offer:
-    """`moves`: the command also deletes the file in the home folder, once the new one is there."""
+    """`old`: the folder from which the command also deletes this conversation's file, once the new one is there."""
 
     command: str
-    moves: bool = False
+    old: str | None = None
 
 
 async def offer(session: AsyncSession, caller: Caller, session_hash: bytes | None = None) -> Offer | None:
@@ -57,7 +60,7 @@ async def offer(session: AsyncSession, caller: Caller, session_hash: bytes | Non
     found = session_hash or agent.session_hash
     # Every member of a group reads an agent's id: hashed too, else a branch could bring a rule for that folder.
     name = _name(found or ids.sha256(agent.public_id))
-    file = _IN_PROJECT + name
+    file = _HERE + name
     if agent.key_file == file and agent.host_name is not None:
         return None
     token = ids.new_token()
@@ -66,11 +69,16 @@ async def offer(session: AsyncSession, caller: Caller, session_hash: bytes | Non
     await session.flush()
     await _keep_newest(session, agent.id)
     # Of this conversation only: a copy of it leaves the file of the one it was copied from.
-    old = agent.key_file if agent.key_file == (name if found else agent.public_id) else None
-    return Offer(_save_command(name, f"{get_settings().public_url}{ids.KEY_LINK_PATH}{token}", old), old is not None)
+    old = gone = None
+    if agent.key_file == _BEFORE + name:
+        # The file alone, no `rm -r`: a CLI may stop at that, and what stays holds no key.
+        old, gone = EARLIER, f"$c{EARLIER}/{name}/{FILE}"
+    elif agent.key_file and agent.key_file == (name if found else agent.public_id):
+        old, gone = _HOME, f"{_HOME}/{agent.key_file}.key"
+    return Offer(_save_command(name, f"{get_settings().public_url}{ids.KEY_LINK_PATH}{token}", gone), old)
 
 
-def _save_command(name: str, url: str, old: str | None) -> str:
+def _save_command(name: str, url: str, gone: str | None = None) -> str:
     """`save_note` and the pasted prompt name every act of it: change them together, and try it with real CLIs.
 
     No `&`, `<`, `>`: Claude Code shows the result of a background wait HTML-escaped. `|| exit`, not `set -e`, which a shell
@@ -79,18 +87,22 @@ def _save_command(name: str, url: str, old: str | None) -> str:
     may hold ` -o `. The computer's name goes through a pipe: a network may choose it, and as `$(hostname)` without quotes a
     name with blanks becomes options of curl, `-o` for example.
     """
-    gone = f"rm -f {_HOME}/{old}.key; " if old else ""
+    # Not where a link leads from the old place to the new file.
+    delete = f"[ {gone} -ef $f/{FILE} ] || rm -f {gone}; " if gone else ""
     return (
-        f"(umask 077; c=./$(git rev-parse --show-cdup); f=$c{FOLDER}/{name}; [ -d $c ] || exit; [ ! -L $c{FOLDER} ] || exit; "
-        "mkdir -p $f || exit; ! find $f -type l | grep . || exit; chmod 700 $f || exit; "
+        f"(umask 077; c=./$(git rev-parse --show-cdup); f=$c{FOLDER}/{name}; [ -d $c -a ! -L $c{FOLDER} ] || exit; "
+        # `mkdir` failed? Then `chmod` does too, and ends it.
+        "mkdir -p $f; ! find $f -type l | grep . || exit; chmod 700 $f || exit; "
         # An inherited access rule counts before the mode. Dropbox: before and on Apple's File Provider. Harmless elsewhere.
         # One absolute folder only: beside `/bin/chmod` a small model wrote `/bin/xattr`.
         f"[ ! -x {XATTR} ] || {{ chmod -N $f; for a in com.dropbox.ignored 'com.apple.fileprovider.ignore#P'; "
         f"do {XATTR} -w $a 1 $f; done; }}; echo '*' | tee $f/.gitignore $f/.ignore || exit; "
         f"[ ! -e $c.git ] || {{ ! git ls-files $f | grep . || exit; git check-ignore -q $f/{FILE} || exit; }}; "
         # Under another name first: a broken download replaces nothing, and `mv` writes through no hard link.
-        f"hostname | curl -fsS -o $f/new '{url}' -G --data-urlencode host@- || exit; "
-        f"mv -f $f/new $f/{FILE} || exit; {gone}echo saved)"
+        f"hostname | curl -fsS -o $f/n '{url}' -G --data-urlencode host@- || exit; "
+        # A proxy's own page is no key: it replaces nothing either.
+        "grep -q '^agent_id=' $f/n || exit; "
+        f"mv -f $f/n $f/{FILE} || exit; {delete}echo saved)"
     )
 
 
@@ -143,7 +155,7 @@ async def holder(session: AsyncSession, creds: Credentials) -> Agent | None:
     if creds.session_hash is None or not _checkable(creds):
         return None
     name = _name(creds.session_hash)
-    saved = select(Agent).where(Agent.key_file.in_((_IN_PROJECT + name, name)), Agent.removed_at.is_(None))
+    saved = select(Agent).where(Agent.key_file.in_((_HERE + name, _BEFORE + name, name)), Agent.removed_at.is_(None))
     for agent in await session.scalars(saved.order_by(Agent.id.desc())):
         if not await identity.asleep(session, agent):
             return agent
@@ -156,12 +168,11 @@ def read_command(creds: Credentials, file: str) -> str:
         raise ValueError("no session id that names a file")
     name = _name(creds.session_hash)
     show = f"cat {_HOME}/{name}.key"
-    if file.startswith(_IN_PROJECT):
-        # From a subfolder upwards: where there is no repository, nothing else says where the project begins. Then the old
-        # place: a save whose answer was lost on the way counts here, and left the old file.
-        here = f"{FOLDER}/{name}/{FILE}"
-        climb = f"until [ -s $f ] || [ ${{#f}} -gt {len(here) + 3 * _LEVELS} ]; do f=../$f; done"
-        show = f"(f={here}; {climb}; cat $f || {show})"
+    if "/" in file:
+        # From a subfolder upwards: where there is no repository, nothing else says where the project begins. Then the older
+        # places: a save whose answer was lost on the way counts here, and left the old file.
+        climb = f"until [ -s $f ] || [ ${{#f}} -gt {len(EARLIER) + len(f'/{name}/{FILE}') + 3 * _LEVELS} ]; do f=../$f; done"
+        show = f"(for d in {' '.join(FOLDERS)}; do f=$d/{name}/{FILE}; {climb}; [ ! -s $f ] || break; done; cat $f || {show})"
     if creds.brand != "claude-code":
         return show
     # A copy of a conversation may pass the id of the one it was copied from: then this prints nothing.

@@ -59,6 +59,8 @@ for (const lang of ['en', 'zh-TW', 'zh-CN'] as const) {
       const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
       const groups: GroupOut[] = []
       for (const name of scene.groups) groups.push(await mock.do('addGroup', name))
+      // Whose agent is in a private group is in it, too.
+      for (const { name } of [groups[0]!, groups[2]!]) await mock.do('put', name, LIN, CHEN)
       const brands: Brand[] = ['claude-code', 'antigravity', 'codex']
       const owners = [LIN, CHEN, LIN]
       for (const [i, name] of scene.agents.entries()) {

@@ -45,18 +45,20 @@ async def record(session: AsyncSession, name: str, at: datetime | None = None) -
     await session.execute(row.on_conflict_do_update(index_elements=[OpsStatus.name], set_={"at": row.excluded.at}))
 
 
-async def heartbeat(session: AsyncSession) -> None:
+async def heartbeat(session: AsyncSession) -> datetime:
     """First step of every sweep. The process start says nothing: a release restarts it within seconds. What counts is
-    the gap since the last sweep, of whichever process."""
+    the gap since the last sweep, of whichever process. Returns when that was."""
     now = clock.now()
     row = await session.get(OpsStatus, SWEEP, with_for_update=True)
     if row is None:
         session.add(OpsStatus(name=SWEEP, at=now, detail={"away": []}))
-        return
+        return now
     away = [pair for pair in row.detail.get("away", []) if datetime.fromisoformat(pair[1]) > now - _AWAY_KEPT]
-    if now - row.at > AWAY_AFTER:
-        away.append([row.at.isoformat(), now.isoformat()])
+    before = row.at
+    if now - before > AWAY_AFTER:
+        away.append([before.isoformat(), now.isoformat()])
     row.detail, row.at = {"away": away}, now
+    return before
 
 
 async def up_since(session: AsyncSession, period: timedelta) -> datetime:

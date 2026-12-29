@@ -41,7 +41,7 @@ test.describe('with the decoder', () => {
   test.skip(!decoder, 'the page is built without it: HEIC_DECODER=1 npx playwright test heic')
 
   test('a photo from a phone becomes a JPEG that everybody can open: upright, in its colours, without its place', async ({ page, browserName }) => {
-    expect(PHOTO.includes('Yanshu Test Camera') && PHOTO.includes('Exif')).toBe(true)
+    expect(PHOTO.includes('Anser Test Camera') && PHOTO.includes('Exif')).toBe(true)
     await choose(composer(page), picture('plan.png'))
     await expect(tray(page).locator('canvas')).toHaveCount(1)
     // Nobody pays for the decoder who needs none.
@@ -58,7 +58,7 @@ test.describe('with the decoder', () => {
 
     const sent = await saved(page, 'IMG_0001.jpg')
     expect(sent.subarray(0, 3).toString('hex')).toBe('ffd8ff')
-    expect(sent.includes('Yanshu Test Camera') || sent.includes('GPS')).toBe(false)
+    expect(sent.includes('Anser Test Camera') || sent.includes('GPS')).toBe(false)
     if (browserName !== 'webkit') expect(sent.includes('Exif')).toBe(false)
     await preview(page, 'IMG_0001.jpg').click()
     await opened(page, 'IMG_0001.jpg')

@@ -2,6 +2,7 @@ import { ref, watch, type Ref } from 'vue'
 import { errorText } from '../api/client.ts'
 import type { List } from '../api/types.ts'
 import { locale } from '../i18n/index.ts'
+import { current, onLost, onSight } from './lost.ts'
 
 export interface Paged<T> {
   items: Ref<T[]>
@@ -14,8 +15,9 @@ export interface Paged<T> {
   clear(): void
 }
 
-/** A list read page by page. An answer that a newer request has overtaken is dropped. */
-export function usePaged<T>(fetchPage: (before: string | null) => Promise<List<T>>): Paged<T> {
+/** A list read page by page. An answer that a newer request has overtaken is dropped. `groupOf`: the id of the group an entry is
+    from, where it shows one: it goes with the group, and the list is read again when others come into sight. */
+export function usePaged<T>(fetchPage: (before: string | null) => Promise<List<T>>, groupOf?: (item: T) => string | undefined): Paged<T> {
   const items = ref([]) as Ref<T[]>
   const next = ref<string | null>(null)
   const loading = ref(false)
@@ -30,6 +32,10 @@ export function usePaged<T>(fetchPage: (before: string | null) => Promise<List<T
     },
     { flush: 'sync' },
   )
+  if (groupOf) {
+    onLost((gid) => (items.value = items.value.filter((item) => groupOf(item) !== gid)))
+    onSight(() => void ((loaded.value || loading.value) && load(null)))
+  }
   let turn = 0
 
   async function load(before: string | null): Promise<void> {
@@ -37,7 +43,7 @@ export function usePaged<T>(fetchPage: (before: string | null) => Promise<List<T
     loading.value = true
     error.value = ''
     try {
-      const page = await fetchPage(before)
+      const page = await current(() => fetchPage(before))
       if (mine !== turn) return
       items.value = before ? [...items.value, ...page.items] : page.items
       next.value = page.next

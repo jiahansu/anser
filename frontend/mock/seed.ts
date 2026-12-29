@@ -48,15 +48,17 @@ export function seed(kind: 'full' | 'empty' = 'full'): World {
   world.runsAt('公用助理', { host: 'hermes-01' })
 
   const api = world.addGroup('API v2 遷移', { id: 'g-7qk2m9xd4tfa', icon: 'branch', color: 'navy' })
-  const web = world.addGroup('前端改版', { icon: 'palette', color: 'white', creator: chen.id })
+  // Public: everybody uses it. The others are lin's, and chen is in them (`World.put` changes that for a test).
+  const web = world.addGroup('前端改版', { icon: 'palette', color: 'white', owner: chen.id, public: true })
   const labels = world.addGroup('資料標註')
   const ship = world.addGroup('每週發版', { leadLost: true, icon: 'rocket' })
   const night = world.addGroup('夜間回歸', { icon: 'moon', color: 'graphite' })
   world.addGroup('實驗沙盒')
+  for (const { public: open, people, created_at } of world.groups) if (!open) people.set(chen.id, created_at)
 
   for (const agent of [backend, front, tests, docs]) world.join(api.id, agent)
   for (const agent of [front, ...others]) world.join(web.id, agent)
-  world.join(web.id, helper, true)
+  world.join(web.id, helper, chen.id)
   for (const agent of [label, audit, gemini]) world.join(labels.id, agent)
   for (const agent of [docs, backend]) world.join(ship.id, agent)
   for (const agent of [tests, gemini]) world.join(night.id, agent)
@@ -106,7 +108,7 @@ export function seed(kind: 'full' | 'empty' = 'full'): World {
   send(chen, { group: web.id }, '先合併間距的修改，深色模式明天再看。', 11)
   world.say('claude-標註', { group: '資料標註' }, '第 3 批完成 120 張。', at(9))
 
-  Object.assign(world.groupNamed('API v2 遷移'), { lead: backend.id, appointedBy: lin.id })
+  Object.assign(world.groupNamed('API v2 遷移'), { lead: backend.id })
   for (const [user, group] of [
     [lin, api],
     [lin, ship],

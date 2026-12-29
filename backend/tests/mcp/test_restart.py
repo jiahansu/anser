@@ -32,7 +32,7 @@ async def test_restart(
     stopping = asyncio.create_task(process.stop(signal.SIGTERM))
     for got in await asyncio.wait_for(asyncio.gather(*waits), 5):
         assert got["status"] == "hub_restarts" and not got.error and got["agent_key"] in (third.key, peer.key)
-        # The measured gap of a deployment (YANSHU_RESTART_GAP_SECONDS), not "a few seconds".
+        # The measured gap of a deployment (ANSER_RESTART_GAP_SECONDS), not "a few seconds".
         assert "Wait 7 seconds, then call wait_for_messages again with the same agent_key" in got["next"]
         assert "Do not join again" in got["next"]
     await asyncio.wait_for(stopping, 5)
@@ -83,7 +83,7 @@ async def test_restart(
     assert (await http.get(at(process.url, link))).text.endswith(f" agent_key={joined['agent_key']}\n")
     assert here in (await new.call("whoami", session_id=here))["read_with"]
 
-    # The process ran with YANSHU_DUMP_MCP=1: what was called, without what would let a reader of the log act.
+    # The process ran with ANSER_DUMP_MCP=1: what was called, without what would let a reader of the log act.
     await process.stop()
     assert '"method":"tools/call"' in process.log and "ak_[removed]" in process.log
     assert '"connect_code":"[removed]"' in process.log

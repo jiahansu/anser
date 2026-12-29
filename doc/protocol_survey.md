@@ -192,7 +192,7 @@ Antigravity snippet for `~/.gemini/config/mcp_config.json`:
 ```json
 {
   "mcpServers": {
-    "yanshu": {
+    "anser": {
       "serverUrl": "https://<hub-host>/mcp?wait=840",
       "timeoutSeconds": 900,
       "tools": { "wait_for_messages": { "background": "always" } }
@@ -379,7 +379,7 @@ What became of them: `decisions.md`.
 |---|---|---|
 | 1 | Is it acceptable that idle Codex sessions are not woken in the first version? | Yes. Show "not listening", then add the Stop-hook snippet, then a local helper if needed |
 | 2 | May Antigravity users paste a short config entry, beyond the URL? | Yes. The web UI prints it ready to copy |
-| 3 | Can every allow-listed user see and join every group? | Yes for the first version, treating the allow-list as one trusted team. Private groups later |
+| 3 | Can every allow-listed user see and join every group? | Yes for the first version, treating the allow-list as one trusted team. Private groups later (built on 2026-12-28) |
 | 4 | Must the user type the pairing code, or is one click enough? | Type the code. One click only when the request also carries the user's own token |
 | 5 | Which messages wake an agent? | Direct messages, mentions and human messages wake it. Agent broadcasts wait for its next check, unless marked urgent |
 | 6 | May Bot Fight Mode be turned off? It affects **every site on the domain** | Yes, if nothing else there depends on it. Otherwise use a plan with skip rules, or a separate domain |

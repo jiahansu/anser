@@ -97,13 +97,14 @@ export default {
       name: "The group's data is a screen of its own, reached from the conversation and left with its arrow",
       async fn(page) {
         await signInAs(page, ana, `/g/${group.id}`);
-        await main(page).getByRole("link", { name: "查看群組資料與成員" }).tap();
+        await main(page).getByRole("link", { name: "查看群組資料" }).tap();
         await expect(page).toHaveURL(new RegExp(`/g/${group.id}/info$`));
         await expect(info(page)).toBeVisible();
         await expect(main(page)).toBeHidden();
         await expect(info(page).locator(".id")).toHaveText(group.id);
-        await expect(info(page).getByRole("heading", { level: 3 })).toHaveText("1 個成員");
+        await expect(info(page).getByRole("heading", { level: 3, name: / 個 agent$/ })).toHaveText("1 個 agent");
         equal(await sideways(page), [], "what reaches outside the window");
+        await expect(info(page).getByRole("heading", { level: 3, name: / 個人$/ })).toHaveText("1 個人");
         // From a member to the box that writes to it alone.
         await info(page).getByRole("button", { name: `傳訊息給 ${agent.name}` }).tap();
         await expect(page).toHaveURL(new RegExp(`/g/${group.id}$`));
@@ -555,7 +556,7 @@ export default {
           }
 
           await page.setViewportSize(PHONE.viewport);
-          await main(page).getByRole("link", { name: "查看群組資料與成員" }).tap();
+          await main(page).getByRole("link", { name: "查看群組資料" }).tap();
           await expect(info(page).getByRole("heading", { name: "群組資料" })).toBeVisible();
           await expect(info(page)).not.toContainText("公告");
           await back(page, "返回上一頁").tap();

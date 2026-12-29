@@ -77,9 +77,8 @@ describe('the catalogues', () => {
     expect(wrong).toEqual([])
   })
 
-  it('keep Chinese out of the English texts, the names of the languages and of the product apart', () => {
-    expect([...en.texts].filter(([key, text]) => CJK.test(text) && !key.startsWith('language.name.')).map(([key]) => key)).toEqual(['help.what.agents', 'login.name'])
-    for (const key of ['help.what.agents', 'login.name']) expect(en.texts.get(key)!.replace('Yanshu (雁書)', '')).not.toMatch(CJK)
+  it('keep Chinese out of the English texts, the names of the languages apart', () => {
+    expect([...en.texts].filter(([key, text]) => CJK.test(text) && !key.startsWith('language.name.')).map(([key]) => key)).toEqual([])
   })
 
   it('name each language in its own words, whatever language the page is in', () => {
@@ -87,17 +86,17 @@ describe('the catalogues', () => {
     expect(each((texts) => Object.fromEntries(LOCALES.map((language) => [language, texts.get(`language.name.${language}`)])))).toEqual(every(names))
   })
 
-  it('call the product by its name in each language, and by both where people meet it first', () => {
-    expect(each((texts) => [texts.get('common.app'), texts.get('login.name')])).toEqual([
-      ['zh-TW', ['雁書', '雁書（Yanshu）']],
-      ['zh-CN', ['雁书', '雁书（Yanshu）']],
-      ['en', ['Yanshu', 'Yanshu (雁書)']],
+  it('call the product by one name in each language, with no other beside it', () => {
+    expect(each((texts) => texts.get('common.app'))).toEqual([
+      ['zh-TW', '雁書'],
+      ['zh-CN', '雁书'],
+      ['en', 'Anser'],
     ])
-    // The first sentence of the help, and of the text that is pasted to an agent. No other Chinese text has the Latin name.
-    expect(zh.texts.get('help.what.agents')).toMatch(/^有了雁書（Yanshu），/)
-    expect(cn.texts.get('help.what.agents')).toMatch(/^有了雁书（Yanshu），/)
-    expect(en.texts.get('help.what.agents')).toMatch(/^Yanshu \(雁書\) lets /)
-    for (const { texts } of [zh, cn]) expect([...texts].filter(([, text]) => text.includes('Yanshu')).map(([key]) => key).sort()).toEqual(['connect.prompt.head', 'errors.CSRF', 'help.what.agents', 'login.name'])
+    // The Latin name in Chinese: a header's name.
+    expect(zh.texts.get('help.what.agents')).toMatch(/^有了雁書，/)
+    expect(cn.texts.get('help.what.agents')).toMatch(/^有了雁书，/)
+    expect(en.texts.get('help.what.agents')).toMatch(/^Anser lets /)
+    for (const { texts } of [zh, cn]) expect([...texts].filter(([, text]) => text.includes('Anser')).map(([key]) => key).sort()).toEqual(['errors.CSRF'])
   })
 
   it('carry no markup, and nothing vue-i18n would take for syntax', () => {
@@ -320,12 +319,12 @@ describe('templates', () => {
   })
 
   it('are told apart from text by the reader of this test', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'yanshu-i18n-'))
+    const dir = mkdtempSync(join(tmpdir(), 'anser-i18n-'))
     const file = join(dir, 'Probe.vue')
     writeFileSync(
       file,
       `<template>
-  <p>Yanshu</p>
+  <p>Anser</p>
   <p>{{ t('common.loading') }} {{ done ? 'Done' : t('common.all') }} {{ state === 'open' ? t('common.you') : '' }}</p>
   <input placeholder="Search" :aria-label="\`Name of \${agent}\`" :title="t('common.all')" />
   <PaneHeader title="Microsoft" :back="{ to: '/me', label: 'Back' }" />
@@ -350,7 +349,7 @@ describe('templates', () => {
     rmSync(dir, { recursive: true })
     const lines = (found: string[]) => found.map((line) => line.replace(/^.*Probe\.vue:/, ''))
     expect(lines(rawText(probe))).toEqual([
-      '2: Yanshu',
+      '2: Anser',
       "3: {{ }} holds 'Done'",
       '4: placeholder="Search"',
       "4: :aria-label holds 'Name of'",
@@ -588,8 +587,13 @@ const worded = (texts: Map<string, string>, key: string, variants: readonly stri
 
 describe('every code the server sends', () => {
   /** A system message is worded by its type, and by its reason where the type has several: the table both sides hold.
-      A `join_rejected` without a reason has the text `other`. */
-  const REASONS: Partial<Record<(typeof SYSTEM_EVENTS)[number], readonly string[]>> = { ...EVENT_REASONS, join_rejected: [...EVENT_REASONS.join_rejected, 'other'] }
+      Without a reason: the text `other`. A request to a group that the reader does not see: `hidden`. */
+  const REASONS: Partial<Record<(typeof SYSTEM_EVENTS)[number], readonly string[]>> = {
+    ...EVENT_REASONS,
+    join_rejected: [...EVENT_REASONS.join_rejected, 'other', 'hidden'],
+    join_expired: ['other', 'hidden'],
+    question_closed: [...EVENT_REASONS.question_closed, 'other'],
+  }
 
   it('has a text for a refusal: errors.<CODE>, or errors.<CODE>.other beside its variants', () => {
     expect(each((texts) => ERROR_CODES.filter((code) => !worded(texts, `errors.${code}`)))).toEqual(every([]))
@@ -666,14 +670,14 @@ describe('the language of a visit', () => {
     // jsdom says en-US.
     expect([chosen(), preferred()]).toEqual([null, 'en'])
     await setLocale('zh-TW')
-    expect([chosen(), localStorage.getItem('yanshu.locale')]).toEqual([null, null])
+    expect([chosen(), localStorage.getItem('anser.locale')]).toEqual([null, null])
     await setLocale('zh-TW', true)
     expect([chosen(), preferred()]).toEqual(['zh-TW', 'zh-TW'])
     await setLocale('zh-CN', true)
     expect([chosen(), preferred()]).toEqual(['zh-CN', 'zh-CN'])
     await setLocale('en', true)
     expect([chosen(), preferred()]).toEqual(['en', 'en'])
-    localStorage.setItem('yanshu.locale', 'fr')
+    localStorage.setItem('anser.locale', 'fr')
     expect([chosen(), preferred()]).toEqual([null, 'en'])
   })
 
@@ -689,7 +693,7 @@ describe('the language of a visit', () => {
     } finally {
       vi.unstubAllGlobals()
     }
-    expect(localStorage.getItem('yanshu.locale')).toBeNull()
+    expect(localStorage.getItem('anser.locale')).toBeNull()
   })
 
   it('changes texts, the lang attribute and whatever watches a text at once, with no fallback to the other language', async () => {
@@ -705,7 +709,7 @@ describe('the language of a visit', () => {
     await setLocale('zh-TW')
     await nextTick()
     stop()
-    expect(titles).toEqual(['待辦 | 雁書', 'To-do | Yanshu', '待办 | 雁书', '待辦 | 雁書'])
+    expect(titles).toEqual(['待辦 | 雁書', 'To-do | Anser', '待办 | 雁书', '待辦 | 雁書'])
     expect(i18n.global.fallbackLocale.value).toBe(false)
   })
 
@@ -734,7 +738,7 @@ describe('the language of a visit', () => {
 
 // Each starts the script several times, also while an image is built on a host that is busy.
 describe('scripts/check-i18n.mjs', { timeout: 60_000 }, () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yanshu-check-'))
+  const dir = mkdtempSync(join(tmpdir(), 'anser-check-'))
   afterAll(() => rmSync(dir, { recursive: true }))
   const run = (...args: string[]) => {
     const { status, stdout, stderr } = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' })
@@ -744,7 +748,7 @@ describe('scripts/check-i18n.mjs', { timeout: 60_000 }, () => {
   function tree(name: string, files: Record<string, string>): string {
     const root = join(dir, name)
     const all = {
-      'index.html': '<html lang="zh-Hant-TW"><head><title>雁書（Yanshu）</title></head><body><noscript>請開啟 JavaScript。 <span lang="en">Turn on JavaScript.</span></noscript></body></html>',
+      'index.html': '<html lang="zh-Hant-TW"><head><title>雁書</title></head><body><noscript>請開啟 JavaScript。 <span lang="en">Turn on JavaScript.</span></noscript></body></html>',
       'src/Good.vue': "<template><p>{{ t('demo.hello', { name }) }}</p></template>",
       'src/pages/Other.vue': "<template><p>{{ t('demo.count', { n }) }}</p></template>",
       'src/locales/zh-TW/demo.json': JSON.stringify({ demo: { hello: '{name}，你好', count: '{n} 件' } }),

@@ -18,7 +18,9 @@ ITEM = "15 What must stay closed"
 SAMPLE = {
     "{gid}": "g-234567892345", "{aid}": "a-23456789", "{qid}": "q-23456789", "{fid}": "f-23456789",
     "{user_id}": "00000000-0000-7000-8000-000000000001", "{join_id}": "00000000-0000-7000-8000-000000000002",
-    "{domain_id}": "00000000-0000-7000-8000-000000000003", "{name}": "0" * 32,
+    "{domain_id}": "00000000-0000-7000-8000-000000000003", "{invitation_id}": "00000000-0000-7000-8000-000000000004",
+    "{uid}": "00000000-0000-7000-8000-000000000005",
+    "{name}": "0" * 32,
 }  # fmt: skip
 # Routes that are not for a signed-in browser at all.
 OPEN = {"GET /api/auth/options", "GET /api/auth/microsoft/start", "GET /api/auth/microsoft/callback", "POST /api/auth/dev",
@@ -72,7 +74,7 @@ def t15_1() -> str:
         other.refused("GET", f"/agents/{mine.id}/direct", None, 403, "FORBIDDEN")
         other.refused("POST", f"/agents/{mine.id}/direct", {"text": "let me in"}, 403, "FORBIDDEN")
         other.refused("POST", f"/agents/{mine.id}/direct/read", {"message_id": sent["id"]}, 403, "FORBIDDEN")
-        other.refused("POST", f"/questions/{question}/answer", {"text": "I answer for her"}, 403, "FORBIDDEN")
+        other.refused("POST", f"/questions/{question}/answer", {"text": "I answer for her"}, 404, "QUESTION_NOT_FOUND")
         other.refused("GET", f"/groups/{group()['id']}/messages?around={sent['id']}", None, 404, "MESSAGE_NOT_FOUND")
         other.refused("GET", f"/agents/{mine.id}/messages?around={sent['id']}", None, 404, "MESSAGE_NOT_FOUND")
         everything = [other.get(path) for path in (
@@ -105,8 +107,8 @@ def t15_2() -> str:
     writes = [route for route in api_routes() if route[1] != "GET"]
     for name, method, path in writes:
         refused = ann().call(method, path, {}, csrf=False)
-        eq((refused.status, refused.code), (403, "CSRF"), f"{name} without X-Yanshu")
-        wrong = ann().call(method, path, {}, csrf=False, headers={"X-Yanshu": "true"})
+        eq((refused.status, refused.code), (403, "CSRF"), f"{name} without X-Anser")
+        wrong = ann().call(method, path, {}, csrf=False, headers={"X-Anser": "true"})
         eq((wrong.status, wrong.code), (403, "CSRF"), f"{name} with another value of the header")
     asserted("CSRF")
     made = ann().call("POST", "/groups", {"name": hub.name("m15-csrf")}, csrf=False)
@@ -130,7 +132,7 @@ def t15_2() -> str:
     )
     eq((form.status, form.code), (403, "CSRF"), "a form posted from another site carries the cookie but not the header")
     eq(ann().call("GET", "/groups", csrf=False).status, 200, "a GET needs none")
-    return f"all {len(writes)} writing routes answer 403 CSRF without X-Yanshu: 1, and change nothing"
+    return f"all {len(writes)} writing routes answer 403 CSRF without X-Anser: 1, and change nothing"
 
 
 def t15_3() -> str:
@@ -140,9 +142,9 @@ def t15_3() -> str:
         refused = nobody.call(method, path, {})
         eq((refused.status, refused.code), (401, "AUTH_REQUIRED"), f"{name} without a session")
     asserted("AUTH_REQUIRED")
-    expired = hub.Web("nobody@example.com", "yanshu_session=" + "x" * 43)
+    expired = hub.Web("nobody@example.com", "anser_session=" + "x" * 43)
     eq(expired.call("GET", "/groups").code, "AUTH_REQUIRED", "a cookie the hub never gave")
-    other_name = hub.Web(ann().email, ann().cookie.replace("yanshu_session=", "__Host-yanshu_session="))
+    other_name = hub.Web(ann().email, ann().cookie.replace("anser_session=", "__Host-anser_session="))
     eq(other_name.call("GET", "/me").code, "AUTH_REQUIRED", "the session cookie under another name is none")
     return f"all {len(closed)} routes for signed-in users answer 401 AUTH_REQUIRED without a session"
 
@@ -188,21 +190,21 @@ def t15_5() -> str:
     """Over https there is one way in: Microsoft. The development sign-in is not there, whatever is sent."""
     for method, body in (("POST", {"email": hub.ADMIN}), ("POST", {}), ("GET", None), ("PUT", {"email": hub.ADMIN})):
         answer = send(
-            method, f"{EDGE}/api/auth/dev", headers={"X-Yanshu": "1", "CF-Connecting-IP": "203.0.113.50"}, json_body=body
+            method, f"{EDGE}/api/auth/dev", headers={"X-Anser": "1", "CF-Connecting-IP": "203.0.113.50"}, json_body=body
         )
         eq((answer.status, answer.code), (404, "NOT_FOUND"), f"{method} /auth/dev through the edge")
         expect(not answer.all("set-cookie"), "no cookie")
     spoofed = send(
         "POST",
         f"{EDGE}/api/auth/dev",
-        headers={"X-Yanshu": "1", "X-Forwarded-Proto": "http", "X-Forwarded-For": "127.0.0.1"},
+        headers={"X-Anser": "1", "X-Forwarded-Proto": "http", "X-Forwarded-For": "127.0.0.1"},
         json_body={"email": hub.ADMIN},
     )
     eq(spoofed.status, 404, "claiming to be plain http and local does not help: nginx sets those headers itself")
     eq(send("GET", f"{EDGE}/api/auth/options").json()["dev"], False, "and the sign-in page is told so")
     back = send("GET", f"{EDGE}/api/auth/microsoft/callback?state=x&code=y", headers={"CF-Connecting-IP": "203.0.113.50"})
     eq(
-        (back.status, back.headers["location"], [c for c in back.all("set-cookie") if c.startswith("yanshu_session=")]),
+        (back.status, back.headers["location"], [c for c in back.all("set-cookie") if c.startswith("anser_session=")]),
         (302, "/login?error=LOGIN_EXPIRED", []),
         "a made-up Microsoft callback signs nobody in",
     )
@@ -291,7 +293,7 @@ def t15_8() -> str:
     mine.refused("NOT_A_MEMBER", "read_history", group=elsewhere["id"])
     mine.refused("NOT_A_MEMBER", "send_message", group=elsewhere["id"], to="all", text="x")
     mine.refused("NOT_A_MEMBER", "ask_user", group=elsewhere["id"], text="x")
-    mine.refused("NOT_A_MEMBER", "leave_group", group=elsewhere["id"])
+    mine.refused("GROUP_NOT_FOUND", "leave_group", group=elsewhere["id"])
     info = mine.ok("group_info", group=elsewhere["id"])
     expect("members" not in info and inside.id not in json.dumps(info.body), "it learns no member of a group it is not in")
     places = json.dumps([mine.ok(t, **a).body for t, a in (("list_groups", {}), ("group_info", {"group": gid}))])
@@ -406,7 +408,7 @@ def t15_9() -> str:
     # FILE_EXPIRED: deleted early, or past its time.
     data = b"15.9 " + hub.RUN.encode() * 40
     told = mine.ok("share_file", name="facts.bin", size=len(data), to="user", group=gid)
-    eq(send("PUT", told["upload_url"], body=data).status, 201, "the bytes of a small file")
+    eq(send("PUT", mcp.upload_link(told), body=data).status, 201, "the bytes of a small file")
     ann().do("DELETE", f"/files/{told['file_id']}", None, 204)
     fact(ann().refused("GET", f"/files/{told['file_id']}", None, 410, "FILE_EXPIRED"), "a deleted file", status="deleted")
     # USER_STATE: the state that stands in the way.
@@ -513,7 +515,7 @@ def t15_11() -> str:
 
 STEPS = [
     ("15.1", "Another user's private chat", t15_1),
-    ("15.2", "CSRF: every writing route needs X-Yanshu: 1", t15_2),
+    ("15.2", "CSRF: every writing route needs X-Anser: 1", t15_2),
     ("15.3", "Every route for signed-in users answers 401 without a session", t15_3),
     ("15.4", "An account that is not active gets only /me, sign-out and /events", t15_4),
     ("15.5", "The development sign-in does not exist over https", t15_5),

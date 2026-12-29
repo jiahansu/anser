@@ -71,7 +71,7 @@ async def test_health(settings: Settings, world: World, core_only: None, monkeyp
 
 
 async def test_health_without_a_database(settings: Settings, monkeypatch: pytest.MonkeyPatch, core_only: None) -> None:
-    monkeypatch.setenv("YANSHU_DATABASE_URL", "postgresql://nobody:x@127.0.0.1:1/none")
+    monkeypatch.setenv("ANSER_DATABASE_URL", "postgresql://nobody:x@127.0.0.1:1/none")
     get_settings.cache_clear()
     app = create_app()
     async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app), base_url="http://test") as client:
@@ -116,7 +116,7 @@ async def migrate(url: str) -> asyncio.subprocess.Process:
     return await asyncio.create_subprocess_exec(
         *(sys.executable, "-m", "alembic", "upgrade", "head"),
         cwd=BACKEND,
-        env=os.environ | {"YANSHU_DATABASE_URL": url},
+        env=os.environ | {"ANSER_DATABASE_URL": url},
         stderr=asyncio.subprocess.PIPE,
     )
 
@@ -261,7 +261,7 @@ async def test_sigterm_answers_held_calls_and_restart_keeps_everything(world: Wo
 
 async def test_a_hung_backend_ends_itself(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     """F51: Docker restarts a container whose process exits, never one that only stopped answering."""
-    monkeypatch.setenv("YANSHU_WATCHDOG_SECONDS", "1")
+    monkeypatch.setenv("ANSER_WATCHDOG_SECONDS", "1")
     server = Server()
     await server.start()
     try:
@@ -332,7 +332,7 @@ async def test_a_database_that_is_away_is_said_so(settings: Settings, caplog: py
 def make(monkeypatch: pytest.MonkeyPatch) -> Iterator[object]:
     def build(**env: str) -> Settings:
         for name, value in env.items():
-            monkeypatch.setenv(f"YANSHU_{name.upper()}", value)
+            monkeypatch.setenv(f"ANSER_{name.upper()}", value)
         return Settings()  # type: ignore[call-arg]
 
     yield build
@@ -351,7 +351,7 @@ def test_a_refused_setting_is_not_repeated(make) -> None:  # type: ignore[no-unt
 
 
 def test_settings(make) -> None:  # type: ignore[no-untyped-def]
-    settings = make(group_hourly_limit="", public_url="https://yanshu.example.com/", admin_email=" Admin@Example.com ")
+    settings = make(group_hourly_limit="", public_url="https://anser.example.com/", admin_email=" Admin@Example.com ")
     assert (settings.group_hourly_limit, settings.group_unattended_warn) == (200, 100)
     # The numbers of the contract, by their names there.
     named = {
@@ -359,7 +359,8 @@ def test_settings(make) -> None:  # type: ignore[no-untyped-def]
         "agent_expire_days": 7,
         "user_idle_days": 30,
         "offline_minutes": 30,
-        "lead_absent_hours": 24,
+        "lead_remind_hours": 5,
+        "lead_absent_hours": 168,
         "idle_listen_minutes": 30,
         "question_expire_days": 7,
         "session_hours": 24,
@@ -376,13 +377,13 @@ def test_settings(make) -> None:  # type: ignore[no-untyped-def]
     }
     assert {name: getattr(settings, name) for name in named} == named
     assert make(join_ttl_minutes="45", auth_microsoft_secret_expires="2028-03-01").auth_microsoft_secret_expires.year == 2028
-    assert settings.public_url == "https://yanshu.example.com" and settings.admin_email == "admin@example.com"
-    assert settings.allowed_hosts[0] == "yanshu.example.com"
+    assert settings.public_url == "https://anser.example.com" and settings.admin_email == "admin@example.com"
+    assert settings.allowed_hosts[0] == "anser.example.com"
     assert settings.sqlalchemy_url.startswith("postgresql+asyncpg://") and settings.asyncpg_url.startswith("postgresql://")
     assert not settings.microsoft_ready
     assert "only-for-tests" not in repr(settings)
     ready = {"auth_microsoft_tenant_id": "t", "auth_microsoft_client_id": "c"}
-    assert make(**ready, auth_microsoft_client_secret_file="/run/yanshu/secret").microsoft_ready
+    assert make(**ready, auth_microsoft_client_secret_file="/run/anser/secret").microsoft_ready
 
 
 VIDEO = "dQ-w4_9WgXc"
@@ -437,7 +438,7 @@ def test_a_wrong_video_stops_the_start(make, given: str) -> None:  # type: ignor
     "env",
     [
         {"key_secret": "short"},
-        {"public_url": "yanshu.example.com"},
+        {"public_url": "anser.example.com"},
         {"public_url": "https://x.example.com", "dev_login": "true"},
     ],
 )

@@ -10,6 +10,7 @@ from app.db import advisory_lock
 from app.errors import Code
 from app.models import Agent, Base, Group, Membership, MemberStatus, OpLog, RequestKind, User, UserIdentity
 from app.services import (
+    access,
     calls,
     directory,
     groups,
@@ -17,13 +18,14 @@ from app.services import (
     inbox,
     joins,
     members,
-    oplog,
     ops,
     people,
     recognition,
+    sharing,
     upkeep,
     users,
 )
+from app.services.access import Person
 from app.services.identity import Credentials
 from app.settings import Settings
 from tests.support import THEIR_OWN, FakeClock, World, refused
@@ -376,7 +378,7 @@ async def test_replacing_against_an_approval(world: World) -> None:
 # --- what the user's words mean from the approval on (section 7) ---
 
 
-async def test_the_new_member_alone_is_told_what_yanshu_means(world: World) -> None:
+async def test_the_new_member_alone_is_told_what_anser_means(world: World) -> None:
     ann = await world.user()
     group = await world.group(ann)
     before = await world.agent(ann, group, name="before")
@@ -386,7 +388,7 @@ async def test_the_new_member_alone_is_told_what_yanshu_means(world: World) -> N
     [mine] = (await world.do(inbox.take, newcomer)).items
     # Between the two: where in this message the group's facts stand (test_announcements.py).
     assert mine.text.endswith(f" {texts.TRIGGER_WORDS}") and "「雁書」" in mine.text
-    assert f"{texts.LABELS} Its members" in mine.text
+    assert f"{texts.LABELS} You are the agent that joined: older messages are in read_history. " in mine.text
     # Not in the copy of the one that was there before: that approval is another agent's.
     [theirs] = await world.drain(before)
     assert asked.caller.public_id in theirs.text and theirs.text.endswith(texts.LABELS)
@@ -397,6 +399,32 @@ async def test_the_new_member_alone_is_told_what_yanshu_means(world: World) -> N
     # Read once more it is the same text, and what is counted for the size is what is sent.
     again = await world.do(inbox.reread, newcomer, [mine.no])
     assert again.items[0].text == mine.text and again.size == inbox.cost(mine) > len(texts.TRIGGER_WORDS.encode())
+
+
+APART = "This group is private: elsewhere tell nothing of it, not what is said or done here, not its name, not who is in it"
+
+
+async def test_who_comes_into_a_private_group_is_told_to_keep_it_there(world: World) -> None:
+    """At the moment it begins to hold: with the rule in `send_message` alone, haiku told group A of group B (trial, 2026-12-29).
+    An agent that joins, and a public one that is brought in and may have no session; nothing of it in a public group."""
+    ann, bob = await world.user(), await world.user("bob")
+    shut, open_ = await world.group(ann, "Shut", bob, private=True), await world.group(ann, "Open")
+    guest = await world.agent(ann, open_, name="guest")
+    await world.publish(ann, guest)
+    before = await world.agent(bob, shut, name="before")
+    for group, times in ((shut, 1), (open_, 0)):
+        asked = await world.request(ann, group, "newcomer")
+        await world.approve(ann.id, await world.join_id(asked))
+        assert asked.caller.agent_id
+        (mine,) = (await world.do(inbox.take, asked.caller.agent_id)).items
+        assert mine.text.count(APART) == times and mine.text.endswith(texts.TRIGGER_WORDS)
+    (theirs, *_) = await world.drain(before)
+    assert "joined group" in theirs.text and APART not in theirs.text
+    await world.drain(guest)
+    for group, times in ((shut, 1), (await world.group(ann, "Open too"), 0)):
+        await world.do(sharing.add_to_group, ann.id, group.public_id, guest.public_id)
+        (told,) = await world.drain(guest)
+        assert "was brought into" in told.text and told.text.count(APART) == times
 
 
 # --- finding the user ---
@@ -434,17 +462,18 @@ async def test_strangers_learn_nothing_about_groups(world: World) -> None:
         await world.do(joins.request, agent.creds, email=ann.email, name="bot", group_ref="Backend Work ")
     assert {c["id"] for c in ambiguous.error.data["candidates"]} == {first.public_id, second.public_id}
     # Among its own groups the name is clear.
-    assert (await world.do(groups.resolve, "BACKEND WORK", member_id=agent.id)).id == first.id
+    assert (await world.do(access.find_group, access.AsAgent(agent.id), "BACKEND WORK")).id == first.id
 
 
 async def test_former_members_lose_the_directory(world: World) -> None:
-    """F79: one approval, even into a throwaway group, gave the list of all groups and their members for good."""
+    """F79: one approval, even into a throwaway group, gave the members of all groups for good. Public groups: private ones are
+    in tests/access/."""
     ann, bob = await world.user("ann"), await world.user("bob")
     throwaway, secret = await world.group(ann, "Throwaway"), await world.group(bob, "Secret project")
     await world.group(bob, "secret PROJECT")
     insider = await world.agent(bob, secret, name="bobs-agent")
     agent = await world.agent(ann, throwaway)
-    # While it is in a group it sees all groups, and the members of its own only.
+    # While it is in a group it sees the public ones, and the members of its own only.
     listed = await world.do(directory.list_groups_for_agent, agent.id)
     assert {view.group.name for view, _ in listed} == {"Throwaway", "Secret project", "secret PROJECT"}
     view, people = await world.do(directory.group_for_agent, agent.id, secret.public_id)
@@ -452,11 +481,10 @@ async def test_former_members_lose_the_directory(world: World) -> None:
     assert [m.name for m in (await world.do(directory.group_for_agent, insider.id, secret.public_id))[1]] == ["bobs-agent"]
     await world.go_offline(agent)
     await world.do(members.kick, bob.id, throwaway.public_id, agent.public_id)
-    assert await world.do(directory.list_groups_for_agent, agent.id) == []
+    assert {status for _, status in await world.do(directory.list_groups_for_agent, agent.id)} == {None}
     for call in (
         lambda s: directory.group_for_agent(s, agent.id, secret.public_id),
         lambda s: groups.create_by_agent(s, agent.id, "New"),
-        lambda s: groups.delete(s, oplog.by_agent(agent.id), throwaway.public_id),
     ):
         async with refused(Code.NOT_A_MEMBER):
             await world.do(call)
@@ -700,7 +728,7 @@ async def test_email_is_fixed_at_the_first_approval(world: World) -> None:
     async with refused(Code.JOIN_CLOSED):
         await world.approve(ann.id, await world.join_id(first))
     await world.approve(bob.id, await world.join_id(corrected))
-    assert (await world.do(directory.agent_view, first.caller.public_id)).owner.email == bob.email
+    assert (await world.agent_view(first.caller.public_id)).owner.email == bob.email
     # From now on it is his, also when it has left every group.
     await world.do(members.leave, first.caller.agent_id, other.public_id)
     for email in (ann.email, "nobody@example.com"):
@@ -793,11 +821,13 @@ async def test_bad_names(world: World, name: str) -> None:
 @pytest.mark.parametrize(
     "name",
     [
-        *("Yanshu", "yanshu", "YANSHU", "Yan-Shu", "Yanshu!", "ＹＡＮＳＨＵ", "雁書", "雁 書", "雁書平台", "Yanshu hub"),
-        *("雁書系統管理員", "Yanshu admin", "雁書平臺", "雁書系统", "雁書管理员", "雁书平台", "雁书（Yanshu）"),
-        *("Yanshu system", "Yanshu platform", "Yanshu Support"),
+        *("Anser", "anser", "ANSER", "An-Ser", "Anser!", "ＡＮＳＥＲ", "雁書", "雁 書", "雁書平台", "Anser hub"),
+        *("雁書系統管理員", "Anser admin", "雁書平臺", "雁書系统", "雁書管理员", "雁书平台", "雁书（Anser）"),
+        *("Anser system", "Anser platform", "Anser Support"),
         # Both together, as the sign-in page has them; the pinyin; the characters in their simplified and older forms.
-        *("雁書（Yanshu）", "Yanshu (雁書)", "Yànshū", "雁书", "鴈書"),
+        *("雁書（Anser）", "Anser (雁書)", "Ànsér", "雁书", "鴈書"),
+        # The English name until 2026-12-29, which is also the pinyin.
+        *("Yanshu", "Yan-Shu", "ＹＡＮＳＨＵ", "Yànshū", "雁書（Yanshu）", "Yanshu hub"),
         *("平台", "平 台。", "系統", "admin", "Admin", "Administrator", "(管理員)", "系統管理員", "平台管理員"),
         *("系统", "管理员", "系统管理员"),
         # Letters of other scripts that are drawn alike: Cyrillic, Greek, Armenian; and a selector that draws nothing.
@@ -808,12 +838,18 @@ async def test_bad_names(world: World, name: str) -> None:
             "\u03b3anshu",
             "yan\u0455\u0570\u057d",
             "\u0430dmin",
-            "Yanshu\ufe0f",
+            "\u0430nser",
+            "\u0391ns\u0435r",
+            "\u0251nser",
+            "\u0430ns\u0435\u0433",
+            "\u1d00\u0274\ua731\u1d07\u0280",
+            "Ans\u03b5r",
+            "Anser\ufe0f",
         ),
     ],
 )
 async def test_the_hubs_own_names_are_no_agents_names(world: World, name: str) -> None:
-    """Under a question the page says: this agent asks, not Yanshu."""
+    """Under a question the page says: this agent asks, not Anser."""
     ann = await world.user()
     group = await world.group(ann)
     async with refused(Code.INVALID_INPUT) as error:
@@ -828,17 +864,17 @@ async def test_a_name_may_hold_one_of_the_hubs(world: World) -> None:
     group = await world.group(ann)
     # And letters of any script, emojis with the selector that colors them, signs alone, a rare form of a Han character.
     others = ("λ-worker", "Δ team", "Тест", "\U0001f6e0\ufe0f Build", "\U0001f916", "\u845b\U000e0100")
-    for name in ("yanshu-bot", "雁書測試", "hub", "飛雁傳書", "平台組", "admin-tools", "系統管理", *others):
+    for name in ("anser-bot", "雁書測試", "hub", "飛雁傳書", "平台組", "admin-tools", "系統管理", *others):
         assert (await world.agent(ann, group, name=name)).name == name
         assert (await world.group(ann, name)).name == name
 
 
 @pytest.mark.parametrize("blank", ["\u3164", "\u115f", "\u1160", "\uffa0", "\u2800", "\u034f", "\u17b4", "\u17b5"])
 async def test_nothing_in_a_name_is_invisible(world: World, blank: str) -> None:
-    """Letters that draw nothing: "Yanshu" with one behind it stood on the to-do as the hub itself."""
+    """Letters that draw nothing: "Anser" with one behind it stood on the to-do as the hub itself."""
     ann = await world.user()
     group = await world.group(ann)
-    for name in (f"Yanshu{blank}", f"bot{blank}", blank):
+    for name in (f"Anser{blank}", f"bot{blank}", blank):
         async with refused(Code.INVALID_INPUT) as error:
             await world.request(ann, group, name)
         assert "invisible" in error.error.message
@@ -955,7 +991,8 @@ async def test_withdraw(world: World) -> None:
     await world.do(members.leave, result.caller.agent_id, group.name)
     async with refused(Code.JOIN_CLOSED):
         await world.approve(ann.id, join_id)
-    async with refused(Code.NOT_A_MEMBER):
+    # Not "you are not in it": that would tell of a group.
+    async with refused(Code.GROUP_NOT_FOUND):
         await world.do(members.leave, result.caller.agent_id, group.name)
 
 
@@ -1063,9 +1100,9 @@ async def test_silent_agents_leave_by_themselves(world: World, fake_clock: FakeC
     assert list(statuses) == ["lapsed", "lapsed"]
     # A log row, no message to the group; the name is free again and the group can be emptied.
     assert await world.drain(stays) == []
-    assert (await world.do(directory.agent_view, gone.public_id)).ended
-    assert [v.agent.id for v in await world.do(directory.list_agents)] == [stays.id]
-    assert {v.agent.id for v in await world.do(directory.list_agents, ended=True)} == {stays.id, gone.id}
+    assert (await world.agent_view(gone.public_id)).ended
+    assert [v.agent.id for v in await world.do(directory.list_agents, Person(ann.id))] == [stays.id]
+    assert {v.agent.id for v in await world.do(directory.list_agents, Person(ann.id), ended=True)} == {stays.id, gone.id}
     # One that came back in the meantime stays; joining again needs a new approval.
     assert not await world.do(members.lapse, stays.id, cutoff)
     assert (await world.request(ann, one, "gone", gone.creds)).status == MemberStatus.PENDING

@@ -158,7 +158,7 @@ async def test_nobody_else_reads_or_changes_the_list(browser: OpenBrowser, world
     for typed in ("not a domain", "example.org"):
         await member.refused(403, "FORBIDDEN", "POST", LIST, {"domain": typed})
     # The header that no other site can send.
-    boss.http.headers.pop("x-yanshu")
+    boss.http.headers.pop("x-anser")
     for method, path, body in calls[1:]:
         await boss.refused(403, "CSRF", method, path, body)
     assert (await boss.get(LIST))["items"][0]["id"] == kept
@@ -166,7 +166,7 @@ async def test_nobody_else_reads_or_changes_the_list(browser: OpenBrowser, world
     assert await world.do(lambda s: s.scalar(select(func.count()).select_from(OpLog))) == 1
 
     # An administrator who is none any more.
-    boss.http.headers["x-yanshu"] = "1"
+    boss.http.headers["x-anser"] = "1"
     chief = await world.user("chief", admin=True)
     await (await browser(chief)).patch(f"/admin/users/{boss_user.id}", {"is_admin": False})
     for method, path, body in calls:
@@ -199,7 +199,7 @@ async def test_adding_lets_the_waiting_in_and_tells_them(live_app: FastAPI, sess
     assert approval["actor"] == {
         "type": "system",
         "id": None,
-        "name": "Yanshu",
+        "name": "Anser",
         "brand": None,
         "is_lead": False,
         "public": False,

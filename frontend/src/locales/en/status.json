@@ -7,6 +7,7 @@
       "offlineFor": "Offline for {duration}"
     },
     "public": "Public",
+    "openGroup": "Public",
     "ownName": "Calls itself {name}",
     "agent": {
       "yours": "Your agent",
@@ -26,7 +27,7 @@
       "deliveredUnconfirmed": "Delivered, not confirmed",
       "waiting": "Waiting",
       "waitingSoon": "Waiting, will be seen within about a minute",
-      "noOthers": "No other members",
+      "noOthers": "No other agents",
       "count": {
         "read": "{n} read",
         "delivered": "{n} delivered",
@@ -60,7 +61,8 @@
     "pause": {
       "limit": "Group paused automatically: its agents reached the hourly limit of messages to each other.",
       "user": "Group paused by {name}.",
-      "other": "Group paused."
+      "other": "Group paused.",
+      "askOwner": "Ask the owner ({name}) to resume it."
     },
     "question": {
       "open": "Waiting for {name}",

@@ -25,6 +25,7 @@ from app.services import (
     standing,
     waits,
 )
+from app.services.access import Person
 from app.services.identity import Credentials
 from app.settings import Settings
 from app.texts import Event
@@ -97,7 +98,7 @@ async def test_the_alias_comes_first_and_the_own_name_still_reaches_it(world: Wo
     assert row and (row.detail, row.agent_id, row.actor_user_id) == ({"name": "後端", "old_name": "api-dev"}, api.id, ann.id)
     # Found by both, in lists and in the history.
     for query in ("後端", "api-d"):
-        assert [v.agent.public_id for v in await world.do(directory.list_agents, text=query)] == [api.public_id]
+        assert [v.agent.public_id for v in await world.do(directory.list_agents, Person(ann.id), text=query)] == [api.public_id]
         found = await world.do(history.search, ann.id, text=query, kind="system")
         assert len([i for i in found.items if (i.message.event or {})["type"] == "aliased"]) == 2
 
@@ -236,7 +237,7 @@ async def test_names_no_alias_may_be(world: World) -> None:
         "全群",
         "大家",
         "你",
-        "Yanshu",
+        "Anser",
         "雁書",
         "管理員",
         "a-7qk2m9xd",
@@ -341,7 +342,8 @@ async def test_the_own_name_as_an_alias(world: World) -> None:
     [told] = await aliased(world)
     assert told.group_id == two.id and "does not reach it any more" not in told.body
     row = await world.do(lambda s: s.scalar(select(OpLog).where(OpLog.action == "alias_set")))
-    assert row and row.detail == {"name": "api-dev", "old_name": "api-dev-2"}
+    # The log is read by people who do not see that group.
+    assert row and row.detail == {"name": "api-dev", "old_name": "api-dev"}
     assert (await give(world, ann, api, None)).own_name is None
     assert await names_in(world, two) == [("api-dev-2", None)]
 
@@ -386,8 +388,11 @@ async def test_leaving_and_joining_again(world: World, called: str) -> None:
     await world.do(members.leave, api.id, group.public_id)
     assert (await world.request(ann, group, called, api.creds)).name == "後端"
     own = "api-new" if called == "api-new" else "api-dev"
+    asked = await world.do(lambda s: s.scalar(select(Membership).where(Membership.status == "pending")))
+    assert asked and (asked.name, asked.own_name) == ("後端", own)
+    # In that group alone: everywhere else it is called as before.
     agent = await world.do(lambda s: s.get_one(Agent, api.id))
-    assert (agent.name, agent.own_name) == ("後端", own)
+    assert (agent.name, agent.own_name) == ("後端", "api-dev")
     # Also with the group it creates, and an alias given while the request waits.
     await world.request(ann, None, called, api.creds, new_group="New")
     await give(world, ann, api, "backend")

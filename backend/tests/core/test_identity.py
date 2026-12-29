@@ -8,7 +8,7 @@ from app import ids
 from app.db import advisory_lock
 from app.errors import Code
 from app.models import Agent, Membership, MemberStatus, OpLog, RequestKind, User, UserStatus
-from app.services import calls, checks, directory, identity, inbox, joins, members, messages, recognition, users
+from app.services import calls, checks, identity, inbox, joins, members, messages, recognition, users
 from app.services.identity import Credentials
 from app.settings import Settings
 from tests.support import FakeClock, World, refused
@@ -155,7 +155,7 @@ async def test_a_session_id_alone_is_no_credential(world: World, brand: str) -> 
     # Where it is let in, it confirms nothing for the agent and is not the agent's presence.
     assert (await world.do(calls.begin, stolen, 99, limited_ok=True)).limited
     assert await world.do(inbox.unread, victim.id) == (0, 1)
-    assert (await world.do(directory.agent_view, victim.public_id)).presence == "offline"
+    assert (await world.agent_view(victim.public_id)).presence == "offline"
 
 
 async def test_lost_key_comes_back_after_the_users_click(world: World) -> None:
@@ -620,8 +620,10 @@ async def test_removed_agent(world: World) -> None:
     assert sorted(statuses) == ["kicked", "kicked", "rejected"]
     [told] = await world.drain(peer)
     assert "was removed from the hub by Ann" in told.text and agent.public_id in told.text
-    # Again changes nothing; an administrator may do the same; the session joins anew, as somebody else.
-    await world.do(members.remove_agent, admin.id, agent.public_id)
+    # Again changes nothing; nobody else finds it any more; the session joins anew, as somebody else.
+    await world.do(members.remove_agent, ann.id, agent.public_id)
+    async with refused(Code.AGENT_NOT_FOUND):
+        await world.do(members.remove_agent, admin.id, agent.public_id)
     assert [i.text for i in await world.drain(peer)] == []
     again = await world.request(ann, one, "bot", Credentials(session_id="session-1", brand="codex"))
     assert again.caller.agent_id != agent.id and again.status == MemberStatus.PENDING
@@ -668,7 +670,7 @@ async def test_half_an_emoji_is_repaired(world: World) -> None:
     for ref in ("g-\ud83d", "Alpha\ud83d"):
         async with refused(Code.GROUP_NOT_FOUND):
             await world.do(messages.send_by_agent, agent.id, group_ref=ref, text="x", to="all")
-    async with refused(Code.AGENT_NOT_FOUND):
+    async with refused(Code.NOT_A_MEMBER):
         await world.do(members.kick, ann.id, group.public_id, "a-\ud83d")
     async with refused(Code.INVALID_KEY):
         await world.do(calls.begin, Credentials(agent_key="ak_\ud83d"))

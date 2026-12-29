@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
 import type { MessageOut } from '../api/types.ts'
 import AppIcon from '../components/AppIcon.vue'
@@ -19,28 +18,29 @@ const route = useRoute()
 const directory = useDirectory()
 const session = useSession()
 const chats = useChats()
-const error = ref('')
-const agent = computed(() => directory.agent(props.aid))
+/** Also when it goes out of sight while this page is open. */
+const error = computed(() => directory.failures.get(`a:${props.aid}`) ?? '')
+/** No group in common any more: the hub answers for this chat alone, and nothing of the agent but its name is known. */
+const hidden = computed(() => chats.chats?.directs.find((direct) => direct.agent.id === props.aid && direct.hidden)?.agent)
+const agent = computed(() => hidden.value ?? directory.agent(props.aid))
 const mine = computed(() => agent.value?.owner.id === session.me?.id)
-const allowed = computed(() => !!agent.value && canChat(agent.value, session.me?.id))
+const allowed = computed(() => !!agent.value && !hidden.value && canChat(agent.value, session.me?.id))
 /** Nothing is said before it is known: that it leads a group of the reader's stands in no list. */
-const unread = computed(() => !!agent.value && !allowed.value && !directory.single.has(props.aid))
+const unread = computed(() => !!agent.value && !hidden.value && !allowed.value && !directory.single.has(props.aid))
 /** What was written while it was public, or led a group of the reader's, stays readable. */
 const closed = computed(() => !!agent.value && !allowed.value && !unread.value && !!chats.chats?.directs.some((direct) => direct.agent.id === props.aid))
 const subtitle = computed(() => {
   const now = agent.value
   if (!now) return error.value ? t('common.state.notFound') : t('common.loading')
   if (unread.value) return error.value ? '' : t('common.loading')
+  if (hidden.value) return t('direct.subtitle.hidden')
   if (closed.value) return t('direct.subtitle.closed')
   if (!allowed.value) return t('status.agent.of', { name: now.owner.name })
   if (mine.value) return t('direct.subtitle.own')
   return now.public ? t('direct.subtitle.public') : t('direct.subtitle.lead')
 })
 
-async function load(): Promise<void> {
-  error.value = ''
-  await directory.loadAgent(props.aid).catch((reason) => (error.value = errorText(reason)))
-}
+const load = () => directory.loadAgent(props.aid).catch(() => {})
 watch(() => props.aid, load, { immediate: true })
 
 /* The marker moves only for a message that was really in view: a refetch in the background reads nothing. */
@@ -57,7 +57,7 @@ watch(() => props.aid, () => (marked = ''))
 <template>
   <PaneHeader :title="agent?.name ?? t('common.label.agent')" :back="{ to: '/chats', label: t('common.back.chats') }">
     <template #subtitle><AppIcon v-if="agent && (allowed || closed)" name="lock" :size="15" class="lock" />{{ subtitle }}</template>
-    <RouterLink v-if="agent" :to="`/a/${aid}/info`" class="btn plain icon-only to-info" :aria-label="t('common.action.viewAgent')"><AppIcon name="info" /></RouterLink>
+    <RouterLink v-if="agent && !hidden" :to="`/a/${aid}/info`" class="btn plain icon-only to-info" :aria-label="t('common.action.viewAgent')"><AppIcon name="info" /></RouterLink>
   </PaneHeader>
   <div v-if="error && (!agent || unread)" class="pane-body paper pad">
     <div class="column">
@@ -71,7 +71,7 @@ watch(() => props.aid, () => (marked = ''))
   <div v-else-if="agent && !allowed && !closed" class="pane-body paper pad">
     <div class="column">
       <div class="card">
-        <p>{{ t('direct.notAllowed', { name: agent.owner.name }) }}</p>
+        <p>{{ t('direct.notAllowed', { name: agent.name }) }}</p>
         <RouterLink :to="`/agents/${aid}`" class="btn">{{ t('direct.toHistory') }}</RouterLink>
       </div>
     </div>
@@ -88,7 +88,7 @@ watch(() => props.aid, () => (marked = ''))
         </div>
       </template>
     </MessageList>
-    <p v-if="closed" class="closed small muted">{{ t('direct.closed', { name: agent.name, owner: agent.owner.name }) }}</p>
+    <p v-if="closed" class="closed small muted">{{ hidden ? t('direct.hidden', { name: agent.name }) : t('direct.closed', { name: agent.name }) }}</p>
     <MessageComposer
       v-else
       :key="aid"

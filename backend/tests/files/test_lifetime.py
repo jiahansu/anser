@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app import storage
+from app.api import shapes
 from app.errors import Code
 from app.models import File, FileLink, Group, Message, OpLog, User
 from app.services import file_facts, files, history
@@ -201,17 +202,35 @@ async def test_deleted_early(
     log = list(await world.do(lambda s: s.scalars(select(OpLog).where(OpLog.action == "file_deleted"))))
     assert [(row.actor_user_id, row.agent_id, row.detail["file_id"]) for row in log] == [(ann.id, agent.id, file.public_id)]
 
-    # An administrator can delete any file, also in a private chat that is not theirs; another user cannot even see it.
+    # Nobody deletes what they do not see: not what is in a private chat of others, whatever they are.
     private = await shell.send(peer, None, b"private", to="user")
-    async with refused(Code.FILE_NOT_FOUND):
-        await world.do(files.delete_by_user, bob, private.public_id)
-    assert (await world.do(files.delete_by_user, boss, private.public_id)).ended_by_user_id == boss.id
+    for other in (bob, boss):
+        async with refused(Code.FILE_NOT_FOUND):
+            await world.do(files.delete_by_user, other, private.public_id)
+    assert (await world.do(files.delete_by_user, ann, private.public_id)).ended_by_user_id == ann.id
     # A public agent has no user: its files are deleted by administrators only.
     helper = await world.standing(boss, group)
     public = await shell.send(helper, group, b"public", to=peer.public_id)
     async with refused(Code.FORBIDDEN):
         await world.do(files.delete_by_user, ann, public.public_id)
     await world.do(files.delete_by_user, boss, public.public_id)
+
+
+async def test_who_deletes_a_file_of_a_private_group(world: World, ann: User) -> None:
+    """Whoever sent it, the user of the agent that did, and the group's owner. An administrator in it is one of its people."""
+    cat, boss = await world.user("cat"), await world.user("boss", admin=True)
+    group = await world.group(ann, "Plans", cat, boss, private=True)
+    cats = await world.agent(cat, group, name="cats")
+    for by, allowed in ((boss, False), (ann, True), (cat, True)):
+        file = await world.file(cats, group)
+        [listed] = [m for m in (await world.do(history.group_page, group.id)).items if m.file and m.file.id == file.id]
+        [shown] = await world.do(shapes.messages, [listed], by)
+        assert shown.file and shown.file.can_delete is allowed, by.display_name
+        if allowed:
+            await world.do(files.delete_by_user, by, file.public_id)
+        else:
+            async with refused(Code.FORBIDDEN):
+                await world.do(files.delete_by_user, by, file.public_id)
 
 
 async def test_a_file_whose_time_is_up_cannot_be_deleted(

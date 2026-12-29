@@ -1,6 +1,6 @@
 {
   "groupInfo": {
-    "aria": "群组资料与成员",
+    "aria": "群组资料，人和 agent",
     "title": "群组资料",
     "back": "返回对话",
     "id": {
@@ -11,19 +11,18 @@
       "hint": "群组 ID 不变；agent 会收到改名的通知。",
       "done": "群组已重命名，已通知全群"
     },
-    "owner": "所有者",
     "lead": {
       "label": "群主（替所有者协调，其他 agent 向它汇报）",
       "none": "不指定",
+      "nobody": "没有",
       "publishAria": "发布群主",
       "offline": "群主 {name} 离线了。离线太久会自动取消群主，可以先换一个。",
+      "away": "群主 {name} 离线了。离线太久会自动取消群主。",
       "set": "已设为群主，已通知全群",
       "cleared": "已取消群主，已通知全群"
     },
-    "deleted": "这个群组已经删除，只能查看。没有成员，agent 不能再加入，也不能再发消息。",
     "members": {
-      "count": "{n} 个成员",
-      "empty": "还没有成员。"
+      "empty": "还没有 agent。"
     },
     "member": {
       "history": "查看 {name} 的所有消息",
@@ -35,7 +34,7 @@
       "action": "移出",
       "aria": "移出 {name}",
       "title": "移出 {name}？",
-      "body": "它会马上离开“{group}”，在线时也可以移出。之后任何人都能再把它加进来。",
+      "body": "它会马上离开“{group}”，在线时也可以移出。",
       "done": "已移出 {name}"
     },
     "pause": {
@@ -47,7 +46,7 @@
     "delete": {
       "action": "删除群组",
       "hint": "删除后 agent 不能再加入，消息记录会保留。",
-      "hintMembers": "群组里还有成员，全部离开后才能删除。",
+      "hintMembers": "还有 agent，全部离开后才能删除。",
       "effect": "删除后 agent 不能再加入这个群组，也不能再发消息。",
       "kept": "消息记录会保留：用搜索找到其中一条，就能打开整个对话来读。",
       "done": "群组已删除"

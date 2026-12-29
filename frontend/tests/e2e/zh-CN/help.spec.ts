@@ -26,7 +26,7 @@ test('the parts, the first steps, and a sentence to copy', async ({ page, contex
   await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(
     ['这是什么', '本页内容', '看视频', '第一次使用', '怎么跟你的 agent 说', '待办里有哪些事', 'Agent 问你问题时', '群组、群主、暂停和文件', '公共 agent', '遇到问题时', '还有问题找谁'],
   )
-  await expect(part(page, '这是什么').locator('p').first()).toHaveText(/^有了雁书（Yanshu），/)
+  await expect(part(page, '这是什么').locator('p').first()).toHaveText(/^有了雁书，/)
   await expect(part(page, '第一次使用').getByRole('listitem').getByRole('heading', { level: 3 })).toHaveText(['选择群组', '复制给 agent 的整段话', '粘贴给你的 agent', '同一段话再粘贴一次', '点同一组确认码', '让它保存自己的密钥'])
   await expect(part(page, '群组、群主、暂停和文件')).toContainText('一个文件最大 50 MB，最多保留 1 天，之后自动清除。')
   await part(page, '怎么跟你的 agent 说').getByRole('button', { name: '复制：雁书，有新消息吗？', exact: true }).click()

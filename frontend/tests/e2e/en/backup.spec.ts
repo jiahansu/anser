@@ -14,7 +14,7 @@ test('the state, a change with its rows in the log, and what is refused', async 
   await expect(card(page, 'Status').locator('dl')).toHaveText(/Last good\s*\w{3} \d+, \d{4}, 03:30\s*Next\s*\w{3} \d+, \d{4}, 03:30\s*Last test\s*\w{3} \d+, \d{4}, 03:37, passed/)
   await expect(card(page, 'Backups you have').getByRole('listitem').first()).toHaveText(/03:30\s*48 MB\s*1\.4 MB new$/)
   await expect(card(page, 'Recent runs').getByRole('listitem').first()).toHaveText(/Succeeded\s*Scheduled backup, 3 minutes$/)
-  await expect(card(page, 'Destinations').getByRole('listitem').first()).toHaveText(/nas\s*In use\s*812 GB free\s*\/srv\/backup\s*Stored on backup@nas\.example\.com:\/volume1\/yanshu\s*6 backups, not encrypted/)
+  await expect(card(page, 'Destinations').getByRole('listitem').first()).toHaveText(/nas\s*In use\s*812 GB free\s*\/srv\/backup\s*Stored on backup@nas\.example\.com:\/volume1\/anser\s*6 backups, not encrypted/)
 
   await form(page).getByLabel('Backups to keep').fill('61')
   await save(page)

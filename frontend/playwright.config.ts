@@ -2,6 +2,9 @@ import { defineConfig } from '@playwright/test'
 
 const port = Number(process.env.E2E_PORT ?? 4731)
 
+/** `E2E_BROWSER=webkit`: Safari's engine, for the specs written for both: group-picture and heic. */
+const webkit = process.env.E2E_BROWSER === 'webkit'
+
 /** Every flow runs at every width; the build under test is the production one, with the mock behind it. The specs are
     written in zh-TW, and the browser's language is what picks the page's: these four stay Chinese. */
 const widths = {
@@ -28,12 +31,13 @@ export default defineConfig({
   reporter: [['list', { printSteps: false }]],
   use: {
     baseURL: `http://127.0.0.1:${port}`,
-    browserName: 'chromium',
+    browserName: webkit ? 'webkit' : 'chromium',
     locale: 'zh-TW',
     timezoneId: 'Asia/Taipei',
     trace: 'retain-on-failure',
     // No name of another host leads anywhere: a test that asks one fails, and asks nobody.
-    launchOptions: { args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] },
+    // WebKit has no such switch; `outside request` of app.ts still fails the test.
+    launchOptions: webkit ? {} : { args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] },
   },
   projects: [
     ...Object.entries(widths).map(([name, use]) => ({ name, use, testIgnore: /\/e2e\/(en|zh-CN)\// })),

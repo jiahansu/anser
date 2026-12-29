@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -35,6 +36,7 @@ INSTALLED: dict[str, str] = {
     "0007_agent_details.py": "06a0def50ac01d1b5e2030e9ae4c7c30c40dd289499115a30bcd246e722efd71",
     "0008_host_names_told_before.py": "b2a28db87a0c9543b728b4b8326d903be3aa8b6e74f0aa9156854fbe4f5060cd",
     "0009_backup.py": "bbd7f32844c81d6374aa0453a0a36b2227b16cc860fd95a783fd38ba25d2d0fa",
+    "0010_group_people.py": "a77f30d3ff6ff4774d1bb2a93f3ee31c9a807b92e7826f63b40cd2833c974543",
 }
 
 type Migrate = Callable[..., subprocess.CompletedProcess[str]]
@@ -69,7 +71,7 @@ def migrate(database_url: str) -> Iterator[tuple[str, Migrate]]:
 
     def run(**more: str) -> subprocess.CompletedProcess[str]:
         tools = f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}"
-        env = os.environ | {"PATH": tools, "YANSHU_DATABASE_URL": url} | more
+        env = os.environ | {"PATH": tools, "ANSER_DATABASE_URL": url} | more
         call = ["sh", "docker-entrypoint.sh", "migrate"]
         return subprocess.run(call, cwd=BACKEND, env=env, capture_output=True, text=True, check=False, timeout=120)
 
@@ -147,7 +149,7 @@ def test_a_hermes_of_the_first_version_goes_on(migrate: tuple[str, Migrate], mon
     """0004: what was public stays so with the same key, and now belongs to the administrator who made it."""
     url, run = migrate
     tools = f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}"
-    env = os.environ | {"PATH": tools, "YANSHU_DATABASE_URL": url}
+    env = os.environ | {"PATH": tools, "ANSER_DATABASE_URL": url}
 
     def alembic(*words: str) -> None:
         subprocess.run(["alembic", *words], cwd=BACKEND, env=env, check=True, capture_output=True, timeout=120)
@@ -182,7 +184,7 @@ def test_announcements_come_and_go_without_losing_words(migrate: tuple[str, Migr
     url, _ = migrate
 
     def alembic(*call: str) -> None:
-        env = os.environ | {"YANSHU_DATABASE_URL": url}
+        env = os.environ | {"ANSER_DATABASE_URL": url}
         done = subprocess.run(
             [sys.executable, "-m", "alembic", *call],
             cwd=BACKEND,
@@ -219,14 +221,14 @@ def test_announcements_come_and_go_without_losing_words(migrate: tuple[str, Migr
 
 
 def test_migrate_names_a_refused_setting_once(migrate: tuple[str, Migrate]) -> None:
-    refused = migrate[1](YANSHU_KEY_IDLE_DAYS="90")
+    refused = migrate[1](ANSER_KEY_IDLE_DAYS="90")
     assert refused.returncode != 0
     assert refused.stderr.count("validation error for Settings") == 1 and "key_idle_days" in refused.stderr
 
 
 def _alembic(url: str, *words: str) -> None:
     call = [Path(sys.executable).parent / "alembic", *words]
-    env = os.environ | {"YANSHU_DATABASE_URL": url}
+    env = os.environ | {"ANSER_DATABASE_URL": url}
     done = subprocess.run(call, cwd=BACKEND, env=env, capture_output=True, text=True, check=False, timeout=120)
     assert done.returncode == 0, done.stderr
 
@@ -339,7 +341,7 @@ async def _everything(url: str) -> dict[str, list[str]]:
 def test_the_backups_take_nothing_and_leave_nothing(migrate: tuple[str, Migrate]) -> None:
     """0009 on a database in use, back and forth again: every row of the version before stays, also the note of its nightly
     dump, which that version reads again when it is put back."""
-    url, run = migrate
+    url, _ = migrate
     _alembic(url, "upgrade", "0003")
     ann = asyncio.run(_with_hermes(url))["ann"]
     _alembic(url, "upgrade", "0008")
@@ -349,10 +351,9 @@ def test_the_backups_take_nothing_and_leave_nothing(migrate: tuple[str, Migrate]
 
     new = {"backup_settings", "backup_runs"}
     for _ in range(2):
-        done = run()
-        assert done.returncode == 0, done.stderr
+        _alembic(url, "upgrade", "0009")
         after = asyncio.run(_everything(url))
-        assert after.keys() - before.keys() == new and [after[table] for table in sorted(new)] == [[], []]
+        assert after.keys() - before.keys() == new and not any(after[table] for table in new)
         assert {t: rows for t, rows in after.items() if t not in {*new, "alembic_version"}} == {
             t: rows for t, rows in before.items() if t != "alembic_version"
         }
@@ -366,6 +367,37 @@ def test_the_backups_take_nothing_and_leave_nothing(migrate: tuple[str, Migrate]
             )
         )
         _down(url, "0008")
+        assert asyncio.run(_everything(url)) == before
+
+
+def test_the_people_of_groups_come_and_go_without_a_trace(migrate: tuple[str, Migrate]) -> None:
+    """0010 on a database in use makes empty tables: who is in a group is decided at the first start (test_first_people.py)."""
+    url, run = migrate
+    _alembic(url, "upgrade", "0003")
+    ann = asyncio.run(_with_hermes(url))["ann"]
+    _alembic(url, "upgrade", "0009")
+    before = asyncio.run(_everything(url))
+    for _ in range(2):
+        done = run()
+        assert done.returncode == 0, done.stderr
+        after = asyncio.run(_everything(url))
+        assert after.keys() - before.keys() == {"group_people", "group_invitations"}
+        assert after["group_people"] == after["group_invitations"] == []
+        (group,) = (json.loads(row) for row in after["groups"])
+        assert (group.pop("public"), group.pop("owner_id")) == (False, None) and group == json.loads(before["groups"][0])
+        same = before.keys() - {"groups", "alembic_version"}
+        assert {table: after[table] for table in same} == {table: before[table] for table in same}
+        # The release before knows none of it, and makes groups while `migrate` runs.
+        asyncio.run(
+            _run(
+                url,
+                "INSERT INTO groups (public_id, name, unattended_count) VALUES ('g-2', 'Meanwhile', 0); DELETE FROM groups WHERE "
+                f"public_id = 'g-2'; UPDATE groups SET owner_id = '{ann}'; INSERT INTO group_people (group_id, user_id) SELECT "
+                f"id, '{ann}' FROM groups; INSERT INTO group_invitations (group_id, email, invited_by_id) SELECT id, "
+                f"'new@example.com', '{ann}' FROM groups",
+            )
+        )
+        _down(url, "0009")
         assert asyncio.run(_everything(url)) == before
 
 

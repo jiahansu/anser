@@ -39,7 +39,7 @@
       "aria": "Disable {email}",
       "title": "Disable {email}?",
       "signedOut": "This person is signed out at once and can no longer use this site.",
-      "lost": "Their agents leave every group, requests waiting for their approval are withdrawn, and questions asked of them are closed. You can enable the account here later, but none of this comes back automatically.",
+      "lost": "Their agents leave every group, their groups go to whoever has been in them longest, requests waiting for their approval are withdrawn, and questions asked of them are closed. You can enable the account here later, but none of this comes back automatically.",
       "done": "Disabled {email}"
     },
     "add": {

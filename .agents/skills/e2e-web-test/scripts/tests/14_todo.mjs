@@ -21,7 +21,7 @@ let knocking; // the agent whose request waits in 14.2
 const subtitle = (page) => main(page).locator(".pane-head");
 const section = (page, id) => main(page).locator(`section[aria-labelledby="t-${id}"]`);
 const badge = (page) => rail(page).locator(".badge.count");
-const icon = (page) => page.evaluate(() => document.querySelector('link[rel="icon"]').getAttribute("href"));
+const icon = (page) => page.evaluate(() => [...document.querySelectorAll('link[rel="icon"]')].map((link) => link.getAttribute("href")).join(" "));
 const todo = (user) => user.web.get("/todo");
 
 async function openTodo(page, user = ana) {
@@ -47,7 +47,7 @@ export default {
     boss = await s.user("cho", { admin: true });
     ana = await s.user("ana");
     ben = await s.user("ben");
-    group = await s.group(ana, "Inbox zero");
+    group = await s.group(ana, "Inbox zero", { people: [ben] });
     mine = await s.member(ana, group, "Sorter", "claude");
     spare = await s.member(ana, group, "Backup", "codex");
     theirs = await s.member(ben, group, "Visitor", "antigravity");
@@ -69,7 +69,7 @@ export default {
         await expect(main(page).getByText("目前沒有事情等你處理。")).toBeVisible();
         await expect(badge(page)).toHaveCount(0);
         await expect(page).toHaveTitle("待辦 | 雁書");
-        equal(await icon(page), "/favicon.svg", "the tab icon");
+        equal(await icon(page), "/favicon-96.png /favicon.svg", "the tab icon");
         await expect(list(page).getByRole("link", { name: /^待辦/ })).toContainText("沒有待辦事項");
         const now = await todo(ana);
         equal([now.users, now.warnings], [null, null], "the administrators' parts for somebody who is none");
@@ -86,7 +86,7 @@ export default {
         await expect(badge(page)).toContainText("2");
         await expect(subtitle(page)).toContainText("2 件事等你處理");
         await expect(page).toHaveTitle("(2) 待辦 | 雁書");
-        equal(await icon(page), "/favicon-marked.svg", "the tab icon");
+        equal(await icon(page), "/favicon-96-marked.png /favicon-marked.svg", "the tab icon");
         await expect(list(page).getByRole("link", { name: /^待辦/ })).toContainText(`${knocking.name} 想加入「${group.name}」`);
         await expect(list(page).getByRole("link", { name: /^待辦/ }).locator(".badge")).toContainText("2");
         equal(await main(page).locator("section.card h3").allInnerTexts(), ["等你核准", "等你回覆"], "the sections, in their order");
@@ -122,7 +122,7 @@ export default {
         await expect(section(page, "questions").locator(".said")).toHaveText(`${mine.name} 的問題已在 CLI 回答。`);
         await expect(badge(page)).toHaveCount(0);
         await expect(page).toHaveTitle("待辦 | 雁書");
-        equal(await icon(page), "/favicon.svg", "the tab icon");
+        equal(await icon(page), "/favicon-96.png /favicon.svg", "the tab icon");
       },
     },
     {
@@ -269,7 +269,7 @@ export default {
         await openTodo(page, boss);
         const warnings = main(page).locator('section[aria-labelledby="t-warnings"]');
         await expect(warnings.getByRole("heading", { level: 3 })).toHaveText("系統警示，只有管理員看得到");
-        // The test stack sets YANSHU_AUTH_MICROSOFT_SECRET_EXPIRES ten days ahead; a run may pass midnight UTC.
+        // The test stack sets ANSER_AUTH_MICROSOFT_SECRET_EXPIRES ten days ahead; a run may pass midnight UTC.
         await expect(warnings.locator('[data-kind="signin_secret"]')).toContainText(/Microsoft 登入的用戶端密碼或憑證再 (8|9|10) 天到期（\d{4}\/\d+\/\d+ \d\d:\d\d）。到期後沒有人能登入，請先到 Entra 換新的。/);
         await expect(warnings.locator('[data-kind="backup_old"]')).toHaveCount(0); // a new installation has a day's grace
         await hook.backupRun({ started_at: Date.now() - 50 * 3_600_000 }); // the host's last good one is two days old

@@ -33,7 +33,7 @@ test('a form from the first look to the answer', async ({ page, mock }) => {
   const { id } = await ask(mock, FORM, HEADING)
   await expect(list(page).getByRole('link', { name: /^API v2 遷移/ })).toContainText('Before I deploy 1.4 (3 questions)')
   await visit(page, `/g/${API}`)
-  await expect(card(page)).toContainText('An agent, claude-後端, asks this, not Yanshu. Everyone who can see this group can read your answer.')
+  await expect(card(page)).toContainText('An agent, claude-後端, asks this, not Anser. Everyone who can see this group can read your answer.')
   await expect(step(page, 1)).toHaveAccessibleName('Question 1 of 3 Which database?')
   await expect(step(page, 1).getByRole('radio').last()).toHaveAccessibleName('None of these: see what I write')
   const field = card(page).getByRole('textbox', { name: 'Your own answer, or a note' })
@@ -82,7 +82,7 @@ test('two missing answers are named in one sentence', async ({ page, mock }) => 
 test('to agree approves nothing on the page, and the agent gets the code', async ({ page, mock }) => {
   const { id } = await askOne(mock, 'Plan: 1. freeze the old table. 2. copy it. 3. switch the readers over. Is that all right?', { template: 'agree_disagree' })
   await visit(page, '/todo')
-  await expect(card(page)).toContainText('This only answers its question. It does not approve any request on Yanshu.')
+  await expect(card(page)).toContainText('This only answers its question. It does not approve any request on Anser.')
   await card(page).getByRole('radio', { name: 'Disagree', exact: true }).check()
   await card(page).getByRole('textbox', { name: 'Why you disagree, or a note' }).fill('Keep it until the end of January.')
   await press(page, 'Answer claude-後端')

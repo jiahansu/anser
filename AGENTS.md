@@ -7,7 +7,7 @@ FIRST run `deploy/private.sh`. It prints a folder ⇒ READ `AGENTS.md` in it bef
 - Deploy needs a passed backend API test of the same commit and logo: skill `backend-api-test`; web evidence: skill `e2e-web-test`.
 - UI text ⇒ vue-i18n key, never a literal in a component or script; add its `zh-TW`, `zh-CN` and `en` strings in the SAME change (`doc/glossary_zh-CN.md`).
 - MCP text (instructions, tool and argument descriptions, results, `next`, notes) ⇒ fewest tokens that carry the whole meaning. Shorten, never drop a rule; limits in tests go down, never up; reworded ⇒ tried with real CLIs.
-- Shipped code never logs per event/request at the default level. High-volume diagnostics ⇒ opt-in switch, default OFF, `YANSHU_DUMP_<WHAT>`.
+- Shipped code never logs per event/request at the default level. High-volume diagnostics ⇒ opt-in switch, default OFF, `ANSER_DUMP_<WHAT>`.
 - Binary asset ⇒ Git LFS (`.gitattributes` first). Test evidence (`api_test/`, `e2e_test/`, Playwright output) never enters git, LFS included.
 - PUBLIC repository. Nothing of `private/` in a file, name, branch, commit message, issue or pull request; NEVER `git add -f`. `.githooks/setup` once per clone switches on `.githooks/guard` (gitleaks; before commit and push). A hit ⇒ move it to `private/` or reword; never `--no-verify`. New internal name, host, person, address ⇒ `private/gitleaks.toml` first. Pictures are not read by it: look at them. No link to an agent session in a commit or pull request.
 - Skills: `.agents/skills/<name>/`; `.claude/skills/<name>` is a relative symlink: edit the real file; new skill ⇒ its symlink, SAME change. `CLAUDE.md` = only the import of `AGENTS.md`.

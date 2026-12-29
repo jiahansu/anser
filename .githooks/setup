@@ -18,20 +18,20 @@ fi
 if [ -z "${private:-}" ]; then
   private=$(deploy/private.sh)
   # The folder of somebody who only runs a hub (deploy/DEPLOY.md) holds none of the three, and is checked by its name only.
-  [ -n "$(git config --get yanshu.private)" ] || [ -n "$(cd "${private:-/}" && ls gitleaks.toml author old_history 2>/dev/null)" ] || private=
+  [ -n "$(git config --get anser.private)" ] || [ -n "$(cd "${private:-/}" && ls gitleaks.toml author old_history 2>/dev/null)" ] || private=
 fi
 for hook in pre-commit commit-msg pre-push; do
   [ ! -e "$hooks/$hook" ] || grep -qE '/guard|gitleaks|git lfs pre-push' "$hooks/$hook" || die "$hooks/$hook is a hook of yours. Move it away first."
 done
 if [ -n "$private" ]; then
   for file in gitleaks.toml author old_history; do [ -s "$private/$file" ] || die "$private/$file is missing: see README.md there"; done
-  git config yanshu.private "$private"
+  git config anser.private "$private"
   # Otherwise git takes the name and address of the whole machine.
   git config user.name "$(sed -n 's/ *<.*//p' "$private/author")"
   git config user.email "$(sed -n 's/.*<\(.*\)>.*/\1/p' "$private/author")"
   if [ "$private" -ef "$(dirname "$common")/private" ]; then
     # The same for every other clone on this machine, where ~/.gitconfig includes this file for the address of the repository.
-    for key in user.name user.email yanshu.private; do git config -f "$private/gitconfig" $key "$(git config $key)"; done
+    for key in user.name user.email anser.private; do git config -f "$private/gitconfig" $key "$(git config $key)"; done
     git config -f "$private/gitconfig" core.hooksPath "$hooks"
   fi
 fi
@@ -54,8 +54,8 @@ if [ -d "$private/.git/hooks" ]; then  # its own repository has none of the chec
 #!/bin/sh
 # Written by .githooks/setup of the public repository.
 case "$2" in /* | file://*) exit 0 ;; esac
-[ "$2" = "$(git config yanshu.backup)" ] && exit 0
-echo "STOPPED: private/ goes to no other place than the one in: git config yanshu.backup <address>" >&2
+[ "$2" = "$(git config anser.backup)" ] && exit 0
+echo "STOPPED: private/ goes to no other place than the one in: git config anser.backup <address>" >&2
 exit 1
 HOOK
   chmod +x "$private/.git/hooks/pre-push"

@@ -4,9 +4,10 @@
       "public": "Public agent. Other users cannot see this chat; the agent’s user and people who can sign in to the server can.",
       "lead": "Group lead. The agent’s user and people who can sign in to the server can see this.",
       "own": "Other users cannot see this; people who can sign in to the server can",
-      "closed": "Read-only now"
+      "closed": "Read-only now",
+      "hidden": "Read-only: you can no longer see this agent"
     },
-    "notAllowed": "Only {name} can chat privately with this agent.",
+    "notAllowed": "You cannot write to {name} in private.",
     "toHistory": "See its messages in groups",
     "start": {
       "title": "Private chat with {name}",
@@ -16,6 +17,7 @@
       "pace": "It checks for new messages about once a minute, so its answers arrive a little later."
     },
     "ended": "{name} is no longer in any group. If its session has ended or it was removed, nobody will read messages sent here.",
-    "closed": "Only {owner} can write to {name} in private now."
+    "closed": "You can no longer write to {name} in private.",
+    "hidden": "You and {name} have no group in common anymore, so you cannot message it."
   }
 }

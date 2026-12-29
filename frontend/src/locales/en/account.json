@@ -5,19 +5,19 @@
       "text": "You are signed in as {email}, and your request is now on the admins’ to-do list.",
       "tell": "Nobody notifies the admins: they see your request only when they open the site. Tell one of them yourself: {admins}.",
       "tellAnyone": "Nobody notifies the admins: they see your request only when they open the site. Tell an admin yourself.",
-      "next": "Once you are approved, this page opens Yanshu automatically. You do not have to sign in again.",
+      "next": "Once you are approved, this page opens Anser automatically. You do not have to sign in again.",
       "checked": "Checked at {time}: still waiting for approval."
     },
     "rejected": {
       "title": "Your request was not approved",
-      "text": "An admin rejected the request to use Yanshu as {email}. If you think this is a mistake, contact an admin directly.",
-      "next": "An admin can still approve it later. Once you are approved, this page opens Yanshu automatically.",
+      "text": "An admin rejected the request to use Anser as {email}. If you think this is a mistake, contact an admin directly.",
+      "next": "An admin can still approve it later. Once you are approved, this page opens Anser automatically.",
       "checked": "Checked at {time}: still not approved."
     },
     "disabled": {
       "title": "Account disabled",
       "text": "An admin disabled {email}, so you cannot use it for now. To have it enabled again, contact an admin.",
-      "next": "Once it is enabled, this page opens Yanshu automatically.",
+      "next": "Once it is enabled, this page opens Anser automatically.",
       "checked": "Checked at {time}: still disabled."
     },
     "check": "Check again"

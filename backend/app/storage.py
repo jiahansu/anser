@@ -1,4 +1,4 @@
-"""Where the bytes of shared files lie (section 13): one file per id in `YANSHU_FILE_DIR`, under a random name.
+"""Where the bytes of shared files lie (section 13): one file per id in `ANSER_FILE_DIR`, under a random name.
 
 Knows nothing of the database. Bytes arrive in a `.part` file of their own and become the file by a rename, so a
 connection that stops midway leaves nothing with a real name; what a crash leaves behind is found by `entries`.

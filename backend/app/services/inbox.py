@@ -1,7 +1,8 @@
 """What an agent receives (section 4): offer, re-offer, explicit acknowledgement.
 
 A session agent gets its oldest unconfirmed messages. An agent without a session gets one conversation per call: the messages
-of one sender in one place, with what was said there before and who can read an answer (section 2).
+of one sender in one place, with what was said there before and who can read an answer (section 2). So does a public one, but
+for what stands around it: in a mixed batch nothing would tell for whom it works, and what of it is private.
 """
 
 import json
@@ -26,13 +27,16 @@ from app.models import (
     DeliveryState,
     File,
     Group,
+    Membership,
+    MemberStatus,
     Message,
     MessageKind,
     Presence,
     Question,
     User,
 )
-from app.services import announcements, directory, file_facts, forms, leads, receipts
+from app.services import access, announcements, directory, file_facts, forms, leads, receipts
+from app.services.access import LOUD_OFFERS
 from app.services.announcements import Announcement
 from app.services.origin import Origin, origin_of, target_of
 from app.settings import get_settings
@@ -47,16 +51,16 @@ SAVE_BYTES = 2030
 MAX_QUOTE = 200
 # The other members in what a joining agent is told; `group_info` has them all.
 FACT_BYTES = 1500
-# What an announcement takes beyond this goes off that list: both stand beside `save_with`.
+# What an announcement, and `texts.APART`, take beyond this goes off that list: all stand beside `save_with`.
 LONG_ANNOUNCEMENT = 1550
 # What a standing agent gets of the conversation so far: it starts every run with an empty context.
 CONTEXT_ITEMS = 10
 CONTEXT_CHARS = 240
 CONTEXT_BYTES = 2400
-# From the second offer on a message no longer ends a wait or starts a run: it comes along with the next new one.
-LOUD_OFFERS = 2
-
 READERS_EVERYONE = "everyone on the hub and the member agents"
+# Of a private group: every address, as an installed job can hold each against its own rules. More than that is only counted.
+MAX_READERS = 20
+MAX_READER_BYTES = 700
 
 
 class Unread(NamedTuple):
@@ -122,6 +126,8 @@ class Waiting:
     person: str | None  # e-mail of the private chat's person
     sender: Origin
     keys: _Keys = field(repr=False, compare=False)  # the same, as the database knows it
+    group_readers: str | None = None  # `_group_readers`, of a private group
+    out: bool = False  # of a private group that the agent is out of: it hears that, and nothing else of the group
 
     @property
     def place(self) -> dict[str, Any]:
@@ -131,8 +137,14 @@ class Waiting:
 
     @property
     def readers(self) -> str:
-        """Who can read an answer posted there."""
-        return READERS_EVERYONE if self.group_id else f"one person: {self.person}"
+        """Who can read an answer posted there. Not to be told when `out`."""
+        if self.group_id:
+            return self.group_readers or READERS_EVERYONE
+        return f"one person: {self.person}"
+
+    @property
+    def private_group(self) -> bool:
+        return self.group_readers is not None
 
     @property
     def reply(self) -> dict[str, Any] | None:
@@ -227,10 +239,14 @@ async def had_name(session: AsyncSession, agent_id: UUID, group_id: UUID, name: 
     return list(dict.fromkeys(line["agent_id"] for line in lines if line["old_name"].lower() == name.lower()))
 
 
-async def unread(session: AsyncSession, agent_id: UUID) -> Unread:
+async def unread(session: AsyncSession, agent_id: UUID, *, but: Sequence[int] = ()) -> Unread:
+    """Only what it can be given (`access.reaches`): any other would never go away. `but`: without these numbers."""
+    agent = await session.get_one(Agent, agent_id)
     query = (
         select(Delivery.state, func.count())
-        .where(Delivery.agent_id == agent_id, Delivery.state != DeliveryState.ACKED, loud())
+        .join(Message, Message.id == Delivery.message_id)
+        .where(Delivery.agent_id == agent_id, Delivery.state != DeliveryState.ACKED, ~quiet(), access.reaches(agent))
+        .where(Delivery.inbox_no.not_in(but))
         .group_by(Delivery.state)
     )
     counts = dict((await session.execute(query)).all())
@@ -327,6 +343,10 @@ async def take(
         # However much others write to it, its own user gets through: "stop" does not wait behind their jobs.
         own_first = Message.sender_user_id.is_distinct_from(agent.user_id)
         order = (Delivery.offers >= LOUD_OFFERS, quiet(), Delivery.offers == 0, own_first, Delivery.inbox_no)
+        first = (await session.execute(query.order_by(None).order_by(*order).limit(1))).first()
+        if first is None:
+            return Batch()
+        query = query.where(_same_conversation(_keys_of(first[1])))
     rows = (await session.execute(query.order_by(None).order_by(*order).limit(max_items + 1))).all()
     # As they were before this call.
     offers = {row[0].inbox_no: row[0].offers for row in rows}
@@ -373,7 +393,7 @@ async def take(
         conversation = await _conversation(session, agent, waiting, chosen)
         size += sum(_said_cost(said) for said in conversation.context)
         more = await session.scalar(select(Delivery.inbox_no).where(left).limit(1)) is not None
-    elif len(rows) > len(chosen):
+    elif served or len(rows) > len(chosen):
         more = await session.scalar(select(Delivery.inbox_no).where(left, loud()).limit(1)) is not None
         # A quiet one of an earlier batch that found no room in this one waits as before: that batch may be lost, and the
         # number of this one would confirm it.
@@ -461,17 +481,34 @@ async def _waiting_of(session: AsyncSession, agent: Agent, row: Row[*_Found]) ->
     person = None
     if message.chat_user_id:
         person = await session.scalar(select(User.email).where(User.id == message.chat_user_id))
+    out = group is not None and not await access.sees(session, access.AsAgent(agent.id), group.id)
     return Waiting(
         group_id=group.public_id if group else None,
-        group_name=group.name if group else None,
+        group_name=_name_then(agent, message, group) if group else None,
         person=person,
         sender=_item(agent, row).sender,
         keys=_keys_of(message),
+        group_readers=await _group_readers(session, group) if group and not group.public and not out else None,
+        out=out,
     )
+
+
+async def _group_readers(session: AsyncSession, group: Group) -> str:
+    """Who can read an answer in a private group: its people, and the users of the public agents in it, by address."""
+    members = select(Agent.user_id).join(Membership, Membership.agent_id == Agent.id)
+    members = members.where(Membership.group_id == group.id, Membership.status == MemberStatus.ACTIVE)
+    ids = {*await access.person_ids(session, group.id), *await session.scalars(members)}
+    known = list(await session.scalars(select(User.email).where(User.id.in_(ids)).order_by(User.email)))
+    addresses = ", ".join(known)
+    if len(known) > MAX_READERS or text_size(addresses) > MAX_READER_BYTES:
+        return f"{len(known)} people of this group and their agents"
+    return f"only these people and their agents: {addresses}"
 
 
 async def _conversation(session: AsyncSession, agent: Agent, waiting: Waiting, items: Sequence[Item]) -> Conversation:
     """With the last messages of that place besides the batch, as far as this agent may see them."""
+    if waiting.out:
+        return Conversation(waiting, ())
     given = [item.message_id for item in items]
     message = await session.get_one(Message, given[0])
     if message.group_id:
@@ -528,7 +565,7 @@ def _items_query(agent: Agent) -> Select[*_Found]:
         .outerjoin(User, User.id == _SenderAgent.user_id)
         .outerjoin(Question, Question.id == Message.question_id)
         .outerjoin(File, File.id == Message.file_id)
-        .where(Delivery.agent_id == agent.id)
+        .where(Delivery.agent_id == agent.id, access.reaches(agent))
         .order_by(Delivery.inbox_no)
         .execution_options(populate_existing=True)
     )
@@ -549,7 +586,7 @@ async def _facts(session: AsyncSession, agent: Agent, row: Row[*_Found]) -> dict
     found = await announcements.current(session, group.id, agent) if agent.kind != AgentKind.STANDING else None
     announcement = found.for_agent(standing=False) if found else None
     shown: list[dict[str, Any]] = []
-    room = member_room(announcement)
+    room = member_room(announcement, private=not group.public)
     for one in others[:MAX_ITEMS]:
         room -= len(json.dumps(one, ensure_ascii=False).encode())
         if room < 0:
@@ -565,9 +602,10 @@ async def _facts(session: AsyncSession, agent: Agent, row: Row[*_Found]) -> dict
     return facts
 
 
-def member_room(announcement: dict[str, Any] | None) -> int:
-    """Bytes for `other_members`."""
+def member_room(announcement: dict[str, Any] | None, *, private: bool) -> int:
+    """Bytes for `other_members`. `private`: the group, of which more is said."""
     size = len(json.dumps(announcement, ensure_ascii=False, default=str).encode()) if announcement else 0
+    size += len(texts.APART) if private else 0
     return FACT_BYTES - max(0, size - LONG_ANNOUNCEMENT)
 
 
@@ -577,7 +615,9 @@ async def _duties(session: AsyncSession, agent: Agent, row: Row[*_Found]) -> str
     if group is None or agent.kind == AgentKind.STANDING or not texts.leads_now(message.event, agent.public_id):
         return ""
     duties = await leads.duties(session, agent, group)
-    return f" That is you. {duties}" if duties else ""
+    if not duties:
+        return ""
+    return f" That is you. {duties}" if message.event["type"] == texts.Event.LEAD_SET else f" You are the lead. {duties}"
 
 
 async def _report_to(session: AsyncSession, agent: Agent, rows: Sequence[Row[*_Found]]) -> str | None:
@@ -591,10 +631,16 @@ async def _report_to(session: AsyncSession, agent: Agent, rows: Sequence[Row[*_F
     return owners.pop() if len(owners) == 1 else None
 
 
+def _name_then(agent: Agent, message: Message, group: Group) -> str:
+    out = message.event and message.event.get("agent_id") == agent.public_id and message.event["type"] in texts.ENDS
+    return message.event["group"] if out and message.event else group.name
+
+
 def _item(agent: Agent, row: Row[*_Found], shown: int = 0, facts: dict[str, Any] | None = None, duties: str = "") -> Item:
     """`shown`: offers that do not count as "again", for a batch that is read once more. `facts`: `_facts`; `duties`:
     `_duties`."""
     delivery, message, group, sender, owner, question, file = row
+    private = group is not None and not group.public
     quote = answers = None
     if question:
         quote = forms.echo(question.text) if question.form else question.text[:MAX_QUOTE]
@@ -605,10 +651,11 @@ def _item(agent: Agent, row: Row[*_Found], shown: int = 0, facts: dict[str, Any]
         message_id=message.id,
         kind=message.kind,
         audience=message.audience,
-        text=message.body + texts.for_new_member(message.event, agent.public_id, facts) + duties,
+        text=message.body + texts.for_new_member(message.event, agent.public_id, facts, private=private) + duties,
         created_at=message.created_at,
         group_id=group.public_id if group else None,
-        group_name=group.name if group else None,
+        # Once it is out, the name of that moment.
+        group_name=_name_then(agent, message, group) if group else None,
         # No run of a standing agent has a user beside it, not even the one it belongs to.
         sender=origin_of(message, group, sender, owner, agent.user_id if agent.kind == AgentKind.SESSION else None),
         to=target_of(message, agent if message.to_agent_id == agent.id else None),

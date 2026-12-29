@@ -252,6 +252,10 @@ class Group(Uuid7Mixin, CreatedMixin, Base):
     picture: Mapped[str | None]
     created_by_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     created_by_agent_id: Mapped[UUID | None] = mapped_column(ForeignKey("agents.id"))
+    # Everybody on the hub sees and uses it. Not: the people in `group_people` alone (services/access.py).
+    public: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    # Whose it is, also while that account is disabled. None: nobody was left at the first filling.
+    owner_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"), index=True)
     deleted_at: Mapped[datetime | None]
 
     paused_at: Mapped[datetime | None]
@@ -267,6 +271,34 @@ class Group(Uuid7Mixin, CreatedMixin, Base):
     lead_set_at: Mapped[datetime | None]
     # Set when the lead was lost, not when a user cleared it: this is the "pick a new one" to-do.
     lead_lost_at: Mapped[datetime | None]
+
+
+class GroupPerson(CreatedMixin, Base):
+    """A user in a group, the owner too. Outlives the deletion of the group: it says who reads the record. Agents are in
+    `memberships`."""
+
+    __tablename__ = "group_people"
+    __table_args__ = (Index("ix_group_people_user_id_group_id", "user_id", "group_id"),)
+
+    group_id: Mapped[UUID] = mapped_column(ForeignKey("groups.id"), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    # None: the owner's own row, or the first filling.
+    added_by_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+
+
+class GroupInvitation(Uuid7Mixin, CreatedMixin, Base):
+    """An address without an active account. Becomes a `GroupPerson` when an account with it becomes active."""
+
+    __tablename__ = "group_invitations"
+    __table_args__ = (
+        UniqueConstraint("group_id", "email"),
+        Index("ix_group_invitations_email", "email"),
+        CheckConstraint("email = lower(email)", name="email_lower"),
+    )
+
+    group_id: Mapped[UUID] = mapped_column(ForeignKey("groups.id"))
+    email: Mapped[str]
+    invited_by_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
 
 
 class GroupPicture(Base):
@@ -317,8 +349,9 @@ class Agent(Uuid7Mixin, CreatedMixin, Base):
     session_hash: Mapped[bytes | None]
     # The id itself, only to be shown (sealed.py). None: not known, or it has a form that is not shown.
     session_sealed: Mapped[bytes | None]
-    # Where its current key was last fetched into a file on its own machine: `./<name>` in its project, a bare name in the home
-    # folder, as in earlier versions (services/key_file.py). None: not since the key changed.
+    # Where its current key was last fetched into a file on its own machine: `.anser/<name>` in its project; `./<name>`,
+    # before 2026-12-29: `.yanshu/<name>` there; a bare name, before 2026-12-28: in `~/.yanshu` (services/key_file.py). None:
+    # not since the key changed.
     key_file: Mapped[str | None]
     # What its computer calls itself, told with the last save or by the wake script. "": that save told no name. None: no save
     # yet, or one from before the names were cleared: `whoami` asks for it again. Shown through `whereabouts.computer`.
@@ -684,7 +717,8 @@ class RateEvent(Uuid7Mixin, CreatedMixin, Base):
 
 class OpsStatus(Base):
     """What the host tells the hub, one row per name. `backup_host`: the scheduler of the backups is alive, and what it knows
-    (services/ops.py)."""
+    (services/ops.py). `group_people`: the groups have their people; `groups_shut`: those that a restore
+    made private and the next start finishes (services/first_people.py)."""
 
     __tablename__ = "ops_status"
 

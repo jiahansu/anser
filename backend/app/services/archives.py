@@ -4,11 +4,12 @@ By the names alone: nothing is written, no entry is opened. Other forms (7z, rar
 this is against a project packed whole, not against an agent that wants to send its key.
 """
 
+import re
 import zlib
 
 from app.services import key_file
 
-_MARK = f"{key_file.FOLDER}/".encode()
+_MARK = re.compile("|".join(re.escape(f"{folder}/") for folder in key_file.FOLDERS).encode(), re.IGNORECASE)
 _BLOCK = 512  # of a tar
 _ZIP_HEADER = 30  # before the name of an entry
 _LONGEST = 4096  # the start of a zip entry, up to the end of its name
@@ -55,10 +56,8 @@ class Archive:
 
     def _look(self, piece: bytes) -> None:
         data = self._rest + piece
-        at = data.find(_MARK)
-        while at >= 0 and not self.holds_keys:
-            self.holds_keys = _in_zip(data, at) if self._zip else _in_tar(data, at)
-            at = data.find(_MARK, at + 1)
+        inside = _in_zip if self._zip else _in_tar
+        self.holds_keys = any(inside(data, found.start()) for found in _MARK.finditer(data))
         # What the next piece may complete. Of a tar the last whole block too, so `data` always begins with a block.
         self._rest = data[-_LONGEST:] if self._zip else data[max(0, len(data) // _BLOCK - 1) * _BLOCK :]
 

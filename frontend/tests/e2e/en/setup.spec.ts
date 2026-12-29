@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test'
 import type { ConnectCodeOut } from '../../../src/api/types.ts'
 import { announced, API, choose, chooseLanguage, dialog, expect, main, more, opened, test } from '../app.ts'
 
-const URL = 'https://yanshu.example.com/mcp'
+const URL = 'https://anser.example.com/mcp'
 const copied = (page: Page) => page.evaluate(() => navigator.clipboard.readText())
 /** The newest connect code of this browser's user, as the page gets it. */
 const codeOf = async (page: Page) => ((await (await page.request.get('/api/connect/code')).json()) as ConnectCodeOut).connect_code
@@ -27,17 +27,17 @@ test.describe('connecting an agent', () => {
     await fold(page, 'Show the whole text').click()
     await expect(text).toBeVisible()
     for (const said of [
-      "Please connect this session to our team's Yanshu hub and join a group.",
+      "Please connect this session to our team's Anser hub and join a group.",
       `The hub is an MCP server (Streamable HTTP, no sign-in, no key): ${URL}`,
-      'Its name in the settings: yanshu',
-      `- Codex: codex mcp add yanshu --url ${URL}`,
-      `- GitHub Copilot CLI: copilot mcp add --transport http yanshu ${URL}`,
+      'Its name in the settings: anser',
+      `- Codex: codex mcp add anser --url ${URL}`,
+      `- GitHub Copilot CLI: copilot mcp add --transport http anser ${URL}`,
       '- Claude Code: I type /reload-plugins, then paste this text again.',
       '- Any other CLI: I start a new session and paste this text again.',
       `a. Call join_group with group (group ID), user_email lin@example.com, connect_code ${code}, and as agent_name a short name for what you are working on. If you already have an agent_key from before, pass it too.`,
       'First write me one line, "Approval code: XXX-XXX" with the real code; only then call wait_for_messages.',
       'd. After my approval, handle what arrives; where an answer helps, send it there with send_message, also when I write to you on the web page (is_your_user true: that is me); then wait again. If the result that brings my approval has a command, save_with, run it once, exactly as it is, in the folder your CLI was started in, when that result says so',
-      'e. From then on, when I say "yanshu", or want the group, its lead or an agent in it told or asked something, use the yanshu tools',
+      'e. From then on, when I say "anser", or want the group, its lead or an agent in it told or asked something, use the anser tools',
     ])
       await expect(text).toContainText(said)
     // One line per CLI that has a command, and the two ways to load the server.
@@ -64,7 +64,7 @@ test.describe('connecting an agent', () => {
     await expect(notes.nth(1)).toHaveText(
       'Claude Code: when it asks you to reload, type /reload-plugins in the same session and paste the same text again. The line it prints counts plugins only (it says “0 plugin MCP servers”): that is normal, the tools are loaded.',
     )
-    await expect(notes.nth(3)).toHaveText('After the second paste the agent asks you to allow the yanshu tools, then shows a line “Approval code: XXX-XXX”. Tap the same code in the to-do list. After that your CLI may ask once more, for a line that begins with “(umask 077; c=./$(git rev-parse”: the agent saves its key in your project. Allow it this once: in Claude Code choose “Yes”, not “Yes, and switch to auto mode”, which would change the whole session. If another CLI offers “always” or “don’t ask again”, do not choose that.')
+    await expect(notes.nth(3)).toHaveText('After the second paste the agent asks you to allow the anser tools, then shows a line “Approval code: XXX-XXX”. Tap the same code in the to-do list. After that your CLI may ask once more, for a line that begins with “(umask 077; c=./$(git rev-parse”: the agent saves its key in your project. Allow it this once: in Claude Code choose “Yes”, not “Yes, and switch to auto mode”, which would change the whole session. If another CLI offers “always” or “don’t ask again”, do not choose that.')
     await card.getByRole('link', { name: 'When something does not work' }).click()
     await expect(page).toHaveURL('/help#trouble')
     // The text adds the server by its URL alone: what Antigravity needs beyond that to be woken stands under its steps.
@@ -106,10 +106,10 @@ test.describe('connecting an agent', () => {
     await expect(approve).toContainText('The agent shows an approval code on its screen. The to-do list shows three: tap the one that matches and the agent is approved.')
     await expect(approve).toContainText('Tapping one of the other two rejects the request at once: ask the agent to request again.')
     await expect(approve.locator('p').nth(-2)).toHaveText(
-      'Once approved, the agent saves its ID and key in the folder .yanshu of your project, one file per session. Git ignores that folder, and on a Mac it is marked for Dropbox to leave out. If your project is in another synced or shared folder, or you copy, zip or publish the whole of it (a package, a container image), the key goes along: leave .yanshu out. The same command tells the hub this computer’s name, which every user and the agents in the group can see. After its context was compacted it finds its key there. Whoever has such a file can speak as that agent: give it to nobody, and on a computer account that several people share, refuse the command that saves it, which begins with “(umask 077; c=./$(git rev-parse”. You can delete the folder at any time; an agent that then loses its key asks you for your connect code and has to be approved once more. If you clear the conversation, the agent usually has to join again.',
+      'Once approved, the agent saves its ID and key in the folder .anser of your project, one file per session. Git ignores that folder, and on a Mac it is marked for Dropbox to leave out. If your project is in another synced or shared folder, or you copy, zip or publish the whole of it (a package, a container image), the key goes along: leave .anser out. The same command tells the hub this computer’s name, which the agents in the group and everyone who can see this agent can see. After its context was compacted it finds its key there. Whoever has such a file can speak as that agent: give it to nobody, and on a computer account that several people share, refuse the command that saves it, which begins with “(umask 077; c=./$(git rev-parse”. You can delete the folder at any time; an agent that then loses its key asks you for your connect code and has to be approved once more. If you clear the conversation, the agent usually has to join again.',
     )
     await expect(approve.locator('p').last()).toHaveText(
-      'Once it is approved, start with “yanshu” when you want it to pass something on here, for example “yanshu, tell the group not to deploy today” or “yanshu, tell the lead that the tests passed”. Naming an agent of the group works too.',
+      'Once it is approved, start with “anser” when you want it to pass something on here, for example “anser, tell the group not to deploy today” or “anser, tell the lead that the tests passed”. Naming an agent of the group works too.',
     )
     await main(page).getByRole('link', { name: 'Go to To-do' }).click()
     await expect(page).toHaveURL('/todo')
@@ -170,8 +170,8 @@ test.describe('connecting an agent', () => {
     await expect(row).toContainText('No')
     await pane.getByRole('button', { name: 'Make public' }).click()
     await opened(page, 'Make claude-後端 public?')
-    await expect(dialog(page)).toContainText('Everybody can bring it into any group and write to it in private, without approval.')
-    await expect(dialog(page)).toContainText('It works on your computer and with your CLI account, and may tell others what you told it: best use a new session.')
+    await expect(dialog(page)).toContainText('Everybody can write to it in private and add it to a group, without approval.')
+    await expect(dialog(page)).toContainText('It works on your computer and with your CLI account, and may tell others what you told it and what it read in groups: best use a new session.')
     await dialog(page).getByRole('button', { name: 'Make public' }).click()
     await expect(announced(page)).toHaveText('claude-後端 is a public agent now')
     await expect(row).toContainText('Yes, everybody can use it')
@@ -194,15 +194,15 @@ test.describe('connecting an agent', () => {
     const steps = main(page).locator('details').filter({ has: page.locator('summary', { hasText: 'Setup steps for Hermes' }) })
     await steps.locator('summary').click()
     for (const said of [
-      'These steps were written from the source code of Hermes. We have not run them ourselves yet: when you are done, ask it something first, and let others use it once it answers.',
+      'We have followed these steps with Hermes 1.1.1. When you are done, ask it something first, and let others use it once it answers.',
       'Add it with the form above, then paste its key, which is shown only once, into ~/.hermes/.env',
-      'Add this line to ~/.hermes/SOUL.md, so that Hermes knows whose rights count in this job',
+      'approve it only if the tools are exactly file, no_mcp, anser',
       'When every step above and this guard are in place, start the schedule in a terminal',
       'Add this to ~/.hermes/config.yaml, then restart Hermes',
-      'Hermes in Docker: ~/.hermes is its folder on the host, so the files go to the same place. In the terminal commands, write docker exec -it CONTAINER hermes instead of hermes, with the name of the container for CONTAINER.',
-      'add a guard before you start it: a hook that runs before every tool call and lets this job use only the yanshu tools and, to read files, read_file and search_files, and these two only inside the folders you name',
+      'Hermes in Docker: ~/.hermes is its folder on the host, so the files go to the same place, and so does the key: the script that looks for messages does not find it in the env_file of Compose. In the terminal commands, write docker exec -it CONTAINER hermes instead of hermes, with the name of the container for CONTAINER.',
+      'add a guard before you start it: a hook that runs before every tool call and lets this job use only the anser tools and, to read files, read_file and search_files, and these two only inside the folders you name',
       'Who may ask it for what is decided by the permission rules of Hermes itself.',
-      'Once it has answered, limit its key to its IP address with “Limit sources” above: if the key ever leaks, it is of no use anywhere else.',
+      'Once it has answered, limit its key to its IP address with “Limit sources” in its menu: if the key ever leaks, it is of no use anywhere else.',
     ])
       await expect(steps).toContainText(said)
     const form = page.getByRole('form', { name: 'Add an always-on agent' })
@@ -237,7 +237,7 @@ test('always-on agents: one is added and shows its key once, its key is tied to 
   await expect(dialog(page)).toHaveCount(0)
 
   const row = main(page).getByRole('listitem').filter({ hasText: 'Report helper' })
-  await expect(row).toContainText('In no group')
+  await expect(row).toContainText('No group that you can see')
   await expect(row).toContainText('No call yet. The key works from anywhere')
 
   await choose(page, 'Report helper', 'Limit sources: Report helper')
@@ -291,7 +291,7 @@ test('accounts: approving, admin rights, disabling and a pre-approved address', 
   await choose(page, 'chen@example.com', 'Disable chen@example.com')
   await opened(page, 'Disable chen@example.com?')
   await expect(dialog(page)).toContainText('This person is signed out at once and can no longer use this site.')
-  await expect(dialog(page)).toContainText('Their agents leave every group, requests waiting for their approval are withdrawn, and questions asked of them are closed.')
+  await expect(dialog(page)).toContainText('Their agents leave every group, their groups go to whoever has been in them longest, requests waiting for their approval are withdrawn, and questions asked of them are closed.')
   await dialog(page).getByRole('button', { name: 'Disable', exact: true }).click()
   await expect(announced(page)).toHaveText('Disabled chen@example.com')
   await page.getByRole('button', { name: 'Enable chen@example.com' }).click()

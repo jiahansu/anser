@@ -9,7 +9,7 @@ from app import clock
 from app.errors import Code, DomainError
 from app.events import EventHub, Hint, HintStream, HintType
 from app.models import Agent, UserStatus
-from app.services import calls, groups, joins, messages, presence, questions, users, web_sessions
+from app.services import calls, groups, joins, messages, presence, questions, upkeep, users, web_sessions
 from app.services.identity import Credentials
 from app.settings import Settings
 from tests.support import FakeClock, World
@@ -182,3 +182,20 @@ async def test_streams_are_limited(world: World, hub: EventHub, settings: Settin
     # A closed page frees its place.
     with hub.browser(ann.id, active=True), hub.browser(waiting.id, active=False):
         pass
+
+
+async def test_open_pages_hear_when_a_lead_has_been_away_for_hours(world: World, fake_clock: FakeClock, hub: EventHub) -> None:
+    """Nobody does anything at that moment. Once, to the people of the group."""
+    ann, bob = await world.user(), await world.user("bob")
+    group = await world.group(ann, private=True)
+    lead = await world.agent(ann, group, name="chief")
+    await world.do(groups.set_lead, ann.id, group.public_id, lead.public_id)
+    await world.sweep()
+    fake_clock.advance(hours=4, minutes=59)
+    await world.sweep()
+    with hub.browser(ann.id, active=True) as page, hub.browser(bob.id, active=True) as other:
+        for minutes, told in ((0.5, set()), (1, {"group", "chats", "todo"}), (0.5, set()), (60, set())):
+            fake_clock.advance(minutes=minutes)
+            await upkeep.run_all(world.db)
+            assert types(await drain(page)) == told, minutes
+        assert await drain(other) == []

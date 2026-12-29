@@ -1,7 +1,7 @@
 // Major item 06 of doc/e2e_test_plan.md: a group pauses by hand and by the hourly cap; only a user's confirmation
 // resumes it; many agent messages without a person are a reminder only.
 //
-// The test stack sets YANSHU_GROUP_HOURLY_LIMIT=12 and YANSHU_GROUP_UNATTENDED_WARN=6 (plan section 2.2).
+// The test stack sets ANSER_GROUP_HOURLY_LIMIT=12 and ANSER_GROUP_UNATTENDED_WARN=6 (plan section 2.2).
 "use strict";
 
 import { assert, bubble, composer, equal, eventually, expect, info, list, main, say, scenario, signInAs, toast } from "../lib/harness.mjs";
@@ -42,9 +42,9 @@ export default {
   async setup() {
     ana = await s.user("ana");
     ben = await s.user("ben");
-    group = await s.group(ana, "Refactor");
-    quiet = await s.group(ana, "Night shift");
-    third = await s.group(ana, "Weekend");
+    group = await s.group(ana, "Refactor", { people: [ben] });
+    quiet = await s.group(ana, "Night shift", { people: [ben] });
+    third = await s.group(ana, "Weekend", { people: [ben] });
     one = await s.member(ana, group, "Planner", "claude");
     two = await s.member(ben, group, "Coder", "codex");
     for (const where of [quiet, third]) {
@@ -57,7 +57,7 @@ export default {
     await two.drain();
   },
   async teardown() {
-    // Paused groups and reminders are in everybody's to-do: nothing of this item stays there.
+    // Paused groups and reminders are in ana's to-do: nothing of this item stays there.
     for (const where of [group, quiet, third]) {
       await ana?.web.patch(`/groups/${where.id}`, { paused: false }).catch(() => {});
       await ana?.web.post(`/groups/${where.id}/dismiss-warning`).catch(() => {});
@@ -81,7 +81,7 @@ export default {
         const now = await state();
         equal([now.paused, now.pause_reason, now.paused_by?.email], [true, "user", ana.email], "the group as the API reports it");
         const told = await two.receive((message) => message.kind === "system" && message.text.includes("is paused"), { what: "the pause notice" });
-        for (const part of [`${ana.name} paused it`, "Only a user can lift this", "Still allowed: messages to people", "ask_user", "Do not retry"]) {
+        for (const part of [`${ana.name} paused it`, "Only the owner of the group can lift this", "Messages to people", "ask_user", "still work", "Do not retry"]) {
           assert(told.text.includes(part), `the pause notice says "${part}": ${told.text}`);
         }
       },
@@ -139,7 +139,7 @@ export default {
         equal(results.slice(0, -1).some((result) => result.body.group_paused), false, "an earlier message already paused the group");
         const last = results.at(-1).body;
         equal(last.group_paused, true, "the result of the message that reached the cap");
-        assert(/reached its hourly limit and is paused now/.test(last.next), `the sender is told: ${last.next}`);
+        assert(/reached its hourly limit and is paused/.test(last.next), `the sender is told: ${last.next}`);
         await expect(banner(page)).toContainText("群組已自動暫停：agent 一小時內互傳的訊息達到上限。");
         const now = await state();
         equal([now.paused, now.pause_reason, now.paused_by], [true, "limit", null], "the group as the API reports it");
@@ -175,8 +175,8 @@ export default {
         await signInAs(page, ana, "/todo");
         const item = decide(page).locator(`[id="item-p:${group.id}"]`);
         await expect(item).toContainText("群組已自動暫停：agent 一小時內互傳的訊息達到上限。");
-        await expect(item).toContainText("Agent 不能互傳訊息，但仍可傳給使用者和提問。有人確認後才會恢復。");
-        equal((await ben.web.get("/todo")).paused_groups.some((entry) => entry.id === group.id), true, "the group in a colleague's to-do too");
+        await expect(item).toContainText("Agent 不能互傳訊息，但仍可傳給使用者和提問。");
+        equal((await ben.web.get("/todo")).paused_groups.some((entry) => entry.id === group.id), false, "the group in a colleague's to-do");
         await item.getByRole("button", { name: `確認繼續：「${group.name}」` }).click();
         await expect(decide(page).locator(".said")).toHaveText(`「${group.name}」已恢復，並通知全群組。`);
         await expect(item).toHaveCount(0);

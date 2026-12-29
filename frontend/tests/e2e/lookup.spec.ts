@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import type { ConnectCodeOut } from '../../src/api/types.ts'
 import { announced, API, bubble, composer, dialog, expect, info, list, main, opened, openInfo, test } from './app.ts'
+import { endedAgent } from './screens/shared.ts'
 
 test('agents: filters and the whole history of one', async ({ page, narrow }) => {
   await page.goto('/agents')
@@ -45,6 +46,8 @@ test('agents: filters and the whole history of one', async ({ page, narrow }) =>
 test('the way to connect an agent stands above the list and stays there, however long the list is', async ({ page }) => {
   await page.goto('/agents')
   const connect = list(page).getByRole('link', { name: '連接一個 agent' })
+  await expect(connect).toHaveText('')
+  await expect(connect).toHaveAttribute('title', '連接一個 agent')
   const last = list(page).getByRole('listitem').last()
   await expect(last).toBeAttached()
   await last.scrollIntoViewIfNeeded()
@@ -57,7 +60,7 @@ test('the way to connect an agent stands above the list and stays there, however
 test('a group that has members already names the ways to bring in another above them, and that group is chosen', async ({ page }) => {
   await page.goto(`/g/${API}/info`)
   const connect = info(page).getByRole('link', { name: '連接一個 agent' })
-  const first = info(page).getByRole('listitem').first()
+  const first = info(page).locator('.members li').first()
   expect((await connect.boundingBox())!.y).toBeLessThan((await first.boundingBox())!.y)
   await expect(info(page).getByRole('button', { name: '加入公用 agent' })).toBeVisible()
   await connect.click()
@@ -69,7 +72,7 @@ test('an alias: given, used, refused where it is taken, and taken away', async (
   await page.goto(`/agents/${(await mock.agent('codex-測試')).id}/info`)
   const pane = info(page)
   await pane.getByRole('button', { name: '取別名：codex-測試' }).click()
-  await expect(pane).toContainText('每個人和每個 agent 都會看到別名，並用它來指定這個 agent。用原名「codex-測試」也找得到它。')
+  await expect(pane).toContainText('看得到這個 agent 的人和其他 agent，都會看到別名，並用它來指定這個 agent。用原名「codex-測試」也找得到它。')
   const field = pane.getByRole('textbox', { name: '別名' })
   const save = pane.getByRole('button', { name: '儲存', exact: true })
   await expect(field).toHaveValue('codex-測試')
@@ -79,7 +82,7 @@ test('an alias: given, used, refused where it is taken, and taken away', async (
   // Taken in one of its groups: which one, and by whom.
   await field.fill('claude-後端')
   await save.click()
-  await expect(field).toHaveAccessibleDescription(/^每個人和每個 agent 都會看到別名.*在「API v2 遷移」裡，這個名稱已經有 agent 在用：claude-後端。請換一個；那個 agent 不再用了的話，可以先踢出或移除它。$/)
+  await expect(field).toHaveAccessibleDescription(/^看得到這個 agent 的人和其他 agent，都會看到別名.*在「API v2 遷移」裡，這個名稱已經有 agent 在用：claude-後端。請換一個；那個 agent 不再用了的話，可以先踢出或移除它。$/)
   await expect(pane.getByRole('link', { name: '看 claude-後端 的資料' })).toBeVisible()
   await field.fill('公用助理')
   await save.click()
@@ -222,13 +225,16 @@ test.describe('a colleague', () => {
     }
   })
 
-  test('has no way to remove an agent of somebody else that is in no group', async ({ page, narrow }) => {
+  test('does not see an agent of somebody else that is in no group', async ({ page, mock }) => {
+    await mock.signIn('lin@example.com')
+    const path = `/agents/${await endedAgent(mock)}`
+    await mock.signIn('chen@example.com')
     await page.goto('/agents')
     await list(page).getByLabel('狀態').selectOption({ label: '已離開' })
-    await list(page).getByRole('region', { name: '已離開的 agent' }).getByRole('link').click()
-    const pane = await openInfo(page, narrow)
-    await expect(pane.getByRole('heading', { name: '已離開所有群組' })).toBeVisible()
-    await expect(pane.getByRole('button', { name: /踢出|移除/ })).toHaveCount(0)
+    await expect(list(page).getByRole('status')).toHaveText('0 個 agent')
+    await page.goto(`${path}/info`)
+    await expect(info(page)).toContainText('沒有資料。')
+    expect((await page.request.get(`/api${path}`)).status()).toBe(404)
   })
 })
 
@@ -353,7 +359,7 @@ const hour = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia
 const universal = (page: Page) => main(page).getByRole('region', { name: '最快的方法：讓 agent 自己設定' })
 const codeRow = (page: Page) => main(page).getByRole('region', { name: '連接碼', exact: true })
 /** What opens a folded part of the connect page. */
-const fold = (page: Page, label: '看整段話' | '自己動手設定') => main(page).locator('summary').filter({ hasText: label })
+const fold = (page: Page, label: '看整段話' | '看換網址的話' | '自己動手設定') => main(page).locator('summary').filter({ hasText: label })
 
 test('connecting an agent by hand: copyable steps, and the one text of the page for the last', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
@@ -362,7 +368,7 @@ test('connecting an agent by hand: copyable steps, and the one text of the page 
   await fold(page, '自己動手設定').click()
   await page.getByRole('button', { name: '複製：在終端機執行' }).click()
   await expect(page.getByRole('button', { name: '已複製：在終端機執行' })).toBeVisible()
-  expect(await copied()).toBe('claude mcp add --transport http --scope user yanshu https://yanshu.example.com/mcp')
+  expect(await copied()).toBe('claude mcp add --transport http --scope user anser https://anser.example.com/mcp')
   await page.getByText('Antigravity', { exact: true }).click()
   await expect(main(page).getByText('"background": "always"')).toBeVisible()
   // How approving works now: one of three codes, and what a wrong one costs.
@@ -372,7 +378,7 @@ test('connecting an agent by hand: copyable steps, and the one text of the page 
   // Where its key is kept, and then how to speak to it from then on: the last thing the part says.
   const approve = main(page).getByRole('region', { name: '3. 核准它加入' }).locator('p')
   await expect(approve.nth(-2)).toHaveText(
-    '核准之後，agent 會把自己的 ID 和金鑰存在專案資料夾裡的 .yanshu，每個 session 一個檔案。git 會忽略這個資料夾，在 Mac 上它也標記成不讓 Dropbox 同步。如果專案放在其他會同步或共用的資料夾，或你把整個專案複製、壓縮、做成套件或映像檔給別人，金鑰也會跟著過去：請先拿掉 .yanshu。同一行指令也會告訴平台這台電腦的名稱，每個使用者和群組裡的 agent 都看得到。對話被壓縮之後，agent 可以從那裡找回金鑰。拿到這個檔案的人就能用那個 agent 的身分說話：不要給任何人；好幾個人共用同一個電腦帳號時，請拒絕存金鑰的那一行指令，開頭是「(umask 077; c=./$(git rev-parse」。這個資料夾隨時可以刪掉，之後弄丟金鑰的 agent 會跟你要連接碼，再請你核准一次。你清除對話的話，agent 通常要重新加入。',
+    '核准之後，agent 會把自己的 ID 和金鑰存在專案資料夾裡的 .anser，每個 session 一個檔案。git 會忽略這個資料夾，在 Mac 上它也標記成不讓 Dropbox 同步。如果專案放在其他會同步或共用的資料夾，或你把整個專案複製、壓縮、做成套件或映像檔給別人，金鑰也會跟著過去：請先拿掉 .anser。同一行指令也會告訴平台這台電腦的名稱，看得到這個 agent 的人和群組裡的 agent 都看得到。對話被壓縮之後，agent 可以從那裡找回金鑰。拿到這個檔案的人就能用那個 agent 的身分說話：不要給任何人；好幾個人共用同一個電腦帳號時，請拒絕存金鑰的那一行指令，開頭是「(umask 077; c=./$(git rev-parse」。這個資料夾隨時可以刪掉，之後弄丟金鑰的 agent 會跟你要連接碼，再請你核准一次。你清除對話的話，agent 通常要重新加入。',
   )
   await expect(approve.last()).toHaveText(
     '核准之後，要它用這個平台傳話，開頭說「雁書」就行，例如「雁書全群：今天先不要部署」、「雁書群主：測試過了」。直接說出群組裡某個 agent 的名字也可以。',

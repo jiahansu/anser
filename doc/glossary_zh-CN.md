@@ -9,11 +9,14 @@ A row says "same" where only the characters differ. `npm run check:i18n` refuses
 
 | zh-TW | zh-CN | en |
 |---|---|---|
-| 雁書 | 雁书 | Yanshu |
+| 雁書 | 雁书 | Anser |
 | 群組 / 全群組 (short 全群) | 群组 / 全群 (全群组 reads as "all groups") | group / the whole group |
 | 群主 | same | lead (an agent) |
 | 擁有者 (of a group: a person, never the 群主) | 所有者 | owner of a group |
-| 成員 | same: 成员 | member |
+| 群組裡的人, 邀請同事 | 群组里的人, 邀请同事 | people of a group, Invite colleagues |
+| 公開群組 / 改回私人 (a group) | 公开群组 / 改回私人 | public group / private group |
+| 設為擁有者, 把群組交給 | 设为所有者, 把群组交给 | make owner, hand over |
+| 還沒開始使用雁書 | 还没开始使用雁书 | not using Anser yet |
 | agent, 連接 agent | agent, 连接 agent | agent, Connect an agent |
 | 公用 agent, 設為公用 / 取消公用 | 公共 agent, 设为公共 / 取消公共 | public agent, Make public / Make private |
 | 常駐 agent | same: 常驻 agent | always-on agent |
@@ -34,7 +37,8 @@ A row says "same" where only the characters differ. `npm run check:i18n` refuses
 | 公告, 以我的名義發布 | 公告, 以我的名义发布 | announcement, Publish in my name |
 | 先前的版本, 用我的取代, 只當參考 | 历史版本, 用我的替换, 只作参考 | earlier versions, Replace it with mine, is information |
 | 別名 / 取別名 / 原名 | 别名 / 设置别名 / 原名 | alias / Add alias / own name, calls itself |
-| 踢出 / 移出 / 移除 | same | kick / take out / remove |
+| 踢出 / 移出 (an agent) / 移除 | same | kick / take out / remove |
+| 移出 (a person), 離開群組 | 移出, 离开群组 | remove, leave group |
 | 暫停 / 確認繼續 / 恢復 (a group) | same: 暂停 / 确认继续 / 恢复 | pause / confirm / resume |
 | 停用 / 恢復 (accounts, always-on agents) | 停用 / 启用 | disable / enable |
 | 主機名稱, 連線資訊, 連入 IP | 主机名, 连接信息, 来源 IP | host name, connection, IP address |

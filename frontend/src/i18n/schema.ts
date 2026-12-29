@@ -21,6 +21,7 @@ import type group from '../locales/zh-TW/group.json'
 import type groupIcon from '../locales/zh-TW/groupIcon.json'
 import type groupInfo from '../locales/zh-TW/groupInfo.json'
 import type help from '../locales/zh-TW/help.json'
+import type invite from '../locales/zh-TW/invite.json'
 import type keyDialog from '../locales/zh-TW/keyDialog.json'
 import type kick from '../locales/zh-TW/kick.json'
 import type language from '../locales/zh-TW/language.json'
@@ -29,6 +30,7 @@ import type login from '../locales/zh-TW/login.json'
 import type messages from '../locales/zh-TW/messages.json'
 import type notices from '../locales/zh-TW/notices.json'
 import type ops from '../locales/zh-TW/ops.json'
+import type people from '../locales/zh-TW/people.json'
 import type profile from '../locales/zh-TW/profile.json'
 import type question from '../locales/zh-TW/question.json'
 import type removeAgent from '../locales/zh-TW/removeAgent.json'
@@ -61,6 +63,7 @@ export type MessageSchema = typeof account &
   typeof groupIcon &
   typeof groupInfo &
   typeof help &
+  typeof invite &
   typeof keyDialog &
   typeof kick &
   typeof language &
@@ -69,6 +72,7 @@ export type MessageSchema = typeof account &
   typeof messages &
   typeof notices &
   typeof ops &
+  typeof people &
   typeof profile &
   typeof question &
   typeof removeAgent &

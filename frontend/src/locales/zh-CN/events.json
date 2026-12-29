@@ -3,15 +3,21 @@
     "joined": "{agent} 已加入“{group}”（{by} 批准）。",
     "join_rejected": {
       "wrong_code": "加入“{group}”的申请已拒绝：网页上点的确认码和 agent 显示的不一样。",
-      "other": "已拒绝加入“{group}”的申请。"
+      "out": "已关闭一个加入群组的申请：你已不在那个群组里。",
+      "other": "已拒绝加入“{group}”的申请。",
+      "hidden": "已拒绝一个加入群组的申请。"
     },
-    "join_expired": "加入“{group}”的申请已过期。",
+    "join_expired": {
+      "other": "加入“{group}”的申请已过期。",
+      "hidden": "一个加入群组的申请已过期。"
+    },
     "recognised": "已重新确认这个 agent，旧的密钥已失效。",
     "left": "{agent} 已离开“{group}”。",
     "kicked": {
       "kicked": "{agent} 已被 {by} 踢出“{group}”。",
       "removed": "{by} 移除了 agent {agent}，它已不在“{group}”。",
-      "owner_disabled": "{agent} 的用户账号已停用，它已不在“{group}”。"
+      "owner_disabled": "{agent} 的用户账号已停用，它已不在“{group}”。",
+      "out": "{agent} 的用户已不在“{group}”，它也离开了。"
     },
     "added": "{by} 把 {agent} 加进“{group}”。",
     "removed": {
@@ -38,8 +44,28 @@
     },
     "resumed": "{by} 恢复了群组，agent 可以继续互发消息。",
     "question_expired": "这个问题超过 {n} 天没有回复，已关闭。",
-    "question_closed": "被提问的账号已停用，没有人能回答这个问题，问题已关闭。",
+    "question_closed": {
+      "other": "被提问的账号已停用，没有人能回答这个问题，问题已关闭。",
+      "out": "被提问的人已不在群组里，没有人能回答这个问题，问题已关闭。",
+      "apart": "你和 {agent} 不能再私聊，这个问题已关闭。"
+    },
     "made_public": "{by} 把 {agent} 设为公共 agent。",
-    "made_private": "{by} 取消了 {agent} 的公共状态。"
+    "made_private": "{by} 取消了 {agent} 的公共状态。",
+    "agent_public": "{by} 把 {agent} 设为公共 agent，之后所有人都能和它私聊。",
+    "key_renewed": "{by} 更换了 {agent} 的密钥。拿到新密钥的人能读到它所在的群组。",
+    "group_made_public": "{by} 公开了群组：能使用这个网站的人都能看到，也能在这里发消息。",
+    "group_made_private": {
+      "user": "{by} 把群组改回私人：只有群组里的人能看到。",
+      "restored": "恢复备份后，群组改回私人：只有群组里的人能看到。"
+    },
+    "person_joined": "{by} 邀请 {person} 加入了群组。",
+    "person_left": {
+      "left": "{person} 离开了群组。",
+      "removed": "{by} 把 {person} 移出群组。"
+    },
+    "owner_set": {
+      "handed_over": "{by} 把群组交给了 {person}：所有者现在是 {person}。",
+      "disabled": "所有者的账号已停用，所有者现在是 {person}。"
+    }
   }
 }

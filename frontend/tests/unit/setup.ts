@@ -11,6 +11,6 @@ globalThis.ResizeObserver ??= class {
 }
 
 beforeEach(async () => {
-  localStorage.removeItem('yanshu.locale')
+  localStorage.removeItem('anser.locale')
   await setLocale('zh-TW')
 })

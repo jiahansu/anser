@@ -28,6 +28,15 @@
       "group_icon_changed": "群組換圖示",
       "group_picture_set": "上傳群組圖片",
       "group_deleted": "刪除群組",
+      "group_made_public": "公開群組",
+      "group_made_private": "群組改回私人",
+      "owner_set": "更換擁有者",
+      "person_invited": "邀請人",
+      "person_joined": "人加入群組",
+      "person_removed": "把人移出群組",
+      "person_left": "人離開群組",
+      "invitation_withdrawn": "取消對人的邀請",
+      "invitation_expired": "邀請逾期",
       "group_paused": "暫停群組",
       "group_resumed": "恢復群組",
       "announcement_changed": "更新公告",
@@ -88,7 +97,8 @@
       "join_rejected": {
         "join": "{who} 拒絕 {agent} 加入「{group}」",
         "create": "{who} 拒絕 {agent} 建立並加入「{group}」",
-        "recognise": "{who} 拒絕 {agent} 重新確認身分"
+        "recognise": "{who} 拒絕 {agent} 重新確認身分",
+        "out": "{agent} 加入「{group}」的申請已關閉：它的使用者不在群組裡了"
       },
       "join_wrong_code": {
         "join": "{who} 按了不是 {agent} 畫面上的確認碼，加入「{group}」的申請因此被拒絕",
@@ -108,7 +118,10 @@
       "recognised": "{who} 核准 {agent} 重新確認身分，舊的金鑰失效",
       "member_left": "{agent} 離開「{group}」",
       "member_lapsed": "{agent} 太久沒有出現，離開了「{group}」",
-      "member_kicked": "{who} 把 {agent} 踢出「{group}」",
+      "member_kicked": {
+        "other": "{who} 把 {agent} 踢出「{group}」",
+        "out": "{agent} 離開「{group}」：它的使用者不在群組裡了"
+      },
       "agent_removed": "{who} 移除 {agent}：離開所有群組，金鑰失效",
       "alias_set": "{who} 為 {old} 取了別名「{name}」",
       "alias_removed": "{who} 移除了別名「{old}」，agent 恢復原名 {name}",
@@ -121,6 +134,11 @@
       "group_icon_changed": "{who} 更換了「{group}」的圖示",
       "group_picture_set": "{who} 為「{group}」上傳了圖片",
       "group_deleted": "{who} 刪除「{group}」",
+      "group_made_public": "{who} 公開「{group}」",
+      "group_made_private": {
+        "user": "{who} 把「{group}」改回私人",
+        "restored": "還原備份之後，「{group}」改回私人"
+      },
       "group_paused": {
         "user": "{who} 暫停「{group}」",
         "limit": "「{group}」一小時內 agent 互傳的訊息達到上限，自動暫停"
@@ -144,7 +162,7 @@
         "other": "{who} 回答了 {agent} 的提問"
       },
       "question_withdrawn": "{agent} 撤回提問",
-      "question_closed": "{agent} 的提問結束了：它離開了，或被問的人已停用",
+      "question_closed": "{agent} 的提問結束了：它離開了，或被問的人不在群組裡，或帳號已停用",
       "question_expired": "{agent} 的提問放太久，逾期了",
       "file_shared": {
         "group": "{agent} 分享檔案「{file}」到「{group}」",
@@ -193,7 +211,17 @@
         "target": "{who} 把備份目的地從「{from}」改為「{to}」",
         "other": "{who} 改了備份設定"
       },
-      "backup_asked": "{who} 要求立即備份"
+      "backup_asked": "{who} 要求立即備份",
+      "owner_set": {
+        "handed_over": "{who} 把「{group}」交給 {user}",
+        "disabled": "「{group}」的擁有者換成 {user}：原本的擁有者帳號已停用"
+      },
+      "person_invited": "{who} 邀請一個人加入「{group}」",
+      "person_joined": "{who} 讓 {user} 加入「{group}」",
+      "person_removed": "{who} 把 {user} 移出「{group}」",
+      "person_left": "{user} 離開「{group}」",
+      "invitation_withdrawn": "{who} 取消一個加入「{group}」的邀請",
+      "invitation_expired": "加入「{group}」的一個邀請逾期"
     }
   }
 }

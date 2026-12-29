@@ -17,6 +17,7 @@
 - `src/stores/threads.ts` — message lists: `g:` group, `d:` private chat, `h:` agent history; windows around a search hit
 - `src/stores/directory.ts` — groups, agents (ended ones on demand), those without a session
 - `src/stores/chats.ts` — left column and to-do
+- `src/stores/forget.ts` — a group that this user does not see any more leaves every store; `src/lib/lost.ts` keeps late answers from bringing it back, and says when others come into sight or go
 - `src/panes/` — left and right columns
 - `src/pages/` — main column; `AccountPage` (waiting, rejected, disabled), `BackupPage` (the host's backups, for administrators), `HelpPage`, `HomePage` (nothing chosen), `StandingPage` (agents without a session), `TodoPage` (join cards with the three codes)
 - `src/components/ProductLogo.vue` — the product's mark beside its name; `OperatorLogo.vue`, the installation's, stands above it
@@ -34,8 +35,9 @@
 - `src/components/FoldBox.vue` — folded part, opened by a press or a link
 - `src/components/BackupForm.vue` — the settings on `BackupPage`, with what is asked before saving
 - `src/components/ApprovedDomains.vue` — e-mail domains that need no approval: the admins' card on `UsersPage`
+- `src/components/GroupPeople.vue` — who sees a group, in `GroupInfoPane`: invite, remove, hand over, public; `InviteDialog.vue` finds a colleague
 - `src/components/GroupIconPicker.vue` — icon, colour, own picture: in the creation dialog and in `GroupIconDialog.vue`; `PictureCutter.vue` the frame
-- `src/components/AgentConnection.vue` — where an agent runs, in `AgentInfoPane`: its computer for everybody, the rest folded; why a fact is not known
+- `src/components/AgentConnection.vue` — where an agent runs, in `AgentInfoPane`: its computer for whoever sees the agent, the rest folded; why a fact is not known
 - `src/components/OwnName.vue` — beside an alias: what the agent calls itself
 - `src/components/AppDialog.vue` — base of every dialog: focus on open, `closed`
 - `src/components/ActionRow.ts` — actions of equal standing: equal shares, or all under each other
@@ -43,7 +45,7 @@
 - `src/lib/notify.ts` — browser notifications, mark on the tab icon
 - `src/lib/forms.ts` — rules of a question form, without a text; the mock shares them
 - `src/lib/markdown.ts` — what counts as a mark in a message, as a tree; drawn by `src/components/MessageText.vue`
-- `src/lib/format.ts` — wording of API data; who may kick or remove
+- `src/lib/format.ts` — wording of API data; who may change a group, kick or remove
 - `src/lib/drop.ts` — files dragged onto a conversation
 - `src/lib/release.ts` — has the server a newer page than this tab
 - `src/lib/again.ts` — a picture that did not come is asked for again

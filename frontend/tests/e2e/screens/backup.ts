@@ -20,7 +20,7 @@ const save = (page: Page) => form(page).getByRole('button', { name: tr('common.a
 const pick = (page: Page, label: MessageKey, value: string) => form(page).getByLabel(tr(label)).selectOption(value)
 
 /** A public key as the host tells it. */
-const KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleExampleExa yanshu-backup'
+const KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleExampleExa anser-backup'
 
 export const screens: Screen[] = [
   { name: 'backup', path },
@@ -96,8 +96,8 @@ export const screens: Screen[] = [
   // Another machine with its key, a long place, encryption, one for restoring only.
   { name: 'backup-targets-many', path, before: async (mock) => {
     const [first, here] = await targets(mock)
-    const long = 'backup@storage-taipei-research-and-development.example.org:/volume1/research-and-development/archives/yanshu'
-    await change(mock, { place: '/srv/research-and-development/archives/yanshu', mounted_from: long },
+    const long = 'backup@storage-taipei-research-and-development.example.org:/volume1/research-and-development/archives/anser'
+    await change(mock, { place: '/srv/research-and-development/archives/anser', mounted_from: long },
       { ...first!, name: 'office', kind: 'ssh', place: long, mounted_from: null, encrypted_to: 'age1qyqszqgpqyq', hard_links: false, free: 3 * 1024 ** 3, key: { public: KEY, limited: false }, generations: [] },
       { ...here!, name: 'old-host', kind: 'folder', place: '/srv/old', usable: false, same_disk: null })
   }, after: async (page) => {

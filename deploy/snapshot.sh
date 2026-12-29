@@ -25,7 +25,7 @@ if [ "${1:-}" = changes ]; then
   exit
 fi
 
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/yanshu-snapshot.XXXXXX")
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/anser-snapshot.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 mkdir "$TMP/objects"
 OBJECTS=$(git rev-parse --path-format=absolute --git-path objects)

@@ -1,5 +1,5 @@
 -- All that the host's backup job says to the hub's database and reads there. Run by deploy/backup.sh:
---   compose exec -T db psql -qX -U yanshu -d <database> -v do=<below> -v <name>=<value> ... < backup_hub.sql
+--   compose exec -T db psql -qX -U anser -d <database> -v do=<below> -v <name>=<value> ... < backup_hub.sql
 -- Only values, never SQL, come from outside, each as a psql variable; every one of the named ones has to be there.
 -- Lists: a line per entry, tabs between the fields. Everywhere: `-` for none, times in seconds since 1970, `t` and `f`.
 -- One value holds at most 128 KB (the kernel's limit for an argument): at most 50 lines of `runs` in one call.

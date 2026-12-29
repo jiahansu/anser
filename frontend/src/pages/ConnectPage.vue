@@ -92,6 +92,8 @@ let from = String(route.query.group ?? '')
 watch(
   groups,
   (all) => {
+    // Lost or deleted: no agent could join it.
+    if (chats.chats && !all.some(({ id }) => id === group.value)) group.value = ''
     if (!all.some(({ id }) => id === from)) return
     group.value ||= from
     from = ''

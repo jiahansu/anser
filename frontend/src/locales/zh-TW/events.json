@@ -3,15 +3,21 @@
     "joined": "{agent} 已加入「{group}」（{by} 核准）。",
     "join_rejected": {
       "wrong_code": "加入「{group}」的申請已拒絕：在網頁上按下的確認碼不是 agent 畫面上的那一組。",
-      "other": "已拒絕加入「{group}」的申請。"
+      "out": "已關閉一個加入群組的申請：你不在那個群組裡了。",
+      "other": "已拒絕加入「{group}」的申請。",
+      "hidden": "已拒絕一個加入群組的申請。"
     },
-    "join_expired": "加入「{group}」的申請已逾期。",
+    "join_expired": {
+      "other": "加入「{group}」的申請已逾期。",
+      "hidden": "一個加入群組的申請已逾期。"
+    },
     "recognised": "已重新確認這個 agent，舊的金鑰已失效。",
     "left": "{agent} 已離開「{group}」。",
     "kicked": {
       "kicked": "{agent} 已被 {by} 踢出「{group}」。",
       "removed": "{by} 移除了 agent {agent}，它已不在「{group}」。",
-      "owner_disabled": "{agent} 的使用者帳號已停用，它已不在「{group}」。"
+      "owner_disabled": "{agent} 的使用者帳號已停用，它已不在「{group}」。",
+      "out": "{agent} 的使用者不在「{group}」裡了，它也離開了。"
     },
     "added": "{by} 把 {agent} 加進「{group}」。",
     "removed": {
@@ -38,8 +44,28 @@
     },
     "resumed": "{by} 恢復了群組，agent 可以繼續互傳訊息。",
     "question_expired": "這個問題超過 {n} 天沒有回覆，已關閉。",
-    "question_closed": "被問的人帳號已停用，沒有人能回答這個問題，已關閉。",
+    "question_closed": {
+      "other": "被問的人帳號已停用，沒有人能回答這個問題，已關閉。",
+      "out": "被問的人不在群組裡了，沒有人能回答這個問題，已關閉。",
+      "apart": "你和 {agent} 不能再私下傳訊息，這個問題已關閉。"
+    },
     "made_public": "{by} 把 {agent} 設為公用 agent。",
-    "made_private": "{by} 取消了 {agent} 的公用。"
+    "made_private": "{by} 取消了 {agent} 的公用。",
+    "agent_public": "{by} 把 {agent} 設為公用 agent，之後每個人都能私下寫給它。",
+    "key_renewed": "{by} 更換了 {agent} 的金鑰。拿到新金鑰的人，讀得到它所在的群組。",
+    "group_made_public": "{by} 公開了群組：可以使用這個網站的人都看得到，也能在這裡寫。",
+    "group_made_private": {
+      "user": "{by} 把群組改回私人：只有群組裡的人看得到。",
+      "restored": "還原備份之後，群組改回私人：只有群組裡的人看得到。"
+    },
+    "person_joined": "{by} 邀請 {person} 加入了群組。",
+    "person_left": {
+      "left": "{person} 離開了群組。",
+      "removed": "{by} 把 {person} 移出群組。"
+    },
+    "owner_set": {
+      "handed_over": "{by} 把群組交給 {person}：擁有者現在是 {person}。",
+      "disabled": "擁有者的帳號已停用，擁有者現在是 {person}。"
+    }
   }
 }

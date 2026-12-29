@@ -7,29 +7,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import texts
-from app.models import Agent, AgentKind, Group, OpLog, User, UserStatus
-from app.services.oplog import Action
+from app.models import Agent, AgentKind, Group, User, UserStatus
 
 
 async def owner_of(session: AsyncSession, group: Group) -> User | None:
-    """Whoever created it, else who appointed the lead of now, else that lead's own user: the first whose account is active.
-    Nothing of it is stored."""
-    creator = group.created_by_user_id
-    if creator is None and group.created_by_agent_id:
-        creator = (await session.get_one(Agent, group.created_by_agent_id)).user_id
-    if user := await _active(session, creator):
-        return user
-    if group.lead_agent_id is None:
-        return None
-    # The log is the only place that knows, and no row of it is ever deleted.
-    query = select(OpLog.actor_user_id).where(OpLog.group_id == group.id, OpLog.action == Action.LEAD_SET)
-    if user := await _active(session, await session.scalar(query.order_by(OpLog.id.desc()).limit(1))):
-        return user
-    return await _active(session, (await session.get_one(Agent, group.lead_agent_id)).user_id)
-
-
-async def _active(session: AsyncSession, user_id: UUID | None) -> User | None:
-    user = await session.get(User, user_id) if user_id else None
+    """None: the account of the owner is not active, and there was nobody to take the group over."""
+    user = await session.get(User, group.owner_id) if group.owner_id else None
     return user if user and user.status == UserStatus.ACTIVE else None
 
 

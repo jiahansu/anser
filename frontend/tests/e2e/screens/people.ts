@@ -1,0 +1,128 @@
+/** Screens of who sees a group: its people for the owner and for the others, invitations, what is asked before, and a group
+    that is not there. Walked by `../screens.spec.ts`. */
+import type { Locator, Page } from '@playwright/test'
+import { API, dialog, expect, info, list, main, type Mock, more, opened, tr } from '../app.ts'
+import { groupPath, type Screen } from './shared.ts'
+
+const GROUP = 'API v2 遷移'
+const lin = async (mock: Mock) => (await mock.user('lin@example.com')).id
+/** Colleagues with an account; the first ones are taken in. */
+export async function colleagues(mock: Mock, inside: string[] = []): Promise<void> {
+  for (const name of ['wu', 'tsai', 'hsu', 'liu', 'huang', 'kuo']) await mock.do('addUser', `${name}@example.com`, name, 'active')
+  for (const name of inside) await mock.do('invite', await lin(mock), API, `${name}@example.com`)
+}
+/** A public agent whose user is not in the group. */
+export async function outsider(mock: Mock): Promise<void> {
+  const codes = ['T5V-8KD', 'B2B-2B2', 'R4T-9WX']
+  const [code] = codes
+  const join = await mock.do<'requestJoin', { id: string }>('requestJoin', 'codex-翻譯', 'codex', 'tsai@example.com', null, '翻譯', code, true, codes, true)
+  await mock.do('decideJoin', (await mock.do<'userByEmail', { id: string }>('userByEmail', 'tsai@example.com')).id, join.id, true, code)
+}
+/** Not seen by chen from now on; at the end of its private chat there is a message. */
+export async function hideFromChen(mock: Mock): Promise<void> {
+  const chen = await mock.do<'userByEmail', { id: string }>('userByEmail', 'chen@example.com')
+  await mock.do('setPublic', await lin(mock), (await mock.agent('codex-測試')).id, true)
+  await mock.do('sendFromUser', chen.id, { agent: (await mock.agent('codex-測試')).id }, 'refunds 的測試有哪些？')
+  await mock.do('say', 'codex-測試', { to: 'chen@example.com' }, '目前 12 個，都在 tests/refunds。')
+  await mock.do('setPublic', await lin(mock), (await mock.agent('codex-測試')).id, false)
+  for (const { id, public: open } of ((await (await mock.get('/api/groups')).json()) as { items: { id: string; public: boolean }[] }).items)
+    if (!open) await mock.do('removePerson', await lin(mock), id, chen.id)
+}
+
+export const people = (page: Page): Locator => info(page).getByRole('region', { name: tr('people.aria') })
+/** One of the two actions behind the "⋯" of a person. */
+const act = (person: string, action: 'give' | 'remove', title: string): Screen['after'] => async (page) => {
+  await more(page, person).click()
+  await page.getByRole('menuitem', { name: tr(`people.${action}.aria`, { name: person }), exact: true }).click()
+  await opened(page, title)
+}
+export const inviting = async (page: Page, typed = '') => {
+  await people(page).getByRole('button', { name: tr('common.action.inviteColleague') }).click()
+  await opened(page, tr('invite.title', { group: GROUP }))
+  if (typed) await dialog(page).getByLabel(tr('invite.field')).fill(typed)
+}
+const invite = (page: Page, name: string) => dialog(page).getByRole('button', { name: tr('invite.aria', { name }), exact: true })
+
+export const screens: Screen[] = [
+  { name: 'people-many', path: `/g/${API}/info`, before: async (mock) => {
+    await colleagues(mock, ['wu', 'tsai', 'hsu', 'liu', 'huang'])
+    await mock.do('invite', await lin(mock), API, 'new.colleague@example.com')
+  }, after: (page) => people(page).getByText(tr('people.others', { n: 3 })).click() },
+  { name: 'people-menu', path: `/g/${API}/info`, before: (mock) => colleagues(mock, ['wu']), after: async (page) => {
+    await more(page, 'chen').click()
+    await expect(page.getByRole('menuitem')).toHaveCount(2)
+  } },
+  { name: 'group-public-owner', path: groupPath('前端改版', '/info'), me: 'chen@example.com' },
+  { name: 'group-public-others', path: groupPath('前端改版', '/info') },
+  { name: 'dialog-invite', path: `/g/${API}/info`, before: (mock) => colleagues(mock), after: async (page) => {
+    await inviting(page, 'hs')
+    await expect(invite(page, 'hsu')).toBeVisible()
+  } },
+  { name: 'dialog-invite-email', path: `/g/${API}/info`, before: (mock) => colleagues(mock), after: async (page) => {
+    await inviting(page, 'new.colleague@example.com')
+    await expect(invite(page, 'new.colleague@example.com')).toBeVisible()
+  } },
+  { name: 'dialog-invite-inside', path: `/g/${API}/info`, after: async (page) => {
+    await inviting(page, 'chen')
+    await expect(dialog(page).getByRole('status')).toContainText('chen')
+  } },
+  { name: 'dialog-invite-done', path: `/g/${API}/info`, before: (mock) => colleagues(mock), after: async (page) => {
+    await inviting(page, 'hsu')
+    await invite(page, 'hsu').click()
+    await opened(page, tr('invite.done.title', { name: 'hsu' }))
+  } },
+  { name: 'dialog-hand-over', path: `/g/${API}/info`, after: (page, mock, narrow) => act('chen', 'give', tr('people.give.title', { name: 'chen' }))!(page, mock, narrow) },
+  { name: 'dialog-remove-person', path: `/g/${API}/info`, after: (page, mock, narrow) => act('chen', 'remove', tr('people.remove.title', { name: 'chen', group: GROUP }))!(page, mock, narrow) },
+  { name: 'dialog-make-public', path: `/g/${API}/info`, after: async (page) => {
+    await people(page).getByRole('checkbox').click()
+    await opened(page, tr('people.public.title', { group: GROUP }))
+  } },
+  { name: 'dialog-make-private', path: `/g/${API}/info`, before: async (mock) => {
+    await colleagues(mock, ['wu', 'hsu'])
+    await outsider(mock)
+    await mock.do('addMember', await lin(mock), API, (await mock.agent('codex-翻譯')).id)
+    await mock.do('setGroupPublic', await lin(mock), API, true)
+  }, after: async (page) => {
+    await people(page).getByRole('checkbox').click()
+    await opened(page, tr('people.private.title', { group: GROUP }))
+  } },
+  { name: 'dialog-leave', path: `/g/${API}/info`, me: 'chen@example.com', after: async (page) => {
+    await people(page).getByRole('button', { name: tr('people.leave.action') }).click()
+    await opened(page, tr('people.leave.title', { group: GROUP }))
+  } },
+  { name: 'dialog-add-outsider', path: `/g/${API}/info`, before: async (mock) => {
+    await colleagues(mock)
+    await outsider(mock)
+  }, after: async (page) => {
+    await info(page).getByRole('button', { name: tr('addPublic.title') }).click()
+    await opened(page, tr('addPublic.title'))
+    await expect(dialog(page).getByText(tr('addPublic.outsider', { name: 'tsai' }))).toBeVisible()
+  } },
+  { name: 'group-paused-others', path: groupPath('夜間回歸'), me: 'chen@example.com' },
+  { name: 'group-others-writing', path: `/g/${API}`, me: 'chen@example.com', before: async (mock) => {
+    const chen = await mock.do<'userByEmail', { id: string }>('userByEmail', 'chen@example.com')
+    await mock.do('sendFromUser', chen.id, { group: API }, '結帳頁我來改，今天下班前會好。')
+  } },
+  { name: 'group-people-events', path: `/g/${API}`, before: async (mock) => {
+    await colleagues(mock, ['wu', 'tsai'])
+    await mock.do('removePerson', await lin(mock), API, (await mock.user('wu@example.com')).id)
+    await mock.do('setGroupPublic', await lin(mock), API, true)
+    await mock.do('setGroupPublic', await lin(mock), API, false)
+    await mock.do('handOver', await lin(mock), API, (await mock.user('tsai@example.com')).id)
+  } },
+  { name: 'group-missing-unsent', path: `/g/${API}`, me: 'chen@example.com', typed: ['結帳頁我來改，今天下班前會好。'], after: async (page, mock) => {
+    await main(page).getByRole('textbox', { name: tr('composer.text'), exact: true }).fill('結帳頁我來改，今天下班前會好。')
+    const [owner, chen] = await Promise.all(['lin', 'chen'].map((name) => mock.do<'userByEmail', { id: string }>('userByEmail', `${name}@example.com`)))
+    await mock.do('removePerson', owner!.id, API, chen!.id)
+    await expect(main(page).getByText(tr('group.unsent'))).toBeVisible()
+  } },
+  { name: 'direct-hidden', path: '/chats', before: hideFromChenAs, after: async (page) => {
+    await list(page).getByRole('link', { name: 'codex-測試' }).click()
+    await expect(main(page).getByText(tr('direct.hidden', { name: 'codex-測試' }))).toBeVisible()
+  } },
+]
+/** Looked up by lin, read by chen. */
+async function hideFromChenAs(mock: Mock): Promise<void> {
+  await hideFromChen(mock)
+  await mock.signIn('chen@example.com')
+}

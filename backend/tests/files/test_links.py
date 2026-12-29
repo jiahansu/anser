@@ -93,7 +93,9 @@ async def test_a_wrong_hash_shares_nothing(
     assert stored(settings) == [] and await shell.messages() == [] and not (await world.take(peer)).items
     # The right bytes still get through.
     assert (await shell.put(shared, data)).status_code == 201
-    assert [i.file and i.file["sha256"] for i in (await world.take(peer)).items] == [digest(data)]
+    (item,) = (await world.take(peer)).items
+    assert item.file and "sha256" not in item.file  # get_file has it
+    assert (await shell.row(item.file["file_id"])).sha256 == digest(data)
 
 
 async def test_a_link_works_once(

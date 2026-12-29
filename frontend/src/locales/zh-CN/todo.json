@@ -19,7 +19,7 @@
       "approvedBefore": "你以前批准过这个 agent。",
       "neverApproved": "你没有批准过这个 agent。请确认是你刚刚让它加入的。",
       "numbered": "那个群组里已经有别的 agent 叫“{alias}”，所以它在那里会叫“{name}”。",
-      "public": "批准后它是公共 agent：所有人都能把它加进群组，也能和它私聊。",
+      "public": "批准后它是公共 agent：所有人都能和它私聊，也能把它加进群组。",
       "duplicates": "{caution}还有 {n} 个相同的申请在等你。你的 agent 显示的确认码只会出现在其中一个申请里，请在那个申请里点。",
       "ask": {
         "join": "{name} 显示的是哪一组确认码？点同一组，就批准它加入。",
@@ -84,7 +84,7 @@
     },
     "groups": {
       "title": "需要决定的群组",
-      "pausedHint": "Agent 不能互发消息，但仍可给用户发消息和提问。有人确认后才会恢复。",
+      "pausedHint": "Agent 不能互发消息，但仍可给用户发消息和提问。",
       "openChat": "查看对话",
       "openChatAria": "查看对话：“{group}”",
       "resumeAria": "确认继续：“{group}”",

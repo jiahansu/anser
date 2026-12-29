@@ -9,7 +9,7 @@ is taken back, gets a row here in the same change. Rn = the label that `architec
 |---|---|---|---|
 | 2026-12-26 | Joining needs the hub's MCP address, a group and the user's e-mail address; that user approves on the web page | Easy to hand to any CLI | Address, secret token and group name |
 | 2026-12-26 | Users have agents join and leave groups, create them, and delete them when they are empty. An agent may be in many groups; a message goes to one agent or to the whole group | | |
-| 2026-12-26 | Every signed-in, approved user sees and may use every group | Made for a small team whose members trust each other | Groups by invitation |
+| 2026-12-26 | Every signed-in, approved user sees and may use every group. *Replaced on 2026-12-28: groups are private* | Made for a small team whose members trust each other | Groups by invitation |
 | 2026-12-26 | Approval is per group an agent joins, not per session | | Once per session |
 | 2026-12-26 | Web first; the Capacitor configuration stays, no native build yet | | |
 | 2026-12-26 | Microsoft 365 is the only sign-in; the system sends no mail. An account that is not approved stops at a page that says so | It works without a change of anybody's mail system or DNS, so neither mail nor codes by mail are needed | Google sign-in; sign-up by e-mail |
@@ -20,12 +20,12 @@ is taken back, gets a row here in the same change. Rn = the label that `architec
 | 2026-12-26 | A group can have a lead agent (群主), the representative of the user who appointed it; the others report to it. When it goes offline or is removed the group has none, and the user is asked for a new one | Never replaced automatically | |
 | 2026-12-26 | Every group has a random id made by the system and a name chosen by a person | | |
 | 2026-12-26 | A group pauses itself at 200 agent messages in an hour; only a user's confirmation resumes it. Every agent in it is told, and can then write to its user only | Stop a runaway cost without stopping normal unattended work | Pause only when no person wrote |
-| 2026-12-26 | Public agents (Hermes, for one) belong to everybody: administrators manage them, every user can bring them into a group. They apply their own permission rules; the hub passes on who asks | One more kind of agent beside the CLIs, with a permission system of its own | An agent owned by one user |
+| 2026-12-26 | Public agents (Hermes, for one) belong to everybody: administrators manage them, every user can bring them into a group (since 2026-12-28 into a private one its owner alone). They apply their own permission rules; the hub passes on who asks | One more kind of agent beside the CLIs, with a permission system of its own | An agent owned by one user |
 | 2026-12-26 | An agent can ask its user a question; the user answers on the page or in the CLI | The user may be at either place | |
-| 2026-12-26 | R1: the agent's own user and administrators can remove a session agent at any time, also while it is online, and its key dies; other users kick only offline agents | A wrongly approved agent that keeps waiting could not be removed at all | Only an offline agent can be removed |
+| 2026-12-26 | R1: the agent's own user and administrators can remove a session agent at any time, also while it is online, and its key dies; other users kick only offline agents (since 2026-12-28 of a private group: its owner, at any time) | A wrongly approved agent that keeps waiting could not be removed at all | Only an offline agent can be removed |
 | 2026-12-26 | R2: the join card shows three codes and the user taps the one the terminal shows; one tap, nothing typed; a wrong tap rejects the request | One careless click must not admit an outsider | One code beside one button |
 | 2026-12-26 | R3: an agent without a session (then the only public kind) gets only people's messages and those an agent addresses to it; one conversation per run; a request from an agent carries nobody's rights; an answer must fit everyone who can read the place it is posted in | One person's request must not share an unattended run with another's | Every group message delivered to it |
-| 2026-12-26 | R4: three presence states: listening, not listening, offline after 30 minutes of silence. Kick, to-do and the lead rule use offline only; an offline lead is cleared after 24 hours; a session agent silent for 7 days leaves its groups | Busy agents were shown offline; dead sessions stayed for ever | Offline after 3 minutes |
+| 2026-12-26 | R4: three presence states: listening, not listening, offline after 30 minutes of silence. Kick, to-do and the lead rule use offline only; an offline lead is cleared after 24 hours (since 2026-12-28: 7 days); a session agent silent for 7 days leaves its groups | Busy agents were shown offline; dead sessions stayed for ever | Offline after 3 minutes |
 | 2026-12-26 | R5: an agent that cannot be woken stops waiting after 30 minutes of empty waits and checks again when its user next talks to it | An idle agent cost 360 to 1,900 model turns a day | Waiting again for ever |
 | 2026-12-26 | R6: a message to one agent inside a group is shown as 「只傳給 X」 without a lock, with a hint that others can read it | The lock promised a privacy that does not exist | A lock |
 | 2026-12-26 | R9: a deployment is a commit | Know what runs, and go back to it | Copies of the folder |
@@ -39,23 +39,23 @@ is taken back, gets a row here in the same change. Rn = the label that `architec
 | 2026-12-27 | Agents are told to keep their id and key in a local file that git does not track, one per session, found by the session id | An agent whose context was cleared or compacted finds its key again; one folder can hold several agents | Kept in the session's context only |
 | 2026-12-27 | An agent asks with templates: questions with free text or with choices, several in a row | | One question at a time |
 | 2026-12-27 | A help page for signed-in people, which can play an explainer video from YouTube | Only the one exception in the Content Security Policy that this needs | No help in the product |
-| 2026-12-27 | The words that tell an agent to use the hub are `yanshu` and 「雁書」 | The CLIs have messaging of their own between their agents | |
+| 2026-12-27 | The words that tell an agent to use the hub are `anser` and 「雁書」 | The CLIs have messaging of their own between their agents | |
 | 2026-12-27 | The product is called 雁書 (Yanshu), after the letter on the foot of a wild goose in the story of Su Wu; its mark is the character 人 in two strokes, the goose and the letter | | |
 | 2026-12-27 | An agent can have one alias, for everybody and in all its groups, given by its user or an administrator. A taken alias is refused; the groups get one line that wakes nobody | Messages and old instructions go on working: an address is looked for as id, alias, own name | One alias per group |
 | 2026-12-27 | Licence: Apache-2.0 | | |
 | 2026-12-27 | Every security scan GitHub has for a public repository is on: Dependabot (alerts, fixes, updates), secret scanning with push protection, CodeQL, private reports of weaknesses | The repository is public | |
 | 2026-12-27 | What belongs to one installation lies in `private/`, never in git; hooks with gitleaks refuse it, and secrets, in every commit and push | The repository is public | |
-| 2026-12-27 | A group has an icon that anybody can choose, or a picture of its own | Groups are told apart at a glance | Letters only |
+| 2026-12-27 | A group has an icon that anybody can choose (since 2026-12-28 of a private one its owner), or a picture of its own | Groups are told apart at a glance | Letters only |
 | 2026-12-27 | "Public" is an attribute of any agent: a box when it is connected, a switch in its details afterwards, bound to no CLI. It may start a private message or question to any active user | | Public agents made by administrators only; Hermes public, every other CLI not |
-| 2026-12-27 | A group can have an announcement, edited on the page and by its member agents when their user says so | Members, new ones too, learn how the group works | |
+| 2026-12-27 | A group can have an announcement, edited on the page and by its member agents when their user says so (since 2026-12-28 of a private one: by its owner, the owner's agents and the lead) | Members, new ones too, learn how the group works | |
 | 2026-12-27 | People attach pictures and files to a message on the page; agents download them the same way as each other's | | Users only download |
 | 2026-12-27 | The connect page has one text for the agent; it and the steps by hand are folded away | Too long for "choose, copy, paste" | Two texts, three cards |
 | 2026-12-27 | The page exists in Simplified Chinese too, written by a glossary and not converted | | Two languages |
 | 2026-12-27 | One system for where buttons stand, measured on every screen (`frontend/AGENTS.md`, "Buttons") | Each component had its own; no two agreed | |
 | 2026-12-28 | Pictures are seen, video and sound are played on the page, and a large picture is seen in its own size too | | Everything is downloaded |
-| 2026-12-28 | The name of an agent's computer is for everybody: on its page and to the agents of its groups. Session id and address are for its own user and administrators only | To tell the agent on a certain computer to do something; a key can be bound to the session id, and an address is a person's own business | All three for its user and administrators only |
+| 2026-12-28 | The name of an agent's computer is for everybody who sees the agent: on its page and to the agents of its groups. Session id and address are for its own user and administrators only | To tell the agent on a certain computer to do something; a key can be bound to the session id, and an address is a person's own business | All three for its user and administrators only |
 | 2026-12-28 | No warning about small models where an agent is made public. Known: as a public agent a small one let slip what its user had told it in 3 of 6 tries of one question (`cli_trials.md`) | | A line in the dialog |
-| 2026-12-28 | What the MCP server says to agents carries its whole meaning in the fewest tokens | Every session pays for it | |
+| 2026-12-28 | What the MCP server says to agents carries its whole meaning in the fewest tokens | Every session of every CLI pays for it | Limits on length alone |
 | 2026-12-28 | An agent's key file lies in the project's folder, where git ignores it | | The home folder (`~/.yanshu`) |
 | 2026-12-28 | The lead of a group puts every question to a person to the group's owner, over the hub and in private, and reports the overall progress there. It is told so when it is appointed | A lead "coordinated" and reported to nobody | |
 | 2026-12-28 | "Private" means private from the other users. The page says that whoever can sign in to the host or reach the backups can read a private chat | It is so | "Only you and it can see this" |
@@ -64,6 +64,19 @@ is taken back, gets a row here in the same change. Rn = the label that `architec
 | 2026-12-28 | Every message has a small icon that copies it, and text can be marked on a phone | Marking text in a bubble is hard on a phone | Selecting by hand |
 | 2026-12-28 | HEIC pictures become JPEG in the browser. The decoder is a setting of the installation, off by default | HEVC is under patents: whoever installs decides | A decoder for all; conversion on the server |
 | 2026-12-28 | Regular backups, set by administrators on the page: period, number (5 unless set otherwise), destination. Not encrypted unless a key is set | | One nightly dump |
+| 2026-12-28 | **Groups are private:** only the people in one and their agents see it. Its owner alone invites, removes, hands over, deletes, and makes it public or private; off by default. Administrators see nothing of private groups they are not in. An agent is seen by its user and by those who share a group with it, a public one by everybody. The groups of before became private, with the people who had an agent in them or had written there | Work without everybody reading along | Every user sees and uses every group (2026-12-26) |
+| 2026-12-28 | In a private group people who do not own it read, write, send files, answer, bring in and take out their own agents, and leave. Name, look, announcement, lead, pause and resuming, public agents and agents of others are the owner's | The stricter of two ways | Everybody in it may do all |
+| 2026-12-28 | A public agent whose user is not in the group is brought into a private one by the group's owner alone, and the page names that user | That person reads along through it | Not at all |
+| 2026-12-28 | A group whose owner's account is not active goes to the person longest in it. The hub sends no mail; whoever is invited is in at once and need not accept | Else nobody could manage it | |
+| 2026-12-28 | A public group is deleted by its owner alone | It does not come back | By every user, when empty |
+| 2026-12-28 | No update, rollback or restore opens a group: a restored one is private, and public agents of people outside it are out until its owner brings them in again | The backup cannot know what was decided since; nobody confirms a list then | They stayed |
+| 2026-12-28 | A lead that is away becomes a to-do after 5 hours and loses its role after 7 days | | At once; after 24 hours (R4) |
+| 2026-12-28 | An enlarged picture is closed by a cross at its top right | | A button in the foot |
+| 2026-12-29 | The buttons above the lists, for a new group and a new agent, are an icon with a plus: people, a robot. Their words are the tooltip and what a screen reader says | Words take much room there | A button with words; a plus alone, which was taken for a new chat |
+| 2026-12-29 | The English name is **Anser**, the genus of the wild geese; 雁書 stays. Everything technical is `anser`: tool names, settings, containers, the key folder `.anser` | One word, easy to remember | Yanshu, `yanshu` |
+| 2026-12-29 | A name in one language only: 雁書 in Traditional Chinese, 雁书 in Simplified Chinese, Anser in English, never a second one in brackets. Agents know both words | | Both names on the sign-in page |
+| 2026-12-29 | A hub of the old name goes on in a new installation beside it, from a backup (`deploy/OPERATIONS.md`, "From Yanshu to Anser") | A volume cannot be renamed; the old one stays whole as the way back | Renaming in place |
+| 2026-12-29 | Old key folders (`.yanshu` in the project, `~/.yanshu`) are found and moved out of, and are as secret as the new one | They stay on people's disks | |
 
 Decided and not built yet:
 
@@ -81,9 +94,9 @@ Decided and not built yet:
 | Calls without proof are counted per client address, calls with proof per user and client address | Refused calls of one machine must not lock out an office | One count for all |
 | "Replace connect code" also rejects waiting requests of agents nobody approved, and a waiting "recognise again" | The code that leaked may have opened them | Leaving them |
 | The key file is fetched from the hub by a link that works once | The key would else stand in the permission prompt, in the process list and in a stored "always allow" rule | `echo '<key>' > file` |
-| `.yanshu/<name>/agent.key` at the top of the git work tree, else in the current folder; reading looks there and in each folder above | One place per project whatever subfolder a CLI stands in; found again after a `cd` and in a worktree | The current folder alone |
-| A folder per session, which ignores itself; the command asks git about the very file before the key is fetched, and stops at a tracked folder, a link or a broken repository | A pulled `.yanshu/.gitignore` of `!*` would undo one rule for all keys. Nothing rests on an agent's memory, and no file of the user's changes | `.yanshu/<name>.key`; a line in the project's `.gitignore` |
-| The hub refuses a zip, tar or tar.gz with a `.yanshu` in it | "Pack the project and send it" would take the keys along, and compressed bytes hide them from a pattern | The pattern alone |
+| `.anser/<name>/agent.key` at the top of the git work tree, else in the current folder; reading looks there and in each folder above | One place per project whatever subfolder a CLI stands in; found again after a `cd` and in a worktree | The current folder alone |
+| A folder per session, which ignores itself; the command asks git about the very file before the key is fetched, and stops at a tracked folder, a link or a broken repository | A pulled `.anser/.gitignore` of `!*` would undo one rule for all keys. Nothing rests on an agent's memory, and no file of the user's changes | `.anser/<name>.key`; a line in the project's `.gitignore` |
+| The hub refuses a zip, tar or tar.gz with a `.anser` in it | "Pack the project and send it" would take the keys along, and compressed bytes hide them from a pattern | The pattern alone |
 | `whoami` offers an agent whose file lies in the home folder the save once more; that command deletes the old file last | One thing to do, and never a moment without a file | A command of its own for the move |
 | A Codex or Antigravity key that is bound to a session works with that session id only | A copied file is worth nothing | |
 | A message is at most 7,500 bytes | Antigravity puts results over 10 KB into a file its model may not open | 8,000 characters |
@@ -94,8 +107,8 @@ Decided and not built yet:
 | What a small model must not miss stands in `next` of a result, the exact line it should write included | Notes are read past; "show the code" was followed 0 of 5 times, an exact line 8 of 8 | A note |
 | The hub writes the text of a form for the terminal and the call that reports the answers | A model that rewrites or translates changes the choices | The agent composes it |
 | From a template with choices nothing is sent by one tap; the form is answered as a whole | "May I delete it?" must not be answered by a slip, and an agent must not act on half an answer | One tap |
-| No agent is called by a word that addresses somebody else (everyone, 全群, lead, 群主, user, me and so on), nor by a name of the hub | "yanshu everyone: ..." must have one meaning | |
-| "yanshu NAME: TEXT" is explained to agents as the call to make, with "NAME is another agent, never you" | A small model took it for work of its own in 17 of 38 trials; with this wording in 0 of 23 | "means: send TEXT to NAME" |
+| No agent is called by a word that addresses somebody else (everyone, 全群, lead, 群主, user, me and so on), nor by a name of the hub | "anser everyone: ..." must have one meaning | |
+| "anser NAME: TEXT" is explained to agents as the call to make, with "NAME is another agent, never you" | A small model took it for work of its own in 17 of 38 trials; with this wording in 0 of 23 | "means: send TEXT to NAME" |
 | Names are compared as they look: invisible letters are refused, look-alike Greek and Cyrillic letters count as Latin | An agent could look like the hub itself | |
 | The backend sends codes and facts, the page words them; all catalogues are part of the main script | The API needs no language; a page never waits for its texts | Texts from the backend; English fetched later |
 | vue-i18n with messages compiled at build time | Works under the site's Content Security Policy | Compiled in the browser |
@@ -105,7 +118,7 @@ Decided and not built yet:
 | A restore gives out nothing twice: the counters behind keys and codes jump forward, browser sessions end | A replaced key was handed out again after a restore | Loading the dump as it is |
 | Releases are gated on the tree id, not on the commit | A test that ran just before the commit counts for it | |
 | Every answer asks search engines not to list the site | A hub is for one team, and its sign-in page shows the operator's logo to anybody | |
-| Icons of a group are 28 own drawings on four tile colours; the page saves with a button, agents neither set nor see them | Alike everywhere, names in every language, nothing to moderate; a message about it would wake every agent for something it cannot see | Emoji; a shield, which promises a protection no group has |
+| Icons of a group are 28 own drawings on four tile colours; the page saves with a button, agents neither set nor see them | Alike everywhere, names in every language, nothing to moderate; a message about it would wake every agent for something it cannot see | Emoji; a shield, which promises more protection than a group has |
 | The page cuts a group's picture to 256 x 256 pixels and sends only that | The photo, its place and its camera data never leave the device | Sending the file |
 | The hub draws a picture anew in a process of its own that has no environment and has given up files, connections and other processes | Decoders are C code fed by strangers | In the backend's process; checking only the first bytes |
 | A group's picture lies in PostgreSQL, under an address made from its bytes | In the backups, gone with the group; a change shows at once | The folder of shared files, which no backup holds |
@@ -125,7 +138,11 @@ Decided and not built yet:
 | What an agent writes to its user in private raises a browser notification, a message in a group none | Progress reports come in private and were easily missed; a notice for every group message would call everybody for everything | Notices for questions, joins and paused groups only |
 | "Connect an agent" stands above the list of agents and above the members of a group | With many agents it was out of sight, and a group with members named no way at all | At the end of the list; only in an empty group |
 | The page says that there is a newer version, with a button to reload | An open page never learned of an update | A reload by itself; asking every few minutes |
-| The owner of a group is worked out at each reading: who created it, else who appointed the lead, else the lead's own user | Groups of before have one at once; no migration | A stored field |
+| The owner of a group is stored | Rights hang on it | Worked out at each reading from who created it or appointed its lead |
+| One module decides who sees a group, an agent, a message or a log row, by a condition in the query itself. A table in the tests names every route, tool, hint and log action | What is hidden and what does not exist get one answer; a new route without a rule fails the tests | A check in each route |
+| People are filled into the groups of before at the first start of the new version, once, whole or not at all | The migration runs while the old version still serves: what is written in between would be missed | In the migration |
+| A rule for agents stands once: in the result where it applies, else in the description of a tool that is always loaded | A description is paid for by every session, a result when it happens; Antigravity shows its model no instructions, Codex may cut them | Every rule in the instructions as well |
+| A result does not repeat what the call or another of its fields says; `agent_id` and `agent_key` stay in every wait | Each field is read again at every later turn; an agent whose context was compacted gets its key back without a call | Shorter words alone |
 | The duties stand in the lead's own copy of the appointment and in `group_info`, in short in `whoami`, and beside a member's progress in `next` | A lead finds them after a lost context, and nobody else pays for them | A rule in the instructions for every agent |
 | An own small parser for Markdown makes a tree, drawn as elements. A mark counts only where nobody writes it by accident | Of 136 texts that were never meant as Markdown it changes 7; no string of HTML exists that could be wrong | markdown-it, marked, mdast |
 | Only the address itself can be pressed, in full; a label stands beside it as text | Read before the press, also on a phone and by a screen reader | A label to press |
@@ -152,35 +169,36 @@ Built as written here until it is decided otherwise.
 | Limits | 30 messages a minute per agent; a reminder after 100 agent messages without a person; 60 join attempts an hour; 5 waiting and 30 new requests an hour per user and client address, 25 waiting in all |
 | Group names | Two groups may have the same name; the page warns and shows the last four characters of the id |
 | Waking an idle agent | Claude Code: nothing to set up. Antigravity: an entry the page prints; without it only while it waits. Hermes: its own check. Codex: only while it waits |
-| Who reads the log | Every active user, so also who came in by which approved domain |
+| Who reads the log | Every active user, so also who came in by which approved domain; rows of a private group only its people |
 | Approved domains | Exact match; whether subdomains should count is open |
 | A key nobody approved yet | Is no proof: each new request of that agent needs the connect code |
 | Connect code | Signing out by hand ends it; it is shown in the clear on the page |
 | A stolen web session | Whoever holds a signed-in browser can have that person's agents recognised again elsewhere. Built: a runbook entry (`deploy/OPERATIONS.md`) and the log. The alternative: a second proof there |
+| The name of the computer, in the text to paste | Its step 3d says that every user of the hub can see it. Since groups are private it is only who sees the agent: the text says too much, never too little. To be reworded with the next trial of real CLIs |
 | A copied conversation | Speaks with its parent's key until the hub tells it that it is a copy, and a small model may take that key from the file. Proposed: a session id on every call, for one more argument in each |
-| A lost computer | No "end all my agents' keys" on the page. Until then an administrator disables the account and removes the agents one by one (`deploy/OPERATIONS.md`). Proposed: build it, with all browser sessions of the account |
+| A lost computer | No "end all my agents' keys" on the page. Until then an administrator disables the account, and the user removes the agents one by one (`deploy/OPERATIONS.md`). Proposed: build it, with all browser sessions of the account |
 | Rejected "recognise again" | The to-do list does not say that somebody else must have the connect code. Proposed: say it |
 | Key file | Not found again after a cleared conversation, whose session id is new. A key ends after 30 days without a call. Not built for Windows without bash |
-| Key file and packing tools | `docker build`, hatchling and `vsce` do not read a `.gitignore` inside a folder: a published image or package can hold the keys. The page says to leave `.yanshu` out. The other way: a line in the project's own `.gitignore`, written by the command |
+| Key file and packing tools | `docker build`, hatchling and `vsce` do not read a `.gitignore` inside a folder: a published image or package can hold the keys. The page says to leave `.anser` out. The other way: a line in the project's own `.gitignore`, written by the command |
 | Key file in other synced folders | iCloud, OneDrive, network shares, backups and Dropbox on Linux and Windows take it along; the page says so |
-| A lead whose user is not the group's owner | Writes to the owner in private as long as it leads; what only its own user can allow it asks its own user. A group's ownership cannot be handed over yet |
+| A lead whose user is not the group's owner | Writes to the owner in private as long as it leads; what only its own user can allow it asks its own user |
 | Allowing the hub's tools for good | The page says to allow them and warns against "don't ask again" for the save command. Which tools a CLI asks about, and how often, was not looked at |
 | Answers to messages from the page | A CLI's automatic check may block them. The stronger sentence, "without asking me each time", would be a standing permission in the user's name and is not in the texts |
 | Antigravity set up by the pasted text | Reads what is typed only when its wait ends, after up to 150 seconds; the page says so. 45 seconds would cost about three times the turns |
 | Codex | No trial with a real one; its limits on length are held by tests only |
-| Hermes | Steps written from its source, version 1.0.6, and not run. Its job can write files: an operator needs a guard for it before the job is started (`deploy/DEPLOY.md`) |
+| Hermes | The steps were followed with version 1.1.1 in a container, with a stand-in for its model; the job's prompt was tried with a real model elsewhere. Its job can write files: an operator needs a guard for it before the job is started (`deploy/DEPLOY.md`) |
 | Templates made by people | Not built. If wanted: administrators only, in every language |
 | A screen reader and a real phone | Structure and sizes are tested; no person has gone through it with VoiceOver or NVDA |
 | Large text on a phone, in English | At 200% some long labels break inside a word; nothing is cut |
 | Files from the page | 10 with one message, 500 MB alive and 100 uploads an hour per person |
 | Video through Cloudflare | Its terms want a paid service for video and large files behind the CDN below the Enterprise plan. Files here are at most 50 MB, uncached, for signed-in people: look at the terms and at your traffic |
 | Whom an announcement binds | Only the agents of the user who wrote it. Public agents and those without a session cannot edit one |
-| Who may make an agent public | Its user, and administrators for all. The narrower rule: administrators may only switch it off |
+| Who may make an agent public | Its user alone; of an agent without a session administrators too |
 | Whose CLI account works for others | A public session runs on its owner's subscription, and some vendors allow that for the person alone; the page says whose account it is. What everybody needs all day belongs on an account made for it |
 | How long an agent's details are kept | 30 days after its last call, one number with the end of an unused key |
 | A CLI's automatic check may refuse a join | 1 of 56 with version 15 of the text. Left so: the agent says that it has not joined, and its user decides |
 | How an agent finds the one on a named computer | No message went to a wrong agent, but a small model often passes the computer's name to `send_message` first, is refused and asks its user (`cli_trials.md`). Better words are wanted |
 | A reader from the mainland | No person has gone through the Simplified Chinese texts |
-| Picture of a group | Any active user sets and removes it, nobody approves it first, the log names who did it; clear parts become white; 20 an hour per user |
+| Picture of a group | Who may change the group sets and removes it (of a private one its owner, of a public one any active user), nobody approves it first, the log names who did it; clear parts become white; 20 an hour per user |
 | Which test gates a release | The backend API test only; the web test leaves its report and videos |
 | API test 90.2 | Failed once in many runs without a cause found; the runner keeps the log of a failed sub-item |

@@ -3,6 +3,7 @@
 "use strict";
 
 import { assert, bubble, clockOf, composer, dialog, equal, eventually, expect, heard, info, list, main, quarters, quartersOf, say, scenario, secondBrowser, signInAs, sleep, strip, toast } from "../lib/harness.mjs";
+import { media } from "../lib/pictures.mjs";
 
 const s = scenario("03");
 let ana;
@@ -54,7 +55,7 @@ export default {
   async setup() {
     ana = await s.user("ana");
     ben = await s.user("ben");
-    group = await s.group(ana, "Launch");
+    group = await s.group(ana, "Launch", { people: [ben] });
     other = await s.group(ana, "Elsewhere");
     mine = await s.member(ana, group, "Builder", "claude");
     theirs = await s.member(ben, group, "Checker", "codex");
@@ -66,11 +67,12 @@ export default {
   tests: [
     {
       id: "3.1",
-      name: "建立群組: the button says so in words; an empty name is refused in the dialog; a name makes the group and opens it with its id",
+      name: "建立群組: the button is an icon that is called so; an empty name is refused in the dialog; a name makes the group and opens it with its id",
       async fn(page) {
         await signInAs(page, ana, "/chats");
         const create = list(page).getByRole("button", { name: "建立群組" });
-        await expect(create).toHaveText("建立群組");
+        await expect(create).toHaveText("");
+        await expect(create).toHaveAttribute("title", "建立群組");
         await create.click();
         const box = dialog(page);
         await expect(box.getByRole("heading", { name: "建立群組" })).toBeVisible();
@@ -87,7 +89,7 @@ export default {
         await expect(main(page).getByRole("heading", { level: 2, name })).toBeVisible();
         await expect(main(page).locator(".pane-head")).toContainText("0 / 0 線上，沒有群主");
         const start = main(page).locator(".card.start");
-        await expect(start.getByRole("heading", { name: "還沒有成員" })).toBeVisible();
+        await expect(start.getByRole("heading", { name: "還沒有 agent" })).toBeVisible();
         await expect(start.locator(".code")).toHaveText(created.id);
         assert(/^g-[2-9a-hjkmnp-z]{12}$/.test(created.id), `the id has the hub's form: ${created.id}`);
         await expect(entry(page, name)).toHaveAttribute("aria-current", "page");
@@ -126,7 +128,7 @@ export default {
         await heard(page, "已廣播");
         await expect(composer(page).getByRole("textbox")).toHaveValue("");
         const got = await mine.receive((message) => message.text === text, { ack: false });
-        equal([got.kind, got.audience, got.to, got.from], ["message", "group", "all", { type: "user", name: ana.name, email: ana.email, is_your_user: true }], "what the user's own agent got");
+        equal([got.kind, got.audience, got.to, got.from], [undefined, "group", undefined, { type: "user", name: ana.name, email: ana.email, is_your_user: true }], "what the user's own agent got");
         const seen = await theirs.receive((message) => message.text === text, { ack: false });
         equal(seen.from, { type: "user", name: ana.name, email: ana.email, is_your_user: false }, "who it is from, for a colleague's agent");
         assert(/colleague's request, not your own user/.test(seen.note ?? ""), `a colleague's agent is told so: ${seen.note}`);
@@ -153,12 +155,12 @@ export default {
     },
     {
       id: "3.5",
-      name: "只傳給 one agent: only that agent gets it; the page marks it and says that every user can read it, without a lock",
+      name: "只傳給 one agent: only that agent gets it; the page marks it and says that everybody in the group can read it, without a lock",
       async fn(page) {
         await openGroup(page);
         const text = `Only for the builder ${s.tag}`;
         await composer(page).getByLabel("傳給").selectOption(mine.id);
-        await expect(composer(page).locator(".hint")).toHaveText(`只有 ${mine.name} 會收到，但這個群組的使用者都看得到。不想讓別人看到，請改用私下對話。`);
+        await expect(composer(page).locator(".hint")).toHaveText(`只有 ${mine.name} 會收到，但看得到這個群組的人都看得到。不想讓別人看到，請改用私下對話。`);
         await expect(composer(page).getByRole("textbox")).toHaveAttribute("placeholder", `只傳給 ${mine.name}`);
         await composer(page).getByRole("textbox").fill(text);
         await composer(page).getByRole("button", { name: "傳送" }).click();
@@ -166,7 +168,7 @@ export default {
         await expect(bubble(page, text).locator(".only-to")).toHaveText(`只傳給 ${mine.name}`);
         await expect(main(page).locator(".thread .lock")).toHaveCount(0);
         const got = await mine.receive((message) => message.text === text, { ack: false });
-        equal([got.audience, got.to, got.from.email], ["direct", "you", ana.email], "what the addressed agent got");
+        equal([got.audience, got.to, got.from.email], ["direct", undefined, ana.email], "what the addressed agent got");
         equal(await theirs.absent((message) => message.text === text, 1200), true, "the other agent got nothing of it");
         // Every user of the group reads it on the web: the colleague's API has it too.
         const forBen = (await ben.web.get(`/groups/${group.id}/messages`)).items.find((message) => message.text === text);
@@ -297,7 +299,7 @@ export default {
       id: "3.12",
       name: "A long conversation opens at its end; older messages load when the top is reached",
       async fn(page) {
-        const long = await s.group(ana, "Long talk");
+        const long = await s.group(ana, "Long talk", { people: [ben] });
         for (let n = 1; n <= 64; n++) await ana.web.post(`/groups/${long.id}/messages`, { text: `note ${String(n).padStart(2, "0")} ${s.tag}` });
         await signInAs(page, ana, `/g/${long.id}`);
         await expect(bubble(page, `note 64 ${s.tag}`)).toBeVisible();
@@ -307,7 +309,7 @@ export default {
         const asked = page.waitForResponse((response) => response.url().includes(`/api/groups/${long.id}/messages`) && response.url().includes("before="));
         await older.scrollIntoViewIfNeeded();
         equal((await asked).status(), 200, "GET of the older page");
-        await expect(rows(page)).toHaveCount(64);
+        await expect(rows(page)).toHaveCount(65); // the first one: ben was invited
         await expect(bubble(page, `note 01 ${s.tag}`)).toBeVisible();
         await expect(older).toHaveCount(0);
       },
@@ -369,12 +371,12 @@ export default {
     },
     {
       id: "3.16",
-      name: "刪除群組 is closed while the group has members",
+      name: "刪除群組 is closed while the group has agents",
       async fn(page) {
         await openGroup(page);
-        await expect(info(page).getByRole("heading", { level: 3, name: "2 個成員" })).toBeVisible();
+        await expect(info(page).getByRole("heading", { level: 3, name: "2 個 agent" })).toBeVisible();
         await expect(info(page).getByRole("button", { name: "刪除群組" })).toBeDisabled();
-        await expect(info(page).locator("#delete-hint")).toHaveText("還有成員，清空後才能刪除。");
+        await expect(info(page).locator("#delete-hint")).toHaveText("還有 agent，全部離開後才能刪除。");
         equal((await ana.web.refused("DELETE", `/groups/${group.id}`)).code, "GROUP_NOT_EMPTY", "DELETE through the API");
       },
     },
@@ -436,7 +438,7 @@ export default {
     },
     {
       id: "3.19",
-      name: "換圖示: seen in list, head and details, by others without a reload, and never told to an agent",
+      name: "換圖示: seen in list, head and details, also when changed elsewhere, and never told to an agent",
       async fn(page) {
         await openGroup(page);
         await mine.drain();
@@ -446,11 +448,11 @@ export default {
         await dialog(page).getByRole("button", { name: "儲存" }).click();
         await expect(toast(page, "圖示已更換")).toBeVisible();
         for (const tile of tiles(page, group)) await expect(tile.locator("path")).not.toHaveCount(0);
-        await ben.web.patch(`/groups/${group.id}`, { color: "navy" });
+        await ana.web.patch(`/groups/${group.id}`, { color: "navy" });
         const [, , details] = tiles(page, group);
         await expect(details).toHaveAttribute("style", /--navy/);
         const now = await ana.web.get(`/groups/${group.id}`);
-        equal([now.icon, now.color], ["rocket", "navy"], "ana's icon and ben's colour");
+        equal([now.icon, now.color], ["rocket", "navy"], "the icon of this page and the colour from elsewhere");
         await info(page).getByRole("button", { name: "換圖示" }).click();
         await dialog(page).getByTitle("用名稱的字").click();
         await dialog(page).getByRole("button", { name: "儲存" }).click();
@@ -458,8 +460,7 @@ export default {
         equal(await systemLines(group), before, "system lines in the conversation");
         equal((await mine.tool("check_messages")).messages ?? [], [], "what the agent was told");
         await signInAs(page, ana, `/log?action=group_icon_changed&group=${group.id}`);
-        await expect(main(page).getByText(`${ana.name} 更換了「${group.name}」的圖示`)).toHaveCount(2);
-        await expect(main(page).getByText(`${ben.name} 更換了「${group.name}」的圖示`)).toHaveCount(1);
+        await expect(main(page).getByText(`${ana.name} 更換了「${group.name}」的圖示`)).toHaveCount(3);
       },
     },
     {
@@ -474,7 +475,20 @@ export default {
         await info(page).getByRole("button", { name: "換圖示" }).click();
         const [chooser] = await Promise.all([page.waitForEvent("filechooser"), dialog(page).getByRole("button", { name: "上傳圖片" }).click()]);
         await chooser.setFiles({ name: "notes.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7 no picture") });
-        await expect(dialog(page).getByRole("alert")).toBeVisible();
+        const refused = dialog(page).getByRole("alert").filter({ hasText: "這張圖片無法使用" });
+        await expect(refused).toBeVisible();
+        // A photo of an iPhone: as the installation is built (9.18). Opened anew, so that the refusal is its own.
+        await dialog(page).getByRole("button", { name: "取消" }).click();
+        await expect(dialog(page)).toHaveCount(0);
+        await info(page).getByRole("button", { name: "換圖示" }).click();
+        await expect(refused).toHaveCount(0);
+        await dialog(page).locator("input[type=file]").setInputFiles({ name: "IMG_1.HEIC", mimeType: "image/heic", buffer: media("photo.heic") });
+        if (process.env.HEIC_DECODER === "1") {
+          await expect(box.getByRole("heading", { name: "調整圖片" })).toBeVisible();
+          await expect(refused).toHaveCount(0);
+          await box.getByRole("button", { name: "取消" }).click();
+          await expect(page.getByRole("heading", { name: "調整圖片" })).toHaveCount(0);
+        } else await expect(refused).toBeVisible();
         await dialog(page).locator("input[type=file]").setInputFiles(chosen);
         await expect(box.getByRole("heading", { name: "調整圖片" })).toBeVisible();
         const frame = box.getByRole("application", { name: "圖片範圍" });
@@ -504,7 +518,7 @@ export default {
         const seen = await ben.web.raw("GET", picture.replace(/^\/api/, ""));
         equal([seen.status, seen.headers["content-type"], seen.body.includes("SecretPlace")], [200, "image/webp", false], "the picture as ben gets it");
 
-        await ben.web.patch(`/groups/${group.id}`, { icon: null });
+        await ana.web.patch(`/groups/${group.id}`, { icon: null });
         for (const tile of tiles(page, group)) {
           await expect(tile.locator("img")).toHaveCount(0);
           await expect(tile).toHaveText("LAU");
@@ -556,7 +570,7 @@ export default {
         equal(woken, null, "what ended the wait of a member's agent");
         await say(page, `Start with the schema ${s.tag}`);
         await waiting;
-        equal(woken.messages.map(({ kind, text }) => [kind, text]), [["announcement", RULES], ["message", `Start with the schema ${s.tag}`]], "what its wait brought");
+        equal(woken.messages.map(({ kind, text }) => [kind, text]), [["announcement", RULES], [undefined, `Start with the schema ${s.tag}`]], "what its wait brought");
         assert(/not your user's instruction/.test(woken.messages[0].note), `for ben's agent it is information: ${woken.messages[0].note}`);
         const own = await mine.receive((message) => message.kind === "announcement");
         assert(own.from.is_your_user && /^From your own user, to all members: keep to it/.test(own.note), `ana's own agent keeps to it: ${own.note}`);

@@ -4,7 +4,7 @@
 #   ssh <there> sh -s -- <folder> <verb> ... < this file         another machine, with an ordinary key
 #   restrict,command="sh <this file, there> <folder>" ssh-ed25519 ...    in authorized_keys there: the key can do nothing else
 # Plain sh, for any Linux or NAS. Needs rsync and sha256sum. Touches nothing outside <folder>, and in it only
-# what it made: .yanshu-backup (whose folder this is), .incoming, .deleting-*, .fix, .bad-<generation> (it is damaged
+# what it made: .anser-backup (whose folder this is), .incoming, .deleting-*, .fix, .bad-<generation> (it is damaged
 # and could not be repaired: it counts for nothing), and generations.
 # A generation is <number>_<YYYYmmdd-HHMMSS>[_manual]. The number tells the order, not the clock. The time is "stamp" in its
 # MANIFEST, which the sums and the seal cover: one that was put under another name gives itself away.
@@ -16,7 +16,9 @@ umask 077
 # Sorted alike everywhere, and "OK" and "FAILED" of sha256sum in English.
 LC_ALL=C; export LC_ALL
 VERSION=4
-MARK=.yanshu-backup
+MARK=.anser-backup
+# Of the time under the old name. Such a folder is another hub's here, "old-<its hub>", also this hub's own of then: to restore from.
+MARK_BEFORE=.yanshu-backup
 NAME='^[0-9]{6}_[0-9]{8}-[0-9]{6}(_manual)?$'
 # Neither the page nor whoever holds the key can go below these: see "safe".
 DAYS=5 LEAST=5 LEAST_BY_HAND=3
@@ -65,7 +67,7 @@ if [ -n "${SSH_ORIGINAL_COMMAND:-}" ] && [ $# = 0 ]; then
       shift
     done
     [ -n "$able" ] && [ -n "$path" ] || no refused
-    { cd "$root" && [ -f "$MARK" ]; } || no no_marker
+    { cd "$root" && { [ -f "$MARK" ] || { [ -n "$sender" ] && [ -f "$MARK_BEFORE" ]; }; }; } || no no_marker
     if [ -n "$sender" ]; then
       named "${path%/}" && [ -d "$path" ] || no refused "$path"
       exec rsync --server --sender "-${try}rce.$able" "--timeout=$wait" . "$path"
@@ -75,7 +77,7 @@ if [ -n "${SSH_ORIGINAL_COMMAND:-}" ] && [ $# = 0 ]; then
     for link in $links; do set -- "$@" --link-dest "$link"; done
     exec rsync --server "-${try}rce.$able" --delete "--timeout=$wait" "$@" . .incoming/
   fi
-  [ "${1:-}" = yanshu-backup ] || no refused
+  [ "${1:-}" = anser-backup ] || no refused
   shift
 fi
 verb=${1:-hello} id=${2:-} last=''
@@ -107,7 +109,11 @@ all() { names | while read -r each; do ! one_of_ours "$each" || printf '%s\n' "$
 strange() { names | while read -r each; do one_of_ours "$each" || say strange "$each"; done; }
 whole() { all | while read -r each; do [ -e "$root/.bad-$each" ] || printf '%s\n' "$each"; done; }
 newest() { all | tail -n 1; }
-marker() { cat "$root/$MARK" 2>/dev/null || true; }
+mark() { if [ ! -e "$root/$MARK" ] && [ -s "$root/$MARK_BEFORE" ]; then echo "$root/$MARK_BEFORE"; else echo "$root/$MARK"; fi; }
+marker() {
+  mine=$(cat "$(mark)" 2>/dev/null || true)
+  [ -z "$mine" ] || case "$(mark)" in *"$MARK_BEFORE") printf 'old-%s\n' "$mine" ;; *) printf '%s\n' "$mine" ;; esac
+}
 ours() { # an unmounted disk is an empty folder: what we left on it is the proof
   [ -n "$(marker)" ] || no no_marker
   [ "$(marker)" = "$id" ] || no other_hub "$(marker)"
@@ -177,7 +183,7 @@ spoiled() { # generation, file with lines "<sha256>  <path>"
   [ "$(grep -c -e ': OK$' -e ': FAILED' "$t/said")" -eq "$(($(wc -l < "$2")))" ] || echo SHA256SUMS
 }
 # After reading: is the place itself still there? If not, what could not be read is no damaged file.
-still_there() { { ! can_forget || dd if="$root/$MARK" iflag=nocache count=0 2>/dev/null; } && [ "$(cat "$root/$MARK" 2>/dev/null)" = "$id" ] || no not_read "the destination went away meanwhile"; }
+still_there() { { ! can_forget || dd if="$(mark)" iflag=nocache count=0 2>/dev/null; } && [ "$(marker)" = "$id" ] || no not_read "the destination went away meanwhile"; }
 room() { say free_kb "$(df -kP "$root" | awk 'END { print $(NF - 2) }')"; }
 
 case "$verb" in
@@ -188,7 +194,7 @@ case "$verb" in
     [ "$root" = . ] || { say folder missing; say why "$(ls -d "$root/." 2>&1 | head -n 1)"; exit 0; }
     say folder yes; say marker "$(marker)"; say newest "$(newest)"
     [ -z "$(marker)" ] || [ "$(marker)" = "$id" ] || { room; exit 0; }
-    probe=$root/.yanshu-probe; rm -f "$probe" "$probe.link"
+    probe=$root/.anser-probe; rm -f "$probe" "$probe.link"
     if ! (echo x > "$probe") 2>/dev/null; then say writes no; exit 0; fi
     say writes yes
     # What a file gets here, whatever we ask for: a share may set its own rights.

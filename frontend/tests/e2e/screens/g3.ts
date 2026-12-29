@@ -64,7 +64,7 @@ export const screens: Screen[] = [
   } },
   { name: 'todo-warnings', path: '/todo', before: (mock) => mock.do('setWarnings', [{ kind: 'backup_old', at: new Date(Date.now() - 40 * 3_600_000).toISOString() }, { kind: 'signin_secret', at: new Date(Date.now() + 9 * 86_400_000).toISOString() }]),
     after: (page) => page.getByRole('heading', { name: tr('todo.warnings.title') }).scrollIntoViewIfNeeded() },
-  { name: 'todo-lead-offline', path: '/todo', before: (mock) => mock.do('setPresence', 'claude-後端', 'offline', 190), after: (page) => page.getByText(tr('groupInfo.lead.offline', { name: 'claude-後端' })).scrollIntoViewIfNeeded() },
+  { name: 'todo-lead-offline', path: '/todo', before: (mock) => mock.do('setPresence', 'claude-後端', 'offline', 301), after: (page) => page.getByText(tr('groupInfo.lead.offline', { name: 'claude-後端' })).scrollIntoViewIfNeeded() },
   { name: 'todo-not-admin', path: '/todo', me: 'chen@example.com' },
   { name: 'todo-empty', path: '/todo', seed: 'empty' },
   { name: 'agent-info', path: agentPath('codex-測試', '/agents', '/info') },

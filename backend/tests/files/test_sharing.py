@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 
 from app.errors import Code
 from app.models import File, Group, OpLog, User
-from app.services import checks, files, groups, members, messages, standing
+from app.services import checks, files, groups, key_file, members, messages, standing
 from app.settings import Settings
 from tests.files.conftest import Shell, digest, stored
 from tests.support import FakeClock, TestAgent, World, refused
@@ -47,7 +47,6 @@ async def test_announce_upload_and_the_message(
         "file_id": file.public_id,
         "name": "report.txt",
         "size": len(data),
-        "sha256": digest(data),
         "expires_at": file.expires_at,
     }
     assert file.state == "ready" and file.expires_at and file.uploaded_at
@@ -86,10 +85,14 @@ async def test_announce_upload_and_the_message(
         "C:\\Users\\me\\.ssh\\id_ed25519",
         "backup/site.pfx",
         # The key files of this hub, also packed up, and whatever lies beside them.
-        ".yanshu/k7q4m2x9bx6t/agent.key",
-        "/work/app/.yanshu",
-        ".Yanshu.zip",
-        "C:\\work\\.yanshu\\notes.txt",
+        ".anser/k7q4m2x9bx6t/agent.key",
+        "/work/app/.anser",
+        ".Anser.zip",
+        "C:\\work\\.anser\\notes.txt",
+        # Until 2026-12-29 they lay there, and may still.
+        f"{key_file.EARLIER}/k7q4m2x9bx6t/agent.key",
+        f"/work/app/{key_file.EARLIER}",
+        f"{key_file.EARLIER.title()}.zip",
     ],
 )
 async def test_a_name_that_looks_like_a_secret(shell: Shell, world: World, group: Group, agent: TestAgent, name: str) -> None:
@@ -147,9 +150,9 @@ async def test_sizes_hashes_and_lifetimes(shell: Shell, group: Group, agent: Tes
 
 def test_the_limit_cannot_pass_cloudflares(monkeypatch: pytest.MonkeyPatch) -> None:
     """Cloudflare refuses request bodies over 100 MB on its smaller plans."""
-    monkeypatch.setenv("YANSHU_FILE_MAX_MB", "95")
+    monkeypatch.setenv("ANSER_FILE_MAX_MB", "95")
     assert Settings().file_max_mb == 95  # type: ignore[call-arg]
-    monkeypatch.setenv("YANSHU_FILE_MAX_MB", "96")
+    monkeypatch.setenv("ANSER_FILE_MAX_MB", "96")
     with pytest.raises(ValidationError):
         Settings()  # type: ignore[call-arg]
 

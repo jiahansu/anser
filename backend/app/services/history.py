@@ -35,7 +35,7 @@ from app.models import (
     User,
     UserStatus,
 )
-from app.services import checks, file_facts, forms, groups, identity, inbox, leads, people
+from app.services import access, checks, file_facts, forms, groups, identity, inbox, leads, people
 from app.services.origin import Origin, origin_of, target_of
 
 MAX_PAGE = 200
@@ -113,7 +113,7 @@ async def group_page(
     around: UUID | None = None,
     limit: int = 50,
 ) -> Page:
-    """All of it, for users: they also see what agents tell each other or their user in the group (by design).
+    """All of it, for the people of the group: they also see what agents tell each other or their user there (by design).
 
     Also of a deleted group, whose record stays readable.
     """
@@ -150,7 +150,8 @@ async def agent_page(
     sent = select(Message.id).where(Message.sender_agent_id == agent_id)
     received = select(Delivery.message_id).where(Delivery.agent_id == agent_id)
     involved = Message.id.in_(sent.union(received))
-    return await _page(session, involved, _visible_to(viewer_id), before=before, after=after, around=around, limit=limit)
+    readable = access.reads_message(access.Person(viewer_id))
+    return await _page(session, involved, readable, before=before, after=after, around=around, limit=limit)
 
 
 async def search(
@@ -167,7 +168,7 @@ async def search(
     limit: int = 50,
 ) -> Page:
     """Newest first. `until` is exclusive. A hit carries the whole text; `around=<its id>` opens the place."""
-    where: list[ColumnElement[bool]] = [_visible_to(viewer_id)]
+    where: list[ColumnElement[bool]] = [access.reads_message(access.Person(viewer_id))]
     if text := checks.repair(text).strip():
         # A file is found by its name, too.
         named = select(File.id).where(File.name.icontains(text, autoescape=True))
@@ -237,9 +238,9 @@ def _names(text: str) -> ColumnElement[bool]:
 
 
 async def newest_ids(session: AsyncSession, viewer_id: UUID) -> tuple[dict[UUID, UUID], dict[UUID, UUID]]:
-    """The last message of every group, and of every private chat of the viewer: `(by group id, by agent id)`."""
+    """The last message of every group that the viewer sees, and of every private chat: `(by group id, by agent id)`."""
     last = select(Message.id).where(Message.group_id == Group.id).order_by(Message.id.desc()).limit(1).scalar_subquery()
-    of_groups = select(Group.id, last).where(Group.deleted_at.is_(None))
+    of_groups = select(Group.id, last).where(Group.deleted_at.is_(None), access.sees_group(access.Person(viewer_id)))
     of_chats = (
         select(Message.chat_agent_id, Message.id)
         .where(Message.chat_user_id == viewer_id)
@@ -257,7 +258,7 @@ async def group_page_for_agent(
     session: AsyncSession, agent_id: UUID, group_ref: str, *, before: UUID | None = None, limit: int = inbox.MAX_ITEMS
 ) -> AgentPage:
     """What was said to the whole group, and what this agent sent or got. Members only. As small as an inbox batch."""
-    group = await groups.resolve(session, group_ref, member_id=agent_id, candidates=False)
+    group = await access.find_group(session, access.Reading(agent_id), group_ref)
     await groups.require_member(session, group.id, agent_id)
     mine = or_(Message.audience == Audience.GROUP, Message.sender_agent_id == agent_id, Message.to_agent_id == agent_id)
     return await _for_agent(session, agent_id, Message.group_id == group.id, mine, before=before, limit=limit)
@@ -442,10 +443,6 @@ async def describe(session: AsyncSession, messages: Sequence[Message]) -> list[M
 
 def _limit(limit: int) -> int:
     return min(max(limit, 1), MAX_PAGE)
-
-
-def _visible_to(user_id: UUID) -> ColumnElement[bool]:
-    return or_(Message.group_id.is_not(None), Message.chat_user_id == user_id)
 
 
 async def _page(

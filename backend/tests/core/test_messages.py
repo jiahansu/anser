@@ -145,8 +145,9 @@ async def test_an_agent_answers_the_person_who_wrote(world: World) -> None:
     assert (await world.send(peer, group, "me too", to="bob@example.com")).message.to_user_id == bob.id
     await world.do(messages.send_by_user, cat.id, group.public_id, "to everybody")
     assert (await world.send(peer, group, "hello cat", to="cat@example.com")).message.to_user_id == cat.id
-    # Having written to it counts everywhere. For one that came later, only where that person wrote.
-    assert (await world.send(agent, other, "elsewhere", to="bob@example.com")).message.to_user_id == bob.id
+    # Only where that person wrote: a yes elsewhere would tell of other groups.
+    async with refused(Code.TARGET_NOT_FOUND):
+        await world.send(agent, other, "elsewhere", to="bob@example.com")
     late = await world.agent(ann, group, other, name="late")
     assert (await world.send(late, group, "hello cat", to="cat@example.com")).message.to_user_id == cat.id
     async with refused(Code.TARGET_NOT_FOUND):

@@ -21,7 +21,7 @@ const NAME_EN = 'At most 40 characters, not empty, no quotation marks, line brea
 /** Code, facts, zh-TW, English. Every code at least once; a code with several sentences once for each. */
 const CASES: [string, Facts, string, string][] = [
   ['AUTH_REQUIRED', {}, '請先登入。', 'Sign in first.'],
-  ['CSRF', {}, '缺少 X-Yanshu 標頭。', 'The X-Yanshu header is missing.'],
+  ['CSRF', {}, '缺少 X-Anser 標頭。', 'The X-Anser header is missing.'],
   ['NOT_FOUND', {}, '沒有這個網址。', 'There is no such address.'],
   ['INTERNAL', {}, '伺服器發生錯誤，請稍後再試一次。', 'The server had an error. Try again later.'],
   ['TOO_MANY_CONNECTIONS', {}, '這個網路位址同時開啟的連線太多，請稍後再試。', 'Too many connections are open from this network address. Try again later.'],
@@ -69,8 +69,10 @@ const CASES: [string, Facts, string, string][] = [
   ['INVALID_PICTURE', {}, '這張圖片無法使用，請換一張 JPEG、PNG 或 WebP 圖片。', 'This picture cannot be used. Choose a JPEG, PNG or WebP image.'],
   ['TOO_MANY_STREAMS', { limit: 5 }, '這個帳號開了太多分頁，請關掉幾個。', 'This account has too many tabs open. Close a few of them.'],
   ['UNAVAILABLE', { retry_after: 10 }, '服務暫時無法使用，請稍後再試。', 'The service is temporarily unavailable. Try again later.'],
-  ['GROUP_NOT_FOUND', {}, '找不到這個群組，可能已經刪除了。', 'This group cannot be found. It may have been deleted.'],
-  ['GROUP_NOT_EMPTY', {}, '群組裡還有成員或待核准的申請，全部離開後才能刪除。', 'The group still has members or requests waiting for approval. It can be deleted once all of them are gone.'],
+  ['GROUP_NOT_FOUND', {}, '找不到這個群組。可能已經刪除，或你不在群組裡。', 'This group cannot be found. It may have been deleted, or you are not in it.'],
+  ['GROUP_NOT_EMPTY', {}, '群組裡還有 agent 或待核准的申請，全部離開後才能刪除。', 'The group still has agents or requests waiting for approval. It can be deleted once all of them are gone.'],
+  ['OWNER_STAYS', {}, '擁有者不能離開群組：請先把群組交給別人。', 'The owner cannot leave the group. Hand it over to somebody first.'],
+  ['PERSON_NOT_FOUND', {}, '這個人不在群組裡了。', 'This person is no longer in the group.'],
   ['ANNOUNCEMENT_CHANGED', {}, '你編輯的時候，有人改了公告。沒有發布，請先看過現在的公告。', 'Somebody changed the announcement while you were editing. Yours was not published: look at the present one first.'],
   ['NOT_A_MEMBER', {}, '這個 agent 不在群組裡。', 'This agent is not in the group.'],
   ['AGENT_NOT_FOUND', {}, '找不到這個 agent。', 'This agent cannot be found.'],
@@ -234,9 +236,9 @@ describe('a failure a store keeps', () => {
     const [chats, directory] = [useChats(), useDirectory()]
     await chats.load().catch(() => {})
     await directory.loadGroup('g-1').catch(() => {})
-    expect([chats.error, directory.failures.get('g:g-1')]).toEqual(['服務暫時無法使用，請稍後再試。', '找不到這個群組，可能已經刪除了。'])
+    expect([chats.error, directory.failures.get('g:g-1')]).toEqual(['服務暫時無法使用，請稍後再試。', '找不到這個群組。可能已經刪除，或你不在群組裡。'])
     await setLocale('en')
-    expect([chats.error, directory.failures.get('g:g-1')]).toEqual(['The service is temporarily unavailable. Try again later.', 'This group cannot be found. It may have been deleted.'])
+    expect([chats.error, directory.failures.get('g:g-1')]).toEqual(['The service is temporarily unavailable. Try again later.', 'This group cannot be found. It may have been deleted, or you are not in it.'])
     // Nothing comes back with a language once it is gone.
     chats.reset()
     directory.reset()
@@ -254,8 +256,8 @@ describe('a failure a store keeps', () => {
     await threads.refresh('g:g-1').catch(() => {})
     const list = usePaged(() => http.get<{ items: never[]; next: null }>('/ops'))
     await list.reload()
-    expect([threads.thread('g:g-1').error, list.error.value]).toEqual(['找不到這個群組，可能已經刪除了。', '你沒有權限這麼做。'])
+    expect([threads.thread('g:g-1').error, list.error.value]).toEqual(['找不到這個群組。可能已經刪除，或你不在群組裡。', '你沒有權限這麼做。'])
     await setLocale('en')
-    expect([threads.thread('g:g-1').error, list.error.value]).toEqual(['This group cannot be found. It may have been deleted.', 'You are not allowed to do this.'])
+    expect([threads.thread('g:g-1').error, list.error.value]).toEqual(['This group cannot be found. It may have been deleted, or you are not in it.', 'You are not allowed to do this.'])
   })
 })

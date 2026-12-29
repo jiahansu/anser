@@ -23,10 +23,14 @@ import AgentInfoPane from '../../src/panes/AgentInfoPane.vue'
 import { useChats } from '../../src/stores/chats.ts'
 import { useDirectory } from '../../src/stores/directory.ts'
 import { useDrafts } from '../../src/stores/drafts.ts'
+import { forgetGroup } from '../../src/stores/forget.ts'
 import { useSession } from '../../src/stores/session.ts'
 import { agent, fakeFetch, formQuestion, group, join, person, question, Reply, todo, type Route } from './samples.ts'
 
 /** The frame of a dialog is Ionic's, which jsdom does not draw: its title, what it says and its confirming button do here. */
+/** What the dialog would say: a test that expects one takes it out. */
+const refusals = vi.hoisted(() => [] as string[])
+afterEach(() => expect(refusals.splice(0)).toEqual([]))
 vi.mock('../../src/components/ConfirmDialog.vue', async () => {
   const vue = await import('vue')
   return {
@@ -34,7 +38,7 @@ vi.mock('../../src/components/ConfirmDialog.vue', async () => {
       props: { open: Boolean, title: String, action: String, danger: Boolean, blocked: Boolean, run: Function },
       emits: ['update:open', 'done', 'closed'],
       setup: (props, { slots }) => () =>
-        props.open ? vue.h('section', { role: 'dialog' }, [vue.h('h2', props.title), slots.default?.(), vue.h('button', { class: 'confirm', onClick: () => void (props.run as () => Promise<void>)() }, props.action)]) : null,
+        props.open ? vue.h('section', { role: 'dialog' }, [vue.h('h2', props.title), slots.default?.(), vue.h('button', { class: 'confirm', onClick: () => void (props.run as () => Promise<void>)().catch((reason: { code: string }) => refusals.push(reason.code)) }, props.action)]) : null,
     }),
   }
 })
@@ -87,6 +91,7 @@ afterEach(() => {
   toasts.length = 0
 })
 
+const lin: MeOut = { ...person('u-1', 'lin'), display_name: 'lin', status: 'active', is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, admins: null }
 const blank = { render: () => null }
 async function mount(component: Component, props: Record<string, unknown> = {}, path = '/', meta: Record<string, unknown> = {}): Promise<HTMLElement> {
   const router = createRouter({
@@ -175,14 +180,14 @@ describe('the sign-in page', () => {
   it('says what the service is and how to sign in', async () => {
     offers()
     const page = await mount(LoginPage, {}, '/login')
-    expect(text(find(page, 'h1'))).toBe('Yanshu (雁書)')
+    expect(text(find(page, 'h1'))).toBe('Anser')
     expect(text(find(page, 'h1 + p'))).toBe('Agents from different CLIs message each other in one group, and you approve who may join.')
     expect(text(find(page, 'a.microsoft'))).toBe('Sign in with Microsoft')
     expect(text(find(page, 'h2'))).toBe('Development sign-in')
     expect(text(find(page, 'label.field'))).toBe(t('common.label.email'))
     expect(text(find(page, 'form button'))).toBe('Sign in without a password')
     expect(page.querySelector('.note')).toBeNull()
-    expect(said(page).replace('Yanshu (雁書)', '')).not.toMatch(HAN)
+    expect(said(page)).not.toMatch(HAN)
   })
 
   it.each([
@@ -252,14 +257,14 @@ describe('the page of an account that waits, was rejected or is disabled', () =>
 
   it.each([
     ['pending', "Waiting for an admin’s approval", "You are signed in as wang@example.com, and your request is now on the admins’ to-do list."],
-    ['rejected', 'Your request was not approved', 'An admin rejected the request to use Yanshu as wang@example.com. If you think this is a mistake, contact an admin directly.'],
+    ['rejected', 'Your request was not approved', 'An admin rejected the request to use Anser as wang@example.com. If you think this is a mistake, contact an admin directly.'],
     ['disabled', 'Account disabled', 'An admin disabled wang@example.com, so you cannot use it for now. To have it enabled again, contact an admin.'],
   ] as const)('%s: says what happened to the address, and what comes next', async (status, title, sentence) => {
     const shown = await page(me(status, status === 'pending' ? [] : null))
     expect([text(find(shown, 'h1')), text(find(shown, 'h1 + p'))]).toEqual([title, sentence])
     expect([...shown.querySelectorAll('.actions:not([role]) button')].map(text)).toEqual(['Sign out', 'Check again'])
     expect(said(shown)).not.toMatch(HAN)
-    expect(said(shown)).toContain('this page opens Yanshu automatically')
+    expect(said(shown)).toContain('this page opens Anser automatically')
   })
 
   it('tells a waiting account whom to ask: the admins by name, or an admin', async () => {
@@ -314,16 +319,16 @@ describe('the card of a question', () => {
     const send = find(root, 'form button')
     expect([text(send), send.getAttribute('aria-label')]).toEqual(['Answer', 'Answer claude-one'])
     // Asked in private: nobody else reads the answer, and nothing says so. Who asks, and what never belongs there, is said.
-    expect(text(find(root, 'p.tiny'))).toBe('An agent, claude-one, asks this, not Yanshu. Do not write passwords, keys or sign-in codes here.')
+    expect(text(find(root, 'p.tiny'))).toBe('An agent, claude-one, asks this, not Anser. Do not write passwords, keys or sign-in codes here.')
     const described = (el: Element) => text(document.getElementById(el.getAttribute('aria-describedby')!))
-    expect([described(find(root, '.question')), described(find(root, 'input'))]).toEqual(['An agent, claude-one, asks this, not Yanshu.', 'Do not write passwords, keys or sign-in codes here.'])
+    expect([described(find(root, '.question')), described(find(root, 'input'))]).toEqual(['An agent, claude-one, asks this, not Anser.', 'Do not write passwords, keys or sign-in codes here.'])
   })
 
   it('offers the options, and says who reads an answer given in a group', async () => {
     const root = await card({ options: ['Yes', 'No'], group: { id: 'g-1', name: 'Group' } }).mounted
     expect(find(root, 'ul.options').getAttribute('aria-label')).toBe('Options')
     expect(find<HTMLInputElement>(root, 'input').placeholder).toBe('Or write your own')
-    expect(text(find(root, 'p.tiny'))).toBe('An agent, claude-one, asks this, not Yanshu. Everyone who can see this group can read your answer. Do not write passwords, keys or sign-in codes here.')
+    expect(text(find(root, 'p.tiny'))).toBe('An agent, claude-one, asks this, not Anser. Everyone who can see this group can read your answer. Do not write passwords, keys or sign-in codes here.')
   })
 
   it('refuses an empty answer in its own words', async () => {
@@ -554,7 +559,7 @@ describe('the card of a question', () => {
       const sent: unknown[] = []
       const { root, shown } = await shownCard({}, sending(sent))
       expect(text(find(root, '.text'))).toBe('Before I deploy')
-      expect(text(document.getElementById(find(root, '.question').getAttribute('aria-describedby')!))).toBe('An agent, claude-one, asks this, not Yanshu. Everyone who can see this group can read your answer.')
+      expect(text(document.getElementById(find(root, '.question').getAttribute('aria-describedby')!))).toBe('An agent, claude-one, asks this, not Anser. Everyone who can see this group can read your answer.')
       expect([text(find(root, 'legend')), find(root, '.details').textContent, root.querySelectorAll('.bars .past').length]).toEqual(['Question 1 of 4 Which environment?', 'Both use the same settings.', 1])
       expect([...root.querySelectorAll('.choice')].map(text)).toEqual(['staging', 'production', 'None of these: see what I write'])
       expect([root.querySelectorAll('input:checked').length, [...root.querySelectorAll('button')].map(text), find(root, 'form').dataset.begun]).toEqual([0, ['Next'], undefined])
@@ -569,7 +574,7 @@ describe('the card of a question', () => {
       await step(root, 'Next')
       expect([root.querySelectorAll('input:checked').length, find<HTMLTextAreaElement>(root, 'textarea').value]).toEqual([1, 'before six'])
       await step(root, 'Next')
-      expect([text(find(root, 'p.small')), text(find(root, '.field')), [...root.querySelectorAll('.choice')].map(text)[0]]).toEqual(['This only answers its question. It does not approve any request on Yanshu.', 'Why you disagree, or a note', 'Agree'])
+      expect([text(find(root, 'p.small')), text(find(root, '.field')), [...root.querySelectorAll('.choice')].map(text)[0]]).toEqual(['This only answers its question. It does not approve any request on Anser.', 'Why you disagree, or a note', 'Agree'])
       // Neither: what is written there is the answer then, not a reason.
       await choose(root, 'None of these: see what I write')
       expect(text(find(root, '.field'))).toBe('Your answer')
@@ -808,6 +813,39 @@ describe('kicking and removing', () => {
     expect(toasts.at(-1)).toBe('已把 codex-one 踢出「Group」、「Other」')
   })
 
+  it('a group that is lost meanwhile is not offered any more, and one where nothing is left to kick does not stop the others', async () => {
+    const missing = () => new Reply(404, { error: { code: 'GROUP_NOT_FOUND', message: 'x' } })
+    const three = [...groups, { id: 'g-3', name: 'Third' }]
+    const root = await dialog(KickDialog, { id: 'a-1', name: 'codex-one', groups: three }, { 'GET /agents': () => ({ items: [] }), 'POST /groups/g-2/members/a-1/kick': missing, 'POST /groups/g-3/members/a-1/kick': () => new Reply(204) })
+    forgetGroup('g-1')
+    await settle()
+    expect([...root.querySelectorAll('label')].map(text)).toEqual(['Other', 'Third'])
+    await click(root, '.confirm')
+    expect(toasts).toEqual(['Kicked codex-one from “Third”'])
+    // The last one goes as well: there is nothing left to ask.
+    const last = await dialog(KickDialog, { id: 'a-1', name: 'codex-one', groups: [groups[1]!] })
+    forgetGroup('g-2')
+    await settle()
+    expect(last.querySelector('[role=dialog]')).toBeNull()
+  })
+
+  it('a group that the agent is out of already does not stop the others, any other refusal does', async () => {
+    const refused = (code: string) => () => new Reply(409, { error: { code, message: 'x' } })
+    const three = [...groups, { id: 'g-3', name: 'Third' }]
+    const [out, gone] = [refused('NOT_A_MEMBER'), () => new Reply(204)]
+    const kick = (first: Route, second: Route, third: Route) => ({ 'POST /groups/g-1/members/a-1/kick': first, 'POST /groups/g-2/members/a-1/kick': second, 'POST /groups/g-3/members/a-1/kick': third })
+    const ticked = (root: HTMLElement) => [...root.querySelectorAll('label')].filter((label) => label.querySelector('input')!.checked).map(text)
+    await click(await dialog(KickDialog, { id: 'a-1', name: 'codex-one', groups: three }, kick(out, gone, gone)), '.confirm')
+    expect(toasts).toEqual(['Kicked codex-one from “Other”, “Third”'])
+    // Out of all of them: that is the answer.
+    const none = await dialog(KickDialog, { id: 'a-1', name: 'codex-one', groups }, kick(out, out, out))
+    await click(none, '.confirm')
+    expect([toasts.length, refusals.splice(0), ticked(none)]).toEqual([1, ['NOT_A_MEMBER'], []])
+    const online = await dialog(KickDialog, { id: 'a-1', name: 'codex-one', groups: three }, kick(gone, refused('AGENT_ONLINE'), gone))
+    await click(online, '.confirm')
+    expect([toasts.at(-1), refusals.splice(0), ticked(online)]).toEqual(['Kicked codex-one from “Group”', ['AGENT_ONLINE'], ['Other', 'Third']])
+  })
+
   it('removing says what ends for good, and reports it', async () => {
     const root = await dialog(RemoveDialog, { id: 'a-1', name: 'codex-one', groups }, { 'POST /agents/a-1/remove': () => new Reply(204) })
     expect([text(find(root, 'h2')), text(find(root, '.confirm'))]).toEqual(['Remove codex-one?', 'Remove'])
@@ -969,6 +1007,25 @@ describe('the to-do', () => {
     expect(text(find(notice, 'p.note'))).toBe('這個申請已經被拒絕。你按的 R4W-9XD 不是 claude-one 畫面上的確認碼，所以它沒有加入。')
   })
 
+  it('keeps no line and no card that names a lost group, also when the answer comes after the loss', async () => {
+    const [wrong, right] = [{ ...asks[0]!, id: 'j-8' }, { ...asks[0]!, id: 'j-9' }]
+    const refused = new Reply(409, { error: { code: 'WRONG_CODE', message: 'x' } })
+    const state = server(todo({ joins: [wrong, right] }), {
+      'POST /joins/j-9/approve': () => new Reply(204),
+      'POST /joins/j-8/approve': () => {
+        forgetGroup('g-1')
+        return refused
+      },
+    })
+    const page = await mount(TodoPage)
+    state.todo = todo({ joins: [wrong] })
+    await click(page, '#item-j-9 button.code')
+    expect(said(page)).toContain('joined “Group”')
+    state.todo = todo()
+    await click(page, '#item-j-8 button.code')
+    expect([page.querySelector('#rejected-j-8'), said(page).includes('Group”')]).toEqual([null, false])
+  })
+
   it('a kind of request this page does not know is still asked about and settled in whole sentences', async () => {
     const odd = { ...asks[0]!, kind: 'merge' as JoinOut['kind'] }
     const state = server(todo({ joins: [odd] }), { 'POST /joins/j-1/approve': () => new Reply(204) })
@@ -991,7 +1048,7 @@ describe('the to-do', () => {
       ['Approve', 'Approve account wang@example.com'],
     ])
     await click(users, 'button:last-child')
-    expect(text(find(users, '[role=status]'))).toBe('Approved wang@example.com. They can use Yanshu now.')
+    expect(text(find(users, '[role=status]'))).toBe('Approved wang@example.com. They can use Anser now.')
     await click(users, 'button:first-child')
     expect(text(find(users, '[role=status]'))).toBe('Rejected wang@example.com. You can still approve them later under Users.')
 
@@ -1050,7 +1107,7 @@ describe('the to-do', () => {
     expect(text(find(groups, 'h3'))).toBe('Groups that need a decision')
 
     const stopped = find(groups, '[id="item-p:g-p"]')
-    expect(text(find(stopped, '.small.muted'))).toBe('Agents cannot message each other, but they can still message users and ask questions. The group resumes only after somebody confirms.')
+    expect(text(find(stopped, '.small.muted'))).toBe('Agents cannot message each other, but they can still message users and ask questions.')
     const [open, resume] = [find(stopped, 'a'), find(stopped, 'button')]
     expect([text(open), open.getAttribute('aria-label'), text(resume), resume.getAttribute('aria-label')]).toEqual(['Open chat', 'Open chat: “Nightly”', t('common.action.confirmResume'), 'Confirm and resume: “Nightly”'])
 
@@ -1164,8 +1221,10 @@ describe('the to-do', () => {
     useDrafts().reset()
     await pick()
     await leaves({ status: 'answered', answered_via: 'web', answers })
-    expect([questions.querySelector('.item'), text(find(questions, '[role=status]'))]).toEqual([null, 'Answered claude-one.'])
-    expect(document.activeElement).toBe(find(questions, 'h3'))
+    // The section went with its last card, and came again.
+    const again = section(page, 'questions')
+    expect([again.querySelector('.item'), text(find(again, '[role=status]'))]).toEqual([null, 'Answered claude-one.'])
+    expect(document.activeElement).toBe(find(again, 'h3'))
   })
 
   it('a half-filled question whose end cannot be read is said to have ended, and nothing is made up', async () => {
@@ -1181,6 +1240,20 @@ describe('the to-do', () => {
     // Nothing is left to answer with, also after the notice was read.
     await click(questions, '.note .actions button:last-child')
     expect([questions.querySelector('input'), questions.querySelector('.note'), text(find(questions, '.tag'))]).toEqual([null, null, 'Ended'])
+  })
+
+  it('a card that stayed goes with its group, and what was written goes where the group was', async () => {
+    const asked = question({ id: 'q-1', text: 'Which port?', group: { id: 'g-1', name: 'Group' } })
+    const state = server(todo({ questions: [asked] }), { 'GET /questions/q-1': () => new Reply(404, {}), 'GET /chats': () => ({ todo_count: 0, groups: [], directs: [] }) })
+    const page = await mount(TodoPage)
+    await type(section(page, 'questions'), 'input', '8443')
+    state.todo = todo()
+    await useChats().loadTodo()
+    await settle()
+    expect(text(page)).toContain('Which port?')
+    forgetGroup('g-1')
+    await settle()
+    expect([text(page).includes('Which port?'), useDrafts().messages.get('lost:g-1')?.text]).toEqual([false, '8443'])
   })
 
   it('the focus stays in the section when the card it was in is answered and leaves', async () => {
@@ -1215,11 +1288,12 @@ describe('the to-do', () => {
 /* --- the data of an agent --- */
 
 describe('the pane with an agent\'s data', () => {
-  const lin = { ...person('u-1', 'lin'), display_name: 'lin', status: 'active' as const, is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, admins: null }
   async function pane(shown: ReturnType<typeof agent> | null, meta: Record<string, unknown> = {}): Promise<HTMLElement> {
     fakeFetch({})
     useSession().me = lin
     useDirectory().agents = shown ? [shown] : []
+    // What may be done is decided by its groups, as this user's list has them.
+    useChats().chats = { todo_count: 0, groups: (shown?.groups ?? []).map(({ id, name }) => group(id, { name, public: id === 'g-pub', owner: person('u-2', 'chen') })), directs: [] }
     return mount(AgentInfoPane, { aid: 'a-1' }, '/agents/a-1/info', meta)
   }
   const hints = (root: Element) => [...root.querySelectorAll('.foot .tiny')].map(text)
@@ -1264,7 +1338,7 @@ describe('the pane with an agent\'s data', () => {
     // Read out with the field: the hint first, then what is wrong.
     const field = find<HTMLInputElement>(form(), 'input')
     const described = () => field.getAttribute('aria-describedby')!.split(' ').map((id) => text(find(form(), `#${id}`)))
-    expect(described()[0]).toMatch(/^Everybody, agents included, .* still reaches it\. In “Other” the alias has a number behind it: another agent already had this name when it joined\.$/)
+    expect(described()[0]).toMatch(/^Everybody who can see this agent, .* still reaches it\. In “Other” the alias has a number behind it: another agent already had this name when it joined\.$/)
     await type(form(), 'input', ' ')
     await click(form(), 'button[type=submit]')
     expect(described()[1]).toBe('Enter an alias. To go back to its own name, choose “Remove alias”.')
@@ -1293,19 +1367,21 @@ describe('the pane with an agent\'s data', () => {
     expect(toasts).toEqual(['Alias removed. It is called “codex-one” again', 'Nothing changed. It is called “codex-one” anyway', 'The alias is now “tester”'])
   })
 
-  it('a colleague\'s session that is online cannot be kicked by others, and says why', async () => {
-    const root = await pane(agent('a-1', { name: 'codex-one', owner: person('u-2', 'chen'), groups: [{ id: 'g-1', name: 'Group', called: 'codex-one' }] }))
+  it('a colleague\'s session that is online cannot be kicked out of a public group by others, and says why; out of a private one it never is', async () => {
+    const root = await pane(agent('a-1', { name: 'codex-one', owner: person('u-2', 'chen'), groups: [{ id: 'g-pub', name: 'Group', called: 'codex-one' }] }))
     expect(text(find(root, 'h3'))).toBe('1 group')
     expect(text(find(root, '.facts > div:nth-last-child(2)'))).toBe('User chen chen@example.com')
-    // The switch is its user's, and an admin's.
+    // The switch is its user's.
     expect(find(root, '.facts > div:last-child').querySelector('button')).toBeNull()
     expect(root.querySelector('details')).toBeNull()
     expect(find<HTMLButtonElement>(root, '.foot button').disabled).toBe(true)
-    expect(hints(root)).toEqual(['It is still online: only its user and admins can kick it. Once it is offline, anyone can.'])
+    expect(hints(root)).toEqual(['It is still online: in a public group only its user and admins can kick it. Once it is offline, anyone can.'])
+    const quiet = await pane(agent('a-1', { name: 'codex-one', owner: person('u-2', 'chen'), presence: 'offline' }))
+    expect([quiet.querySelector('.foot button'), hints(quiet)]).toEqual([null, []])
   })
 
   it('a public agent, a session that ended, one in no group, and one that cannot be read', async () => {
-    const shared = await pane(agent('a-1', { public: true, owner: person('u-2', 'chen') }), { tab: 'chats' })
+    const shared = await pane(agent('a-1', { public: true, owner: person('u-2', 'chen'), groups: [{ id: 'g-pub', name: 'Group', called: 'a-1' }] }), { tab: 'chats' })
     expect(text(find(shared, '.facts > div:last-child'))).toBe('Public agent Yes, everybody can use it')
     expect([text(find(shared, '.foot .btn')), hints(shared)]).toEqual(['See all its messages', ["To add it to a group or take it out of one, go to that group’s details."]])
 
@@ -1320,7 +1396,8 @@ describe('the pane with an agent\'s data', () => {
     expect([await offered(false), await offered(true)]).toEqual([['Remove this agent'], []])
 
     const nowhere = await pane(agent('a-1', { groups: [] }))
-    expect([text(find(nowhere, 'h3')), text(find(nowhere, '.groups li'))]).toEqual(['0 groups', 'In no group.'])
+    // It may be in one that this user does not see.
+    expect([text(find(nowhere, 'h3')), nowhere.querySelector('.groups li')]).toEqual(['No group that you can see', null])
 
     const unknown = await pane(null)
     expect(text(find(unknown, 'p.facts'))).toBe(t('common.loading'))

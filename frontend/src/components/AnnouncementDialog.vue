@@ -48,7 +48,7 @@ const followed = ref(false)
 watch(current, (now, before) => {
   if (!open.value || busy.value || now?.id === before?.id) return
   if (draft.value.to !== (before?.id ?? '') || text.value !== (before?.text ?? '')) return
-  Object.assign(draft.value, { text: now?.text ?? '', to: now?.id ?? '' })
+  Object.assign(draft.value, { text: now?.text ?? '', to: now?.id ?? '', began: now?.text ?? '' })
   followed.value = true
   if (!now) void load(PAGES)
   void nextTick(() => field.value?.setSelectionRange(0, 0))
@@ -98,7 +98,7 @@ watch(
     versions.value = null
     followed.value = false
     spoken.value = ''
-    if (!drafts.messages.has(key.value)) drafts.messages.set(key.value, { text: current.value?.text ?? '', to: current.value?.id ?? '', toName: '' })
+    if (!drafts.messages.has(key.value)) drafts.messages.set(key.value, { text: current.value?.text ?? '', to: current.value?.id ?? '', toName: '', began: current.value?.text ?? '' })
     if (!draft.value.to) void load(PAGES)
   },
   { immediate: true },

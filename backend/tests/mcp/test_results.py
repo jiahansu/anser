@@ -26,7 +26,7 @@ _ME = Caller(uuid4(), "a-33333333", _KEY, _NAME, "antigravity", uuid4())
 _STANDING = Caller(uuid4(), "a-33333333", None, _NAME, "hermes", None)
 _AGENT = {"id": "a-22222222", "brand": "antigravity", "owner_name": _NAME}
 _SENDERS = {
-    "hub": Origin(ActorType.SYSTEM, "Yanshu"),
+    "hub": Origin(ActorType.SYSTEM, "Anser"),
     "colleague": Origin(ActorType.USER, _NAME, email="x" * 52 + "@example.com"),
     "own user": Origin(ActorType.USER, "Ann", email="ann@example.com", is_your_user=True),
     # Beside its longer note: a person who is not the user of a public session.
@@ -73,28 +73,26 @@ def test_estimate_covers_the_rendered_message(sender: Origin, text: str) -> None
             assert rendered <= inbox.cost(item), (kind, rendered, inbox.cost(item))
 
 
-def _saving(address: int, *, moves: bool = False) -> results.Body:
-    """For a hub whose address has that many characters. A message that brings a new key never brings `moves`: the old file
+def _saving(address: int, *, old: str | None = None) -> results.Body:
+    """For a hub whose address has that many characters. A message that brings a new key never brings `old`: that file
     went with the old key. One shown again after the save can."""
     url = "https://" + "c" * (address - len("https://")) + ids.KEY_LINK_PATH + "k" * 43
-    command = key_file._save_command("k7q4m2x9bx6t", url, "k7q4m2x9bx6t" if moves else None)
-    return {"save_with": command, "save_note": texts.save_note(60, moves=moves)}
+    command = key_file._save_command("k7q4m2x9bx6t", url, f"{old}/k7q4m2x9bx6t/agent.key" if old else None)
+    return {"save_with": command, "save_note": texts.save_note(60, old=old)}
 
 
-def _with_the_key(messages: list[Item], *, more: bool, moves: bool = False) -> results.Body:
+def _with_the_key(messages: list[Item], *, more: bool, old: str | None = None) -> results.Body:
     """The largest result that also has the agent save its key."""
     say = {"more": more, "checked": False, "direct": True, "again": True, "stranger": True, "in_private": True}
     return {
-        "for_agent": texts.for_agent("a-33333333", _NAME),
+        "for_agent": texts.FOR_AGENT,
         "status": "messages",
         "messages": [results.inbox_message(item, _ME) for item in messages],
         "more": True,
         "next": texts.handle(10**7, **say, save="first" if more else "last"),
         "agent_id": "a-33333333",
         "agent_key": _KEY,
-        "groups": [],
-        "groups_left_out": 999,
-    } | _saving(60, moves=moves)
+    } | _saving(60, old=old)
 
 
 def test_what_saves_the_key_stays_within_its_estimate() -> None:
@@ -107,9 +105,9 @@ def test_what_saves_the_key_stays_within_its_estimate() -> None:
     assert inbox.cost(replace(item, saves_key=True)) - inbox.cost(item) == inbox.SAVE_BYTES
 
 
-@pytest.mark.parametrize("moves", [True, False])
+@pytest.mark.parametrize("old", [f"~/{key_file.EARLIER}", key_file.EARLIER, None])
 @pytest.mark.parametrize("more", [True, False])
-def test_a_full_batch_that_saves_the_key_keeps_it(more: bool, moves: bool) -> None:
+def test_a_full_batch_that_saves_the_key_keeps_it(more: bool, old: str | None) -> None:
     """The approval first, then messages up to the last byte of the batch."""
     own = replace(_item(_SENDERS["hub"], "x" * 900), fields=None, saves_key=True)
     batch, room = [own], inbox.MAX_BYTES - inbox.cost(own)
@@ -118,7 +116,7 @@ def test_a_full_batch_that_saves_the_key_keeps_it(more: bool, moves: bool) -> No
         batch.append(replace(empty, text="x" * min(700, room - inbox.cost(empty))))
         room -= inbox.cost(batch[-1])
     assert inbox.MAX_BYTES - inbox.cost(empty) <= sum(map(inbox.cost, batch)) <= inbox.MAX_BYTES
-    fitted = results.fit(_with_the_key(batch, more=more, moves=moves))
+    fitted = results.fit(_with_the_key(batch, more=more, old=old))
     assert fitted["agent_key"] == _KEY and fitted["save_with"] and fitted["save_note"]
     assert results.size(fitted | {"unread": 999_999}) <= results.LIMIT, results.size(fitted)
 
@@ -182,14 +180,14 @@ def _first_approval() -> Item:
     }
     member = {"id": "a-22222222", "name": _NAME, "brand": "antigravity", "presence": "listening", "owner_name": _NAME}
     announcement = _announcement(_SENDERS["lead"]).for_agent(standing=False)
-    shown = [member] * (inbox.member_room(announcement) // len(json.dumps(member, ensure_ascii=False).encode()))
+    shown = [member] * (inbox.member_room(announcement, private=True) // len(json.dumps(member, ensure_ascii=False).encode()))
     facts = {
         "other_members": shown,
         "other_members_left_out": 999,
         "paused": True,
         "announcement": announcement,
     }
-    text = core_texts.for_agents(event) + core_texts.for_new_member(event, "a-33333333", facts)
+    text = core_texts.for_agents(event) + core_texts.for_new_member(event, "a-33333333", facts, private=True)
     return replace(_item(_SENDERS["hub"], text), to=None, fields=facts, saves_key=True)
 
 
@@ -217,15 +215,13 @@ def test_what_stands_around_the_messages_fits() -> None:
         for checked in (True, False)
     ]
     around = {
-        "for_agent": texts.for_agent("a-33333333", _NAME),
+        "for_agent": texts.FOR_AGENT,
         "status": "messages",
         "messages": [],
         "more": True,
         "next": max(longest, key=len),
         "agent_id": "a-33333333",
         "agent_key": _KEY,
-        "groups": [],
-        "groups_left_out": 999,
         "unread": 999_999,
     }
     assert results.size(around) <= results.LIMIT - inbox.MAX_BYTES
@@ -272,14 +268,13 @@ def test_the_largest_answers_fit_with_the_key() -> None:
     """A session agent must not lose its key over the answers of its user."""
     item = _largest_answer(_SENDERS["colleague"])
     body = {
-        "for_agent": texts.for_agent("a-33333333", _NAME),
+        "for_agent": texts.FOR_AGENT,
         "status": "messages",
         "messages": [results.inbox_message(item, _ME)],
         "more": True,
         "next": texts.handle(10**7, more=True, checked=False, direct=False, again=True),
         "agent_id": "a-33333333",
         "agent_key": _KEY,
-        "groups": [{"id": "g-222222222222", "name": _NAME, "your_name": _NAME, "lead": None}],
     }
     fitted = results.fit(body)
     assert fitted["agent_key"] == _KEY and results.size(fitted | {"unread": 999_999}) <= results.LIMIT, results.size(fitted)
@@ -295,7 +290,6 @@ def test_the_largest_form_can_be_printed() -> None:
         forms.take(text + "字", questions=asked)
     body = {
         "question_id": "q-22222222",
-        "status": "open",
         "asked": {"name": _NAME},
         "group": {"id": "g-222222222222", "name": "群" * checks.MAX_NAME},
         "print": forms.printed(text, form, "https://" + "x" * 80 + ".example.com"),
@@ -330,14 +324,13 @@ def test_the_computers_names_make_room_for_the_members() -> None:
     assert max(results.size(body) for body in (few, full, over)) <= results.LIMIT - 20
 
 
-def test_fit_drops_groups_then_context_then_the_key(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_fit_drops_context_then_the_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(results, "LIMIT", 600)
-    body = {"messages": ["m" * 300], "agent_key": _KEY, "groups": [{"name": "g" * 100}] * 3, "context": ["c" * 100] * 4}
+    body = {"messages": ["m" * 300], "agent_key": _KEY, "context": ["c" * 100] * 4}
     fitted = results.fit(body)
     assert results.size(fitted) <= 600 and fitted["agent_key"] == _KEY and fitted["messages"] == body["messages"]
-    assert fitted["groups"] == [] and fitted["groups_left_out"] == 3
     assert fitted["context"] == ["c" * 100] and fitted["context_left_out"] == 3
     # Nothing left to drop but the key: it goes, and the result says how to get it back.
-    large = {"messages": ["m" * 700], "agent_key": _KEY, "save_with": "curl", "save_note": "once", "groups": []}
+    large = {"messages": ["m" * 700], "agent_key": _KEY, "save_with": "curl", "save_note": "once"}
     huge = results.fit(large)
-    assert huge.keys() == {"messages", "groups", "key_note"} and "whoami" in huge["key_note"]
+    assert huge.keys() == {"messages", "key_note"} and "whoami" in huge["key_note"]

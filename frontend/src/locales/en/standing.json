@@ -52,8 +52,8 @@
     },
     "steps": {
       "label": "Setup steps for Hermes",
-      "untried": "These steps were written from the source code of {name}. We have not run them ourselves yet: when you are done, ask it something first, and let others use it once it answers.",
-      "limit": "Once it has answered, limit its key to its IP address with “{sources}” above: if the key ever leaks, it is of no use anywhere else."
+      "tried": "We have followed these steps with {name} 1.1.1. When you are done, ask it something first, and let others use it once it answers.",
+      "limit": "Once it has answered, limit its key to its IP address with “{sources}” in its menu: if the key ever leaks, it is of no use anywhere else."
     }
   }
 }

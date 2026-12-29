@@ -2,9 +2,11 @@
 /** Ionic modal as a small centred dialog: focus trap, Escape, backdrop and focus return come from Ionic. */
 import { IonModal } from '@ionic/vue'
 import { onBeforeUnmount, ref } from 'vue'
+import { t } from '../i18n/index.ts'
+import AppIcon from './AppIcon.vue'
 
 const open = defineModel<boolean>('open', { required: true })
-/** `sticky`: only its own button closes it. `wide`: for a picture. */
+/** `sticky`: only its own button closes it. `wide`: for a picture; a cross at its top right closes it, no button in its foot. */
 defineProps<{ title: string; sticky?: boolean; wide?: boolean }>()
 /** Gone from the screen. Until then Ionic keeps the focus inside, so only now can it be sent somewhere else. */
 const emit = defineEmits<{ closed: [] }>()
@@ -28,7 +30,11 @@ onBeforeUnmount(() => body.value?.closest('ion-modal')?.remove())
 <template>
   <IonModal :is-open="open" :backdrop-dismiss="!sticky" :aria-label="title" class="dialog" :class="{ wide }" @did-present="onShown" @did-dismiss="onClosed">
     <div ref="body" class="dialog-body">
-      <h2 tabindex="-1">{{ title }}</h2>
+      <div v-if="wide" class="dialog-head">
+        <h2 tabindex="-1">{{ title }}</h2>
+        <button type="button" class="btn plain icon-only" :aria-label="t('common.action.close')" @click="open = false"><AppIcon name="close" :size="24" /></button>
+      </div>
+      <h2 v-else tabindex="-1">{{ title }}</h2>
       <slot />
     </div>
   </IonModal>
@@ -72,9 +78,28 @@ ion-modal.dialog.show-modal ~ ion-modal.dialog.modal-default {
   padding: 1.25rem;
   overflow-y: auto;
 }
-/* Its buttons stay in view while it scrolls: this room is theirs. */
+/* Its cross and its buttons stay in view while it scrolls: this room is theirs. */
 .wide .dialog-body {
-  padding-bottom: 0;
+  padding-block: 0;
+}
+.dialog-head {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: start;
+  gap: 0.75rem;
+  margin: 0 -1.25rem -0.625rem;
+  padding: 1.25rem 1.25rem 0.625rem;
+  background: var(--white);
+}
+.dialog-head h2 {
+  flex: 1;
+  min-width: 0;
+}
+/* The cross itself, not its room for the finger, stands at the edge. */
+.dialog-head .btn {
+  margin: -0.5rem -0.625rem -0.5rem 0;
 }
 .dialog-body h2 {
   font-size: 1.25rem;

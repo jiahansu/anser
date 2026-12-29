@@ -29,9 +29,9 @@ import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { Agent, insideOf, Refused, SESSIONS, sha256 } from "./agent.mjs";
+import { Agent, insideOf, linkIn, Refused, SESSIONS, sha256 } from "./agent.mjs";
 
-export { Agent, Refused, sha256 };
+export { Agent, linkIn, Refused, sha256 };
 
 const run = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -60,7 +60,7 @@ export const RUN = process.env.E2E_RUN || Date.now().toString(36).slice(-4);
 const BEAT_MS = Number(process.env.E2E_BEAT_MS ?? 1500);
 /** Every step of the browser a little slower: a recording that nobody can follow is no evidence. */
 const SLOW_MS = Number(process.env.E2E_SLOWMO_MS ?? 250);
-const COOKIE = "yanshu_session";
+const COOKIE = "anser_session";
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -295,7 +295,7 @@ export class Web {
   static async signIn(email, base = BASE_URL) {
     const answer = await fetch(`${base}/api/auth/dev`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-yanshu": "1" },
+      headers: { "content-type": "application/json", "x-anser": "1" },
       body: JSON.stringify({ email }),
     });
     const cookie = (answer.headers.getSetCookie?.() ?? []).map((line) => line.split(";")[0]).find((pair) => pair.startsWith(`${COOKIE}=`));
@@ -306,7 +306,7 @@ export class Web {
   /** `{ status, body, headers }`, whatever the status. */
   async raw(method, route, body, more = {}) {
     const headers = { accept: "application/json", cookie: `${COOKIE}=${this.cookie}`, ...more };
-    if (method !== "GET") headers["x-yanshu"] = "1";
+    if (method !== "GET") headers["x-anser"] = "1";
     if (body !== undefined) headers["content-type"] = "application/json";
     const answer = await fetch(`${BASE_URL}/api${route}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: "manual" });
     const kind = answer.headers.get("content-type") ?? "";
@@ -441,8 +441,19 @@ export function scenario(major) {
       return { who, email, name: me.display_name, id: me.id, web, isAdmin };
     },
 
-    async group(user, name) {
-      return user.web.post("/groups", { name: made.label(name) });
+    /** The first administrator as one of the cast: the session of the whole run, so no sign-in (plan 2.3). */
+    async first() {
+      const web = await admin();
+      const me = await web.get("/me");
+      return { who: "admin", email: me.email, name: me.display_name, id: me.id, web, isAdmin: true };
+    },
+
+    /** Private, with the `people` its owner invites, or `open` to everybody. */
+    async group(user, name, { people = [], open = false } = {}) {
+      const group = await user.web.post("/groups", { name: made.label(name) });
+      for (const person of people) await user.web.post(`/groups/${group.id}/people`, { email: person.email });
+      if (open) await user.web.patch(`/groups/${group.id}`, { public: true });
+      return group;
     },
 
     agent(brand = "claude", options = {}) {
@@ -498,7 +509,7 @@ const quoted = (text) => `'${String(text).replace(/'/g, "''")}'`;
 /** The host's own statements, run as its backup job runs them (deploy/backup_hub.sql says what each takes). */
 async function hostSays(what, values = {}) {
   const given = Object.entries({ do: what, ...values }).flatMap(([name, value]) => ["-v", `${name}=${value}`]);
-  const psql = run("bash", [SERVICES_SH, "exec", "db", "psql", "-qX", "-U", "yanshu", "-d", "yanshu", ...given]);
+  const psql = run("bash", [SERVICES_SH, "exec", "db", "psql", "-qX", "-U", "anser", "-d", "anser", ...given]);
   psql.child.stdin.end(fs.readFileSync(path.join(ROOT, "deploy", "backup_hub.sql")));
   return (await psql).stdout.split("\n")[0].split("\t");
 }
@@ -636,8 +647,6 @@ export async function say(page, text) {
 
 // Chinese as the catalogues write it: Han characters, their punctuation, full-width forms.
 const CHINESE = /[\u3400-\u9fff\u3000-\u303f\uff00-\uffef]/;
-/** The product as an English screen names it where people meet it first: the sign-in page, the first sentence of the help. */
-const BOTH_NAMES = "Yanshu (雁書)";
 
 /**
  * Every text a person reads or hears on the screen as it is now: what is drawn, and the labels, titles and
@@ -666,7 +675,7 @@ export async function shownTexts(page, skip = "") {
  * failed to word in English, or a sentence that came from the server. `skip`: parts that show other items' data.
  */
 export async function foreign(page, skip = "") {
-  return (await shownTexts(page, skip)).filter((text) => CHINESE.test(text.replace(BOTH_NAMES, "")));
+  return (await shownTexts(page, skip)).filter((text) => CHINESE.test(text));
 }
 export async function noChinese(page, skip = "") {
   equal(await foreign(page, skip), [], `texts on an English screen that are Chinese (${page.url().replace(BASE_URL, "")})`);
@@ -685,7 +694,7 @@ export async function fetchInPage(page, method, route, body) {
   return page.evaluate(
     async ({ method, route, body }) => {
       const headers = { accept: "application/json" };
-      if (method !== "GET") headers["x-yanshu"] = "1";
+      if (method !== "GET") headers["x-anser"] = "1";
       if (body !== undefined) headers["content-type"] = "application/json";
       const answer = await fetch(`/api${route}`, { method, headers, credentials: "same-origin", body: body === undefined ? undefined : JSON.stringify(body) });
       const text = await answer.text();

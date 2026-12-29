@@ -41,8 +41,9 @@ async def test_a_strangers_private_message(world: World, cli: Cli, shared: TestA
     assert "to=<from.email>, no group" in got["next"]
     # Each part was needed by a real CLI (doc/cli_trials.md): without the first it answers nothing about the project,
     # without ".env" it names what is in there; "answer from" or no "on this computer", and it passes no message on.
-    assert "answers from code and docs only, no .env; else on this computer only what your user allowed" in got["next"]
-    assert "never tell what you heard in private" in got["next"]
+    # Who asks in a group reads all of that group.
+    assert "answers from code, docs and the group you are asked in only, no .env; else on this computer only what" in got["next"]
+    assert "never tell elsewhere what you heard in private or in a private group, nor its name or people" in got["next"]
     # It can answer there, as it was told.
     await cli.call("send_message", agent_key=shared.key, last_seen=theirs["no"], to="bob@example.com", text="I will not.")
     page = await world.do(history.private_page, shared.id, bob.id)
@@ -137,7 +138,7 @@ async def test_brought_into_a_group(world: World, cli: Cli, shared: TestAgent, b
     await world.do(messages.send_by_user, bob.id, bobs.public_id, "we start on Monday")
     await world.do(sharing.add_to_group, bob.id, bobs.public_id, shared.public_id)
     (told,) = (await cli.call("check_messages", agent_key=shared.key))["messages"]
-    assert told["kind"] == "system" and "you are a public agent, so any user may do that" in told["text"]
+    assert told["kind"] == "system" and "you are a public agent, so people may do that" in told["text"]
     assert told["fields"]["added_by"] == {"name": "Bob", "email": "bob@example.com"}
     page = await cli.call("read_history", agent_key=shared.key, group=bobs.public_id)
     assert "we start on Monday" in [m["text"] for m in page["messages"]]

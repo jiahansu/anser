@@ -91,7 +91,10 @@ async def test_where_an_agent_runs(browser: OpenBrowser, world: World) -> None:
             for value in ("0199b2c4", "mbp-of-ann", "203.0.113.7", "connection", "session_id", "host_name"):
                 assert value not in text, (path, value)
     # A removal takes the id at once. Where it ran stays for a while: whoever removed it may want to know.
-    assert await shown(ann) == (host, facts | {"session_id": None, "session_linked": False}) and await shown(bob) == (host, None)
+    assert await shown(ann) == (host, facts | {"session_id": None, "session_linked": False})
+    # Out of every group: only its user finds it.
+    for reader in (bob, boss):
+        await reader.refused(404, "AGENT_NOT_FOUND", "GET", f"/agents/{agent.public_id}")
 
 
 async def test_sessions_that_are_over_are_listed_on_request_only(browser: OpenBrowser, world: World) -> None:
@@ -349,11 +352,13 @@ async def test_an_agent_in_no_group_is_removed_too(browser: OpenBrowser, world: 
     fake_clock.advance(days=8)
     await world.sweep()
     ann, boss = await browser(user), await browser(root)
-    for agent, browser_of in ((left, ann), (kicked, boss), (lapsed, ann)):
+    for agent in (left, kicked, lapsed):
         before = await ann.get(f"/agents/{agent.public_id}")
         assert (before["groups"], before["ended"], before["removed"]) == ([], True, False)
         await world.begin(agent)  # its key is as good as ever
-        await browser_of.post(f"/agents/{agent.public_id}/remove")
+        # An administrator finds only what is in a group that they see.
+        await boss.refused(404, "AGENT_NOT_FOUND", "POST", f"/agents/{agent.public_id}/remove")
+        await ann.post(f"/agents/{agent.public_id}/remove")
         after = await ann.get(f"/agents/{agent.public_id}")
         assert (after["ended"], after["removed"]) == (True, True)
         async with refused(Code.INVALID_KEY):
@@ -373,20 +378,27 @@ async def test_the_runbook_for_a_lost_computer(browser: OpenBrowser, world: Worl
 
     await boss.post(f"/admin/users/{user.id}/disable")
     await lost.refused(401, "AUTH_REQUIRED", "GET", "/connect/code")
-    # Still disabled: the administrator finds all of them, and takes each away.
-    found = [a for a in (await boss.get("/agents", ended="true"))["items"] if a["owner"]["id"] == str(user.id)]
-    assert {(a["name"], a["ended"], a["removed"]) for a in found} == {("in-use", True, False), ("ended", True, False)}
-    for agent in found:
-        await boss.post(f"/agents/{agent['id']}/remove")
-
+    for agent in (in_use, ended):
+        async with refused(Code.USER_NOT_ACTIVE):
+            await world.begin(agent)
+    # They are in no group now: with the account their keys work again, for nothing but that user's own chat.
     await boss.post(f"/admin/users/{user.id}/enable")
     await lost.refused(401, "AUTH_REQUIRED", "GET", "/connect/code")
+    async with refused(Code.NOT_A_MEMBER):
+        await world.send(in_use, group)
+
+    # On another computer the user finds all of them, and takes each away.
+    again = await browser(user)
+    found = [a for a in (await again.get("/agents", ended="true"))["items"] if a["owner"]["id"] == str(user.id)]
+    assert {(a["name"], a["ended"], a["removed"]) for a in found} == {("in-use", True, False), ("ended", True, False)}
+    for agent in found:
+        await again.post(f"/agents/{agent['id']}/remove")
     for agent in (in_use, ended):
         async with refused(Code.INVALID_KEY):
             await world.begin(agent)
     async with refused(Code.INVALID_CONNECT_CODE):
         await world.request(user, group, "thief", code=seen)
-    assert (await (await browser(user)).get("/connect/code"))["connect_code"] != seen
+    assert (await again.get("/connect/code"))["connect_code"] != seen
 
 
 async def test_an_administrator_removes_any_session_agent(browser: OpenBrowser, world: World) -> None:
@@ -502,7 +514,7 @@ async def test_an_agent_that_lost_its_key_asks_to_be_recognised(browser: OpenBro
 
 
 async def wake(browser: Browser, key: str, ip: str | None = None, **query: str) -> Any:
-    """What the script on the agent's machine does: no cookie, no X-Yanshu header."""
+    """What the script on the agent's machine does: no cookie, no X-Anser header."""
     headers = {"authorization": f"Bearer {key}"}
     client = Browser(browser.app, ip=ip) if ip else browser
     answer = await client.http.get("/api/agent/wake", headers=headers, params=query)
@@ -667,7 +679,7 @@ async def test_wake(browser: OpenBrowser, world: World, fake_clock: FakeClock) -
     helper = await world.standing(boss_user, group)
     await world.go_offline(helper)
     visitor = await browser(None)
-    del visitor.http.headers["x-yanshu"]
+    del visitor.http.headers["x-anser"]
 
     assert await wake(visitor, helper.key) == (200, {"wake": False, "unread": 0, "next": None})
     # Asking counts as being there.

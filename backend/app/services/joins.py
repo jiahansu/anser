@@ -5,6 +5,7 @@ The user decides by tapping one of three codes: the one the agent showed approve
 """
 
 import ipaddress
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -13,11 +14,12 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock, ids
-from app.db import advisory_lock, lock_agent, lock_agents, lock_group, lock_groups
+from app.db import advisory_lock, lock_agent, lock_agents, lock_group, lock_groups, lock_groups_with_members
 from app.errors import Code, DomainError
 from app.events import HintType, send_hint, wake_agents
 from app.models import Agent, Group, Membership, MemberStatus, RequestKind, User
 from app.services import (
+    access,
     checks,
     connect_codes,
     groups,
@@ -39,6 +41,7 @@ from app.settings import get_settings
 from app.texts import Event
 
 _HOUR = timedelta(hours=1)
+_WITH_CODE = " If it is a private group: also ask for your user's connect code and pass it."
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,10 +188,16 @@ async def request(
         bound = await identity.by_session(session, creds.session_hash) if known is None and creds.session_hash else None
         if bound is not None and bound.approved_at is not None and bound.user_id == user.id:
             raise _already(bound, creds)
-        group = await groups.resolve(session, group_ref, candidates=approved) if group_ref is not None else None
+        # What the user sees whose code came along. With its key alone an agent finds its own groups and the public ones: whoever
+        # talks to it must not learn from it which private groups its user is in.
+        proven = user.id if not approved or wish is not None else None
+        viewer = access.Joining(proven, known.id if known else None)
+        group = await access.find_group(session, viewer, group_ref, candidates=approved) if group_ref is not None else None
     except DomainError as error:
         # Guessing group names costs attempts too.
         error.persist = True
+        if error.code == Code.GROUP_NOT_FOUND and approved and wish is None:
+            error.message += _WITH_CODE
         raise
 
     # Keeps the count of this user's waiting requests steady until the commit.
@@ -200,7 +209,7 @@ async def request(
         refusal.persist = True
         raise refusal
     if group:
-        group = await groups.lock_live(session, group.id)
+        group = await access.lock_group(session, viewer, group.id)
     agent = None
     if known is not None:
         agent = await identity.bind(session, known, creds)
@@ -229,6 +238,8 @@ async def request(
             raise _already(bound, creds)
     # Still held, by an approved agent of another user: the id is no hint for the new agent, and no reason to refuse it.
     hint = creds.session_hash if bound is None else None
+    if known is not None and known.public and group is None:
+        groups.refuse_public(known, "create")
     await _check_budget(session, user, approved, creds.client_ip)
     await _names_no_code(session, user, name, wanted)
 
@@ -247,9 +258,8 @@ async def request(
         )
         session.add(agent)
         await session.flush()
-    if aliased:
-        agent.own_name = own_name
-    else:
+    if agent.approved_at is None:
+        # Afterwards a name holds in its group alone: one chosen for a private group is no business of the others.
         agent.name = own_name
     group_id = group.id if group else None
     agent.client_version = creds.client_version or agent.client_version
@@ -285,7 +295,7 @@ def codes_of(membership: Membership) -> list[str]:
 async def approve(session: AsyncSession, user_id: UUID, join_id: UUID, code: str) -> Membership:
     """`code`: the one the user tapped. The request's own code approves; any other rejects the request for good
     (`WRONG_CODE`, and the rejection stays): one careless tap must not let a stranger in. The agent may ask again."""
-    membership, group, agents = await _lock_pending(session, user_id, join_id)
+    membership, group, agents, elsewhere = await _lock_pending(session, user_id, join_id)
     agent = agents[membership.agent_id]
     actor = oplog.by_user(user_id)
     now = clock.now()
@@ -300,8 +310,13 @@ async def approve(session: AsyncSession, user_id: UUID, join_id: UUID, code: str
         )
     if membership.kind == RequestKind.RECOGNISE:
         return await _recognise(session, membership, agent)
+    if group and not await access.sees(session, access.Person(user_id), group.id):
+        # Out of the group, or the group is gone, since it was asked for.
+        await _close(session, membership, group, agent, MemberStatus.REJECTED, Event.JOIN_REJECTED, reason="out")
+        _log(session, oplog.SYSTEM, Action.JOIN_REJECTED, membership, group, reason="out")
+        raise _no_request(persist=True)
     if group is None:
-        group = await groups.add(session, membership.new_group_name or "", actor, agent_id=agent.id)
+        group = await groups.add(session, membership.new_group_name or "", actor, user_id, agent_id=agent.id)
         membership.group_id = group.id
     membership.status = MemberStatus.ACTIVE
     membership.joined_at = now
@@ -325,15 +340,16 @@ async def approve(session: AsyncSession, user_id: UUID, join_id: UUID, code: str
     # `agents`: the members so far and the new one, which is exactly who is in the group now.
     await post.announce(session, group, agents, event)
     if membership.public and not agent.public:
-        await public.publish(session, agent, user)
+        await public.publish(session, agent, user, elsewhere)
+        await send_hint(session, HintType.AGENT, agent_id=agent.public_id, users=await access.watchers_of(session, agent))
     await hint_join(session, membership)
     await groups.hint_group(session, group)
-    await send_hint(session, HintType.AGENT, agent_id=agent.public_id)
+    await groups.hint_member(session, group, agent)
     return membership
 
 
 async def reject(session: AsyncSession, user_id: UUID, join_id: UUID) -> Membership:
-    membership, group, agents = await _lock_pending(session, user_id, join_id)
+    membership, group, agents, _ = await _lock_pending(session, user_id, join_id)
     await _close(session, membership, group, agents[membership.agent_id], MemberStatus.REJECTED, Event.JOIN_REJECTED)
     _log(session, oplog.by_user(user_id), Action.JOIN_REJECTED, membership, group)
     return membership
@@ -373,6 +389,14 @@ async def replace_code(session: AsyncSession, user_id: UUID) -> connect_codes.Is
     return issued
 
 
+async def close_outsider(session: AsyncSession, request: Membership, group: Group, agents: Mapping[UUID, Agent]) -> None:
+    """The user of this request is not in the private group (any more). The group must be locked, and the agent, but for one that
+    asked a moment ago."""
+    agent = agents.get(request.agent_id) or await lock_agent(session, request.agent_id)
+    await _close(session, request, group, agent, MemberStatus.REJECTED, Event.JOIN_REJECTED, reason="out")
+    _log(session, oplog.SYSTEM, Action.JOIN_REJECTED, request, group, reason="out")
+
+
 async def withdraw(session: AsyncSession, membership: Membership, group: Group | None) -> None:
     """By the agent itself, or because its user changed. The agent must be locked."""
     membership.status = MemberStatus.LEFT
@@ -400,7 +424,12 @@ async def pending_for(session: AsyncSession, user_id: UUID, browser_ip: str | No
         select(Membership, Agent, Group)
         .join(Agent, Agent.id == Membership.agent_id)
         .outerjoin(Group, Group.id == Membership.group_id)
-        .where(Membership.user_id == user_id, Membership.status == MemberStatus.PENDING, Membership.expires_at > clock.now())
+        .where(
+            Membership.user_id == user_id,
+            Membership.status == MemberStatus.PENDING,
+            Membership.expires_at > clock.now(),
+            or_(Membership.group_id.is_(None), access.sees_group(access.Person(user_id))),
+        )
         .order_by(Membership.id)
     )
     rows = [(m, a, g) for m, a, g in (await session.execute(query))]
@@ -482,7 +511,7 @@ async def _recognise(session: AsyncSession, membership: Membership, agent: Agent
     _log(session, oplog.by_user(membership.user_id), Action.RECOGNISED, membership, None)
     await post.tell(session, Chat(agent, membership.user_id), agent, agent.name, {"type": Event.RECOGNISED})
     await hint_join(session, membership)
-    await send_hint(session, HintType.AGENT, agent_id=agent.public_id)
+    await send_hint(session, HintType.AGENT, agent_id=agent.public_id, users=await access.watchers_of(session, agent))
     return membership
 
 
@@ -604,7 +633,7 @@ async def _own_open_request(
     else:
         try:
             # Its own group wins over others of the same name.
-            group = await groups.resolve(session, group_ref, member_id=agent.id, candidates=False)
+            group = await access.find_group(session, access.Within(agent.id), group_ref)
         except DomainError:
             return None
         found = await groups.membership(session, group.id, agent.id)
@@ -662,20 +691,31 @@ async def free_code(session: AsyncSession) -> str:
 
 async def _lock_pending(
     session: AsyncSession, user_id: UUID, join_id: UUID
-) -> tuple[Membership, Group | None, dict[UUID, Agent]]:
-    """The request, its group and the group's active agents with the asking one, all locked."""
+) -> tuple[Membership, Group | None, dict[UUID, Agent], list[tuple[Group, dict[UUID, Agent]]]]:
+    """The request, its group and the group's active agents with the asking one; if its agent asks to become public, also the
+    groups that it is in already, with their active agents. All locked."""
     membership = await session.get(Membership, join_id)
     if membership is None or membership.user_id != user_id:
-        raise DomainError(Code.JOIN_NOT_FOUND, "There is no such request for you.")
-    if membership.group_id:
-        group, agents = await post.lock_with_members(session, membership.group_id, membership.agent_id)
-    else:
-        group, agents = None, await lock_agents(session, [membership.agent_id])
+        raise _no_request()
+    own = {membership.group_id} if membership.group_id else set()
+    places = select(Membership.group_id).where(
+        Membership.agent_id == membership.agent_id, Membership.status == MemberStatus.ACTIVE
+    )
+    others = set(await session.scalars(places)) - own if membership.public else set()
+    groups_of, active, locked = await lock_groups_with_members(session, own | others, membership.agent_id)
+    here = {group_id: {i: locked[i] for i in ids} for group_id, ids in active.items()}
+    group = groups_of[membership.group_id] if membership.group_id else None
+    agents = here.get(membership.group_id, {}) | {membership.agent_id: locked[membership.agent_id]}
+    elsewhere = [(groups_of[i], here[i]) for i in groups_of if i in others and membership.agent_id in here[i]]
     await session.refresh(membership)
     if membership.status != MemberStatus.PENDING or _overdue(membership):
         status = MemberStatus.EXPIRED if membership.status == MemberStatus.PENDING else membership.status
         raise DomainError(Code.JOIN_CLOSED, f"This request is already {status}.", status=status)
-    return membership, group, agents
+    return membership, group, agents, elsewhere
+
+
+def _no_request(*, persist: bool = False) -> DomainError:
+    return DomainError(Code.JOIN_NOT_FOUND, "There is no such request for you.", persist=persist)
 
 
 async def _close(
@@ -694,10 +734,12 @@ async def _close(
     if membership.kind != RequestKind.RECOGNISE:
         # In the private chat: a group does not need to know who did not get in. A refused "recognise again" changes
         # nothing and tells nothing: whoever asked holds no key.
+        # The name of now is for who is in the group now.
+        named = group is None or await access.sees(session, access.Person(membership.user_id), group.id)
         told = {
             "type": event,
             "group_id": group.public_id if group else None,
-            "group": group.name if group else membership.new_group_name,
+            "group": (group.name if group else membership.new_group_name) if named else None,
             "name": membership.name,
             **facts,
         }

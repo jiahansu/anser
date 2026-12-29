@@ -1,29 +1,41 @@
 """What `restore` and `rollback` do to a dump before it goes live (deploy/host.sh, `unrepeat`): a counter that went back
-with the dump gives out no key and no connect code a second time. With real dumps: deploy/tests/run.sh, group real."""
+with the dump gives out no key and no connect code a second time, and a group that was public that day is shut. With real dumps:
+deploy/tests/run.sh, groups real and private."""
 
 import asyncio
 import re
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from typing import Any
 
+import asyncpg
 import pytest
 from sqlalchemy import func, select, update
 
 from app.errors import Code
-from app.models import Agent, KeyLink, User, WebSession
-from app.services import calls, connect_codes, key_file, standing, users, web_sessions
+from app.models import Agent, Group, KeyLink, OpsStatus, User, WebSession
+from app.services import calls, connect_codes, group_people, groups, key_file, oplog, standing, users, web_sessions
 from app.services.identity import Credentials
 from tests.support import World, refused
 
 HOST = Path(__file__).parents[3] / "deploy/host.sh"
-type Load = Callable[[], Awaitable[None]]
+type Load = Callable[[], Awaitable[str | None]]
+
+
+def block() -> tuple[str, str]:
+    """What `host.sh` has psql run, without a word for psql alone: what it does, and what it then tells whoever runs it."""
+    found = re.search(r"^unrepeat\(\) \{.*?<<'SQL'\n(.*?)^SQL$", HOST.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL)
+    assert found
+    does, _, says = found[1].partition("END $$;\n")
+    assert says and "\\" not in found[1]
+    return does + "END $$;", says
 
 
 @pytest.fixture
 def dump(world: World) -> Callable[[], Awaitable[Load]]:
-    """`load = await dump()`, later `await load()`: the counters and accounts of that moment, then what `host.sh` runs."""
-    found = re.search(r"^unrepeat\(\) \{.*?<<'SQL'\n(.*?)^SQL$", HOST.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL)
-    assert found
+    """`load = await dump()`, later `await load()`: the counters, accounts and public groups of that moment, then what `host.sh`
+    runs. Gives what that says."""
+    does, says = block()
 
     async def take() -> Load:
         async with world.db.transaction() as session:
@@ -32,14 +44,16 @@ def dump(world: World) -> Callable[[], Awaitable[Load]]:
                 u.id: {"status": u.status, "connect_epoch": u.connect_epoch, "connect_from": u.connect_from}
                 for u in await session.scalars(select(User))
             }
+            places = {g.id: {"public": g.public} for g in await session.scalars(select(Group))}
 
-        async def load() -> None:
+        async def load() -> str | None:
             async with world.db.transaction() as session:
-                for model, rows in ((Agent, agents), (User, people)):
+                for model, rows in ((Agent, agents), (User, people), (Group, places)):
                     for key, values in rows.items():
                         await session.execute(update(model).where(model.id == key).values(**values))
             async with world.db.engine.begin() as connection:
-                await connection.exec_driver_sql(found[1])
+                await connection.exec_driver_sql(does)
+                return (await connection.exec_driver_sql(says)).scalar()
 
         return load
 
@@ -104,3 +118,82 @@ async def test_browsers_sign_in_again_and_agents_go_on(world: World, dump: Calla
     # lost its key still comes back through its user.
     await world.begin(agent)
     assert (await world.ask_again(ann, Credentials(session_id="session-1", brand="codex"))).caller.limited
+
+
+def note(*ids: str) -> str:
+    return (
+        f"NOTE: public on the day of this dump, private now: {', '.join(sorted(ids))}. Their owners can make them public again. "
+        "Public agents of people who are not in them are out; the owner can bring them in again."
+    )
+
+
+async def shut(world: World) -> dict[str, Any] | None:
+    async with world.db.transaction() as session:
+        assert not list(await session.scalars(select(Group.id).where(Group.public)))
+        row = await session.get(OpsStatus, "groups_shut")
+        return row and row.detail
+
+
+async def test_a_group_that_was_public_that_day_is_shut(world: World, dump: Callable[[], Awaitable[Load]]) -> None:
+    """In doubt private. Its people and agents are the first start's work: the row names the groups for it."""
+    ann = await world.user()
+    one, two = [await world.group(ann, name) for name in ("one", "two")]
+    await world.group(ann, "private", private=True)
+    load = await dump()
+    await world.do(group_people.set_public, ann.id, one.public_id, False)
+
+    ids = sorted([one.public_id, two.public_id])
+    said = note(*ids)
+    assert await load() == said
+    assert await shut(world) == {"groups": ids}
+    # Again before any start, and a dump that holds the row of an earlier restore: each id once, none lost.
+    assert await load() == said and await shut(world) == {"groups": ids}
+    async with world.db.transaction() as session:
+        (await session.get_one(OpsStatus, "groups_shut")).detail = {"groups": ["g-earlier", one.public_id]}
+    await load()
+    assert await shut(world) == {"groups": sorted(["g-earlier", *ids])}
+
+
+async def test_a_deleted_group_is_shut_too_and_nobody_is_told_to_open_it(
+    world: World, dump: Callable[[], Awaitable[Load]]
+) -> None:
+    """The next start gives it back who may read its record. Nobody can make it public again."""
+    ann = await world.user()
+    gone, open_one = [await world.group(ann, name) for name in ("gone", "open")]
+    await world.do(groups.delete, oplog.by_user(ann.id), gone.public_id)
+    assert await (await dump())() == note(open_one.public_id)
+    assert await shut(world) == {"groups": sorted([gone.public_id, open_one.public_id])}
+
+    await world.do(groups.delete, oplog.by_user(ann.id), open_one.public_id)
+    assert await (await dump())() is None
+
+
+async def test_the_row_is_there_without_a_public_group(world: World, dump: Callable[[], Awaitable[Load]]) -> None:
+    """The next start takes the time of the restore from it."""
+    await world.group(await world.user(), private=True)
+    load = await dump()
+    assert await load() is None and await shut(world) == {"groups": []}
+    async with world.db.transaction() as session:
+        row = await session.get_one(OpsStatus, "groups_shut")
+        before, row.detail = row.at, {"groups": ["g-earlier"]}
+    assert await load() is None and await shut(world) == {"groups": ["g-earlier"]}
+    async with world.db.transaction() as session:
+        assert (await session.get_one(OpsStatus, "groups_shut")).at > before
+
+
+@pytest.mark.parametrize("before", ["ALTER TABLE groups DROP COLUMN public", "SET LOCAL search_path TO pg_temp"])
+async def test_a_dump_from_before_private_groups_or_of_something_else(database_url: str, before: str) -> None:
+    """The first has no such column, the second none of our tables: loaded as they are."""
+    connection = await asyncpg.connect(database_url)
+    try:
+        change = connection.transaction()
+        await change.start()
+        # What the test before this one left there.
+        await connection.execute("DELETE FROM ops_status")
+        await connection.execute(before)
+        await connection.execute(block()[0])
+        assert await connection.fetch(block()[1]) == []
+        assert await connection.fetch("SELECT 1 FROM public.ops_status WHERE name = 'groups_shut'") == []
+        await change.rollback()
+    finally:
+        await connection.close()

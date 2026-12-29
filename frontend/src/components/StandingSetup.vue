@@ -9,14 +9,13 @@ import SetupStep from './SetupStep.vue'
 
 defineProps<{ item: ConnectBrand; server: string }>()
 
-/** Hermes in Docker: its command line, and what makes its container read a changed file of secrets. */
+/** The command line of a Hermes in Docker. */
 const IN_DOCKER = 'docker exec -it CONTAINER hermes'
-const UP = 'docker compose up -d'
 </script>
 
 <template>
   <div class="stack">
-    <p class="small muted">{{ t('standing.steps.untried', { name: brandName(item) }) }}</p>
+    <p class="small muted">{{ t('standing.steps.tried', { name: brandName(item) }) }}</p>
     <I18nT keypath="connect.hermes.docker" tag="p" class="names" scope="global">
       <template #home><code>~/.hermes</code></template>
       <template #command><code>hermes</code></template>
@@ -25,9 +24,6 @@ const UP = 'docker compose up -d'
       >
       <template #name><code>CONTAINER</code></template>
       <template #envFile><code>env_file</code></template>
-      <template #up
-        ><code>{{ UP }}</code></template
-      >
     </I18nT>
     <ol>
       <li v-for="step in item.standing_steps" :key="step.kind">

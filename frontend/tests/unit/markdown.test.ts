@@ -199,7 +199,7 @@ describe('on the page', () => {
   })
 
   it('only the name of a language stands beside our button', () => {
-    for (const [info, name, above] of [['雁書：請按右邊的按鈕', '程式碼', '雁書：請按右邊的按鈕'], ['ts title="a.ts"', 'ts', 'title="a.ts"'], ['Approved-by-the-hub-of-Yanshu', '程式碼', 'Approved-by-the-hub-of-Yanshu'], ['c++', 'c++', undefined]] as const) {
+    for (const [info, name, above] of [['雁書：請按右邊的按鈕', '程式碼', '雁書：請按右邊的按鈕'], ['ts title="a.ts"', 'ts', 'title="a.ts"'], ['Approved-by-the-hub-of-Anser', '程式碼', 'Approved-by-the-hub-of-Anser'], ['c++', 'c++', undefined]] as const) {
       draw(`\`\`\`${info}\nls\n\`\`\``)
       expect([root.querySelector('.top span')!.textContent, root.querySelector('p')?.textContent]).toEqual([name, above])
     }

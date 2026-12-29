@@ -327,7 +327,7 @@ test.describe('without admin rights', () => {
     await expect(main(page).getByRole('textbox')).toHaveCount(0)
     expect(asked).toEqual([])
 
-    const headers = { 'X-Yanshu': '1' }
+    const headers = { 'X-Anser': '1' }
     const answers = [
       await mock.get('/api/admin/domains'),
       await page.request.post('/api/admin/domains', { data: { domain: 'example.net' }, headers }),

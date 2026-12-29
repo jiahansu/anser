@@ -25,6 +25,11 @@ let onAccountChanged: () => void = () => {}
 export function setAccountHandler(handler: () => void): void {
   onAccountChanged = handler
 }
+/** 404 GROUP_NOT_FOUND to something asked of a group: deleted, or not for this account (any more). `GET` of the group says which. */
+let onGroupMissing: (gid: string) => void = () => {}
+export function setGroupHandler(handler: (gid: string) => void): void {
+  onGroupMissing = handler
+}
 
 export type Query = Record<string, string | number | null | undefined>
 
@@ -53,7 +58,7 @@ export function refusal(status: number, body: string): ApiError {
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  if (method !== 'GET') headers['X-Yanshu'] = '1'
+  if (method !== 'GET') headers['X-Anser'] = '1'
   const raw = body instanceof Blob
   // The browser names the type of a Blob itself.
   if (body !== undefined && !raw) headers['Content-Type'] = 'application/json'
@@ -73,6 +78,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     const error = refusal(response.status, text)
     if (response.status === 401 && !path.startsWith('/auth/')) onUnauthorized()
     if (response.status === 403 && error.code.startsWith('ACCOUNT_')) onAccountChanged()
+    const gid = error.code === 'GROUP_NOT_FOUND' && !(method === 'GET' && /^\/groups\/[^/?]+$/.test(path)) && /^\/groups\/([^/?]+)/.exec(path)?.[1]
+    if (gid) onGroupMissing(decodeURIComponent(gid))
     throw error
   }
   return parsed(text) as T

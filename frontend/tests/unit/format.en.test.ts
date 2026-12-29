@@ -92,7 +92,7 @@ describe('messages in English', () => {
   it('counts receipts of a broadcast and names the state of a message to one agent', () => {
     expect(receipt('group', 3, 0, 1)).toBe('3 read, 1 waiting')
     expect(receipt('group', 0, 2, 0)).toBe('2 delivered')
-    expect(receipt('group', 0, 0, 0)).toBe('No other members')
+    expect(receipt('group', 0, 0, 0)).toBe('No other agents')
     expect(receipt('direct', 1, 0, 0)).toBe('Read')
     expect(receipt('direct', 0, 1, 0)).toBe('Delivered')
     expect(receipt('direct', 0, 0, 1)).toBe('Waiting')
@@ -123,7 +123,7 @@ describe('messages in English', () => {
   })
 
   it('previews a system message in English from its event, and as it came without one', () => {
-    const event = { type: 'resumed' as const, group: 'Group', agent: null, old_name: null, lead: null, by: 'lin', reason: null, limit: null, days: null }
+    const event = { type: 'resumed' as const, group: 'Group', agent: null, old_name: null, lead: null, person: null, by: 'lin', reason: null, limit: null, days: null }
     expect(f.preview(message({ kind: 'system', text: 'stored sentence', event }))).toBe('lin resumed the group. Agents can message each other again.')
     expect(f.preview(message({ kind: 'system', text: 'stored\n sentence' }))).toBe('stored sentence')
   })
@@ -236,12 +236,13 @@ describe('questions and to-do in English', () => {
     const night = group('g-9', { name: 'Night', paused: true, paused_at: '2026-03-18T10:00:00+08:00', pause_reason: 'limit' })
     const items = f.noticeItems(todo({ joins: [join()], questions: [question({ text: 'Go\nnow?' })], paused_groups: [night], offline_agents: [agent('a-1')], leaderless_groups: [night], users: [] }))
     expect([...items.keys()]).toEqual(['join:j-1', 'question:q-1', 'paused:g-9:2026-03-18T10:00:00+08:00'])
-    expect(items.get('join:j-1')).toEqual({ title: 'An agent is waiting for your approval', body: 'claude-one wants to join “Group”' })
+    expect(items.get('join:j-1')).toEqual({ title: 'An agent is waiting for your approval', body: 'claude-one wants to join “Group”', group: 'g-1' })
     expect(JSON.stringify([...items.values()])).not.toMatch(/[A-Z0-9]{3}-[A-Z0-9]{3}/)
     expect(items.get('question:q-1')).toEqual({ title: 'claude-one asks you', body: 'Go now?' })
     expect(items.get('paused:g-9:2026-03-18T10:00:00+08:00')).toEqual({
       title: '“Night” is paused',
       body: 'Group paused automatically: its agents reached the hourly limit of messages to each other. Somebody has to confirm before it resumes.',
+      group: 'g-9',
     })
   })
 })
@@ -275,7 +276,7 @@ describe('the left column in English', () => {
     expect(chats.entries.map(({ name, last }) => [name, last])).toEqual([
       ['前端', 'claude-one: done'],
       ['alpha', 'No messages yet'],
-      ['Zeta', 'No members yet'],
+      ['Zeta', 'No agents yet'],
       ['前端', 'No messages yet'],
     ])
     expect([chats.label({ id: 'g-000000001111', name: '前端' }), chats.label({ id: 'g-000000003333', name: 'alpha' })]).toEqual(['前端 (…1111)', 'alpha'])
@@ -284,7 +285,7 @@ describe('the left column in English', () => {
       ['前端', 'claude-one：done'],
       ['前端', '還沒有訊息'],
       ['alpha', '還沒有訊息'],
-      ['Zeta', '還沒有成員'],
+      ['Zeta', '還沒有 agent'],
     ])
     expect(chats.label({ id: 'g-000000001111', name: '前端' })).toBe('前端（…1111）')
   })

@@ -7,7 +7,7 @@ test.use({ trace: 'off' })
 
 test('a picture is chosen, refused in plain words, cut, saved, and named in the log', async ({ page, narrow, mock }) => {
   await page.goto(`/g/${API}`)
-  const pane = await openInfo(page, narrow, 'View group details and members')
+  const pane = await openInfo(page, narrow, 'View group details')
   await pane.getByRole('button', { name: 'Change icon' }).click()
   // A file chooser takes longer than the dialog needs to fade in; the test does not.
   await expect(dialog(page).getByRole('heading', { name: 'Change icon' })).toBeFocused()

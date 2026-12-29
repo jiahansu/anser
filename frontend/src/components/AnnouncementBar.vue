@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { GroupDetail } from '../api/types.ts'
 import { t } from '../i18n/index.ts'
 import { useNow } from '../lib/clock.ts'
-import { announcedBy, folded } from '../lib/format.ts'
+import { announcedBy, folded, mayChange } from '../lib/format.ts'
 import { holdsMore, parse, plain } from '../lib/markdown.ts'
 import { useSession } from '../stores/session.ts'
 import ActionRow from './ActionRow.ts'
@@ -44,7 +44,7 @@ onBeforeUnmount(() => watcher.disconnect())
       <button v-if="more || open" type="button" class="btn plain fold" :data-other="open ? t('announcement.openShort') : t('announcement.foldShort')" :aria-expanded="open" :aria-label="open ? t('announcement.fold') : t('announcement.open')" @click="open = !open">
         {{ open ? t('announcement.foldShort') : t('announcement.openShort') }}
       </button>
-      <button v-if="!group.deleted" type="button" class="btn plain" :aria-label="t('announcement.edit')" @click="$emit('edit')">{{ t('announcement.editShort') }}</button>
+      <button v-if="!group.deleted && mayChange(group, session.me?.id)" type="button" class="btn plain" :aria-label="t('announcement.edit')" @click="$emit('edit')">{{ t('announcement.editShort') }}</button>
     </ActionRow>
     <div ref="box" class="text" :class="{ open, low: group.paused }" :tabindex="open ? 0 : undefined">
       <MessageText v-if="open" :text="held.text" />

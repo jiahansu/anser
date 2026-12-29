@@ -1,7 +1,7 @@
 """Three states (section 6): listening (waits for mail now), idle (seen lately), offline (silent for long).
 
-Kick by other users, the to-do and the lead rule look at `offline` only: an agent that works for an hour between two
-hub calls is not gone.
+Kick by other users and the to-do look at `offline` only: an agent that works for an hour between two hub calls is not gone.
+A lead may be away for longer before anybody is asked to do something (`is_long_away`).
 """
 
 from datetime import datetime, timedelta
@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import clock
 from app.events import HintType, send_hint
 from app.models import Agent, Presence
+from app.services import access
 from app.settings import get_settings
 
 
@@ -32,6 +33,15 @@ def of(agent: Agent) -> Presence:
 
 def is_offline(agent: Agent) -> bool:
     return of(agent) == Presence.OFFLINE
+
+
+def long_away() -> timedelta:
+    """How long a lead may be away before the page asks for another one."""
+    return timedelta(hours=get_settings().lead_remind_hours)
+
+
+def is_long_away(agent: Agent) -> bool:
+    return is_offline(agent) and (agent.last_seen_at is None or agent.last_seen_at <= clock.now() - long_away())
 
 
 def clause() -> ColumnElement[str]:
@@ -80,10 +90,11 @@ async def _announce(session: AsyncSession, agent: Agent) -> None:
     agent.shown_presence = state
     await session.flush()
     # An agent nobody approved is on one user's card only.
-    only = [agent.user_id] if agent.user_id is not None and agent.approved_at is None else None
-    await send_hint(session, HintType.AGENT, agent_id=agent.public_id, users=only)
-    if only is None and (was_offline or state == Presence.OFFLINE):
-        await send_hint(session, HintType.TODO)
+    known = agent.approved_at is not None
+    users = await access.watchers_of(session, agent) if known else [agent.user_id]
+    await send_hint(session, HintType.AGENT, agent_id=agent.public_id, users=users)
+    if known and (was_offline or state == Presence.OFFLINE):
+        await send_hint(session, HintType.TODO, users=users)
 
 
 async def sweep(session: AsyncSession) -> int:

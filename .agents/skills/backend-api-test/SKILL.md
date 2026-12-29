@@ -1,11 +1,11 @@
 ---
 name: backend-api-test
 description: >-
-  Run the Yanshu (雁書) backend API test of doc/backend_api_test_plan.md: 19 major items (stack and doors, sign-in,
+  Run the Anser (雁書) backend API test of doc/backend_api_test_plan.md: 20 major items (stack and doors, sign-in,
   accounts and approved e-mail domains, agent identity with the key file and a lost key, joining with connect and approval
   code, messages and delivery, waking by held call and by task, pause and caps, questions and question forms, lead and presence,
   public agents, agents without a session and the wake check, groups, lists, search, log and the facts of the connect and the help page, the event stream,
-  files, what must stay closed, the MCP surface on both protocol eras, the settings and warnings of the backups, outage and restart, shared limits; codes, facts
+  files, private groups, what must stay closed, the MCP surface on both protocol eras, the settings and warnings of the backups, outage and restart, shared limits; codes, facts
   and events instead of page wording) as black-box HTTP against the Compose stack built from the files as they are,
   producing api_test/<UTC>_<version>/report.md with PASS/FAIL/SKIP per sub-item and the result.json that
   `remote.sh code` requires. Use when asked to "run the API test / backend test on the live stack / 跑後端 API 測試",
@@ -47,7 +47,7 @@ A run with `--no-ensure` or `--items` never gates a release (`passed: false`, th
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `API_TEST_PROJECT` | `yanshu-dev-apitest` | Compose project; must start with `yanshu-dev-` |
+| `API_TEST_PROJECT` | `anser-dev-apitest` | Compose project; must start with `anser-dev-` |
 | `API_TEST_PORT` / `API_TEST_EDGE_PORT` | 18491 / 18492 | The two doors on 127.0.0.1 |
 | `API_TEST_NET_PREFIX` | `10.213.91` | The stack's own networks |
 | `API_TEST_STATE` | `$TMPDIR/<project>` | Generated settings and state; never in the repository |
@@ -65,7 +65,7 @@ result whose `snapshot` equals the tree of `HEAD` and whose `brand` is the logo 
   doors. **Plain door** (18491): web's port, the only one that takes the development sign-in. **Edge door** (18492):
   a relay at cloudflared's address; through it a request is https and comes from the address in `CF-Connecting-IP`.
 - Agents call through the edge with an address of their own (`hub.new_ip()`), people sign in at the plain door.
-- `YANSHU_SWEEP_SECONDS=3` is the one pacing knob. Do not lower limits to make a sub-item cheaper: reach them.
+- `ANSER_SWEEP_SECONDS=3` is the one pacing knob. Do not lower limits to make a sub-item cheaper: reach them.
 
 ## Rules that keep it honest
 

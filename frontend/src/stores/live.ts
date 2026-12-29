@@ -29,14 +29,12 @@ export const useLive = defineStore('live', () => {
   }
 
   function refreshGroups(id?: string): void {
-    for (const key of directory.groups.keys()) if (!id || key === id) quiet(directory.loadGroup(key))
+    // A lost one too: this user may have been let in (again).
+    for (const key of [...directory.groups.keys(), ...directory.lost]) if (!id || key === id) quiet(directory.loadGroup(key))
   }
 
   function refreshAgents(id?: string): void {
-    if (directory.agents) quiet(directory.loadAgents())
-    if (directory.everyone) quiet(directory.loadEveryone())
-    if (directory.standing) quiet(directory.loadStanding())
-    for (const key of directory.single.keys()) if (!id || key === id) quiet(directory.loadAgent(key))
+    directory.reloadAgents(id).forEach(quiet)
   }
 
   function handle(hint: Hint): void {

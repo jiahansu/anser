@@ -14,7 +14,7 @@ from app.errors import Code, DomainError
 from app.services import checks, forms
 from app.services.forms import Answer, Option, Question
 
-URL = "https://yanshu.example.com"
+URL = "https://anser.example.com"
 # The page's rules stand in lib/forms.ts: both sides read these.
 WEB_SAMPLES = Path(__file__).parents[3] / "frontend/tests/unit/form_samples.json"
 
@@ -304,7 +304,7 @@ def test_what_is_printed_in_english() -> None:
    B) no
 4. Which port? (optional)
 
-Answer here by number, for example "1 A", or on https://yanshu.example.com/todo. The first complete answer counts."""
+Answer here by number, for example "1 A", or on https://anser.example.com/todo. The first complete answer counts."""
     )
 
 
@@ -324,7 +324,7 @@ def test_what_is_printed_in_chinese() -> None:
    B) 否
 4. 用哪個 port？（選填）
 
-在這裡依題號回答，例如「1 A」，或到 https://yanshu.example.com/todo 回答。先答完的那一邊算數。"""
+在這裡依題號回答，例如「1 A」，或到 https://anser.example.com/todo 回答。先答完的那一邊算數。"""
     )
     # A form in Simplified characters has its words in them. What both writings have alike says nothing: Traditional.
     assert forms.printed("部署 1.4 之前要先确认", CN, URL) == (
@@ -341,7 +341,7 @@ def test_what_is_printed_in_chinese() -> None:
    B) 否
 4. 用哪个端口？（选填）
 
-在这里按题号回答，例如“1 A”，或到 https://yanshu.example.com/todo 回答。以先答完的为准。"""
+在这里按题号回答，例如“1 A”，或到 https://anser.example.com/todo 回答。以先答完的为准。"""
     )
     agreed = [one("agree_disagree", "agree", "disagree")]
     assert "（如果不同意，请写原因）" in forms.printed("删除旧表？", agreed, URL)

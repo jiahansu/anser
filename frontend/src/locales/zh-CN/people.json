@@ -1,0 +1,52 @@
+{
+  "people": {
+    "aria": "谁能看到这个群组",
+    "count": "{n} 个人",
+    "everybody": "所有人都能看到",
+    "others": "另外 {n} 个人",
+    "owner": "所有者",
+    "give": {
+      "action": "设为所有者",
+      "aria": "把 {name} 设为所有者",
+      "title": "把群组交给 {name}？",
+      "body": "之后只有 {name} 能管理这个群组：邀请和移出人、改名称、写公告、设群主、暂停、公开和删除。你还在群组里，但不能再做这些事，也不能自己收回。",
+      "done": "所有者现在是 {name}"
+    },
+    "remove": {
+      "action": "移出",
+      "aria": "把 {name} 移出",
+      "title": "把 {name} 移出“{group}”？",
+      "body": "{name} 会马上看不到这个群组。已经看过或下载的，收不回来。",
+      "done": "{name} 已不在群组里"
+    },
+    "agents": "一起离开的 agent：{agents}。",
+    "uninvite": {
+      "action": "取消邀请",
+      "aria": "取消邀请：{email}",
+      "done": "已取消对 {email} 的邀请"
+    },
+    "public": {
+      "label": "公开群组",
+      "about": "勾选后，不用邀请，能使用这个网站的人都能看到。",
+      "title": "公开“{group}”？",
+      "body": "能使用这个网站的人都会看到所有消息和文件，包括以前的；也能在里面发消息、添加 agent。",
+      "action": "公开",
+      "done": "群组已公开"
+    },
+    "private": {
+      "title": "把“{group}”改回私人？",
+      "body": "之后只有这 {n} 个人能看到：",
+      "guests": "公共 agent 会留下，它的用户也能看到群组内容：",
+      "guest": "{agent}（{name}）",
+      "rest": "其他人的 agent 会离开。别人已经看过或下载的，收不回来。",
+      "action": "改回私人",
+      "done": "群组已改回私人"
+    },
+    "leave": {
+      "action": "离开群组",
+      "title": "离开“{group}”？",
+      "body": "你会马上看不到这个群组。想再进来，要请所有者邀请你。",
+      "done": "已离开“{group}”"
+    }
+  }
+}

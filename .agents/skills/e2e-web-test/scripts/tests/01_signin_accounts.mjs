@@ -44,8 +44,8 @@ export default {
       async fn(page) {
         await openSignIn(page);
         await expect(page).toHaveURL(/\/login$/);
-        await expect(heading(page, "雁書（Yanshu）")).toBeVisible();
-        await expectLogos(page, "雁書（Yanshu）");
+        await expect(heading(page, "雁書")).toBeVisible();
+        await expectLogos(page, "雁書");
         await expect(page.getByRole("link", { name: /Microsoft/ })).toHaveCount(0);
         equal((await fetchInPage(page, "GET", "/auth/options")).body, { microsoft: false, dev: true }, "GET /auth/options");
       },
@@ -87,9 +87,9 @@ export default {
         await expect(rail(page)).toBeVisible();
         await expect(page.getByRole("heading", { level: 1, name: "雁書", exact: true })).toBeVisible();
         await expectLogos(page, "雁書");
-        const cookie = (await page.context().cookies()).find((one) => one.name === "yanshu_session");
+        const cookie = (await page.context().cookies()).find((one) => one.name === "anser_session");
         equal({ httpOnly: cookie?.httpOnly, sameSite: cookie?.sameSite, path: cookie?.path }, { httpOnly: true, sameSite: "Lax", path: "/" }, "the session cookie");
-        equal(await page.evaluate(() => document.cookie.includes("yanshu_session")), false, "scripts can read the cookie");
+        equal(await page.evaluate(() => document.cookie.includes("anser_session")), false, "scripts can read the cookie");
         const me = (await fetchInPage(page, "GET", "/me")).body;
         equal({ email: me.email, status: me.status, is_admin: me.is_admin }, { email: ADMIN_EMAIL, status: "active", is_admin: true }, "GET /me");
       },
@@ -295,7 +295,7 @@ export default {
             return [answer.status, answer.headers.get("content-type"), answer.headers.get("cache-control")];
           }, path);
         try {
-          for (const [language, name, manifest] of [["繁體中文", "雁書", "/site.zh-TW.webmanifest"], ["简体中文", "雁书", "/site.zh-CN.webmanifest"], ["English", "Yanshu", "/site.en.webmanifest"]]) {
+          for (const [language, name, manifest] of [["繁體中文", "雁書", "/site.zh-TW.webmanifest"], ["简体中文", "雁书", "/site.zh-CN.webmanifest"], ["English", "Anser", "/site.en.webmanifest"]]) {
             await page.locator(".language > button").click();
             await page.getByRole("menuitemradio", { name: language }).click();
             await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute("content", name);
@@ -305,7 +305,7 @@ export default {
             equal([url, errors, called, start_url, icons.map((icon) => icon.src)], [`${BASE_URL}${manifest}`, [], name, "/", ["/apple-touch-icon.png"]], "the manifest");
             equal(await served(manifest), [200, "application/manifest+json", "no-cache"], `GET ${manifest}`);
           }
-          equal(await served("/apple-touch-icon.png"), [200, "image/png", "no-cache"], "GET /apple-touch-icon.png");
+          for (const name of ["/apple-touch-icon.png", "/favicon-96.png", "/favicon-96-marked.png"]) equal(await served(name), [200, "image/png", "no-cache"], `GET ${name}`);
           const size = await page.locator('link[rel="apple-touch-icon"]').evaluate(async (link) => {
             const img = Object.assign(new Image(), { src: link.href });
             await img.decode();
@@ -314,7 +314,7 @@ export default {
           equal(size, [180, 180], "the icon as a picture");
         } finally {
           await browser.detach().catch(() => {});
-          await page.evaluate(() => localStorage.removeItem("yanshu.locale"));
+          await page.evaluate(() => localStorage.removeItem("anser.locale"));
         }
       },
     },

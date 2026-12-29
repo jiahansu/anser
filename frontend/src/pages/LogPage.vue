@@ -7,6 +7,7 @@ import PaneHeader from '../components/PaneHeader.vue'
 import { byName, t } from '../i18n/index.ts'
 import { clock, dayKey, dayLabel } from '../lib/format.ts'
 import { useNow } from '../lib/clock.ts'
+import { onLost } from '../lib/lost.ts'
 import { ACTION_GROUPS, describeOp } from '../lib/ops.ts'
 import { usePaged } from '../lib/paged.ts'
 import { useChats } from '../stores/chats.ts'
@@ -22,7 +23,7 @@ const session = useSession()
 const now = useNow()
 
 const filter = computed(() => Object.fromEntries(FIELDS.map((key) => [key, String(route.query[key] ?? '')])) as Record<(typeof FIELDS)[number], string>)
-const log = usePaged<OpOut>((before) => api.ops({ ...filter.value, before }))
+const log = usePaged<OpOut>((before) => api.ops({ ...filter.value, before }), (op) => op.group?.id)
 const { items, next, loading, loaded, error } = log
 watch(
   filter,
@@ -31,10 +32,10 @@ watch(
   },
   { immediate: true },
 )
-function set(key: (typeof FIELDS)[number], event: Event): void {
-  const query = { ...route.query, [key]: (event.target as HTMLSelectElement).value || undefined }
-  void router.replace({ name: 'log', query })
-}
+const pick = (key: (typeof FIELDS)[number], value?: string) => void router.replace({ name: 'log', query: { ...route.query, [key]: value } })
+const set = (key: (typeof FIELDS)[number], event: Event) => pick(key, (event.target as HTMLSelectElement).value || undefined)
+/** The select has no line for it any more, and the hub no answer. */
+onLost((gid) => void (filter.value.group === gid && pick('group')))
 
 /** Only admins may list accounts; everybody else can pick the people who own agents. */
 const accounts = ref<{ id: string; name: string }[]>([])
@@ -104,8 +105,8 @@ const days = computed(() => {
         <p class="error" role="alert">{{ error }}</p>
         <button type="button" class="btn" @click="log.reload()">{{ t('common.action.retry') }}</button>
       </div>
-      <p v-if="loading && !loaded" class="card muted" role="status">{{ t('common.loading') }}</p>
-      <p v-if="loaded && !items.length" class="card" role="status">{{ t('log.empty') }}</p>
+      <p v-if="loading && !items.length" class="card muted" role="status">{{ t('common.loading') }}</p>
+      <p v-if="loaded && !loading && !items.length && !next" class="card" role="status">{{ t('log.empty') }}</p>
       <section v-for="day in days" :key="day.key" class="card" :aria-label="day.label">
         <h3>{{ day.label }}</h3>
         <ol>

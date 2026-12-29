@@ -46,7 +46,7 @@ async def call(world: World, agent: TestAgent, source: str | None = HOME, **othe
         # Numbers that are no public address.
         *("ip-172-31-9-200.internal", "pc-192-168-1-20", "nas-2026-12-28-01", "rack-1-300-2-7", "2001-db8-lab"),
         # Nobody writes to a computer: the words an agent may not be called are names here.
-        *("admin", "Administrator", "user", "system", "me", "lead", "all", "Yanshu"),
+        *("admin", "Administrator", "user", "system", "me", "lead", "all", "Anser"),
     ],
 )
 def test_a_name(name: str) -> None:

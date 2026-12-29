@@ -2,7 +2,7 @@
 // the stream behind it carries hints only. A page that lost its stream: major item 16.
 "use strict";
 
-import { assert, bubble, composer, equal, eventually, expect, info, list, main, scenario, signInAs } from "../lib/harness.mjs";
+import { Web, assert, bubble, composer, equal, eventually, expect, info, list, main, scenario, signInAs } from "../lib/harness.mjs";
 
 const s = scenario("15");
 let ana;
@@ -30,7 +30,7 @@ const closeAll = () => Promise.all([...open].map((tab) => tab.close()));
 function listen(user) {
   const abort = new AbortController();
   const frames = [];
-  const opened = fetch(`${process.env.E2E_BASE_URL}/api/events`, { headers: { accept: "text/event-stream", cookie: `yanshu_session=${user.web.cookie}` }, signal: abort.signal });
+  const opened = fetch(`${process.env.E2E_BASE_URL}/api/events`, { headers: { accept: "text/event-stream", cookie: `anser_session=${user.web.cookie}` }, signal: abort.signal });
   const done = opened
     .then(async (answer) => {
       const reader = answer.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -60,7 +60,7 @@ export default {
   async setup() {
     ana = await s.user("ana");
     ben = await s.user("ben");
-    group = await s.group(ana, "Control room");
+    group = await s.group(ana, "Control room", { people: [ben] });
     other = await s.group(ana, "Side room");
     mine = await s.member(ana, group, "Watcher", "claude");
     theirs = await s.member(ben, group, "Runner", "codex");
@@ -74,16 +74,19 @@ export default {
   tests: [
     {
       id: "15.1",
-      name: "A group that somebody else creates or renames shows in the open list at once",
+      name: "A group shows in the open list at once when somebody invites, and follows a new name; without an invitation nothing of it shows",
       async fn(page) {
         await openGroup(page);
         const made = await ben.web.post("/groups", { name: s.label("Made by Ben") });
+        equal((await ana.web.get("/groups")).items.some((one) => one.id === made.id), false, "a colleague's new group");
+        await expect(entry(page, made.id)).toHaveCount(0);
+        await ben.web.post(`/groups/${made.id}/people`, { email: ana.email });
         await expect(entry(page, made.id)).toContainText(made.name);
         await ben.web.patch(`/groups/${made.id}`, { name: s.label("Renamed by Ben") });
         await expect(entry(page, made.id)).toContainText(s.label("Renamed by Ben"));
-        // The open group too: its heading follows a rename by somebody else.
+        // The open group too: its heading follows a rename in another browser.
         const renamed = s.label("Control room B");
-        await ben.web.patch(`/groups/${group.id}`, { name: renamed });
+        await ana.web.patch(`/groups/${group.id}`, { name: renamed });
         await expect(main(page).getByRole("heading", { level: 2, name: renamed })).toBeVisible();
         await expect(page).toHaveTitle(new RegExp(`^(\\(\\d+\\) )?${renamed} \\| 雁書$`));
         await expect(main(page).locator(".thread .system").last()).toContainText(renamed);
@@ -95,13 +98,13 @@ export default {
     },
     {
       id: "15.2",
-      name: "A group that somebody else deletes while it is open turns read-only at once",
+      name: "A group that is deleted elsewhere while it is open turns read-only at once",
       async fn(page) {
         const doomed = await s.group(ana, "About to go");
         await ana.web.post(`/groups/${doomed.id}/messages`, { text: `Still here ${s.tag}` });
         await openGroup(page, doomed);
         await composer(page).getByRole("textbox").fill("half a sentence");
-        await ben.web.delete(`/groups/${doomed.id}`);
+        await ana.web.delete(`/groups/${doomed.id}`);
         await expect(main(page).getByRole("status").filter({ hasText: "這個群組已經刪除，只能閱讀。Agent 不能再加入，也不能再傳訊息。" })).toBeVisible();
         await expect(composer(page)).toHaveCount(0);
         await expect(head(page)).toContainText("已刪除，只能閱讀");
@@ -113,15 +116,15 @@ export default {
     },
     {
       id: "15.3",
-      name: "Members and their presence in the open group follow what happens: joined, waiting, done waiting, kicked",
+      name: "Agents and their presence in the open group follow what happens: joined, waiting, done waiting, kicked",
       async fn(page) {
         await openGroup(page);
-        await expect(info(page).getByRole("heading", { level: 3 })).toHaveText("2 個成員");
+        await expect(info(page).getByRole("heading", { level: 3, name: / 個 agent$/ })).toHaveText("2 個 agent");
         await expect(head(page)).toContainText("2 / 2 線上");
         const late = s.agent("antigravity", { wait: 840 }); // with the config entry of the connect page: /mcp?wait=840
         await late.join(group.id, ben.email, s.label("Latecomer"));
         await ben.web.approve(late.code); // approved in its own user's browser
-        await expect(info(page).getByRole("heading", { level: 3 })).toHaveText("3 個成員");
+        await expect(info(page).getByRole("heading", { level: 3, name: / 個 agent$/ })).toHaveText("3 個 agent");
         await expect(head(page)).toContainText("3 / 3 線上");
         await expect(composer(page).getByLabel("傳給").locator("option").filter({ hasText: late.name })).toHaveCount(1);
         await late.drain();
@@ -133,7 +136,7 @@ export default {
         await expect(member(page, late)).toContainText("沒在等訊息");
         await ben.web.post(`/groups/${group.id}/members/${late.id}/kick`);
         await expect(member(page, late)).toHaveCount(0);
-        await expect(info(page).getByRole("heading", { level: 3 })).toHaveText("2 個成員");
+        await expect(info(page).getByRole("heading", { level: 3, name: / 個 agent$/ })).toHaveText("2 個 agent");
         equal(await sameLoad(page), true, "the page was not loaded again");
       },
     },
@@ -181,11 +184,12 @@ export default {
     {
       id: "15.6",
       name: "The event stream opens at once, keeps itself alive, and carries hints only: ids, never a text",
-      timeout: 240_000,
       async fn(page) {
         await openGroup(page);
         const tab = listen(ana);
-        equal(await tab.status, 200, "GET /events");
+        // An account that nobody approved hears nothing of the hub: the items beside this one break every other silence.
+        const quiet = listen({ web: await Web.signIn(s.email("quiet")) });
+        equal([await tab.status, await quiet.status], [200, 200], "GET /events");
         await eventually(async () => equal(tab.frames[0], ": open", "the first frame"));
         const text = `Nobody may read this on the wire ${s.tag}`;
         const sent = await ben.web.post(`/groups/${group.id}/messages`, { text });
@@ -199,10 +203,9 @@ export default {
         equal(data, { id: sent.id, group_id: group.id }, "its values");
         equal(tab.frames.join("\n").includes("Nobody may read"), false, "the text of the message is in the stream");
         await expect(bubble(page, text)).toBeVisible(); // the page fetched it after the hint
-        // Silence of 15 s is filled with a comment, so that nothing on the way closes the connection. Every item that runs
-        // meanwhile breaks it with its hints: at the latest when the two beside this one are done, it is quiet.
-        await eventually(async () => assert(tab.frames.some((frame) => frame === ": keep-alive"), "a keep-alive comment arrived"), { timeout: 210_000, every: 500 });
-        await tab.close();
+        // Silence of 15 s is filled with a comment, so that nothing on the way closes the connection.
+        await eventually(async () => equal(quiet.frames.slice(0, 2), [": open", ": keep-alive"], "the frames of a quiet stream"), { timeout: 45_000, every: 500 });
+        await Promise.all([tab.close(), quiet.close()]);
       },
     },
     {
@@ -226,7 +229,7 @@ export default {
           },
           { timeout: 20_000, every: 1000 },
         );
-        const sixth = await fetch(`${process.env.E2E_BASE_URL}/api/events`, { headers: { accept: "text/event-stream", cookie: `yanshu_session=${ana.web.cookie}` } });
+        const sixth = await fetch(`${process.env.E2E_BASE_URL}/api/events`, { headers: { accept: "text/event-stream", cookie: `anser_session=${ana.web.cookie}` } });
         equal([sixth.status, (await sixth.json()).error.code], [429, "TOO_MANY_STREAMS"], "the sixth stream");
         await signInAs(page, ana, `/g/${group.id}`);
         const banner = page.getByRole("status").filter({ hasText: "這個帳號開了太多分頁" });

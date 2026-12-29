@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { List } from '../../src/api/types.ts'
 import { coalesce } from '../../src/lib/coalesce.ts'
 import { isCalled } from '../../src/lib/format.ts'
@@ -187,5 +187,32 @@ describe('notices outside the page', () => {
     expect(fresh(null, now)).toEqual([])
     expect(fresh(new Set(['join:1']), now)).toEqual([['question:2', 'b']])
     expect(fresh(new Set(['join:1', 'question:2', 'gone']), now)).toEqual([])
+  })
+
+  it('are closed with the group they are about', async () => {
+    const shown: { title: string; close: () => void; onclose?: () => void }[] = []
+    class Shown {
+      static permission = 'granted'
+      static requestPermission = async () => 'granted'
+      onclose?: () => void
+      close = vi.fn(() => this.onclose?.())
+      title: string
+      constructor(title: string) {
+        this.title = title
+        shown.push(this)
+      }
+    }
+    vi.stubGlobal('Notification', Shown)
+    vi.resetModules()
+    const { notify } = await import('../../src/lib/notify.ts')
+    await notify.turnOn()
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    for (const gid of ['g-1', 'g-2', undefined]) notify.raise(`k:${gid}`, { title: String(gid), body: '' }, () => {}, gid)
+    notify.closeOf('g-1')
+    notify.closeOf('g-1')
+    expect(shown.map(({ title, close }) => [title, vi.mocked(close).mock.calls.length])).toEqual([['g-1', 1], ['g-2', 0], ['undefined', 0]])
+    notify.turnOff()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
 })

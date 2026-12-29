@@ -3,7 +3,7 @@
 import asyncio
 import contextlib
 import subprocess
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -12,12 +12,13 @@ from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select, text, update
+from sqlalchemy import or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock, storage
 from app.db import Database
 from app.errors import Code, DomainError
+from app.events import EventHub
 from app.models import (
     Agent,
     BackupKind,
@@ -27,6 +28,7 @@ from app.models import (
     DeliveryState,
     File,
     Group,
+    GroupPerson,
     Membership,
     Message,
     OpsStatus,
@@ -38,7 +40,9 @@ from app.services import (
     attachments,
     calls,
     connect_codes,
+    directory,
     files,
+    group_people,
     groups,
     inbox,
     joins,
@@ -51,6 +55,7 @@ from app.services import (
     standing,
     upkeep,
 )
+from app.services.access import Person
 from app.services.identity import Credentials
 from app.services.inbox import Batch
 from app.services.messages import Sent
@@ -66,7 +71,7 @@ def host_says(url: str, do: str, **values: str) -> list[list[str]]:
     found = subprocess.run(
         ["docker", "ps", "-q", "--filter", f"publish={server.port}"], capture_output=True, text=True, check=True
     ).stdout.split()
-    psql = ["docker", "exec", "-i", found[0], "psql", "-U", "yanshu", "-d", server.path[1:]] if found else ["psql", url]
+    psql = ["docker", "exec", "-i", found[0], "psql", "-U", "anser", "-d", server.path[1:]] if found else ["psql", url]
     given = [word for name, value in {"do": do, **values}.items() for word in ("-v", f"{name}={value}")]
     done = subprocess.run([*psql, "-qX", *given], input=BACKUP_HUB.read_bytes(), capture_output=True, check=False)
     if done.returncode:
@@ -103,14 +108,30 @@ EVENT_FACTS: dict[tuple[str, str | None], tuple[str, ...]] = {
     ("resumed", None): ("by",),
     ("question_expired", None): ("days",),
     ("question_closed", None): (),
+    ("question_closed", "out"): (),
+    ("join_rejected", "out"): (),
+    ("kicked", "out"): ("agent", "group"),
     ("made_public", None): ("by", "agent"),
     ("made_private", None): ("by", "agent"),
+    ("agent_public", None): ("agent", "by"),
+    ("key_renewed", None): ("agent", "by"),
+    ("group_made_public", None): ("by",),
+    ("group_made_private", None): ("by",),
+    ("group_made_private", "restored"): (),
+    ("person_joined", None): ("person", "by"),
+    ("person_left", "left"): ("person",),
+    ("person_left", "removed"): ("person", "by"),
+    ("owner_set", "handed_over"): ("person", "by"),
+    ("owner_set", "disabled"): ("person",),
 }
 
 
 def page_event(kind: str, **facts: object) -> dict[str, object]:
     """A system message as a page gets it (`texts.for_page`): these facts, null for the rest."""
-    return dict.fromkeys(("group", "agent", "old_name", "lead", "by", "reason", "limit", "days")) | {"type": kind, **facts}
+    return dict.fromkeys(("group", "agent", "old_name", "lead", "by", "reason", "limit", "days", "person")) | {
+        "type": kind,
+        **facts,
+    }
 
 
 def has_no_han(value: object) -> bool:
@@ -120,6 +141,21 @@ def has_no_han(value: object) -> bool:
 
 # For `code=`: the user's own connect code, as the text of their page carries it.
 THEIR_OWN = "their own"
+
+
+async def until(true: Callable[[], bool], what: str) -> None:
+    """For what comes by itself: as long as it takes here and now. The limit is met only when something is wrong."""
+    try:
+        async with asyncio.timeout(60):
+            while not true():  # noqa: ASYNC110
+                await asyncio.sleep(0.01)
+    except TimeoutError:
+        raise AssertionError(f"never happened: {what}") from None
+
+
+def asleep(hub: EventHub, agent_id: UUID, besides: Collection[asyncio.Event] = ()) -> int:
+    """How many held waits of this agent have taken their turn, looked, and now sleep until something happens."""
+    return sum(bool(s._waiters) and not s.is_set() for s in hub._agents.get(agent_id, ()) if s not in besides)  # type: ignore[attr-defined]
 
 
 class FakeClock:
@@ -180,8 +216,30 @@ class World:
             session.add(user)
         return user
 
-    async def group(self, user: User, name: str = "Alpha") -> Group:
-        return await self.do(groups.create_by_user, user.id, name)
+    async def group(self, user: User, name: str = "Alpha", *others: User, private: bool = False) -> Group:
+        """A public one, which every user sees and uses, or with `private` one of `user`, its owner, and `others`."""
+        group = await self.do(groups.create_by_user, user.id, name)
+        async with self.db.transaction() as session:
+            if private:
+                session.add_all(GroupPerson(group_id=group.id, user_id=one.id) for one in others)
+            else:
+                # Not by the switch: a test's first message is the first thing in the group.
+                (await session.get_one(Group, group.id)).public = True
+        return await self.reload(group)
+
+    async def named(self, ref: str) -> Group:
+        """By name or id, whoever may see it."""
+        async with self.db.transaction() as session:
+            return (await session.scalars(select(Group).where(or_(Group.public_id == ref, Group.name == ref)))).one()
+
+    async def agent_view(self, public_id: str) -> directory.AgentView:
+        """As its own user sees it."""
+        async with self.db.transaction() as session:
+            user_id = await session.scalar(select(Agent.user_id).where(Agent.public_id == public_id))
+            return await directory.agent_view(session, Person(user_id or uuid4()), public_id)
+
+    async def invite(self, owner: User, group: Group, person: User) -> None:
+        await self.do(group_people.invite, owner.id, group.public_id, person.email)
 
     async def connect_code(self, user: User, *, public: bool = False) -> str:
         """The one the user's page shows now; with the box ticked: `public`."""

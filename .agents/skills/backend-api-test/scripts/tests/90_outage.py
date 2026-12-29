@@ -118,7 +118,7 @@ def restarted() -> dict:
     # What must outlive the restart.
     data = b"90.2 survives a restart\n" * 4000
     told = sender.ok("share_file", name="survivor.txt", size=len(data), to=holder.id, group=gid)
-    eq(send("PUT", told["upload_url"], body=data).status, 201, "a file shared before")
+    eq(send("PUT", mcp.upload_link(told), body=data).status, 201, "a file shared before")
     keeper = agents["keeper"]
     mcp.drain(keeper)
     sender.ok("send_message", group=gid, to=keeper.id, text="90.2 unconfirmed before the restart")
@@ -206,7 +206,7 @@ def t90_3() -> str:
         (["90.2 unconfirmed before the restart"], True, before["shown"]),
         "and comes again under its number, marked",
     )
-    link = holder.ok("get_file", file_id=before["file"])["download_url"]
+    link = mcp.download_link(holder.ok("get_file", file_id=before["file"]))
     eq(hashlib.sha256(send("GET", link).body).hexdigest(), before["sha"], "a file shared before is still there, bytes and all")
     mcp.approve(ann(), before["asked"]["approval_code"])
     before["pending"].key = before["asked"]["agent_key"]

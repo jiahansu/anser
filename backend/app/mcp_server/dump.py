@@ -1,4 +1,4 @@
-"""`YANSHU_DUMP_MCP=1`: one log line per MCP message, to find out what a client really sends. Off by default.
+"""`ANSER_DUMP_MCP=1`: one log line per MCP message, to find out what a client really sends. Off by default.
 
 Agent keys, connect codes, approval codes, session ids, the tokens of file links and the values of `_meta` never appear;
 long texts are cut. The URL and its query string are not logged at all.

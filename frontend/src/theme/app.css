@@ -119,9 +119,14 @@ h4 {
   outline: 3px solid var(--blue);
   outline-offset: 2px;
 }
-/* Headings get focus by script when a pane opens; they are not controls. */
 [tabindex='-1']:focus-visible {
   outline-width: 2px;
+  outline-offset: 0;
+}
+/* Headings and cards get the focus by script and are no controls: a ring only for who moves with Tab (`watchKeys`).
+   A button with this `tabindex` is reached by arrow keys and keeps its ring. */
+:root:not([data-keys]) [tabindex='-1']:not(button):focus-visible {
+  outline: none;
 }
 ::placeholder {
   color: var(--muted);

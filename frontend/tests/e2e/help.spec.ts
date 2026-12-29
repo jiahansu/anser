@@ -44,8 +44,8 @@ test('the menus lead to it: the main menu where there is room, the account menu 
   await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('使用說明')
   await expect(main(page).getByRole('heading', { level: 1 })).toBeFocused()
   await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(HEADINGS)
-  // Where people meet the product: both names in the first sentence, and at the end where they come from.
-  await expect(part(page, '這是什麼').locator('p').first()).toHaveText(/^有了雁書（Yanshu），/)
+  // Where people meet the product: its name in the first sentence, and at the end where it comes from.
+  await expect(part(page, '這是什麼').locator('p').first()).toHaveText(/^有了雁書，/)
   await expect(part(page, '這是什麼').locator('p').last()).toHaveText('「雁書」是書信的意思，出自蘇武的故事：一隻雁的腳上繫著信，帶來他還活著的消息。')
 
   // Jumps on the page are no steps of the way back.
@@ -97,7 +97,7 @@ test('the first steps name what stands in the terminal, and each leads to its pa
   await expect(steps.nth(1)).toContainText('在跑 agent 的那台電腦上打開「連接 agent」，選好群組，按群組下面的「複製」。')
   await expect(steps.nth(4)).toContainText('用手機按也可以')
   await expect(steps.nth(2)).toContainText('Claude Code 是在同一個 session 輸入 /reload-plugins，畫面寫「0 plugin MCP servers」是正常的')
-  await expect(steps.nth(3)).toContainText('它可能先問你能不能用 yanshu 的工具')
+  await expect(steps.nth(3)).toContainText('它可能先問你能不能用 anser 的工具')
   for (const [step, name, path] of [[0, '打開「對話」', '/chats'], [1, '打開「連接 agent」', '/me/connect'], [4, '打開「待辦」', '/todo']] as const) {
     await steps.nth(step).getByRole('link', { name }).click()
     await expect(page).toHaveURL(path)
@@ -116,7 +116,7 @@ test('the troubles about the connect code lead to its row, and "group details" t
     await expect(page.locator('#connect-code')).toBeFocused()
   }
   await page.goto('/help')
-  await expect(part(page, '不順利的時候').getByRole('heading', { level: 3 })).toHaveCount(11)
+  await expect(part(page, '不順利的時候').getByRole('heading', { level: 3 })).toHaveCount(12)
   const where = main(page).getByRole('link', { name: '「群組資料」在哪裡' })
   await expect(where).toHaveCount(2)
   for (const link of [where.first(), where.last()]) {

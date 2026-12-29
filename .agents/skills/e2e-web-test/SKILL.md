@@ -1,7 +1,7 @@
 ---
 name: e2e-web-test
 description: >-
-  Run the Yanshu (雁書) web end-to-end suite of doc/e2e_test_plan.md: headless Chromium (Playwright) against the
+  Run the Anser (雁書) web end-to-end suite of doc/e2e_test_plan.md: headless Chromium (Playwright) against the
   live Compose stack built from the working tree, agents played by scripted MCP clients, one continuous recording
   per major item converted to a macOS-playable HEVC MP4 (tag hvc1), and a report.md with PASS/FAIL and duration per
   sub-item. Use when asked to "run the web e2e / end-to-end test / 跑端對端測試", to regression-test the web UI on
@@ -49,7 +49,7 @@ after an error or Ctrl-C. Exit code 0 only when every sub-item passed. A complet
 
 `scripts/services.sh ensure | cleanup | down | info | sql <statement> | stop|start|restart <service> | exec <service> <cmd…>`
 
-- Compose project `yanshu-dev-e2e`: `docker-compose.yml` + `deploy/compose.local.yml`, images built from the working
+- Compose project `anser-dev-e2e`: `docker-compose.yml` + `deploy/compose.local.yml`, images built from the working
   tree, empty database, first free port from 18197 on 127.0.0.1.
 - Its `.env` is generated under `$TMPDIR` (never in the repository): development sign-in, `admin@example.com`, and the
   settings of plan section 2.2 (hourly limit 12, reminder at 6, sweeper every 2 s, two made-up video ids, …).
@@ -90,6 +90,7 @@ PASS/FAIL, number and title. Never convert to H.264.
 | 18 | Languages: zh-TW, zh-CN and English, the switch, the app in English, a journey in zh-CN (recorded in English) | |
 | 19 | Help page: the way in, the video, the links to the real pages, contents and addresses | |
 | 20 | Backup: the administrators' page, its settings, destinations, failures and warnings; the host is played | yes |
+| 21 | People of a group: invite, remove, leave, hand over, public, and what others do not see | |
 
 ## Add or change a sub-item
 
@@ -106,7 +107,7 @@ Rules of a sub-item:
 - Names through `scenario(NN)`: they carry the item's number and the run token, so items do not meet and a kept stack
   can be used again.
 - Other people act through their own session (`user.web`), agents through `lib/agent.mjs`.
-- What every user sees (paused groups, groups without a lead, public agents, administrators' warnings) is cleared in
+- What every user sees (paused public groups, public ones without a lead, public agents, administrators' warnings) is cleared in
   `teardown()`, or the item is `exclusive`.
 
 ## Helpers
@@ -173,6 +174,6 @@ Rules of a sub-item:
   address that is gone) before the 503, or fails at once: major item 16 holds both.
 - **Backups**: `hook.backupHost` replaces all the host said before, generations included; `hook.backupRun` with the same `id` writes
   over a run. The page reads again every 5 s while something is under way, else every 60 s: reload it (`signInAs`).
-- **Parallel items share one hub**: every user sees every group and every agent. Find your own by name; never assert a
+- **Parallel items share one hub**: every user sees public groups and public agents of all items. Find your own by name; never assert a
   whole list or an exact global count outside an `exclusive` item.
 - **`E2E_KEEP=1` during development**; a final run is on a fresh stack (`services.sh down` first).

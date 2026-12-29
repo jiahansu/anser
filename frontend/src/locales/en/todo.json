@@ -19,7 +19,7 @@
       "approvedBefore": "You have approved this agent before.",
       "neverApproved": "You have never approved this agent. Make sure it is the one you just told to join.",
       "numbered": "Another agent in that group is already called “{alias}”, so this one will be called “{name}” there.",
-      "public": "Once approved it is a public agent: everybody can bring it into a group and write to it in private.",
+      "public": "Once approved it is a public agent: everybody can write to it in private and add it to a group.",
       "duplicates": "{caution} {n} more request for the same target is waiting for you. The approval code on your agent’s screen appears in only one of them: tap it there. | {caution} {n} more requests for the same target are waiting for you. The approval code on your agent’s screen appears in only one of them: tap it there.",
       "ask": {
         "join": "Which approval code is on {name}’s screen? Tap that one to let it join.",
@@ -76,7 +76,7 @@
       "approve": "Approve",
       "approveAria": "Approve account {email}",
       "rejectAria": "Reject account {email}",
-      "approved": "Approved {email}. They can use Yanshu now.",
+      "approved": "Approved {email}. They can use Anser now.",
       "rejected": "Rejected {email}. You can still approve them later under Users."
     },
     "warnings": {
@@ -84,7 +84,7 @@
     },
     "groups": {
       "title": "Groups that need a decision",
-      "pausedHint": "Agents cannot message each other, but they can still message users and ask questions. The group resumes only after somebody confirms.",
+      "pausedHint": "Agents cannot message each other, but they can still message users and ask questions.",
       "openChat": "Open chat",
       "openChatAria": "Open chat: “{group}”",
       "resumeAria": "Confirm and resume: “{group}”",

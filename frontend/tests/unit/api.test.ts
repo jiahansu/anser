@@ -12,7 +12,7 @@ describe('client', () => {
     const { headers } = fakeFetch({ 'GET /me': () => ({}), 'POST /x': () => undefined })
     await http.get('/me')
     await http.post('/x', { a: 1 })
-    expect(headers.map((h) => [h.get('X-Yanshu'), h.get('Content-Type')])).toEqual([
+    expect(headers.map((h) => [h.get('X-Anser'), h.get('Content-Type')])).toEqual([
       [null, null],
       ['1', 'application/json'],
     ])
@@ -56,7 +56,7 @@ describe('routes', () => {
     await api.setGroupPicture('g-1', image)
     expect([calls, bodies]).toEqual([['PUT /groups/g-1/picture'], [image]])
     // The browser takes the type from the Blob.
-    expect([headers[0]!.get('X-Yanshu'), headers[0]!.get('Content-Type')]).toEqual(['1', null])
+    expect([headers[0]!.get('X-Anser'), headers[0]!.get('Content-Type')]).toEqual(['1', null])
   })
   it('approves a request with the code that was tapped, and never without one', async () => {
     const bodies: unknown[] = []
@@ -92,14 +92,14 @@ describe('routes', () => {
     await expect(api.removeDomain('d/9')).rejects.toMatchObject({ status: 404, code: 'DOMAIN_NOT_FOUND' })
     expect(calls).toEqual(['GET /admin/domains', 'POST /admin/domains', 'POST /admin/domains', 'POST /admin/domains', 'DELETE /admin/domains/d-1', 'DELETE /admin/domains/d%2F9'])
     expect(bodies).toEqual([{ domain: 'tw.example.org' }, { domain: 'example.org' }, { domain: 'nothing' }])
-    expect(headers.map((h) => h.get('X-Yanshu'))).toEqual([null, '1', '1', '1', '1', '1'])
+    expect(headers.map((h) => h.get('X-Anser'))).toEqual([null, '1', '1', '1', '1', '1'])
   })
   it('downloads a file by a link and deletes it by a call', async () => {
     const { calls, headers } = fakeFetch({ 'DELETE /files/f-23456789': () => undefined })
     expect(fileUrl('f-23456789')).toBe('/api/files/f-23456789')
     expect(fileUrl('../me')).toBe('/api/files/..%2Fme')
     await api.deleteFile('f-23456789')
-    expect([calls, headers[0]!.get('X-Yanshu')]).toEqual([['DELETE /files/f-23456789'], '1'])
+    expect([calls, headers[0]!.get('X-Anser')]).toEqual([['DELETE /files/f-23456789'], '1'])
   })
 })
 

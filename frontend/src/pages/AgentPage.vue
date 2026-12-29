@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { errorText } from '../api/client.ts'
 import AppIcon from '../components/AppIcon.vue'
 import MessageList from '../components/MessageList.vue'
 import PaneHeader from '../components/PaneHeader.vue'
@@ -17,20 +16,18 @@ const route = useRoute()
 const directory = useDirectory()
 const session = useSession()
 const now = useNow()
-const error = ref('')
 const agent = computed(() => directory.agent(props.aid))
+/** Also when it goes out of sight while this page is open. */
+const error = computed(() => directory.failures.get(`a:${props.aid}`) ?? '')
 
-async function load(): Promise<void> {
-  error.value = ''
-  await directory.loadAgent(props.aid).catch((reason) => (error.value = errorText(reason)))
-}
+const load = () => directory.loadAgent(props.aid).catch(() => {})
 watch(() => props.aid, load, { immediate: true })
 </script>
 
 <template>
   <PaneHeader
     :title="agent?.name ?? t('common.label.agent')"
-    :subtitle="agent ? t('status.agent.line', { brand: brandLook(agent.brand).label, owner: agent.owner.name, presence: presence(agent, now) }) : t('common.loading')"
+    :subtitle="agent ? t('status.agent.line', { brand: brandLook(agent.brand).label, owner: agent.owner.name, presence: presence(agent, now) }) : error ? t('common.state.notFound') : t('common.loading')"
     :back="{ to: '/agents', label: t('agentPage.back') }"
   >
     <RouterLink v-if="agent && canChat(agent, session.me?.id)" :to="`/a/${aid}`" class="btn plain icon-only" :aria-label="t('agentPage.chat', { name: agent.name })"

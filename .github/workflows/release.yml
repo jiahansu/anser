@@ -1,0 +1,49 @@
+# A release: an annotated tag on a commit of main that ci.yml has passed; its text is the text of the release's page. Runs the backend
+# API test on it and puts the result there: "remote.sh code" takes that folder like one of its own, since it compares files, not machines
+# (deploy/OPERATIONS.md, "Another checkout deploys than the one that tested"). Started by hand on a branch it only runs the test.
+# The job that runs the project's code cannot write; the one that can runs none of it.
+name: release
+on:
+  workflow_dispatch: # until the first release there is no other way in
+permissions: {}
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  test:
+    name: Backend API test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions: { contents: read, actions: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false, lfs: true }
+      - name: A commit of main, with its checks passed
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          git merge-base --is-ancestor HEAD origin/main || { echo "::error::this tag is not on main"; exit 1; }
+          passed=$(gh run list --workflow ci.yml --branch main --commit "$(git rev-parse HEAD)" --status success --json databaseId --jq length)
+          [ "$GITHUB_REF_TYPE" != tag ] || [ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq .object.type)" = tag ] ||
+            { echo "::error::this tag has no text: git tag -a"; exit 1; }
+          [ "$passed" -gt 0 ] || { echo "::error::ci.yml has not passed on this commit: wait for it, then run this job again"; exit 1; }
+      - run: python3 .agents/skills/backend-api-test/scripts/run_api_tests.py
+      - run: tar -czf api_test.tar.gz api_test
+        if: always()
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: api_test, path: api_test.tar.gz, if-no-files-found: error }
+
+  publish:
+    needs: test
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: api_test }
+      - name: The release's page
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", TAG: "${{ github.ref_name }}" }
+        run: |
+          text=$(gh api "repos/$GH_REPO/git/tags/$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" --jq .message)
+          gh release create "$TAG" api_test.tar.gz --verify-tag --title "$TAG" --notes "$text"

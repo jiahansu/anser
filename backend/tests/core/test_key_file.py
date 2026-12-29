@@ -31,14 +31,24 @@ from tests.support import FakeClock, TestAgent, World, refused
 
 UUID = "0199b2c4-7d1e-7a53-9c1f-2f6f0c1d9e77"
 IP = "198.51.100.7"
-CLIMB = "until [ -s $f ] || [ ${#f} -gt 129 ]; do f=../$f; done"
+OLD = key_file.EARLIER
+
+
+def read_in_project(name: str) -> str:
+    """The new folder, the one of before, then the home folder."""
+    return (
+        f"(for d in .anser {OLD}; do f=$d/{name}/agent.key; until [ -s $f ] || [ ${{#f}} -gt 129 ]; do f=../$f; done; "
+        f"[ ! -s $f ] || break; done; cat $f || cat ~/{OLD}/{name}.key)"
+    )
 
 
 async def offered(world: World, creds: Credentials) -> str | None:
     """As the adapter asks for it: in a transaction of its own, after the call that proved the key."""
     caller = await world.do(calls.begin, creds, limited_ok=True)
     offer = await world.do(key_file.offer, caller, creds.session_hash)
-    assert offer is None or offer.moves is ("rm -f ~/.yanshu/" in offer.command)
+    if offer:
+        gone = re.search(r"rm -f (\S+?)/[^/]+(/agent)?\.key; echo", offer.command)
+        assert offer.old == (gone[1].removeprefix("$c") if gone else None) and ("rm -f" in offer.command) is bool(gone)
     return offer.command if offer else None
 
 
@@ -49,7 +59,7 @@ def token_of(command: str | None) -> str:
 
 
 def file_of(command: str) -> str:
-    found = re.search(r"; f=\$c\.yanshu/([2-9a-hjkmnp-z]{12}); ", command)
+    found = re.search(r"; f=\$c\.anser/([2-9a-hjkmnp-z]{12}); ", command)
     assert found, command
     return found[1]
 
@@ -106,12 +116,12 @@ async def test_an_id_that_is_none_is_never_put_into_a_command(world: World, type
     lost = Credentials(session_id=f" {typed} ", brand="claude-code")
     if good:
         found = await world.do(recognition.whoami, lost)
-        assert isinstance(found, recognition.SavedKey) and f"grep -qxF '{typed}' && (f=.yanshu/" in found.read_with
+        assert isinstance(found, recognition.SavedKey) and f"grep -qxF '{typed}' && (for d in .anser " in found.read_with
     else:
         async with refused(Code.CONNECT_CODE_REQUIRED):
             await world.do(recognition.whoami, lost)
         with pytest.raises(ValueError, match="no session id"):
-            key_file.read_command(lost, "./x")
+            key_file.read_command(lost, ".anser/x")
 
 
 # --- who gets the command ---
@@ -135,38 +145,45 @@ async def test_the_command_comes_with_the_approval_and_goes_with_the_save(world:
     # Saved for this conversation: never again, until the key or the conversation is another one.
     assert await offered(world, creds) is None
     row = await world.do(lambda s: s.get_one(Agent, asked.caller.agent_id))
-    assert row.key_file == f"./{file_of(command)}" and file_of(command) == key_file._name(creds.session_hash or b"")
+    assert row.key_file == f".anser/{file_of(command)}" and file_of(command) == key_file._name(creds.session_hash or b"")
 
 
 @pytest.mark.parametrize("brand", ["codex", "claude-code"])
-async def test_a_file_in_the_home_folder_moves_with_the_next_whoami(world: World, brand: str) -> None:
-    """Saved by an earlier version. Until it has moved a lost key is found there."""
+@pytest.mark.parametrize("place", ["home folder", "project"])
+async def test_a_file_of_an_earlier_version_moves_with_the_next_whoami(world: World, brand: str, place: str) -> None:
+    """Saved before 2026-12-28 in the home folder, before 2026-12-29 in the earlier folder of the project. Until it has moved a
+    lost key is found there."""
     ann = await world.user()
     lost = Credentials(session_id=UUID, brand=brand)
     agent = await world.agent(ann, await world.group(ann), session_id=UUID, brand=brand)
     name = key_file._name(lost.session_hash or b"")
+    noted, gone, read = {
+        "home folder": (name, f"~/{OLD}/{name}.key", f"cat ~/{OLD}/{name}.key"),
+        "project": (f"./{name}", f"$c{OLD}/{name}/agent.key", read_in_project(name)),
+    }[place]
 
     async def read_with() -> str:
         found = await world.do(recognition.whoami, lost)
         assert isinstance(found, recognition.SavedKey)
-        return found.read_with
+        return found.read_with.removeprefix(f"printenv CLAUDE_CODE_SESSION_ID | grep -qxF '{UUID}' && ")
 
     # A link that the earlier version gave out names the file as that one did.
     for was in ("fetched before", "fetched by a link from before"):
-        await world.do(lambda s: s.execute(update(Agent).values(key_file=name, host_name="desk-3")))
+        await world.do(lambda s: s.execute(update(Agent).values(key_file=noted, host_name="desk-3")))
         if was != "fetched before":
             token = token_of(await offered(world, agent.creds))
             await world.do(
-                lambda s, t=token: s.execute(update(KeyLink).where(KeyLink.token_hash == ids.sha256(t)).values(file=name))
+                lambda s, t=token: s.execute(update(KeyLink).where(KeyLink.token_hash == ids.sha256(t)).values(file=noted))
             )
             await world.do(key_file.fetch, token)
-        assert (await read_with()).endswith(f"cat ~/.yanshu/{name}.key") and "$f" not in await read_with(), was
+        assert await read_with() == read, was
         command = await offered(world, agent.creds) or ""
-        assert command.endswith(f" || exit; rm -f ~/.yanshu/{name}.key; echo saved)") and file_of(command) == name
+        assert command.endswith(f" || exit; [ {gone} -ef $f/agent.key ] || rm -f {gone}; echo saved)")
+        assert file_of(command) == name
         assert command.index("curl") < command.index("mv -f") < command.index("rm -f")
         await world.do(key_file.fetch, token_of(command), "desk-3")
-        assert (await world.row(agent)).key_file == f"./{name}" and await offered(world, agent.creds) is None
-        assert (await read_with()).endswith(f"(f=.yanshu/{name}/agent.key; {CLIMB}; cat $f || cat ~/.yanshu/{name}.key)")
+        assert (await world.row(agent)).key_file == f".anser/{name}" and await offered(world, agent.creds) is None
+        assert await read_with() == read_in_project(name)
 
 
 async def test_without_a_session_id_the_folder_tells_nobody_whose_it_is(world: World) -> None:
@@ -177,7 +194,7 @@ async def test_without_a_session_id_the_folder_tells_nobody_whose_it_is(world: W
     assert agent.public_id not in command and file_of(command) == key_file._name(ids.sha256(agent.public_id))
     # Its old file had that id for a name.
     await world.do(lambda s: s.execute(update(Agent).values(key_file=agent.public_id)))
-    assert f"; rm -f ~/.yanshu/{agent.public_id}.key; " in (await offered(world, agent.creds) or "")
+    assert f" || rm -f ~/{OLD}/{agent.public_id}.key; " in (await offered(world, agent.creds) or "")
 
 
 async def test_the_command_comes_again_for_a_computer_that_was_never_named(world: World) -> None:
@@ -407,7 +424,7 @@ async def test_a_saved_key_is_found_without_asking_anybody(world: World, brand: 
     before = await left_behind(world)
     for creds in (lost, replace(lost, agent_key=agent.key[:-4] + "aaaa")):
         found = await world.do(recognition.whoami, creds)
-        assert isinstance(found, recognition.SavedKey) and found.read_with.endswith(f"cat $f || cat ~/.yanshu/{name}.key)")
+        assert isinstance(found, recognition.SavedKey) and found.read_with.endswith(read_in_project(name))
         # The id proves nothing: the answer names no agent and holds no key.
         assert agent.public_id not in repr(found) and agent.key not in repr(found) and "ak_" not in repr(found)
     assert await left_behind(world) == before
@@ -541,8 +558,8 @@ async def test_which_messages_bring_a_key_worth_saving(world: World) -> None:
         ("claude-code", "Call whoami with session_id, the value that `printenv CLAUDE_CODE_SESSION_ID` prints"),
         ("codex", "Call whoami without agent_key"),
         ("antigravity", "Call whoami without agent_key"),
-        ("gemini", "run `grep -rh <agent_id> .yanshu ~/.yanshu` at the top of your project"),
-        ("other", "run `grep -rh <agent_id> .yanshu ~/.yanshu` at the top of your project"),
+        ("gemini", f"run `grep -rh <agent_id> .anser {OLD} ~/{OLD}` at the top of your project"),
+        ("other", f"run `grep -rh <agent_id> .anser {OLD} ~/{OLD}` at the top of your project"),
     ],
 )
 async def test_a_call_without_a_key_is_told_where_to_look(world: World, brand: str, way: str) -> None:
@@ -561,5 +578,5 @@ async def test_a_call_without_a_key_is_told_where_to_look(world: World, brand: s
     assert key_file.FOLDER not in told.error.message
 
 
-def test_the_folder_is_the_one_the_refusals_name() -> None:
-    assert f" {key_file.FOLDER} {key_file._HOME}`" in identity.key_required(Credentials()).message
+def test_the_folders_are_those_the_refusals_name() -> None:
+    assert f" {' '.join(key_file.FOLDERS)} {key_file._HOME}`" in identity.key_required(Credentials()).message

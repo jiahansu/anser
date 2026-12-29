@@ -43,7 +43,7 @@ test('Esc and Cancel leave the name as it was, and leaving the field does nothin
   await expect(field(page)).toHaveValue(NAME)
   await field(page).fill('別的名稱')
   // Somewhere else: what was typed waits, and nobody has been told of it.
-  await info(page).getByRole('heading', { name: '4 個成員' }).click()
+  await info(page).getByRole('heading', { name: '4 個 agent' }).click()
   await expect(field(page)).toHaveValue('別的名稱')
   // Esc of an input method ends what is composed there, not the change.
   await field(page).evaluate((el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true })))
@@ -88,7 +88,7 @@ test('the tile opens the choice of icons, and somebody else’s agent has a name
   await dialog(page).getByRole('button', { name: '取消' }).click()
   await expect(tile).toBeFocused()
 
-  await page.context().request.post('/api/auth/dev', { data: { email: 'chen@example.com' }, headers: { 'X-Yanshu': '1' } })
+  await page.context().request.post('/api/auth/dev', { data: { email: 'chen@example.com' }, headers: { 'X-Anser': '1' } })
   await page.goto(`/agents/${(await mock.agent('codex-測試')).id}/info`)
   await expect(info(page).getByText('codex-測試', { exact: true })).toBeVisible()
   await expect(info(page).getByRole('button', { name: /別名/ })).toHaveCount(0)

@@ -12,4 +12,10 @@ if [ "${1:-}" = exec ]; then
   into=$("$real" inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$name" 2> /dev/null || true)
 fi
 printf '%s %s %s\n' "${COMPOSE_PROJECT_NAME:--}" "${into:--}" "$(printf '%s' "$*" | tr '\n' ' ')" >> /var/log/docker-commands.log
-exec "$real" "$@"
+# What a test lets happen just before a command, or just after it.
+[ ! -x /etc/docker-before ] || /etc/docker-before "$*" < /dev/null > /dev/null 2>&1
+[ -x /etc/docker-after ] || exec "$real" "$@"
+"$real" "$@"
+c=$?
+/etc/docker-after "$*" < /dev/null > /dev/null 2>&1
+exit $c

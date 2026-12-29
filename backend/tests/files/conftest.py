@@ -132,7 +132,7 @@ class Server:
             *command,
             "--no-access-log",
             cwd=BACKEND,
-            env=os.environ | {"YANSHU_PUBLIC_URL": self.url},
+            env=os.environ | {"ANSER_PUBLIC_URL": self.url},
             stderr=asyncio.subprocess.PIPE,
         )
         async with httpx2.AsyncClient() as client:

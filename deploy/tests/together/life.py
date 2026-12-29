@@ -43,13 +43,13 @@ class Site:
     def sign_in(self) -> None:
         body = json.dumps({"email": self.email}).encode()
         answer = urllib.request.urlopen(
-            urllib.request.Request(URL + "/api/auth/dev", body, {"X-Yanshu": "1", "Content-Type": "application/json"}), timeout=30
+            urllib.request.Request(URL + "/api/auth/dev", body, {"X-Anser": "1", "Content-Type": "application/json"}), timeout=30
         )
         state["cookies"][self.email] = answer.headers["Set-Cookie"].split(";")[0]
 
     def raw(self, method: str, path: str, data: bytes | None = None, kind: str = "application/json") -> bytes:
         for last in (False, True):
-            headers = {"X-Yanshu": "1", "Content-Type": kind, "Cookie": state["cookies"][self.email]}
+            headers = {"X-Anser": "1", "Content-Type": kind, "Cookie": state["cookies"][self.email]}
             try:
                 return urllib.request.urlopen(urllib.request.Request(URL + path, data, headers, method=method), timeout=30).read()
             except urllib.error.HTTPError as error:

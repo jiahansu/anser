@@ -39,6 +39,12 @@ async function stored(page: Page, id: string): Promise<QuestionOut> {
 const answers = async (page: Page, id: string) => (await stored(page, id)).answers
 /** How far the top of an element is below the upper edge of the conversation. */
 const below = async (page: Page, what: Locator) => (await what.boundingBox())!.y - (await scroller(page).boundingBox())!.y
+/** Until what comes late is there: the message box and the badge of the lead, which can take a line of its own. */
+async function complete(page: Page): Promise<void> {
+  await expect(main(page).getByRole('form', { name: '傳送訊息' })).toBeVisible()
+  await expect(main(page).getByRole('article').locator('header .tag.gold').first()).toBeVisible()
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+}
 /** Everything the live region says from now on: one text soon replaces another there. */
 async function spoken(page: Page): Promise<() => Promise<string[]>> {
   await announced(page).evaluate((region) => {
@@ -63,8 +69,10 @@ test("a form in the group opens at its first line and is an agent's text inside 
   await expect(message).toContainText(/claude-後端.*問你/)
   await expect(form).toContainText(HEADING)
   // Taller than the window of a phone: begun at its first line, not at its buttons.
-  await expect.poll(() => below(page, message)).toBeGreaterThanOrEqual(-1)
-  if (phone) expect(await below(page, message)).toBeLessThan(24)
+  await complete(page)
+  const place = await below(page, message)
+  expect(place).toBeGreaterThanOrEqual(-1)
+  if (phone) expect(place).toBeLessThan(24)
 
   // Who asks, once, and tied to the card for a screen reader.
   const asker = '這是一個 agent（claude-後端）問的，不是雁書平台問的。'
@@ -129,9 +137,7 @@ test.describe('what comes late leaves a form where the conversation opened', () 
     })
     return async () => {
       release()
-      await expect(main(page).getByRole('form', { name: '傳送訊息' })).toBeVisible()
-      await expect(main(page).getByRole('article').locator('header .tag.gold').first()).toBeVisible()
-      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      await complete(page)
     }
   }
   const message = (page: Page) => main(page).getByRole('article').filter({ has: card(page) })
@@ -204,7 +210,7 @@ test.describe('what comes late leaves a form where the conversation opened', () 
     await ask(mock, LONG)
     await visit(page, HERE)
     expect(Math.abs((await place(page)).off)).toBeLessThan(2)
-    await main(page).getByRole('link', { name: '查看群組資料與成員' }).click()
+    await main(page).getByRole('link', { name: '查看群組資料' }).click()
     await expect(card(page)).toBeHidden()
     await mock.do('say', ASKER, { group: GROUP, to: 'user' }, '我先做別的，等你回覆。')
     // The covered conversation has it.
@@ -691,7 +697,7 @@ test('what is half filled comes back after the session is renewed, and for nobod
   await expect(question(page, 2)).toBeVisible()
   await expect(card(page).getByRole('textbox')).toHaveValue('下班前')
 
-  await page.evaluate(() => sessionStorage.removeItem('yanshu.silent_tried'))
+  await page.evaluate(() => sessionStorage.removeItem('anser.silent_tried'))
   await mock.set({ microsoft: 'chen@example.com' })
   left = renewed()
   await mock.do('endSessions')
@@ -975,7 +981,7 @@ test('what the page never sends is refused, and the form stays open; an ended on
   const { id } = await ask(mock)
   const plain = await mock.do<'ask', { id: string }>('ask', ASKER, GROUP, '可以嗎？')
   const post = async (data: unknown, to = id) => {
-    const response = await page.request.post(`/api/questions/${to}/answer`, { data, headers: { 'X-Yanshu': '1' } })
+    const response = await page.request.post(`/api/questions/${to}/answer`, { data, headers: { 'X-Anser': '1' } })
     if (response.ok()) return response.status()
     const { error } = (await response.json()) as { error: { code: string; field?: string; limit?: number; status?: string; answer?: string | null } }
     return [response.status(), error.code, error.field ?? error.status, error.limit ?? error.answer].filter((fact) => fact !== undefined)
@@ -1015,8 +1021,8 @@ test.describe('a colleague', () => {
     await expect(row(page, 1)).toContainText('A) staging、B) production')
     await expect(row(page, 3)).toContainText('A) 同意、B) 不同意')
     for (const role of ['radio', 'checkbox', 'textbox', 'button'] as const) await expect(card(page).getByRole(role)).toHaveCount(0)
-    const refused = await page.request.post(`/api/questions/${id}/answer`, { data: { answers: ANSWERS }, headers: { 'X-Yanshu': '1' } })
-    expect(refused.status()).toBe(403)
+    const refused = await page.request.post(`/api/questions/${id}/answer`, { data: { answers: ANSWERS }, headers: { 'X-Anser': '1' } })
+    expect(refused.status()).toBe(404)
     expect((await stored(page, id)).status).toBe('open')
   })
 })

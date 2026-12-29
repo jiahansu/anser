@@ -390,7 +390,7 @@ async def test_a_quiet_group(world: World) -> None:
     newcomer, _ = await approved(world, ann, group)
     [mine] = (await world.do(inbox.take, newcomer)).items
     assert mine.fields == {"other_members": [], "paused": True}
-    assert "The group is paused now: agents cannot message each other" in mine.text
+    assert "The group is paused: agents cannot message each other" in mine.text
 
 
 async def test_its_own_users_words_bind_it(world: World) -> None:
@@ -435,7 +435,7 @@ async def test_many_members_and_the_longest_announcement(world: World) -> None:
     assert mine.saves_key and mine.fields
     shown = mine.fields["other_members"]
     assert 4 <= len(shown) < 20 and len(shown) + mine.fields["other_members_left_out"] == 24
-    room = inbox.member_room(mine.fields["announcement"])
+    room = inbox.member_room(mine.fields["announcement"], private=False)
     assert len(json.dumps(shown, ensure_ascii=False).encode()) <= room + 2 * len(shown) < inbox.FACT_BYTES
     assert batch.size <= inbox.MAX_BYTES, batch.size
 
@@ -449,7 +449,10 @@ async def test_a_public_session_is_told_as_a_member(world: World) -> None:
     await by_user(world, ann, group)
     for place in (group, plain):
         await world.do(sharing.add_to_group, bob.id, place.public_id, served.public_id)
-    [mine, bare] = (await world.take(served)).items
+    # A public one gets one conversation at a time.
+    [mine] = (first_one := await world.take(served)).items
+    [bare] = (await world.take(served, mine.no)).items
+    assert first_one.more
     assert mine.fields and mine.fields["added_by"]["name"] == "Bob" and mine.fields["announcement"]["text"] == RULES
     assert mine.fields["announcement"]["note"] == texts.announcement_note(True, standing=False)
     assert mine.text.endswith(

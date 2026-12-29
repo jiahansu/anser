@@ -7,7 +7,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import User, UserStatus
-from app.services import directory, groups, joins, ops, questions
+from app.services import access, directory, groups, joins, ops, questions
+from app.services.access import Person
 from app.services.directory import AgentView, GroupView
 from app.services.joins import JoinView
 from app.services.ops import Warning
@@ -20,7 +21,8 @@ class Todo:
     questions: list[QuestionView]  # to this user, oldest first
     offline_agents: list[AgentView]  # the user's own, members of some group
     others_offline_count: int  # other people's: a number, not a list to tidy up
-    lead_offline_groups: list[GroupView]  # the lead is offline but still the lead
+    # Groups: those where this user may do something about it, so of private ones the user's own.
+    lead_offline_groups: list[GroupView]  # the lead is away for hours but still the lead
     leaderless_groups: list[GroupView]  # the lead was lost, nobody chose another or cleared it
     paused_groups: list[GroupView]
     unattended_groups: list[GroupView]
@@ -49,7 +51,8 @@ class Todo:
 async def collect(session: AsyncSession, user: User, browser_ip: str | None = None) -> Todo:
     """`browser_ip`: where the user looks from, for "same network?" on the join cards."""
     waiting = select(User).where(User.status == UserStatus.PENDING).order_by(User.id)
-    views = await directory.list_groups(session)
+    viewer = Person(user.id)
+    views = [v for v in await directory.list_groups(session, viewer) if access.may_change(viewer, v.group)]
     own_offline, others = await directory.offline_members(session, user.id)
     return Todo(
         joins=await joins.pending_for(session, user.id, browser_ip),

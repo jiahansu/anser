@@ -12,6 +12,7 @@
     "labelled": "{label}：{value}",
     "percent": "{percent}%",
     "sentences": "{first}{second}",
+    "agents": "{n} 個 agent",
     "action": {
       "retry": "再試一次",
       "cancel": "取消",
@@ -31,7 +32,8 @@
       "confirmResume": "確認繼續",
       "signOut": "登出",
       "viewAgent": "查看 agent 資料",
-      "close": "關閉"
+      "close": "關閉",
+      "inviteColleague": "邀請同事"
     },
     "label": {
       "group": "群組",
@@ -71,16 +73,17 @@
     },
     "empty": {
       "messages": "還沒有訊息",
-      "members": "還沒有成員",
+      "members": "還沒有 agent",
       "todo": "沒有待辦事項",
       "data": "沒有資料。"
     },
     "state": {
       "disabled": "已停用",
       "waitingForYou": "等你回覆",
-      "inNoGroup": "不在任何群組",
+      "inNoGroup": "沒有你看得到的群組",
       "leftAllGroups": "已離開所有群組",
-      "notFound": "找不到"
+      "notFound": "找不到",
+      "notUsing": "還沒開始使用雁書"
     },
     "confirm": {
       "delete": "刪除「{name}」？"

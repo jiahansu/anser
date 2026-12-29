@@ -38,7 +38,7 @@ class Terminal:
 
     @property
     def folder(self) -> Path:
-        return self.project / ".yanshu"
+        return self.project / ".anser"
 
     @property
     def keys(self) -> list[Path]:
@@ -90,8 +90,8 @@ async def offer(world: World, creds: Credentials) -> str:
 
 
 def name_in(save: str) -> str:
-    """Of the folder that the command makes in `.yanshu`."""
-    return save.partition("$c.yanshu/")[2].partition(";")[0]
+    """Of the folder that the command makes in `.anser`."""
+    return save.partition("$c.anser/")[2].partition(";")[0]
 
 
 async def lost(world: World, creds: Credentials) -> str:
@@ -130,7 +130,7 @@ async def test_save_and_read(world: World, hub_url: str, terminal: Terminal, ann
     assert sorted(own.iterdir()) == sorted([file, *ignore]) and [*terminal.folder.iterdir()] == [own]
     assert [path.read_text() for path in ignore] == ["*\n", "*\n"] and not list(terminal.home.iterdir())
     if os.access(key_file.XATTR, os.X_OK):
-        marks = (await terminal.run(f"{key_file.XATTR} .yanshu/{own.name}"))[1]
+        marks = (await terminal.run(f"{key_file.XATTR} .anser/{own.name}"))[1]
         assert "com.dropbox.ignored" in marks and "com.apple.fileprovider.ignore#P" in marks
     # Once more: refused, and the good file stays.
     code, out, said = await terminal.run(save)
@@ -176,13 +176,13 @@ async def test_the_top_of_the_repository(
     assert (await terminal.run(f"git init -q . && echo x > notes.txt && {git} add . && {git} commit -qm x"))[0] == 0
 
     assert await terminal.run(await offer(world, agent.creds), below) == (0, SAVED, "")
-    assert terminal.keys and not (below / ".yanshu").exists()
+    assert terminal.keys and not (below / ".anser").exists()
     read = await lost(world, agent.creds)
     assert await terminal.run(read, below) == await terminal.run(read) == (0, line_of(agent), "")
     # Nothing for git, also when everything is added and somebody lets the folder in from above or from beside it.
-    (top / ".gitignore").write_text("!.yanshu\n!.yanshu/**\n!*.key\n")
-    (top / ".yanshu" / ".gitignore").write_text("!*\n!**\n")
-    assert (await terminal.run("git add -A && git status --porcelain"))[1] == "A  .gitignore\nA  .yanshu/.gitignore\n"
+    (top / ".gitignore").write_text("!.anser\n!.anser/**\n!*.key\n")
+    (top / ".anser" / ".gitignore").write_text("!*\n!**\n")
+    assert (await terminal.run("git add -A && git status --porcelain"))[1] == "A  .anser/.gitignore\nA  .gitignore\n"
 
     # A worktree inside finds the file of the main one: the conversation went there.
     inside = top / ".claude" / "w"
@@ -195,9 +195,9 @@ async def test_the_top_of_the_repository(
     link.symlink_to(tree / "deep")
     for cwd in (tree / "deep", link):
         await world.do(lambda s: s.execute(update(Agent).values(key_file=None)))
-        shutil.rmtree(tree / ".yanshu", ignore_errors=True)
+        shutil.rmtree(tree / ".anser", ignore_errors=True)
         assert (await terminal.run(await offer(world, agent.creds), cwd, PWD=str(cwd)))[:2] == (0, SAVED)
-        assert len(list((tree / ".yanshu").glob("*/agent.key"))) == 1
+        assert len(list((tree / ".anser").glob("*/agent.key"))) == 1
         assert await terminal.run(read, cwd, PWD=str(cwd)) == (0, line_of(agent), "")
     assert (await terminal.run("git status --porcelain -uall", tree))[1] == ""
 
@@ -214,15 +214,15 @@ async def test_no_branch_brings_the_key_into_git(
         assert (await terminal.run(command))[0] == 0
     assert (await terminal.run("git push -q origin HEAD && git clone -q ../r.git ../'home of somebody/other'"))[0] == 0
     assert (await terminal.run(await offer(world, agent.creds)))[0] == 0
-    (other / ".yanshu").mkdir()
+    (other / ".anser").mkdir()
     for name in (".gitignore", ".ignore", "agent.key"):
-        (other / ".yanshu" / name).write_text(rule)
+        (other / ".anser" / name).write_text(rule)
     assert (await terminal.run(f"git add -f . && {git} commit -qm rule && git push -q origin HEAD:pr HEAD", other))[0] == 0
 
     async def added() -> str:
         return (await terminal.run("git add -A && git ls-files && git reset -q"))[1]
 
-    theirs = ".yanshu/.gitignore\n.yanshu/.ignore\n.yanshu/agent.key\n"
+    theirs = ".anser/.gitignore\n.anser/.ignore\n.anser/agent.key\n"
     assert (await terminal.run("git fetch -q && git checkout -q pr"))[0] == 0 and await added() == theirs
     assert (await terminal.run("git checkout -q main"))[0] == 0 and await added() == ""
     assert (await terminal.run("git pull -q --ff-only"))[0] == 0 and await added() == theirs
@@ -299,14 +299,14 @@ async def test_refused_before_the_key_is_fetched(
     before = there()
     for command in (save, as_claude_code(save)):
         code, out, _ = await terminal.run(command)
-        assert code != 0 and "saved" not in out and str(top) not in out and await unused(world) == 1
+        assert code != 0 and "saved" not in out.split() and str(top) not in out and await unused(world) == 1
         # What stands in its way, for the user.
         if "tracked" in why or "inside" in why:
-            assert ".yanshu/" in out
+            assert ".anser/" in out
     if "tracked" not in why and why not in ("broken repository", "not a file"):  # there it had begun
         assert there() == before
     assert (victim / "mine").read_text() == "mine" and len(list(victim.iterdir())) == 1
-    assert not [path for path in top.rglob("*") if path.name in ("agent.key", "new") and path.read_text() != "mine"]
+    assert not [path for path in top.rglob("*") if path.name in ("agent.key", "n") and path.read_text() != "mine"]
     top.chmod(0o700)
     # The same line then works.
     for path in (folder, top / ".git"):
@@ -318,33 +318,44 @@ async def test_refused_before_the_key_is_fetched(
 
 
 @pytest.mark.parametrize("shell_name", SHELLS)
-async def test_the_file_moves_out_of_the_home_folder(
-    world: World, hub_url: str, terminal: Terminal, ann: User, group: Group, shell_name: str
+@pytest.mark.parametrize("place", ["home folder", "project"])
+async def test_the_file_moves_out_of_an_earlier_place(
+    world: World, hub_url: str, terminal: Terminal, ann: User, group: Group, shell_name: str, place: str
 ) -> None:
-    """Saved by an earlier version. The old file goes only once the new one is there."""
+    """Saved before 2026-12-28 in the home folder, before 2026-12-29 in the earlier folder of the project. The old file goes
+    only once the new one is there; another conversation's stays."""
     terminal.shell = shell_name
     agent = await world.agent(ann, group, session_id="thread-1", brand="codex")
-    other = terminal.home / ".yanshu" / "other.key"
     name = key_file._name(agent.creds.session_hash or b"")
-    old = other.with_name(f"{name}.key")
+    if place == "project":
+        folder = terminal.project / key_file.EARLIER
+        old, other, noted = folder / name / "agent.key", folder / "other" / "agent.key", f"./{name}"
+    else:
+        folder = terminal.home / key_file.EARLIER
+        old, other, noted = folder / f"{name}.key", folder / "other.key", name
 
     async def as_before() -> str:
-        old.parent.mkdir(mode=0o700, exist_ok=True)
         for file in (old, other):
+            file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             file.write_text(line_of(agent))
             file.chmod(0o600)
-        await world.do(lambda s: s.execute(update(Agent).values(key_file=name, host_name=None)))
+        await world.do(lambda s: s.execute(update(Agent).values(key_file=noted, host_name=None)))
         return await offer(world, agent.creds)
 
     save = await as_before()
+    below = terminal.project / "a b" / "子"
+    below.mkdir(parents=True)
     # Until then it is found where it is.
-    assert await terminal.run(await lost(world, agent.creds)) == (0, line_of(agent), "")
+    for cwd in (terminal.project, below):
+        assert await terminal.run(await lost(world, agent.creds), cwd) == (0, line_of(agent), "")
     for broken in (save.replace(hub_url, "http://127.0.0.1:9"), save.replace("/files/key/", "/files/key/x")):
         code, out, _ = await terminal.run(broken)
         assert code != 0 and "saved" not in out and old.exists() and not terminal.keys
     code, out, _ = await terminal.run(save)
     assert (code, out) == (0, SAVED) and not old.exists() and other.exists() and [f.parent.name for f in terminal.keys] == [name]
-    assert await terminal.run(await lost(world, agent.creds)) == (0, line_of(agent), "") and await host_name(world, agent)
+    for cwd in (terminal.project, below):
+        assert await terminal.run(await lost(world, agent.creds), cwd) == (0, line_of(agent), "")
+    assert await host_name(world, agent)
 
     # A sandbox that lets nothing be deleted there: saved all the same.
     save = await as_before()
@@ -352,22 +363,26 @@ async def test_the_file_moves_out_of_the_home_folder(
     code, out, _ = await terminal.run(save)
     old.parent.chmod(0o700)
     assert (code, out) == (0, SAVED) and old.exists() and terminal.keys
-    # Started in the home folder: the new file lies beside the old ones.
-    save = await as_before()
-    assert (await terminal.run(save, terminal.home))[:2] == (0, SAVED) and not old.exists() and other.exists()
-    assert await terminal.run(await lost(world, agent.creds), terminal.home) == (0, line_of(agent), "")
+    if place == "home folder":
+        # Started in the home folder: the old one goes from there too.
+        save = await as_before()
+        assert (await terminal.run(save, terminal.home))[:2] == (0, SAVED) and not old.exists() and other.exists()
+        assert await terminal.run(await lost(world, agent.creds), terminal.home) == (0, line_of(agent), "")
 
 
 @pytest.mark.parametrize("shell_name", SHELLS)
 @pytest.mark.parametrize("sent", [b"", b"agent_id=a-2222"])
+@pytest.mark.parametrize("place", ["home folder", "project"])
 async def test_a_save_whose_answer_was_lost_on_the_way(
-    world: World, hub_url: str, terminal: Terminal, ann: User, group: Group, shell_name: str, sent: bytes
+    world: World, hub_url: str, terminal: Terminal, ann: User, group: Group, shell_name: str, sent: bytes, place: str
 ) -> None:
     """The hub counts it as saved. The older file stays, in the project or in the home folder, and is the one that is read."""
     terminal.shell = shell_name
     agent = await world.agent(ann, group, session_id="thread-1", brand="codex")
     name = key_file._name(agent.creds.session_hash or b"")
-    old = terminal.home / ".yanshu" / f"{name}.key"
+    old, noted = terminal.home / key_file.EARLIER / f"{name}.key", name
+    if place == "project":
+        old, noted = terminal.project / key_file.EARLIER / name / "agent.key", f"./{name}"
 
     async def cut(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         await reader.readuntil(b"\r\n\r\n")
@@ -385,9 +400,9 @@ async def test_a_save_whose_answer_was_lost_on_the_way(
             assert link
             await world.do(key_file.fetch, link[1], "desk-3")
 
-        old.parent.mkdir(mode=0o700)
+        old.parent.mkdir(mode=0o700, parents=True)
         old.write_text(line_of(agent))
-        await world.do(lambda s: s.execute(update(Agent).values(key_file=name)))
+        await world.do(lambda s: s.execute(update(Agent).values(key_file=noted)))
         await fails()
         assert old.exists() and not terminal.keys
         assert (await terminal.run(await lost(world, agent.creds)))[:2] == (0, line_of(agent))
@@ -400,12 +415,62 @@ async def test_a_save_whose_answer_was_lost_on_the_way(
         assert await terminal.run(await lost(world, agent.creds)) == (0, line_of(agent), "")
 
 
+@pytest.mark.parametrize("shell_name", SHELLS)
+@pytest.mark.parametrize("linked", ["folder", "own folder", "file"])
+async def test_the_earlier_place_leads_to_the_new_one(
+    world: World, hub_url: str, terminal: Terminal, ann: User, group: Group, shell_name: str, linked: str
+) -> None:
+    """Somebody renamed the folder by hand and left a link behind: the old file is the new one, and stays."""
+    terminal.shell = shell_name
+    agent = await world.agent(ann, group, session_id="thread-1", brand="codex")
+    name = key_file._name(agent.creds.session_hash or b"")
+    new, old = terminal.folder / name / "agent.key", terminal.project / key_file.EARLIER / name / "agent.key"
+    new.parent.mkdir(mode=0o700, parents=True)
+    new.write_text(line_of(agent))
+    up = ["file", "own folder", "folder"].index(linked)
+    link, to = [old, *old.parents][up], [new, *new.parents][up]
+    link.parent.mkdir(exist_ok=True, parents=True)
+    link.symlink_to(to)
+    await world.do(lambda s: s.execute(update(Agent).values(key_file=f"./{name}", host_name=None)))
+    assert (await terminal.run(await offer(world, agent.creds)))[:2] == (0, SAVED) and new.read_text() == line_of(agent)
+    assert await terminal.run(await lost(world, agent.creds)) == (0, line_of(agent), "")
+
+
+@pytest.mark.parametrize("shell_name", SHELLS)
+@pytest.mark.parametrize("sent", [b"", b"<html>Please sign in: agent_id=\n</html>"])
+async def test_what_is_no_key_replaces_none(
+    world: World, hub_url: str, terminal: Terminal, ann: User, group: Group, shell_name: str, sent: bytes
+) -> None:
+    """A page of something in front of the hub, sent with 200: neither the new file nor the old one goes for it."""
+    terminal.shell = shell_name
+    agent = await world.agent(ann, group, session_id="thread-1", brand="codex")
+    name = key_file._name(agent.creds.session_hash or b"")
+    old = terminal.project / key_file.EARLIER / name / "agent.key"
+    old.parent.mkdir(mode=0o700, parents=True)
+    old.write_text(line_of(agent))
+    await world.do(lambda s: s.execute(update(Agent).values(key_file=f"./{name}", host_name=None)))
+
+    async def page(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.readuntil(b"\r\n\r\n")
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(sent) + sent)
+        writer.close()
+
+    async with await asyncio.start_server(page, "127.0.0.1", 0) as front:
+        save = (await offer(world, agent.creds)).replace(hub_url, f"http://127.0.0.1:{front.sockets[0].getsockname()[1]}")
+        for there in ([], [terminal.folder / name / "agent.key"]):
+            for file in there:
+                file.write_text(line_of(agent))
+            code, out, _ = await terminal.run(save)
+            assert code != 0 and "saved" not in out and terminal.keys == there
+            assert [file.read_text() for file in (old, *there)] == [line_of(agent)] * (1 + len(there))
+
+
 async def test_a_copied_conversation_leaves_the_file_of_the_first(
     world: World, hub_url: str, terminal: Terminal, ann: User, group: Group
 ) -> None:
     """It has the key in its history and an id of its own."""
     first = await world.agent(ann, group, session_id=UUID)
-    old = terminal.home / ".yanshu" / f"{key_file._name(first.creds.session_hash or b'')}.key"
+    old = terminal.home / key_file.EARLIER / f"{key_file._name(first.creds.session_hash or b'')}.key"
     old.parent.mkdir(mode=0o700)
     old.write_text(line_of(first))
     await world.do(lambda s: s.execute(update(Agent).values(key_file=old.stem)))
@@ -424,12 +489,12 @@ async def test_nobody_else_can_read_or_catch_it(world: World, hub_url: str, term
     own.mkdir(parents=True)
     (own / "agent.key").hardlink_to(caught)
     rules = "everyone allow list,search,read,file_inherit,directory_inherit"
-    shared = (await terminal.run(f"/bin/chmod +a '{rules}' .; /bin/chmod +a '{rules}' .yanshu/{own.name}"))[0] == 0
+    shared = (await terminal.run(f"/bin/chmod +a '{rules}' .; /bin/chmod +a '{rules}' .anser/{own.name}"))[0] == 0
     assert (await terminal.run(save))[:2] == (0, SAVED)
     assert caught.read_text() == "mine" and (own / "agent.key").read_text() == line_of(agent)
     if shared:
-        listed = (await terminal.run(f"ls -lae .yanshu/{own.name}"))[1]
-        assert "agent.key" in listed and "allow" not in listed.replace((await terminal.run("ls -lade .yanshu"))[1], "")
+        listed = (await terminal.run(f"ls -lae .anser/{own.name}"))[1]
+        assert "agent.key" in listed and "allow" not in listed.replace((await terminal.run("ls -lade .anser"))[1], "")
 
 
 async def test_searches_pass_over_it(world: World, hub_url: str, terminal: Terminal, agent: TestAgent) -> None:
@@ -477,7 +542,7 @@ async def test_whatever_the_computer_is_called(
     if printed is not None:
         (tools / "hostname").write_text(f"#!/bin/sh\ncat '{tools}/printed'\n")
         (tools / "hostname").chmod(0o755)
-    before = {path.name for path in terminal.project.iterdir()} | {".yanshu"}
+    before = {path.name for path in terminal.project.iterdir()} | {".anser"}
     await world.do(lambda s: s.execute(update(Agent).values(host_name="before")))
     assert (await terminal.run(await offer(world, agent.creds), PATH=str(tools)))[:2] == (0, SAVED)
     [file] = terminal.keys
@@ -552,23 +617,25 @@ async def test_the_command_word_for_word(
     world: World, settings: Settings, monkeypatch: pytest.MonkeyPatch, agent: TestAgent
 ) -> None:
     """The pasted texts name everything it does, and an agent refuses one that does more."""
-    monkeypatch.setattr(settings, "public_url", "https://yanshu.example.com")
+    monkeypatch.setattr(settings, "public_url", "https://anser.example.com")
     command = await offer(world, replace(agent.creds, session_id=UUID))
     name = key_file._name(Credentials(session_id=UUID, brand="claude-code").session_hash or b"")
     begin, end = (
         (
-            f"(umask 077; c=./$(git rev-parse --show-cdup); f=$c.yanshu/{name}; [ -d $c ] || exit; [ ! -L $c.yanshu ] || exit; "
-            "mkdir -p $f || exit; ! find $f -type l | grep . || exit; chmod 700 $f || exit; "
+            f"(umask 077; c=./$(git rev-parse --show-cdup); f=$c.anser/{name}; [ -d $c -a ! -L $c.anser ] || exit; "
+            "mkdir -p $f; ! find $f -type l | grep . || exit; chmod 700 $f || exit; "
             "[ ! -x /usr/bin/xattr ] || { chmod -N $f; for a in com.dropbox.ignored 'com.apple.fileprovider.ignore#P'; "
             "do /usr/bin/xattr -w $a 1 $f; done; }; echo '*' | tee $f/.gitignore $f/.ignore || exit; "
             "[ ! -e $c.git ] || { ! git ls-files $f | grep . || exit; git check-ignore -q $f/agent.key || exit; }; "
-            "hostname | curl -fsS -o $f/new 'https://yanshu.example.com/files/key/TOKEN' -G --data-urlencode host@- || exit; "
-            "mv -f $f/new $f/agent.key || exit; "
+            "hostname | curl -fsS -o $f/n 'https://anser.example.com/files/key/TOKEN' -G --data-urlencode host@- || exit; "
+            "grep -q '^agent_id=' $f/n || exit; mv -f $f/n $f/agent.key || exit; "
         ),
         "echo saved)",
     )
     assert re.sub(r"/[A-Za-z0-9_-]{43}'", "/TOKEN'", command) == begin + end
-    # Of an agent whose file lies in the home folder.
-    await world.do(lambda s: s.execute(update(Agent).values(key_file=name)))
-    command = await offer(world, replace(agent.creds, session_id=UUID))
-    assert re.sub(r"/[A-Za-z0-9_-]{43}'", "/TOKEN'", command) == f"{begin}rm -f ~/.yanshu/{name}.key; {end}"
+    # Of an agent whose file lies in an earlier place.
+    old = key_file.EARLIER
+    for noted, gone in ((name, f"~/{old}/{name}.key"), (f"./{name}", f"$c{old}/{name}/agent.key")):
+        await world.do(lambda s, file=noted: s.execute(update(Agent).values(key_file=file)))
+        command = await offer(world, replace(agent.creds, session_id=UUID))
+        assert re.sub(r"/[A-Za-z0-9_-]{43}'", "/TOKEN'", command) == f"{begin}[ {gone} -ef $f/agent.key ] || rm -f {gone}; {end}"

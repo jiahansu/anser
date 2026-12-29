@@ -19,7 +19,8 @@
 //              - a page error, a console error or a request to another host fails it, unless allowProblems is set
 //
 // Agents are scripted MCP clients (lib/agent.mjs): s.agent("claude" | "codex" | "antigravity" | "other"), s.member(),
-// s.standing(). join() passes the connect code of that user's page by itself. Nothing is mocked. Other people act
+// s.standing(). A group is private: s.group(ana, "Name", { people: [ben] }) invites, { open: true } makes it public, and an
+// agent joins only where its user is. join() passes the connect code of that user's page by itself. Nothing is mocked. Other people act
 // through their own web API session (user.web), which is another browser as far as the hub can tell.
 "use strict";
 

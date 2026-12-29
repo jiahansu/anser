@@ -5,11 +5,9 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import texts
-from app.db import lock_agents, lock_group, lock_groups
 from app.events import HintType, send_hint, wake_agents
 from app.models import (
     QUIET,
@@ -18,12 +16,11 @@ from app.models import (
     Audience,
     Delivery,
     Group,
-    Membership,
-    MemberStatus,
     Message,
     MessageKind,
     User,
 )
+from app.services import access
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,7 +32,7 @@ class Sender:
     email: str | None = None
 
 
-HUB = Sender(ActorType.SYSTEM, "Yanshu")
+HUB = Sender(ActorType.SYSTEM, "Anser")
 
 
 def from_user(user: User) -> Sender:
@@ -111,34 +108,14 @@ async def post(
 
 async def hint_message(session: AsyncSession, place: Group | Chat, message_id: UUID) -> None:
     if isinstance(place, Group):
-        await send_hint(session, HintType.MESSAGE, id=message_id, group_id=place.public_id)
+        watching = await access.people_of(session, place)
+        await send_hint(session, HintType.MESSAGE, id=message_id, group_id=place.public_id, users=watching)
     else:
         await send_hint(session, HintType.MESSAGE, id=message_id, agent_id=place.agent.public_id, users=[place.user_id])
 
 
-async def lock_with_members(session: AsyncSession, group_id: UUID, *also: UUID) -> tuple[Group, dict[UUID, Agent]]:
-    """The group and all its active agents, plus others. What `announce` needs: they must be locked in one go."""
-    group = await lock_group(session, group_id)
-    members = await active_agent_ids(session, group_id)
-    return group, await lock_agents(session, [*members, *also])
-
-
-async def lock_all_with_members(
-    session: AsyncSession, group_ids: Iterable[UUID], *also: UUID
-) -> tuple[dict[UUID, Group], dict[UUID, set[UUID]], dict[UUID, Agent]]:
-    """Several groups at once: the groups, the active agents of each, and all those agents (plus others), locked."""
-    found = await lock_groups(session, group_ids)
-    active = {group_id: set(await active_agent_ids(session, group_id)) for group_id in found}
-    return found, active, await lock_agents(session, {*also, *(i for here in active.values() for i in here)})
-
-
-async def active_agent_ids(session: AsyncSession, group_id: UUID) -> list[UUID]:
-    query = select(Membership.agent_id).where(Membership.group_id == group_id, Membership.status == MemberStatus.ACTIVE)
-    return list(await session.scalars(query))
-
-
 async def announce(session: AsyncSession, group: Group, members: Mapping[UUID, Agent], event: dict[str, Any]) -> Message:
-    """A system message to the whole group. `members`: locked, exactly the active ones."""
+    """A system message to the whole group. `members`: locked, exactly the active ones; none: a line for the page alone."""
     return await post(
         session,
         place=group,

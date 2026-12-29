@@ -101,7 +101,7 @@ const openCreated = () => router.push(`/g/${created}`)
       <OperatorLogo />
       <div class="title">
         <h1 tabindex="-1"><ProductLogo /></h1>
-        <button type="button" class="btn create" @click="creating = true"><AppIcon name="plus" />{{ t('chatList.create.title') }}</button>
+        <button type="button" class="btn icon-only" :aria-label="t('chatList.create.title')" :title="t('chatList.create.title')" @click="creating = true"><AppIcon name="newGroup" :size="26" /></button>
       </div>
       <form role="search" @submit.prevent="search">
         <label>
@@ -155,7 +155,7 @@ const openCreated = () => router.push(`/g/${created}`)
             <AppAvatar v-else :group="entry.look!" />
             <span class="lines">
               <span class="line"
-                ><span class="grow named"><strong class="clip">{{ entry.name }}</strong><PublicBadge v-if="entry.public" /><span v-if="entry.twin" class="tiny sub twin"><span aria-hidden="true">…{{ entry.twin }}</span><span class="sr-only">{{ t('chatList.twin', { id: entry.twin }) }}</span></span></span
+                ><span class="grow named"><strong class="clip">{{ entry.name }}</strong><PublicBadge v-if="entry.public" /><span v-if="entry.open" class="tag public">{{ t('status.openGroup') }}</span><span v-if="entry.twin" class="tiny sub twin"><span aria-hidden="true">…{{ entry.twin }}</span><span class="sr-only">{{ t('chatList.twin', { id: entry.twin }) }}</span></span></span
                 ><span class="tiny sub">{{ listTime(entry.time, now) }}</span></span
               >
               <span class="line small sub">
@@ -228,10 +228,6 @@ h1 {
   flex: 1 0 auto;
   font-size: 1.375rem;
   line-height: 1.3;
-}
-.create {
-  gap: 0.375rem;
-  padding: 0.25rem 0.625rem;
 }
 .entries {
   padding: 0 0.5rem 0.75rem;

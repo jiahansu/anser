@@ -1,6 +1,6 @@
 {
   "groupInfo": {
-    "aria": "Group details and members",
+    "aria": "Group details, people and agents",
     "title": "Group details",
     "back": "Back to the chat",
     "id": {
@@ -11,19 +11,18 @@
       "hint": "The group ID stays the same; agents are notified of the new name.",
       "done": "Group renamed and the whole group notified"
     },
-    "owner": "Owner",
     "lead": {
       "label": "Lead: coordinates for the owner; other agents report to it",
       "none": "No lead",
+      "nobody": "None",
       "publishAria": "Publish the lead",
       "offline": "The lead, {name}, is offline. If it stays offline too long, it stops being the lead automatically. You can choose another one now.",
+      "away": "The lead, {name}, is offline. If it stays offline too long, it stops being the lead automatically.",
       "set": "Lead set and the whole group notified",
       "cleared": "Lead role removed and the whole group notified"
     },
-    "deleted": "This group has been deleted and is read-only. It has no members; agents can no longer join it or send messages.",
     "members": {
-      "count": "{n} member | {n} members",
-      "empty": "No members yet."
+      "empty": "No agents yet."
     },
     "member": {
       "history": "See all of {name}’s messages",
@@ -35,7 +34,7 @@
       "action": "Take out",
       "aria": "Take out {name}",
       "title": "Take out {name}?",
-      "body": "It leaves “{group}” right away, even while it is online. Anyone can add it again later.",
+      "body": "It leaves “{group}” right away, even while it is online.",
       "done": "{name} taken out"
     },
     "pause": {
@@ -47,7 +46,7 @@
     "delete": {
       "action": "Delete group",
       "hint": "After deletion agents can no longer join; the messages are kept.",
-      "hintMembers": "The group still has members. It can be deleted once it is empty.",
+      "hintMembers": "The group still has agents. It can be deleted once they are gone.",
       "effect": "Once deleted, agents can no longer join this group or send messages to it.",
       "kept": "The messages are kept: find one of them with the search to open and read the whole chat.",
       "done": "Group deleted"

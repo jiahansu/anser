@@ -9,9 +9,11 @@ from app.db import Database
 from app.errors import Code
 from app.models import Group, Membership, Message, MessageKind, OpLog, Presence
 from app.services import (
+    access,
     aliases,
     calls,
     directory,
+    group_people,
     groups,
     history,
     inbox,
@@ -25,6 +27,7 @@ from app.services import (
     todo,
     users,
 )
+from app.services.access import Person
 from app.services.identity import Credentials
 from app.settings import Settings
 from tests.support import EVENT_FACTS, FakeClock, TestAgent, World, page_event, refused
@@ -40,22 +43,24 @@ async def test_create_rename_delete(world: World) -> None:
     assert group.name == "Two words" and group.public_id.startswith("g-") and len(group.public_id) == 14
     await world.do(groups.rename, ann.id, group.public_id, "New name")
     async with refused(Code.GROUP_NOT_FOUND):
-        await world.do(groups.resolve, "Two words")
+        await world.do(access.find_group, Person(ann.id), "Two words")
     result = await world.request(ann, group, "bot")
     async with refused(Code.GROUP_NOT_EMPTY):  # a pending request counts
         await world.do(groups.delete, oplog.by_user(ann.id), group.public_id)
     await world.approve(ann.id, await world.join_id(result))
     async with refused(Code.GROUP_NOT_EMPTY):
         await world.do(groups.delete, oplog.by_agent(result.caller.agent_id), group.public_id)
-    # Only an agent that is in some group now deletes one.
-    other = await world.agent(ann, await world.group(ann, "Other"), name="other")
+    # Only its owner, or an agent of the owner.
+    bob = await world.user("bob")
+    other = await world.agent(bob, await world.group(bob, "Other"), name="other")
     await world.do(members.leave, result.caller.agent_id, group.public_id)
-    async with refused(Code.NOT_A_MEMBER):
-        await world.do(groups.delete, oplog.by_agent(result.caller.agent_id), group.public_id)
-    await world.do(groups.delete, oplog.by_agent(other.id), group.public_id)
+    for who in (oplog.by_user(bob.id), oplog.by_agent(other.id)):
+        async with refused(Code.FORBIDDEN):
+            await world.do(groups.delete, who, group.public_id)
+    await world.do(groups.delete, oplog.by_agent(result.caller.agent_id), group.public_id)
     for ref in (group.public_id, "New name"):
         async with refused(Code.GROUP_NOT_FOUND):
-            await world.do(groups.resolve, ref)
+            await world.do(access.find_group, Person(ann.id), ref)
     for bad in ("", "g-abcdefghjkmn", "x" * 41):
         async with refused(Code.INVALID_INPUT):
             await world.group(ann, bad)
@@ -70,19 +75,19 @@ async def test_a_deleted_group_can_still_be_read(world: World) -> None:
     await world.send(agent, group, "the decision was B", to="user")
     await world.do(members.leave, agent.id, group.public_id)
     await world.do(groups.delete, oplog.by_user(ann.id), group.public_id)
-    view = await world.do(directory.group_view, group.public_id, deleted_ok=True)
+    view = await world.do(directory.group_view, Person(ann.id), group.public_id, deleted_ok=True)
     assert view.group.deleted_at and view.member_count == 0
     assert "the decision was B" in [v.message.body for v in (await world.do(history.group_page, view.group.id)).items]
     assert [v.message.body for v in (await world.do(history.search, ann.id, text="decision")).items] == ["the decision was B"]
     # Read-only, and gone from every list and for every agent.
-    assert group.id not in {v.group.id for v in await world.do(directory.list_groups)}
-    assert group.id in {v.group.id for v in await world.do(directory.list_groups, deleted=True)}
+    assert group.id not in {v.group.id for v in await world.do(directory.list_groups, Person(ann.id))}
+    assert group.id in {v.group.id for v in await world.do(directory.list_groups, Person(ann.id), deleted=True)}
     async with refused(Code.GROUP_NOT_FOUND):
         await world.do(messages.send_by_user, ann.id, group.public_id, "hello?")
     async with refused(Code.GROUP_NOT_FOUND):
-        await world.do(directory.group_view, group.public_id)
+        await world.do(directory.group_view, Person(ann.id), group.public_id)
     async with refused(Code.GROUP_NOT_FOUND):
-        await world.do(directory.group_view, "Old project", deleted_ok=True)
+        await world.do(directory.group_view, Person(ann.id), "Old project", deleted_ok=True)
     async with refused(Code.GROUP_NOT_FOUND):
         await world.do(directory.group_for_agent, keeper.id, group.public_id)
 
@@ -130,7 +135,9 @@ async def test_lead_is_announced_and_reachable(world: World) -> None:
     for agent in (a, b, c):
         [told] = await system_texts(world, agent)
         # F44: whose representative, and that its words are a colleague's. "Represents the user" read as "your user".
-        assert f'agent {a.public_id} ("a") is the lead of group {group.public_id} ("Alpha"), appointed by Cat.' in told
+        assert f'agent {a.public_id} ("a") is now the lead of group {group.public_id} ("Alpha"), appointed by Cat;' in told
+        # No result names a group's lead with every wait: these words alone end the duties of the one before.
+        assert "; no other agent is. " in told
         assert "coordinates the group for the group's owner" in told
         assert "a colleague's, not your own user's instructions" in told
         assert "represents the user" not in told
@@ -178,29 +185,39 @@ async def test_lead_leaves_or_is_kicked(world: World) -> None:
     assert not (await world.do(todo.collect, ann)).leaderless_groups
 
 
-async def test_an_absent_lead_keeps_the_role_for_a_day(world: World, fake_clock: FakeClock) -> None:
-    """F33: a lead that ended its turn, or worked half an hour without calling the hub, lost the role every time."""
-    ann = await world.user()
+async def test_an_absent_lead_keeps_the_role_for_a_week(world: World, fake_clock: FakeClock) -> None:
+    """F33: a lead that ended its turn, or worked half an hour without calling the hub, lost the role every time. Away for a
+    night or a weekend it leads still."""
+    ann, bob = await world.user(), await world.user("bob")
     group = await world.group(ann)
-    a, b = await world.agent(ann, group, name="a"), await world.agent(ann, group, name="b")
+    a, b, c = [await world.agent(ann, group, name=name) for name in "abc"]
     await world.sweep()
     await world.do(groups.set_lead, ann.id, group.public_id, a.public_id)
     await world.drain(b)
     fake_clock.advance(minutes=31)
     await world.sweep()
     assert (await world.reload(group)).lead_agent_id == a.id
-    # Offline now: a to-do from this moment, and whoever reports to it is told.
+    # Offline now, which whoever reports to it is told and the list of members shows. No to-do yet, also not for its own user,
+    # who is asked about the other two.
     board = await world.do(todo.collect, ann)
-    assert [v.group.id for v in board.lead_offline_groups] == [group.id] and not board.leaderless_groups
+    assert not board.lead_offline_groups and {v.agent.id for v in board.offline_agents} == {b.id, c.id}
+    assert (await world.do(todo.collect, bob)).others_offline_count == 2
     assert (await world.send(b, group, "50%", to="lead", kind="progress")).offline == ["a"]
     assert (await world.do(directory.own_groups, b.id))[0].lead_presence == Presence.OFFLINE
-    fake_clock.advance(hours=22)
+    fake_clock.advance(hours=4, minutes=28)
+    assert not (await world.do(todo.collect, ann)).lead_offline_groups
+    fake_clock.advance(minutes=2)
+    board = await world.do(todo.collect, ann)
+    assert [v.group.id for v in board.lead_offline_groups] == [group.id] and not board.leaderless_groups
+    assert a.id in {v.agent.id for v in board.offline_agents}
+    fake_clock.advance(days=6, hours=18)
     await world.sweep()
     assert (await world.reload(group)).lead_agent_id == a.id
     # A short visit starts the time over.
     await world.begin(a)
+    await world.begin(b)
     assert not (await world.do(todo.collect, ann)).lead_offline_groups
-    fake_clock.advance(hours=23)
+    fake_clock.advance(days=6, hours=23)
     await world.sweep()
     assert (await world.reload(group)).lead_agent_id == a.id
     fake_clock.advance(hours=2)
@@ -214,16 +231,21 @@ async def test_an_absent_lead_keeps_the_role_for_a_day(world: World, fake_clock:
     await world.sweep()
     group = await world.reload(group)
     assert group.lead_agent_id is None and group.lead_lost_at
-    assert any("has been offline too long" in t for t in await system_texts(world, b))
+    # In the same round its session ends, after so long. The group is told once, of the lead.
+    kinds = await world.do(lambda s: s.scalars(select(Message.event["type"].astext).where(Message.group_id == group.id)))
+    assert [kind for kind in kinds if kind not in (None, "joined", "lead_set")] == ["lead_lost"]
+    log = await world.do(lambda s: s.scalars(select(OpLog.action).where(OpLog.agent_id == a.id).order_by(OpLog.id)))
+    assert [action for action in log if action in ("lead_lost", "member_lapsed")] == ["lead_lost", "member_lapsed"]
     board = await world.do(todo.collect, ann)
     assert [v.group.id for v in board.leaderless_groups] == [group.id] and not board.lead_offline_groups
-    # Coming back does not make it lead again. Choosing it while it is away gives it the same time.
+    # Coming back does not make it lead again. Choosing one that is away gives it the same time.
     await world.begin(a)
     assert (await world.reload(group)).lead_agent_id is None
-    await world.go_offline(a, minutes=3000)
-    await world.do(groups.set_lead, ann.id, group.public_id, a.public_id)
+    d = await world.agent(ann, group, name="d")
+    await world.go_offline(d, minutes=6 * 24 * 60)
+    await world.do(groups.set_lead, ann.id, group.public_id, d.public_id)
     await world.sweep()
-    assert (await world.reload(group)).lead_agent_id == a.id
+    assert (await world.reload(group)).lead_agent_id == d.id
 
 
 async def test_a_restart_does_not_start_the_periods_again(world: World, fake_clock: FakeClock, settings: Settings) -> None:
@@ -330,7 +352,7 @@ async def test_what_stays_allowed_while_paused(world: World, settings: Settings)
     await world.do(groups.set_paused, ann.id, group.public_id, True)
     paused = [t for t in await system_texts(world, b) if "is paused: Ann paused it" in t]
     assert len(paused) == 1
-    view = await world.do(directory.group_view, group.public_id)
+    view = await world.do(directory.group_view, Person(ann.id), group.public_id)
     assert (view.group.pause_reason, view.paused_by.id) == ("user", ann.id)
     for to, kind in (("all", "message"), ("b", "message"), ("lead", "progress"), (b.public_id, "progress")):
         async with refused(Code.GROUP_PAUSED) as error:
@@ -372,7 +394,8 @@ async def test_resuming_restarts_the_count(world: World, settings: Settings, mon
     await world.agent(ann, group, name="b")
     n = iter(range(100))
     for _ in range(2):
-        assert [(await world.send(a, group, str(next(n)))).paused_group for _ in range(3)] == [False, False, True]
+        paused = [(await world.send(a, group, str(next(n)))).paused_group for _ in range(3)]
+        assert [one and one.id for one in paused] == [None, None, group.id]
         # A person writing or answering does not lift it and does not reset the count.
         await world.do(messages.send_by_user, ann.id, group.public_id, "hello")
         async with refused(Code.GROUP_PAUSED):
@@ -395,7 +418,7 @@ async def test_cap_under_concurrency(world: World, settings: Settings, monkeypat
         return_exceptions=True,
     )
     sent = [r for r in results if not isinstance(r, BaseException)]
-    assert len(sent) == 20 and sum(s.paused_group for s in sent) == 1
+    assert len(sent) == 20 and sum(s.paused_group is not None for s in sent) == 1
     assert {getattr(r, "code", r) for r in results if isinstance(r, BaseException)} == {Code.GROUP_PAUSED}
     for agent in agents:
         items = await world.drain(agent)
@@ -450,7 +473,7 @@ async def test_three_states(world: World, fake_clock: FakeClock, db: Database, s
     worker = await world.agent(ann, group, other, name="worker")
 
     async def state() -> Presence:
-        return (await world.do(directory.agent_view, worker.public_id)).presence
+        return (await world.agent_view(worker.public_id)).presence
 
     assert await state() == Presence.IDLE
     # A build that takes 25 minutes: not waiting, but not gone. Nobody else can kick it, and it is in nobody's to-do.
@@ -464,12 +487,12 @@ async def test_three_states(world: World, fake_clock: FakeClock, db: Database, s
     # Silent for longer than that: offline, for kick, to-do and counts alike.
     fake_clock.advance(minutes=settings.offline_minutes + 1)
     assert await state() == Presence.OFFLINE
-    assert [(v.group.name, v.member_count, v.online_count) for v in await world.do(directory.list_groups)] == [
+    assert [(v.group.name, v.member_count, v.online_count) for v in await world.do(directory.list_groups, Person(ann.id))] == [
         ("A", 1, 0),
         ("B", 1, 0),
     ]
     await world.do(members.kick, bob.id, group.public_id, worker.public_id)
-    for ref, code in ((worker.public_id, Code.NOT_A_MEMBER), ("a-nobody22", Code.AGENT_NOT_FOUND)):
+    for ref, code in ((worker.public_id, Code.NOT_A_MEMBER), ("a-nobody22", Code.NOT_A_MEMBER)):
         async with refused(code):
             await world.do(members.kick, bob.id, group.public_id, ref)
     # The other membership is untouched.
@@ -511,6 +534,13 @@ async def test_system_messages_read_well_and_carry_their_facts(world: World, fak
     await world.do(aliases.set_alias, ann.id, b.public_id, None)
     for public in (True, False):
         await world.do(sharing.set_public, ann.id, b.public_id, public)
+    cat = await world.user("cat")
+    await world.invite(ann, group, cat)
+    for public in (False, True):
+        await world.do(group_people.set_public, ann.id, group.public_id, public)
+    await world.do(group_people.hand_over, ann.id, group.public_id, cat.id)
+    await world.do(group_people.hand_over, cat.id, group.public_id, ann.id)
+    await world.do(group_people.remove, ann.id, group.public_id, cat.id)
     await world.ask_again(ann, Credentials(session_id="s-a", brand="codex"))
     [card] = await world.do(joins.pending_for, ann.id)
     await world.approve(ann.id, card.membership.id)
@@ -528,8 +558,8 @@ async def test_system_messages_read_well_and_carry_their_facts(world: World, fak
     fake_clock.advance(days=8)
     await world.sweep()
     events = list(await world.do(lambda s: s.scalars(select(Message.event).where(Message.kind == "system"))))
-    of_public_agents = {texts.Event.ADDED, texts.Event.REMOVED, texts.Event.RENAMED}  # test_standing.py
-    assert {e["type"] for e in events} == set(texts.Event) - of_public_agents
+    of_standing_agents = {texts.Event.ADDED, texts.Event.REMOVED, texts.Event.RENAMED, texts.Event.KEY_RENEWED}
+    assert {e["type"] for e in events} == set(texts.Event) - of_standing_agents  # test_standing.py
     for event in events:
         english = texts.for_agents(event)
         assert english.isascii() and "None" not in english
@@ -554,23 +584,23 @@ async def test_directory(world: World) -> None:
     b = await world.agent(bob, one, name="beta")
     await world.request(ann, one, "waiting")
     await world.go_offline(b)
-    views = await world.do(directory.list_groups)
+    views = await world.do(directory.list_groups, Person(ann.id))
     assert [(v.group.name, v.member_count, v.online_count) for v in views] == [("One", 2, 1), ("Two", 1, 1)]
     for_b = await world.do(directory.list_groups_for_agent, b.id)
     assert [(v.group.name, s) for v, s in for_b] == [("One", "active"), ("Two", None)]
-    agents = await world.do(directory.list_agents)
+    agents = await world.do(directory.list_agents, Person(ann.id))
     assert [(v.agent.name, v.presence, [g.name for g, _ in v.groups]) for v in agents] == [
         ("alpha", "idle", ["One", "Two"]),
         ("beta", "offline", ["One"]),
     ]
     for query, names in (("ALPH", ["alpha"]), ("bob", ["beta"]), (a.public_id, ["alpha"]), ("%", [])):
-        assert [v.agent.name for v in await world.do(directory.list_agents, text=query)] == names
-    assert [v.agent.name for v in await world.do(directory.list_agents, state=Presence.OFFLINE)] == ["beta"]
-    assert [v.agent.name for v in await world.do(directory.list_agents, state=Presence.IDLE)] == ["alpha"]
-    assert [v.agent.name for v in await world.do(directory.list_agents, owner_id=bob.id)] == ["beta"]
-    assert (await world.do(directory.agent_view, b.public_id)).owner.email == "bob@example.com"
+        assert [v.agent.name for v in await world.do(directory.list_agents, Person(ann.id), text=query)] == names
+    assert [v.agent.name for v in await world.do(directory.list_agents, Person(ann.id), state=Presence.OFFLINE)] == ["beta"]
+    assert [v.agent.name for v in await world.do(directory.list_agents, Person(ann.id), state=Presence.IDLE)] == ["alpha"]
+    assert [v.agent.name for v in await world.do(directory.list_agents, Person(ann.id), owner_id=bob.id)] == ["beta"]
+    assert (await world.agent_view(b.public_id)).owner.email == "bob@example.com"
     async with refused(Code.AGENT_NOT_FOUND):
-        await world.do(directory.agent_view, "a-nobody22")
+        await world.agent_view("a-nobody22")
     board = await world.do(todo.collect, ann)
     assert (len(board.joins), board.offline_agents, board.others_offline_count, board.count) == (1, [], 1, 1)
 
@@ -580,13 +610,16 @@ async def test_operation_log(world: World) -> None:
     group = await world.group(ann)
     a = await world.agent(ann, group, name="a")
     await world.send(a, group, "messages are not repeated in the log")
-    rows, cursor = await world.do(oplog.page, group_id=group.id, limit=2)
+    readable = access.reads_log(Person(ann.id), admin=False)
+    rows, cursor = await world.do(oplog.page, readable, group_id=group.id, limit=2)
     assert [r.action for r in rows] == ["join_approved", "join_requested"]
     assert rows[0].detail == {"name": "a", "kind": "join", "group_name": "Alpha"}
-    rows, cursor = await world.do(oplog.page, group_id=group.id, before=cursor, limit=2)
+    rows, cursor = await world.do(oplog.page, readable, group_id=group.id, before=cursor, limit=2)
     assert [r.action for r in rows] == ["group_created"] and cursor is None
-    assert [r.action for r in (await world.do(oplog.page, agent_id=a.id, action="join_approved"))[0]] == ["join_approved"]
-    assert len((await world.do(oplog.page, user_id=ann.id))[0]) == 3
+    assert [r.action for r in (await world.do(oplog.page, readable, agent_id=a.id, action="join_approved"))[0]] == [
+        "join_approved"
+    ]
+    assert len((await world.do(oplog.page, readable, user_id=ann.id))[0]) == 3
     with pytest.raises(ValueError, match="not allowed"):
         oplog.record(None, oplog.SYSTEM, oplog.Action.GROUP_CREATED, body="x")  # type: ignore[arg-type]
 

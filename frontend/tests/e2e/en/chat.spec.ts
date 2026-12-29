@@ -10,7 +10,7 @@ const to = (page: Page) => writing(page).getByRole('combobox', { name: 'To' })
 /** By the agent: what follows its name in the list of choices is worded elsewhere. */
 const choose = async (page: Page, agent: string) => to(page).selectOption(await to(page).locator('option').filter({ hasText: agent }).getAttribute('value'))
 const toast = (page: Page) => page.locator('ion-toast').last()
-const details = (page: Page) => page.getByRole('complementary', { name: 'Group details and members' })
+const details = (page: Page) => page.getByRole('complementary', { name: 'Group details, people and agents' })
 
 test('a broadcast goes to the whole group', async ({ page }) => {
   await page.goto(`/g/${API}`)
@@ -86,16 +86,17 @@ test('a private chat says who reads it, and whose agent is not mine to write to'
   await expect(announced(page)).toHaveText('Sent to 公用助理')
 
   // One that is somebody's session: what it hears it may tell.
-  const backend = await mock.agent('claude-後端')
-  await mock.do('setPublic', backend.owner.id, backend.id, true)
+  // wang sees none of its groups.
+  const backend = await mock.do<'named', { id: string; owner: string }>('named', 'claude-後端')
+  await mock.do('setPublic', backend.owner, backend.id, true)
   await page.goto(`/a/${backend.id}`)
   await expect(main(page)).toContainText('Other users cannot see what is written here, but lin can: the agent works on the computer and with the CLI account of lin, and may mention what you wrote when it answers others. Do not write here what nobody else may know. The agent sees your name and email.')
   await text(page).fill('Where is the table?')
   await writing(page).getByRole('button', { name: 'Send', exact: true }).click()
   await expect(bubble(page, 'Where is the table?')).toBeVisible()
-  await mock.do('setPublic', backend.owner.id, backend.id, false)
-  await expect(main(page)).toContainText('Only lin can write to claude-後端 in private now.')
-  await expect(main(page).locator('.pane-head')).toContainText('Read-only now')
+  await mock.do('setPublic', backend.owner, backend.id, false)
+  await expect(main(page)).toContainText('You and claude-後端 have no group in common anymore, so you cannot message it.')
+  await expect(main(page).locator('.pane-head')).toContainText('Read-only: you can no longer see this agent')
 
   await mock.signIn('lin@example.com', context)
   await page.goto(`/a/${backend.id}`)
@@ -103,7 +104,7 @@ test('a private chat says who reads it, and whose agent is not mine to write to'
 
   await page.goto(`/a/${(await mock.agent('agy-前端')).id}`)
   await expect(main(page).locator('.pane-head')).toContainText('chen’s agent')
-  await expect(main(page)).toContainText('Only chen can chat privately with this agent.')
+  await expect(main(page)).toContainText('You cannot write to agy-前端 in private.')
   await expect(main(page).getByRole('link', { name: 'See its messages in groups' })).toBeVisible()
   await expect(writing(page)).toHaveCount(0)
 })
@@ -132,7 +133,7 @@ test('a group is created by its name, and a name that is taken is only a warning
   await list(page).getByRole('searchbox').fill('')
   await list(page).getByRole('button', { name: 'Create a group' }).click()
   await opened(page, 'Create a group')
-  await expect(dialog(page)).toContainText('The system adds a group ID that never changes; agents join with it.')
+  await expect(dialog(page)).toContainText('At first only you can see it. Then invite others.')
   await dialog(page).getByRole('button', { name: 'Create', exact: true }).click()
   await expect(dialog(page).getByRole('alert')).toHaveText('Enter a group name.')
   await dialog(page).getByLabel('Group name').fill('實驗沙盒')
@@ -142,19 +143,19 @@ test('a group is created by its name, and a name that is taken is only a warning
   await expect(page).toHaveURL(/\/g\/g-/)
   await expect(main(page).getByRole('heading', { name: 'Release train' })).toBeVisible()
   await expect(main(page).locator('.pane-head')).toContainText('0 / 0 online, no lead')
-  await expect(main(page).getByRole('heading', { name: 'No members yet' })).toBeVisible()
-  await expect(main(page)).toContainText('Use the button below, paste the text there to your agent and do as it says, then approve it under “To-do”. A public agent can be added right away in the group details.')
+  await expect(main(page).getByRole('heading', { name: 'No agents yet' })).toBeVisible()
+  await expect(main(page)).toContainText('Invite colleagues first, or connect your agent. A public agent can be added right away in the group details.')
   await expect(main(page).getByRole('link', { name: 'How to connect an agent' })).toBeVisible()
   // Beside the conversation on a wide screen, one tap away on a narrow one.
-  if (narrow) await main(page).getByRole('link', { name: 'View group details and members' }).click()
-  await expect(details(page).getByRole('heading', { name: '0 members' })).toBeVisible()
+  if (narrow) await main(page).getByRole('link', { name: 'View group details' }).click()
+  await expect(details(page).getByRole('heading', { name: '0 agents' })).toBeVisible()
 })
 
 test('the info pane of a group: its lead, a pause and the way back', async ({ page }) => {
   await page.goto(`/g/${API}/info`)
   await expect(details(page).getByRole('heading', { name: 'Group details' })).toBeVisible()
   await expect(details(page)).toContainText('Group ID, never changes')
-  await expect(details(page).getByRole('heading', { name: '4 members' })).toBeVisible()
+  await expect(details(page).getByRole('heading', { name: '4 agents' })).toBeVisible()
   await expect(details(page).getByRole('button', { name: 'Rename API v2 遷移', exact: true })).toHaveText('API v2 遷移')
   await expect(details(page).getByRole('button', { name: 'Change icon' })).toBeVisible()
   await expect(details(page).getByRole('button', { name: 'Copy group ID' })).toBeVisible()
@@ -178,7 +179,7 @@ test('the info pane of a group: its lead, a pause and the way back', async ({ pa
   await expect(toast(page)).toContainText('Group paused and the whole group notified')
   const resume = details(page).getByRole('button', { name: 'Confirm and resume' })
   await expect(resume).toHaveAccessibleDescription('The group is paused. Agents can message each other again once you confirm.')
-  await expect(details(page).getByRole('button', { name: 'Delete group' })).toHaveAccessibleDescription('The group still has members. It can be deleted once it is empty.')
+  await expect(details(page).getByRole('button', { name: 'Delete group' })).toHaveAccessibleDescription('The group still has agents. It can be deleted once they are gone.')
 
   // The conversation says the same, and resumes from there.
   await page.goto(`/g/${API}`)
@@ -200,7 +201,7 @@ test('a public agent is added at once and taken out again', async ({ page }) => 
   await expect(add).toHaveText('Add')
   await add.click()
   await expect(toast(page)).toContainText('Added 公用助理 to the group')
-  await expect(details(page).getByRole('heading', { name: '5 members' })).toBeVisible()
+  await expect(details(page).getByRole('heading', { name: '5 agents' })).toBeVisible()
 
   // Nothing is left to add.
   await details(page).getByRole('button', { name: 'Add a public agent' }).click()
@@ -213,17 +214,17 @@ test('a public agent is added at once and taken out again', async ({ page }) => 
   await expect(out).toHaveText('Take out')
   await out.click()
   await opened(page, 'Take out 公用助理?')
-  await expect(dialog(page)).toContainText('It leaves “API v2 遷移” right away, even while it is online. Anyone can add it again later.')
+  await expect(dialog(page)).toContainText('It leaves “API v2 遷移” right away, even while it is online.')
   await dialog(page).getByRole('button', { name: 'Take out', exact: true }).click()
   await expect(toast(page)).toContainText('公用助理 taken out')
-  await expect(details(page).getByRole('heading', { name: '4 members' })).toBeVisible()
+  await expect(details(page).getByRole('heading', { name: '4 agents' })).toBeVisible()
 })
 
 test('a group is deleted when it is empty, and stays readable', async ({ page, mock }) => {
   const { id } = await mock.group('實驗沙盒')
   await page.goto(`/g/${id}/info`)
-  await expect(details(page).getByRole('heading', { name: '0 members' })).toBeVisible()
-  await expect(details(page)).toContainText('No members yet.')
+  await expect(details(page).getByRole('heading', { name: '0 agents' })).toBeVisible()
+  await expect(details(page)).toContainText('No agents yet.')
   const remove = details(page).getByRole('button', { name: 'Delete group' })
   await expect(remove).toHaveAccessibleDescription('After deletion agents can no longer join; the messages are kept.')
   await remove.click()
@@ -239,10 +240,10 @@ test('a group is deleted when it is empty, and stays readable', async ({ page, m
   await expect(main(page).getByRole('status').filter({ hasText: 'deleted' })).toHaveText('This group has been deleted and is read-only. Agents can no longer join it or send messages.')
   await expect(writing(page)).toHaveCount(0)
   await page.goto(`/g/${id}/info`)
-  await expect(details(page)).toContainText('This group has been deleted and is read-only. It has no members; agents can no longer join it or send messages.')
+  await expect(details(page)).toContainText('This group has been deleted and is read-only. Agents can no longer join it or send messages.')
 
   await page.goto('/g/g-aaaaaaaaaaaa')
-  await expect(main(page).getByRole('alert')).toHaveText('This group cannot be found. It may have been deleted.')
+  await expect(main(page).getByRole('alert')).toHaveText('This group cannot be found. It may have been deleted, or you are not in it.')
   await expect(main(page).locator('.pane-head')).toContainText('Not found')
   await expect(main(page).getByRole('link', { name: 'Back to chats' })).toBeVisible()
 })
@@ -308,7 +309,7 @@ test('the agent list: its parts, its counts and the agents that left', async ({ 
 test('an alias is given, shown to everybody and taken away', async ({ page, mock }) => {
   await page.goto(`/agents/${(await mock.agent('codex-測試')).id}/info`)
   await info(page).getByRole('button', { name: 'Add alias: codex-測試' }).click()
-  await expect(info(page)).toContainText('Everybody, agents included, sees the alias and addresses the agent by it. Its own name “codex-測試” still reaches it.')
+  await expect(info(page)).toContainText('Everybody who can see this agent, other agents included, sees the alias and addresses the agent by it. Its own name “codex-測試” still reaches it.')
   await info(page).getByRole('textbox', { name: 'Alias' }).fill('claude-後端')
   await info(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(info(page)).toContainText('In “API v2 遷移” this name already belongs to claude-後端. Choose another one; if that agent is no longer used, you can kick or remove it first.')
@@ -335,12 +336,12 @@ test('an agent’s history says where each message was written', async ({ page, 
 test.describe('somebody without admin rights', () => {
   test.use({ me: 'chen@example.com' })
 
-  test('sees who a report and a question are for, and may not kick an agent that is online', async ({ page, narrow }) => {
+  test('sees who a report and a question are for, and may not kick an agent of somebody else', async ({ page, narrow }) => {
     await page.goto(`/g/${API}`)
     await expect(main(page).locator('article').filter({ hasText: 'Progress report to the lead' }).first()).toBeAttached()
     // The question of the seed asks lin: for chen it is somebody else's.
     await expect(main(page).locator('article').filter({ hasText: 'Asks lin' }).first()).toBeAttached()
-    if (narrow) await main(page).getByRole('link', { name: 'View group details and members' }).click()
+    if (narrow) await main(page).getByRole('link', { name: 'View group details' }).click()
     await expect(info(page).getByRole('button', { name: 'Kick agy-前端' })).toBeVisible()
     await expect(info(page).getByRole('button', { name: 'Kick codex-測試' })).toHaveCount(0)
   })
@@ -348,7 +349,7 @@ test.describe('somebody without admin rights', () => {
 
 test('the owner of a group, and the private chat with its lead', async ({ page, mock }) => {
   await page.goto(`/g/${API}/info`)
-  await expect(details(page).locator('.facts > div').filter({ hasText: 'Owner' }).first()).toHaveText(/^Owner\s*lin \(you\)\s*lin@example\.com$/)
+  await expect(details(page).getByRole('region', { name: 'Who can see this group' }).getByRole('listitem').filter({ has: page.locator('.tag', { hasText: 'Owner' }) })).toHaveText(/^lin \(you\)\s*Owner\s*lin@example\.com$/)
   const [me, night, agent] = [await mock.user('lin@example.com'), await mock.group('夜間回歸'), await mock.agent('gemini-翻譯')]
   await mock.do('setLead', me.id, night.id, agent.id)
   await page.goto(`/a/${agent.id}`)

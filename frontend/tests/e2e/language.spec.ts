@@ -7,7 +7,7 @@ const HTML_LANG = { 'zh-TW': 'zh-Hant-TW', 'zh-CN': 'zh-Hans-CN', en: 'en' }
 const NAMES = { 'zh-TW': '繁體中文', 'zh-CN': '简体中文', en: 'English' }
 /** Of a name, whatever language the page is in. */
 const SPOKEN = { 'zh-TW': 'zh-Hant', 'zh-CN': 'zh-Hans', en: 'en' }
-const stored = (page: Page) => page.evaluate(() => localStorage.getItem('yanshu.locale'))
+const stored = (page: Page) => page.evaluate(() => localStorage.getItem('anser.locale'))
 const IN_ENGLISH = { 'zh-TW': 'Traditional Chinese', 'zh-CN': 'Simplified Chinese', en: 'English' }
 const LANGS = ['zh-TW', 'zh-CN', 'en'] as const
 const menu = (page: Page) => page.getByRole('menu')
@@ -145,10 +145,10 @@ test.describe('nobody is signed in', () => {
     })
 
     test('a stored choice beats the browser, and one that is no language of ours is ignored', async ({ page }) => {
-      await page.addInitScript(() => localStorage.setItem('yanshu.locale', 'en'))
+      await page.addInitScript(() => localStorage.setItem('anser.locale', 'en'))
       await page.goto('/login')
       await shows(page, 'en')
-      await page.addInitScript(() => localStorage.setItem('yanshu.locale', 'fr'))
+      await page.addInitScript(() => localStorage.setItem('anser.locale', 'fr'))
       await page.reload()
       await shows(page, 'zh-TW')
     })

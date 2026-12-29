@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { I18nT } from 'vue-i18n'
 import { ApiError, errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
@@ -17,6 +17,7 @@ import { list, t, tCode, type MessageKey } from '../i18n/index.ts'
 import { brandLook } from '../lib/brand.ts'
 import { useNow } from '../lib/clock.ts'
 import { agentNote, dateTime, duration, joinTarget, listTime, pauseReason, warningText } from '../lib/format.ts'
+import { onLost } from '../lib/lost.ts'
 import { useChats } from '../stores/chats.ts'
 import { useDirectory } from '../stores/directory.ts'
 import { useDrafts } from '../stores/drafts.ts'
@@ -29,10 +30,14 @@ const todo = computed(() => chats.todo)
 const loadError = ref('')
 /** Result line per section, kept after its item is gone. */
 const said = reactive({ joins: '', questions: '', users: '', groups: '', offline: '' })
+/** The group that a result line names: the line goes with it. */
+const told = new Map<keyof typeof said, string | undefined>()
 /** The result line is about a rejected new agent, which only a holder of the connect code can have sent. */
 const strangerRejected = ref(false)
 const failed = reactive(new Map<string, string>())
 const busy = reactive(new Set<string>())
+
+const gone = (gid: string | undefined) => !!gid && directory.lost.has(gid)
 
 async function load(): Promise<void> {
   loadError.value = ''
@@ -40,15 +45,17 @@ async function load(): Promise<void> {
 }
 onMounted(load)
 
-/** Runs one action on one item: blocks a second click, shows an error next to it, then refetches. */
-async function act(section: keyof typeof said, id: string, run: () => Promise<unknown>, done: string | (() => string)): Promise<void> {
+/** Runs one action on one item: blocks a second click, shows an error next to it, then refetches. `gid`: the group that `done` names. */
+async function act(section: keyof typeof said, id: string, run: () => Promise<unknown>, done: string | (() => string), gid?: string): Promise<void> {
   if (busy.has(id)) return
   busy.add(id)
   failed.delete(id)
   if (section === 'joins') strangerRejected.value = false
   try {
     await run()
-    said[section] = typeof done === 'string' ? done : done()
+    const line = typeof done === 'string' ? done : done()
+    said[section] = gone(gid) ? '' : line
+    told.set(section, gid)
   } catch (reason) {
     failed.set(id, errorText(reason))
     said[section] = ''
@@ -58,7 +65,10 @@ async function act(section: keyof typeof said, id: string, run: () => Promise<un
   // Settled elsewhere: the item is gone, and its error line with it.
   const error = failed.get(id)
   await nextTick()
-  if (error && !document.getElementById(`item-${id}`)) said[section] = error
+  if (error && !document.getElementById(`item-${id}`)) {
+    said[section] = error
+    told.delete(section)
+  }
   // The pressed button went away with its item.
   if (document.activeElement === document.body) document.getElementById(`t-${section}`)?.focus()
 }
@@ -90,9 +100,9 @@ async function tap(join: JoinOut, code: string): Promise<void> {
     api.approveJoin(join.id, code).catch((reason: unknown) => {
       if (!(reason instanceof ApiError) || reason.code !== 'WRONG_CODE') throw reason
       wrong = true
-      rejected.set(join.id, { join, code })
+      if (!gone(join.group?.id)) rejected.set(join.id, { join, code })
     })
-  await act('joins', join.id, approve, () => (wrong ? '' : approved(join)))
+  await act('joins', join.id, approve, () => (wrong ? '' : approved(join)), join.group?.id)
   if (wrong) document.getElementById(`rejected-${join.id}`)?.focus()
 }
 function reject(join: JoinOut): Promise<void> {
@@ -127,9 +137,9 @@ const pausedKey = (group: GroupOut) => `p:${group.id}`
 const unattendedKey = (group: GroupOut) => `u:${group.id}`
 
 const resume = (group: GroupOut): Promise<void> =>
-  act('groups', pausedKey(group), () => directory.setPaused(group.id, false), t('todo.groups.resumed', { group: group.name }))
+  act('groups', pausedKey(group), () => directory.setPaused(group.id, false), t('todo.groups.resumed', { group: group.name }), group.id)
 function dismiss(group: GroupOut): Promise<void> {
-  return act('groups', unattendedKey(group), () => api.dismissWarning(group.id), t('todo.groups.dismissed', { group: group.name }))
+  return act('groups', unattendedKey(group), () => api.dismissWarning(group.id), t('todo.groups.dismissed', { group: group.name }), group.id)
 }
 
 /** Groups that need a decision about their lead: it was lost, or it is offline and will be lost. */
@@ -160,19 +170,28 @@ function setLead(group: GroupOut, detail: GroupDetail | undefined): Promise<void
     group.id,
     () => api.updateGroup(group.id, { lead_agent_id: lead?.id ?? null }),
     lead ? t('todo.groups.leadSet', { name: lead.name, group: group.name }) : t('todo.groups.leadNone', { group: group.name }),
+    group.id,
   )
 }
 
 /* --- questions: one that ends while the user is writing stays on the page, with its end state and the unsent text --- */
 
-const kept = reactive(new Map<string, QuestionOut>())
+const kept = drafts.ended
+onUnmounted(() => kept.clear())
 /** Of those: how they ended could not be read, and is not made up. */
 const unclear = reactive(new Set<string>())
 /** Before a card goes away: the focus inside it moves to the heading, or it would fall to the page. */
-function keepFocus(): void {
-  const section = document.activeElement?.closest('[aria-labelledby=t-questions]')
-  if (section) void nextTick(() => section.contains(document.activeElement) || document.getElementById('t-questions')?.focus())
+function keepFocus(name = 'questions'): void {
+  const section = document.activeElement?.closest(`[aria-labelledby=t-${name}]`)
+  if (section) void nextTick(() => section.contains(document.activeElement) || (document.getElementById(`t-${name}`) ?? document.querySelector<HTMLElement>('.main .pane-head h2'))?.focus())
 }
+onLost((gid) => {
+  keepFocus()
+  keepFocus('joins')
+  keepFocus('groups')
+  for (const [id, { join }] of rejected) if (join.group?.id === gid) rejected.delete(id)
+  for (const [section, named] of told) if (named === gid) said[section] = ''
+})
 const questions = computed(() => {
   const open = todo.value?.questions ?? []
   return [...open, ...[...kept.values()].filter((question) => !open.some((item) => item.id === question.id))]

@@ -1,4 +1,4 @@
-"""Where an agent runs, as far as the hub knows: what its computer calls itself, for every user and the agents of its groups;
+"""Where an agent runs, as far as the hub knows: what its computer calls itself, for whoever sees it and the agents of its groups;
 the conversation and the address of its last call, for its own user and administrators only (section 2). Nothing about access
 is decided by it."""
 

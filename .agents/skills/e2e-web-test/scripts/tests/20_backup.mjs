@@ -23,7 +23,7 @@ const rows = (page, name) => card(page, name).getByRole("listitem");
 const press = (page, name) => dialog(page).getByRole("button", { name, exact: true }).click();
 
 const PLACE = "/srv/backup";
-const FROM = "backup@nas.example.com:/volume1/yanshu";
+const FROM = "backup@nas.example.com:/volume1/anser";
 const HERE = { name: "here", kind: "here", same_disk: true, free: 96_000_000_000 };
 const NAS = { name: "nas", kind: "folder", place: PLACE, mounted_from: FROM, free: 812_000_000_000 };
 /** `n` scheduled ones, a day apart, the newest an hour old. */
@@ -206,13 +206,13 @@ export default {
       id: "20.7",
       name: "Destinations: where each is, what it can; one for restoring only is no choice; no field takes a place; the command",
       async fn(page) {
-        const key = "ssh-ed25519 AAAAexample yanshu-backup";
+        const key = "ssh-ed25519 AAAAexample anser-backup";
         const office = { name: "office", kind: "ssh", place: "backup@office.example.com:/backup", free: 3_300_000_000, encrypted_to: "age1example", hard_links: false, public_key: key, limited: true };
         const old = { name: "old-host", kind: "folder", place: "/srv/old", usable: false, same_disk: null, free: 5_000_000_000 };
         await hub({ target: "nas" }, [{ ...NAS, generations: nights(6) }, HERE, office, old]);
         await open(page);
         await expect(rows(page, "目的地")).toHaveText([
-          /nas\s*使用中\s*剩餘 756 GB\s*\/srv\/backup\s*資料在 backup@nas\.example\.com:\/volume1\/yanshu\s*6 代，沒有加密$/,
+          /nas\s*使用中\s*剩餘 756 GB\s*\/srv\/backup\s*資料在 backup@nas\.example\.com:\/volume1\/anser\s*6 代，沒有加密$/,
           /這台主機\s*剩餘 89 GB\s*0 代，沒有加密，和資料庫在同一個磁碟上$/,
           /office\s*剩餘 3\.1 GB\s*backup@office\.example\.com:\/backup\s*0 代，加密，公鑰 age1example，每一代都佔完整的空間/,
           /old-host\s*剩餘 4\.7 GB\s*\/srv\/old\s*0 代，沒有加密，只供還原，不能選$/,
@@ -352,7 +352,7 @@ export default {
         await hub({ target: "nas" }, [{ ...NAS, generations: nights(6, { trial: "passed" }) }, HERE]);
         try {
           for (const language of ["zh-TW", "en"]) {
-            await page.evaluate((choice) => localStorage.setItem("yanshu.locale", choice), language);
+            await page.evaluate((choice) => localStorage.setItem("anser.locale", choice), language);
             for (const width of [390, 320]) {
               await page.setViewportSize({ width, height: 844 });
               await signInAs(page, boss, PATH);
@@ -369,7 +369,7 @@ export default {
           await expect(main(page).getByRole("region", { name: "Status", exact: true }).locator("dl")).toHaveText(/Last good\s*\w{3} \d+, \d{4}, \d\d:\d\d\s*Next\s*\w{3} \d+, \d{4}, \d\d:\d\d\s*Last test\s*None yet/);
         } finally {
           await page.setViewportSize(size);
-          await page.evaluate(() => localStorage.removeItem("yanshu.locale"));
+          await page.evaluate(() => localStorage.removeItem("anser.locale"));
         }
       },
     },

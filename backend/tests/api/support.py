@@ -29,7 +29,7 @@ ACCEPTED = {("POST", "/admin/backup/run")}
 
 
 def cookie_name(base_url: str) -> str:
-    return "__Host-yanshu_session" if base_url.startswith("https://") else "yanshu_session"
+    return "__Host-anser_session" if base_url.startswith("https://") else "anser_session"
 
 
 def check_answer(method: str, path: str, response: httpx2.Response) -> None:
@@ -65,7 +65,7 @@ class Browser:
         self.http = httpx2.AsyncClient(
             transport=httpx2.ASGITransport(app, client=(ip, 5000)),
             base_url=base_url,
-            headers={"X-Yanshu": "1"},
+            headers={"X-Anser": "1"},
         )
         # As the cookie jar calls a host without a dot; else a new cookie would not replace this one.
         host = self.http.base_url.host
@@ -139,7 +139,7 @@ class Browser:
 
 
 class Stream:
-    def __init__(self, app: FastAPI, token: str | None, cookie: str = "yanshu_session") -> None:
+    def __init__(self, app: FastAPI, token: str | None, cookie: str = "anser_session") -> None:
         self.leave = asyncio.Event()
         # Takes nothing any more, as a connection with a full buffer.
         self.stuck = False

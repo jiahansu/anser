@@ -82,7 +82,7 @@ export function going(by: UserRef): Backup {
     settings: { ...DEFAULTS, target: 'nas' },
     last_test: { at: test.ended_at!, result: 'passed' },
     targets: [
-      place('nas', { place: '/srv/backup', mounted_from: 'backup@nas.example.com:/volume1/yanshu', generations }),
+      place('nas', { place: '/srv/backup', mounted_from: 'backup@nas.example.com:/volume1/anser', generations }),
       place('here', { kind: 'here', same_disk: true, free: 96 * GB }),
     ],
     runs: [...good, test, away].sort((a, b) => (a.started_at < b.started_at ? 1 : -1)),

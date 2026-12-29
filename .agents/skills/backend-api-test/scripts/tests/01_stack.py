@@ -64,7 +64,7 @@ def t1_4() -> str:
 
 def t1_5() -> str:
     for method, path in (("GET", "/api/no-such-route"), ("POST", "/api/no/such/route"), ("DELETE", "/api/groups")):
-        answer = send(method, f"{BASE}{path}", headers={"X-Yanshu": "1"})
+        answer = send(method, f"{BASE}{path}", headers={"X-Anser": "1"})
         expect(answer.status in (404, 405), f"{method} {path}: {answer!r}")
         expect(answer.error.get("code"), f"{method} {path} answers JSON with a code: {answer!r}")
     missing = send("GET", f"{BASE}/api/no-such-route")

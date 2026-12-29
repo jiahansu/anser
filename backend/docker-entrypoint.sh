@@ -15,6 +15,6 @@ alembic upgrade head
 
 # One worker: held calls and event streams are woken inside the process.
 # Trusted proxies come from FORWARDED_ALLOW_IPS (docker-compose.yml). Keep-alive outlasts nginx's 60 s.
-# YANSHU_DUMP_ACCESS works in nginx.conf: uvicorn would write query strings, and with them Microsoft's sign-in code.
+# ANSER_DUMP_ACCESS works in nginx.conf: uvicorn would write query strings, and with them Microsoft's sign-in code.
 exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --no-server-header --no-access-log \
   --timeout-keep-alive 75 --timeout-graceful-shutdown 10

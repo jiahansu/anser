@@ -1,19 +1,20 @@
 /** Public agents, which everybody uses: the box, the switch, bringing in, writing. And agents without a session, which
     admins manage. */
 import type { Page } from '@playwright/test'
-import { API, bubble, choose, composer, dialog, expect, info, list, main, more, opened, openInfo, test } from './app.ts'
+import { API, bubble, choose, colleague, composer, dialog, expect, info, list, main, more, opened, openInfo, test } from './app.ts'
 
 const HELPER = '公用助理'
 
-test('any user brings one into a group at once and takes it out again', async ({ page, mock, narrow, context }) => {
+test('any user brings one into a public group at once and takes it out again', async ({ page, mock, narrow, context }) => {
+  await colleague(mock)
   await mock.signIn('chen@example.com', context)
   await page.goto(`/g/${API}`)
   const pane = await openInfo(page, narrow)
-  await expect(pane.getByRole('heading', { name: '4 個成員' })).toBeVisible()
+  await expect(pane.getByRole('heading', { name: '4 個 agent' })).toBeVisible()
   await pane.getByRole('button', { name: '加入公用 agent' }).click()
   await dialog(page).getByRole('button', { name: `加入 ${HELPER}` }).click()
   await expect(dialog(page)).toHaveCount(0)
-  await expect(pane.getByRole('heading', { name: '5 個成員' })).toBeVisible()
+  await expect(pane.getByRole('heading', { name: '5 個 agent' })).toBeVisible()
   const row = pane.getByRole('listitem').filter({ hasText: HELPER })
   await expect(row.locator('.tag', { hasText: '公用' })).toBeVisible()
   await expect(row.getByRole('button', { name: '踢出' })).toHaveCount(0)
@@ -26,7 +27,7 @@ test('any user brings one into a group at once and takes it out again', async ({
   await expect(row).toContainText('待命中')
   await row.getByRole('button', { name: `把 ${HELPER} 移出` }).click()
   await dialog(page).getByRole('button', { name: '移出' }).click()
-  await expect(pane.getByRole('heading', { name: '4 個成員' })).toBeVisible()
+  await expect(pane.getByRole('heading', { name: '4 個 agent' })).toBeVisible()
   if (narrow) await pane.getByRole('button', { name: /^返回/ }).click()
   for (const said of [`chen 把 ${HELPER} 加進`, `chen 把 ${HELPER} 移出`]) await expect(main(page).locator('.system').filter({ hasText: said })).toBeAttached()
 })
@@ -140,7 +141,7 @@ test('admins add one and see its key exactly once', async ({ page, mock, context
   const shown = dialog(page)
   await expect(shown.getByRole('heading', { name: '報表助理 的金鑰' })).toBeVisible()
   const line = await shown.locator('.code').innerText()
-  expect(line).toMatch(/^YANSHU_AGENT_KEY=ak_[\w-]{51}$/)
+  expect(line).toMatch(/^ANSER_AGENT_KEY=ak_[\w-]{51}$/)
   await expect(shown).toContainText('只顯示這一次。關掉這個視窗以後，誰都不能再看到它')
   await expect(shown).toContainText('請現在複製，放到它放金鑰的地方。')
   await shown.getByRole('button', { name: '複製金鑰' }).click()
@@ -155,7 +156,7 @@ test('admins add one and see its key exactly once', async ({ page, mock, context
   expect(await page.content()).not.toContain(key)
   expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain(key)
   const row = main(page).getByRole('listitem').filter({ hasText: '報表助理' })
-  await expect(row).toContainText('不在任何群組')
+  await expect(row).toContainText('沒有你看得到的群組')
   await expect(row.locator('.tag', { hasText: '公用' })).toBeVisible()
   await expect(row).toContainText('還沒有呼叫過。金鑰不限來源')
   expect((await mock.agent('報表助理')).brand).toBe('codex')
@@ -226,7 +227,7 @@ test('admins rename, re-key, disable and restore one', async ({ page, mock }) =>
 
   await choose(page, '小幫手', '停用 小幫手')
   await dialog(page).getByRole('button', { name: '停用' }).click()
-  await expect(rows).toHaveText([/小幫手.*不在任何群組.*已停用/s])
+  await expect(rows).toHaveText([/小幫手.*沒有你看得到的群組.*已停用/s])
   // Nothing more to do with it than to bring it back, and that is a button.
   await expect(more(page, '小幫手')).toHaveCount(0)
   expect((await mock.group('前端改版')).member_count).toBe(5)
@@ -273,7 +274,7 @@ test('one box makes a new agent public: the text differs in its code alone, the 
   await mock.do('requestJoin', 'codex-文案', 'codex', 'chen@example.com', '前端改版', '', 'K7P-42N', true, ['R4W-9XD', 'K7P-42N', 'H3N-6TQ'], true)
   await page.goto('/todo')
   const card = main(page).locator('[data-kind=join]')
-  await expect(card).toContainText('核准之後它是公用 agent：每個人都能把它加進群組，也能私下寫給它。')
+  await expect(card).toContainText('核准之後它是公用 agent：每個人都能私下寫給它，也能把它加進群組。')
   await card.getByRole('button', { name: 'K7P-42N' }).click()
   await expect(card).toHaveCount(0)
   await page.goto('/agents')
@@ -287,8 +288,8 @@ test('its user makes a connected agent public and private again; others keep wha
   await expect(row).toContainText('不是')
   await info(page).getByRole('button', { name: '設為公用' }).click()
   await opened(page, '把 claude-後端 設為公用？')
-  await expect(dialog(page)).toContainText('每個人都能把它加進任何群組，也能私下寫給它，不用核准。')
-  await expect(dialog(page)).toContainText('它用你的電腦和 CLI 帳號做事，也可能對別人說出你跟它談過的事：最好用一個新的 session。')
+  await expect(dialog(page)).toContainText('每個人都能私下寫給它，也能把它加進群組，不用核准。')
+  await expect(dialog(page)).toContainText('它用你的電腦和 CLI 帳號做事，也可能對別人說出你跟它談過的事，和它在群組裡讀到的：最好用一個新的 session。')
   await dialog(page).getByRole('button', { name: '設為公用' }).click()
   await expect(dialog(page)).toHaveCount(0)
   await expect(row).toContainText('是，每個人都能用')
@@ -322,7 +323,7 @@ test('its user makes a connected agent public and private again; others keep wha
   await dialog(page).getByRole('button', { name: '取消公用' }).click()
   await expect(info(page).getByRole('list')).not.toContainText('前端改版')
   await expect(info(page).getByRole('list')).toContainText('API v2 遷移')
-  await expect(main(theirs)).toContainText('現在只有 lin 能私下寫給 claude-後端。')
+  await expect(main(theirs)).toContainText('你不能再私下寫給 claude-後端。')
   await expect(bubble(theirs, '對照表在哪裡？')).toBeVisible()
   await expect(bubble(theirs, '還有一件事')).toContainText('沒有收到')
   await expect(composer(theirs)).toHaveCount(0)
@@ -334,17 +335,15 @@ test('its user makes a connected agent public and private again; others keep wha
   await other.close()
 })
 
-test('a user has no switch for the agent of somebody else; an admin has, and is asked to ask first', async ({ page, mock, context }) => {
-  const { id } = await mock.agent('agy-前端')
-  await page.goto(`/agents/${id}/info`)
-  await info(page).getByRole('button', { name: '設為公用' }).click()
-  await opened(page, '把 agy-前端 設為公用？')
-  await expect(dialog(page)).toContainText('它用 chen 的電腦和 CLI 帳號做事，也可能對別人說出 chen 跟它談過的事：請先問過 chen。')
-  await dialog(page).getByRole('button', { name: '取消', exact: true }).click()
-  await mock.signIn('chen@example.com', context)
-  await page.goto(`/agents/${(await mock.agent('codex-測試')).id}/info`)
-  await expect(info(page).locator('.facts > div').filter({ hasText: '公用 agent' })).toContainText('不是')
-  await expect(info(page).getByRole('button', { name: '設為公用' })).toHaveCount(0)
+test('nobody has a switch for the agent of somebody else that runs on their computer, an admin neither', async ({ page, mock, context }) => {
+  for (const [email, name] of [['lin@example.com', 'agy-前端'], ['chen@example.com', 'codex-測試']] as const) {
+    const { id } = await mock.agent(name)
+    await mock.signIn(email, context)
+    await page.goto(`/agents/${id}/info`)
+    await expect(info(page).locator('.facts > div').filter({ hasText: '公用 agent' })).toContainText('不是')
+    await expect(info(page).getByRole('button', { name: '設為公用' })).toHaveCount(0)
+    expect((await page.request.patch(`/api/agents/${id}`, { data: { public: true }, headers: { 'X-Anser': '1' } })).status()).toBe(403)
+  }
 })
 
 test('a public session is taken out by anybody where somebody else brought it in, and stays where its user let it in', async ({ page, mock, narrow, context }) => {
@@ -368,7 +367,7 @@ test('a public session is taken out by anybody where somebody else brought it in
 test('Hermes is connected like every CLI; an admin finds the way to how it runs without a session', async ({ page }) => {
   await page.goto('/me/connect?brand=hermes')
   const own = main(page).getByRole('group', { name: 'Hermes', exact: true })
-  await expect(own.locator('pre').first()).toHaveText('hermes mcp add yanshu --url https://yanshu.example.com/mcp')
+  await expect(own.locator('pre').first()).toHaveText('hermes mcp add anser --url https://anser.example.com/mcp')
   await expect(own).toContainText('這樣加入的 Hermes，只有在這段對話開著時才收得到訊息。想讓它不開對話也能回答，要由管理員設成常駐 agent。')
   // One box on the page, and no second form.
   await expect(main(page).getByRole('checkbox')).toHaveCount(1)
@@ -378,20 +377,21 @@ test('Hermes is connected like every CLI; an admin finds the way to how it runs 
 
   await expect(steps(page).getByRole('listitem').first()).toBeHidden()
   await steps(page).locator('summary').click()
-  for (const said of ['config.yaml', 'Authorization: "Bearer ${YANSHU_AGENT_KEY}"', '/api/agent/wake', '"wakeAgent": false', '由 Hermes 自己的權限規則決定', '還沒有實際跑過', '按上面的「限制來源」']) await expect(steps(page)).toContainText(said)
+  for (const said of ['config.yaml', 'Authorization: "Bearer ${ANSER_AGENT_KEY}"', '/api/agent/wake', '"wakeAgent": false', '由 Hermes 自己的權限規則決定', '用 Hermes 1.1.1 實際做過', '按它的「⋯」→「限制來源」']) await expect(steps(page)).toContainText(said)
   // What differs in Docker, and what the job must not get.
-  await expect(steps(page)).toContainText('Hermes 在 Docker 裡：~/.hermes 指它掛在主機上的資料夾，檔案一樣放在那裡。終端機指令裡的 hermes 改成 docker exec -it CONTAINER hermes，CONTAINER 換成容器的名稱。金鑰如果來自 Compose 的 env_file，就加在那個檔案，再執行 docker compose up -d 重新建立容器：只重新啟動讀不到。')
-  await expect(steps(page)).toContainText('啟動之前請加一道防護：每次呼叫工具之前執行的 hook，只讓這個排程用 yanshu 的工具，以及讀檔用的 read_file 和 search_files，而且這兩個只能讀你指定的資料夾（例如公司 wiki），以解開連結後的真實路徑判斷；Hermes 讀得到的其他檔案，包括它自己資料夾裡的對話和其他排程的結果，一律拒絕。其他工具也一律拒絕，hook 自己出錯時也拒絕。file 這組工具也能寫檔，要靠這道防護擋住。')
+  await expect(steps(page)).toContainText('Hermes 在 Docker 裡：~/.hermes 指它掛在主機上的資料夾，檔案一樣放在那裡，金鑰也是：只寫在 Compose 的 env_file 裡，檢查訊息的腳本讀不到。終端機指令裡的 hermes 改成 docker exec -it CONTAINER hermes，CONTAINER 換成容器的名稱。')
+  await expect(steps(page)).toContainText('啟動之前請加一道防護：每次呼叫工具之前執行的 hook，只讓這個排程用 anser 的工具，以及讀檔用的 read_file 和 search_files，而且這兩個只能讀你指定的資料夾（例如公司 wiki），以解開連結後的真實路徑判斷；Hermes 讀得到的其他檔案，包括它自己資料夾裡的對話和其他排程的結果，一律拒絕。其他工具也一律拒絕，hook 自己出錯時也拒絕。file 這組工具也能寫檔，要靠這道防護擋住。')
   const list = steps(page).getByRole('listitem')
-  await expect(list).toHaveCount(7)
+  await expect(list).toHaveCount(6)
   await expect(list.first()).toHaveText('用上面的表單新增它，再把只顯示一次的金鑰貼進 ~/.hermes/.env')
-  await expect(list.nth(3)).toContainText('在 ~/.hermes/SOUL.md 加上這一行，Hermes 才知道這個排程裡該用誰的權限')
-  await expect(list.nth(4)).toContainText('先不啟動')
-  await expect(list.nth(4)).toContainText('--deliver local --paused')
-  await expect(list.nth(5)).toContainText('enabled_toolsets to ["yanshu", "file"]')
+  await expect(list.nth(2)).toContainText('問不到的原因寫在 ~/.hermes/logs/anser-wake.log')
+  await expect(list.nth(3)).toContainText('先不啟動')
+  await expect(list.nth(3)).toContainText('--deliver local --paused')
+  await expect(list.nth(4)).toContainText('正好是 file、no_mcp、anser 才核准')
+  await expect(list.nth(4)).toContainText('enabled_toolsets to ["anser", "file", "no_mcp"]')
   // The guard before the command that starts it.
   await expect(list.last()).toHaveText(/^這個排程會讀到別人寫的內容[^]*上面每一步和這道防護都做好之後，在終端機啟動排程/)
-  await expect(list.last().locator('pre')).toHaveText('hermes cron resume yanshu')
+  await expect(list.last().locator('pre')).toHaveText('hermes cron resume anser')
 
   // The file of a Hermes is known: its key goes there.
   const form = page.getByRole('form', { name: '新增一個常駐 agent' })

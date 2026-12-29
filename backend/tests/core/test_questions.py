@@ -32,7 +32,7 @@ async def test_group_question_answered_on_the_web(world: World) -> None:
     (waiting,) = (await world.do(todo.collect, ann)).questions
     assert (waiting.question.id, waiting.agent_name, waiting.group.id) == (question.id, "a", group.id)
     assert not (await world.do(todo.collect, bob)).questions
-    async with refused(Code.FORBIDDEN):
+    async with refused(Code.QUESTION_NOT_FOUND):
         await world.do(questions.answer_on_web, bob.id, question.public_id, "no")
 
     await world.do(questions.answer_on_web, ann.id, question.public_id, "yes, but slowly")
@@ -371,7 +371,7 @@ async def test_asking_another_person(world: World) -> None:
         await ask(world, a, "which one?", group_ref=group.public_id, to="all")
     async with refused(Code.INVALID_TARGET):
         await world.do(questions.resolve_in_cli, a.id, question.public_id, answer="Bob said B in the hallway")
-    async with refused(Code.FORBIDDEN):
+    async with refused(Code.QUESTION_NOT_FOUND):
         await world.do(questions.answer_on_web, ann.id, question.public_id, "B")
     await world.do(questions.answer_on_web, bob.id, question.public_id, "B")
     answer = (await world.drain(a))[-1]
@@ -438,7 +438,7 @@ async def test_a_form_answered_on_the_web(world: World) -> None:
         "   B) Browser\n3. Which port?"
     )
     assert [q.question.id for q in (await world.do(todo.collect, ann)).questions] == [question.id]
-    async with refused(Code.FORBIDDEN):
+    async with refused(Code.QUESTION_NOT_FOUND):
         await world.do(questions.answer_on_web, bob.id, question.public_id, GOOD)
 
     settled = await world.do(questions.answer_on_web, ann.id, question.public_id, GOOD)

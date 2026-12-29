@@ -33,7 +33,7 @@ from urllib.parse import quote, urlsplit
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 ROOT = SCRIPTS.parents[3]
-PROJECT = os.environ.get("API_TEST_PROJECT", "yanshu-dev-apitest")
+PROJECT = os.environ.get("API_TEST_PROJECT", "anser-dev-apitest")
 STATE = Path(os.environ.get("API_TEST_STATE") or Path(os.environ.get("TMPDIR", "/tmp")).resolve() / PROJECT)
 ADMIN = "admin@example.com"
 # One per run, in every address and name the suite makes up: a second run against the same stack does not trip over the first.
@@ -84,21 +84,32 @@ def asserted(code: str) -> None:
 
 
 # `SystemEvent` of frontend/src/api/types.ts: every field is always there, null where the type has nothing to say.
-EVENT_FIELDS = ("type", "group", "agent", "old_name", "lead", "by", "reason", "limit", "days")
+EVENT_FIELDS = ("type", "group", "agent", "old_name", "lead", "person", "by", "reason", "limit", "days")
 # What the page's sentence for an event names (frontend/src/i18n/events.ts), by type and reason: without one of them
 # the page falls back to the stored English text.
 EVENT_NEEDS: dict[tuple[str, str | None], tuple[str, ...]] = {
     ("joined", None): ("agent", "group", "by"),
     ("join_rejected", None): ("group",),
     ("join_rejected", "wrong_code"): ("group",),
+    ("join_rejected", "out"): (),  # its reader is not in that group: no name
     ("join_expired", None): ("group",),
     ("recognised", None): (),
     ("left", None): ("agent", "group"),
     ("kicked", "kicked"): ("agent", "by", "group"),
     ("kicked", "removed"): ("agent", "by", "group"),
     ("kicked", "owner_disabled"): ("agent", "group"),
+    ("kicked", "out"): ("agent", "group"),
     ("made_public", None): ("agent", "by"),
     ("made_private", None): ("agent", "by"),
+    ("agent_public", None): ("agent", "by", "group"),
+    ("key_renewed", None): ("agent", "by", "group"),
+    ("group_made_public", None): ("by", "group"),
+    ("group_made_private", None): ("by", "group"),
+    ("person_joined", None): ("person", "group"),
+    ("person_left", "left"): ("person", "group"),
+    ("person_left", "removed"): ("person", "by", "group"),
+    ("owner_set", "handed_over"): ("person", "by", "group"),
+    ("owner_set", "disabled"): ("person", "group"),
     ("added", None): ("agent", "by", "group"),
     ("removed", "taken_out"): ("agent", "by", "group"),
     ("removed", "disabled"): ("agent", "group"),
@@ -117,6 +128,7 @@ EVENT_NEEDS: dict[tuple[str, str | None], tuple[str, ...]] = {
     ("resumed", None): ("by",),
     ("question_expired", None): ("days",),
     ("question_closed", None): (),
+    ("question_closed", "out"): (),
 }
 
 
@@ -131,10 +143,13 @@ def held_event(message: dict[str, Any], kind: str, reason: str | None = None, **
         expect(event[name] is not None, f"the event `{kind}` ({reason}) carries `{name}`, which its sentence names: {event}")
     for name, value in facts.items():
         eq(event[name], value, f"`{name}` of the event `{kind}`")
-    for name in ("group", "agent", "old_name", "lead", "by"):
+    for name in ("group", "agent", "old_name", "lead", "person", "by"):
         expect(event[name] is None or len(event[name]) <= 80, f"`{name}` is a name, not a sentence: {event[name]!r}")
-    eq((message["kind"], message["sender"]["type"], message["sender"]["name"]), ("system", "system", "Yanshu"), "the hub is its sender")
-    expect(message["text"] and message["text"].isascii(), f"`text` is the stored English sentence, a fallback: {message['text']!r}")
+    eq((message["kind"], message["sender"]["type"], message["sender"]["name"]), ("system", "system", "Anser"), "the hub is its sender")
+    if kind in ("join_rejected", "join_expired") and event["group"] is None:
+        eq(message["text"], "", "that sentence names a group its reader does not see: not given")
+    else:
+        expect(message["text"] and message["text"].isascii(), f"`text` is the stored English sentence, a fallback: {message['text']!r}")
     NOTES.add("event", kind)
     _dump("event", {"event": event, "text": message["text"]})
     return event
@@ -563,7 +578,7 @@ SIGN_IN_BUDGET = 58
 def _cookie_of(answer: Response) -> str | None:
     for value in answer.all("set-cookie"):
         first = value.split(";", 1)[0]
-        if first.startswith(("yanshu_session=", "__Host-yanshu_session=")) and first.split("=", 1)[1]:
+        if first.startswith(("anser_session=", "__Host-anser_session=")) and first.split("=", 1)[1]:
             return first
     return None
 
@@ -574,7 +589,7 @@ def dev_sign_in(email: str, *, door: str | None = None, headers: dict[str, str] 
         if budget and SIGN_INS["counted"] >= SIGN_IN_BUDGET:
             raise AssertionError(f"the suite's own budget of {SIGN_IN_BUDGET} development sign-ins is used up: share sessions")
     answer = send(
-        "POST", f"{door or BASE}/api/auth/dev", headers={"X-Yanshu": "1"} | (headers or {}), json_body={"email": email}
+        "POST", f"{door or BASE}/api/auth/dev", headers={"X-Anser": "1"} | (headers or {}), json_body={"email": email}
     )
     # 404 (not for this door) and a malformed body are refused before the count; a refused address is counted first.
     if answer.status == 204 or (answer.status == 422 and answer.error.get("field") == "email"):
@@ -603,7 +618,7 @@ class Web:
         if self.cookie:
             sent["Cookie"] = self.cookie
         if csrf and method.upper() not in ("GET", "HEAD"):
-            sent["X-Yanshu"] = "1"
+            sent["X-Anser"] = "1"
         if self.ip:
             sent["CF-Connecting-IP"] = self.ip
         return sent | (more or {})
@@ -800,7 +815,7 @@ def age_connect_code(web: Web, windows: int = 1) -> None:
 def host_says(do: str, **values: str) -> list[list[str]]:
     """Plays the backup job of the host: `deploy/backup_hub.sql` through psql in `db`. The lines printed, in fields."""
     given = [word for name, value in {"do": do, **values}.items() for word in ("-v", f"{name}={value}")]
-    psql = ["compose", "exec", "-T", "db", "psql", "-qX", "-U", "yanshu", "-d", "yanshu", *given]
+    psql = ["compose", "exec", "-T", "db", "psql", "-qX", "-U", "anser", "-d", "anser", *given]
     call = ["bash", str(SCRIPTS / "services.sh"), *psql]
     with (ROOT / "deploy" / "backup_hub.sql").open("rb") as statements:
         done = subprocess.run(call, stdin=statements, capture_output=True, text=True, timeout=60, check=False)

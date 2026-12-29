@@ -49,8 +49,8 @@ def make_server(runtime: Runtime) -> MCPServer:
     if runtime.settings.dump_mcp:
         dump.switch_on()
     server = MCPServer(
-        "yanshu",
-        title="Yanshu (雁書)",
+        "anser",
+        title="Anser (雁書)",
         instructions=texts.INSTRUCTIONS,
         version="1",
         extensions=[WaitTasks(runtime, tools)],

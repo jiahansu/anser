@@ -7,6 +7,7 @@ import { GROUP_COLORS, GROUP_ICONS } from '../api/types.ts'
 import { t, tCode } from '../i18n/index.ts'
 import { cut, faithful, read, whole, type Cut, type Source, type View } from '../lib/cutting.ts'
 import { OWN, tileStyle, wearing } from '../lib/groupLook.ts'
+import { byDecoder, isHeic, jpegOf } from '../lib/heic.ts'
 import AppAvatar from './AppAvatar.vue'
 import AppIcon from './AppIcon.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
@@ -42,6 +43,10 @@ const cutting = ref(false)
 const reading = ref(false)
 /** Why there is nothing to cut: the file, or this browser. */
 const refused = ref<'file' | 'browser' | null>(null)
+/** With these names a phone hands over a photo of its own kind (HEIC) as a JPEG. */
+const kinds = computed(() => `image/png,image/jpeg,image/webp${byDecoder() ? ',image/heic,.heic,.heif' : ''}`)
+/** As it is; a HEIC that this browser cannot draw as a JPEG, where the page can make one. */
+const opened = async (chosen: File) => (await read(chosen)) ?? ((await isHeic(chosen)) ? jpegOf(chosen).then(read, () => null) : null)
 async function onFile(): Promise<void> {
   const chosen = file.value?.files?.[0]
   if (!chosen || reading.value) return
@@ -49,7 +54,7 @@ async function onFile(): Promise<void> {
   refused.value = null
   // Asked each time: some browsers let the person allow it, and ask only now.
   if (!faithful()) refused.value = 'browser'
-  else if (!(source.value = await read(chosen))) refused.value = 'file'
+  else if (!(source.value = await opened(chosen))) refused.value = 'file'
   // Else the same file, chosen once more, would be no change.
   if (file.value) file.value.value = ''
   reading.value = false
@@ -63,8 +68,7 @@ const use = async () => props.take(await cut(source.value!, view.value))
 
 <template>
   <div class="picker">
-    <!-- With these names a phone hands over a photo of its own kind (HEIC) as a JPEG. -->
-    <input ref="file" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="onFile" />
+    <input ref="file" type="file" :accept="kinds" hidden @change="onFile" />
     <button type="button" class="btn" :aria-disabled="reading" @click="reading || file?.click()">
       <AppIcon name="picture" :size="20" />{{ reading ? t('common.loading') : t('groupIcon.picture.upload') }}
     </button>

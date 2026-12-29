@@ -37,6 +37,14 @@ export function canTurn(): boolean {
   return !!own.value
 }
 
+/** Is it the page's decoder that reads them here? For the choice of a file: a phone or a Mac with Safari hands a HEIC over
+    as a JPEG as long as nobody names that kind; every other browser offers it only then. Known a moment after the first call. */
+export function byDecoder(): boolean {
+  if (!decoder) return false
+  void itself()
+  return own.value === false
+}
+
 const KINDS = ['heic', 'heix', 'heim', 'heis']
 /** By its first bytes, whatever it is called; the hub's rule, too (backend/app/services/media.py). */
 export async function isHeic(file: Blob): Promise<boolean> {

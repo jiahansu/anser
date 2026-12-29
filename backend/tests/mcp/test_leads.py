@@ -67,7 +67,7 @@ async def test_a_lead_that_reports_to_the_lead(
         assert f'to="{to}", no `group`' in wrong["message"]
         # What it is told to do goes through as it stands there.
         sent = await cli.call("send_message", **say, to=to)
-        assert sent["to"] == {"type": "user", "name": "Ann"} and not {"group", "agents_reached"} & set(sent.body)
+        assert sent["to"] == {"name": "Ann"} and not {"group", "agents_reached"} & set(sent.body)
 
 
 async def test_what_progress_brings_to_the_lead(
@@ -127,7 +127,7 @@ async def test_a_question_to_the_owner_and_what_comes_back(
     key = {"agent_key": chief.key}
     asked = await cli.call("ask_user", **key, to="ann@example.com", text="Ship it today?")
     # Ann does not sit at this terminal: what is typed there is no answer.
-    assert (asked["asked"], asked["in"], asked["next"]) == ({"name": "Ann"}, "private chat", texts.ASKED_OTHER)
+    assert (asked["asked"], asked["next"]) == ({"name": "Ann"}, texts.ASKED_OTHER) and "group" not in asked.body
     await cli.refused("INVALID_TARGET", "resolve_question", **key, question_id=asked["question_id"], answer="yes")
     await world.do(questions.answer_on_web, ann.id, asked["question_id"], "yes")
     await world.do(messages.send_directly, ann.id, chief.public_id, "And tell me when it is out.")
@@ -141,7 +141,7 @@ async def test_a_question_to_the_owner_and_what_comes_back(
     assert [m["text"] for m in back["messages"]] == ["Ship it today?", "yes", "And tell me when it is out."]
     # Its own user is asked as before.
     own = await cli.call("ask_user", **key, text="May I install it here?")
-    assert own["asked"] == {"name": "Bob"} and own["next"] == texts.ASKED
+    assert "asked" not in own.body and own["next"] == texts.ASKED
 
 
 async def test_a_run_without_a_session_reads_it_every_time(

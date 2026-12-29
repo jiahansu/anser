@@ -1,17 +1,19 @@
 """Who is where: groups, their members and lead, agents (for `group_info`, `list_groups`, `whoami` and the web lists)."""
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, exists, func, or_, select
+from sqlalchemy import ColumnElement, and_, case, exists, func, or_, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.errors import Code, DomainError
-from app.models import Agent, AgentKind, Group, Membership, MemberStatus, Presence, RequestKind, User
-from app.services import checks, groups, identity, names, presence
+from app.models import Agent, AgentKind, Group, Membership, MemberStatus, Message, OpLog, Presence, RequestKind, User, UserStatus
+from app.services import access, checks, groups, identity, names, presence
+from app.services.access import Person, Reading, Viewer
+from app.services.oplog import Action
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,11 +41,12 @@ class GroupView:
     online_count: int  # not offline
     lead: MemberView | None
     paused_by: User | None  # who paused it by hand
+    owner: User | None  # as `leads.owner_of`
 
     @property
     def lead_offline(self) -> bool:
-        """A to-do from the moment it is offline; the lead stays until it is absent for much longer."""
-        return self.lead is not None and self.lead.presence == Presence.OFFLINE
+        """A to-do once it is away for hours, not from the moment it is offline; it leads until it is away for days."""
+        return self.lead is not None and presence.is_long_away(self.lead.agent)
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,14 +54,19 @@ class AgentView:
     agent: Agent
     owner: User
     presence: Presence
-    groups: list[tuple[Group, str]]  # where it is an active member, and its name there
+    groups: list[tuple[Group, str]]  # where it is an active member, and its name there: those that the viewer sees
+    in_group: bool = False  # in any, seen or not
+    hidden: bool = False  # `chat_partners`
+    called: str | None = None  # of a hidden one: then, not now
 
     @property
     def ended(self) -> bool:
         """A session that is over: removed, or in no group any more. A public one can still be written to and brought in."""
+        if self.hidden:
+            return True
         if self.agent.kind == AgentKind.STANDING or self.agent.public:
             return False
-        return self.agent.removed_at is not None or not self.groups
+        return self.agent.removed_at is not None or not self.in_group
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,9 +110,11 @@ def _member(m: Membership, agent: Agent, owner: User, *, is_lead: bool) -> Membe
     )
 
 
-async def list_groups(session: AsyncSession, only: Collection[UUID] | None = None, *, deleted: bool = False) -> list[GroupView]:
-    """Groups by name. `deleted`: also those that were deleted, whose record can still be read."""
-    query = select(Group).order_by(func.lower(Group.name), Group.id)
+async def list_groups(
+    session: AsyncSession, viewer: Viewer, only: Collection[UUID] | None = None, *, deleted: bool = False
+) -> list[GroupView]:
+    """Groups that the viewer sees, by name. `deleted`: also those that were deleted, whose record can still be read."""
+    query = select(Group).where(access.sees_group(viewer)).order_by(func.lower(Group.name), Group.id)
     if not deleted:
         query = query.where(Group.deleted_at.is_(None))
     if only is not None:
@@ -119,7 +129,7 @@ async def list_groups(session: AsyncSession, only: Collection[UUID] | None = Non
             .group_by(Membership.group_id)
         )
     }
-    leads = {
+    leading = {
         m.group_id: _member(m, agent, owner, is_lead=True)
         for m, agent, owner in (
             await session.execute(
@@ -131,10 +141,17 @@ async def list_groups(session: AsyncSession, only: Collection[UUID] | None = Non
             )
         )
     }
-    pausers = {g.paused_by_user_id for g in found if g.paused_by_user_id}
-    paused_by = {u.id: u for u in await session.scalars(select(User).where(User.id.in_(pausers)))} if pausers else {}
+    wanted = {i for g in found for i in (g.paused_by_user_id, g.owner_id) if i}
+    people = {u.id: u for u in await session.scalars(select(User).where(User.id.in_(wanted)))} if wanted else {}
+    owners = {i: user for i, user in people.items() if user.status == UserStatus.ACTIVE}
     return [
-        GroupView(g, *counts.get(g.id, (0, 0)), lead=leads.get(g.id), paused_by=_get(paused_by, g.paused_by_user_id))
+        GroupView(
+            g,
+            *counts.get(g.id, (0, 0)),
+            lead=leading.get(g.id),
+            paused_by=_get(people, g.paused_by_user_id),
+            owner=_get(owners, g.owner_id),
+        )
         for g in found
     ]
 
@@ -143,30 +160,30 @@ def _get[T](found: dict[UUID, T], key: UUID | None) -> T | None:
     return found.get(key) if key else None
 
 
-async def group_view(
-    session: AsyncSession, group_ref: str, *, member_id: UUID | None = None, deleted_ok: bool = False
-) -> GroupView:
+async def group_view(session: AsyncSession, viewer: Viewer, group_ref: str, *, deleted_ok: bool = False) -> GroupView:
     """`deleted_ok`: for the web, where a deleted group is still shown, read-only (`group.deleted_at`)."""
-    group = await groups.resolve(session, group_ref, member_id=member_id, deleted_ok=deleted_ok)
-    return (await list_groups(session, [group.id], deleted=deleted_ok))[0]
+    group = await access.find_group(session, viewer, group_ref, candidates=True, deleted_ok=deleted_ok)
+    found = await list_groups(session, viewer, [group.id], deleted=deleted_ok)
+    if not found:  # out of it since the line above
+        raise access.group_not_found()
+    return found[0]
 
 
 async def list_groups_for_agent(session: AsyncSession, agent_id: UUID) -> list[tuple[GroupView, MemberStatus | None]]:
-    """The agent's own groups with its status in each. An agent that is in some group now also sees all others (None)."""
+    """The agent's own groups with its status in each, and the public ones (None)."""
     await identity.require_approved(session, agent_id)
     mine = {own.group.id: own.status for own in await own_groups(session, agent_id) if own.group}
-    sees_all = MemberStatus.ACTIVE in mine.values()
-    return [(view, mine.get(view.group.id)) for view in await list_groups(session, None if sees_all else list(mine))]
+    return [(view, mine.get(view.group.id)) for view in await list_groups(session, Reading(agent_id))]
 
 
 async def group_for_agent(session: AsyncSession, agent_id: UUID, group_ref: str) -> tuple[GroupView, list[MemberView] | None]:
-    """For an agent that is in some group now. The members only for one of them (None otherwise).
+    """One of its own, or a public one while it is in some group. The members only for one of its own (None otherwise).
 
     Owners come without their addresses: `MemberView.owner.email` is not for agents.
     """
     await identity.require_approved(session, agent_id)
     await groups.require_active_somewhere(session, agent_id)
-    view = await group_view(session, group_ref, member_id=agent_id)
+    view = await group_view(session, Reading(agent_id), group_ref)
     mine = await groups.membership(session, view.group.id, agent_id)
     if mine is None or mine.status != MemberStatus.ACTIVE:
         return view, None
@@ -174,7 +191,9 @@ async def group_for_agent(session: AsyncSession, agent_id: UUID, group_ref: str)
 
 
 async def own_groups(session: AsyncSession, agent_id: UUID) -> list[OwnGroup]:
-    """Active and pending ones, for `whoami` and the results of waits."""
+    """Active and pending ones, for `whoami` and the results of waits. Without a private one that is closed to the agent now
+    (`access.Reading`)."""
+    seen = access.visible_groups(Reading(agent_id))
     rows = (
         await session.execute(
             select(Membership, Group)
@@ -183,6 +202,7 @@ async def own_groups(session: AsyncSession, agent_id: UUID) -> list[OwnGroup]:
                 Membership.agent_id == agent_id,
                 Membership.status.in_(names.OPEN),
                 Membership.kind != RequestKind.RECOGNISE,
+                or_(and_(Membership.status == MemberStatus.PENDING, access.open_to(agent_id)), Membership.group_id.in_(seen)),
             )
             .order_by(Membership.id)
         )
@@ -214,6 +234,7 @@ async def own_groups(session: AsyncSession, agent_id: UUID) -> list[OwnGroup]:
 
 async def list_agents(
     session: AsyncSession,
+    viewer: Person,
     *,
     text: str = "",
     state: Presence | None = None,
@@ -221,18 +242,22 @@ async def list_agents(
     ended: bool = False,
     owner_id: UUID | None = None,
     only: Collection[UUID] | None = None,
+    managed: bool = False,
 ) -> list[AgentView]:
-    """Those that were approved at least once, by name.
+    """Those that the viewer sees and that were approved at least once, by name. `managed`: for an administrator all that run
+    without a session.
 
     Without `only`: no disabled ones, and sessions that are over (`AgentView.ended`) only with `ended`. `text`: in the name or the
     agent's own, one of them in a group, the id or the owner.
     """
     query = (
-        select(Agent, User)
+        select(Agent, User, _in_a_group())
         .join(User, User.id == Agent.user_id)
         .where(Agent.approved_at.is_not(None))
         .order_by(func.lower(Agent.name), Agent.id)
     )
+    seen = access.sees_agent(viewer)
+    query = query.where(or_(seen, Agent.kind == AgentKind.STANDING) if managed else seen)
     if only is not None:
         query = query.where(Agent.id.in_(only))
     else:
@@ -241,7 +266,8 @@ async def list_agents(
             query = query.where(_live())
     if text := checks.repair(text).strip():
         named = select(Membership.agent_id).where(
-            or_(Membership.name.icontains(text, autoescape=True), Membership.own_name.icontains(text, autoescape=True))
+            Membership.group_id.in_(access.visible_groups(viewer)),
+            or_(Membership.name.icontains(text, autoescape=True), Membership.own_name.icontains(text, autoescape=True)),
         )
         query = query.where(
             or_(
@@ -260,43 +286,115 @@ async def list_agents(
     if owner_id is not None:
         query = query.where(Agent.user_id == owner_id)
     found = (await session.execute(query)).all()
-    return await _with_groups(session, found)
+    return await _with_groups(session, viewer, found)
+
+
+def _in_a_group() -> ColumnElement[bool]:
+    """Also in one that the viewer does not see: that it is in one shows, not which."""
+    return exists().where(Membership.agent_id == Agent.id, Membership.status == MemberStatus.ACTIVE).correlate(Agent)
 
 
 def _live() -> ColumnElement[bool]:
-    member = exists().where(Membership.agent_id == Agent.id, Membership.status == MemberStatus.ACTIVE)
-    return or_(Agent.kind == AgentKind.STANDING, Agent.public, Agent.removed_at.is_(None) & member)
+    return or_(Agent.kind == AgentKind.STANDING, Agent.public, Agent.removed_at.is_(None) & _in_a_group())
 
 
 async def offline_members(session: AsyncSession, user_id: UUID) -> tuple[list[AgentView], int]:
-    """For the to-do: the user's own agents that are in a group and offline, and how many of other people's are."""
-    offline = [view for view in await list_agents(session, state=Presence.OFFLINE, kind=AgentKind.SESSION) if view.groups]
+    """For the to-do: the user's own agents that are in a group and offline, and how many of other people's are. Of the groups
+    that the user sees. One that leads a group is not there before the group itself is (`GroupView.lead_offline`)."""
+    found = await list_agents(session, Person(user_id), state=Presence.OFFLINE, kind=AgentKind.SESSION)
+
+    def leads(view: AgentView) -> bool:
+        return any(group.lead_agent_id == view.agent.id for group, _ in view.groups)
+
+    offline = [view for view in found if view.groups and (presence.is_long_away(view.agent) or not leads(view))]
     own = [view for view in offline if view.agent.user_id == user_id]
     return own, len(offline) - len(own)
 
 
-async def list_standing(session: AsyncSession) -> list[AgentView]:
-    """All that run without a session, also the disabled ones (`agent.disabled_at`)."""
+async def list_standing(session: AsyncSession, viewer: Person, *, admin: bool) -> list[AgentView]:
+    """That run without a session, also the disabled ones (`agent.disabled_at`): what the viewer sees, an administrator all."""
     ids = (await session.scalars(select(Agent.id).where(Agent.kind == AgentKind.STANDING))).all()
-    return await list_agents(session, only=ids)
+    return await list_agents(session, viewer, only=ids, managed=admin)
 
 
-async def agent_view(session: AsyncSession, agent_ref: str) -> AgentView:
-    agent_id = await session.scalar(select(Agent.id).where(Agent.public_id == checks.ref(agent_ref)))
-    found = await list_agents(session, only=[agent_id]) if agent_id else []
+async def agent_view(session: AsyncSession, viewer: Person, agent_ref: str, *, managed: bool = False) -> AgentView:
+    """`managed`: as in `list_agents`, for an agent that the administrator just made or found that way."""
+    agent = await (access.find_standing if managed else access.find_agent)(session, viewer, agent_ref)
+    found = await list_agents(session, viewer, only=[agent.id], managed=managed)
     if not found:
-        raise DomainError(Code.AGENT_NOT_FOUND, "There is no such agent.")
+        raise access.agent_not_found()
     return found[0]
 
 
-async def _with_groups(session: AsyncSession, found: Sequence[tuple[Agent, User]]) -> list[AgentView]:
+async def chat_partners(session: AsyncSession, viewer: Person, agent_ids: Collection[UUID]) -> dict[UUID, AgentView]:
+    """Of the viewer's private chats. One that the viewer does not see any more (`hidden`) still has its name, brand and user
+    there, and nothing of what became of it."""
+    seen = {view.agent.id: view for view in await list_agents(session, viewer, only=agent_ids)}
+    hidden = set(agent_ids) - set(seen)
+    if not hidden:
+        return seen
+    query = select(Agent, User).join(User, User.id == Agent.user_id)
+    gone = await session.execute(query.where(Agent.id.in_(hidden), Agent.approved_at.is_not(None)))
+    names = await _chat_names(session, viewer, hidden)
+    return seen | {
+        agent.id: AgentView(agent, owner, Presence.OFFLINE, [], hidden=True, called=names.get(agent.id, agent.public_id))
+        for agent, owner in gone
+    }
+
+
+async def _chat_names(session: AsyncSession, viewer: Person, agent_ids: Collection[UUID]) -> dict[UUID, str]:
+    """What each was called when something was last written in the viewer's private chat with it."""
+    name = case((Message.sender_agent_id == Message.chat_agent_id, Message.sender_name), else_=Message.to_name)
+    of_agent = or_(Message.sender_agent_id == Message.chat_agent_id, Message.to_agent_id == Message.chat_agent_id)
+    query = (
+        select(Message.chat_agent_id, name)
+        .where(Message.chat_user_id == viewer.user_id, Message.chat_agent_id.in_(agent_ids), of_agent)
+        .ext(distinct_on(Message.chat_agent_id))
+        .order_by(Message.chat_agent_id, Message.id.desc())
+    )
+    return {agent_id: called for agent_id, called in await session.execute(query) if agent_id and called}
+
+
+async def names_then(
+    session: AsyncSession, viewer: Person, rows: Sequence[OpLog], agents: Mapping[UUID, Agent], *, admin: bool
+) -> dict[tuple[UUID, UUID], str]:
+    """For rows of the log, by row and agent: what an agent that the viewer does not see any more was called there. The name it
+    has now may tell what became of it. `agents`: all of these rows."""
+    named = {(row.id, agent_id): row for row in rows for agent_id in (row.agent_id, row.actor_agent_id) if agent_id}
+    wanted = {agent_id for _, agent_id in named}
+    seen = await access.seen_agents(session, viewer, wanted)
+    if admin:
+        seen |= {agent_id for agent_id in wanted if agents[agent_id].kind == AgentKind.STANDING}
+    hidden = {key: row for key, row in named.items() if key[1] not in seen}
+    if not hidden:
+        return {}
+    ids = {agent_id for _, agent_id in hidden}
+    places = {row.group_id for row in hidden.values() if row.group_id}
+    # The latest time it was there.
+    there = select(Membership.group_id, Membership.agent_id, Membership.name).order_by(Membership.id)
+    there = there.where(Membership.agent_id.in_(ids), Membership.group_id.in_(places))
+    in_group = {(group_id, agent_id): name for group_id, agent_id, name in await session.execute(there)}
+    in_chat = await _chat_names(session, viewer, ids)
+
+    def then(row: OpLog, agent_id: UUID) -> str | None:
+        if agent_id == row.agent_id and row.action != Action.GROUP_CREATED and "name" in row.detail:
+            return str(row.detail["name"])
+        return in_group.get((row.group_id, agent_id)) if row.group_id else in_chat.get(agent_id)
+
+    return {key: then(row, key[1]) or agents[key[1]].public_id for key, row in hidden.items()}
+
+
+async def _with_groups(session: AsyncSession, viewer: Person, found: Sequence[tuple[Agent, User, bool]]) -> list[AgentView]:
+    if not found:
+        return []
     query = (
         select(Membership.agent_id, Group, Membership.name)
         .join(Group, Group.id == Membership.group_id)
-        .where(Membership.agent_id.in_([a.id for a, _ in found]), Membership.status == MemberStatus.ACTIVE)
+        .where(Membership.agent_id.in_([a.id for a, *_ in found]), Membership.status == MemberStatus.ACTIVE)
+        .where(access.sees_group(viewer))
         .order_by(func.lower(Group.name), Group.id)
     )
     of_agent: dict[UUID, list[tuple[Group, str]]] = {}
     for agent_id, group, name in await session.execute(query):
         of_agent.setdefault(agent_id, []).append((group, name))
-    return [AgentView(agent, owner, presence.of(agent), of_agent.get(agent.id, [])) for agent, owner in found]
+    return [AgentView(agent, owner, presence.of(agent), of_agent.get(agent.id, []), in_group) for agent, owner, in_group in found]

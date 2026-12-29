@@ -29,7 +29,7 @@ from app.models import (
     Presence,
     User,
 )
-from app.services import announcements, checks, groups, identity, inbox, leads, limits, oplog, people, post, presence
+from app.services import access, announcements, checks, groups, identity, inbox, leads, limits, oplog, people, post, presence
 from app.services.post import Chat, Sender, Target
 from app.settings import get_settings
 
@@ -49,14 +49,15 @@ class Sent:
     offline: list[str] = field(default_factory=list)  # names of recipients who get it when they return
     not_listening: list[str] = field(default_factory=list)  # here, but not waiting for mail right now
     duplicate: bool = False  # the same call came before; nothing was sent now
-    paused_group: bool = False  # it reached the hourly limit
+    out: bool = False  # of a duplicate: its sender is out of that private group, and is told nothing else of it
+    paused_group: Group | None = None  # it reached the hourly limit
 
 
 @dataclass(frozen=True, slots=True)
 class Announced:
     message: Message | None  # the version that holds now; None or an empty one: the group has no announcement
     changed: bool  # False: this very text was there already
-    paused_group: bool = False  # as in `Sent`
+    paused_group: Group | None = None  # as in `Sent`
     bound: str | None = None  # an agent replaced the words of this user, which bound that user's agents until now
     first: bool = False  # an agent wrote one where none stood
 
@@ -119,8 +120,9 @@ async def probe(session: AsyncSession, agent_id: UUID, *, group_ref: str | None,
     await _deliver(session, agent_id, group_ref, to, None)
     if group_ref is None or people.is_person(to) or to.lower() in ("all", "lead"):
         return to
-    group = await groups.resolve(session, group_ref, member_id=agent_id, candidates=False)
-    return _find_target(group, await _active_members(session, group.id), to, agent_id).public_id
+    group = await access.find_group(session, access.AsAgent(agent_id), group_ref)
+    closed = await access.closed(session, agent_id, group.id)
+    return _find_target(group, await _active_members(session, group.id), to, agent_id, closed=closed).public_id
 
 
 def _receiver(to: str) -> str:
@@ -139,14 +141,16 @@ async def _deliver(session: AsyncSession, agent_id: UUID, group_ref: str | None,
             raise DomainError(Code.INVALID_INPUT, "Pass a group. Without one you can only write to a person.", field="group")
         return await _send_privately(session, agent_id, to, letter)
 
-    group = await groups.lock_live(session, (await groups.resolve(session, group_ref, member_id=agent_id, candidates=False)).id)
+    viewer = access.AsAgent(agent_id)
+    group = await access.lock_group(session, viewer, (await access.find_group(session, viewer, group_ref)).id)
     me = await groups.require_member(session, group.id, agent_id)
     members = await _active_members(session, group.id)
+    closed = await access.closed(session, agent_id, group.id)
     sender = Sender(ActorType.AGENT, me.name, agent_id=agent_id)
 
     if people.is_person(to):
         agent = await lock_agent(session, agent_id)
-        user = await people.addressee(session, agent, to, group.id)
+        user = await people.addressee(session, agent, to, group)
         target = Target(user.display_name, user_id=user.id)
         if letter is None:
             return None
@@ -160,14 +164,13 @@ async def _deliver(session: AsyncSession, agent_id: UUID, group_ref: str | None,
     chosen = None
     if to.lower() == "lead" and group.lead_agent_id == agent_id:
         owner = await leads.reports_to(session, await session.get_one(Agent, agent_id), group)
-        raise DomainError(
-            Code.INVALID_TARGET, f'You are the lead yourself. Report to the group\'s owner, in private: to="{owner}", no `group`.'
-        )
+        report = "" if closed else f' Report to the group\'s owner, in private: to="{owner}", no `group`.'
+        raise DomainError(Code.INVALID_TARGET, f"You are the lead yourself.{report}")
     if to.lower() != "all":
         had = await inbox.had_name(session, agent_id, group.id, to) if to.lower() != "lead" else []
-        chosen = _find_target(group, members, to, agent_id, had)
+        chosen = _find_target(group, members, to, agent_id, had, closed=closed)
     if group.paused_at:
-        raise groups.paused_error(group)
+        raise groups.paused_error(group, closed=closed)
     if letter is None:
         return None
     # The group is locked, so neither the count nor the members can change before the commit.
@@ -194,7 +197,7 @@ async def _deliver(session: AsyncSession, agent_id: UUID, group_ref: str | None,
         recipients=len(receivers),
         offline=[members[i].name for i, state in states.items() if state == Presence.OFFLINE],
         not_listening=[members[i].name for i, state in states.items() if state == Presence.IDLE],
-        paused_group=reaches_limit,
+        paused_group=group if reaches_limit else None,
     )
 
 
@@ -219,8 +222,9 @@ async def send_letters_by_user(
     session: AsyncSession, user_id: UUID, group_ref: str, letters: Sequence[Letter], *, to_agent: str | None = None
 ) -> list[Message]:
     """To the whole group, or to one agent inside it. Works while the group is paused, but does not resume it."""
+    viewer = access.Person(user_id)
+    group = await access.lock_group(session, viewer, (await access.find_group(session, viewer, group_ref)).id)
     user = await session.get_one(User, user_id)
-    group = await groups.lock_live(session, (await groups.resolve(session, group_ref)).id)
     members = await _active_members(session, group.id)
     chosen = None
     if to_agent is not None:
@@ -237,8 +241,8 @@ async def send_letters_by_user(
 
 
 async def announce_by_agent(session: AsyncSession, agent_id: UUID, group_ref: str, text: str, replaces: str | None) -> Announced:
-    """Any member may: a group without a lead has an announcement, too. It takes the way of a message to the whole group, so
-    a pause and the limits hold for it.
+    """In a private group the agents of its owner and the lead of now may, in a public one any member. It takes the way of a
+    message to the whole group, so a pause and the limits hold for it.
 
     The text that stands there already stays its author's: an agent would only take a user's weight from it."""
     writer = await identity.require_approved(session, agent_id)
@@ -250,7 +254,9 @@ async def announce_by_agent(session: AsyncSession, agent_id: UUID, group_ref: st
             "on the web page, in the group: tell whoever asked you.",
         )
     text = checks.announcement(text)
-    group = await groups.lock_live(session, (await groups.resolve(session, group_ref, member_id=agent_id, candidates=False)).id)
+    viewer = access.AsAgent(agent_id)
+    found = await access.find_group(session, viewer, group_ref)
+    group = await access.lock_group(session, viewer, found.id, right=access.Right.CHANGE)
     await groups.require_member(session, group.id, agent_id)
     if group.paused_at:
         raise groups.paused_error(group)
@@ -268,13 +274,15 @@ async def announce_by_agent(session: AsyncSession, agent_id: UUID, group_ref: st
 
 
 async def announce_by_user(session: AsyncSession, user_id: UUID, group_ref: str, text: str, replaces: str | None) -> Announced:
-    """Any active user, as with the group's name; also while the group is paused.
+    """Its owner, in a public group any active user, as with the group's name; also while the group is paused.
 
     The text that stands there already is a change when somebody else wrote it: under this user's name it binds this
     user's agents."""
     text = checks.announcement(text)
     user = await session.get_one(User, user_id)
-    group = await groups.lock_live(session, (await groups.resolve(session, group_ref)).id)
+    viewer, right = access.Person(user_id), access.Right.CHANGE
+    found = await access.find_group(session, viewer, group_ref, right=right)
+    group = await access.lock_group(session, viewer, found.id, right=right)
     held = await announcements.newest(session, group.id)
     if _says(held, text) and (not text or (held and held.sender_user_id == user_id)):
         return Announced(held, changed=False)
@@ -363,10 +371,9 @@ async def send_letters_directly(session: AsyncSession, user_id: UUID, agent_ref:
 
 async def private_agent(session: AsyncSession, user_id: UUID, agent_ref: str) -> Agent:
     """For everything about a private chat: a user has one with each of its own agents, with every public agent and with the lead
-    of a group of theirs, and keeps to read what there is of one when that is over."""
-    agent = await session.scalar(select(Agent).where(Agent.public_id == checks.ref(agent_ref)))
-    if agent is None:
-        raise DomainError(Code.AGENT_NOT_FOUND, "There is no such agent.")
+    of a group of theirs, and keeps to read what there is of one when that is over, also of an agent that it does not see any
+    more."""
+    agent, _ = await access.find_chat_partner(session, access.Person(user_id), agent_ref)
     if not agent.public and agent.user_id != user_id:
         written = select(Message.id).where(Message.chat_agent_id == agent.id, Message.chat_user_id == user_id).limit(1)
         if await session.scalar(written) is None and user_id not in await leads.served_by(session, agent.id):
@@ -399,9 +406,11 @@ async def _active_members(session: AsyncSession, group_id: UUID) -> dict[UUID, _
     }
 
 
-def _find_target(group: Group, members: dict[UUID, _Member], to: str, agent_id: UUID, had: Sequence[str] = ()) -> _Member:
+def _find_target(
+    group: Group, members: dict[UUID, _Member], to: str, agent_id: UUID, had: Sequence[str] = (), *, closed: bool
+) -> _Member:
     """`had`: of the agents that had this name, those the sender has not been told of (`inbox.had_name`). It means one of
-    them, or the one that has it now: only an id says which."""
+    them, or the one that has it now: only an id says which. `closed` (`access.closed`): a refusal names nobody."""
     wanted = to.lower()
     if wanted == "lead":
         if group.lead_agent_id is None:
@@ -418,13 +427,18 @@ def _find_target(group: Group, members: dict[UUID, _Member], to: str, agent_id: 
     here = {m.public_id: "you" if m.agent_id == agent_id else f'{m.public_id} ("{m.name}")' for m in known}
     others_had = [i for i in had if named is None or i != named.public_id]
     before = ", ".join(here.get(i, f"{i} (not in this group any more)") for i in others_had[:_MAX_HAD])
+    if closed and (named is None or before):
+        raise DomainError(
+            Code.TARGET_NOT_FOUND,
+            'Nobody in this group has that id or name alone. An id, "all" or "lead" goes; this call sent nothing.',
+        )
     if named is None:
         others = [f"{m.public_id} ({m.name})" for m in members.values() if m.agent_id != agent_id]
         was = f" It was the name of {before} until a person changed it." if before else ""
         raise DomainError(
             Code.TARGET_NOT_FOUND,
             f"No member of this group has that id or name.{was} Members: {', '.join(others[:30]) or 'only you'}. "
-            'Or: "all", "lead", "user", a person\'s e-mail.',
+            'Or: "all", "lead", "user", a person\'s e-mail. A computer\'s name? group_info shows who is on it.',
             members=[m.public_id for m in members.values() if m.agent_id != agent_id],
         )
     if before:
@@ -576,6 +590,9 @@ async def _same_place(session: AsyncSession, message: Message, group_ref: str | 
     if group_ref is None or message.group_id is None:
         return group_ref is None and message.group_id is None
     group = await session.get_one(Group, message.group_id)
+    if await _is_out(session, message):
+        # Whatever it calls the group: a yes or no would tell the name that the group has now.
+        return True
     wanted = checks.tidy(group_ref).lower()
     return wanted in (group.public_id, group.name.lower())
 
@@ -594,12 +611,24 @@ async def _same_target(session: AsyncSession, message: Message, to: str) -> bool
     if wanted == "lead":
         return True
     agent = await session.get_one(Agent, message.to_agent_id)
+    if await _is_out(session, message):
+        return wanted in (agent.public_id, (message.to_name or "").lower())
     # By its own name it may have been called then, too, which the message does not hold.
     here = await groups.membership(session, message.group_id, agent.id) if message.group_id else None
     own = (here.own_name, here.name) if here else (agent.own_name, agent.name)
     return wanted in (agent.public_id, *(one.lower() for one in (message.to_name, *own) if one))
 
 
+async def _is_out(session: AsyncSession, message: Message) -> bool:
+    """The sender is in the private group no more that it wrote this in."""
+    assert message.sender_agent_id is not None
+    return message.group_id is not None and not await access.sees(
+        session, access.AsAgent(message.sender_agent_id), message.group_id
+    )
+
+
 async def _again(session: AsyncSession, message: Message) -> Sent:
+    if await _is_out(session, message):
+        return Sent(message, recipients=0, duplicate=True, out=True)
     recipients = await session.scalar(select(func.count()).where(Delivery.message_id == message.id)) or 0
     return Sent(message, recipients=recipients, duplicate=True)

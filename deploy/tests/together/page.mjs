@@ -11,7 +11,7 @@ const problems = []
 page.on('pageerror', (error) => problems.push(String(error)))
 page.on('console', (message) => message.type() === 'error' && !/401/.test(message.text()) && problems.push(message.text()))
 await page.goto(url)
-await page.evaluate((body) => fetch('/api/auth/dev', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Yanshu': '1' }, body }), JSON.stringify({ email }))
+await page.evaluate((body) => fetch('/api/auth/dev', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Anser': '1' }, body }), JSON.stringify({ email }))
 await page.goto(`${url}/me/backup`)
 const main = page.getByRole('main')
 await main.getByRole('heading', { name: '現況' }).waitFor()

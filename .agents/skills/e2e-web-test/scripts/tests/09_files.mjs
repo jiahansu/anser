@@ -7,7 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import { BASE_URL, assert, bubble, composer, dialog, equal, eventually, expect, heard, hook, list, main, scenario, sha256, signInAs, toast } from "../lib/harness.mjs";
+import { BASE_URL, assert, bubble, composer, dialog, equal, eventually, expect, heard, hook, linkIn, list, main, scenario, sha256, signInAs, toast } from "../lib/harness.mjs";
 import { BLUE, colour, colourAt, given, media, playing, png } from "../lib/pictures.mjs";
 
 const s = scenario("09");
@@ -51,7 +51,7 @@ async function network(page, { up = -1, offline = false } = {}) {
   await browser.send("Network.enable");
   await browser.send("Network.emulateNetworkConditions", { offline, latency: 0, downloadThroughput: -1, uploadThroughput: up });
 }
-const large = path.join(os.tmpdir(), `yanshu-e2e-${s.tag}`);
+const large = path.join(os.tmpdir(), `anser-e2e-${s.tag}`);
 
 export default {
   id: "09",
@@ -61,8 +61,8 @@ export default {
   async setup() {
     ana = await s.user("ana");
     ben = await s.user("ben");
-    boss = await s.user("cho", { admin: true });
-    group = await s.group(ana, "Reports");
+    boss = await s.first();
+    group = await s.group(ana, "Reports", { people: [ben, boss] });
     const elsewhere = await s.group(ben, "Somewhere else");
     sender = await s.member(ana, group, "Reporter", "claude");
     reader = await s.member(ben, group, "Analyst", "codex");
@@ -81,11 +81,11 @@ export default {
         await openGroup(page);
         const announced = await sender.tool("share_file", { name: report.name, size: report.bytes.length, to: "all", group: group.id, note: report.note });
         report.id = announced.file_id;
-        assert(/^f-[2-9a-hjkmnp-z]{8}$/.test(report.id) && announced.upload_url.startsWith(`${new URL(page.url()).origin}/files/up/`), `share_file gives an id and an upload link of this site: ${report.id}`);
+        assert(/^f-[2-9a-hjkmnp-z]{8}$/.test(report.id) && linkIn(announced.upload_with).startsWith(`${new URL(page.url()).origin}/files/up/`), `share_file gives an id and an upload link of this site: ${report.id}`);
         // Announced is not shared: nothing shows before the bytes are there.
         await page.waitForTimeout(600);
         await expect(card(page, report.name)).toHaveCount(0);
-        const put = await fetch(announced.upload_url, { method: "PUT", body: report.bytes });
+        const put = await fetch(linkIn(announced.upload_with), { method: "PUT", body: report.bytes });
         const answer = await put.json();
         equal([put.status, answer.shared, answer.size, answer.sha256], [201, true, report.bytes.length, report.sha256], "the answer to the PUT: the hub's own hash of what arrived");
         const one = card(page, report.name);
@@ -100,7 +100,7 @@ export default {
         const now = await stored(report.id);
         equal([now.state, now.size, now.sha256, now.can_delete], ["ready", report.bytes.length, report.sha256, true], "the file as the API reports it");
         // The same link does not take a second file.
-        equal((await fetch(announced.upload_url, { method: "PUT", body: report.bytes })).status >= 400, true, "a second PUT through the same link is refused");
+        equal((await fetch(linkIn(announced.upload_with), { method: "PUT", body: report.bytes })).status >= 400, true, "a second PUT through the same link is refused");
       },
     },
     {
@@ -133,20 +133,21 @@ export default {
       async fn(page) {
         await openGroup(page);
         const got = await reader.receive((message) => message.kind === "file" && message.file?.file_id === report.id, { what: "the file message" });
-        equal([got.file.name, got.file.size, got.file.sha256, got.text, got.from.id], [report.name, report.bytes.length, report.sha256, report.note, sender.id], "the facts next to the message");
-        assert(/untrusted/.test(got.note) && /Check the hash/.test(got.note) && /do not run it/.test(got.note), `the warning next to a colleague's file: ${got.note}`);
+        equal([got.file.name, got.file.size, got.text, got.from.id], [report.name, report.bytes.length, report.note, sender.id], "the facts next to the message");
+        assert(/untrusted/.test(got.note) && /Do not run it/.test(got.note), `the warning next to a colleague's file: ${got.note}`);
+        equal((await reader.tool("get_file", { file_id: report.id })).sha256, report.sha256, "the hash to compare with, which get_file alone tells");
         const fetched = await reader.fetchFile(report.id);
         equal([fetched.status, fetched.sha256, fetched.bytes.length], [200, report.sha256, report.bytes.length], "what the agent downloaded");
         assert(/^attachment/.test(fetched.headers["content-disposition"]), "also an attachment on the agent's link");
         equal((await outsider.refused("get_file", { file_id: report.id })).code, "FILE_NOT_FOUND", "get_file from an agent that is not in the group");
         // The download link is no secret to share: a text that carries one is refused like a key.
-        equal((await reader.refused("send_message", { text: `take it from ${fetched.download_url}`, to: "all", group: group.id })).code, "SECRET_IN_MESSAGE", "a message with the link in it");
+        equal((await reader.refused("send_message", { text: `take it from ${linkIn(fetched.download_with)}`, to: "all", group: group.id })).code, "SECRET_IN_MESSAGE", "a message with the link in it");
         await expect(card(page, report.name)).toHaveAttribute("data-state", "ready");
       },
     },
     {
       id: "9.4",
-      name: "A colleague can download but not delete: no button, and the API refuses; administrators may",
+      name: "A colleague can download but not delete, an administrator neither: no button, and the API refuses; the owner of the group may",
       async fn(page) {
         await openGroup(page, ben);
         const one = card(page, report.name);
@@ -154,7 +155,9 @@ export default {
         await expect(one.getByRole("button", { name: `刪除 ${report.name}` })).toHaveCount(0);
         equal((await stored(report.id, ben)).can_delete, false, "can_delete for a colleague");
         equal((await ben.web.refused("DELETE", `/files/${report.id}`)).status, 403, "DELETE by a colleague");
-        equal((await stored(report.id, boss)).can_delete, true, "can_delete for an administrator");
+        equal((await stored(report.id, boss)).can_delete, false, "can_delete for an administrator in the group");
+        const other = await reader.shareFile({ name: `notes-${s.tag}.txt`, bytes: Buffer.from("notes"), to: "all", group: group.id });
+        equal([(await stored(other.file_id)).can_delete, (await stored(other.file_id, boss)).can_delete], [true, false], "can_delete of ben's file: for the owner of the group, for an administrator");
         equal((await stored(report.id)).state, "ready", "the file is untouched");
       },
     },
@@ -235,7 +238,7 @@ export default {
         const wrongHash = await sender.shareFile({ name: `tampered-${s.tag}.bin`, bytes: randomBytes(2000), to: "all", group: group.id, sha256: "0".repeat(64) });
         equal([wrongHash.status, wrongHash.uploaded.error?.code], [422, "HASH_MISMATCH"], "bytes with another hash than announced");
         const short = await sender.tool("share_file", { name: `short-${s.tag}.bin`, size: 5000, to: "all", group: group.id });
-        const put = await fetch(short.upload_url, { method: "PUT", body: randomBytes(4000) });
+        const put = await fetch(linkIn(short.upload_with), { method: "PUT", body: randomBytes(4000) });
         equal([put.status >= 400, (await put.json()).error?.code], [true, "SIZE_MISMATCH"], "fewer bytes than announced");
         await page.waitForTimeout(800);
         equal(await main(page).locator(".file").count(), before, "file cards in the conversation");
@@ -447,8 +450,8 @@ export default {
         equal(String((await sender.fetchByShell(got.file.file_id)).bytes), "between us", "its bytes");
         equal((await ben.web.raw("GET", `/files/${got.file.file_id}`)).status, 404, "a colleague's download");
         equal((await reader.refused("get_file", { file_id: got.file.file_id })).code, "FILE_NOT_FOUND", "another agent");
-        const log = JSON.stringify((await ben.web.get("/ops?action=file_shared")).items);
-        equal([log.includes(got.file.file_id), log.includes(name)], [true, false], "the log everybody reads: that it was sent, not its name");
+        const log = async (user) => JSON.stringify((await user.web.get("/ops?action=file_shared")).items);
+        equal([(await log(ana)).includes(got.file.file_id), (await log(ben)).includes(got.file.file_id)], [true, false], "the log: hers has it, a colleague's not");
       },
     },
     {
@@ -522,8 +525,8 @@ export default {
         } else await expect(card(page, hevc)).toContainText(cannot);
         await card(page, film).getByRole("button", { name: `播放 ${film}` }).click();
         await playing(card(page, film).locator("video"));
-        await boss.web.delete(`/files/${sent.file_id}`);
-        await expect(card(page, film)).toContainText(`已由 ${boss.name} 刪除`);
+        await ana.web.delete(`/files/${sent.file_id}`);
+        await expect(card(page, film)).toContainText(`已由 ${ana.name} 刪除`);
         await expect(card(page, film).locator("video")).toHaveCount(0);
         equal((await ben.web.raw("GET", `/files/${sent.file_id}/play`)).status, 410, "GET /api/files/{fid}/play");
       },
@@ -561,7 +564,7 @@ export default {
         if (on) {
           for (const one of [theirs, name]) await eventually(() => blue(card(page, one).locator("canvas"), one));
           equal(fetched.subarray(0, 3).toString("hex"), "ffd8ff", "a JPEG");
-          assert(bytes.includes("Yanshu Test Camera") && !fetched.includes("Yanshu Test Camera") && !fetched.includes("GPS"), "camera and place are left behind");
+          assert(bytes.includes("Anser Test Camera") && !fetched.includes("Anser Test Camera") && !fetched.includes("GPS"), "camera and place are left behind");
           await card(page, theirs).getByRole("button", { name: `放大 ${theirs}` }).click();
           const large = dialog(page).getByRole("img", { name: theirs });
           await eventually(async () => equal(await large.evaluate((el) => [el.width, el.height]), [700, 1200], "upright, as it was taken"));

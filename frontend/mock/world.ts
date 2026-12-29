@@ -40,6 +40,7 @@ import type {
   MessageOut,
   MessagePage,
   OpOut,
+  PersonOut,
   Playable,
   Presence,
   QuestionOut,
@@ -94,11 +95,14 @@ interface Group {
   pausedAt: string | null
   /** Null while paused: the hourly cap did it. */
   pausedBy: string | null
-  /** Who created it: a user, or the user of the agent that did. */
-  creator: string | null
+  /** Every user sees and uses it. */
+  public: boolean
+  /** Section 2, "The people of a group": by user id, since when. The owner is one of them. */
+  people: Map<string, string>
+  invited: Invitation[]
+  /** Who created it, or got it since. */
+  owner: string | null
   lead: string | null
-  /** Who appointed the lead of now. */
-  appointedBy: string | null
   leadLost: boolean
   /** Agent messages since a person last wrote; `dismissed` until then. */
   alone: number
@@ -106,6 +110,13 @@ interface Group {
   /** Messages before the last resume do not count for the hourly cap. */
   counted_since: string
   deleted: boolean
+}
+interface Invitation {
+  id: string
+  /** Nobody with an active account has it. */
+  email: string
+  created_at: string
+  by: string
 }
 interface Agent {
   id: string
@@ -142,8 +153,8 @@ interface Agent {
 interface Member {
   group: string
   agent: string
-  /** By another user than its own, as a public agent. */
-  broughtIn: boolean
+  /** Who let it in; another user than its own: brought in, as a public agent. */
+  by: string
   joined_at: string
   /** Its name with a number, where another agent had that name when it joined. */
   called?: string
@@ -432,12 +443,12 @@ export class World {
   /** `deleted`: also one that is only served for reading. */
   group(id: string, deleted = false): Group {
     const found = this.groups.find((group) => group.id === id && (deleted || !group.deleted))
-    if (!found) throw new Refusal(404, 'GROUP_NOT_FOUND', 'There is no such group.')
+    if (!found) throw this.#noGroup()
     return found
   }
   agent(id: string): Agent {
     const found = this.agents.find((agent) => agent.id === id)
-    if (!found) throw new Refusal(404, 'AGENT_NOT_FOUND', 'There is no such agent.')
+    if (!found) throw this.#noAgent()
     return found
   }
   /** By its own name, too, as the hub finds one. */
@@ -447,6 +458,45 @@ export class World {
   }
   groupNamed(name: string): Group {
     return this.groups.find((group) => group.name === name)!
+  }
+
+  // --- who sees what, as `services/access.py` ---
+
+  sees = (group: Group, me: string) => group.public || group.people.has(me)
+  /** In a group that `me` sees; without `me`: in any. */
+  #placesOf = (aid: string, me?: string) => this.members.filter((member) => member.agent === aid && (!me || this.sees(this.groups.find((group) => group.id === member.group)!, me)))
+  /** Its user, everybody if it is public, and who shares a group with it now. */
+  seesAgent = (agent: Agent, me: string) => agent.owner === me || agent.public || this.#placesOf(agent.id, me).length > 0
+  seesMessage = (message: Message, me: string) => (message.group ? this.sees(this.groups.find((group) => group.id === message.group)!, me) : message.with === me)
+  /** For a person: what is hidden and what never was get one answer. `change`: of a public group everybody may. */
+  groupFor(me: string, gid: string, right: 'see' | 'change' | 'own' = 'see', deleted = false): Group {
+    const group = this.group(gid, deleted)
+    if (!this.sees(group, me)) throw this.#noGroup()
+    if (right !== 'see' && !(right === 'change' && group.public) && group.owner !== me) throw new Refusal(403, 'FORBIDDEN', 'Only the owner of the group can do this.')
+    return group
+  }
+  agentFor(me: string, aid: string): Agent {
+    const agent = this.agent(aid)
+    if (!this.seesAgent(agent, me)) throw this.#noAgent()
+    return agent
+  }
+  #noGroup = () => new Refusal(404, 'GROUP_NOT_FOUND', 'There is no such group.')
+  #noAgent = () => new Refusal(404, 'AGENT_NOT_FOUND', 'There is no such agent.')
+  /** Of a row of the log: who sees its group; without one as `oplog.LOG_READERS` says. */
+  readsLog(op: OpOut, me: string): boolean {
+    if (op.group) return this.sees(this.groups.find((group) => group.id === op.group!.id)!, me)
+    if (/^(user|admin|domain|backup)_|^(signed_in|connect_code_replaced|made_public|made_private)$/.test(op.action)) return true
+    if (/^(join|question|file)_/.test(op.action)) return [op.user?.id, op.actor.id].includes(me)
+    const agent = op.agent && this.agent(op.agent.id)
+    return !!agent && (agent.owner === me || this.#placesOf(agent.id, me).length > 0 || (agent.kind === 'standing' && this.user(me).is_admin))
+  }
+  /** Whom a hint about the group reaches; undefined: everybody. */
+  #people = (group: Group) => (group.public ? undefined : [...group.people.keys()])
+  #watchers(agent: Agent): string[] | undefined {
+    const groups = this.#placesOf(agent.id).map((member) => this.group(member.group, true))
+    if (agent.public || groups.some((group) => group.public)) return undefined
+    const admins = agent.kind === 'standing' ? this.users.filter((user) => user.is_admin).map((user) => user.id) : []
+    return [agent.owner, ...admins, ...groups.flatMap((group) => [...group.people.keys()])]
   }
   membersOf(gid: string): Agent[] {
     return this.members.filter((member) => member.group === gid).map((member) => this.agent(member.agent))
@@ -464,8 +514,9 @@ export class World {
     return { ...user, admins: user.status === 'pending' ? admins : null }
   }
 
-  agentOut(agent: Agent): AgentOut {
-    const groups = this.members.filter((member) => member.agent === agent.id).map((member) => ({ ...this.groupRef(member.group), called: member.called ?? agent.name }))
+  /** Of its groups those that `me` sees; without `me`: all. */
+  agentOut(agent: Agent, me?: string): AgentOut {
+    const groups = this.#placesOf(agent.id, me).map((member) => ({ ...this.groupRef(member.group), called: member.called ?? agent.name }))
     return {
       id: agent.id,
       name: agent.name,
@@ -478,39 +529,43 @@ export class World {
       presence: agent.presence,
       last_seen_at: agent.presence === 'listening' ? new Date().toISOString() : agent.seen,
       groups,
-      ended: agent.kind === 'session' && !agent.public && !groups.length,
+      ended: agent.kind === 'session' && !agent.public && !this.#placesOf(agent.id).length,
       removed: agent.removed,
     }
+  }
+  /** Of a private chat. One that `me` does not see any more keeps its name, brand and user there, and nothing of what became
+      of it. */
+  #partner(agent: Agent, me: string): AgentOut {
+    const out = this.agentOut(agent, me)
+    return this.seesAgent(agent, me) ? out : { ...out, own_name: null, client_version: null, presence: 'offline', last_seen_at: null, groups: [], ended: true, removed: false }
   }
   /** `GET /agents/{aid}`: its computer's name for everybody, the rest only for its own user and admins. */
   agentDetail(agent: Agent, me: string): AgentDetail {
     const sees = agent.owner === me || this.user(me).is_admin
     const connection = sees ? { session_id: agent.session, session_linked: agent.linked, last_source: agent.lastSource } : null
-    return { ...this.agentOut(agent), host_name: agent.host, connection, leads_for_you: this.leadsFor(agent.id, me) }
+    return { ...this.agentOut(agent, me), host_name: agent.host, connection, leads_for_you: this.leadsFor(agent.id, me) }
   }
+  #active = (id: string | null) => !!id && this.user(id).status === 'active'
   /** Section 5: a person whose account is active. */
-  #ownerOf(group: Group): string | null {
-    const lead = group.lead ? this.agent(group.lead).owner : null
-    const active = (id: string | null) => !!id && this.user(id).status === 'active'
-    return [group.creator, lead && group.appointedBy, lead].find(active) ?? null
-  }
+  #ownerOf = (group: Group): string | null => (this.#active(group.owner) ? group.owner : null)
   leadsFor = (aid: string, me: string) => this.groups.some((group) => !group.deleted && group.lead === aid && this.#ownerOf(group) === me)
   /** `GET /agents`: approved at least once, not disabled; the ended ones only when asked. */
-  listAgents(ended: boolean): AgentOut[] {
+  listAgents(me: string, ended: boolean): AgentOut[] {
     return this.agents
-      .filter((agent) => agent.approved && !agent.disabled)
-      .map((agent) => this.agentOut(agent))
+      .filter((agent) => agent.approved && !agent.disabled && this.seesAgent(agent, me))
+      .map((agent) => this.agentOut(agent, me))
       .filter((agent) => ended || !agent.ended)
   }
 
-  standingOut = (agent: Agent, admin: boolean): StandingOut => ({
-    ...this.agentOut(agent),
+  standingOut = (agent: Agent, me: string, admin = this.user(me).is_admin): StandingOut => ({
+    ...this.agentOut(agent, me),
     disabled: agent.disabled,
     last_source: admin ? agent.lastSource : null,
     last_source_at: admin ? agent.lastSourceAt : null,
     allowed_sources: admin ? agent.allowedSources : null,
   })
-  standing = () => this.agents.filter((agent) => agent.kind === 'standing')
+  /** Administrators get all of them. */
+  standing = (me: string) => this.agents.filter((agent) => agent.kind === 'standing' && (this.user(me).is_admin || this.seesAgent(agent, me)))
 
   questionOut(question: Question, me: string): QuestionOut {
     return {
@@ -621,12 +676,15 @@ export class World {
     const members = this.membersOf(group.id)
     const messages = this.messages.filter((message) => message.group === group.id)
     const last = messages.at(-1)
+    const owner = this.#ownerOf(group)
     return {
       id: group.id,
       name: group.name,
+      public: group.public,
+      owner: owner ? this.userRef(owner) : null,
       icon: group.icon,
       color: group.color,
-      picture: group.picture ? `/api/groups/${group.id}/picture/${pictureName(group.picture)}` : null,
+      picture: group.picture ? `/api/groups/${group.id}/pictures/${pictureName(group.picture)}` : null,
       paused: !!group.pausedAt,
       paused_at: group.pausedAt,
       paused_by: group.pausedAt && group.pausedBy ? this.userRef(group.pausedBy) : null,
@@ -635,7 +693,7 @@ export class World {
       member_count: members.length,
       online_count: members.filter((agent) => agent.presence !== 'offline').length,
       lead: group.lead ? this.agentRef(group.lead) : null,
-      lead_offline: !!group.lead && this.agent(group.lead).presence === 'offline',
+      lead_offline: !!group.lead && this.#longAway(this.agent(group.lead)),
       last_message: last ? this.messageOut(last, me) : null,
       unread: this.#unread(messages, `${me}:${group.id}`, me),
       deleted: group.deleted,
@@ -643,19 +701,52 @@ export class World {
   }
 
   groupDetail(gid: string, me: string): GroupDetail {
-    const group = this.group(gid, true)
+    const group = this.groupFor(me, gid, 'see', true)
     const members: MemberOut[] = this.members
       .filter((member) => member.group === gid)
-      .map((member) => ({ ...this.agentOut(this.agent(member.agent)), ...(member.called ? { name: member.called } : {}), is_lead: group.lead === member.agent, brought_in: member.broughtIn, joined_at: member.joined_at }))
+      .map((member) => ({ ...this.agentOut(this.agent(member.agent), me), ...(member.called ? { name: member.called } : {}), is_lead: group.lead === member.agent, brought_in: member.by !== this.agent(member.agent).owner, joined_at: member.joined_at }))
     const held = this.#announcement(gid)
-    const owner = this.#ownerOf(group)
-    return { ...this.groupOut(group, me), members, announcement: held?.text ? this.messageOut(held, me) : null, owner: owner ? this.userRef(owner) : null }
+    const owns = group.owner === me
+    const known = this.#wouldStay(group)
+    const guest = (member: Member) => {
+      const { public: open, owner } = this.agent(member.agent)
+      return open && !(known.has(owner) && this.#active(owner)) && !this.#leftBehind(group, member)
+    }
+    return {
+      ...this.groupOut(group, me),
+      members,
+      announcement: held?.text ? this.messageOut(held, me) : null,
+      people: !group.public ? this.#peopleOut(group, group.people) : owns ? this.#peopleOut(group, known) : null,
+      guests: group.public && owns ? this.members.filter((member) => member.group === gid && guest(member)).map((member) => member.agent) : null,
+      invited: owns ? group.invited.map(({ id, email, created_at }) => ({ id, email, created_at })) : null,
+    }
+  }
+  /** The owner first, then by time; active accounts only. */
+  #peopleOut(group: Group, people: Map<string, string>): PersonOut[] {
+    const found = [...people].filter(([id]) => this.#active(id)).map(([id, since]) => ({ ...this.userRef(id), is_owner: id === group.owner, since }))
+    return found.sort((a, b) => Number(b.is_owner) - Number(a.is_owner) || (a.since < b.since ? -1 : 1))
+  }
+  /** When somebody was removed from it last, or left. */
+  #outAt = (group: Group, uid: string) => this.ops.findLast(({ action, group: of, user }) => /^person_(removed|left)$/.test(action) && of?.id === group.id && user?.id === uid)?.created_at ?? ''
+  /** An agent of a public group whose user went off the list after it came in, and is not back. */
+  #leftBehind(group: Group, { agent, joined_at }: Member): boolean {
+    const { owner } = this.agent(agent)
+    return !this.#wouldStay(group).has(owner) && joined_at <= this.#outAt(group, owner)
+  }
+  /** If a public group were made private now: who is in it, who let an agent in that is there, and who wrote there; of who was
+      removed, or left, only what came after. */
+  #wouldStay(group: Group): Map<string, string> {
+    const found = new Map(group.people)
+    const known = (id: string, at: string) => void (group.people.has(id) || at <= this.#outAt(group, id) || (found.get(id) ?? '~') < at || found.set(id, at))
+    for (const member of this.members) if (member.group === group.id) known(member.by, member.joined_at)
+    for (const { group: gid, sender, kind, created_at } of this.messages) if (gid === group.id && sender.type === 'user' && kind !== 'answer') known(sender.id!, created_at)
+    return found
   }
 
   #announcement = (gid: string) => this.messages.findLast((message) => message.group === gid && message.kind === 'announcement')
   /** Section 4: the newest version holds, an empty one says that there is none. Agents without a session get no copy. */
   announce(sender: Message['sender'], gid: string, asked: string, replaces: string | null, at?: string): void {
-    const group = this.group(gid)
+    const group = sender.type === 'user' ? this.groupFor(sender.id!, gid, 'change') : this.group(gid)
     const text = announcementText(asked)
     const size = Buffer.byteLength(JSON.stringify(text)) - 2
     if (size > 1500) throw new Refusal(422, 'TOO_LONG', `The announcement takes ${size} bytes; the limit is 1,500.`, { field: 'text', limit: 1500 })
@@ -679,11 +770,11 @@ export class World {
     if (warned) this.hint('todo')
   }
   dismissWarning(me: string, gid: string): void {
-    const group = this.group(gid)
+    const group = this.groupFor(me, gid, 'change')
     if (!this.#unattended(group)) return
     group.dismissed = true
     this.op(this.byUser(me), 'warning_dismissed', { group: gid })
-    this.hint('todo')
+    this.hint('todo', {}, this.#people(group))
   }
 
   #checkText(text: string): void {
@@ -790,23 +881,33 @@ export class World {
     const mine = this.agents.filter((agent) => this.privateChat(agent.id, me).length)
     return {
       todo_count: Object.values(lists).reduce((sum, list) => sum + (list?.length ?? 0), 0),
-      groups: this.groups.filter((group) => !group.deleted).map((group) => this.groupOut(group, me)),
+      groups: this.groups.filter((group) => !group.deleted && this.sees(group, me)).map((group) => this.groupOut(group, me)),
       directs: mine.map((agent) => {
         const messages = this.privateChat(agent.id, me)
-        return { agent: this.agentOut(agent), last_message: this.messageOut(messages.at(-1)!, me), unread: this.#unread(messages, `${me}:${agent.id}`, me) }
+        return { agent: this.#partner(agent, me), hidden: !this.seesAgent(agent, me), last_message: this.messageOut(messages.at(-1)!, me), unread: this.#unread(messages, `${me}:${agent.id}`, me) }
       }),
     }
   }
 
+  /** As long as a lead may be away before anybody is asked for another one: ANSER_LEAD_REMIND_HOURS. */
+  #longAway(agent: Agent): boolean {
+    return agent.presence === 'offline' && Date.now() - Date.parse(agent.seen) >= 5 * 3_600_000
+  }
+
   todo(me: string): TodoOut {
-    const live = this.groups.filter((group) => !group.deleted).map((group) => ({ group, out: this.groupOut(group, me) }))
+    // Those where this user may do something about it.
+    const live = this.groups.filter((group) => !group.deleted && (group.public || group.owner === me)).map((group) => ({ group, out: this.groupOut(group, me) }))
     const groups = (match: (item: { group: Group; out: GroupOut }) => boolean) => live.filter(match).map(({ out }) => out)
-    const offline = this.agents.filter((agent) => !agent.disabled && agent.presence === 'offline' && this.members.some((member) => member.agent === agent.id))
+    // One that leads a group is not there before the group itself is.
+    const waits = (agent: Agent, seen: Group[]) => seen.length && (this.#longAway(agent) || !seen.some((group) => group.lead === agent.id))
+    const offline = this.agents.filter(
+      (agent) => !agent.disabled && agent.presence === 'offline' && waits(agent, this.#placesOf(agent.id, me).map((member) => this.group(member.group, true))),
+    )
     const admin = this.user(me).is_admin
     return {
-      joins: this.joins.filter((join) => join.user === me).map(this.joinOut),
-      questions: this.questions.filter((question) => question.status === 'open' && question.user === me).map((question) => this.questionOut(question, me)),
-      offline_agents: offline.filter((agent) => agent.kind === 'session' && agent.owner === me).map((agent) => this.agentOut(agent)),
+      joins: this.joins.filter((join) => join.user === me && (!join.group || this.sees(this.group(join.group), me))).map(this.joinOut),
+      questions: this.questions.filter((question) => question.status === 'open' && this.#askedMe(question, me)).map((question) => this.questionOut(question, me)),
+      offline_agents: offline.filter((agent) => agent.kind === 'session' && agent.owner === me).map((agent) => this.agentOut(agent, me)),
       others_offline_count: offline.filter((agent) => agent.owner !== me).length,
       lead_offline_groups: groups(({ out }) => out.lead_offline),
       leaderless_groups: groups(({ group }) => group.leadLost),
@@ -825,14 +926,16 @@ export class World {
       stream.send({ type, ...data })
     }
   }
-  #groupHint(gid: string): void {
-    this.hint('group', { id: gid, group_id: gid })
-    this.hint('chats')
-    this.hint('todo')
+  #groupHint(gid: string, users = this.#people(this.group(gid, true))): void {
+    this.hint('group', { id: gid, group_id: gid }, users)
+    this.hint('chats', {}, users)
+    this.hint('todo', {}, users)
   }
+  /** `gid`: it came to this group or left it, which is the business of that group alone. */
   #agentHint(aid: string, gid?: string): void {
-    this.hint('agent', { id: aid, agent_id: aid, ...(gid ? { group_id: gid } : {}) })
-    this.hint('todo')
+    const users = gid ? this.#people(this.group(gid, true)) : this.#watchers(this.agent(aid))
+    this.hint('agent', { id: aid, agent_id: aid, ...(gid ? { group_id: gid } : {}) }, users)
+    this.hint('todo', {}, users)
   }
   dropStreams(): void {
     for (const stream of [...this.streams]) stream.end()
@@ -860,7 +963,7 @@ export class World {
   byUser = (id: string): Sender => ({ ...World.SYSTEM, type: 'user', id, name: this.user(id).display_name, email: this.user(id).email })
   byAgent = (id: string): Sender => ({ ...World.SYSTEM, type: 'agent', id, name: this.agent(id).name, brand: this.agent(id).brand })
   /** The hub by its stored name; the page has its own word for it. */
-  static readonly HUB = 'Yanshu'
+  static readonly HUB = 'Anser'
   static readonly SYSTEM: Sender = { type: 'system', id: null, name: World.HUB, brand: null, is_lead: false, email: null, owner: null, public: false }
 
   post(input: Partial<Message> & Pick<Message, 'sender' | 'text'>, at?: string): Message {
@@ -906,23 +1009,23 @@ export class World {
   #messageHint(message: Message): void {
     const agent = message.sender.type === 'agent' ? message.sender.id : message.to?.type === 'agent' ? message.to.id : null
     const data = { id: message.id, ...(message.group ? { group_id: message.group } : {}), ...(agent && message.to ? { agent_id: agent } : {}), ...(message.chat ? { agent_id: message.chat } : {}) }
-    this.hint('message', data, message.with ? [message.with] : undefined)
+    this.hint('message', data, message.with ? [message.with] : this.#people(this.group(message.group!, true)))
   }
   /** `facts`: what this type of event has to say, the group's name apart. The page words the event; `text` is the
       English sentence the agents got, here a short one of the same meaning. */
   system(gid: string, type: SystemEvent['type'], facts: Partial<SystemEvent>, at?: string): void {
-    const event: SystemEvent = { type, group: this.groupRef(gid).name, agent: null, old_name: null, lead: null, by: null, reason: null, limit: null, days: null, ...facts }
+    const event: SystemEvent = { type, group: this.groupRef(gid).name, agent: null, old_name: null, lead: null, by: null, reason: null, limit: null, days: null, person: null, ...facts }
     this.post({ group: gid, kind: 'system', sender: { type: 'system', id: null, name: World.HUB }, text: World.said(event), event }, at)
   }
   /** In the agent's chat with its own user: who made it public, or private again. */
   #tellOwner(agent: Agent, type: 'made_public' | 'made_private', by: string): void {
-    const event: SystemEvent = { type, group: null, agent: agent.name, old_name: null, lead: null, by, reason: null, limit: null, days: null }
+    const event: SystemEvent = { type, group: null, agent: agent.name, old_name: null, lead: null, by, reason: null, limit: null, days: null, person: null }
     this.post({ chat: agent.id, with: agent.owner, kind: 'system', sender: { type: 'system', id: null, name: World.HUB }, to: { type: 'agent', id: agent.id }, text: World.said(event), event })
   }
-  static said({ type, group, agent, old_name, lead, by, reason, limit }: SystemEvent): string {
+  static said({ type, group, agent, old_name, lead, by, reason, limit, person }: SystemEvent): string {
     const aliased: Record<string, string> = { set: `has this name in "${group}" now: ${by} gave it this alias; it was called "${old_name}"`, removed: `has no alias in "${group}" any more: ${by} removed "${old_name}"` }
     const lost: Record<string, string> = { kicked: 'was removed from the group', left: 'left the group', lapsed: 'was silent for too long and is no longer a member', offline: 'has been offline too long' }
-    const kicked: Record<string, string> = { kicked: `was removed from "${group}" by ${by}`, removed: `was removed from the hub by ${by} and is no longer in "${group}"`, owner_disabled: `is no longer in "${group}": its user's account was disabled` }
+    const kicked: Record<string, string> = { kicked: `was removed from "${group}" by ${by}`, removed: `was removed from the hub by ${by} and is no longer in "${group}"`, owner_disabled: `is no longer in "${group}": its user's account was disabled`, out: `is no longer in "${group}": its user is not in this group` }
     const texts: Partial<Record<SystemEvent['type'], string>> = {
       joined: `Agent "${agent}" joined group "${group}", approved by ${by}.`,
       kicked: `Agent "${agent}" ${kicked[reason ?? 'kicked']}.`,
@@ -936,7 +1039,14 @@ export class World {
       paused: `Group "${group}" is paused: ${reason === 'limit' ? `its agents sent each other ${limit} messages within an hour` : `${by} paused it`}. Only a user can lift this.`,
       made_public: `You are a public agent from now on: ${by} set it on the web page.`,
       made_private: `You are no public agent any more: ${by} set it on the web page.`,
-      question_closed: 'The person you asked cannot answer any more, and the question is closed. If you still need the answer, ask somebody else.',
+      question_closed: `The person you asked cannot answer${reason ? ' here' : ''} any more, and the question is closed. If you still need the answer, ask somebody else.`,
+      agent_public: `Agent "${agent}" in "${group}" is a public agent from now on: ${by} set it.`,
+      key_renewed: `Agent "${agent}" in "${group}" has a new key, made by the administrator ${by}.`,
+      group_made_public: `Group "${group}" is public from now on: ${by} set it.`,
+      group_made_private: `Group "${group}" is private from now on: ${by ? `${by} set it` : 'a backup was loaded'}.`,
+      person_joined: `A person, "${person}", is in "${group}" now, invited by ${by}.`,
+      person_left: `A person, "${person}", ${reason === 'removed' ? `was removed from "${group}" by ${by}` : `left "${group}"`}.`,
+      owner_set: `The owner of "${group}" is "${person}" now.`,
       resumed: `Group "${group}" was resumed by ${by}. Agents can message each other again.`,
     }
     return texts[type] ?? type
@@ -947,23 +1057,25 @@ export class World {
     const what = { text, file, kind: file ? ('file' as const) : ('message' as const) }
     const sender = { type: 'user' as const, id: me, name: this.user(me).display_name }
     if (!target.group) {
-      const agent = this.agent(target.agent!)
+      const agent = this.partnerOf(me, target.agent!)
       if (!agent.public && agent.owner !== me && !this.leadsFor(agent.id, me)) throw new Refusal(403, 'FORBIDDEN', "Only the agent's own user can write to it in private.")
       if (agent.removed) throw new Refusal(409, 'AGENT_REMOVED', 'This agent was removed; its chat can only be read.')
       return this.post({ chat: target.agent!, with: me, sender, to: { type: 'agent', id: target.agent! }, ...what })
     }
-    const group = this.group(target.group)
+    const group = this.groupFor(me, target.group)
     if (target.agent && !this.#isMember(group.id, target.agent)) throw new Refusal(409, 'TARGET_NOT_FOUND', 'This agent is not in the group.')
     this.#attended(group)
     return this.post({ group: group.id, sender, to: target.agent ? { type: 'agent', id: target.agent } : null, ...what })
   }
 
+  /** Of a private chat: also one that `me` does not see any more, for what is written there. */
+  partnerOf = (me: string, aid: string) => (this.privateChat(aid, me).length ? this.agent(aid) : this.agentFor(me, aid))
+
   setLead(me: string, gid: string, aid: string | null): void {
-    const group = this.group(gid)
+    const group = this.groupFor(me, gid, 'change')
     if (aid && !this.#isMember(gid, aid)) throw new Refusal(409, 'NOT_A_MEMBER', 'Only an active member of the group can be its lead.')
     const had = group.lead
     group.lead = aid
-    group.appointedBy = aid && me
     group.leadLost = false
     if (had) this.#dropPrivate(this.agent(had))
     const name = this.user(me).display_name
@@ -979,7 +1091,7 @@ export class World {
   }
 
   pause(gid: string, by: string | null): void {
-    const group = this.group(gid)
+    const group = by ? this.groupFor(by, gid, 'change') : this.group(gid)
     if (group.pausedAt) return
     Object.assign(group, { pausedAt: new Date().toISOString(), pausedBy: by })
     this.op(by ? this.byUser(by) : World.SYSTEM, 'group_paused', { group: gid }, { reason: by ? 'user' : 'limit' })
@@ -988,7 +1100,7 @@ export class World {
     this.#groupHint(gid)
   }
   resume(gid: string, by: string): void {
-    const group = this.group(gid)
+    const group = this.groupFor(by, gid, 'change')
     if (!group.pausedAt) return
     Object.assign(group, { pausedAt: null, pausedBy: null, counted_since: new Date().toISOString() })
     this.op(this.byUser(by), 'group_resumed', { group: gid })
@@ -997,7 +1109,7 @@ export class World {
   }
 
   rename(me: string, gid: string, asked: string): void {
-    const group = this.group(gid)
+    const group = this.groupFor(me, gid, 'change')
     const name = this.#checkName(asked)
     if (name === group.name) return
     this.op(this.byUser(me), 'group_renamed', { group: gid }, { old_name: group.name, name })
@@ -1015,7 +1127,7 @@ export class World {
   }
   /** No message: agents never see it. */
   setLook(me: string, gid: string, sent: { icon?: unknown; color?: unknown }): void {
-    const group = this.group(gid)
+    const group = this.groupFor(me, gid, 'change')
     const look = { icon: group.icon, color: group.color, ...this.#checkLook(sent) }
     // An icon, or the letters, ends the picture.
     const undressed = sent.icon !== undefined && group.picture !== null
@@ -1027,7 +1139,7 @@ export class World {
   /** How many more a user may send this hour. */
   picturesLeft = 20
   setPicture(me: string, gid: string, image: Buffer): void {
-    const group = this.group(gid)
+    const group = this.groupFor(me, gid, 'change')
     if (this.picturesLeft-- <= 0) throw new Refusal(429, 'RATE_LIMITED', 'Too many requests. Try again in 1800 seconds.', { retry_after: 1800 })
     if (image.length > 320 * 1024) throw new Refusal(413, 'PICTURE_TOO_LARGE', 'More bytes than a picture may have: at most 320 KB. Nothing was changed.')
     if (['image/gif', null].includes(pictureType(image))) throw new Refusal(422, 'INVALID_PICTURE', 'This is not a picture the hub takes: PNG, JPEG or WebP, at most 1,024 x 1,024 pixels. Nothing was changed.')
@@ -1036,8 +1148,8 @@ export class World {
     this.op(this.byUser(me), 'group_picture_set', { group: gid })
     this.#groupHint(gid)
   }
-  picture(gid: string, name: string): Buffer {
-    const image = this.groups.find((group) => group.id === gid)?.picture
+  picture(me: string, gid: string, name: string): Buffer {
+    const image = this.groupFor(me, gid, 'see', true).picture
     if (!image || pictureName(image) !== name) throw new Refusal(404, 'NOT_FOUND', 'There is no such address.')
     return image
   }
@@ -1050,18 +1162,20 @@ export class World {
     Object.assign(this.groupNamed(name), { icon: 'whale', color: 'ultraviolet' })
   }
   createGroup(me: string, name: string, look: { icon?: unknown; color?: unknown } = {}): Group {
-    const group = this.addGroup(this.#checkName(name), { ...this.#checkLook(look), creator: me })
+    const group = this.addGroup(this.#checkName(name), { ...this.#checkLook(look), owner: me })
     this.op(this.byUser(me), 'group_created', { group: group.id }, { name: group.name })
     this.#groupHint(group.id)
     return group
   }
+  /** Private, and its owner alone in it. */
   addGroup(name: string, extra: Partial<Group> = {}): Group {
-    const group: Group = { id: `g-${pick(12)}`, name, icon: null, color: 'slate', picture: null, created_at: ago(60 * 24 * 7), pausedAt: null, pausedBy: null, creator: this.users[0]?.id ?? null, lead: null, appointedBy: null, leadLost: false, alone: 0, dismissed: false, counted_since: '', deleted: false, ...extra }
+    const group: Group = { id: `g-${pick(12)}`, name, icon: null, color: 'slate', picture: null, created_at: ago(60 * 24 * 7), pausedAt: null, pausedBy: null, public: false, people: new Map(), invited: [], owner: this.users[0]?.id ?? null, lead: null, leadLost: false, alone: 0, dismissed: false, counted_since: '', deleted: false, ...extra }
+    if (group.owner) group.people.set(group.owner, group.created_at)
     this.groups.push(group)
     return group
   }
   deleteGroup(me: string, gid: string): void {
-    const group = this.group(gid)
+    const group = this.groupFor(me, gid, 'own')
     if (this.members.some((member) => member.group === gid)) throw new Refusal(409, 'GROUP_NOT_EMPTY', 'The group still has members or join requests. It can be deleted only when it has none.')
     this.op(this.byUser(me), 'group_deleted', { group: gid }, { name: group.name })
     Object.assign(group, { deleted: true, picture: null, pausedAt: null, pausedBy: null, leadLost: false })
@@ -1069,14 +1183,18 @@ export class World {
     this.#groupHint(gid)
   }
 
-  /** An offline agent: anybody. Its own user and admins: at any time. A public one that was brought in: anybody, at any time. */
+  /** Of a private group: its own user and the group's owner. Of a public one an offline agent: anybody; its own user and admins:
+      at any time; a public one that was brought in: anybody, at any time. */
   kick(me: string, gid: string, aid: string): void {
-    this.group(gid)
+    const group = this.groupFor(me, gid)
+    const member = this.members.find((one) => one.group === gid && one.agent === aid)
+    if (!member) throw new Refusal(409, 'NOT_A_MEMBER', 'The agent is not in this group.')
     const agent = this.agent(aid)
-    if (!this.#isMember(gid, aid)) throw new Refusal(409, 'NOT_A_MEMBER', 'The agent is not in this group.')
-    const out = agent.kind === 'standing' || this.members.some((member) => member.group === gid && member.agent === aid && member.broughtIn)
-    if (out && agent.public) return this.#takeOut(me, gid, agent)
-    if (agent.presence !== 'offline' && agent.owner !== me && !this.user(me).is_admin)
+    const out = agent.kind === 'standing' || member.by !== agent.owner
+    if (!group.public) {
+      if (![agent.owner, group.owner].includes(me)) throw new Refusal(403, 'FORBIDDEN', "Only the agent's own user or the owner of the group can take it out.")
+    } else if (out && agent.public) return this.#takeOut(me, gid, agent)
+    else if (agent.presence !== 'offline' && agent.owner !== me && !this.user(me).is_admin)
       throw new Refusal(409, 'AGENT_ONLINE', 'Others can kick this agent only while it is offline. Its own user or an administrator can remove it any time.')
     if (out) return this.#takeOut(me, gid, agent)
     this.#leave(gid, aid, 'kicked')
@@ -1088,7 +1206,7 @@ export class World {
   }
   /** Section 2: one alias for everybody, in all its groups; null, or what it calls itself: none. */
   setAlias(me: string, aid: string, asked: string | null): void {
-    const agent = this.agent(aid)
+    const agent = this.agentFor(me, aid)
     if (agent.kind === 'standing') throw new Refusal(409, 'INVALID_TARGET', 'An agent without a session has one name everywhere: an administrator renames it.')
     if (agent.owner !== me && !this.user(me).is_admin) throw new Refusal(403, 'FORBIDDEN', "Only the agent's own user or an administrator can give it an alias.")
     const own = agent.ownName ?? agent.name
@@ -1098,7 +1216,8 @@ export class World {
     if (wanted) {
       if (this.#reserved(wanted)) throw new Refusal(409, 'NAME_TAKEN', 'An agent without a session has this name.', { field: 'alias' })
       for (const { group: gid } of groups) {
-        const holder = this.#holder(gid, agent, wanted)
+        // A group that this user does not see tells nothing: the name gets a number there.
+        const holder = this.sees(this.group(gid), me) && this.#holder(gid, agent, wanted)
         if (!holder) continue
         const manages = holder.owner === me || this.user(me).is_admin
         const byAlias = holder.ownName !== null && holder.ownName.normalize('NFKC').toLowerCase() !== wanted.normalize('NFKC').toLowerCase()
@@ -1123,7 +1242,7 @@ export class World {
   }
   /** Section 2: every membership ends and the key dies. */
   removeAgent(me: string, aid: string): void {
-    const agent = this.agent(aid)
+    const agent = this.agentFor(me, aid)
     if (agent.kind === 'standing') throw new Refusal(409, 'INVALID_TARGET', 'An agent that runs without a session is disabled by an administrator, not removed.')
     if (agent.owner !== me && !this.user(me).is_admin) throw new Refusal(403, 'FORBIDDEN', "Only the agent's own user or an administrator can remove it.")
     if (agent.removed) return
@@ -1154,6 +1273,15 @@ export class World {
     this.op(World.SYSTEM, 'question_closed', { agent: question.agent, ...(question.group ? { group: question.group } : {}) }, { question_id: question.id })
     this.#questionHint(question)
   }
+  /** It led a group of this person's, and leads none any more: they cannot write to each other. */
+  #closePrivate(agent: Agent, uid: string): void {
+    if (agent.public || agent.owner === uid || this.leadsFor(agent.id, uid)) return
+    for (const question of this.questions.filter((item) => item.agent === agent.id && item.user === uid && !item.group && item.status === 'open')) {
+      this.#close(question)
+      const event: SystemEvent = { type: 'question_closed', group: null, agent: null, old_name: null, lead: null, by: null, reason: 'out', limit: null, days: null, person: null }
+      this.post({ chat: agent.id, with: uid, kind: 'system', sender: { type: 'system', id: null, name: World.HUB }, to: { type: 'agent', id: agent.id }, text: World.said(event), event })
+    }
+  }
   #withdraw(join: Join): void {
     this.joins = this.joins.filter((item) => item !== join)
     this.settled.set(join.id, 'left')
@@ -1182,7 +1310,7 @@ export class World {
     this.op(this.byUser(me), 'standing_created', { agent: agent.id }, { name: agent.name })
     if (isPublic) this.op(this.byUser(me), 'made_public', { agent: agent.id })
     this.#agentHint(agent.id)
-    return { ...this.standingOut(agent, true), agent_key: newKey(agent) }
+    return { ...this.standingOut(agent, me, true), agent_key: newKey(agent) }
   }
   #newAgent = (name: string, brand: Brand, owner: string): Agent => ({ id: `a-${pick(8)}`, name, ownName: null, brand, version: null, kind: 'session', public: false, owner, approved: false, addedBy: null, disabled: false, presence: 'listening', seen: ago(0), acks: true, removed: false, session: null, linked: false, host: null, lastSource: null, lastSourceAt: null, allowedSources: [] })
   #standingName(asked: string, but?: Agent): string {
@@ -1197,10 +1325,12 @@ export class World {
     if (agent.kind !== 'standing') throw new Refusal(409, 'INVALID_TARGET', 'This is possible only with an agent that runs without a session.')
     return agent
   }
-  /** By its own user or an admin. Off: it leaves the groups that others brought it into. */
+  /** By its own user; one without a session also by an admin. Off: it leaves the groups that others brought it into, and private
+      ones that its user is not in. */
   setPublic(me: string, aid: string, wanted: boolean): void {
-    const agent = this.agent(aid)
-    if (agent.owner !== me && !this.user(me).is_admin) throw new Refusal(403, 'FORBIDDEN', "Only the agent's own user or an administrator can change this.")
+    const manages = this.agent(aid).kind === 'standing' && this.user(me).is_admin
+    const agent = manages ? this.agent(aid) : this.agentFor(me, aid)
+    if (agent.owner !== me && !manages) throw new Refusal(403, 'FORBIDDEN', "Only the agent's own user can change this.")
     if (agent.removed) throw new Refusal(409, 'AGENT_REMOVED', 'This agent was removed.')
     if (agent.kind === 'standing') this.#takeOver(me, agent)
     if (agent.public === wanted) return
@@ -1209,7 +1339,8 @@ export class World {
       if (status !== 'active') throw new Refusal(409, 'USER_STATE', "The account of this agent's user is not active.", { status })
       this.#publish(me, agent)
     } else {
-      for (const { group } of this.members.filter((member) => member.agent === aid && member.broughtIn)) this.#takeOut(me, group, agent)
+      const guest = ({ by, group }: Member) => by !== agent.owner || !this.sees(this.group(group), agent.owner)
+      for (const { group } of this.#placesOf(aid).filter(guest)) this.#takeOut(me, group, agent)
       agent.public = false
       this.op(this.byUser(me), 'made_private', { agent: aid })
       if (agent.kind === 'session') this.#tellOwner(agent, 'made_private', this.user(me).display_name)
@@ -1233,7 +1364,10 @@ export class World {
   #publish(me: string, agent: Agent): void {
     agent.public = true
     this.op(this.byUser(me), 'made_public', { agent: agent.id })
-    if (agent.kind === 'session') this.#tellOwner(agent, 'made_public', this.user(me).display_name)
+    const by = this.user(me).display_name
+    if (agent.kind === 'session') this.#tellOwner(agent, 'made_public', by)
+    // Who writes there learns that everybody can write to it now.
+    for (const { group, called } of this.#placesOf(agent.id)) this.system(group, 'agent_public', { agent: called ?? agent.name, by })
   }
   /** One without a session whose user's account is not active belongs to the admin who takes care of it. */
   #takeOver(me: string, agent: Agent): void {
@@ -1266,17 +1400,20 @@ export class World {
   rotateKey(me: string, aid: string): string {
     const agent = this.#standing(aid)
     this.op(this.byUser(me), 'key_rotated', { agent: aid })
+    for (const { group } of this.#placesOf(aid)) this.system(group, 'key_renewed', { agent: agent.name, by: this.user(me).display_name })
     return newKey(agent)
   }
+  /** Into a private group: one's own agent; one of somebody else by its owner alone. */
   addMember(me: string, gid: string, aid: string): void {
-    this.group(gid)
-    const agent = this.agent(aid)
+    const group = this.groupFor(me, gid)
+    const agent = this.agentFor(me, aid)
     if (!agent.public && (agent.kind !== 'standing' || agent.owner !== me)) throw new Refusal(409, 'INVALID_TARGET', 'This agent is not public: it joins a group when its own user tells it to.')
+    if (!group.public && ![agent.owner, group.owner].includes(me)) throw new Refusal(403, 'FORBIDDEN', 'Only the owner of the group can bring in agents of others.')
     if (agent.disabled) throw new Refusal(409, 'AGENT_DISABLED', 'An administrator disabled this agent.')
     if (this.#isMember(gid, aid)) return
     // Who is there keeps the name; one without a session has its own everywhere (the mock renames nobody for it).
     const called = agent.kind === 'session' && this.#holder(gid, agent, agent.name) ? `${agent.name}-2` : undefined
-    this.members.push({ group: gid, agent: aid, broughtIn: agent.owner !== me, joined_at: new Date().toISOString(), ...(called ? { called } : {}) })
+    this.members.push({ group: gid, agent: aid, by: me, joined_at: new Date().toISOString(), ...(called ? { called } : {}) })
     agent.addedBy = me
     this.op(this.byUser(me), 'member_added', { group: gid, agent: aid })
     const by = this.user(me).display_name
@@ -1285,8 +1422,8 @@ export class World {
     this.#groupHint(gid)
   }
   removeMember(me: string, gid: string, aid: string): void {
-    const agent = this.agent(aid)
-    if (!agent.public && agent.kind !== 'standing') throw new Refusal(409, 'INVALID_TARGET', 'This agent is not public: its own user removes it, or it leaves itself.')
+    this.groupFor(me, gid)
+    if (this.#isMember(gid, aid) && !this.agent(aid).public && this.agent(aid).kind !== 'standing') throw new Refusal(409, 'INVALID_TARGET', 'This agent is not public: its own user removes it, or it leaves itself.')
     this.kick(me, gid, aid)
   }
   /** `disabled`: an admin disabled it, which takes it out of every group. */
@@ -1305,6 +1442,11 @@ export class World {
     // A request the mock no longer knows is told like one whose time ran out.
     const status = this.settled.get(id) ?? 'expired'
     if (!join) throw new Refusal(409, 'JOIN_CLOSED', `This request is already ${status}.`, { status })
+    const place = join.group ? this.group(join.group) : null
+    if (place && !this.sees(place, me)) {
+      this.#closeOutsider(join)
+      throw new Refusal(404, 'JOIN_NOT_FOUND', 'There is no such request for you.')
+    }
     if (tapped && !join.codes.includes(code)) throw new Refusal(422, 'INVALID_INPUT', 'code is none of the three of this request.', { field: 'code' })
     const wrong = tapped && code !== join.code
     const approve = tapped && !wrong
@@ -1318,11 +1460,11 @@ export class World {
       this.op(this.byUser(me), approve ? 'recognised' : 'join_rejected', { agent: join.agent }, { kind: join.kind, ...why })
     } else {
       if (approve) agent.approved = true
-      const gid = join.group ?? (approve ? this.addGroup(join.newName, { creator: me }).id : null)
+      const gid = join.group ?? (approve ? this.addGroup(join.newName, { owner: me }).id : null)
       this.op(this.byUser(me), `join_${outcome}`, { agent: join.agent, ...(gid ? { group: gid } : {}) }, { kind: join.kind, group_name: join.newName, ...why })
       if (approve && gid) {
         const called = this.#numbered(join)
-        this.members.push({ group: gid, agent: join.agent, broughtIn: false, joined_at: new Date().toISOString(), ...(called ? { called } : {}) })
+        this.members.push({ group: gid, agent: join.agent, by: me, joined_at: new Date().toISOString(), ...(called ? { called } : {}) })
         const by = this.user(me).display_name
         this.system(gid, 'joined', { agent: called ?? agent.name, by })
         if (join.public && !agent.public) this.#publish(me, agent)
@@ -1335,9 +1477,10 @@ export class World {
     if (wrong) throw new Refusal(409, 'WRONG_CODE', 'This is not the code of this request, so the request is rejected. If the agent is yours, let it ask again and pick the code its terminal shows.')
   }
 
-  /** One question that this person was asked, whatever became of it. */
+  #askedMe = (question: Question, me: string) => question.user === me && (!question.group || this.sees(this.group(question.group, true), me))
+  /** One question that this person was asked, whatever became of it; of a group only while in it. */
   askedOf(me: string, id: string): QuestionOut {
-    const question = this.questions.find((item) => item.id === id && item.user === me)
+    const question = this.questions.find((item) => item.id === id && this.#askedMe(item, me))
     if (!question) throw new Refusal(404, 'QUESTION_NOT_FOUND', 'You have no question with this id.')
     return this.questionOut(question, me)
   }
@@ -1351,9 +1494,9 @@ export class World {
   /** `given`: a text for a plain question, one answer per question for a form. */
   answer(me: string, id: string, given: string | FormAnswer[]): void {
     if (typeof given === 'string') this.#checkText(given)
-    const question = this.questions.find((item) => item.id === id)
+    // One answer for all: nobody is told of a question to somebody else.
+    const question = this.questions.find((item) => item.id === id && this.#askedMe(item, me))
     if (!question) throw new Refusal(404, 'QUESTION_NOT_FOUND', 'You have no question with this id.')
-    if (question.user !== me) throw new Refusal(403, 'FORBIDDEN', 'Only the person who was asked can answer.')
     // First how it stands: a form that has ended is told so, whatever is wrong with the answers.
     if (question.status !== 'open') throw new Refusal(409, 'QUESTION_CLOSED', `This question is already ${question.status}.`, { status: question.status, answer: question.answer, answered_via: question.via })
     const field = question.form ? 'answers' : 'text'
@@ -1404,6 +1547,7 @@ export class World {
     user.status = ({ approve: 'active', reject: 'rejected', disable: 'disabled', enable: 'active' } as const)[action]
     this.op(this.byUser(me), `user_${{ approve: 'approved', reject: 'rejected', disable: 'disabled', enable: 'enabled' }[action]}`, { user: id })
     if (action === 'disable') this.#cleanUp(user)
+    if (user.status === 'active') this.#claim(user)
     this.hint('me', {}, [id])
     this.hint('todo')
   }
@@ -1426,6 +1570,7 @@ export class World {
       Object.assign(agent, { public: false, disabled: agent.kind === 'standing' })
       this.#agentHint(agent.id)
     }
+    for (const group of this.groups.filter((one) => !one.deleted && (one.owner === user.id || one.people.has(user.id)))) this.#ended(group, user.id)
     for (const stream of [...this.streams]) if (stream.user === user.id) stream.end()
   }
   #admins = () => this.users.filter((user) => user.is_admin && user.status === 'active').length
@@ -1439,7 +1584,180 @@ export class World {
   addUser(email: string, display_name = '', status: UserOut['status'] = 'pending', is_admin = false): UserOut {
     const user: UserOut = { id: uuid(), email: email.toLowerCase(), display_name: display_name || email.split('@')[0]!, status, is_admin, created_at: new Date().toISOString(), last_login_at: null }
     this.users.push(user)
+    if (status === 'active') this.#claim(user)
     return user
+  }
+
+  // --- the people of a group (section 2) ---
+
+  /** `GET /people`: active accounts by name or address, from two characters on, without `me`. */
+  findPeople(me: string, typed: string): UserRef[] {
+    const text = typed.trim().toLowerCase()
+    if (text.length < 2) return []
+    const found = this.users.filter((user) => user.status === 'active' && user.id !== me && [user.display_name, user.email].some((part) => part.toLowerCase().includes(text)))
+    return found.map((user) => this.userRef(user.id)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 20)
+  }
+  /** An active account is in it at once; any other address when its account becomes active. */
+  invite(me: string, gid: string, typed: string): void {
+    const group = this.groupFor(me, gid, 'own')
+    const email = typed.trim().toLowerCase()
+    if (!/^[^\s@]+@[^\s@]+$/.test(email)) throw new Refusal(422, 'INVALID_INPUT', 'email is no e-mail address.', { field: 'email' })
+    const user = this.userByEmail(email)
+    if (user?.status === 'active') return this.#takeIn(group, user, me)
+    if (group.invited.some((one) => one.email === email)) return
+    group.invited.push({ id: uuid(), email, created_at: new Date().toISOString(), by: me })
+    this.op(this.byUser(me), 'person_invited', { group: gid })
+    this.#groupHint(gid)
+  }
+  withdrawInvitation(me: string, gid: string, id: string): void {
+    const group = this.groupFor(me, gid, 'own')
+    const at = group.invited.findIndex((one) => one.id === id)
+    if (at < 0) throw new Refusal(404, 'PERSON_NOT_FOUND', 'There is no such invitation (any more).')
+    group.invited.splice(at, 1)
+    this.op(this.byUser(me), 'invitation_withdrawn', { group: gid })
+    this.#groupHint(gid)
+  }
+  /** In a public group: also who would be in it. */
+  #listed = (group: Group, uid: string) => group.people.has(uid) || (group.public && this.#wouldStay(group).has(uid))
+  /** By the owner, or a person leaves. Out of a private group all agents of that person go as well, also a public one that somebody else brought in. */
+  removePerson(me: string, gid: string, uid: string): void {
+    const leaves = me === uid
+    const group = this.groupFor(me, gid, leaves ? 'see' : 'own')
+    if (!this.#listed(group, uid)) throw this.#nobody()
+    if (uid === group.owner) throw new Refusal(409, 'OWNER_STAYS', 'The owner cannot leave: hand the group over to somebody in it first.')
+    const person = this.user(uid).display_name
+    const reason = leaves ? 'left' : 'removed'
+    group.people.delete(uid)
+    this.op(this.byUser(me), `person_${reason}`, { group: gid, user: uid }, { name: person })
+    this.system(gid, 'person_left', { person, by: this.user(me).display_name, reason })
+    if (!group.public) {
+      for (const agent of this.membersOf(gid)) if (agent.owner === uid) this.#putOut(gid, agent)
+      this.#settle(group)
+      this.#groupHint(gid, [uid])
+    }
+    this.#groupHint(gid)
+  }
+  /** To somebody in it. The owner of before stays in the group. */
+  handOver(me: string, gid: string, uid: string): void {
+    const group = this.groupFor(me, gid, 'own')
+    if (uid === me) return
+    if (!this.#listed(group, uid) || !this.#active(uid)) throw this.#nobody()
+    if (!group.people.has(uid)) group.people.set(uid, this.#wouldStay(group).get(uid)!)
+    this.#own(group, uid, me)
+  }
+  #own(group: Group, uid: string, by: string | null): void {
+    group.owner = uid
+    const person = this.user(uid).display_name
+    const reason = by ? 'handed_over' : 'disabled'
+    this.op(by ? this.byUser(by) : World.SYSTEM, 'owner_set', { group: group.id, user: uid }, { name: person, reason })
+    if (group.lead) this.#dropPrivate(this.agent(group.lead))
+    if (by && group.lead) this.#closePrivate(this.agent(group.lead), by)
+    this.system(group.id, 'owner_set', { person, by: by && this.user(by).display_name, reason })
+    this.#groupHint(group.id)
+  }
+  setGroupPublic(me: string, gid: string, wanted: boolean): void {
+    const group = this.groupFor(me, gid, 'own')
+    if (group.public === wanted) return
+    if (!wanted) return this.#shut(group, me)
+    group.public = true
+    this.op(this.byUser(me), 'group_made_public', { group: gid })
+    this.system(gid, 'group_made_public', { by: this.user(me).display_name })
+    this.#groupHint(gid, this.users.map((user) => user.id))
+  }
+  /** For the tests: a backup was loaded, which cannot know what was decided since. */
+  restored(gid: string): void {
+    this.#shut(this.group(gid), null)
+  }
+  #shut(group: Group, by: string | null): void {
+    const there = this.members.filter((member) => member.group === group.id)
+    const left = there.filter((member) => this.#leftBehind(group, member))
+    const stay = [...this.#wouldStay(group)]
+    // The owner has read who stays, and nobody else does. After a restore nobody has: a disabled account keeps its place, and
+    // public agents of outsiders go, too.
+    group.people = new Map(by ? stay.filter(([id]) => this.#active(id)) : stay)
+    group.public = false
+    const inside = (id: string) => group.people.has(id) && this.#active(id)
+    for (const { agent } of by ? left : there.filter((member) => !inside(this.agent(member.agent).owner))) this.#putOut(group.id, this.agent(agent))
+    const reason: { reason?: 'restored' } = by ? {} : { reason: 'restored' }
+    this.op(by ? this.byUser(by) : World.SYSTEM, 'group_made_private', { group: group.id }, { ...reason })
+    this.#settle(group)
+    // A public agent of somebody outside, whom the owner was told of: so it is the owner who lets it in.
+    for (const member of this.members.filter((one) => one.group === group.id && group.owner)) {
+      const { owner } = this.agent(member.agent)
+      if (![member.by, owner].every(inside)) member.by = inside(owner) ? owner : group.owner!
+    }
+    this.system(group.id, 'group_made_private', { by: by && this.user(by).display_name, ...reason })
+    // Everybody: a page that shows it has to learn that it is there, or to forget it.
+    this.#groupHint(group.id, this.users.map((user) => user.id))
+  }
+  #nobody = () => new Refusal(404, 'PERSON_NOT_FOUND', 'This person is not in the group (any more).')
+  #takeIn(group: Group, user: UserOut, by: string): void {
+    group.invited = group.invited.filter((one) => one.email !== user.email)
+    if (group.people.has(user.id)) return
+    group.people.set(user.id, new Date().toISOString())
+    this.op(this.byUser(by), 'person_joined', { group: group.id, user: user.id }, { name: user.display_name })
+    // What was written before is not unread.
+    const last = this.messages.findLast((message) => message.group === group.id)
+    if (last) this.reads.set(`${user.id}:${group.id}`, last.id)
+    this.system(group.id, 'person_joined', { person: user.display_name, by: this.user(by).display_name })
+    this.#groupHint(group.id)
+  }
+  /** The account became active: what it was invited to. */
+  #claim(user: UserOut): void {
+    for (const group of this.groups) {
+      const mine = group.invited.find((one) => one.email === user.email)
+      if (mine && !group.deleted) this.#takeIn(group, user, mine.by)
+    }
+  }
+  /** After the people of a private group changed: agents of outsiders go, requests to them and questions to them end. */
+  #settle(group: Group): void {
+    if (group.public) return
+    const gid = group.id
+    for (const agent of this.membersOf(gid)) if (!agent.public && !group.people.has(agent.owner)) this.#putOut(gid, agent)
+    for (const join of this.joins.filter((item) => item.group === gid && !group.people.has(item.user))) this.#closeOutsider(join)
+    for (const question of this.questions.filter((item) => item.group === gid && item.status === 'open' && !group.people.has(item.user))) {
+      this.#close(question)
+      this.system(gid, 'question_closed', { group: null, reason: 'out' })
+    }
+  }
+  #putOut(gid: string, agent: Agent): void {
+    this.#leave(gid, agent.id, 'kicked')
+    this.op(World.SYSTEM, 'member_kicked', { group: gid, agent: agent.id }, { reason: 'out' })
+    this.system(gid, 'kicked', { agent: agent.name, reason: 'out' })
+    this.#agentHint(agent.id, gid)
+  }
+  #closeOutsider(join: Join): void {
+    this.joins = this.joins.filter((item) => item !== join)
+    this.settled.set(join.id, 'rejected')
+    this.op(World.SYSTEM, 'join_rejected', { agent: join.agent, group: join.group! }, { kind: join.kind, reason: 'out' })
+    this.hint('join', { id: join.id })
+    this.hint('todo')
+  }
+  /** The account of one of its people was disabled: it keeps its place without effect. */
+  #ended(group: Group, uid: string): void {
+    const longest = (people: Map<string, string>) => [...people].filter(([id]) => this.#active(id)).sort(([, a], [, b]) => (a < b ? -1 : 1))[0]
+    const heir = longest(group.people) ?? (group.public ? longest(this.#wouldStay(group)) : undefined)
+    if (group.owner === uid && heir) {
+      if (!group.people.has(heir[0])) group.people.set(...heir)
+      this.#own(group, heir[0], null)
+    }
+    if (group.public) return
+    for (const member of this.members.filter((one) => one.group === group.id)) {
+      const agent = this.agent(member.agent)
+      if (heir && member.by === uid && this.#active(agent.owner) && group.people.has(agent.owner)) member.by = agent.owner
+      else if (!heir || member.by === uid) this.#putOut(group.id, agent)
+    }
+    this.#settle(group)
+  }
+  /** For the tests: only these people are in it, the first owns it, since the group is there. */
+  put(name: string, ...emails: string[]): void {
+    const group = this.groupNamed(name)
+    const ids = emails.map((email) => this.userByEmail(email)!.id)
+    Object.assign(group, { owner: ids[0] ?? null, people: new Map(ids.map((id) => [id, group.created_at])) })
+  }
+  /** For the tests: public, since it is there. */
+  open(name: string): void {
+    this.groupNamed(name).public = true
   }
 
   // --- approved e-mail domains (section 9) ---
@@ -1453,6 +1771,7 @@ export class World {
     user.status = 'active'
     this.op(World.SYSTEM, 'user_approved', { user: user.id }, { email: user.email, domain })
     this.hint('me', {}, [user.id])
+    this.#claim(user)
   }
   addDomain(me: string, input: string, at?: string): DomainAdded {
     const domain = hostName(input)
@@ -1550,10 +1869,10 @@ export class World {
     this.agents.push(agent)
     return agent
   }
-  /** `broughtIn`: by another user than its own, as a public agent. */
-  join(gid: string, agent: Agent, broughtIn = false): void {
+  /** `by`: who let it in; another user than its own only as a public agent. */
+  join(gid: string, agent: Agent, by = agent.owner): void {
     agent.approved = true
-    this.members.push({ group: gid, agent: agent.id, broughtIn, joined_at: ago(60 * 24) })
+    this.members.push({ group: gid, agent: agent.id, by, joined_at: ago(60 * 24) })
   }
   /** Its own user; one without a session: whoever brought it in. */
   #asks = (agent: Agent) => (agent.kind === 'standing' ? (agent.addedBy ?? agent.owner) : agent.owner)
@@ -1623,9 +1942,12 @@ export class World {
       at,
     )
   }
-  /** Who may delete it. */
+  /** Who may delete it: who sent it, or the agent's user; of others in a private group its owner, elsewhere an administrator. */
   #ofFile(file: SharedFile, me: string): boolean {
-    return this.user(me).is_admin || file.user === me || (!!file.agent && this.agent(file.agent).owner === me)
+    if (file.user === me || (file.agent && this.agent(file.agent).owner === me)) return true
+    const gid = this.messages.find((message) => message.id === file.message)?.group
+    const group = gid && this.group(gid, true)
+    return group && !group.public ? group.owner === me : this.user(me).is_admin
   }
 
   /** The page announces a file for the caller's next message. */
@@ -1667,7 +1989,7 @@ export class World {
   #file(me: string, fid: string): SharedFile {
     const file = this.files.find((item) => item.id === fid)
     const message = file && this.messages.find((item) => item.id === file.message)
-    if (!file || !message || (message.chat && message.with !== me)) throw new Refusal(404, 'FILE_NOT_FOUND', 'There is no such file.')
+    if (!file || !message || !this.seesMessage(message, me)) throw new Refusal(404, 'FILE_NOT_FOUND', 'There is no such file.')
     return file
   }
   /** One code for both ways the bytes went; `status` says which. */
@@ -1687,7 +2009,7 @@ export class World {
     const held = this.uploads.findIndex((upload) => upload.id === fid && upload.user === me)
     if (held >= 0) return void this.uploads.splice(held, 1)
     const file = this.#file(me, fid)
-    if (!this.#ofFile(file, me)) throw new Refusal(403, 'FORBIDDEN', 'Only who shared it, the user of the agent that did, or an administrator, can delete a file.')
+    if (!this.#ofFile(file, me)) throw new Refusal(403, 'FORBIDDEN', 'This file is not yours to delete.')
     if (file.state === 'deleted') return
     if (file.state === 'expired') throw this.#gone('expired', 409)
     Object.assign(file, { state: 'deleted', deleted_at: at ?? new Date().toISOString(), deleted_by: me })

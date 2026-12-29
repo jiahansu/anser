@@ -90,7 +90,8 @@ const title = computed(() => {
   if (route.meta.titleKey) return t(route.meta.titleKey)
   const group = directory.groups.get(gid.value) ?? chats.chats?.groups.find((item) => item.id === gid.value)
   if (gid.value) return group?.name ?? t('common.label.group')
-  const name = directory.agent(aid.value)?.name ?? t('common.label.agent')
+  // Of one that is out of sight only the chat has the name.
+  const name = directory.agent(aid.value)?.name ?? chats.chats?.directs.find(({ agent }) => agent.id === aid.value)?.agent.name ?? t('common.label.agent')
   return route.meta.tab === 'agents' ? t('agentPage.messages.named', { name }) : name
 })
 // Follows the language as well: the title is read from the catalogues here.
@@ -157,10 +158,10 @@ watch(
     if (chats.todo && before && count > before + known) announce(t('shell.todoGrew', { n: count }))
   },
 )
-function raiseNew(items: () => Map<string, { title: string; body: string; to?: string }> | null): void {
+function raiseNew(items: () => Map<string, { title: string; body: string; to?: string; group?: string }> | null): void {
   let noticed: Set<string> | null = null
   watch(items, (now) => {
-    for (const [key, item] of fresh(noticed, now ?? new Map())) notify.raise(key, item, () => void router.push(item.to ?? '/todo'))
+    for (const [key, item] of fresh(noticed, now ?? new Map())) notify.raise(key, item, () => void router.push(item.to ?? '/todo'), item.group)
     noticed = now && new Set(now.keys())
   })
 }
@@ -228,8 +229,9 @@ const toMain = () => root.value?.querySelector<HTMLElement>('main :is(h1, h2)')?
           <NavRail />
           <component :is="list" v-if="list" />
           <main id="main" class="pane main"><RouterView /></main>
-          <GroupInfoPane v-if="route.meta.info === 'group'" :gid="gid" />
-          <AgentInfoPane v-else-if="route.meta.info === 'agent'" :aid="aid" />
+          <!-- By the id: a dialog never acts on another one than it was opened for. -->
+          <GroupInfoPane v-if="route.meta.info === 'group'" :key="gid" :gid="gid" />
+          <AgentInfoPane v-else-if="route.meta.info === 'agent'" :key="aid" :aid="aid" />
         </div>
       </template>
     </div>

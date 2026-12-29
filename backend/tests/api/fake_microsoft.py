@@ -56,7 +56,7 @@ def b64(raw: bytes) -> str:
 def write_certificate(path: Path) -> x509.Certificate:
     """The PEM file with the private key and the certificate, as an administrator uploads the public half to Entra."""
     key = private_key("client")
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "yanshu")])
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "anser")])
     now = datetime.now(UTC)
     certificate = (
         x509.CertificateBuilder()

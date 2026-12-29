@@ -16,7 +16,6 @@ from app.events import EventHub
 from app.models import Agent, Membership, Presence, User, UserStatus, WaitTask
 from app.services import (
     calls,
-    directory,
     identity,
     inbox,
     joins,
@@ -31,7 +30,7 @@ from app.services.identity import Caller, Credentials
 from app.services.waits import AlreadyWaiting, TaskView
 from app.settings import Settings
 from app.waiting import Ended, Waited, hold
-from tests.support import FakeClock, Proxy, TestAgent, World, refused
+from tests.support import FakeClock, Proxy, TestAgent, World, asleep, refused, until
 
 
 async def caller(world: World, agent: TestAgent) -> Caller:
@@ -49,11 +48,7 @@ async def held(world: World, hub: EventHub, who: Caller, seconds: float = 10, **
     """A held wait that has certainly begun."""
     known = set(hub._agents.get(who.agent_id, ()))
     task = asyncio.create_task(hold(world.db, hub, who, seconds, **options))  # type: ignore[arg-type]
-    for _ in range(100):
-        await asyncio.sleep(0.02)
-        if any(not signal.is_set() for signal in hub._agents.get(who.agent_id, set()) - known):
-            break
-    await asyncio.sleep(0.05)
+    await until(lambda: task.done() or asleep(hub, who.agent_id, known) > 0, "the wait sleeps")
     return task
 
 
@@ -68,7 +63,7 @@ async def open_task(world: World, who: Caller) -> TaskView:
 
 
 async def presence(world: World, agent: TestAgent) -> Presence:
-    return (await world.do(directory.agent_view, agent.public_id)).presence
+    return (await world.agent_view(agent.public_id)).presence
 
 
 def test_hold_limits() -> None:
@@ -83,16 +78,29 @@ def test_hold_limits() -> None:
     assert limit("codex", url_wait=840, open_questions=0, approved=False) == 45
 
 
-async def test_waiting_mail_comes_at_once(world: World, hub: EventHub) -> None:
+async def test_waiting_mail_comes_at_once(world: World, hub: EventHub, monkeypatch: pytest.MonkeyPatch) -> None:
     a, b, group = await pair(world)
     await world.send(a, group, "there already")
-    started = time.monotonic()
+    slept: list[asyncio.Event] = []
+    wait = asyncio.Event.wait
+
+    async def watched(event: asyncio.Event) -> bool:
+        if any(event in signals for signals in hub._agents.values()):
+            slept.append(event)
+        return await wait(event)
+
+    monkeypatch.setattr(asyncio.Event, "wait", watched)
     result = await hold(world.db, hub, await caller(world, b), 10)
-    assert time.monotonic() - started < 0.5
+    assert not slept
     assert result.ended == Ended.MESSAGES and [i.text for i in result.batch.items] == ["there already"]
     # Not confirmed: the next wait does not wait either.
     again = await hold(world.db, hub, await caller(world, b), 10)
-    assert [i.again for i in again.batch.items] == [True]
+    assert [i.again for i in again.batch.items] == [True] and not slept
+    # The check itself: an empty wait does sleep.
+    await world.do(calls.begin, b.creds, again.batch.last_no)
+    task = await waiting(world, hub, b)
+    assert slept
+    task.cancel()
 
 
 async def test_unconfirmed_mail_stops_ending_waits(world: World, hub: EventHub, settings: Settings) -> None:
@@ -276,25 +284,29 @@ async def test_one_short_held_call_for_whoever_is_not_approved(
     world: World, hub: EventHub, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """F47: one join with any address of an approved domain bought any number of 14-minute held calls."""
-    monkeypatch.setattr(waits, "HOLD_UNAPPROVED", 0.5)
+    monkeypatch.setattr(waits, "HOLD_UNAPPROVED", 60)
     ann = await world.user()
     group = await world.group(ann)
     pending = await world.request(ann, group, "new")
     who = await world.do(calls.begin, Credentials(agent_key=pending.caller.agent_key), waiting=True)
-    tasks = [await held(world, hub, who, 840) for _ in range(6)]
-    # Only the newest holds, and not for the 840 s it asked for.
-    assert [(await asyncio.wait_for(t, 1)).ended for t in tasks[:5]] == [Ended.REPLACED] * 5
-    started = time.monotonic()
-    assert (await asyncio.wait_for(tasks[5], 2)).ended == Ended.TIMEOUT
-    assert time.monotonic() - started < 1
+    tasks = [await held(world, hub, who, 840) for _ in range(5)]
+    # Only the newest holds, and not for the 840 s it asked for. The short time counts from here on: on a busy machine
+    # the older ones ran out before a newer one came.
+    monkeypatch.setattr(waits, "HOLD_UNAPPROVED", 0.2)
+    newest = await asyncio.wait_for(hold(world.db, hub, who, 840), 15)
+    assert [(await asyncio.wait_for(t, 15)).ended for t in tasks] == [Ended.REPLACED] * 5
+    assert newest.ended == Ended.TIMEOUT
     # The same for a key that waits to be recognised.
     agent = await world.agent(ann, group, session_id="s-1", brand="codex")
     asked = await world.ask_again(ann, Credentials(session_id="s-1", brand="codex"))
     limited = await world.do(calls.begin, Credentials(agent_key=asked.caller.agent_key), limited_ok=True, waiting=True)
-    own = await waiting(world, hub, agent)
-    tasks = [await held(world, hub, limited, 840) for _ in range(4)]
-    assert [(await asyncio.wait_for(t, 1)).ended for t in tasks[:3]] == [Ended.REPLACED] * 3
-    assert (await asyncio.wait_for(tasks[3], 2)).ended == Ended.TIMEOUT
+    own = await waiting(world, hub, agent, 840)
+    monkeypatch.setattr(waits, "HOLD_UNAPPROVED", 60)
+    tasks = [await held(world, hub, limited, 840) for _ in range(3)]
+    monkeypatch.setattr(waits, "HOLD_UNAPPROVED", 0.2)
+    newest = await asyncio.wait_for(hold(world.db, hub, limited, 840), 15)
+    assert [(await asyncio.wait_for(t, 15)).ended for t in tasks] == [Ended.REPLACED] * 3
+    assert newest.ended == Ended.TIMEOUT
     # None of that touched the agent's own wait.
     assert not own.done()
     own.cancel()

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.errors import Code, DomainError
 from app.events import HintType, send_hint
 from app.models import Agent, Group, Message, MessageKind, UserRead
+from app.services import access
 
 
 async def mark(
@@ -38,6 +39,13 @@ async def mark(
         await send_hint(session, HintType.CHATS, users=[user_id])
 
 
+async def start_anew(session: AsyncSession, user_id: UUID, group: Group) -> None:
+    """Somebody was invited: nothing of before counts as unread. Forwards only, as in `mark`."""
+    newest = await session.scalar(select(Message.id).where(Message.group_id == group.id).order_by(Message.id.desc()).limit(1))
+    if newest:
+        await mark(session, user_id, newest, group=group)
+
+
 async def unread_counts(session: AsyncSession, user_id: UUID) -> tuple[dict[UUID, int], dict[UUID, int]]:
     """`(by group id, by agent id)` where there are any, without own and system messages."""
 
@@ -50,7 +58,7 @@ async def unread_counts(session: AsyncSession, user_id: UUID) -> tuple[dict[UUID
     of_groups = (
         select(Group.id, unread(Message.group_id == Group.id))
         .outerjoin(UserRead, (UserRead.user_id == user_id) & (UserRead.group_id == Group.id))
-        .where(Group.deleted_at.is_(None))
+        .where(Group.deleted_at.is_(None), access.sees_group(access.Person(user_id)))
     )
     # Whoever has a chat keeps it, also with an agent that is no longer public.
     chats_of_user = select(Message.chat_agent_id).where(Message.chat_user_id == user_id)

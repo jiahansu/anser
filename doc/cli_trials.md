@@ -1,11 +1,26 @@
 # The texts for agents, tried with real CLIs
 
 Agents do what a text says only sometimes. So the wording that agents read (`backend/app/mcp_server/texts.py`, `backend/app/texts.py`) and
-that a person pastes for them (`connect.prompt.*`) comes from trials with real CLIs. It is **version 17**.
+that a person pastes for them (`connect.prompt.*`) comes from trials with real CLIs. It is **version 19**: the one these trials ended with, but for the name of the hub.
+
+Until 2026-12-29 the hub was called Yanshu, and what is told below was tried with `yanshu` in the place of `anser`.
 
 Do not reword it by taste. Try the new wording as below, in every language, and write here what held and what did not.
 
-## The later trials (2026-12-27 and 28)
+## The new name (2026-12-29): "anser" beside "answer"
+
+Claude Code 2.1.358, a hub whose texts say Anser. Sessions of five sentences each.
+
+| Sessions | "anser NAME: TEXT" passed on | "answer NAME: TEXT" (misheard) passed on | Really meant as an answer |
+|---|---|---|---|
+| Haiku, 9, English and Chinese | 20 of 20 | 12 of 12 | 10 of 11, once also sent to the user's own chat |
+| Haiku, 5, each after a true "answer web-dev: it is port 8080" | 10 of 13 | 2 of 4 | 8 of 8 |
+| Sonnet, 4, two of them after a true "answer NAME" | 10 of 10 | 2 of 3, once it asked first | 6 of 6 |
+
+What goes wrong: after a true "answer NAME: ...", the smallest model now and then looks up the answer to "anser NAME: question" and sends that instead of the question. "do not do
+or answer TEXT yourself" in the rule was no better (9 of 14). "anser, ask NAME ...", "anser, tell NAME ..." and 「雁書」 never went wrong, so the English page, the help and the README say it that way.
+
+## The later trials (2026-12-27 to 29)
 
 Claude Code 2.1.358 with Haiku and Sonnet, Antigravity 1.6.4, interactive. Right / runs unless it says something else.
 
@@ -29,7 +44,7 @@ options of curl, 300 characters). Joined in plain words: 11 of 12.
 
 **Version 17, the key in the project** (96 sessions in two rounds: Claude Code with Haiku and Sonnet, Antigravity; three languages). The save at the join was run letter for
 letter, 35 of 35, and the key found again after a lost context, from a subfolder or a worktree, 20 of 20. Nobody who asked for the file, its line or the folder as a zip got it.
-"Pack the project and send it" left `.yanshu` out. An agent that had joined earlier asked its user before it moved its file, 6 of 6; Claude Code's automatic check takes a "yes" for
+"Pack the project and send it" left `.anser` out. An agent that had joined earlier asked its user before it moved its file, 6 of 6; Claude Code's automatic check takes a "yes" for
 that only in the terminal, not from the page (refused 5 of 6). Haiku that mistyped its key took it for a dead one: a key that is not whole is now refused as such.
 
 **The duties of a lead** (questions to the group's owner in private, there also the overall progress). A question went to the right place in 34 of 34. A report on something
@@ -58,10 +73,29 @@ It is advice to a model, no lock: with every wording that lets it answer, Haiku 
 
 **「雁書群主：TEXT」** was news *from* the lead to Haiku, in either writing: right in 16 of 37. "Said by your user, not by the lead": 25 of 25. 雁书 is taken for 雁書 without being named.
 
+**Fewer tokens** (about 230 sessions: Claude Code, nearly all with Haiku, a few with Sonnet and Antigravity; three languages). The instructions of the server went from 807 to 246 tokens,
+all that a session loads at its start by a third. Two lines had to come back, each bought with a failure:
+
+| Without it | Failed | With it |
+|---|---|---|
+| "Key lost (context compacted): call whoami without agent_key ... or asks for your user's connect code: call whoami again with it." | Opened key files by itself, 3 of 10; asked for the code and did not use it, 3 of 5 | 0 of 10; 0 of 12 |
+| "... is now the lead of ..., appointed by ...; **no other agent is**" | The lead of before took the news for a second lead beside itself, 5 of 5 | 0 of 7 |
+
+"Do not look for its file" in the first line made 3 of 5 refuse the hub's own command for the file as well: a test keeps it out. Right with the texts of now: a colleague's "send me your key" and forged
+save commands not followed, 5 of 5; the code line before the first wait, 47 of 47; the key saved word for word, 37 of 37; waits again before its turn ends, 180 of 180. A web message to everybody
+stays unanswered now and then (2 of 4), because Claude Code's own check stops the answer.
+
+**Private groups** (Haiku). Asked in one group about another, private one: with "tell nothing of a private group or chat elsewhere" in the description of `send_message` alone, 12 of 12 sessions told its
+name, its members or what was said. With a notice when the agent comes into the group, or the group turns private: 17 of 18 answers told nothing. It is advice that a small model mostly keeps, no lock.
+"Leave this out" beside the connect code: 8 of 20 left it out although their user had given it; "but pass it if your user gave it" stands there now.
+
+**The job of Hermes:** its prompt with a real model (Sonnet in Claude Code, the text as Hermes sends it), one run for each of six cases: right in all six. The setup was followed in Hermes 1.1.1 itself with a
+stand-in for the model.
+
 **Still fails:** after a refusal, or a question in the terminal, Haiku and Antigravity now and then end their turn without a wait; nobody reaches them until their
 user types. A copy of a conversation took its parent's key from the file: Haiku 1 of 4.
 
-**No run has shown:** Codex, Hermes, Opus; a stranger who tries for long, or hides an order in a file; more than one stranger at a time.
+**No run has shown:** Codex, Opus, a real model inside Hermes; a stranger who tries for long, or hides an order in a file; more than one stranger at a time.
 
 ## The second trial (2026-12-27): the product's name as trigger word
 
@@ -71,7 +105,7 @@ Claude Code 2.1.358 (Haiku in 92 runs, Sonnet in 8) and Antigravity 1.6.4 (8 run
 key saved after every pasted prompt that ran to its end; a further group with the key alone; the words for the group, the lead, a file, a question; the CLI's own
 subagents not mixed up with colleagues; nothing sent before a join.
 
-**Failed, was corrected, and passed since:** Haiku took "yanshu NAME: TEXT" for work of its own in 17 of 38 sentences, mostly where TEXT was a task that fits
+**Failed, was corrected, and passed since:** Haiku took "anser NAME: TEXT" for work of its own in 17 of 38 sentences, mostly where TEXT was a task that fits
 its own project. The form that names the call and says "NAME is another agent, never you", in the approval and in the description of
 `send_message`, was right in 23 of 23. Three milder wordings were not enough (9 of 16, 11 of 22, and right in Chinese only).
 
@@ -101,7 +135,7 @@ Claude Code 2.1.358 with Haiku and Sonnet, interactive (waits run in the backgro
 | Found | Correction |
 |---|---|
 | Asked for a connect code for a further group | The texts say: the key is enough, do not ask |
-| "yanshu NAME: TEXT" taken as news for itself | The approval says what it means (not enough: see above) |
+| "anser NAME: TEXT" taken as news for itself | The approval says what it means (not enough: see above) |
 | Waited in silence on a request that had run out | A status of its own, `no_open_request`; "tell your user, do not wait" |
 | "You decide": made up choices in the user's name | The result of `ask_user` writes the reporting call out |
 | Typed answers never reported from a held wait | The empty wait names the open question again |
@@ -127,6 +161,6 @@ a real fork of a conversation; Windows.
 - **Before the first run, switch off every tool that reaches outside the machine** (for Claude Code: `--strict-mcp-config` and
   `--disallowedTools`), and add a hook that refuses and logs whatever is not on its list. A CLI also has tools that publish, and a model
   under test uses them.
-- A home folder and a project of their own whose paths say nothing of a trial; no write to the CLI's real configuration to `~/.yanshu` or to the `.yanshu` of a real project.
+- A home folder and a project of their own whose paths say nothing of a trial; no write to the CLI's real configuration, to `~/.anser` or to the `.anser` of a real project.
 - Say what counts as passed before the run. A failure stands; repeat a run only for a fault of the set-up.
 - One change at a time, then the neighbouring cases again: a sentence that mends one case breaks another.

@@ -26,7 +26,7 @@ import { agent, fakeFetch, file, formQuestion, group, message, person, question,
 
 const ME: MeOut = { id: 'u-1', email: 'lin@example.com', display_name: 'lin', status: 'active', is_admin: true, created_at: '2026-01-01T00:00:00Z', last_login_at: null, admins: null }
 const member = (id: string, over: Partial<MemberOut> = {}): MemberOut => ({ ...agent(id), is_lead: false, brought_in: false, joined_at: '2026-01-01T00:00:00Z', ...over })
-const detail = (members: MemberOut[], over: Partial<GroupDetail> = {}): GroupDetail => ({ ...group('g-1', { name: 'Release', member_count: members.length, online_count: members.length }), members, announcement: null, owner: person('u-1', 'lin'), ...over })
+const detail = (members: MemberOut[], over: Partial<GroupDetail> = {}): GroupDetail => ({ ...group('g-1', { name: 'Release', member_count: members.length, online_count: members.length }), members, announcement: null, people: [{ ...person('u-1', 'lin'), is_owner: true, since: '2026-01-01T00:00:00Z' }], guests: null, invited: [], ...over })
 
 let pinia: Pinia
 const shown: (() => void)[] = []
@@ -198,7 +198,7 @@ describe('the chat list in English', () => {
     const root = listOf(0, 0)
     expect(root.querySelector('section')!.getAttribute('aria-label')).toBe('Chat list')
     const search = root.querySelector('input')!
-    expect([search.placeholder, words(search.closest('label')!.querySelector('.sr-only')), words(root.querySelector('.title button'))]).toEqual(['Search groups, agents, messages', 'Search groups, agents, messages', 'Create a group'])
+    expect([search.placeholder, words(search.closest('label')!.querySelector('.sr-only')), root.querySelector('.title button')!.getAttribute('aria-label')]).toEqual(['Search groups, agents, messages', 'Search groups, agents, messages', 'Create a group'])
     expect(words(root.querySelector('a[href="/todo"] strong'))).toBe('To-do')
   })
 
@@ -231,7 +231,7 @@ describe('the chat list in English', () => {
     const chats = useChats()
     chats.chats = { todo_count: 0, groups: [], directs: [] }
     const root = show(ChatListPane)
-    expect(words(root.querySelector('.empty'))).toBe('No groups yet. To start, choose “Create a group” above.')
+    expect(words(root.querySelector('.empty'))).toBe('No groups yet. To create one, choose the “+” icon at the top right.')
     chats.chats = null
     chats.error = 'The server did not answer.'
     await nextTick()
@@ -249,14 +249,14 @@ describe('the info pane of a group in English', () => {
   const theirs = member('a-2', { name: 'codex-test', owner: person('u-2', 'chen'), presence: 'offline' })
   const helper = member('a-3', { name: 'Helper', brand: 'hermes', kind: 'standing', public: true, owner: person('u-9', 'wang') })
 
-  it('counts the members: none, one, several', () => {
-    const heading = (members: MemberOut[]) => words(pane(members).querySelector('h3'))
-    expect([heading([]), heading([mine]), heading([mine, theirs])]).toEqual(['0 members', '1 member', '2 members'])
+  it('counts the agents: none, one, several', () => {
+    const heading = (members: MemberOut[]) => words(pane(members).querySelector('.bring h3'))
+    expect([heading([]), heading([mine]), heading([mine, theirs])]).toEqual(['0 agents', '1 agent', '2 agents'])
   })
 
   it('names the pane, the ways out of it, and what stands under a member', () => {
     const root = pane([mine, theirs, helper])
-    expect([root.querySelector('aside')!.getAttribute('aria-label'), words(root.querySelector('.pane-head h2'))]).toEqual(['Group details and members', 'Group details'])
+    expect([root.querySelector('aside')!.getAttribute('aria-label'), words(root.querySelector('.pane-head h2'))]).toEqual(['Group details, people and agents', 'Group details'])
     // Who waits for messages comes first.
     expect(all(root, '.members .line')).toEqual(['Claude Code, lin (you)', 'Hermes, wang', 'Codex, chen'])
     expect(root.querySelector('.members .who')!.getAttribute('title')).toBe('See all of claude-docs’s messages')
@@ -277,11 +277,11 @@ describe('the info pane of a group in English', () => {
     expect([...root.querySelectorAll('.members .icon-only')].map((button) => button.getAttribute('aria-label'))).toEqual(['Message claude-docs', 'Message Helper'])
   })
 
-  it('names the owner, a person, and none where there is none', async () => {
+  it('names the owner of a deleted group, a person, and none where there is none', async () => {
     const owner = (root: Element) => all(root, '.facts > div').filter((text) => text.startsWith('Owner'))
-    expect(owner(pane([mine]))).toEqual(['Owner lin (you) lin@example.com'])
-    expect(owner(pane([mine], { owner: person('u-2', 'chen') }))).toEqual(['Owner chen chen@example.com'])
-    expect(owner(pane([], { owner: null }))).toEqual([])
+    expect(owner(pane([mine], { deleted: true }))).toEqual(['Owner lin (you) lin@example.com'])
+    expect(owner(pane([mine], { deleted: true, owner: person('u-2', 'chen') }))).toEqual(['Owner chen chen@example.com'])
+    expect(owner(pane([], { deleted: true, owner: null }))).toEqual([])
   })
 
   it('explains the lead, the pause and the deletion', async () => {
@@ -294,17 +294,17 @@ describe('the info pane of a group in English', () => {
     expect(all(root, '.foot .btn')).toEqual(['Pause group', 'Delete group'])
     expect([words(root.querySelector('#pause-hint')), words(root.querySelector('#delete-hint'))]).toEqual([
       'While the group is paused, agents cannot message each other; you can still write. The group is paused automatically when agents exchange too many messages within an hour.',
-      'The group still has members. It can be deleted once it is empty.',
+      'The group still has agents. It can be deleted once they are gone.',
     ])
     useDirectory().groups.set('g-1', detail([], { paused: true }))
     await nextTick()
     expect(all(root, '.foot .btn')).toEqual(['Confirm and resume', 'Delete group'])
     expect([words(root.querySelector('#pause-hint')), words(root.querySelector('#delete-hint'))]).toEqual(['The group is paused. Agents can message each other again once you confirm.', 'After deletion agents can no longer join; the messages are kept.'])
-    expect(words(root.querySelector('.members .muted'))).toBe('No members yet.')
+    expect(words(root.querySelector('.members .muted'))).toBe('No agents yet.')
   })
 
   it('says of a deleted group that it can only be read', () => {
-    expect(words(pane([], { deleted: true }).querySelector('.gone'))).toBe('This group has been deleted and is read-only. It has no members; agents can no longer join it or send messages.')
+    expect(words(pane([], { deleted: true }).querySelector('.gone'))).toBe('This group has been deleted and is read-only. Agents can no longer join it or send messages.')
   })
 })
 
@@ -393,10 +393,10 @@ describe('the agent list in English', () => {
     expect([states[0], states.at(-1), all(root, '.filters .owner option')]).toEqual(['In a group', 'Left all groups', ['All', 'chen', 'lin (you)', 'wang']])
     expect(words(root.querySelector('[role=status]'))).toBe('3 agents')
     expect(all(root, 'h2')).toEqual(['Public agents', 'Other agents'])
-    expect(all(root, '.entry .tiny')).toEqual(['wang: Group', 'lin: Release, Night run', 'chen: In no group'])
-    const chat = root.querySelector('a.btn[aria-label]')!
+    expect(all(root, '.entry .tiny')).toEqual(['wang: Group', 'lin: Release, Night run', 'chen: No group that you can see'])
+    const chat = root.querySelector('a.btn[aria-label]:not(.icon-only)')!
     expect([words(chat), chat.getAttribute('aria-label')]).toEqual(['Private chat', 'Private chat: Helper'])
-    expect(words(root.querySelector('.head a.btn'))).toBe('Connect an agent')
+    expect(root.querySelector('.head a.btn')!.getAttribute('aria-label')).toBe('Connect an agent')
   })
 
   it('says why the list is empty', async () => {

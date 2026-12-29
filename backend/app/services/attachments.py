@@ -16,7 +16,7 @@ from app import clock, ids, storage
 from app.db import advisory_lock
 from app.errors import Code, DomainError
 from app.models import Agent, File, FileState, LinkKind, Message, MessageKind, User
-from app.services import checks, files, groups, limits, messages, oplog
+from app.services import access, checks, files, limits, messages, oplog
 from app.services.messages import Letter
 from app.services.oplog import Action
 from app.settings import get_settings
@@ -70,7 +70,7 @@ async def send_to_group(
     session: AsyncSession, user: User, group_ref: str, file_refs: Sequence[str], text: str, *, to_agent: str | None = None
 ) -> list[Message]:
     """In the order they were posted. The same rules as `messages.send_by_user`."""
-    group = await groups.resolve(session, group_ref, deleted_ok=True)
+    group = await access.find_group(session, access.Person(user.id), group_ref, deleted_ok=True)
 
     def same_place(message: Message, to: str | None) -> bool:
         return message.group_id == group.id and to == (checks.ref(to_agent) if to_agent is not None else None)

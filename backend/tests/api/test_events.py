@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import stream as module
 from app.models import User, UserStatus
-from app.services import users, web_sessions
+from app.services import groups, users, web_sessions
 from app.settings import Settings
 from tests.api.support import Browser, Stream, check_refusal
 from tests.pictures import plain
@@ -55,6 +55,13 @@ async def test_a_picture_of_a_group_is_told_at_once(live_app: FastAPI, sessions:
     gid = (await ann.post("/groups", {"name": "Made"}))["id"]
     async with bob.events() as stream:
         await opened(stream)
+        # Not of a group that he does not see.
+        await ann.put(f"/groups/{gid}/picture", plain("blue"))
+        assert await stream.quiet()
+        await ann.patch(f"/groups/{gid}", {"public": True})
+        came = [await stream.hint() for _ in range(4)]
+        assert {kind for kind, _ in filter(None, came)} == {"message", "group", "chats", "todo"}
+        assert ("group", {"group_id": gid}) in came and await stream.quiet()
         await ann.put(f"/groups/{gid}/picture", plain())
         assert [await stream.hint(), await stream.hint()] == [("group", {"group_id": gid}), ("chats", {})]
         await ann.put(f"/groups/{gid}/picture", plain())
@@ -100,10 +107,11 @@ async def test_a_user_who_waits_learns_of_the_approval(live_app: FastAPI, sessio
     boss = await world.user("boss", admin=True)
     pat = await world.user("pat", status=UserStatus.PENDING)
     browser = await sessions(live_app, pat)
+    group = await world.group(boss)
     async with browser.events() as stream:
         await opened(stream)
         # Not for people outside.
-        await world.group(boss)
+        await world.do(groups.rename, boss.id, group.public_id, "Beta")
         assert await stream.quiet()
         await world.do(users.decide, boss.id, pat.id, "approve")
         assert await stream.hint() == ("me", {})
@@ -111,8 +119,8 @@ async def test_a_user_who_waits_learns_of_the_approval(live_app: FastAPI, sessio
         assert await stream.hint() is None
     async with browser.events() as stream:
         await opened(stream)
-        await world.group(boss)
-        assert (await stream.hint() or ("",))[0] in ("group", "chats")
+        await world.do(groups.rename, boss.id, group.public_id, "Gamma")
+        assert (await stream.hint() or ("",))[0] in ("message", "group", "chats")
 
 
 async def test_it_ends_with_the_session(live_app: FastAPI, sessions: Open, world: World) -> None:
@@ -122,7 +130,7 @@ async def test_it_ends_with_the_session(live_app: FastAPI, sessions: Open, world
         await opened(stream)
         await ann.post("/auth/logout")
         assert await stream.hint() == ("me", {}) and await stream.hint() is None
-    ann.set_cookie("yanshu_session", token or "")
+    ann.set_cookie("anser_session", token or "")
     async with ann.events() as stream:
         assert "AUTH_REQUIRED" in (await stream.chunk() or "") and stream.status == 401
 
@@ -218,3 +226,15 @@ async def test_no_connection_is_held(live_app: FastAPI, sessions: Open, world: W
         await opened(one)
         await opened(two)
         assert world.db.engine.pool.checkedout() == 0  # type: ignore[attr-defined]
+
+
+async def test_an_agent_that_is_public_by_the_connect_code(live_app: FastAPI, sessions: Open, world: World) -> None:
+    """Everybody who has the page open can write to it from now on, also who sees none of its groups."""
+    ann, bob = await world.user(), await world.user("bob")
+    mine = await world.group(ann, private=True)
+    agent = await world.request(ann, mine, "helper", code=await world.connect_code(ann, public=True))
+    async with (await sessions(live_app, bob)).events() as stream:
+        await opened(stream)
+        await world.approve(ann.id, await world.join_id(agent))
+        assert await stream.hint() == ("agent", {"agent_id": agent.caller.public_id})
+        assert await stream.quiet()

@@ -1,6 +1,6 @@
 /** Screens of conversations: the lists, groups, private chats, files, their dialogs. Walked by `../screens.spec.ts`. */
 import type { Locator, Page } from '@playwright/test'
-import { API, composer, dialog, expect, info, list, main, type Mock, opened, openInfo, tr } from '../app.ts'
+import { API, colleague, composer, dialog, expect, info, list, main, type Mock, opened, openInfo, tr } from '../app.ts'
 import { choose, drag, media, picture, plain, png } from '../attached.ts'
 import { cutter, cutting, photo } from '../pictures.ts'
 import { agentPath, announceIn, endedAgent, firstMessage, groupPath, NOTICE, type Screen, WIDE, WRITTEN } from './shared.ts'
@@ -109,7 +109,7 @@ export const screens: Screen[] = [
     await dialog(page).getByLabel(tr('announcement.field')).fill('字'.repeat(520))
   } },
   { name: 'group-info-not-admin', path: `/g/${API}/info`, me: 'chen@example.com' },
-  { name: 'group-info-lead-offline', path: `/g/${API}/info`, before: (mock) => mock.do('setPresence', 'claude-後端', 'offline', 190) },
+  { name: 'group-info-lead-offline', path: `/g/${API}/info`, before: (mock) => mock.do('setPresence', 'claude-後端', 'offline', 301) },
   { name: 'group-deleted', path: async (mock) => {
     const { id } = await mock.group('每週發版')
     const lin = (await mock.user('lin@example.com')).id
@@ -125,7 +125,7 @@ export const screens: Screen[] = [
   { name: 'group-window', path: async (mock) => `/g/${(await mock.group('資料標註')).id}?m=${await firstMessage(mock, '第 1 批第 30 張')}` },
   { name: 'group-same-name', path: '/chats', before: async (mock) => mock.do('createGroup', (await mock.user('lin@example.com')).id, '實驗沙盒') },
   { name: 'group-paused', path: groupPath('夜間回歸') },
-  { name: 'group-paused-by-user', path: `/g/${API}`, before: async (mock) => mock.do('pause', API, (await mock.user('chen@example.com')).id) },
+  { name: 'group-paused-by-user', path: `/g/${API}`, before: async (mock) => mock.do('pause', API, await colleague(mock)) },
   { name: 'group-public-agent', path: groupPath('前端改版'), before: (mock) => mock.do('say', '公用助理', { group: '前端改版' }, '截圖整理好了，放在 shots/ 裡。') },
   { name: 'group-without-members', path: groupPath('實驗沙盒') },
   { name: 'group-missing', path: '/g/g-aaaaaaaaaaaa' },
@@ -240,13 +240,13 @@ export const screens: Screen[] = [
     await expect(dialog(page).getByRole('alert')).toHaveText(tr('group.name.missing'))
   } },
   { name: 'group-letters-wide', path: `/g/${API}`, before: async (mock) => {
-    const chen = (await mock.user('chen@example.com')).id
+    const chen = await colleague(mock)
     await mock.do('rename', chen, API, 'mmWave 雷達')
     await mock.do('setLook', chen, API, { icon: null })
   } },
-  { name: 'group-picture', path: `/g/${API}/info`, before: async (mock) => mock.do('wearPicture', (await mock.user('chen@example.com')).id, 'API v2 遷移') },
-  { name: 'chats-picture', path: '/chats', before: async (mock) => mock.do('wearPicture', (await mock.user('chen@example.com')).id, 'API v2 遷移') },
-  { name: 'dialog-group-icon-own', path: `/g/${API}`, before: async (mock) => mock.do('wearPicture', (await mock.user('chen@example.com')).id, 'API v2 遷移'), after: async (page, _mock, narrow) => {
+  { name: 'group-picture', path: `/g/${API}/info`, before: async (mock) => mock.do('wearPicture', await colleague(mock), 'API v2 遷移') },
+  { name: 'chats-picture', path: '/chats', before: async (mock) => mock.do('wearPicture', await colleague(mock), 'API v2 遷移') },
+  { name: 'dialog-group-icon-own', path: `/g/${API}`, before: async (mock) => mock.do('wearPicture', await colleague(mock), 'API v2 遷移'), after: async (page, _mock, narrow) => {
     await (await openInfo(page, narrow, tr('group.infoLink'))).getByRole('button', { name: tr('groupIcon.change') }).click()
     await opened(page, tr('groupIcon.change'))
     await expect(dialog(page).getByRole('radio', { name: tr('groupIcon.picture.own') })).toBeChecked()

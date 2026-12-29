@@ -28,26 +28,28 @@ GROUP_ICONS = (
     *("calendar", "briefcase", "building", "flag"),
 )
 GROUP_COLORS = ("slate", "graphite", "navy", "white")
-# Words that mean something as a message target, or in the short form "yanshu everyone: ...".
+# Words that mean something as a message target, or in the short form "anser everyone: ...".
 _RESERVED = {"all", "everyone", "全群", "lead", "群主", "user", "system", "me", "you"}
 _RESERVED |= {"全群組", "全群组", "大家", "所有人", "使用者", "用户", "我", "你"}
 # A person: whom a lead reports to.
 _RESERVED |= {"owner", "擁有者", "所有者"}
-# The hub's own names: under a question the page says "this agent asks, not Yanshu". 雁 and 書 also in their other forms, and
-# the two names together, as the sign-in page has them.
+# The hub's own names: under a question the page says "this agent asks, not Anser". Also the English one until
+# 2026-12-29, 雁 and 書 in their other forms, and two names together, as the sign-in page has them.
 _OFFICE = "平[台臺]|系[統统]|admin(?:istrator)?|(?:系[統统]|平[台臺])?管理[員员]"
-_OURS = re.compile(f"(?:yanshu|[雁鴈][書书])+(?:hub|system|platform|support|{_OFFICE})?|{_OFFICE}")
+_OURS = re.compile(f"(?:anser|yanshu|[雁鴈][書书])+(?:hub|system|platform|support|{_OFFICE})?|{_OFFICE}")
 # They draw nothing, and are of categories that a name may have otherwise.
 _BLANK = set("\u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\uffa0")
 # They choose how the character before them is drawn (an emoji in color, a variant of a Han character), or do nothing.
 _SELECTORS = re.compile("[\u180b-\u180d\u180f\ufe00-\ufe0f\U000e0100-\U000e01ef]")
-# Greek, Cyrillic and Armenian letters that are drawn like Latin ones: whoever reads a name in them reads the Latin name.
+# Greek, Cyrillic, Armenian and phonetic letters that are drawn like Latin ones: whoever reads a name in them reads the
+# Latin name.
 _ALIKE = str.maketrans(
     dict(zip("ΑΒΕΖΗΙΚΜΝΟΡΤΥΧϹͿ", "ABEZHIKMNOPTYXCJ", strict=True))
-    | dict(zip("αγηικνορυχϲϳ", "aynikvopuxcj", strict=True))
+    | dict(zip("αγεηικνορυχϲϳ", "ayenikvopuxcj", strict=True))
     | dict(zip("АВЕКМНОРСТУҮХІЈЅӀԀԌԚԜ", "ABEKMHOPCTYYXIJSIDGQW", strict=True))
-    | dict(zip("аекмортусүхіјѕһӏԁԛԝ", "aekmoptycyxijshldqw", strict=True))
+    | dict(zip("агекмортусүхіјѕєһӏԁԛԝ", "arekmoptycyxijsehldqw", strict=True))
     | dict(zip("ՍՕհոսօ", "UOhnuo", strict=True))
+    | dict(zip("ɑᴀʙᴅᴇʜɪᴍɴᴘʀꜱᴛᴜʏ", "aabdehimnprstuy", strict=True))
 )
 _BREAKS = re.compile("\r\n|[\r\v\f\x85\u2028\u2029]")
 # They take the room of a blank and draw nothing.

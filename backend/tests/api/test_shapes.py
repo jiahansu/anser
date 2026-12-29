@@ -226,7 +226,13 @@ def test_every_declared_type_can_be_read() -> None:
         params = found.interfaces[name].params if name in found.interfaces else ()
         problems(f"{name}<string>" if params else name, object())
     assert {"GroupOut", "MessagePage", "TodoOut", "ConnectOut", "StandingOut"} <= set(found.interfaces)
-    assert set(found.fields_of("GroupDetail")) == set(found.fields_of("GroupOut")) | {"members", "announcement", "owner"}
+    assert set(found.fields_of("GroupDetail")) == set(found.fields_of("GroupOut")) | {
+        "members",
+        "announcement",
+        "people",
+        "guests",
+        "invited",
+    }
 
 
 # --- the routes ---
@@ -240,7 +246,7 @@ ELSEWHERE = {
     # Opened as a link, so that the browser saves it: `fileUrl` of index.ts (tests/api/test_files.py).
     ("GET", "/files/f-22222222"),
     # Loaded as an image, from the address in `GroupOut.picture` (tests/api/test_pictures.py).
-    ("GET", f"/groups/g-222222222222/picture/{'0' * 32}"),
+    ("GET", f"/groups/g-222222222222/pictures/{'0' * 32}"),
     # Fetched as bytes for the preview: `pictureUrl` (tests/api/test_attachments.py).
     ("GET", "/files/f-22222222/picture"),
     # The address of a player: `playUrl` (tests/api/test_attachments.py).
@@ -266,7 +272,7 @@ def api_routes(app: FastAPI) -> set[tuple[str, str]]:
             if inner := getattr(route, "original_router", None):
                 walk(inner.routes)
             elif "{path:path}" not in route.path and "{token}" not in route.path:
-                path = route.path.format(**IDS, user_id=UUID, join_id=UUID, domain_id=UUID)
+                path = route.path.format(**IDS, user_id=UUID, join_id=UUID, domain_id=UUID, uid=UUID, invitation_id=UUID)
                 found.update((method, path) for method in route.methods if method not in ("HEAD", "OPTIONS"))
 
     walk(app.router.routes)
@@ -354,7 +360,7 @@ async def test_no_answer_depends_on_the_language_asked_for(browser: OpenBrowser,
 
 BACKUP_TARGET = {
     "name": "here", "kind": "here", "usable": True, "hard_links": True, "same_disk": True, "free": 2**40,
-    "public_key": "ssh-ed25519 AAAA yanshu backup", "limited": True,
+    "public_key": "ssh-ed25519 AAAA anser backup", "limited": True,
     "generations": [
         {"name": "000001_20261226-033004", "made": "2026-12-25T19:30:04+00:00", "kind": "manual", "bytes": 1, "release": "x"},
     ],
@@ -415,7 +421,7 @@ async def test_a_bit_of_everything_has_the_declared_shape(
     for number in range(2):
         await world.send(other, busy, f"chatter {number}")
     await ann.patch(f"/groups/{quiet.public_id}", {"lead_agent_id": lead.public_id, "paused": True})
-    await world.go_offline(lead)
+    await world.go_offline(lead, minutes=301)
     await boss.patch(f"/admin/standing-agents/{helper.public_id}", {"allowed_sources": ["203.0.113.0/24"]})
     listed = await boss.post("/admin/domains", {"domain": "example.org"})
 
@@ -447,7 +453,9 @@ async def test_a_bit_of_everything_has_the_declared_shape(
             await read(reader, f"/groups/{group.public_id}/messages")
         await read(reader, f"/groups/{gid}/messages", around=one["id"], limit=4)
         await read(reader, f"/groups/{gid}/messages", after=one["id"], limit=2)
-        for agent in (lead, other, helper, left):
+        # The one that is in no group any more is there for its user alone.
+        await boss.refused(404, "AGENT_NOT_FOUND", "GET", f"/agents/{left.public_id}")
+        for agent in (lead, other, helper, *([left] if reader is ann else [])):
             await read(reader, f"/agents/{agent.public_id}")
             assert ((await reader.get(f"/agents/{agent.public_id}"))["connection"] is None) == (
                 reader is ann and agent in (other, helper)
@@ -489,6 +497,7 @@ async def test_a_bit_of_everything_has_the_declared_shape(
         ("added", None),
         ("lead_set", None),
         ("paused", "limit"),
+        ("key_renewed", None),
     }
     assert all(e[fact] is not None for e in events for fact in EVENT_FACTS[e["type"], e["reason"]])
     assert (await ann.get(f"/groups/{gone.public_id}"))["deleted"]

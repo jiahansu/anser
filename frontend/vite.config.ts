@@ -33,7 +33,7 @@ export default defineConfig(({ mode }) => ({
   server: {
     host: '127.0.0.1',
     // `npm run dev` talks to a real backend; `npm run dev:mock` needs none.
-    ...(mode === 'mock' ? {} : { proxy: Object.fromEntries(['/api', '/files'].map((path) => [path, process.env.YANSHU_API ?? 'http://127.0.0.1:8000'])) }),
+    ...(mode === 'mock' ? {} : { proxy: Object.fromEntries(['/api', '/files'].map((path) => [path, process.env.ANSER_API ?? 'http://127.0.0.1:8000'])) }),
   },
   preview: { host: '127.0.0.1' },
   test: {

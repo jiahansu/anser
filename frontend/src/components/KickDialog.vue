@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** Membership is per group, so an agent in several groups is kicked from the ones picked here. */
 import { computed, ref, watch } from 'vue'
+import { ApiError } from '../api/client.ts'
 import { api } from '../api/index.ts'
 import type { GroupRef } from '../api/types.ts'
 import { list, quoted, t } from '../i18n/index.ts'
@@ -34,6 +35,10 @@ watch(target, (now) => {
 watch(open, (now) => {
   if (!now) target.value = null
 })
+/** Without those that this user lost meanwhile. */
+const groups = computed(() => (shown.value?.groups ?? []).filter(({ id }) => !directory.lost.has(id)))
+const chosen = computed(() => groups.value.filter(({ id }) => picked.value.includes(id)))
+watch(groups, (now) => now.length || (open.value = false))
 /** What a kick means: for the one group it is in, or as the question which of several; an agent that is online loses more. */
 const effect = computed(() => {
   const agent = shown.value
@@ -45,14 +50,22 @@ const effect = computed(() => {
 
 async function run(): Promise<void> {
   const agent = shown.value
-  if (!agent || !picked.value.length) return
+  if (!agent || !chosen.value.length) return
   const left: string[] = []
+  let missing: unknown
   try {
-    for (const gid of [...picked.value]) {
-      await api.kick(gid, agent.id)
-      picked.value = picked.value.filter((id) => id !== gid)
-      left.push(chats.label(agent.groups.find((group) => group.id === gid)!))
+    for (const group of chosen.value) {
+      try {
+        await api.kick(group.id, agent.id)
+        left.push(chats.label(group))
+      } catch (reason) {
+        // This group, or the agent in it, is not there any more: the others are.
+        if (!(reason instanceof ApiError && (reason.status === 404 || reason.code === 'NOT_A_MEMBER'))) throw reason
+        missing = reason
+      }
+      picked.value = picked.value.filter((id) => id !== group.id)
     }
+    if (missing && !left.length) throw missing
   } finally {
     if (left.length) void toast(t('kick.done', { name: agent.name, groups: list(left.map(quoted)) }))
     await directory.agentChanged(agent)
@@ -61,15 +74,15 @@ async function run(): Promise<void> {
 </script>
 
 <template>
-  <ConfirmDialog v-model:open="open" :title="t('kick.title', { name: shown?.name ?? '' })" :action="t('common.action.kick')" danger :blocked="!picked.length" :run="run" @done="emit('done')">
+  <ConfirmDialog v-model:open="open" :title="t('kick.title', { name: shown?.name ?? '' })" :action="t('common.action.kick')" danger :blocked="!chosen.length" :run="run" @done="emit('done')">
     <template v-if="shown">
       <p v-if="shown.groups.length === 1">{{ effect }}</p>
       <fieldset v-else>
         <legend>{{ effect }}</legend>
-        <label v-for="group in shown.groups" :key="group.id" class="check"
+        <label v-for="group in groups" :key="group.id" class="check"
           ><input v-model="picked" type="checkbox" :value="group.id" />{{ chats.label(group) }}</label
         >
-        <p v-if="!picked.length" class="small muted" role="status">{{ t('kick.none') }}</p>
+        <p v-if="!chosen.length" class="small muted" role="status">{{ t('kick.none') }}</p>
       </fieldset>
     </template>
   </ConfirmDialog>

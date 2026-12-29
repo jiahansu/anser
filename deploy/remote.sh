@@ -1,19 +1,24 @@
 #!/bin/bash
-# Deploys and runs yanshu on its host, from a developer's machine, over SSH. Runbooks: DEPLOY.md, OPERATIONS.md.
+# Deploys and runs anser on its host, from a developer's machine, over SSH. Runbooks: DEPLOY.md, OPERATIONS.md.
 # The host side is host.sh, sent along with each command. Needs here: bash, ssh, rsync, git with Git LFS, jq.
 #
 #   remote.sh [-n] <command>        -n: print what would run, connect to nothing
 #
 #   check                           read-only report: host, Docker, other projects, unattended restart, settings
 #   setup <public-url> <admin> [<project>]
-#                                   create ~/yanshu and its .env with random secrets, and put the backup job into the
+#                                   create ~/anser and its .env with random secrets, and put the backup job into the
 #                                   user's crontab (a systemd user timer where the host has no cron). An existing .env is
-#                                   kept. <project>: another name for the Compose project, when "check" found yanshu taken
+#                                   kept. <project>: another name for the Compose project, when "check" found anser taken
 #   setup --remove-job              take the backup job out again; no other line of the crontab is touched
 #   code                            make the commit HEAD a release on the host. Refused unless every file is committed
 #                                   and the backend API test of exactly these files, and of this logo, passed
+#   people                          before the update to private groups: who would be in which one. Goes into a file on the host
+#                                   that only its account can read; printed are its path and two numbers
 #   up [<release>]                  build, dump, migrate, swap, wait until healthy, show status
-#   rollback [--yes]                back to the version before the last "up", with its data if the database was changed
+#   rollback [--yes] [--open-all-groups]
+#                                   back to the version before the last "up", with its data if the database was changed.
+#                                   Refused once groups are private and that version does not know it; the second word opens
+#                                   every group to everybody: only with the yes of the hub's owner
 #   restart [service]               backend (default), db, web or tunnel
 #   stop                            stop every container; "up" starts them again
 #   status                          version, containers, answers inside Docker and through Cloudflare, files, backup, restart
@@ -37,8 +42,8 @@
 #                                   copy a backup (default the newest) into a folder on this machine; --from: straight from
 #                                   where it lies, without the hub; --identity: opened, for restoring on a new host
 #
-# YANSHU_DEPLOY_HOST names the host as ssh knows it: in the environment, or as a line of private/deploy.env (private.sh).
-# YANSHU_LOGO=required in that file: "code" refuses while private/brand holds no logo.
+# ANSER_DEPLOY_HOST names the host as ssh knows it: in the environment, or as a line of private/deploy.env (private.sh).
+# ANSER_LOGO=required in that file: "code" refuses while private/brand holds no logo.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -49,18 +54,18 @@ HOST=
 TMP=
 
 die() { echo "ERROR: $*" >&2; exit 1; }
-usage() { sed -n '5,/^$/s/^# \{0,1\}//p' "$0" | sed '/^YANSHU_DEPLOY_HOST/,$d'; exit 2; }
+usage() { sed -n '5,/^$/s/^# \{0,1\}//p' "$0" | sed '/^ANSER_DEPLOY_HOST/,$d'; exit 2; }
 find_host() {
   local private
-  HOST=${YANSHU_DEPLOY_HOST:-}
+  HOST=${ANSER_DEPLOY_HOST:-}
   if [ -z "$HOST" ]; then
     private=$("$ROOT/deploy/private.sh") || exit 1
-    if [ -f "$private/deploy.env" ]; then HOST=$(sed -n 's/^YANSHU_DEPLOY_HOST=//p' "$private/deploy.env" | tail -n 1); fi
+    if [ -f "$private/deploy.env" ]; then HOST=$(sed -n 's/^ANSER_DEPLOY_HOST=//p' "$private/deploy.env" | tail -n 1); fi
   fi
   if [ -z "$HOST" ] && [ -n "$DRY" ]; then HOST='<host>'; fi
-  [ -n "$HOST" ] || die "Which host? Name it as ssh knows it: YANSHU_DEPLOY_HOST=<host> in the environment, or as a line of private/deploy.env."
+  [ -n "$HOST" ] || die "Which host? Name it as ssh knows it: ANSER_DEPLOY_HOST=<host> in the environment, or as a line of private/deploy.env."
   # Read as it stands: no quotes, no comment behind it.
-  [[ $HOST == '<host>' || $HOST =~ ^[A-Za-z0-9_][A-Za-z0-9_.@:-]*$ ]] || die "'$HOST' is no name of a host: write YANSHU_DEPLOY_HOST=<host> with nothing around or behind it."
+  [[ $HOST == '<host>' || $HOST =~ ^[A-Za-z0-9_][A-Za-z0-9_.@:-]*$ ]] || die "'$HOST' is no name of a host: write ANSER_DEPLOY_HOST=<host> with nothing around or behind it."
 }
 run() {
   if [ -n "$DRY" ]; then printf '+'; printf ' %q' "$@"; echo; else "$@"; fi
@@ -74,7 +79,7 @@ copy() { # source... destination
   run rsync -a -e "${SSH[*]}" "$@"
 }
 temp() {
-  TMP=$(mktemp -d "${TMPDIR:-/tmp}/yanshu-remote.XXXXXX")
+  TMP=$(mktemp -d "${TMPDIR:-/tmp}/anser-remote.XXXXXX")
   trap 'rm -rf "$TMP"' EXIT
 }
 confirm() { # question
@@ -125,16 +130,16 @@ open_here() { # folder, key file
   # Of the list only: a file manager may have left something of its own beside them.
   (cd "$1" && cut -c67- SHA256SUMS.sealed | sed 's/\.age$//' | LC_ALL=C sort | while IFS= read -r file; do "${tool[@]}" "$file" || exit 1; done > SHA256SUMS) || die "It does not open whole."
 }
-forget() { run "${SSH[@]}" -n "$HOST" 'rm -rf yanshu/backups/restore yanshu/backups/restore.name'; } # what "--look" left on the host
+forget() { run "${SSH[@]}" -n "$HOST" 'rm -rf anser/backups/restore anser/backups/restore.name'; } # what "--look" left on the host
 to_host() { # folder with a backup: as what "restore opened" and "backup test ... opened" read
   forget
-  run "${SSH[@]}" -n "$HOST" 'umask 077; mkdir -p yanshu/backups/restore'
-  copy --chmod=Du=rwx,Dgo=,Fu=rw,Fgo= "$1/" "$HOST:yanshu/backups/restore/"
+  run "${SSH[@]}" -n "$HOST" 'umask 077; mkdir -p anser/backups/restore'
+  copy --chmod=Du=rwx,Dgo=,Fu=rw,Fgo= "$1/" "$HOST:anser/backups/restore/"
 }
 opened() { # key file: what "--look" put into restore/ on the host comes here, is opened and goes back
   temp
   mkdir "$TMP/backup"
-  copy "$HOST:yanshu/backups/restore/" "$TMP/backup/"
+  copy "$HOST:anser/backups/restore/" "$TMP/backup/"
   sums_good "$TMP/backup" || die "It did not arrive whole."
   open_here "$TMP/backup" "$1"
   to_host "$TMP/backup"
@@ -143,7 +148,7 @@ opened() { # key file: what "--look" put into restore/ on the host comes here, i
 # Another machine as destination: a person compares its host key, a key pair is made on the host, and with the person's own
 # access from here the public half goes there, limited to this one job.
 # shellcheck disable=SC2016
-KEY_LINE='restrict,command="sh $HOME/.yanshu-backup/backup_target.sh %s" %s'
+KEY_LINE='restrict,command="sh $HOME/.anser-backup/backup_target.sh %s" %s'
 own() { # login, port: run a script there with one's own access
   "${SSH[@]}" -p "$2" "$1" "$3"
 }
@@ -152,7 +157,7 @@ put_there() { # login, port, folder, public key, limited | open
   # shellcheck disable=SC2059
   if [ "$5" = limited ]; then
     line=$(printf "$KEY_LINE" "$3" "$4")
-    script='umask 077; mkdir -p ~/.yanshu-backup && cat > ~/.yanshu-backup/backup_target.sh.new && mv ~/.yanshu-backup/backup_target.sh.new ~/.yanshu-backup/backup_target.sh && '
+    script='umask 077; mkdir -p ~/.anser-backup && cat > ~/.anser-backup/backup_target.sh.new && mv ~/.anser-backup/backup_target.sh.new ~/.anser-backup/backup_target.sh && '
     # sshd puts no $HOME into the line: the shell there does, as for every command.
   fi
   # A line with the same key goes: the first one would win.
@@ -162,7 +167,7 @@ put_there() { # login, port, folder, public key, limited | open
 }
 show_lines() { # login, folder, public key
   echo "On ${1#*@}, as ${1%@*}:"
-  echo "  1. put deploy/backup_target.sh of this repository there as ~/.yanshu-backup/backup_target.sh"
+  echo "  1. put deploy/backup_target.sh of this repository there as ~/.anser-backup/backup_target.sh"
   echo "  2. add this one line to ~/.ssh/authorized_keys:"
   # shellcheck disable=SC2059
   printf "$KEY_LINE\n" "$2" "$3" | sed 's/^/     /'
@@ -182,7 +187,7 @@ machine() { # name, user@machine:folder, port, key file, fingerprint, yes: sets 
   on_host backup trust
   if [ -n "$key" ]; then
     [ -f "$key" ] || die "No such key file: $key"
-    copy --chmod=F600 "$key" "$HOST:yanshu/backups/keys/$name"
+    copy --chmod=F600 "$key" "$HOST:anser/backups/keys/$name"
     hear backup key "$name" given || exit 1
   else
     hear backup key "$name" || exit 1
@@ -383,7 +388,7 @@ $found"
   fi
   # A release on the host is never changed afterwards: this goes to a waiting place, and "release" gives it its name.
   on_host prepare
-  copy --delete "$TMP/release/" "$HOST:yanshu/releases/.incoming/"
+  copy --delete "$TMP/release/" "$HOST:anser/releases/.incoming/"
   on_host release "$version"
 }
 
@@ -437,16 +442,16 @@ restore_dump() { # a file of pg_dump, here or on the host: of "up", of "restore"
   if [ "${name%.age}" != "$name" ]; then
     # Decrypted here, where the key is; the readable copy exists on both machines only for the restore.
     temp
-    if [ -f "$dump" ]; then run cp "$dump" "$TMP/$name"; else copy "$HOST:yanshu/backups/$name" "$TMP/"; fi
+    if [ -f "$dump" ]; then run cp "$dump" "$TMP/$name"; else copy "$HOST:anser/backups/$name" "$TMP/"; fi
     run age -d -i "$identity" -o "$TMP/${name%.age}" "$TMP/$name"
     dump=$TMP/${name%.age}
     name=${name%.age}
   fi
   if [ -f "$dump" ] || [ "$dump" = "$TMP/$name" ]; then
     name=upload_$name
-    copy "$dump" "$HOST:yanshu/backups/$name"
+    copy "$dump" "$HOST:anser/backups/$name"
     on_host restore "$name" ${fresh:+"$fresh"} || result=$?
-    run "${SSH[@]}" -n "$HOST" "rm -f yanshu/backups/$(printf %q "$name")"
+    run "${SSH[@]}" -n "$HOST" "rm -f anser/backups/$(printf %q "$name")"
   else
     on_host restore "$name" ${fresh:+"$fresh"} || result=$?
   fi
@@ -454,11 +459,16 @@ restore_dump() { # a file of pg_dump, here or on the host: of "up", of "restore"
 }
 
 rollback() {
-  if [ "${1:-}" != --yes ] && [ -z "$DRY" ]; then
-    on_host rollback
+  local yes='' open=''
+  while [ $# != 0 ]; do
+    case "$1" in --yes) yes=1 ;; --open-all-groups) open=$1 ;; *) usage ;; esac
+    shift
+  done
+  if [ -z "$yes" ] && [ -z "$DRY" ]; then
+    on_host rollback ${open:+"$open"}
     confirm "Go back?"
   fi
-  on_host rollback --yes
+  on_host rollback --yes ${open:+"$open"}
 }
 
 pull() {
@@ -500,7 +510,7 @@ pull() {
       forget
       die "$folder is a synced folder, and $name is not encrypted: anybody who can read that folder could read every conversation."
     fi
-    copy "$HOST:yanshu/backups/restore/" "$folder/${name:-newest}/"
+    copy "$HOST:anser/backups/restore/" "$folder/${name:-newest}/"
     forget
   fi
   [ -z "$DRY" ] || return 0
@@ -515,13 +525,13 @@ command=${1:-}
 case "$command" in "" | -h | --help | help) usage ;; esac
 find_host
 case "$command" in
-  check | status | logs | restart | stop | up) on_host "$command" "$@" ;;
+  check | status | logs | restart | stop | people | up) on_host "$command" "$@" ;;
   backup) backup "$@" ;;
   setup)
     if [ "${1:-}" != --remove-job ]; then
       # Our folder first, and only if nothing else has its name; then the template that "setup" fills in.
       on_host prepare
-      copy "$ROOT/.env.example" "$HOST:yanshu/"
+      copy "$ROOT/.env.example" "$HOST:anser/"
     fi
     on_host setup "$@"
     ;;

@@ -49,10 +49,9 @@ async function turn(event?: MouseEvent): Promise<void> {
       <StillPicture class="full" :load="() => pictureOf(file)" :side="4000" :label="file.name" :class="{ tall }" @click="turn" @drawn="onDrawn" @failed="open = false" />
     </div>
     <div class="dialog-foot">
-      <ActionRow decision>
+      <ActionRow>
         <a class="btn" :href="fileUrl(file.id)" :download="file.name" :aria-label="t('file.download.aria', { name: file.name })"><AppIcon name="download" :size="18" />{{ t('file.download.action') }}</a>
         <button v-if="larger || actual" type="button" class="btn" @click="turn()">{{ actual ? t('file.picture.fit') : t('file.picture.actual') }}</button>
-        <button type="button" class="btn primary" @click="open = false">{{ t('common.action.close') }}</button>
       </ActionRow>
     </div>
   </AppDialog>
@@ -93,7 +92,8 @@ async function turn(event?: MouseEvent): Promise<void> {
   position: sticky;
   bottom: 0;
   margin: -0.625rem -1.25rem 0;
-  padding: 0.625rem 1.25rem 1.25rem;
+  /* The buttons not across the whole of a wide window. */
+  padding: 0.625rem max(1.25rem, (100% - 36.25rem) / 2) 1.25rem;
   background: var(--white);
 }
 /* A phone: from edge to edge. */

@@ -8,6 +8,7 @@ import { assert, BASE_URL, bubble, DESKTOP, equal, eventually, expect, heard, li
 const s = scenario("04");
 let ana;
 let ben;
+let boss; // outside
 let group;
 let asker; // ana's agent
 let tester; // ana's second one: talks while a form is being filled in
@@ -64,7 +65,8 @@ export default {
   async setup() {
     ana = await s.user("ana");
     ben = await s.user("ben");
-    group = await s.group(ana, "Deploy");
+    boss = await s.first(); // outside
+    group = await s.group(ana, "Deploy", { people: [ben] });
     asker = await s.member(ana, group, "Deployer", "claude");
     tester = await s.member(ana, group, "Tester", "codex");
     // Both have read what joining told them, the second one's arrival too: a wait starts from an empty inbox.
@@ -82,8 +84,8 @@ export default {
         const before = (await ana.web.get("/todo")).questions.length;
         const asked = await asker.tool("ask_user", { text, group: group.id, options: ["Yes, deploy", "Not yet"] });
         first = { id: asked.question_id, text };
-        equal([asked.status, asked.asked, asked.group.id], ["open", { name: ana.name }, group.id], "what ask_user answered");
-        assert(/print the same question .* in the terminal/.test(asked.next) && /Do not use your CLI's own question dialog/.test(asked.next), "the agent is told to ask in the terminal too, without a blocking dialog");
+        equal([asked.asked, asked.group.id], [undefined, group.id], "what ask_user answered");
+        assert(/print the question .* in the terminal/.test(asked.next) && /not in your CLI's own question dialog/.test(asked.next), "the agent is told to ask in the terminal too, without a blocking dialog");
         const one = asking(page, text);
         await expect(one.locator("header")).toContainText(asker.name);
         await expect(one.locator("header")).toContainText("問你");
@@ -157,7 +159,7 @@ export default {
         await signInAs(page, ana, "/todo");
         const text = `Which region first? ${s.tag}`;
         const asked = await asker.tool("ask_user", { text });
-        equal(asked.in, "private chat", "where the question went");
+        equal([asked.group, asked.asked], [undefined, undefined], "a question to its own user in private names neither place nor person");
         const item = todoItem(page, text);
         await expect(item).toBeVisible();
         await expect(item).toContainText("私下對話");
@@ -258,21 +260,18 @@ export default {
         await expect(question.getByRole("textbox")).toHaveCount(0);
         await expect(question.getByRole("button")).toHaveCount(0);
         equal((await ben.web.get("/todo")).questions.some((item) => item.id === asked.question_id), false, "the question is in the colleague's to-do");
-        equal((await ben.web.refused("POST", `/questions/${asked.question_id}/answer`, { text: "Me" })).status, 403, "the colleague's answer through the API");
+        equal((await ben.web.refused("POST", `/questions/${asked.question_id}/answer`, { text: "Me" })).code, "QUESTION_NOT_FOUND", "the colleague's answer through the API");
         equal((await questionOf(asked.question_id)).status, "open", "the question afterwards");
         await asker.tool("resolve_question", { question_id: asked.question_id, withdrawn: true });
       },
     },
     {
       id: "4.9",
-      name: "An agent may ask a person who wrote in its group: that person answers, and the agent learns who it was",
+      name: "An agent may ask somebody else in its private group: that person answers, and the agent learns who it was",
       async fn(page) {
         await openGroup(page, ben);
         const text = `Ben, is the changelog final? ${s.tag}`;
-        equal((await asker.refused("ask_user", { text, group: group.id, to: ben.email })).code, "TARGET_NOT_FOUND", "asking somebody who never wrote there");
-        await main(page).getByRole("form", { name: "傳送訊息" }).getByRole("textbox").fill(`I am on it ${s.tag}`);
-        await main(page).getByRole("button", { name: "廣播" }).click();
-        await expect(bubble(page, `I am on it ${s.tag}`)).toBeVisible();
+        equal((await asker.refused("ask_user", { text, group: group.id, to: boss.email })).code, "TARGET_NOT_FOUND", "asking somebody outside");
         const asked = await asker.tool("ask_user", { text, group: group.id, to: ben.email });
         equal(asked.asked, { name: ben.name }, "who was asked");
         const question = asking(page, text).getByRole("group", { name: `${asker.name} 的問題` });
@@ -295,7 +294,7 @@ export default {
           // What an agent writes stays text: no markup, no live link.
           const details = "<b>兩個環境</b>用同一份設定：https://example.com/settings";
           const form = await askForm("4.10", [{ ...FORM[0], question: `${FORM[0].question}\n${details}` }, ...FORM.slice(1)]);
-          equal([form.status, form.asked, form.group.id], ["open", { name: ana.name }, group.id], "what ask_user answered");
+          equal([form.asked, form.group.id], [undefined, group.id], "what ask_user answered");
           // For its terminal the agent gets the whole text, in Chinese like the form, numbered as on the page.
           equal(
             form.print,
@@ -630,7 +629,7 @@ export default {
         await openGroup(page);
         await expect(card.locator(".tag").first()).toHaveText("已在平台回答");
         await expect(card.getByRole("alert")).toHaveCount(0);
-        equal(await page.evaluate((id) => (sessionStorage.getItem("yanshu.drafts") ?? "").includes(id), form.id), false, "the tab still keeps something of it");
+        equal(await page.evaluate((id) => (sessionStorage.getItem("anser.drafts") ?? "").includes(id), form.id), false, "the tab still keeps something of it");
       },
     },
     {
@@ -756,7 +755,7 @@ export default {
         for (const role of ["radio", "checkbox", "textbox", "button"]) await expect(card.getByRole(role)).toHaveCount(0);
         equal((await ben.web.get("/todo")).questions.some((one) => one.id === form.id), false, "the form is in the colleague's to-do");
         const all = [{ picked: ["SQLite"], own_words: null }, { picked: ["單元測試"], own_words: null }, { picked: ["yes"], own_words: null }, { picked: [], own_words: null }];
-        equal((await ben.web.refused("POST", `/questions/${form.id}/answer`, { answers: all })).status, 403, "the colleague's answers through the API");
+        equal((await ben.web.refused("POST", `/questions/${form.id}/answer`, { answers: all })).code, "QUESTION_NOT_FOUND", "the colleague's answers through the API");
         equal((await questionOf(form.id)).status, "open", "the form afterwards");
 
         equal((await asker.tool("resolve_question", { question_id: form.id, withdrawn: true })).status, "withdrawn", "what resolve_question answered");

@@ -4,7 +4,7 @@ import asyncio
 
 import httpx2
 
-from app.mcp_server import results
+from app.mcp_server import results, texts
 from app.mcp_server.results import size
 from app.models import Group, User
 from app.services import aliases, calls, checks
@@ -34,15 +34,15 @@ async def test_an_agent_learns_its_alias_and_is_reached_by_it(
     done = clients.told((await one.poll(task["taskId"]))["result"])
     notice, message = done["messages"]
     assert notice["kind"] == "system" and f'agent {agent.public_id} ("後端") has this name in' in notice["text"]
-    assert (message["text"], message["to"]) == ("hi", "you")
-    assert done["groups"][0]["your_name"] == "後端" and f"{agent.public_id} (後端)" in done["for_agent"]
+    assert (message["text"], message["audience"]) == ("hi", "direct")
+    assert (done["agent_id"], done["for_agent"]) == (agent.public_id, texts.FOR_AGENT)
     assert (await one.call("whoami", agent_key=agent.key))["name"] == "後端"
 
     # What it calls itself still reaches it; a member sees both, and only where there are two.
     old = await one.call("send_message", agent_key=agent.key, group="Alpha", to="peer", text="yes?")
     assert not old.error
     answered = await asyncio.wait_for(held, 5)
-    assert [m["from"]["name"] for m in answered["messages"] if m["kind"] != "system"] == ["後端"]
+    assert [m["from"]["name"] for m in answered["messages"] if m.get("kind") != "system"] == ["後端"]
     again = await clients.claude(url, http).call(
         "send_message", agent_key=peer.key, group="Alpha", to="worker", text="by the old name"
     )

@@ -5,7 +5,7 @@ import { announced, expect, info, main, test } from '../app.ts'
 test('the operation log in English: the filter by heading, a sentence per row, paging, nothing found', async ({ page }) => {
   await page.goto('/log')
   await expect(main(page).getByRole('heading', { name: 'Activity log', level: 1 })).toBeVisible()
-  await expect(main(page)).toContainText('Who did what, and when. To read the messages, open a chat or use the search.')
+  await expect(main(page)).toContainText('Who did what, and when, in the groups and to the agents you can see. To read the messages, open a chat or use the search.')
   await expect(main(page).getByRole('form', { name: 'Filters' })).toBeVisible()
   const rows = main(page).getByRole('listitem')
   await expect(rows).toHaveCount(50)
@@ -52,7 +52,7 @@ test('the log in English tells what an admin and the hub did to accounts and dom
   await mock.signIn('newcomer@example.org', theirs)
   await theirs.close()
   const { id } = await mock.user('chen@example.com')
-  for (const step of ['disable', 'enable']) expect((await page.request.post(`/api/admin/users/${id}/${step}`, { headers: { 'X-Yanshu': '1' } })).ok()).toBe(true)
+  for (const step of ['disable', 'enable']) expect((await page.request.post(`/api/admin/users/${id}/${step}`, { headers: { 'X-Anser': '1' } })).ok()).toBe(true)
 
   await page.goto('/log?action=user_approved')
   const rows = main(page).getByRole('listitem')

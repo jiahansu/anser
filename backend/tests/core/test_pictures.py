@@ -329,7 +329,7 @@ from app import pictures
 secret = ctypes.create_string_buffer(b'a-secret')
 subprocess.run([sys.executable, '-c', {child!r}, str(ctypes.addressof(secret))], check=True)"""
     done = subprocess.run(
-        [sys.executable, "-c", parent], capture_output=True, text=True, check=True, env=os.environ | {"YANSHU_X": "a-secret"}
+        [sys.executable, "-c", parent], capture_output=True, text=True, check=True, env=os.environ | {"ANSER_X": "a-secret"}
     )
     found = json.loads(done.stdout)
     assert len(found) == 2
@@ -348,12 +348,12 @@ def test_the_health_check_carries_no_secret() -> None:
 
 
 async def test_the_worker_gets_no_secret_and_few_rights(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("YANSHU_SECRET_KEY", "a-secret")
+    monkeypatch.setenv("ANSER_SECRET_KEY", "a-secret")
     code = f"""import os, sys
 sys.path.insert(0, {str(Path(pictures.__file__).parent)!r})
 import picture_worker, resource
 picture_worker.redraw = lambda raw: repr((
-    [name for name in os.environ if 'YANSHU' in name], 'app' in sys.modules, sys.flags.isolated,
+    [name for name in os.environ if 'ANSER' in name], 'app' in sys.modules, sys.flags.isolated,
     [resource.getrlimit(getattr(resource, name))[0] for name in ('RLIMIT_CPU', 'RLIMIT_FSIZE', 'RLIMIT_CORE')],
     resource.getrlimit(resource.RLIMIT_AS)[0] if sys.platform == 'linux' else 536870912,
 )).encode()

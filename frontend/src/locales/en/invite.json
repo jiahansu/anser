@@ -1,0 +1,20 @@
+{
+  "invite": {
+    "title": "Invite colleagues to “{group}”",
+    "reads": "Whoever you invite sees all messages and files of this group, earlier ones too.",
+    "field": "Name or email",
+    "action": "Invite",
+    "aria": "Invite {name}",
+    "inside": "{name} is already in the group.",
+    "you": "You are in the group already.",
+    "waiting": "{name} is invited already and is not using Anser yet.",
+    "none": "Nobody found. To invite somebody who is not using Anser yet, enter the complete email address.",
+    "done": {
+      "title": "{name} is invited",
+      "tell": "Anser sends no email. Pass on the address of the group:",
+      "what": "the address of the group",
+      "another": "Invite another",
+      "close": "Done"
+    }
+  }
+}

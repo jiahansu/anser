@@ -5,7 +5,10 @@ import { api } from '../api/index.ts'
 import type { AgentDetail, AgentOut, GroupDetail, StandingOut, UserRef } from '../api/types.ts'
 import { byName, locale } from '../i18n/index.ts'
 import { coalesce } from '../lib/coalesce.ts'
+import { current } from '../lib/lost.ts'
 import { useChats } from './chats.ts'
+import { useDrafts } from './drafts.ts'
+import { forgetGroup } from './forget.ts'
 
 /** Agents and groups by id. The lists are complete, so filtering needs no request. */
 export const useDirectory = defineStore('directory', () => {
@@ -15,6 +18,8 @@ export const useDirectory = defineStore('directory', () => {
   const everyone = ref<AgentOut[] | null>(null)
   /** Groups that were opened, deleted ones included. */
   const groups = reactive(new Map<string, GroupDetail>())
+  /** Asked for and not there for this user: never was, or not any more. */
+  const lost = reactive(new Set<string>())
   /** Those that run without a session, the disabled ones too: for the page that manages them. */
   const standing = ref<StandingOut[] | null>(null)
   /** Read one by one. Only these say where an agent runs. */
@@ -33,13 +38,13 @@ export const useDirectory = defineStore('directory', () => {
   )
 
   const loadAgents = coalesce(async () => {
-    agents.value = (await api.agents()).items
+    agents.value = (await current(() => api.agents())).items
   })
   const loadEveryone = coalesce(async () => {
-    everyone.value = (await api.agents(true)).items
+    everyone.value = (await current(() => api.agents(true))).items
   })
   const loadStanding = coalesce(async () => {
-    standing.value = (await api.standing()).items
+    standing.value = (await current(() => api.standing())).items
   })
 
   function once(key: string, run: () => Promise<void>, gone: () => void): Promise<void> {
@@ -63,8 +68,19 @@ export const useDirectory = defineStore('directory', () => {
     return loader()
   }
 
-  const loadGroup = (id: string) => once(`g:${id}`, async () => void groups.set(id, await api.group(id)), () => groups.delete(id))
-  const loadAgent = (id: string) => once(`a:${id}`, async () => void single.set(id, await api.agent(id)), () => single.delete(id))
+  async function readGroup(id: string): Promise<void> {
+    groups.set(id, await current(() => api.group(id)))
+    if (lost.delete(id)) useDrafts().regain(id)
+  }
+  const loadGroup = (id: string) => once(`g:${id}`, () => readGroup(id), () => forgetGroup(id))
+  const loadAgent = (id: string) => once(`a:${id}`, async () => void single.set(id, await current(() => api.agent(id))), () => single.delete(id))
+  /** Every list that was read, and the agents read one by one, or of those only `id`. */
+  const reloadAgents = (id?: string): Promise<void>[] => [
+    ...(agents.value ? [loadAgents()] : []),
+    ...(everyone.value ? [loadEveryone()] : []),
+    ...(standing.value ? [loadStanding()] : []),
+    ...[...single.keys()].filter((key) => !id || key === id).map(loadAgent),
+  ]
 
   const listed = computed(
     () => new Map([...[...groups.values()].flatMap((group) => group.members), ...(everyone.value ?? []), ...(agents.value ?? [])].map((item) => [item.id, item])),
@@ -94,16 +110,25 @@ export const useDirectory = defineStore('directory', () => {
     await Promise.allSettled([chats.loadTodo(), chats.load(), agents.value ? loadAgents() : null, everyone.value ? loadEveryone() : null, standing.value ? loadStanding() : null, loadAgent(target.id), ...shown])
   }
 
+  /** Only `forgetGroup` calls this. */
+  function lose(gid: string): void {
+    lost.add(gid)
+    groups.delete(gid)
+    const shown = [...(agents.value ?? []), ...(everyone.value ?? []), ...(standing.value ?? []), ...single.values(), ...[...groups.values()].flatMap(({ members }) => members)]
+    for (const item of shown) item.groups = item.groups.filter((group) => group.id !== gid)
+  }
+
   function reset(): void {
     agents.value = null
     everyone.value = null
     standing.value = null
     groups.clear()
+    lost.clear()
     single.clear()
     loaders.clear()
     failures.clear()
     reasons.clear()
   }
 
-  return { agents, everyone, groups, standing, single, failures, owners, agent, isPublic, setPaused, agentChanged, loadAgents, loadEveryone, loadStanding, loadGroup, loadAgent, reset }
+  return { agents, everyone, groups, lost, standing, single, failures, owners, agent, isPublic, setPaused, agentChanged, loadAgents, loadEveryone, loadStanding, loadGroup, loadAgent, reloadAgents, lose, reset }
 })

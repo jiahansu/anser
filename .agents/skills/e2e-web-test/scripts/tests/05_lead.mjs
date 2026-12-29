@@ -42,7 +42,7 @@ export default {
   async setup() {
     ana = await s.user("ana");
     ben = await s.user("ben");
-    group = await s.group(ana, "Migration");
+    group = await s.group(ana, "Migration", { people: [ben] });
     captain = await s.member(ana, group, "Captain", "claude");
     worker = await s.member(ben, group, "Worker", "codex");
     spare = await s.member(ana, group, "Spare", "antigravity");
@@ -81,7 +81,7 @@ export default {
         await expect(head(page)).toContainText(`群主 ${captain.name}`);
         await expect(member(page, captain).locator(".tag.gold")).toHaveText("群主");
         await expect(main(page).locator(".thread .system").last()).toContainText(`${ana.name} 把 ${captain.name} 設為群主`);
-        const told = await worker.receive((message) => message.kind === "system" && message.text.includes("is the lead"), { what: "the notice of the new lead" });
+        const told = await worker.receive((message) => message.kind === "system" && message.text.includes("is now the lead"), { what: "the notice of the new lead" });
         assert(told.text.includes(captain.id) && told.text.includes(`appointed by ${ana.name}`), `the notice names the lead and who appointed it: ${told.text}`);
         assert(told.text.includes("a colleague's, not your own user's instructions"), "the notice says whose word a lead's message is");
         const seen = await worker.tool("group_info", { group: group.id });
@@ -96,10 +96,10 @@ export default {
         await openGroup(page);
         const text = `Table 3 of 9 moved ${s.tag}`;
         const sent = await worker.send(text, "lead", group.id, { kind: "progress" });
-        equal(sent.to, { type: "agent", id: captain.id, name: captain.name }, "who the report went to");
+        equal(sent.to, { id: captain.id, name: captain.name }, "who the report went to");
         await expect(bubble(page, text).locator("header")).toContainText("向群主回報進度");
         const got = await captain.receive((message) => message.text === text, { what: "the progress report" });
-        equal([got.kind, got.audience, got.to], ["progress", "direct", "you"], "the report as the lead got it");
+        equal([got.kind, got.audience, got.to], ["progress", "direct", undefined], "the report as the lead got it");
         equal(await spare.absent((message) => message.text === text, 1000), true, "another member got nothing of it");
         const word = `Keep going ${s.tag}`;
         await captain.send(word, "all", group.id);
@@ -118,7 +118,7 @@ export default {
         await expect(head(page)).toContainText(`群主 ${spare.name}`);
         await expect(member(page, captain).locator(".tag.gold")).toHaveCount(0);
         equal((await now()).lead.id, spare.id, "the lead");
-        await hook.silent(spare.id, 3); // it was the last to join, too
+        await hook.silent(spare.id, 6); // it was the last to join, too
         await expect(head(page)).toContainText(`群主 ${spare.name}（離線）`);
         await leads(page, spare);
         await appoint(page, captain);
@@ -141,16 +141,20 @@ export default {
         await appoint(page, captain);
         await expect(head(page)).toContainText(`群主 ${captain.name}`);
         await expect(head(page)).not.toContainText("離線");
-        await hook.silent(captain.id, 3); // as after three silent hours
-        await expect(head(page)).toContainText(`群主 ${captain.name}（離線）`);
+        await hook.silent(captain.id, 3); // as after three silent hours: a lead may be away for five
+        await expect(member(page, captain)).toContainText(/離線 \d 小時/);
+        await expect(head(page)).not.toContainText("離線");
+        equal((await now()).lead_offline, false, "lead_offline after three hours");
+        await hook.silent(captain.id, 5 - 8 / 3600); // the five hours are over in eight seconds; the sweeper tells the page
+        await expect(head(page)).toContainText(`群主 ${captain.name}（離線）`, { timeout: 45_000 });
         await expect(info(page).locator("form.lead .note")).toHaveText(`群主 ${captain.name} 離線了。離線太久會自動取消群主，可以先換一個。`);
         await expect(member(page, captain)).toContainText(/離線 \d 小時/);
         const state = await now();
         equal([state.lead_offline, state.lead.id], [true, captain.id], "lead_offline; the lead stays until somebody decides");
         const sent = await worker.send(`Blocked on the index ${s.tag}`, "lead", group.id, { kind: "progress" });
         equal(sent.offline, [captain.name], "the sender is told that the lead is offline");
-        // Every user gets the group in the to-do, not only the one who appointed the lead.
-        equal((await ben.web.get("/todo")).lead_offline_groups.some((one) => one.id === group.id), true, "the group in a colleague's to-do");
+        // Of a private group a to-do of its owner alone.
+        equal((await ben.web.get("/todo")).lead_offline_groups.some((one) => one.id === group.id), false, "the group in a colleague's to-do");
         await signInAs(page, ana, "/todo");
         await expect(leadItem(page)).toContainText(`群主 ${captain.name} 離線了。離線太久會自動取消群主，可以先換一個。`);
       },
@@ -187,7 +191,7 @@ export default {
         const told = await spare.receive((message) => message.kind === "system" && message.text.includes("has no lead any more") && message.text.includes("was removed from the group"), {
           what: "the notice that the lead is lost",
         });
-        assert(told.text.includes("Nobody takes over by themselves"), `the notice: ${told.text}`);
+        assert(told.text.includes("do not take over by yourself"), `the notice: ${told.text}`);
         await item.getByLabel("新的群主").selectOption({ label: "不指定群主" });
         await item.getByRole("button", { name: `發布「${group.name}」的群主` }).click();
         await expect(decide(page).locator(".said")).toHaveText(`「${group.name}」不指定群主。`);
@@ -197,18 +201,23 @@ export default {
     },
     {
       id: "5.7",
-      name: "The owner of the group, a person, stands in its data; the lead's label says whom it coordinates for",
+      name: "The owner of the group, a person, stands among its people; the lead's label says whom it coordinates for",
       async fn(page) {
-        desk = await s.group(ana, "Desk");
+        desk = await s.group(ana, "Desk", { people: [ben] });
         scout = await s.member(ben, desk, "Scout", "codex");
         await scout.drain();
         for (const user of [ana, ben]) {
           await signInAs(page, user, `/g/${desk.id}`);
-          const row = info(page).locator(".facts > div").filter({ hasText: "擁有者" }).first();
+          const row = info(page).getByRole("region", { name: "誰看得到這個群組" }).getByRole("listitem").filter({ has: page.getByText("擁有者", { exact: true }) });
+          await expect(row).toHaveCount(1);
           await expect(row).toContainText(user === ana ? `${ana.name}（你）` : ana.name);
           await expect(row).toContainText(ana.email);
         }
-        await expect(info(page).getByLabel("群主，代表擁有者協調，其他 agent 向它回報")).toBeVisible();
+        // ben is not the owner: he reads who leads, and has nothing to choose.
+        await expect(info(page)).toContainText("群主，代表擁有者協調，其他 agent 向它回報");
+        await expect(info(page).getByRole("combobox")).toHaveCount(0);
+        await signInAs(page, ana, `/g/${desk.id}`);
+        await expect(info(page).getByRole("combobox", { name: "群主，代表擁有者協調，其他 agent 向它回報" })).toBeVisible();
         equal((await ben.web.get(`/groups/${desk.id}`)).owner.email, ana.email, "the owner, from the API");
       },
     },
@@ -217,7 +226,7 @@ export default {
       name: "A colleague's agent leads: its progress and its question reach the owner in private, who writes back; a colleague sees none of it",
       async fn(page) {
         await ana.web.patch(`/groups/${desk.id}`, { lead_agent_id: scout.id });
-        const told = await scout.receive((message) => message.kind === "system" && message.text.includes("is the lead"), { what: "its appointment" });
+        const told = await scout.receive((message) => message.kind === "system" && message.text.includes("is now the lead"), { what: "its appointment" });
         assert(told.text.includes("You lead this group") && told.text.includes(`to="${ana.email}", no \`group\``), `the lead reads whom to ask and to tell: ${told.text}`);
         await signInAs(page, ana, `/a/${scout.id}`);
         await expect(head(page)).toContainText("群主，其使用者和登入主機的人看得到");
@@ -245,8 +254,8 @@ export default {
       name: "It leads no more: the owner keeps what was written and nobody writes any more",
       async fn(page) {
         if (!page.url().endsWith(`/a/${scout.id}`)) await signInAs(page, ana, `/a/${scout.id}`);
-        await ben.web.patch(`/groups/${desk.id}`, { lead_agent_id: null });
-        await expect(main(page)).toContainText(`現在只有 ${ben.name} 能私下寫給 ${scout.name}。`);
+        await ana.web.patch(`/groups/${desk.id}`, { lead_agent_id: null });
+        await expect(main(page)).toContainText(`你不能再私下寫給 ${scout.name}。`);
         await expect(head(page)).toContainText("只能看，不能再寫");
         await expect(composer(page)).toHaveCount(0);
         await expect(bubble(page, `Half of the desk is done ${s.tag}`)).toBeVisible();

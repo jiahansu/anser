@@ -56,8 +56,8 @@ def t9_1() -> str:
     asked = agent.ok("ask_user", text="9.1 Which branch shall I use?")
     qid = asked["question_id"]
     expect(QUESTION_ID.fullmatch(qid), f"question id: {qid}")
-    eq((asked["status"], asked["asked"], asked["in"]), ("open", {"name": "Ann Nine"}, "private chat"), "the result")
-    for words in ("print the same question", "terminal", "question dialog", "resolve_question", "twice", "permission prompts"):
+    eq(sorted(asked.body), ["next", "question_id", "unread"], "the result: her own user in private goes without saying")
+    for words in ("print the question", "in the terminal as plain text", "question dialog", "resolve_question", "twice"):
         expect(words in asked["next"], f"the result says: {words}")
     seen = of(ann(), qid)
     eq((seen["text"], seen["to"]["email"], seen["group"], seen["options"], seen["status"], seen["can_answer"]),
@@ -121,8 +121,8 @@ def t9_3() -> str:
     got = agent.ok("check_messages")
     answer = got["messages"][0]
     eq(
-        (answer["kind"], answer["text"], answer["question_id"], answer["audience"], answer["to"]),
-        ("answer", "9.3 Yes, deploy.", qid, "direct", "you"),
+        (answer["kind"], answer["text"], answer["question_id"], answer["audience"]),
+        ("answer", "9.3 Yes, deploy.", qid, "direct"),
         "the answer arrives in the agent's inbox",
     )
     eq(
@@ -157,8 +157,8 @@ def t9_3() -> str:
 def t9_4() -> str:
     agent, gid = asker(), group()["id"]
     qid = agent.ok("ask_user", text="9.4 Only Ann may answer this", group=gid)["question_id"]
-    bob().refused("POST", f"/questions/{qid}/answer", {"text": "let me"}, 403, "FORBIDDEN")
-    hub.admin().refused("POST", f"/questions/{qid}/answer", {"text": "as admin"}, 403, "FORBIDDEN")
+    bob().refused("POST", f"/questions/{qid}/answer", {"text": "let me"}, 404, "QUESTION_NOT_FOUND")
+    hub.admin().refused("POST", f"/questions/{qid}/answer", {"text": "as admin"}, 404, "QUESTION_NOT_FOUND")
     eq(of(ann(), qid)["status"], "open", "still open")
     ann().refused("POST", "/questions/q-23456789/answer", {"text": "x"}, 404, "QUESTION_NOT_FOUND")
     ann().refused("POST", "/questions/not-an-id/answer", {"text": "x"}, 404, "QUESTION_NOT_FOUND")
@@ -233,9 +233,10 @@ def t9_7() -> str:
     agent.ok("resolve_question", question_id=open_ones[0], withdrawn=True)
     sixth = agent.ok("ask_user", text="9.7 question 5")["question_id"]
     expect(sixth not in open_ones, "once one is settled there is room again")
-    eq(other().ok("ask_user", text="9.7 another agent asks")["status"], "open", "another agent has its own five")
+    theirs = other().ok("ask_user", text="9.7 another agent asks")["question_id"]
+    eq(of(bob(), theirs)["status"], "open", "another agent has its own five")
     settle(agent)
-    other().ok("resolve_question", question_id=bob().get("/questions")["items"][0]["id"], withdrawn=True)
+    other().ok("resolve_question", question_id=theirs, withdrawn=True)
     return "five open questions per session agent; the sixth TOO_MANY_QUESTIONS"
 
 
@@ -287,7 +288,7 @@ def t9_10() -> str:
     eq((of(bob(), qid)["can_answer"], of(ann(), qid)), (True, None), "a person who wrote in the group can be asked there")
     refused = agent.refused("INVALID_TARGET", "resolve_question", question_id=qid, answer="Bob told me")
     expect("own user" in refused["message"], "an agent reports CLI answers of its own user only")
-    ann().refused("POST", f"/questions/{qid}/answer", {"text": "for Bob"}, 403, "FORBIDDEN")
+    ann().refused("POST", f"/questions/{qid}/answer", {"text": "for Bob"}, 404, "QUESTION_NOT_FOUND")
     mcp.drain(agent)
     bob().do("POST", f"/questions/{qid}/answer", {"text": "9.10 eu-west"}, 204)
     answer = agent.ok("check_messages")["messages"][-1]
@@ -432,8 +433,8 @@ def t9_11() -> str:
     qid = asked["question_id"]
     expect(QUESTION_ID.fullmatch(qid), f"a form has the id of a question: {qid}")
     eq(
-        (asked["status"], asked["asked"], asked["group"]),
-        ("open", {"name": "Ann Nine"}, {"id": gid, "name": group()["name"]}),
+        ("asked" in asked, asked["group"]),
+        (False, {"id": gid, "name": group()["name"]}),
         "the result",
     )
     seen = of(ann(), qid)
@@ -659,8 +660,8 @@ def t9_12() -> str:
     # A plain question stays what it was, also from an agent that fills in every argument.
     asked, seen = tried(text="9.12 plain", options=["main", 20], questions=[], template="")
     eq((seen["form"], seen["answers"], seen["options"]), (None, None, ["main", "20"]), "a plain question has no form")
-    eq(sorted(asked.body), sorted(["question_id", "status", "asked", "in", "next", "unread"]), "and the result it always had")
-    expect("print the same question" in asked["next"], "with the same `next`")
+    eq(sorted(asked.body), ["next", "question_id", "unread"], "and the result it always had")
+    expect("print the question" in asked["next"], "with the same `next`")
     for wrong in (None, True, ["x"]):
         refused = agent.refused("INVALID_INPUT", "ask_user", text="9.12 no choice", options=["main", wrong])
         eq(refused["field"], "options", f"{wrong!r} is no choice")
@@ -758,8 +759,8 @@ def t9_14() -> str:
         "each answer beside its question, in order",
     )
     eq(
-        (answer["kind"], answer["question_id"], answer["your_question"], answer["audience"], answer["to"], answer["group"]["id"]),
-        ("answer", qid, "9.14 Before I deploy", "direct", "you", gid),
+        (answer["kind"], answer["question_id"], answer["your_question"], answer["audience"], answer["group"]["id"]),
+        ("answer", qid, "9.14 Before I deploy", "direct", gid),
         "the message around them is that of a plain answer",
     )
     eq(
@@ -846,8 +847,8 @@ def t9_15() -> str:
     long = ann().refused("POST", route, {"answers": [said("SQLite", words="x" * 7000), *GIVEN[1:]]}, 422, "TOO_LONG")
     eq((long["field"], long["limit"]), ("answers", 7000), "all answers together over 7,000 bytes")
     ann().refused("POST", route, {"answers": [said(words=f"use {agent.key}"), *GIVEN[1:]]}, 422, "SECRET_IN_MESSAGE")
-    bob().refused("POST", route, {"answers": GIVEN}, 403, "FORBIDDEN")
-    hub.admin().refused("POST", route, {"answers": GIVEN}, 403, "FORBIDDEN")
+    bob().refused("POST", route, {"answers": GIVEN}, 404, "QUESTION_NOT_FOUND")
+    hub.admin().refused("POST", route, {"answers": GIVEN}, 404, "QUESTION_NOT_FOUND")
     still_open()
     eq(received(agent), [], "the agent heard of none of it")
 
@@ -949,7 +950,7 @@ def t9_16() -> str:
     reported(left, READ, GIVEN, "and in the terminal", answers=["B, but only for now", "A, C", "yes", ""])
     eq(received(agent), [], "what the agent reported itself never comes back as a message")
     # So a conversation that was cleared since finds the answers beside the question.
-    past = {m["question_id"]: m for m in agent.ok("read_history", **{"with": "user"})["messages"] if m["kind"] == "question"}
+    past = {m["question_id"]: m for m in agent.ok("read_history", **{"with": "user"})["messages"] if m.get("kind") == "question"}
     eq(
         (past[left]["status"], past[left]["answered_via"], past[left]["answers"]),
         ("answered", "cli", READ),
@@ -1012,7 +1013,7 @@ def t9_17() -> str:
             eq(refused["status"], status, "the agent is told how it ended, not what is missing")
         eq(of(ann(), qid, status)["answers"], None, "no answers")
     messages = received(agent)
-    eq([m["question_id"] for m in messages if m["kind"] == "answer"], [web_first], "only the web's answer is a message")
+    eq([m["question_id"] for m in messages if m.get("kind") == "answer"], [web_first], "only the web's answer is a message")
 
     # Whoever lost gets a longer start the next time: so they meet, and both ends of the race are seen.
     won: dict[str, list[str]] = {"web": [], "cli": []}
@@ -1069,7 +1070,7 @@ def t9_18() -> str:
     expire(forms[1])
     notice = received(agent)
     expect(
-        [m["kind"] for m in notice] == ["system"] and forms[1] in notice[0]["text"] and "7 days" in notice[0]["text"],
+        [m.get("kind") for m in notice] == ["system"] and forms[1] in notice[0]["text"] and "7 days" in notice[0]["text"],
         f"the agent is told of the form as one: {notice}",
     )
     forms.append(ask(6))
@@ -1110,7 +1111,7 @@ def t9_20() -> str:
     expect("wait_for_messages now" not in asked["next"], "not first, nor at all")
     ann().do("POST", f"/questions/{asked['question_id']}/answer", {"answers": [said("yes")]}, 204)
     woken = held.result(20)
-    eq([m["kind"] for m in woken["messages"]], ["answer"], "the wait that ran all the time brings the answer")
+    eq([m.get("kind") for m in woken["messages"]], ["answer"], "the wait that ran all the time brings the answer")
     mcp.drain(agent)
     later = agent.ok("ask_user", text="9.20 And tomorrow?", template="yes_no")
     expect("Call wait_for_messages now" in later["next"], "that wait is over: the next form asks for a new one")

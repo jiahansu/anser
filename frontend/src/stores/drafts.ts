@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { reactive } from 'vue'
+import type { QuestionOut } from '../api/types.ts'
 import { begun, isFormDraft, type FormDraft } from '../lib/forms.ts'
 
 export interface Draft {
@@ -10,10 +11,12 @@ export interface Draft {
   toName: string
   /** Names of files that were attached when the session ended: they have to be attached again. */
   lost?: string[]
+  /** What stood in the field before anything was written, where that was not nothing. */
+  began?: string
 }
 
 /** Where `keep` puts them: the tab's own storage, gone with the tab. */
-const KEPT = 'yanshu.drafts'
+const KEPT = 'anser.drafts'
 
 function isDraft(value: unknown): value is Draft {
   const draft = value as Draft | null
@@ -32,12 +35,21 @@ export const useDrafts = defineStore('drafts', () => {
   const messages = reactive(new Map<string, Draft>())
   const answers = reactive(new Map<string, string>())
   const forms = reactive(new Map<string, FormDraft>())
+  /** The group in which the question of an answer or a form was asked: the question may be gone before the group is. */
+  const places = new Map<string, string>()
+  /** Questions that ended while this user was writing: the to-do shows them until they are read, or the page is left. */
+  const ended = reactive(new Map<string, QuestionOut>())
   /** Questions this page answered itself: their end was said already, the refetch that shows it says nothing more. */
   const answered = new Set<string>()
 
   function message(key: string): Draft {
     if (!messages.has(key)) messages.set(key, { text: '', to: 'all', toName: '' })
     return messages.get(key)!
+  }
+
+  /** Something is about to be written for this question. */
+  function begin({ id, group }: Pick<QuestionOut, 'id' | 'group'>): void {
+    if (group) places.set(id, group.id)
   }
 
   /** Something stands in the field or the form of a question that would be lost with it. */
@@ -47,27 +59,56 @@ export const useDrafts = defineStore('drafts', () => {
 
   /** Answered, or given up: also what the tab put away of it at the last look. The next look keeps the others again. */
   function drop(id: string): void {
-    answers.delete(id)
-    forms.delete(id)
+    for (const held of [answers, forms, places]) held.delete(id)
     forget()
+  }
+
+  /** Only `forgetGroup` calls this. What this user wrote in the group and did not send is theirs: one text under `lost:<gid>`,
+      for the page that says the group is not there. */
+  function lose(gid: string): void {
+    const announcement = messages.get(`announcement:${gid}`)
+    const own = [messages.get(`g:${gid}`)?.text, announcement?.text === announcement?.began ? '' : announcement?.text]
+    for (const [id, { group }] of ended) if (group?.id === gid) ended.delete(id)
+    const questions = [...places].flatMap(([id, place]) => (place === gid ? id : []))
+    for (const id of questions) own.push(answers.get(id), ...(forms.get(id)?.answers.map((entry) => entry.own_words) ?? []))
+    const text = own.flatMap((part) => part?.trim() || []).join('\n\n')
+    for (const key of [`g:${gid}`, `announcement:${gid}`]) messages.delete(key)
+    const kept = stored()
+    questions.forEach(drop)
+    forget()
+    if (text) messages.set(`lost:${gid}`, { text, to: 'all', toName: '' })
+    // Put away while the tab is out of sight, and the next look may never come: what is not of this group stays there.
+    if (typeof kept?.owner === 'string') keep(kept.owner, [kept.messages, kept.answers].some((one) => Array.isArray(one) && one.length))
+  }
+  /** The group is there again: what was not sent is back where it was written. */
+  function regain(gid: string): void {
+    const text = messages.get(`lost:${gid}`)?.text
+    if (!messages.delete(`lost:${gid}`) || !text) return
+    const draft = message(`g:${gid}`)
+    draft.text = draft.text.trim() ? `${draft.text}\n\n${text}` : text
   }
 
   function reset(): void {
     messages.clear()
     answers.clear()
     forms.clear()
+    ended.clear()
     answered.clear()
+    places.clear()
   }
 
   /** `all`: the page of `owner` (a user id) loads itself again. Else the tab only went out of sight: a phone
       drops such a tab, and a half-filled form with it. Nothing to keep: nothing stays there from last time. */
   function keep(owner: string, all = true): void {
     const half = [...forms].filter(([, draft]) => begun(draft))
+    const texts = all ? [...answers].filter(([, text]) => text.trim()) : []
+    const where = [...places].filter(([id]) => [...half, ...texts].some(([held]) => held === id))
     const kept = {
       owner,
       messages: all ? [...messages].filter(([, draft]) => draft.text.trim() || draft.lost?.length) : [],
-      answers: all ? [...answers].filter(([, text]) => text.trim()) : [],
+      answers: texts,
       ...(half.length ? { forms: half } : {}),
+      ...(where.length ? { places: where } : {}),
     }
     try {
       if (kept.messages.length || kept.answers.length || half.length) window.sessionStorage.setItem(KEPT, JSON.stringify(kept))
@@ -77,20 +118,28 @@ export const useDrafts = defineStore('drafts', () => {
     }
   }
 
+  function stored(): Partial<Record<'owner' | 'messages' | 'answers' | 'forms' | 'places', unknown>> | null {
+    try {
+      return JSON.parse(window.sessionStorage.getItem(KEPT) ?? 'null')
+    } catch {
+      return null
+    }
+  }
   /** At start, for whoever is signed in: what `keep` put away comes back for the same account and is gone for any other. */
   function restore(owner: string): void {
-    let kept: { owner?: unknown; messages?: unknown; answers?: unknown; forms?: unknown } | null = null
-    try {
-      kept = JSON.parse(window.sessionStorage.getItem(KEPT) ?? 'null')
-      window.sessionStorage.removeItem(KEPT)
-    } catch {
-      return
-    }
+    const kept = stored()
+    forget()
     if (kept?.owner !== owner) return
     for (const entry of Array.isArray(kept.messages) ? kept.messages : []) {
       const [key, draft] = Array.isArray(entry) ? entry : []
       if (typeof key === 'string' && isDraft(draft) && !messages.get(key)?.text)
-        messages.set(key, { text: draft.text, to: draft.to, toName: draft.toName, ...(namesOf(draft.lost).length ? { lost: namesOf(draft.lost) } : {}) })
+        messages.set(key, {
+          text: draft.text,
+          to: draft.to,
+          toName: draft.toName,
+          ...(namesOf(draft.lost).length ? { lost: namesOf(draft.lost) } : {}),
+          ...(typeof draft.began === 'string' ? { began: draft.began } : {}),
+        })
     }
     for (const entry of Array.isArray(kept.answers) ? kept.answers : []) {
       const [key, text] = Array.isArray(entry) ? entry : []
@@ -99,6 +148,10 @@ export const useDrafts = defineStore('drafts', () => {
     for (const entry of Array.isArray(kept.forms) ? kept.forms : []) {
       const [key, draft] = Array.isArray(entry) ? entry : []
       if (typeof key === 'string' && isFormDraft(draft) && !begun(forms.get(key))) forms.set(key, draft)
+    }
+    for (const entry of Array.isArray(kept.places) ? kept.places : []) {
+      const [key, gid] = Array.isArray(entry) ? entry : []
+      if (typeof key === 'string' && typeof gid === 'string' && !places.has(key)) places.set(key, gid)
     }
   }
 
@@ -111,5 +164,5 @@ export const useDrafts = defineStore('drafts', () => {
     }
   }
 
-  return { messages, answers, forms, answered, message, written, drop, reset, keep, restore, forget }
+  return { messages, answers, forms, ended, answered, message, begin, written, drop, lose, regain, reset, keep, restore, forget }
 })

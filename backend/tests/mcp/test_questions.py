@@ -47,10 +47,10 @@ async def test_answered_on_the_web(
 ) -> None:
     cli = clients.codex(url, http, "s")
     asked = await cli.call("ask_user", agent_key=agent.key, group="Alpha", text="Which one?", options=["A", "B"])
-    assert asked["status"] == "open" and asked["asked"] == {"name": "Ann"}
+    assert "status" not in asked.body and "asked" not in asked.body
     assert asked["group"] == {"id": group.public_id, "name": "Alpha"}
     # The rules of a question stand in its result: not every client shows the instructions.
-    for words in ("terminal as plain text", "wait_for_messages", "question dialog", "twice", "permission prompts"):
+    for words in ("terminal as plain text", "wait_for_messages", "question dialog", "twice"):
         assert words in asked["next"]
     same = await cli.call("ask_user", agent_key=agent.key, group="Alpha", text="Which one?", options=["A", "B"])
     assert same["question_id"] == asked["question_id"]
@@ -61,7 +61,7 @@ async def test_answered_on_the_web(
     (answer,) = (await asyncio.wait_for(wait, 5))["messages"]
     assert (answer["kind"], answer["text"], answer["question_id"]) == ("answer", "A, please", asked["question_id"])
     assert answer["your_question"] == "Which one?" and answer["from"]["is_your_user"]
-    assert answer["note"] == "From the person you asked, signed in." and answer["to"] == "you"
+    assert answer["note"] == "From the person you asked, signed in." and answer["audience"] == "direct"
     assert await world.drain(peer) == []
 
     late = await cli.refused(
@@ -74,7 +74,7 @@ async def test_answered_in_the_terminal(world: World, url: str, http: httpx2.Asy
     cli = clients.claude(url, http)
     key = {"agent_key": agent.key}
     first = await cli.call("ask_user", **key, text="Privately?")
-    assert first["in"] == "private chat" and "group" not in first.body
+    assert "group" not in first.body
     second = await cli.call("ask_user", **key, text="And this?")
     done = await cli.call("resolve_question", **key, question_id=first["question_id"], answer="yes")
     assert done["status"] == "answered"
@@ -153,8 +153,8 @@ async def test_a_form_answered_on_the_web(
     form = {"group": "Alpha", "text": "Before I deploy 1.4", "questions": FORM}
     asked = await cli.call("ask_user", **key, **form)
     # In the order in which it is read: what to print before what to do.
-    assert list(asked.body) == ["question_id", "status", "asked", "group", "print", "next", "unread"]
-    assert asked["status"] == "open" and asked["asked"] == {"name": "Ann"} and asked["group"]["name"] == "Alpha"
+    assert list(asked.body) == ["question_id", "group", "print", "next", "unread"]
+    assert asked["group"]["name"] == "Alpha"
     assert asked["print"] == PRINT.format(url=settings.public_url)
     this = {"question_id": asked["question_id"]}
     assert asked["next"] == texts.asked_form(this["question_id"], 4)
@@ -179,7 +179,7 @@ async def test_a_form_answered_on_the_web(
         {"number": 4, "question": "Which port?", "skipped": True},
     ]
     assert "text" not in answer and answer["note"] == forms.NOTE and answer["from"]["is_your_user"]
-    assert (answer["kind"], answer["question_id"], answer["to"]) == ("answer", this["question_id"], "you")
+    assert (answer["kind"], answer["question_id"], answer["audience"]) == ("answer", this["question_id"], "direct")
     assert answer["your_question"] == "Before I deploy 1.4"
 
     # The terminal was slower. It hears what counts, whatever is wrong with its report.
@@ -198,7 +198,7 @@ async def test_a_form_answered_in_the_terminal(url: str, http: httpx2.AsyncClien
     cli = clients.claude(url, http)
     key = {"agent_key": agent.key}
     asked = await cli.call("ask_user", **key, text="Before I deploy 1.4", questions=FORM)
-    assert asked["in"] == "private chat" and "group" not in asked.body
+    assert "group" not in asked.body
     this = key | {"question_id": asked["question_id"]}
     task = await cli.result("tools/call", {"name": "wait_for_messages", "arguments": key})
 

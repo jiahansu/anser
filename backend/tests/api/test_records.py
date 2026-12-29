@@ -9,7 +9,7 @@ from sqlalchemy import event
 
 from app import clock
 from app.models import MessageKind, User, UserStatus
-from app.services import files, groups, members, questions
+from app.services import files, members, questions
 from app.settings import Settings
 from tests.api.conftest import OpenBrowser
 from tests.api.support import Browser
@@ -225,8 +225,9 @@ async def test_the_operation_log(browser: OpenBrowser, world: World) -> None:
     await ann.delete(f"/groups/{group}")
     await boss.post("/admin/users", {"email": "new@example.com"})
 
-    # A deleted group keeps its history.
-    of_group = await boss.get("/ops", group=gid)
+    # A deleted group keeps its history, for the people who were in it.
+    await boss.refused(404, "GROUP_NOT_FOUND", "GET", "/ops", group=gid)
+    of_group = await ann.get("/ops", group=gid)
     assert [o["action"] for o in of_group["items"]] == ["group_deleted", "group_renamed", "group_created"]
     renamed = of_group["items"][1]
     person = {"type": "user", "id": str(ann_user.id), "name": "Ann", "brand": None, "is_lead": False, "public": False}
@@ -284,9 +285,9 @@ async def fill(world: World, ann: User, boss: User, browser: Browser, round: int
     await world.send(agent, group, "to my user", to="user")
     # Files, one of them deleted by a user: who did it is shown with the message.
     await world.file(agent, group, b"kept", to="user", name=f"kept{round}.txt")
-    for where in (group, None):
+    for where, by in ((group, boss), (None, ann)):
         gone = await world.file(agent, where, b"gone", to="user", name=f"gone{round}.txt")
-        await world.do(files.delete_by_user, boss, gone.public_id)
+        await world.do(files.delete_by_user, by, gone.public_id)
     await world.user(f"new{round}", status=UserStatus.PENDING)
     await world.go_offline(agent)
     return agent
@@ -324,8 +325,8 @@ async def test_lists_take_a_fixed_number_of_queries(
         await client.post(f"/groups/{group}/messages", {"text": str(number)})
         await client.post(f"/agents/{agent.public_id}/direct", {"text": str(number)})
         for where in (group, None):
-            gone = await world.file(agent, where and await world.do(groups.resolve, where), b"x", to="user")
-            await world.do(files.delete_by_user, boss, gone.public_id)
+            gone = await world.file(agent, where and await world.named(where), b"x", to="user")
+            await world.do(files.delete_by_user, boss if where else ann, gone.public_id)
     assert len((await client.get("/chats"))["groups"]) == 5 and len((await client.get("/todo"))["joins"]) == 5
     assert await queries() == few
     assert max(few.values()) <= 32, few

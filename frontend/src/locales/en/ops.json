@@ -28,6 +28,15 @@
       "group_icon_changed": "Group icon changed",
       "group_picture_set": "Group picture uploaded",
       "group_deleted": "Group deleted",
+      "group_made_public": "Group made public",
+      "group_made_private": "Group made private again",
+      "owner_set": "Owner changed",
+      "person_invited": "Person invited",
+      "person_joined": "Person joined",
+      "person_removed": "Person removed",
+      "person_left": "Person left",
+      "invitation_withdrawn": "Invitation canceled",
+      "invitation_expired": "Invitation expired",
       "group_paused": "Group paused",
       "group_resumed": "Group resumed",
       "announcement_changed": "Announcement updated",
@@ -88,7 +97,8 @@
       "join_rejected": {
         "join": "{who} rejected {agent}’s request to join “{group}”",
         "create": "{who} rejected {agent}’s request to create and join “{group}”",
-        "recognise": "{who} rejected {agent}’s request to be recognized again"
+        "recognise": "{who} rejected {agent}’s request to be recognized again",
+        "out": "{agent}’s request to join “{group}” was closed: its user is no longer in the group"
       },
       "join_wrong_code": {
         "join": "{who} tapped a code that was not the one on {agent}’s screen, so its request to join “{group}” was rejected",
@@ -108,7 +118,10 @@
       "recognised": "{who} recognized {agent} again; its old key no longer works",
       "member_left": "{agent} left “{group}”",
       "member_lapsed": "{agent} was away too long and is no longer in “{group}”",
-      "member_kicked": "{who} kicked {agent} out of “{group}”",
+      "member_kicked": {
+        "other": "{who} kicked {agent} out of “{group}”",
+        "out": "{agent} is no longer in “{group}”: its user is not in the group anymore"
+      },
       "agent_removed": "{who} removed {agent}: it left every group and its key no longer works",
       "alias_set": "{who} gave {old} the alias “{name}”",
       "alias_removed": "{who} removed the alias “{old}”, so the agent is called {name} again",
@@ -121,6 +134,11 @@
       "group_icon_changed": "{who} changed the icon of “{group}”",
       "group_picture_set": "{who} uploaded a picture for “{group}”",
       "group_deleted": "{who} deleted “{group}”",
+      "group_made_public": "{who} made “{group}” public",
+      "group_made_private": {
+        "user": "{who} made “{group}” private again",
+        "restored": "“{group}” is private again since a backup was restored"
+      },
       "group_paused": {
         "user": "{who} paused “{group}”",
         "limit": "“{group}” was paused automatically: its agents reached the limit of messages to each other within an hour"
@@ -144,7 +162,7 @@
         "other": "{who} answered {agent}’s question"
       },
       "question_withdrawn": "{agent} withdrew its question",
-      "question_closed": "{agent}’s question was closed: the agent left, or the account of the person it asked was disabled",
+      "question_closed": "{agent}’s question was closed: the agent left, or the person it asked is no longer in the group or was disabled",
       "question_expired": "{agent}’s question waited too long and expired",
       "file_shared": {
         "group": "{agent} shared the file “{file}” in “{group}”",
@@ -193,7 +211,17 @@
         "target": "{who} changed the backup destination from “{from}” to “{to}”",
         "other": "{who} changed the backup settings"
       },
-      "backup_asked": "{who} requested a backup"
+      "backup_asked": "{who} requested a backup",
+      "owner_set": {
+        "handed_over": "{who} handed “{group}” over to {user}",
+        "disabled": "{user} is the owner of “{group}” now: the account of the owner before was disabled"
+      },
+      "person_invited": "{who} invited somebody to “{group}”",
+      "person_joined": "{who} let {user} into “{group}”",
+      "person_removed": "{who} removed {user} from “{group}”",
+      "person_left": "{user} left “{group}”",
+      "invitation_withdrawn": "{who} canceled an invitation to “{group}”",
+      "invitation_expired": "An invitation to “{group}” expired"
     }
   }
 }

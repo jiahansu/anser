@@ -174,7 +174,7 @@ describe('chats', () => {
       'GET /chats': (): ChatsOut => ({
         todo_count: 2,
         groups: [group('empty', { member_count: 0 }), group('old', { last_message: old }), group('quiet')],
-        directs: [{ agent: agent('a-1', { name: 'one' }), last_message: recent, unread: 4 }],
+        directs: [{ agent: agent('a-1', { name: 'one' }), last_message: recent, unread: 4, hidden: false }],
       }),
     })
     const chats = useChats()
@@ -183,7 +183,7 @@ describe('chats', () => {
     expect(chats.entries.map((entry) => [entry.name, entry.last])).toEqual([
       ['one', recent.text],
       ['old', `claude-one：${old.text}`],
-      ['empty', '還沒有成員'],
+      ['empty', '還沒有 agent'],
       ['quiet', '還沒有訊息'],
     ])
     chats.clearUnread('d:a-1')
@@ -244,7 +244,7 @@ describe('directory', () => {
     answer = new Reply(404, { error: { code: 'GROUP_NOT_FOUND', message: '找不到這個群組。' } })
     await directory.loadGroup('g-1').catch(() => {})
     // Worded from the code by the page's own catalogue, not the server's sentence.
-    expect([directory.groups.has('g-1'), directory.failures.get('g:g-1')]).toEqual([false, '找不到這個群組，可能已經刪除了。'])
+    expect([directory.groups.has('g-1'), directory.failures.get('g:g-1')]).toEqual([false, '找不到這個群組。可能已經刪除，或你不在群組裡。'])
     // A server that is only down leaves what was on screen.
     answer = { ...group('g-1'), members: [] }
     await directory.loadGroup('g-1')
@@ -432,6 +432,52 @@ describe('live hints', () => {
     // A message nobody has on screen costs nothing more.
     expect(await hinted('m-elsewhere')).toEqual(['GET /groups/g-1/messages?limit=50'])
   })
+  it('reach the files far back when somebody else may delete them: a new owner, made public or private', async () => {
+    const ref = { id: 'g-1', name: 'One' }
+    let mine = true
+    const shared = (text: string, more: Parameters<typeof message>[0] = {}) => message({ kind: 'file', text, group: ref, file: file(), ...more })
+    const all = [shared('first'), shared('second'), message(), shared('expired', { file: file({ state: 'expired' }) }), ...Array.from({ length: 60 }, () => message({ group: ref })), shared('elsewhere', { group: { id: 'g-2', name: 'Two' } }), ...Array.from({ length: 60 }, () => message({ group: ref }))]
+    // As the hub does it: worked out for the reader when it is asked.
+    const now = () => all.map((one) => (one.file?.state === 'ready' ? { ...one, file: { ...one.file, can_delete: mine } } : one))
+    let one = { ...group('g-1'), public: false, owner: person('u-1', 'lin') }
+    const seen = fakeFetch({
+      'GET /me': () => me,
+      'GET /chats': () => ({ todo_count: 0, groups: [one], directs: [] }),
+      'GET /todo': () => todo(),
+      'GET /standing-agents': () => ({ items: [], next: null }),
+      'GET /agents': () => ({ items: [], next: null }),
+      'GET /groups/g-1/messages': (url) => server(now(), 50)(url),
+      'GET /agents/a-1/messages': (url) => server(now(), 50)(url),
+    })
+    const live = useLive()
+    await useSession().load()
+    await nextTick()
+    await settle()
+    const threads = useThreads()
+    for (const key of ['g:g-1', 'h:a-1'] as const) {
+      await threads.refresh(key)
+      while (threads.thread(key).next) await threads.older(key)
+    }
+    const changed = async (next: Partial<typeof one>, right: boolean) => {
+      one = { ...one, ...next }
+      mine = right
+      seen.calls.length = 0
+      live.handle({ type: 'group', group_id: 'g-1' })
+      await settle()
+      return seen.calls.filter((call) => call.includes('/messages'))
+    }
+    const rights = (key: 'g:g-1' | 'h:a-1') => threads.thread(key).items.filter(({ file }) => file).map(({ text, file }) => `${text} ${file!.can_delete}`)
+    const before = threads.thread('g:g-1').items.map(({ id }) => id)
+    // Two files on one page: one request for each place that shows them.
+    const asked = ['agents/a-1', 'groups/g-1'].map((place) => `GET /${place}/messages?around=${all[0]!.id}&limit=50`)
+    expect((await changed({ owner: person('u-2', 'chen') }, false)).sort()).toEqual(asked)
+    for (const key of ['g:g-1', 'h:a-1'] as const) expect(rights(key).slice(0, 2)).toEqual(['first false', 'second false'])
+    expect((await changed({ public: true }, true)).sort()).toEqual(asked)
+    expect(rights('g:g-1').slice(0, 2)).toEqual(['first true', 'second true'])
+    // Nothing moves where it is read, and any other change of the group asks for nothing.
+    expect(threads.thread('g:g-1').items.map(({ id }) => id)).toEqual(before)
+    expect(await changed({ name: 'Another', paused: true }, true)).toEqual([])
+  })
   it('read a private chat again without moving its read marker', async () => {
     const after = await ready()
     // The answer of a public agent arrives while the user is somewhere else: only a POST may mark it read.
@@ -456,7 +502,7 @@ describe('live hints', () => {
 
 describe('drafts', () => {
   const half = () => ({ at: 1, reviewed: false, answers: [{ picked: ['staging'], none: false, own_words: '' }, { picked: [], none: false, own_words: 'half' }] })
-  const kept = () => JSON.parse(sessionStorage.getItem('yanshu.drafts') ?? 'null') as unknown
+  const kept = () => JSON.parse(sessionStorage.getItem('anser.drafts') ?? 'null') as unknown
 
   it('keeps a half-filled form while the tab is out of sight, and nothing else', () => {
     sessionStorage.clear()
@@ -468,7 +514,7 @@ describe('drafts', () => {
     drafts.forms.set('q-3', { at: 1, reviewed: false, answers: [{ picked: [], none: false, own_words: ' ' }] })
     drafts.keep('user-1', false)
     expect(kept()).toEqual({ owner: 'user-1', messages: [], answers: [], forms: [['q-2', half()]] })
-    expect(localStorage.getItem('yanshu.drafts')).toBeNull()
+    expect(localStorage.getItem('anser.drafts')).toBeNull()
 
     // The phone dropped the tab: a new page for the same account.
     drafts.reset()
@@ -502,7 +548,7 @@ describe('drafts', () => {
     drafts.forms.set('q-2', half())
     drafts.keep('user-1')
     expect(kept()).toEqual({ owner: 'user-1', messages: [], answers: [['q-1', 'yes, but']], forms: [['q-2', half()]] })
-    sessionStorage.setItem('yanshu.drafts', JSON.stringify({ owner: 'user-1', forms: [['q-4', half()], ['q-5', { ...half(), at: 7 }], ['q-6', null], 'x', [7, half()]] }))
+    sessionStorage.setItem('anser.drafts', JSON.stringify({ owner: 'user-1', forms: [['q-4', half()], ['q-5', { ...half(), at: 7 }], ['q-6', null], 'x', [7, half()]] }))
     drafts.reset()
     drafts.restore('user-1')
     expect([...drafts.forms.keys()]).toEqual(['q-4'])
@@ -536,34 +582,34 @@ describe('drafts', () => {
     drafts.answers.set('q-2', '  ')
     drafts.keep('user-1')
     // Only what holds text, and nowhere a closed tab would leave it.
-    expect(JSON.parse(sessionStorage.getItem('yanshu.drafts')!)).toEqual({
+    expect(JSON.parse(sessionStorage.getItem('anser.drafts')!)).toEqual({
       owner: 'user-1',
       messages: [['g:1', { text: 'half a sentence', to: 'a-22222222', toName: 'codex' }]],
       answers: [['q-1', 'yes, but']],
     })
-    expect(localStorage.getItem('yanshu.drafts')).toBeNull()
+    expect(localStorage.getItem('anser.drafts')).toBeNull()
     // The reload: a new page, the same account.
     drafts.reset()
     drafts.restore('user-1')
     expect(drafts.message('g:1')).toEqual({ text: 'half a sentence', to: 'a-22222222', toName: 'codex' })
     expect([...drafts.answers]).toEqual([['q-1', 'yes, but']])
-    expect(sessionStorage.getItem('yanshu.drafts')).toBeNull()
+    expect(sessionStorage.getItem('anser.drafts')).toBeNull()
 
     // Another account comes back: nothing is put in front of it, and nothing is left behind.
     drafts.keep('user-1')
     drafts.reset()
     drafts.restore('user-2')
-    expect([drafts.messages.size, drafts.answers.size, sessionStorage.getItem('yanshu.drafts')]).toEqual([0, 0, null])
+    expect([drafts.messages.size, drafts.answers.size, sessionStorage.getItem('anser.drafts')]).toEqual([0, 0, null])
     // Nothing typed: nothing is written. Signed out by hand: what was put away goes.
     drafts.keep('user-1')
-    expect(sessionStorage.getItem('yanshu.drafts')).toBeNull()
+    expect(sessionStorage.getItem('anser.drafts')).toBeNull()
     drafts.answers.set('q-1', 'x')
     drafts.keep('user-1')
     drafts.forget()
-    expect(sessionStorage.getItem('yanshu.drafts')).toBeNull()
+    expect(sessionStorage.getItem('anser.drafts')).toBeNull()
     // What is there is not ours to trust.
     for (const stored of ['{', '[]', '{"owner":"user-1","messages":[["g:1",{"text":7}],"x"],"answers":{"q":1}}']) {
-      sessionStorage.setItem('yanshu.drafts', stored)
+      sessionStorage.setItem('anser.drafts', stored)
       drafts.reset()
       drafts.restore('user-1')
       expect([drafts.messages.size, drafts.answers.size]).toEqual([0, 0])

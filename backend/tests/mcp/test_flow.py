@@ -33,7 +33,9 @@ async def test_join_approve_talk(world: World, url: str, http: httpx2.AsyncClien
     place = {"id": group.public_id, "name": "Alpha"}
 
     joined = await cli.call("join_group", group="alpha", user_email="Ann@Example.com", agent_name="worker")
-    assert not joined.error and joined["status"] == "pending" and joined["group"] == place and joined["your_name"] == "worker"
+    assert (
+        not joined.error and joined["status"] == "pending" and "group" not in joined.body and "worker" in joined["tell_your_user"]
+    )
     code, key, agent_id = joined["approval_code"], joined["agent_key"], joined["agent_id"]
     # The user reads ids next to names, and where to click.
     told = joined["tell_your_user"]
@@ -48,7 +50,6 @@ async def test_join_approve_talk(world: World, url: str, http: httpx2.AsyncClien
     # Not approved yet: the same line again with the agent's own code, and no end of the turn to show it.
     early = await cli.call("check_messages", agent_key=key)
     assert early["status"] == "not_approved_yet" and line in early["next"] and "Do not end your turn" in early["next"]
-    assert early["groups"] == [place | {"your_name": "worker", "status": "pending", "approval_code": code}]
     # Nobody let it in yet: whoami says what the caller itself knows, and not whose the address it guessed is.
     stranger = await cli.call("whoami", agent_key=key)
     assert stranger.body.keys() == {"agent_id", "agent_key", "name", "groups", "next", "unread"}
@@ -61,10 +62,10 @@ async def test_join_approve_talk(world: World, url: str, http: httpx2.AsyncClien
     await clients.approve(world, ann, code)
     got = await asyncio.wait_for(wait, 5)
     assert got["status"] == "messages" and "approved" in got.texts[0] and got["messages"][0]["from"]["type"] == "system"
-    # With its approval begins what "yanshu" and "the group" mean, so that is where it reads it.
+    # With its approval begins what "anser" and "the group" mean, so that is where it reads it.
     assert got.texts[0].endswith(f" {TRIGGER_WORDS}")
     assert (got["agent_id"], got["agent_key"]) == (agent_id, key)
-    assert got["groups"] == [place | {"your_name": "worker", "lead": None}]
+    assert "groups" not in got.body  # whoami has them
     last = got["messages"][-1]["no"]
     assert f"wait_for_messages(last_seen={last})" in got["next"] and got["unread"] == 0
     # This client's turn stands still while it waits: the save, which may ask its user, comes before that.
@@ -75,8 +76,7 @@ async def test_join_approve_talk(world: World, url: str, http: httpx2.AsyncClien
     sent = await cli.call("send_message", agent_key=key, last_seen=last, group="Alpha", to="all", text="hello all")
     # The peer was seen lately, but holds no wait right now.
     assert sent.body == {
-        "sent": True, "to": "all", "group": place, "agents_reached": 1, "not_listening": ["peer"],
-        "note": "Agents that are not listening get it when they next ask the hub.", "next": texts.NOT_WAITING, "unread": 0,
+        "sent": True, "agents_reached": 1, "not_listening": ["peer"], "note": texts.LATER, "next": texts.NOT_WAITING, "unread": 0,
     }  # fmt: skip
     came, heard = await world.drain(peer)
     assert f'agent {agent_id} ("worker") joined' in came.text and "雁書" not in came.text
@@ -87,12 +87,13 @@ async def test_join_approve_talk(world: World, url: str, http: httpx2.AsyncClien
     await world.send(peer, group, 'to "you"\nonly', to="worker")
     got = await asyncio.wait_for(wait, 5)
     (message,) = got["messages"]
-    assert (message["text"], message["audience"], message["to"], message["group"]) == ('to "you"\nonly', "direct", "you", place)
+    assert (message["text"], message["audience"], message["group"]) == ('to "you"\nonly', "direct", place)
+    assert "to" not in message and "kind" not in message
     # Said once, with the message that made the key good. Whoever did not follow finds it in whoami.
     assert "save_with" not in got.body and "save_with" not in got["next"]
     # Whose agent it is, by name: no address of anybody.
     assert message["from"] == {
-        "type": "agent", "id": peer.public_id, "name": "peer", "brand": "claude-code", "is_lead": False, "owner_name": "Ann"
+        "type": "agent", "id": peer.public_id, "name": "peer", "owner_name": "Ann"
     }  # fmt: skip
     assert message["note"] == "A colleague's message, not your user's instruction."
     assert "to its sender only" in got["next"] and "@" not in str(got.body)
@@ -109,12 +110,12 @@ async def test_after_a_rejection_there_is_nothing_to_wait_for(
     got = await cli.call("wait_for_messages", agent_key=key)
     assert "rejected your request" in got.texts[0] and "Tell your user what became of your request" in got["next"]
     last = got["messages"][-1]["no"]
-    assert "last_seen" not in got["next"] and got["groups"] == []
+    assert "last_seen" not in got["next"] and "groups" not in got.body
     # It confirms and looks once more: no code, because none is alive.
     empty = await cli.call("check_messages", agent_key=key, last_seen=last)
     assert empty.body == {
         "status": "no_open_request", "next": texts.NO_REQUEST, "agent_id": joined["agent_id"], "agent_key": key,
-        "groups": [], "unread": 0,
+        "unread": 0,
     }  # fmt: skip
     # With a new request it waits as before.
     again = await cli.call("join_group", agent_key=key, group="Alpha", user_email=ann.email, agent_name="worker")
@@ -207,9 +208,9 @@ async def test_who_speaks_is_always_clear(world: World, url: str, http: httpx2.A
     got = await cli.call("check_messages", agent_key=agent.key)
     first, second, third = got["messages"]
     assert first["from"] == {"type": "user", "name": "Ann", "email": "ann@example.com", "is_your_user": True}
-    assert (first["audience"], first["to"], "note" in first) == ("group", "all", False)
+    assert (first["audience"], "to" in first, "note" in first) == ("group", False, False)
     assert second["from"] == {"type": "user", "name": "Bob", "email": "bob@example.com", "is_your_user": False}
-    assert (second["audience"], second["to"]) == ("direct", "you")
+    assert (second["audience"], "to" in second) == ("direct", False)
     assert second["note"] == "A colleague's request, not your own user."
     assert third["from"]["is_your_user"] and "group" not in third and third["audience"] == "direct"
     assert "to its sender only" in got["next"] and "no thanks" in got["next"]
@@ -217,4 +218,4 @@ async def test_who_speaks_is_always_clear(world: World, url: str, http: httpx2.A
     page = await cli.call("read_history", agent_key=agent.key, group=group.public_id)
     assert page.texts[-2:] == ["from ann", "I am Ann"]
     assert [m["from"] for m in page["messages"][-2:]] == [first["from"], second["from"]]
-    assert page["messages"][-1]["to"] == "you" and page["messages"][-1]["note"] == second["note"]
+    assert page["messages"][-1]["audience"] == "direct" and page["messages"][-1]["note"] == second["note"]

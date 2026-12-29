@@ -70,18 +70,13 @@ def t7_1() -> str:
     eq(done["status"], "completed", "the task completes when a message arrives")
     expect(1.3 <= waited <= 5, f"after the 1.5 s in which a burst may gather: {waited:.1f} s")
     got = result_of(done)
-    eq(next(iter(got.body)), "for_agent", "the result says first of all whose it is")
-    for words in (
-        f"for agent {agent.id} (woken)",
-        "If your own agent id is another one, ignore it",
-        "conversation was cleared",
-        "you are still this agent",
-    ):
+    eq((next(iter(got.body)), got["agent_id"]), ("agent_id", agent.id), "the result says first of all whose it is")
+    for words in ("for the agent with this agent_id", "Ignore this result", "conversation was cleared", "You are still this agent"):
         expect(words in got["for_agent"], f"for_agent says: {words}")
     eq(
-        (got.texts, got["agent_key"], got["groups"][0]["id"]),
+        (got.texts, got["agent_key"], got["messages"][0]["group"]["id"]),
         (["7.1 wake up"], agent.key, group()["id"]),
-        "messages, key and groups",
+        "messages with their group, and the key",
     )
     expect("again" not in got["messages"][0], "not marked as shown before")
     return f"task -> working -> completed {waited:.1f} s after the message; result names agent {agent.id}"
@@ -347,7 +342,7 @@ def t7_12() -> str:
     mcp.approve(ann(), asked["approval_code"])
     got = result_of(agent.poll_until_done(task["taskId"]))
     expect(any("joined" in text for text in got.texts), f"the approval completes the task: {got.texts}")
-    eq(got["groups"][0]["id"], lobby["id"], "and the result names the group it is in now")
+    eq(got["messages"][0]["group"]["id"], lobby["id"], "and the message names the group it is in now")
     mcp.saves_last(got)
     # Read again, the task has another link: what a task stores holds none.
     again = result_of(agent.poll(task["taskId"]))

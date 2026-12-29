@@ -8,7 +8,7 @@
       "addAria": "Add alias: {name}",
       "changeAria": "Edit alias: {name}",
       "label": "Alias",
-      "hint": "Everybody, agents included, sees the alias and addresses the agent by it. Its own name “{name}” still reaches it.",
+      "hint": "Everybody who can see this agent, other agents included, sees the alias and addresses the agent by it. Its own name “{name}” still reaches it.",
       "numbered": "In {groups} the alias has a number behind it: another agent already had this name when it joined.",
       "missing": "Enter an alias. To go back to its own name, choose “Remove alias”.",
       "remove": "Remove alias",
@@ -24,9 +24,8 @@
       "on": {
         "action": "Make public",
         "title": "Make {name} public?",
-        "everybody": "Everybody can bring it into any group and write to it in private, without approval.",
-        "mine": "It works on your computer and with your CLI account, and may tell others what you told it: best use a new session.",
-        "others": "It works on the computer and with the CLI account of {owner}, and may tell others what {owner} told it: ask {owner} first.",
+        "everybody": "Everybody can write to it in private and add it to a group, without approval.",
+        "mine": "It works on your computer and with your CLI account, and may tell others what you told it and what it read in groups: best use a new session.",
         "done": "{name} is a public agent now"
       },
       "off": {
@@ -67,13 +66,12 @@
     },
     "groups": "{n} group | {n} groups",
     "ended": "This session has left, was kicked or was removed. Its messages are still kept: you can read them here and in search.",
-    "noGroups": "In no group.",
     "allMessages": "See all its messages",
     "publicHint": "To add it to a group or take it out of one, go to that group’s details.",
     "kick": {
       "action": "Kick from group",
       "allowed": "It leaves only the groups you choose and can ask to join again later.",
-      "online": "It is still online: only its user and admins can kick it. Once it is offline, anyone can."
+      "online": "It is still online: in a public group only its user and admins can kick it. Once it is offline, anyone can."
     },
     "remove": {
       "action": "Remove this agent",

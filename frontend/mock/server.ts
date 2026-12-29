@@ -85,10 +85,16 @@ const admin = (run: Handler): Handler => (call) => {
   return run(call)
 }
 const own = ({ world, me, id }: Call) => {
-  const agent = world.agent(id)
+  const agent = world.partnerOf(me.id, id)
   // What was written while it was public, or led a group of this user's, stays readable.
   if (!agent.public && agent.owner !== me.id && !world.leadsFor(agent.id, me.id) && !world.privateChat(agent.id, me.id).length) throw new Refusal(403, 'FORBIDDEN', "Only the agent's own user can read its private chat.")
   return agent
+}
+
+/** A filter by something hidden is refused like one by something that is not there. */
+const filters = (world: World, me: string, query: URLSearchParams) => {
+  if (query.get('group')) world.groupFor(me, query.get('group')!, 'see', true)
+  if (query.get('agent')) world.agentFor(me, query.get('agent')!)
 }
 
 const sentFiles = ({ world, me, body }: Call, target: { group?: string; agent?: string }) =>
@@ -117,7 +123,7 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
   ['PATCH', /^\/admin\/backup$/, admin(({ world, me, body }) => world.updateBackup(me.id, body))],
   ['POST', /^\/admin\/backup\/run$/, admin(({ world, me }) => (world.backUpNow(me.id), ACCEPTED))],
 
-  ['GET', /^\/standing-agents$/, ({ world, me }) => ({ items: world.standing().map((agent) => world.standingOut(agent, me.is_admin)), next: null })],
+  ['GET', /^\/standing-agents$/, ({ world, me }) => ({ items: world.standing(me.id).map((agent) => world.standingOut(agent, me.id)), next: null })],
   ['POST', /^\/admin\/standing-agents$/, admin(({ world, me, body }) => world.addStanding(me.id, text(body.name), text(body.brand) as Brand, body.public === true))],
   ['PATCH', /^\/admin\/standing-agents\/([^/]+)$/, admin(({ world, me, id, body }) => world.updateStanding(me.id, id, body))],
   ['POST', /^\/admin\/standing-agents\/([^/]+)\/rotate-key$/, admin(({ world, me, id }) => ({ agent_key: world.rotateKey(me.id, id) }))],
@@ -130,6 +136,10 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
   ['GET', /^\/questions\/([^/]+)$/, ({ world, me, id }) => world.askedOf(me.id, id)],
   ['POST', /^\/questions\/([^/]+)\/answer$/, ({ world, me, id, body }) => world.answer(me.id, id, given(body))],
 
+  ['GET', /^\/people$/, ({ world, me, query }) => ({ items: world.findPeople(me.id, query.get('q') ?? ''), next: null })],
+  ['POST', /^\/groups\/([^/]+)\/people$/, ({ world, me, id, body }) => world.invite(me.id, id, text(body.email))],
+  ['DELETE', /^\/groups\/([^/]+)\/people\/([^/]+)$/, ({ world, me, id, sub }) => world.removePerson(me.id, id, sub)],
+  ['DELETE', /^\/groups\/([^/]+)\/invitations\/([^/]+)$/, ({ world, me, id, sub }) => world.withdrawInvitation(me.id, id, sub)],
   ['GET', /^\/groups$/, ({ world, me }) => ({ items: world.chats(me.id).groups, next: null })],
   ['POST', /^\/groups$/, ({ world, me, body }) => world.groupOut(world.createGroup(me.id, text(body.name), { icon: body.icon, color: body.color }), me.id)],
   ['GET', /^\/groups\/([^/]+)$/, ({ world, me, id }) => world.groupDetail(id, me.id)],
@@ -142,6 +152,8 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
       if ('lead_agent_id' in body) world.setLead(me.id, id, body.lead_agent_id as string | null)
       if (body.paused === true) world.pause(id, me.id)
       if (body.paused === false) world.resume(id, me.id)
+      if (typeof body.public === 'boolean') world.setGroupPublic(me.id, id, body.public)
+      if (typeof body.owner_id === 'string') world.handOver(me.id, id, body.owner_id)
     },
   ],
   [
@@ -153,7 +165,7 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
   ['DELETE', /^\/groups\/([^/]+)$/, ({ world, me, id }) => world.deleteGroup(me.id, id)],
   ['POST', /^\/groups\/([^/]+)\/dismiss-warning$/, ({ world, me, id }) => world.dismissWarning(me.id, id)],
   // A deleted group is still read here.
-  ['GET', /^\/groups\/([^/]+)\/messages$/, ({ world, me, id, query }) => world.page(world.messages.filter((message) => message.group === world.group(id, true).id), query, me.id)],
+  ['GET', /^\/groups\/([^/]+)\/messages$/, ({ world, me, id, query }) => world.page(world.messages.filter((message) => message.group === world.groupFor(me.id, id, 'see', true).id), query, me.id)],
   [
     'POST',
     /^\/groups\/([^/]+)\/messages$/,
@@ -162,14 +174,14 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
   [
     'POST',
     /^\/groups\/([^/]+)\/read$/,
-    ({ world, me, id, body }) => world.markRead(me.id, world.group(id).id, text(body.message_id)),
+    ({ world, me, id, body }) => world.markRead(me.id, world.groupFor(me.id, id, 'see', true).id, text(body.message_id)),
   ],
   ['POST', /^\/groups\/([^/]+)\/members$/, ({ world, me, id, body }) => world.addMember(me.id, id, text(body.agent_id))],
   ['DELETE', /^\/groups\/([^/]+)\/members\/([^/]+)$/, ({ world, me, id, sub }) => world.removeMember(me.id, id, sub)],
   ['POST', /^\/groups\/([^/]+)\/members\/([^/]+)\/kick$/, ({ world, me, id, sub }) => world.kick(me.id, id, sub)],
 
-  ['GET', /^\/agents$/, ({ world, query }) => ({ items: world.listAgents(query.get('ended') === 'true'), next: null })],
-  ['GET', /^\/agents\/([^/]+)$/, ({ world, me, id }) => world.agentDetail(world.agent(id), me.id)],
+  ['GET', /^\/agents$/, ({ world, me, query }) => ({ items: world.listAgents(me.id, query.get('ended') === 'true'), next: null })],
+  ['GET', /^\/agents\/([^/]+)$/, ({ world, me, id }) => world.agentDetail(world.agentFor(me.id, id), me.id)],
   ['PATCH', /^\/agents\/([^/]+)$/, ({ world, me, id, body }) => {
     if (body.alias !== undefined) world.setAlias(me.id, id, body.alias === null ? null : text(body.alias))
     if (body.public !== undefined) world.setPublic(me.id, id, body.public === true)
@@ -179,8 +191,8 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
     'GET',
     /^\/agents\/([^/]+)\/messages$/,
     ({ world, me, id, query }) => {
-      world.agent(id)
-      const found = world.messages.filter((message) => (message.sender.id === id || message.deliveries.has(id) || message.chat === id) && (!message.chat || message.with === me.id))
+      world.agentFor(me.id, id)
+      const found = world.messages.filter((message) => (message.sender.id === id || message.deliveries.has(id) || message.chat === id) && world.seesMessage(message, me.id))
       return world.page(found, query, me.id)
     },
   ],
@@ -197,10 +209,11 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
     /^\/search$/,
     ({ world, me, query }) => {
       const is = (key: string, value: string | null | undefined) => !query.get(key) || query.get(key) === value
+      filters(world, me.id, query)
       const needle = (query.get('q') ?? '').toLowerCase()
       const found = world.messages.filter(
         (message) =>
-          (!message.chat || message.with === me.id) &&
+          world.seesMessage(message, me.id) &&
           ([message.text, message.text.replace(/[*`]/g, '')].some((text) => text.toLowerCase().includes(needle)) || (message.kind === 'question' && world.reported(message.question!).toLowerCase().includes(needle)) || !!world.files.find((file) => file.id === message.file)?.name.toLowerCase().includes(needle)) &&
           is('group', message.group) &&
           (is('agent', message.sender.id) || is('agent', message.to?.id) || is('agent', message.chat)) &&
@@ -214,9 +227,10 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
   [
     'GET',
     /^\/ops$/,
-    ({ world, query }): List<OpOut> => {
+    ({ world, me, query }): List<OpOut> => {
+      filters(world, me.id, query)
       const is = (key: string, ...values: (string | null | undefined)[]) => !query.get(key) || values.includes(query.get(key))
-      const found = world.ops.filter((op) => is('group', op.group?.id) && is('agent', op.agent?.id, op.actor.id) && is('user', op.user?.id, op.actor.id) && is('action', op.action))
+      const found = world.ops.filter((op) => world.readsLog(op, me.id) && is('group', op.group?.id) && is('agent', op.agent?.id, op.actor.id) && is('user', op.user?.id, op.actor.id) && is('action', op.action))
       return page(found.sort((a, b) => (a.id < b.id ? 1 : -1)), query)
     },
   ],
@@ -268,8 +282,8 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     response.writeHead(body === undefined ? 204 : status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers })
     response.end(body === undefined ? undefined : JSON.stringify(body))
   }
-  // The real cookie is `__Host-yanshu_session`, which needs https.
-  const signedIn = (token: string) => ({ 'Set-Cookie': `yanshu_session=${token}; Path=/; HttpOnly; SameSite=Lax` })
+  // The real cookie is `__Host-anser_session`, which needs https.
+  const signedIn = (token: string) => ({ 'Set-Cookie': `anser_session=${token}; Path=/; HttpOnly; SameSite=Lax` })
   try {
     if (url.pathname.startsWith('/__mock/')) {
       const body = await readBody(request)
@@ -295,7 +309,7 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     const method = request.method ?? 'GET'
     if (world.down) throw new Refusal(503, 'UNAVAILABLE', 'The hub cannot be reached for a moment. Try again in a few seconds.')
     world.sweep()
-    if (method !== 'GET' && request.headers['x-yanshu'] !== '1') throw new Refusal(403, 'CSRF', 'The X-Yanshu header is missing.')
+    if (method !== 'GET' && request.headers['x-anser'] !== '1') throw new Refusal(403, 'CSRF', 'The X-Anser header is missing.')
     if (path === '/auth/options') return reply(200, world.options)
     if (path === '/auth/microsoft/start') {
       const next = url.searchParams.get('next') || '/'
@@ -308,13 +322,13 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     }
     if (path === '/auth/dev' && method === 'POST') return reply(204, undefined, signedIn(world.signIn(text((await readBody(request)).email))))
     if (path === '/auth/logout' && method === 'POST') {
-      const leaving = world.sessions.get(jar.yanshu_session ?? '')
+      const leaving = world.sessions.get(jar.anser_session ?? '')
       if (leaving) world.endConnectCode(leaving)
-      world.sessions.delete(jar.yanshu_session ?? '')
+      world.sessions.delete(jar.anser_session ?? '')
       return reply(204)
     }
 
-    const me = world.users.find((user) => user.id === world.sessions.get(jar.yanshu_session ?? ''))
+    const me = world.users.find((user) => user.id === world.sessions.get(jar.anser_session ?? ''))
     if (!me) throw new Refusal(401, 'AUTH_REQUIRED', 'Sign in first.')
     if (path === '/events') {
       const open = [...world.streams].filter((stream) => stream.user === me.id).length
@@ -354,10 +368,12 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       world.setPicture(me.id, decodeURIComponent(sending[1]!), await readBytes(request))
       return reply(204)
     }
-    const picture = method === 'GET' ? /^\/groups\/([^/]+)\/picture\/([^/]+)$/.exec(path) : null
+    const picture = method === 'GET' ? /^\/groups\/([^/]+)\/pictures\/([^/]+)$/.exec(path) : null
     if (picture) {
-      const image = world.picture(decodeURIComponent(picture[1]!), picture[2]!)
-      response.writeHead(200, { 'Content-Type': pictureType(image)!, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=31536000, immutable' })
+      const image = world.picture(me.id, decodeURIComponent(picture[1]!), picture[2]!)
+      const headers = { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-cache', ETag: `"${picture[2]}"` }
+      if (request.headers['if-none-match']?.includes(headers.ETag)) return void response.writeHead(304, headers).end()
+      response.writeHead(200, { 'Content-Type': pictureType(image)!, ...headers })
       response.end(image)
       return
     }
@@ -393,7 +409,7 @@ function policies(): (url: string) => string {
 
 export function mockServer(): Plugin {
   return {
-    name: 'yanshu-mock',
+    name: 'anser-mock',
     configureServer: (server) => void server.middlewares.use(middleware),
     configurePreviewServer: (server) => {
       const policy = policies()

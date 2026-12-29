@@ -1,12 +1,15 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
-import { errorText } from '../api/client.ts'
+import { ApiError, errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
 import type { Brand, ChatsOut, TodoOut } from '../api/types.ts'
 import { byName, locale, t } from '../i18n/index.ts'
 import { coalesce } from '../lib/coalesce.ts'
 import { preview, todoCount } from '../lib/format.ts'
 import type { GroupLook } from '../lib/groupLook.ts'
+import { current, sightChanged } from '../lib/lost.ts'
+import { useDirectory } from './directory.ts'
+import { useThreads } from './threads.ts'
 
 export interface ChatEntry {
   key: string
@@ -19,6 +22,8 @@ export interface ChatEntry {
   /** Set for a private chat. */
   brand: Brand | null
   public: boolean
+  /** A group that everybody sees: marked, for a private one is the rule. */
+  open: boolean
   time: string | null
   last: string
   unread: number
@@ -56,8 +61,31 @@ export const useChats = defineStore('chats', () => {
       throw reason
     }
   }
-  const load = coalesce(async () => void (chats.value = await fetched(api.chats, () => chats.value)))
-  const loadTodo = coalesce(async () => void (todo.value = await fetched(api.todo, () => todo.value)))
+  /** Left the list: deleted, or lost. Each is asked, with every load, until the hub has said which. */
+  const unsettled = new Set<string>()
+  async function settle(id: string): Promise<void> {
+    try {
+      await useDirectory().loadGroup(id)
+    } catch (reason) {
+      if (!(reason instanceof ApiError && reason.status === 404)) return
+    }
+    unsettled.delete(id)
+  }
+  const load = coalesce(async () => {
+    const now = await fetched(() => current(api.chats), () => chats.value)
+    const before = chats.value?.groups
+    const missing = (from: { id: string }[], id: string) => !from.some((group) => group.id === id)
+    for (const { id } of before ?? []) if (missing(now.groups, id)) unsettled.add(id)
+    chats.value = now
+    for (const { id } of now.groups) unsettled.delete(id)
+    for (const id of unsettled) void settle(id)
+    if (before && now.groups.some(({ id }) => missing(before, id))) sightChanged()
+    for (const { id, owner, public: open } of now.groups) {
+      const old = before?.find((group) => group.id === id)
+      if (old && (old.public !== open || old.owner?.id !== owner?.id)) void useThreads().refreshFiles(id).catch(() => {})
+    }
+  })
+  const loadTodo = coalesce(async () => void (todo.value = await fetched(() => current(api.todo), () => todo.value)))
 
   const count = computed(() => (todo.value ? todoCount(todo.value) : (chats.value?.todo_count ?? 0)))
 
@@ -81,6 +109,7 @@ export const useChats = defineStore('chats', () => {
       look: group,
       brand: null,
       public: false,
+      open: group.public,
       time: group.last_message?.created_at ?? null,
       last: group.last_message ? preview(group.last_message) : group.member_count ? t('common.empty.messages') : t('common.empty.members'),
       unread: group.unread,
@@ -94,6 +123,7 @@ export const useChats = defineStore('chats', () => {
       look: null,
       brand: agent.brand,
       public: agent.public,
+      open: false,
       time: last_message.created_at,
       last: preview(last_message, true),
       unread,
@@ -110,12 +140,25 @@ export const useChats = defineStore('chats', () => {
     if (target) target.unread = 0
   }
 
+  /** Only `forgetGroup` calls this. */
+  function lose(gid: string): void {
+    if (last.value === `/g/${gid}`) last.value = ''
+    if (chats.value) chats.value.groups = chats.value.groups.filter((group) => group.id !== gid)
+    const list = todo.value
+    if (!list) return
+    for (const item of list.offline_agents) item.groups = item.groups.filter(({ id }) => id !== gid)
+    list.joins = list.joins.filter(({ group }) => group?.id !== gid)
+    list.questions = list.questions.filter(({ group }) => group?.id !== gid)
+    for (const key of ['paused_groups', 'leaderless_groups', 'lead_offline_groups', 'unattended_groups'] as const) list[key] = list[key].filter(({ id }) => id !== gid) as never
+  }
+
   function reset(): void {
     chats.value = null
     todo.value = null
     error.value = ''
     last.value = ''
+    unsettled.clear()
   }
 
-  return { chats, todo, error, last, count, entries, twin, label, look, taken, load, loadTodo, clearUnread, reset }
+  return { chats, todo, error, last, count, entries, twin, label, look, taken, load, loadTodo, clearUnread, lose, reset }
 })

@@ -26,7 +26,7 @@ describe('the filter of the operation log in English', () => {
 
   it('has a label for every action in both languages', async () => {
     const actions = offered()
-    expect(actions).toHaveLength(61)
+    expect(actions).toHaveLength(70)
     expect(actions.filter((action) => !has(`ops.action.${action}`))).toEqual([])
     await setLocale('zh-TW')
     expect(actions.filter((action) => !has(`ops.action.${action}`))).toEqual([])
@@ -43,7 +43,7 @@ describe('the filter of the operation log in English', () => {
 describe('the operation log in English', () => {
   it('has a sentence for every action it offers, whoever did it and whatever the row carries', () => {
     const actors = [undefined, sender({ name: 'two' }), SYSTEM]
-    const details = [{}, { kind: 'create', group_name: 'New' }, { kind: 'recognise', reason: 'wrong_code' }, { reason: 'lapsed', via: 'cli', domain: 'example.org', old_name: 'A', name: 'B', file_name: 'report.pdf' }]
+    const details = [{}, { kind: 'create', group_name: 'New' }, { kind: 'recognise', reason: 'wrong_code' }, { reason: 'out' }, { reason: 'disabled', name: 'wang' }, { reason: 'lapsed', via: 'cli', domain: 'example.org', old_name: 'A', name: 'B', file_name: 'report.pdf' }]
     const wrong: string[] = []
     for (const action of offered())
       for (const actor of actors)
@@ -116,6 +116,23 @@ describe('the operation log in English', () => {
     expect(describeOp(op({ action: 'member_lapsed', actor: SYSTEM, agent: one }))).toBe('one was away too long and is no longer in “Group”')
     expect(describeOp(op({ action: 'member_kicked', agent: one }))).toBe('lin kicked one out of “Group”')
     expect(describeOp(op({ action: 'user_approved', actor: SYSTEM, group: null, user: wang }))).toBe('System approved wang’s account')
+  })
+
+  it('words who comes into a group and goes, and who sees and owns it', () => {
+    expect(['group_made_public', 'group_made_private', 'person_invited', 'invitation_withdrawn'].map((action) => describeOp(op({ action })))).toEqual([
+      'lin made “Group” public',
+      'lin made “Group” private again',
+      'lin invited somebody to “Group”',
+      'lin canceled an invitation to “Group”',
+    ])
+    expect(describeOp(op({ action: 'group_made_private', actor: SYSTEM, detail: { reason: 'restored' } }))).toBe('“Group” is private again since a backup was restored')
+    expect(describeOp(op({ action: 'invitation_expired', actor: SYSTEM }))).toBe('An invitation to “Group” expired')
+    expect(['person_joined', 'person_removed', 'person_left'].map((action) => describeOp(op({ action, user: wang })))).toEqual(['lin let wang into “Group”', 'lin removed wang from “Group”', 'wang left “Group”'])
+    expect(describeOp(op({ action: 'owner_set', user: wang, detail: { name: 'wang', reason: 'handed_over' } }))).toBe('lin handed “Group” over to wang')
+    expect(describeOp(op({ action: 'owner_set', actor: SYSTEM, user: wang, detail: { name: 'wang', reason: 'disabled' } }))).toBe('wang is the owner of “Group” now: the account of the owner before was disabled')
+    // Agents and requests go with their user: nobody kicked them.
+    expect(describeOp(op({ action: 'member_kicked', actor: SYSTEM, agent: one, detail: { reason: 'out' } }))).toBe('one is no longer in “Group”: its user is not in the group anymore')
+    expect(describeOp(op({ action: 'join_rejected', actor: SYSTEM, agent: one, detail: { kind: 'join', reason: 'out' } }))).toBe('one’s request to join “Group” was closed: its user is no longer in the group')
   })
 
   it('words what happens to a shared file, with its name in quotes', () => {

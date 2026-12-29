@@ -6,6 +6,7 @@
 - `app/events.py` — LISTEN/NOTIFY: wake waits, hints for browsers; limits on streams and on waits of strangers
 - `app/waiting.py` — `hold()`: a wait that keeps the call open
 - `app/sweeper.py` — loop around `services/upkeep.py`
+- `app/first_people.py` — a command: who would be in which group, asked before the update (`deploy/remote.sh people`)
 - `app/watchdog.py` — ends a process whose event loop stands still
 - `app/texts.py` — system messages: English for agents, the event as data for the page; the reasons an event may carry; the names a search finds one by
 - `app/file_routes.py` — `/files`: the upload and download links of shared files, the link of a key file; `build(runtime)`
@@ -25,6 +26,9 @@
   - `help.py` — facts of the help page
   - `stream.py` — server-sent events
 - `app/services/` — all domain rules; no HTTP or MCP
+  - `access.py` — THE place that decides who sees which group, agent, chat, file; every lookup by a public id; whom a hint goes to
+  - `group_people.py` — the people of a group: invited, removed, left, owner, public or private; which agents go with them
+  - `first_people.py` — who is in the groups that were there before there were private ones: once, at the first start
   - `calls.py` — `begin()`: first step of every tool call; `wake_check()`
   - `identity.py` — keys, callers, forks; a session id is a hint only
   - `recognition.py` — `whoami()`; a lost key: where its file is, or back through the user, to the one call that asked
@@ -45,7 +49,7 @@
   - `standing.py` — agents without a session: administration
   - `sharing.py` — public agents: on and off, into and out of groups; `public.py` — the flag and what the agent is told
   - `origin.py` — `from` and `to` of every message an agent sees
-  - `leads.py` — the owner of a group (a person), and what its lead (an agent) owes them; setting a lead: `groups.py`
+  - `leads.py` — what the lead of a group (an agent) owes its owner (a person); setting a lead: `groups.py`
   - `people.py` — which person an agent may write to; accounts by address, addresses of an account
   - `domains.py` — e-mail domains that need no approval: the administrators' list; the rule at a first sign-in is in `users.py`
   - `names.py` — free and reserved agent names; `aliases.py` — a person names an agent
@@ -58,7 +62,7 @@
   - `caller.py` — brand, session, key, address from a request
   - `results.py` — form and size of results
   - `repair.py` — half emojis in request bodies, before the SDK parses them
-  - `dump.py` — `YANSHU_DUMP_MCP`
+  - `dump.py` — `ANSER_DUMP_MCP`
 - `migrations/` — Alembic; `env.py` waits for the database
 - `tests/support.py` — builders, `FakeClock`, a database proxy that can be cut; for all backend tests
 - `tests/pictures.py` — picture files for tests, good and bad
@@ -66,5 +70,6 @@
 - `tests/api/fake_microsoft.py` — OpenID provider for sign-in tests
 - `tests/api/served.py` — the application with the web API only, for a real server in tests
 - `tests/mcp/clients.py` — raw-HTTP stand-ins for each CLI
+- `tests/access/` — a private group seen from outside: every route (`routes.py`), tool (`tools.py`), list, hint, log action; `scene.py`: the group in full use
 - `tests/files/` — shared files without the adapters; `conftest.py`: `Shell` (an agent's curl), `Server` (a real process)
 - `tests/compose.yml` — throw-away PostgreSQL, started by `conftest.py`

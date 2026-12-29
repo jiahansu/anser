@@ -7,7 +7,6 @@
       "inGroups": "In a group",
       "ended": "Left all groups"
     },
-    "count": "{n} agent | {n} agents",
     "section": {
       "ended": "Agents that left",
       "owned": "Other agents"

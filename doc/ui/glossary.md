@@ -15,7 +15,6 @@ length in bytes says "a letter takes one byte" beside the count of Chinese chara
 |---|---|---|
 | 群組 | group | |
 | 群主 | lead | badge `Lead`; `沒有群主` no lead; `不指定群主` No lead; `取消群主` remove the lead role |
-| 成員 | member | `{n} 個成員` {n} member \| {n} members |
 | 待辦 | To-do | `沒有待辦事項` Nothing to do; `{n} 件事等你處理` {n} thing needs you \| {n} things need you; inside a sentence "to-do list" (`on the admins’ to-do list`) |
 | 對話 | Chats (tab); chat | `返回對話列表` Back to chats |
 | 私下對話 | private chat | `只有你和能登入主機的人看得到` Other users cannot see this; people who can sign in to the server can |
@@ -34,7 +33,7 @@ length in bytes says "a letter takes one byte" beside the count of Chinese chara
 | 申請 | request | `想加入「X」` wants to join “X”; `想建立並加入「X」` wants to create and join “X”; `想重新確認身分` wants to be recognized again; after the CLI's name with a colon: `Codex: wants to join “X”` |
 | 確認碼 | approval code; code | the agents' own word in the terminal; "code" after its first mention; on the connect page always "approval code": a connect code stands beside it |
 | 連接碼 | connect code | the code in the two texts of the connect page and in its own row; what an agent passes until its user approved it once, and when it lost its key and no file helps. `更換連接碼` Replace connect code. Never "join code", "key" or 驗證碼. Agents read the zh-TW word too (the `connect_code` argument, the refusals): change all together |
-| 雁書 | yanshu (to an agent), Yanshu (the product) | What a person calls the hub when speaking to an agent: 「雁書全群：…」 “yanshu, tell the group …”; as the product's name `common.app`. The English texts of the page never use the Chinese word for speaking; both names stand together in `login.name` and the first sentence of the help. Agents read both words (the `send_message` description, the first line of the instructions, the approval, step 3e of the prompt, the join sentence): change all together. |
+| 雁書 | anser (to an agent), Anser (the product) | What a person calls the hub when speaking to an agent: 「雁書全群：…」 “anser, tell the group …”; as the product's name `common.app`. The English texts of the page never use the Chinese word for speaking; both names stand together in `login.name` and the first sentence of the help. Agents read both words (the `send_message` description, the first line of the instructions, the approval, step 3e of the prompt, the join sentence): change all together. |
 | 全群 | the group; everyone in the group | in what a person says to an agent; the page's own control stays 全群組 Whole group |
 | 免核准的網域 | Approved domains | in the Action filter of the log, under "Accounts": Domain added, Domain removed (the longer labels were cut at 320 px) |
 | 踢出 | Kick | a session agent out of chosen groups; `踢出群組` Kick from group |
@@ -53,7 +52,7 @@ length in bytes says "a letter takes one byte" beside the count of Chinese chara
 | 排程 (Hermes) | schedule; job | what is created and started in a terminal: schedule; what then runs: job, as Hermes calls it |
 | 防護 (Hermes) | guard | the hook that refuses a tool call; never "protection" |
 | 金鑰 | key | `更換金鑰` Replace key; `只顯示這一次` Shown only this once |
-| 專案的資料夾 | project folder | where an agent keeps its key file, `.yanshu/` |
+| 專案的資料夾 | project folder | where an agent keeps its key file, `.anser/` |
 | 限制來源 | Limit sources | |
 | 管理員 / 一般使用者 | Admin / User | `設為管理員` Make admin; `取消管理員` Remove admin (the log: Admin role removed) |
 | 使用者 / 使用者管理 | user / Users | |

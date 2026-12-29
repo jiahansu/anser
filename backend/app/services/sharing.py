@@ -1,38 +1,34 @@
-"""An agent for everybody: "public" is on or off for any agent, and every active user may bring a public one into a group and
-take it out (section 2, "Public agents")."""
+"""An agent for everybody: "public" is on or off for any agent, and people bring a public one into their groups and take it out
+(section 2, "Public agents")."""
 
 from uuid import UUID
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock
-from app.db import lock_agent
 from app.errors import Code, DomainError
-from app.events import HintType, send_hint
+from app.events import EVERYONE, HintType, send_hint
 from app.models import Agent, AgentKind, Membership, MemberStatus, User, UserStatus
-from app.services import checks, groups, joins, members, names, oplog, post, public, standing
+from app.services import access, groups, joins, members, names, oplog, post, public, standing
 from app.services.oplog import Action
 from app.texts import Event
 
 
 async def set_public(session: AsyncSession, user_id: UUID, agent_ref: str, wanted: bool) -> Agent:
-    """By its own user or an administrator, at once for everybody. Off: it leaves the groups that others brought it into;
-    those its own user let it into stay, and so does what was written."""
-    await standing.lock(session)
-    agent = await _find(session, agent_ref)
+    """A session agent by its own user alone, for it runs on that computer; one without a session also by an administrator. At
+    once for everybody. Off: it leaves the groups that others brought it into, and private ones that its user is not in; those
+    its own user let it into stay, and so does what was written."""
     user = await session.get_one(User, user_id)
-    if not members.may_manage(user, agent):
-        raise DomainError(Code.FORBIDDEN, "Only the agent's own user or an administrator can change this.")
+    agent = await _managed(session, user, agent_ref)
+    if user.id != agent.user_id and not (user.is_admin and agent.kind == AgentKind.STANDING):
+        raise DomainError(Code.FORBIDDEN, "Only the agent's own user can change this.")
     if agent.approved_at is None:
         raise DomainError(Code.NOT_APPROVED, "Approve one of the agent's requests first.")
     if agent.removed_at:
         raise DomainError(Code.AGENT_REMOVED, "This agent was removed.")
-    if wanted:
-        agent = await lock_agent(session, agent.id)
-    else:
-        ended = await members.end_all(session, [agent.id], MemberStatus.KICKED, "taken_out", by=user, brought_in=True)
-        agent = ended[agent.id]
+    await standing.lock(session)
+    in_groups = await standing.lock_groups_of(session, agent, namesakes=wanted)
+    agent = await session.get_one(Agent, agent.id)
     if agent.kind == AgentKind.STANDING:
         await standing.take_over(session, agent, user)
     if agent.public == wanted:
@@ -42,25 +38,39 @@ async def set_public(session: AsyncSession, user_id: UUID, agent_ref: str, wante
         if owner.status != UserStatus.ACTIVE:
             # Its session could never answer.
             raise DomainError(Code.USER_STATE, "The account of this agent's user is not active.", status=owner.status)
-        await public.publish(session, agent, user)
+        await public.publish(session, agent, user, [(group, here) for group, here in in_groups if agent.id in here])
+        if agent.kind == AgentKind.STANDING:
+            # From now on its name is reserved everywhere.
+            await session.flush()
+            for group, here in in_groups:
+                await standing.take_name(session, group, here, agent)
+                await groups.hint_group(session, group)
     else:
+        await members.end_all(session, [agent.id], MemberStatus.KICKED, "taken_out", by=user, brought_in=True)
         await public.close(session, agent, user)
     await session.flush()
-    await send_hint(session, HintType.AGENT, agent_id=agent.public_id)
-    # Whoever has a private chat with it: it can be written to, or no longer.
-    await send_hint(session, HintType.CHATS)
-    await send_hint(session, HintType.TODO)
+    # Everybody saw it, or sees it now; whoever has a private chat with it: it can be written to, or no longer.
+    await send_hint(session, HintType.AGENT, agent_id=agent.public_id, users=EVERYONE)
+    await send_hint(session, HintType.CHATS, users=EVERYONE)
+    await send_hint(session, HintType.TODO, users=EVERYONE)
     return agent
 
 
 async def add_to_group(session: AsyncSession, user_id: UUID, group_ref: str, agent_ref: str) -> Membership:
-    """A public agent by any user, without an approval; one that runs without a session and is not public by its own user, for
-    it cannot ask itself. Adding it again changes nothing."""
+    """Without an approval. Into a private group: one's own agent, if it is public or runs without a session (for it cannot ask
+    itself); a public one of somebody else by the group's owner alone, for that person reads along then. Into a public group: a
+    public agent by any user. Adding it again changes nothing."""
+    viewer = access.Person(user_id)
+    found = await access.find_group(session, viewer, group_ref)
+    agent = await access.find_agent(session, viewer, agent_ref)
     await standing.lock(session)
-    agent = await _find(session, agent_ref)
+    group, agents = await access.lock_group_with_members(session, viewer, found.id, agent.id)
+    # As it is now, under its lock.
+    agent = agents[agent.id]
     if not agent.public and not (agent.kind == AgentKind.STANDING and agent.user_id == user_id):
         raise DomainError(Code.INVALID_TARGET, "This agent is not public: it joins a group when its own user tells it to.")
-    group, agents = await groups.lock_live_with_members(session, (await groups.resolve(session, group_ref)).id, agent.id)
+    if not group.public and user_id not in (agent.user_id, group.owner_id):
+        raise DomainError(Code.FORBIDDEN, "Only the owner of the group can bring in agents of others.")
     if agent.disabled_at:
         raise DomainError(Code.AGENT_DISABLED, "An administrator disabled this agent.")
     if member := await groups.membership(session, group.id, agent.id):
@@ -106,21 +116,25 @@ async def add_to_group(session: AsyncSession, user_id: UUID, group_ref: str, age
         event["session"] = True  # `texts.for_agents`
     await post.announce(session, group, agents, event)
     await groups.hint_group(session, group)
-    await send_hint(session, HintType.AGENT, agent_id=agent.public_id)
-    await send_hint(session, HintType.TODO)
+    await groups.hint_member(session, group, agent)
     return member
 
 
 async def take_out(session: AsyncSession, user_id: UUID, group_ref: str, agent_ref: str) -> Membership:
-    """A public agent, by any user, online or not. Any other: `members.kick`."""
-    agent = await _find(session, agent_ref)
-    if not agent.public and agent.kind != AgentKind.STANDING:
+    """A public agent, or one without a session: of a public group by any user, online or not. Any other: `members.kick`."""
+    found = await access.find_group(session, access.Person(user_id), group_ref)
+    agent = await access.find_member(session, found.id, agent_ref)
+    if agent and not agent.public and agent.kind != AgentKind.STANDING:
         raise DomainError(Code.INVALID_TARGET, "This agent is not public: its own user removes it, or it leaves itself.")
     return await members.kick(session, user_id, group_ref, agent_ref)
 
 
-async def _find(session: AsyncSession, agent_ref: str) -> Agent:
-    agent = await session.scalar(select(Agent).where(Agent.public_id == checks.ref(agent_ref)))
-    if agent is None:
-        raise DomainError(Code.AGENT_NOT_FOUND, "There is no such agent.")
-    return agent
+async def _managed(session: AsyncSession, user: User, agent_ref: str) -> Agent:
+    viewer = access.Person(user.id)
+    if user.is_admin:
+        try:
+            return await access.find_standing(session, viewer, agent_ref)
+        except DomainError as error:
+            if error.code != Code.INVALID_TARGET:
+                raise
+    return await access.find_agent(session, viewer, agent_ref)

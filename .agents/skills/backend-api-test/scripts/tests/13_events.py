@@ -111,9 +111,23 @@ def t13_3() -> str:
     talker = agent()
     stream = ann().events()
 
-    def after(what: str) -> list:
-        """The hints of the next second and a half; their order is not promised."""
-        got = stream.read(1.5)
+    def after(what: str, *needed: str | tuple[str, dict]) -> list:
+        """The hints until all that are `needed` came, by type or with their data: the other items' come here too, in any
+        order. Then those of a moment more, so that none is left for the next step."""
+
+        def missing(got: list) -> list:
+            def came(one: str | tuple[str, dict]) -> bool:
+                kind, facts = (one, {}) if isinstance(one, str) else one
+                return any(name == kind and facts.items() <= data.items() for name, data in got)
+
+            return [one for one in needed if not came(one)]
+
+        got: list = []
+        deadline = time.monotonic() + 20
+        while missing(got) and time.monotonic() < deadline:
+            got += stream.read(0.5)
+        got += stream.read(0.5)
+        expect(not missing(got), f"{what}: {missing(got)} did not come: {got}")
         expect(names(got) <= TYPES, f"{what}: only the eight hint types: {got}")
         return got
 
@@ -121,30 +135,19 @@ def t13_3() -> str:
         time.sleep(0.3)
         newcomer = Agent("claude", tasks=False)
         asked = newcomer.call("join_group", group=gid, user_email=ann().email, agent_name="hinted")
-        got = after("a join request")
-        expect({"join", "todo"} <= names(got), f"a join request: `join` and `todo`: {got}")
         card = next(c for c in ann().get("/joins")["items"] if asked["approval_code"] in c["codes"])
-        eq(next(data for name, data in got if name == "join").get("id"), card["id"], "with the request's id")
+        got = after("a join request", ("join", {"id": card["id"]}), "todo")
         expect(asked["approval_code"] not in json.dumps(got), "and never its code")
         ann().do("POST", f"/joins/{card['id']}/approve", {"code": asked["approval_code"]}, 204)
-        got = after("an approval")
-        expect(
-            {"join", "group", "agent", "message"} <= names(got),
-            f"an approval: `join`, `group`, `agent` and the system message: {got}",
-        )
-        expect({"agent_id": asked["agent_id"]} in [data for name, data in got if name == "agent"], "the agent by its id")
+        after("an approval", "join", "group", ("agent", {"agent_id": asked["agent_id"]}), "message")
         question = talker.ok("ask_user", text="13.3 a question")["question_id"]
-        got = after("a question")
-        # Everybody gets the hint of a question in a group: those of the other items come here too.
-        expect(question in [data.get("id") for name, data in got if name == "question"], f"a question: `question` with its id: {got}")
-        expect("todo" in names(got), "and `todo`")
+        after("a question", ("question", {"id": question}), "todo")
         ann().do("PATCH", f"/groups/{gid}", {"paused": True}, 204)
-        got = after("a pause")
-        expect({"group", "todo", "chats"} <= names(got), f"a pause: `group`, `chats` and `todo`: {got}")
+        after("a pause", "group", "todo", "chats")
         ann().do("PATCH", f"/groups/{gid}", {"paused": False}, 204)
-        after("a resume")
+        after("a resume", "group")
         ann().do("PATCH", "/me", {"display_name": "Ann Thirteen"}, 204)
-        expect("me" in names(after("a change of the account")), "a change of the account: `me`")
+        after("a change of the account", "me")
         talker.ok("resolve_question", question_id=question, withdrawn=True)
         ann().do("POST", f"/groups/{gid}/members/{asked['agent_id']}/kick", None, 204)
         expect(not stream.ended, "and the stream is still open")

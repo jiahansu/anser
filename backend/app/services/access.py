@@ -1,0 +1,476 @@
+"""Who sees which group, agent, message and log row, and who may change a group (section 2, "Who sees what"). Decided here
+and nowhere else: no other module looks up a group or an agent by its public id (`tests/access/`).
+
+The condition stands in the SELECT that looks the thing up. So what is hidden and what never was get one answer, in the same
+time, and a hidden namesake makes no visible name ambiguous. Whoever writes asks twice: before any lock or count, and again
+under the lock of the group, which a removal takes, too.
+"""
+
+from collections.abc import Collection
+from dataclasses import dataclass
+from datetime import timedelta
+from enum import Enum
+from uuid import UUID
+
+from sqlalchemy import ColumnElement, Select, and_, exists, false, func, literal, or_, select, true
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import clock, db, ids
+from app.errors import Code, DomainError
+from app.events import EVERYONE, Watchers
+from app.models import (
+    ActorType,
+    Agent,
+    AgentKind,
+    Delivery,
+    DeliveryState,
+    Group,
+    GroupPerson,
+    Membership,
+    MemberStatus,
+    Message,
+    OpLog,
+    Question,
+    RequestKind,
+    User,
+    UserStatus,
+)
+from app.services import checks, identity
+from app.services.names import OPEN
+from app.services.oplog import LOG_READERS, LogReaders
+from app.texts import ENDS, Event
+
+# From the second offer on a message no longer ends a wait or starts a run: it comes along with the next new one.
+LOUD_OFFERS = 2
+# Surely longer than one run of an agent without a session.
+_LONGEST_RUN = timedelta(hours=2)
+
+
+@dataclass(frozen=True, slots=True)
+class Person:
+    """Signed in on the page. Administrators see no more than others."""
+
+    user_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class AsAgent:
+    """Acts: writes, asks, sets the announcement."""
+
+    agent_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class Reading:
+    """Reads. A public agent answers strangers: a private group is closed to it while something from outside that group is what
+    it was given last or has not confirmed."""
+
+    agent_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class Within:
+    """The groups that the agent is in, or asks to be in. Not the public ones."""
+
+    agent_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class Joining:
+    """`user_id`: whose connect code came along. Without one, what the agent sees by itself."""
+
+    user_id: UUID | None
+    agent_id: UUID | None
+
+
+@dataclass(frozen=True, slots=True)
+class Clearing:
+    """An agent that deletes: also a group of its user that nobody is in or asks for. Any other answer would tell whoever talks to
+    it which groups its user has."""
+
+    agent_id: UUID
+
+
+type Viewer = Person | AsAgent | Reading | Within | Joining | Clearing
+
+
+class Right(Enum):
+    SEE = "see"
+    # Of a public group everybody has it, as before there were private ones.
+    CHANGE = "change"
+    OWN = "own"
+
+
+# --- conditions ---
+
+
+def sees_group(viewer: Viewer) -> ColumnElement[bool]:
+    match viewer:
+        case Person(user_id):
+            return or_(Group.public, _has(user_id))
+        case AsAgent(agent_id):
+            return or_(Group.public, _in(agent_id, MemberStatus.ACTIVE))
+        case Reading(agent_id):
+            return and_(or_(Group.public, _in(agent_id, MemberStatus.ACTIVE)), open_to(agent_id))
+        case Within(agent_id):
+            return and_(_in(agent_id, *OPEN), open_to(agent_id))
+        case Clearing(agent_id):
+            left = ~exists().where(Membership.group_id == Group.id, Membership.status.in_(OPEN)).correlate(Group)
+            of_user = Group.owner_id == select(Agent.user_id).where(Agent.id == agent_id).scalar_subquery()
+            return or_(Group.public, _in(agent_id, MemberStatus.ACTIVE), and_(of_user, left))
+        case Joining(user_id, agent_id):
+            return or_(
+                Group.public,
+                _has(user_id) if user_id else false(),
+                and_(_in(agent_id, *OPEN), open_to(agent_id)) if agent_id else false(),
+            )
+
+
+def _has(user_id: UUID) -> ColumnElement[bool]:
+    return Group.id.in_(select(GroupPerson.group_id).where(GroupPerson.user_id == user_id))
+
+
+def _in(agent_id: UUID, *status: MemberStatus) -> ColumnElement[bool]:
+    return Group.id.in_(select(Membership.group_id).where(Membership.agent_id == agent_id, Membership.status.in_(status)))
+
+
+def open_to(agent_id: UUID) -> ColumnElement[bool]:
+    """Of the group of the outer query: not closed to a public agent now (`Reading`)."""
+    return or_(Group.public, ~_handles_others(agent_id))
+
+
+def _handles_others(agent_id: UUID) -> ColumnElement[bool]:
+    """Of a public agent and the group of the outer query: something from outside is in its hands. Not from outside: its private
+    chat with a person of the group, who may read the group anyway. The hub's own notices ask for nothing, but the one that it is
+    in a group carries that group's name and announcement. Without a group, for a request to create one: all but its own user.
+
+    In its hands: what it was given last, and what it has not confirmed. A session confirms all of it with its next `last_seen`.
+    An agent without one: also a message for which no run starts any more (`inbox.next_conversation`), but only as long as a run
+    may still be at work on it, else for ever."""
+    itself = select(Agent.public_id).where(Agent.id == agent_id).correlate(None).scalar_subquery()
+    came = and_(Message.event["type"].astext.in_((Event.JOINED, Event.ADDED)), Message.event["agent_id"].astext == itself)
+    words = or_(Message.sender_type != ActorType.SYSTEM, func.coalesce(came, false()))
+    spoken = and_(Delivery.agent_id == agent_id, Delivery.offered_at.is_not(None), words)
+    # One update marks a batch, so its rows carry one time.
+    last = (
+        select(func.max(Delivery.offered_at)).join(Message, Message.id == Delivery.message_id).where(spoken).correlate(None)
+    ).scalar_subquery()
+    session = select(Agent.id).where(Agent.id == agent_id, Agent.kind == AgentKind.SESSION).correlate(None).exists()
+    still = or_(session, Delivery.offers < LOUD_OFFERS, Delivery.offered_at > clock.now() - _LONGEST_RUN)
+    of_user = select(Agent.user_id).where(Agent.id == agent_id).correlate(None).scalar_subquery()
+    asker_inside = or_(
+        exists().where(GroupPerson.group_id == Group.id, GroupPerson.user_id == Message.chat_user_id).correlate(Group, Message),
+        and_(Group.id.is_(None), func.coalesce(Message.chat_user_id == of_user, false())),
+    )
+    given = (
+        select(Delivery.inbox_no)
+        .join(Message, Message.id == Delivery.message_id)
+        .where(
+            spoken,
+            or_(Delivery.offered_at == last, and_(Delivery.state == DeliveryState.OFFERED, still)),
+            or_(Group.id.is_(None), Message.group_id.is_distinct_from(Group.id)),
+            ~asker_inside,
+        )
+        .correlate(Group)
+    )
+    public = select(Agent.id).where(Agent.id == agent_id, Agent.public).correlate(None)
+    return and_(public.exists(), given.exists())
+
+
+def visible_groups(viewer: Viewer) -> Select[UUID]:
+    return select(Group.id).where(sees_group(viewer))
+
+
+def sees_agent(viewer: Person) -> ColumnElement[bool]:
+    """Its user, everybody if it is public, and who shares a group with it now."""
+    return or_(Agent.user_id == viewer.user_id, Agent.public, _shares_group(viewer))
+
+
+def _shares_group(viewer: Person) -> ColumnElement[bool]:
+    active = and_(Membership.status == MemberStatus.ACTIVE, Membership.group_id.in_(visible_groups(viewer)))
+    return Agent.id.in_(select(Membership.agent_id).where(active))
+
+
+def reads_message(viewer: Person) -> ColumnElement[bool]:
+    return or_(Message.chat_user_id == viewer.user_id, Message.group_id.in_(visible_groups(viewer)))
+
+
+def says_out(agent_public_id: str | ColumnElement[str]) -> ColumnElement[bool]:
+    """Of a message: the hub's word that this agent is out of the group. It is still read when the group is closed to it."""
+    ended = Message.event["type"].astext.in_(ENDS)
+    return func.coalesce(and_(ended, Message.event["agent_id"].astext == agent_public_id), false())
+
+
+def reaches(agent: Agent) -> ColumnElement[bool]:
+    """Of a message in an agent's inbox: of a private group nothing once it is out, but that it is."""
+    here = _in(agent.id, MemberStatus.ACTIVE)
+    hidden = select(Group.id).where(~Group.public, ~here)
+    return or_(Message.group_id.is_(None), Message.group_id.not_in(hidden), says_out(agent.public_id))
+
+
+def reads_question(viewer: Person) -> ColumnElement[bool]:
+    """Those to this person, of a group only while in it, and those of the visible groups."""
+    in_group = Question.group_id.in_(visible_groups(viewer))
+    return or_(and_(Question.group_id.is_(None), Question.user_id == viewer.user_id), in_group)
+
+
+def reads_log(viewer: Person, *, admin: bool) -> ColumnElement[bool]:
+    """Of a group: who sees the group, whoever did it. Without one: by `oplog.LOG_READERS`."""
+
+    def of(who: LogReaders) -> ColumnElement[bool]:
+        return OpLog.action.in_([action for action, readers in LOG_READERS.items() if readers == who])
+
+    shared = or_(Agent.user_id == viewer.user_id, _shares_group(viewer), and_(literal(admin), Agent.kind == AgentKind.STANDING))
+    about = OpLog.agent_id.in_(select(Agent.id).where(shared))
+    did = OpLog.actor_user_id == viewer.user_id
+    mine = or_(OpLog.user_id == viewer.user_id, did)
+    # What somebody did stays theirs to read, also when it was to remove the agent.
+    alone = or_(of(LogReaders.EVERYONE), and_(of(LogReaders.WITH_AGENT), or_(about, did)), and_(of(LogReaders.PERSON), mine))
+    return or_(OpLog.group_id.in_(visible_groups(viewer)), and_(OpLog.group_id.is_(None), alone))
+
+
+# --- looking up ---
+
+
+def group_not_found() -> DomainError:
+    """Hidden, or not there: never say which."""
+    return DomainError(
+        Code.GROUP_NOT_FOUND,
+        "No group that you can use has this id, or its name does not say which one. Do not create one on your own: ask your "
+        "user for the group id (g-...), or whether to create it.",
+    )
+
+
+def agent_not_found() -> DomainError:
+    return DomainError(Code.AGENT_NOT_FOUND, "There is no such agent.")
+
+
+async def find_group(
+    session: AsyncSession,
+    viewer: Viewer,
+    ref: str,
+    *,
+    right: Right = Right.SEE,
+    candidates: bool = False,
+    deleted_ok: bool = False,
+) -> Group:
+    """By public id or by name, ignoring case. An agent's own groups win over others of the same name, but not where it asks to
+    join one: it may mean the other.
+
+    `candidates`: a name that several visible groups have is answered with these; else only when they are its own.
+    `deleted_ok`: by id also a deleted group, for reading its record.
+    """
+    ref = checks.tidy(ref)
+    agent_id = None if isinstance(viewer, Person) else viewer.agent_id
+    own = _in(agent_id, *OPEN) if agent_id and not isinstance(viewer, Joining) else false()
+    is_open = open_to(agent_id) if agent_id else true()
+    query = select(Group, own, is_open).where(sees_group(viewer)).order_by(Group.id).limit(20)
+    if ids.GROUP_ID.fullmatch(ref.lower()):
+        query = query.where(Group.public_id == ref.lower())
+        if not deleted_ok:
+            query = query.where(Group.deleted_at.is_(None))
+    else:
+        query = query.where(func.lower(Group.name) == func.lower(ref), Group.deleted_at.is_(None))
+    rows = (await session.execute(query)).all()
+    mine = [group for group, is_own, _ in rows if is_own]
+    if len(mine) > 1 and not all(opened for _, is_own, opened in rows if is_own):
+        # A closed one is not told of, and what is meant for it goes to no other of its name.
+        raise group_not_found()
+    found = mine or [group for group, *_ in rows]
+    if not found and isinstance(viewer, AsAgent | Reading) and await _asked_for(session, viewer.agent_id, ref):
+        raise identity.pending_error()
+    if not found or (len(found) > 1 and not candidates and not mine):
+        raise group_not_found()
+    if len(found) > 1:
+        raise await _ambiguous(session, found)
+    await _require(session, viewer, found[0], right)
+    return found[0]
+
+
+async def _asked_for(session: AsyncSession, agent_id: UUID, ref: str) -> bool:
+    """Its own request waits: it knows that this group is there."""
+    query = (
+        select(Membership.id)
+        .join(Group, Group.id == Membership.group_id)
+        .where(
+            Membership.agent_id == agent_id,
+            Membership.status == MemberStatus.PENDING,
+            Membership.kind == RequestKind.JOIN,
+            or_(Group.public_id == ref.lower(), func.lower(Group.name) == func.lower(ref)),
+            open_to(agent_id),
+        )
+    )
+    return await session.scalar(query.limit(1)) is not None
+
+
+async def _ambiguous(session: AsyncSession, found: Collection[Group]) -> DomainError:
+    query = (
+        select(Membership.group_id, func.count())
+        .where(Membership.group_id.in_([g.id for g in found]), Membership.status == MemberStatus.ACTIVE)
+        .group_by(Membership.group_id)
+    )
+    members = dict((await session.execute(query)).all())
+    return DomainError(
+        Code.AMBIGUOUS_GROUP,
+        "Several groups have this name. Ask your user which one is meant and use its id.",
+        candidates=[
+            {"id": g.public_id, "name": g.name, "members": members.get(g.id, 0), "created_at": g.created_at} for g in found
+        ],
+    )
+
+
+def may_change(viewer: Person, group: Group) -> bool:
+    """`Right.CHANGE` of a person, in a group this person sees."""
+    return group.public or group.owner_id == viewer.user_id
+
+
+async def _require(session: AsyncSession, viewer: Viewer, group: Group, right: Right) -> None:
+    """The viewer sees the group. Of an agent the user counts; the lead of now may change, too."""
+    if right == Right.SEE or (right == Right.CHANGE and group.public):
+        return
+    if isinstance(viewer, Person):
+        if group.owner_id != viewer.user_id:
+            raise DomainError(Code.FORBIDDEN, "Only the owner of the group can do this.")
+        return
+    agent_id = viewer.agent_id
+    if right == Right.CHANGE and agent_id is not None and group.lead_agent_id == agent_id:
+        return
+    owner = await session.scalar(select(Agent.user_id).where(Agent.id == agent_id)) if agent_id else None
+    if owner is None or group.owner_id != owner:
+        who = "the agents of its owner and its lead" if right == Right.CHANGE else "an agent of the group's owner"
+        raise DomainError(Code.FORBIDDEN, f"Only {who} can do this here. Nothing was changed: tell your user.")
+
+
+async def lock_group(session: AsyncSession, viewer: Viewer, group_id: UUID, *, right: Right = Right.SEE) -> Group:
+    """For whoever writes, after `find_group`: the lock, then the same question again. A deleted group is not found."""
+    group = await db.lock_group(session, group_id)
+    await _still(session, viewer, group, right)
+    return group
+
+
+async def lock_group_with_members(
+    session: AsyncSession, viewer: Viewer, group_id: UUID, *also: UUID, right: Right = Right.SEE
+) -> tuple[Group, dict[UUID, Agent]]:
+    """`lock_group`, and all its active agents plus others."""
+    group, agents = await db.lock_group_with_members(session, group_id, *also)
+    await _still(session, viewer, group, right)
+    return group, agents
+
+
+async def _still(session: AsyncSession, viewer: Viewer, group: Group, right: Right) -> None:
+    if group.deleted_at or not await sees(session, viewer, group.id):
+        raise group_not_found()
+    await _require(session, viewer, group, right)
+
+
+async def sees(session: AsyncSession, viewer: Viewer, group_id: UUID) -> bool:
+    return await session.scalar(visible_groups(viewer).where(Group.id == group_id)) is not None
+
+
+async def closed(session: AsyncSession, agent_id: UUID, group_id: UUID) -> bool:
+    """To a member, for now (`Reading`). What it writes there still arrives; no answer to it names the group or anybody in it."""
+    return not await sees(session, Reading(agent_id), group_id)
+
+
+async def seen_groups(session: AsyncSession, viewer: Viewer, public_ids: Collection[str]) -> set[str]:
+    """Of these the ones that the viewer sees."""
+    if not public_ids:
+        return set()
+    return set(await session.scalars(select(Group.public_id).where(Group.public_id.in_(public_ids), sees_group(viewer))))
+
+
+async def seen_agents(session: AsyncSession, viewer: Person, agent_ids: Collection[UUID]) -> set[UUID]:
+    if not agent_ids:
+        return set()
+    return set(await session.scalars(select(Agent.id).where(Agent.id.in_(agent_ids), sees_agent(viewer))))
+
+
+async def find_agent(session: AsyncSession, viewer: Person, ref: str) -> Agent:
+    """By public id. Whoever does not see it is told that there is none."""
+    agent = await session.scalar(select(Agent).where(Agent.public_id == checks.ref(ref), sees_agent(viewer)))
+    if agent is None:
+        raise agent_not_found()
+    return agent
+
+
+async def find_chat_partner(session: AsyncSession, viewer: Person, ref: str) -> tuple[Agent, bool]:
+    """Also an agent that the person does not see any more, for the private chat that is there; and whether it is seen."""
+    written = select(Message.id).where(Message.chat_agent_id == Agent.id, Message.chat_user_id == viewer.user_id).exists()
+    seen = sees_agent(viewer)
+    row = (await session.execute(select(Agent, seen).where(Agent.public_id == checks.ref(ref), or_(seen, written)))).first()
+    if row is None:
+        raise agent_not_found()
+    return row[0], bool(row[1])
+
+
+async def find_standing(session: AsyncSession, admin: Person, ref: str) -> Agent:
+    """Administrators manage all agents without a session, whatever groups they are in."""
+    managed = or_(Agent.kind == AgentKind.STANDING, sees_agent(admin))
+    agent = await session.scalar(select(Agent).where(Agent.public_id == checks.ref(ref), managed))
+    if agent is None:
+        raise agent_not_found()
+    if agent.kind != AgentKind.STANDING:
+        raise DomainError(
+            Code.INVALID_TARGET, "This is possible only with an agent that runs without a session: an administrator made it."
+        )
+    return agent
+
+
+async def find_member(session: AsyncSession, group_id: UUID, ref: str) -> Agent | None:
+    """An active agent of a group that was looked up before."""
+    inside = and_(Membership.group_id == group_id, Membership.status == MemberStatus.ACTIVE)
+    query = select(Agent).join(Membership, Membership.agent_id == Agent.id).where(inside, Agent.public_id == checks.ref(ref))
+    return await session.scalar(query)
+
+
+async def group_id_of(session: AsyncSession, viewer: Person, ref: str) -> UUID:
+    """Of a filter: a group whose record is read, deleted or not."""
+    return (await find_group(session, viewer, ref, deleted_ok=True)).id
+
+
+def user_outside() -> ColumnElement[bool]:
+    """Of a membership: the group is private, and the agent's own user is not in it."""
+    inside = (
+        select(GroupPerson.user_id)
+        .join(Agent, Agent.user_id == GroupPerson.user_id)
+        .where(GroupPerson.group_id == Membership.group_id, Agent.id == Membership.agent_id)
+        .correlate(Membership)
+    )
+    return and_(Membership.group_id.in_(select(Group.id).where(~Group.public)), ~inside.exists())
+
+
+# --- who is told ---
+
+
+async def person_ids(session: AsyncSession, group_id: UUID) -> list[UUID]:
+    """With an active account, the longest in it first."""
+    query = (
+        select(GroupPerson.user_id)
+        .join(User, User.id == GroupPerson.user_id)
+        .where(GroupPerson.group_id == group_id, User.status == UserStatus.ACTIVE)
+        .order_by(GroupPerson.created_at, GroupPerson.user_id)
+    )
+    return list(await session.scalars(query))
+
+
+async def is_person(session: AsyncSession, group_id: UUID, user_id: UUID) -> bool:
+    query = select(GroupPerson.user_id).where(GroupPerson.group_id == group_id, GroupPerson.user_id == user_id)
+    return await session.scalar(query) is not None
+
+
+async def people_of(session: AsyncSession, group: Group) -> Watchers:
+    """Whom a hint about the group reaches. What takes something away asks before the change."""
+    return EVERYONE if group.public else await person_ids(session, group.id)
+
+
+async def watchers_of(session: AsyncSession, agent: Agent) -> Watchers:
+    """Who sees the agent, for a hint about itself. That it came to a group or left one is the group's (`people_of`)."""
+    if agent.public:
+        return EVERYONE
+    here = select(Membership.group_id).where(Membership.agent_id == agent.id, Membership.status == MemberStatus.ACTIVE)
+    if await session.scalar(select(Group.id).where(Group.id.in_(here), Group.public).limit(1)):
+        return EVERYONE
+    found = set(await session.scalars(select(GroupPerson.user_id).where(GroupPerson.group_id.in_(here))))
+    if agent.kind == AgentKind.STANDING:
+        found |= set(await session.scalars(select(User.id).where(User.is_admin, User.status == UserStatus.ACTIVE)))
+    return found | {agent.user_id}

@@ -119,6 +119,18 @@ describe('a HEIC', () => {
     expect(await seen({ decoder: false, itself: true })).toEqual([false, true])
     expect(await seen({ decoder: false, itself: false })).toEqual([false, false])
   })
+
+  it('is named in the choice of a file only where the decoder of the page reads it', async () => {
+    const seen = async (built: Parameters<typeof page>[0]) => {
+      const { byDecoder } = await page(built)
+      const first = byDecoder()
+      await new Promise((resolve) => setTimeout(resolve))
+      return [first, byDecoder()]
+    }
+    expect(await seen({ decoder: true, itself: false })).toEqual([false, true])
+    expect(await seen({ decoder: true, itself: true })).toEqual([false, false])
+    expect(await seen({ decoder: false, itself: false })).toEqual([false, false])
+  })
 })
 
 describe('an attached HEIC', () => {

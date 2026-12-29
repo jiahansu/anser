@@ -259,7 +259,10 @@ watch(
   () => state.value.items.at(-1)?.id,
   async (id, before) => {
     if (!id || !before || id === before || stepping) return
-    const added = state.value.items.slice(state.value.items.findIndex((message) => message.id === before) + 1)
+    const at = state.value.items.findIndex((message) => message.id === before)
+    // Gone with its group: ids are in the order of time.
+    const added = at < 0 ? state.value.items.filter((message) => message.id > before) : state.value.items.slice(at + 1)
+    if (!added.length) return
     const own = added.some((message) => message.mine)
     // By the place itself as well: the event of a scroll to the end may still be on its way.
     const follow = own || ((atEnd.value || (!!scroller.value && nearEnd(scroller.value))) && !answering())

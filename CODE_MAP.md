@@ -1,4 +1,4 @@
-# Yanshu (雁書)
+# Anser (雁書)
 
 - `backend/` (map) — the hub: web API, MCP endpoint, file links; PostgreSQL is its only state
 - `frontend/` (map) — the web page; also the image of nginx in front of the backend (`nginx.conf`)
@@ -13,6 +13,7 @@
 - `doc/ui/` — glossary of the English page, the product's mark; `doc/glossary_zh-CN.md` — of the Simplified Chinese one
 - `.agents/skills/backend-api-test/` — runner of the API test on the live stack; its `result.json` is the release gate
 - `.agents/skills/e2e-web-test/` — runner of the web test on the live stack; records one video per major item
+- `.agents/skills/deploy/` — a first installation led by the user's agent; `scripts/`: check beforehand, settings, Cloudflare's rules by API
 - `.githooks/` — `setup` switches on `guard`: no secret, nothing of `private/` in a commit or a push
 - `private/` — not in git: what belongs to one installation (`deploy/private.sh`)
 - `api_test/`, `e2e_test/` — not in git: evidence of runs

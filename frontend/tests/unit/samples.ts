@@ -106,6 +106,8 @@ export function group(id: string, over: Partial<GroupOut> = {}): GroupOut {
     last_message: null,
     unread: 0,
     deleted: false,
+    public: false,
+    owner: person('u-1', 'lin'),
     ...over,
   }
 }

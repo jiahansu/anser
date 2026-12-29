@@ -55,14 +55,14 @@ test('how the backups stand, what is there and where it lies', async ({ page, ph
   await failed.getByText('技術訊息').click()
   await expect(failed.getByText('Operation timed out')).toBeVisible()
 
-  await expect(row(page, '目的地')).toHaveText(/nas\s*使用中\s*剩餘 812 GB\s*\/srv\/backup\s*資料在 backup@nas\.example\.com:\/volume1\/yanshu\s*6 代，沒有加密/)
+  await expect(row(page, '目的地')).toHaveText(/nas\s*使用中\s*剩餘 812 GB\s*\/srv\/backup\s*資料在 backup@nas\.example\.com:\/volume1\/anser\s*6 代，沒有加密/)
   await expect(row(page, '目的地', 1)).toHaveText(/這台主機\s*剩餘 96 GB\s*0 代，沒有加密，和資料庫在同一個磁碟上/)
 })
 
 test('restoring and adding a destination: a command for the host, and no field for a place', async ({ page, context, mock }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const [nas, here] = (await read(mock)).targets
-  const key = 'ssh-ed25519 AAAAexample yanshu-backup'
+  const key = 'ssh-ed25519 AAAAexample anser-backup'
   await mock.do('backupHost', { targets: [nas, here, { ...nas, name: 'office', kind: 'ssh', place: 'backup@office.example.com:/backup', mounted_from: null, encrypted_to: 'age1qyqs', hard_links: false, key: { public: key, limited: true } }, { ...nas, name: 'old', place: '/srv/old', usable: false, same_disk: null }] })
   await page.goto(PATH)
   const copied = () => page.evaluate(() => navigator.clipboard.readText())
@@ -471,7 +471,7 @@ test.describe('no administrator', () => {
     await page.goto(PATH)
     await expect(main(page)).toContainText('只有管理員可以看備份。')
     expect(asked).toEqual([])
-    const headers = { 'X-Yanshu': '1' }
+    const headers = { 'X-Anser': '1' }
     const answers = [await mock.get('/api/admin/backup'), await page.request.patch('/api/admin/backup', { data: { keep: 9 }, headers }), await page.request.post('/api/admin/backup/run', { headers })]
     expect(answers.map((response) => response.status())).toEqual([403, 403, 403])
   })

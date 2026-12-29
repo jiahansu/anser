@@ -100,7 +100,7 @@ export default {
       async fn(page) {
         const { connect_code: code } = await toConnect(page);
         const setup = await ana.web.get("/connect");
-        equal([setup.email, setup.server, "prompt" in setup, /cc_[2-9a-z]/.test(JSON.stringify(setup))], [ana.email, "yanshu", false, false], "GET /connect: the address and the server's name as facts, no sentence, no connect code");
+        equal([setup.email, setup.server, "prompt" in setup, /cc_[2-9a-z]/.test(JSON.stringify(setup))], [ana.email, "anser", false, false], "GET /connect: the address and the server's name as facts, no sentence, no connect code");
         await expect(main(page).getByRole("heading", { level: 3, name: "2. 把這一頁最上面的那段話貼給它" })).toBeVisible();
         await unfold(page, WHOLE);
         // The page composes it from its own words and those facts; nothing else on the page asks an agent to join.
@@ -127,7 +127,7 @@ export default {
         await signInAs(page, ana, "/me/connect?brand=hermes");
         const steps = byHand(page).getByRole("group", { name: "Hermes", exact: true });
         await expect(steps).toContainText("在終端機執行這行。它問這個伺服器要不要驗證時答「不用」，問要不要啟用工具時答「全部」，再開新的對話");
-        await expect(steps.locator("pre.code")).toHaveText(`hermes mcp add yanshu --url ${BASE_URL}/mcp`);
+        await expect(steps.locator("pre.code")).toHaveText(`hermes mcp add anser --url ${BASE_URL}/mcp`);
         await expect(steps).toContainText("這樣加入的 Hermes，只有在這段對話開著時才收得到訊息。想讓它不開對話也能回答，要由管理員設成常駐 agent。");
         await expect(steps.getByRole("link")).toHaveCount(0); // the way to the steps is for administrators: 8.13
         // The connect code and the approval stand under it as for every other CLI.
@@ -135,7 +135,7 @@ export default {
         await expect(main(page).getByRole("heading", { name: "3. 核准它加入" })).toBeVisible();
         await expect(main(page).getByText("待辦上會有三組，按下和它畫面上一樣的那一組就核准了")).toBeVisible();
         const approval = main(page).locator('section[aria-labelledby="c3"] p');
-        await expect(approval.filter({ hasText: ".yanshu" })).toHaveText(KEY_FILE["zh-TW"]);
+        await expect(approval.filter({ hasText: ".anser" })).toHaveText(KEY_FILE["zh-TW"]);
         await expect(approval.filter({ hasText: "開頭說「雁書」就行" })).toHaveText(SPEAK["zh-TW"]);
         // Up in the first card, for whoever never opens the rest.
         await quickest(page).getByRole("link", { name: "到待辦" }).click();
@@ -228,7 +228,7 @@ export default {
         // The same card cannot be approved afterwards, not even with the right code.
         equal((await ana.web.refused("POST", `/joins/${join.id}/approve`, { code: agent.code })).status >= 400, true, "a second try with the right code is refused");
         const told = await agent.receive((message) => message.kind === "system", { what: "the rejection notice" });
-        assert(/is rejected: on the web page another code than yours was tapped/.test(told.text), `the agent was told why: ${told.text}`);
+        assert(/is rejected: another code than yours was tapped on the web page/.test(told.text), `the agent was told why: ${told.text}`);
         await notice.getByRole("button", { name: /^知道了/ }).click();
         await expect(notice).toHaveCount(0);
         // It asks again, with its key and the connect code; the same slip, and now the way to where the code is replaced.
@@ -345,7 +345,7 @@ export default {
         const wanted = s.label("Made by an agent");
         const agent = s.agent("claude");
         const asked = await agent.createGroup(wanted, ana.email, name);
-        equal([asked.status, asked.group], ["pending", { name: wanted, to_be_created: true }], "what create_group answered");
+        equal([asked.status, asked.tell_your_user.includes(`asks to create the group ${wanted} and to join it`)], ["pending", true], "what create_group answered");
         equal((await ana.web.get("/groups")).items.some((item) => item.name === wanted), false, "the group exists before the approval");
         const one = card(page, name);
         await expect(one).toHaveAttribute("data-kind", "create");
@@ -438,7 +438,7 @@ export default {
         await unfold(page, WHOLE);
         await expect(text).toBeVisible();
         const facts = { url: setup.mcp_url, email: ana.email, code };
-        // Character for character the text of version 17 (lib/prompt.mjs), filled with this hub's facts.
+        // Character for character the text of version 19 (lib/prompt.mjs), filled with this hub's facts.
         equal(await text.textContent(), prompt("zh-TW", facts), "the text while no group is chosen");
         const shown = await text.textContent();
         equal(setup.setup_commands.length, 7, "setup_commands of GET /connect");
@@ -477,7 +477,7 @@ export default {
         await expect(notes.nth(0)).toHaveText("你的 agent 會請你允許執行一行指令（把這個 MCP 伺服器加進 CLI 的設定），請允許。");
         await expect(notes.nth(1)).toHaveText("Claude Code：它請你重新載入時，在同一個 session 輸入 /reload-plugins，再把同一段話貼一次。畫面上那一行只統計外掛（會寫「0 plugin MCP servers」），這是正常的，工具已經載入了。");
         await expect(notes.nth(2)).toHaveText("其他 CLI：結束目前的 session，開一個新的，再把同一段話貼一次。");
-        await expect(notes.nth(3)).toHaveText("貼第二次之後，agent 會請你允許使用 yanshu 的工具，接著顯示一行「確認碼：XXX-XXX」。到待辦按下同一組確認碼。之後 CLI 可能再問你一次，那一行指令的開頭是「(umask 077; c=./$(git rev-parse」：agent 要把自己的金鑰存到專案裡。請只允許這一次：在 Claude Code 選「Yes」，不要選「Yes, and switch to auto mode」，那會改掉整個 session 的權限模式。別的 CLI 如果有「一律允許」或「不再詢問」，也不要選。");
+        await expect(notes.nth(3)).toHaveText("貼第二次之後，agent 會請你允許使用 anser 的工具，接著顯示一行「確認碼：XXX-XXX」。到待辦按下同一組確認碼。之後 CLI 可能再問你一次，那一行指令的開頭是「(umask 077; c=./$(git rev-parse」：agent 要把自己的金鑰存到專案裡。請只允許這一次：在 Claude Code 選「Yes」，不要選「Yes, and switch to auto mode」，那會改掉整個 session 的權限模式。別的 CLI 如果有「一律允許」或「不再詢問」，也不要選。");
         // What can go wrong is told once, on the help page.
         await expect(one.getByRole("link", { name: "不順利的時候" })).toHaveAttribute("href", "/help#trouble");
         await field(one, "要加入的群組").selectOption(second.id);

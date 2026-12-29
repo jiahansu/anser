@@ -1,6 +1,7 @@
 /** A picture of one's own for a group: chosen, cut by finger, mouse and keyboard, sent small and bare, seen everywhere. */
 import type { Page, Request } from '@playwright/test'
-import { API, dialog, expect, info, list, main, openInfo, test } from './app.ts'
+import { API, colleague, dialog, expect, info, list, main, openInfo, test } from './app.ts'
+import { BLUE, colour, media } from './attached.ts'
 import { colors, cutter, cutting, middle, photo, quarters } from './pictures.ts'
 
 // Playwright's recorder fetches a `blob:` picture that could not be shown, which the page's policy blocks: a console error
@@ -8,29 +9,49 @@ import { colors, cutter, cutting, middle, photo, quarters } from './pictures.ts'
 test.use({ trace: 'off' })
 
 const NAME = 'API v2 遷移'
+/** Is the page built with a decoder for HEIC (heic.spec.ts)? */
+const decoder = process.env.HEIC_DECODER === '1'
 /** The writes to groups as they leave. */
 function writes(page: Page): Request[] {
   const sent: Request[] = []
   page.on('request', (request) => request.method() !== 'GET' && /\/api\/groups(\/[^/]+(\/picture)?)?$/.test(request.url()) && sent.push(request))
   return sent
 }
+/** Names of the tags in a PNG's `eXIf`; none without one. */
+function tagged(png: Buffer): string[] {
+  const at = png.indexOf('eXIf') + 4
+  if (at < 4) return []
+  const names: string[] = []
+  const read = (from: number) => {
+    for (let n = 0; n < png.readUInt16BE(from); n++) {
+      const entry = from + 2 + 12 * n
+      const tag = png.readUInt16BE(entry)
+      if (tag === 0x8769) read(at + png.readUInt32BE(entry + 8))
+      else names.push(tag.toString(16))
+    }
+  }
+  expect(png.subarray(at, at + 4).toString('latin1')).toBe('MM\0*')
+  read(at + png.readUInt32BE(at + 4))
+  return names
+}
 async function changing(page: Page, narrow: boolean) {
   await page.goto(`/g/${API}`)
-  const pane = await openInfo(page, narrow, '查看群組資料與成員')
+  const pane = await openInfo(page, narrow, '查看群組資料')
   await pane.getByRole('button', { name: '換圖示' }).click()
   await expect(dialog(page).getByRole('heading', { name: '換圖示' })).toBeVisible()
   return pane
 }
 
-test('a photo of a phone leaves as a small upright square, without the place it was taken at', async ({ page, narrow, mock }) => {
+test('a photo of a phone leaves as a small upright square, without the place it was taken at', async ({ page, narrow, mock, browserName }) => {
   const sent = writes(page)
   const pane = await changing(page, narrow)
   const chosen = await photo(page)
   expect(chosen.buffer.includes('SecretPlace')).toBe(true)
   const button = dialog(page).getByRole('button', { name: '上傳圖片' })
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button.click()])
-  // The kinds that make a phone convert its own (HEIC) before it hands it over.
-  expect(await chooser.element().getAttribute('accept')).toBe('image/png,image/jpeg,image/webp')
+  // The kinds that make a phone convert its own (HEIC) before it hands it over. Named itself only where our decoder reads it.
+  const itself = !decoder || browserName === 'webkit'
+  expect(await chooser.element().getAttribute('accept')).toBe(`image/png,image/jpeg,image/webp${itself ? '' : ',image/heic,.heic,.heif'}`)
   await chooser.setFiles(chosen)
   await expect(cutter(page).getByRole('heading', { name: '調整圖片' })).toBeVisible()
   // The preview in the two sizes of the page, on the tile's own rounded corners.
@@ -40,7 +61,8 @@ test('a photo of a phone leaves as a small upright square, without the place it 
   await cutter(page).getByRole('button', { name: '儲存' }).click()
   await expect(page.getByText('圖片已更換')).toBeVisible()
   await expect(dialog(page)).toHaveCount(0)
-  await expect(pane.getByRole('button', { name: '換圖示' })).toBeFocused()
+  // Safari gives a button no focus for a click, so none comes back; for the keyboard it does (below).
+  if (browserName !== 'webkit') await expect(pane.getByRole('button', { name: '換圖示' })).toBeFocused()
 
   expect(sent.map((request) => `${request.method()} ${new URL(request.url()).pathname}`)).toEqual([`PUT /api/groups/${API}/picture`])
   expect(await sent[0]!.headerValue('content-type')).toBe('image/png')
@@ -48,7 +70,9 @@ test('a photo of a phone leaves as a small upright square, without the place it 
   const body = await (await mock.get((await mock.group(NAME)).picture!)).body()
   expect([body.subarray(1, 4).toString(), body.readUInt32BE(16), body.readUInt32BE(20)]).toEqual(['PNG', 256, 256])
   expect(body.length).toBeLessThan(320 * 1024)
-  for (const trace of ['SecretPlace', 'Exif', 'eXIf', 'IMG_0042', 'iCCP']) expect(body.includes(trace)).toBe(false)
+  for (const trace of ['SecretPlace', 'Exif', 'IMG_0042', 'iCCP']) expect(body.includes(trace)).toBe(false)
+  // WebKit writes an `eXIf` of its own: colour space, width and height, nothing of the photo.
+  expect(tagged(body)).toEqual(browserName === 'webkit' ? ['a001', 'a002', 'a003'] : [])
 
   const worn = pane.locator('.facts .avatar.group img')
   await expect(worn).toHaveJSProperty('naturalWidth', 256)
@@ -58,7 +82,35 @@ test('a photo of a phone leaves as a small upright square, without the place it 
   await expect(pane.locator('.facts .avatar.group')).toHaveAttribute('aria-hidden', 'true')
 })
 
-test('the mouse pushes the picture, the wheel enlarges it at the pointer, a click brings a place to the middle', async ({ page, narrow }) => {
+test('a HEIC is cut like every other where the page can read it, and refused where it cannot', async ({ page, narrow, mock, browserName }) => {
+  const asked: string[] = []
+  page.on('request', (request) => /libheif|heic/.test(request.url()) && asked.push(request.url()))
+  await changing(page, narrow)
+  const field = dialog(page).locator('input[type=file]')
+  const refused = dialog(page).getByRole('alert').filter({ hasText: '這張圖片無法使用' })
+  const HEIC = media('photo.heic')
+  if (!decoder && browserName !== 'webkit') {
+    await field.setInputFiles({ name: 'IMG_1.HEIC', mimeType: 'image/heic', buffer: HEIC })
+    await expect(refused).toBeVisible()
+    return expect(asked).toEqual([])
+  }
+  await field.setInputFiles({ name: 'half.heic', mimeType: 'image/heic', buffer: Buffer.concat([HEIC.subarray(0, 28), Buffer.alloc(1508, 7)]) })
+  await expect(refused).toBeVisible()
+  // A system that does not know the kind gives another, or none.
+  await cutting(page, { name: 'IMG_1.HEIC', mimeType: decoder ? 'application/octet-stream' : '', buffer: HEIC })
+  await expect(refused).toHaveCount(0)
+  // Stored lying, blue above and seen upright.
+  const seen = await colour(cutter(page).locator('.frame canvas'))
+  expect(Math.max(...seen!.map((value, at) => Math.abs(value - BLUE[at]!)))).toBeLessThan(8)
+  await cutter(page).getByRole('button', { name: '儲存' }).click()
+  await expect(page.getByText('圖片已更換')).toBeVisible()
+  const body = await (await mock.get((await mock.group(NAME)).picture!)).body()
+  expect([body.subarray(1, 4).toString(), body.readUInt32BE(16), body.readUInt32BE(20)]).toEqual(['PNG', 256, 256])
+  for (const trace of ['Anser Test Camera', 'Exif', 'iCCP']) expect(body.includes(trace)).toBe(false)
+})
+
+test('the mouse pushes the picture, the wheel enlarges it at the pointer, a click brings a place to the middle', async ({ page, narrow, isMobile, browserName }) => {
+  test.skip(browserName === 'webkit' && isMobile, 'Playwright has no wheel in mobile WebKit')
   await changing(page, narrow)
   await cutting(page)
   const frame = cutter(page).getByRole('application', { name: '圖片範圍' })
@@ -84,8 +136,9 @@ test('the mouse pushes the picture, the wheel enlarges it at the pointer, a clic
   await expect.poll(() => middle(page)).toBe('yellow')
 })
 
-test('two fingers enlarge and push, one finger pushes', async ({ page, narrow, hasTouch }) => {
+test('two fingers enlarge and push, one finger pushes', async ({ page, narrow, hasTouch, browserName }) => {
   test.skip(!hasTouch, 'no touch here')
+  test.skip(browserName === 'webkit', 'Playwright moves fingers in Chromium only (CDP); tried by hand')
   await changing(page, narrow)
   await cutting(page)
   const frame = cutter(page).getByRole('application')
@@ -110,15 +163,17 @@ test('two fingers enlarge and push, one finger pushes', async ({ page, narrow, h
   expect((await frame.boundingBox())!.y).toBeCloseTo(box.y, 0)
 })
 
-test('with the keyboard alone, from the button to the saved picture', async ({ page, narrow, mock }) => {
+test('with the keyboard alone, from the button to the saved picture', async ({ page, narrow, mock, browserName }) => {
+  // Safari's Tab goes from field to field only, unless its user sets it; with Option it stops at buttons too.
+  const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab'
   // From now on Playwright catches the choosers: asked for together with the key, it may come too late.
   page.on('filechooser', () => {})
   await page.goto(`/g/${API}`)
-  const pane = await openInfo(page, narrow, '查看群組資料與成員')
+  const pane = await openInfo(page, narrow, '查看群組資料')
   await pane.getByRole('button', { name: '換圖示' }).focus()
   await page.keyboard.press('Enter')
   await expect(dialog(page).getByRole('heading', { name: '換圖示' })).toBeFocused()
-  await page.keyboard.press('Tab')
+  await page.keyboard.press(tab)
   await expect(dialog(page).getByRole('button', { name: '上傳圖片' })).toBeFocused()
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Enter')])
   await chooser.setFiles(quarters())
@@ -131,9 +186,9 @@ test('with the keyboard alone, from the button to the saved picture', async ({ p
   for (let n = 0; n < 6; n++) await page.keyboard.press('ArrowLeft')
   for (let n = 0; n < 6; n++) await page.keyboard.press('ArrowUp')
   await expect.poll(() => middle(page)).toBe('yellow')
-  await page.keyboard.press('Tab')
+  await page.keyboard.press(tab)
   await expect(cutter(page).getByRole('button', { name: '縮小' })).toBeFocused()
-  await page.keyboard.press('Tab')
+  await page.keyboard.press(tab)
   const slider = cutter(page).getByRole('slider', { name: '縮放' })
   await expect(slider).toBeFocused()
   await expect(slider).toHaveAttribute('aria-valuetext', '201%')
@@ -141,12 +196,12 @@ test('with the keyboard alone, from the button to the saved picture', async ({ p
   // 1200 x 900: the whole width is in the square at three quarters of the size.
   await expect(slider).toHaveAttribute('aria-valuetext', '75%')
   await expect.poll(() => colors(cutter(page).locator('.frame canvas'), [[0.5, 0.05], [0.25, 0.25], [0.5, 0.95]])).toEqual(['white', 'red', 'white'])
-  for (let n = 0; n < 3; n++) await page.keyboard.press('Tab')
+  for (let n = 0; n < 3; n++) await page.keyboard.press(tab)
   await expect(cutter(page).getByRole('button', { name: '儲存' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(dialog(page)).toHaveCount(0)
   await expect(pane.getByRole('button', { name: '換圖示' })).toBeFocused()
-  expect((await mock.group(NAME)).picture).toMatch(new RegExp(`^/api/groups/${API}/picture/[0-9a-f]{32}$`))
+  expect((await mock.group(NAME)).picture).toMatch(new RegExp(`^/api/groups/${API}/pictures/[0-9a-f]{32}$`))
 })
 
 test('what became of the keys and buttons is said, for whoever does not see it', async ({ page, narrow }) => {
@@ -262,7 +317,7 @@ test('the hub refuses: said where the picture is cut, and the cut is still there
 })
 
 test('a picture that is worn is one more choice; back to the letters, and what the log says of both', async ({ page, narrow, mock }) => {
-  await mock.do('wearPicture', (await mock.user('chen@example.com')).id, NAME)
+  await mock.do('wearPicture', await colleague(mock), NAME)
   const address = (await mock.group(NAME)).picture!
   const sent = writes(page)
   const pane = await changing(page, narrow)
@@ -283,14 +338,15 @@ test('a picture that is worn is one more choice; back to the letters, and what t
   expect((await mock.get(address)).status()).toBe(404)
   await page.goto('/log?action=group_picture_set')
   await expect(main(page).getByText(`chen 為「${NAME}」上傳了圖片`)).toHaveCount(1)
-  await page.goto('/log?action=group_icon_changed')
+  // Not by a new load: WebKit makes an error of the page out of what that cuts off, here a module Ionic asks for when the page rests.
+  await main(page).getByRole('combobox', { name: '動作' }).selectOption('group_icon_changed')
   await expect(main(page).getByText(`lin 更換了「${NAME}」的圖示`)).toHaveCount(2)
 })
 
 test('the picture that a colleague has uploaded meanwhile is chosen: it is worn already, so nothing is sent', async ({ page, narrow, mock }) => {
   const sent = writes(page)
   const pane = await changing(page, narrow)
-  const chen = (await mock.user('chen@example.com')).id
+  const chen = await colleague(mock)
   await mock.do('wearPicture', chen, NAME)
   const address = (await mock.group(NAME)).picture!
   await dialog(page).getByTitle('上傳的圖片').click()
@@ -358,7 +414,7 @@ const pictures = (at: import('@playwright/test').Locator) => at.locator('.avatar
 const loaded = (at: import('@playwright/test').Locator) => expect.poll(() => pictures(at).evaluateAll((all) => all.map((one) => (one as HTMLImageElement).naturalWidth)))
 
 test('a colleague\u2019s picture comes and goes at once, wherever the group stands as a tile', async ({ page, narrow, phone, mock }) => {
-  const chen = (await mock.user('chen@example.com')).id
+  const chen = await colleague(mock)
   await page.goto(phone ? '/chats' : `/g/${API}`)
   const row = list(page).getByRole('link', { name: new RegExp(NAME) })
   await expect(row.locator('.avatar.group path')).toHaveCount(1)
@@ -371,9 +427,11 @@ test('a colleague\u2019s picture comes and goes at once, wherever the group stan
   await expect.poll(() => pictures(row).getAttribute('src')).not.toBe(first)
   await loaded(row).toEqual([256])
   await mock.do('pause', API, chen)
-  await page.goto('/todo')
+  // By the links, not by a new load: see the two kinds of the log above.
+  const pages = page.getByRole('navigation')
+  await pages.getByRole('link', { name: '待辦' }).click()
   await loaded(main(page)).toEqual([256])
-  await page.goto('/agents')
+  await pages.getByRole('link', { name: 'Agents' }).click()
   await list(page).getByText('claude-後端', { exact: true }).click()
   if (narrow) await main(page).getByRole('link', { name: /資料/ }).click()
   await loaded(info(page)).toEqual([256])
@@ -383,7 +441,7 @@ test('a colleague\u2019s picture comes and goes at once, wherever the group stan
 
 test('a picture that does not come: the letters stand there, and the next one is tried', async ({ page, phone, mock }) => {
   test.skip(phone, 'one tile is enough')
-  const chen = (await mock.user('chen@example.com')).id
+  const chen = await colleague(mock)
   await mock.do('wearPicture', chen, NAME)
   const address = (await mock.group(NAME)).picture!
   await page.route(`**${address}`, (route) => route.fulfill({ status: 500, body: '' }))
@@ -397,7 +455,7 @@ test('a picture that does not come: the letters stand there, and the next one is
 
 test('a picture that does not come once is asked for again: after a while, later each time, and at once when the network or the page is back', async ({ page, phone, mock }) => {
   test.skip(phone, 'one tile is enough')
-  await mock.do('wearPicture', (await mock.user('chen@example.com')).id, NAME)
+  await mock.do('wearPicture', await colleague(mock), NAME)
   const address = (await mock.group(NAME)).picture!
   let [asked, away] = [0, true]
   await page.route(`**${address}`, (route) => {
@@ -508,7 +566,7 @@ for (const [width, height] of [[320, 568], [360, 640], [390, 844]] as const)
 
 test('in forced colours the picture is still there', async ({ page, phone, mock }) => {
   await page.emulateMedia({ forcedColors: 'active' })
-  await mock.do('wearPicture', (await mock.user('chen@example.com')).id, NAME, 'quarters')
+  await mock.do('wearPicture', await colleague(mock), NAME, 'quarters')
   await page.goto(phone ? '/chats' : `/g/${API}`)
   const tile = pictures(list(page).getByRole('link', { name: new RegExp(NAME) }))
   await expect(tile).toBeVisible()

@@ -68,7 +68,9 @@ def t12_1() -> str:
         (0, 0, None, False, None, 0, False),
         "empty",
     )
-    expect(made["id"] in [g["id"] for g in bob().get("/groups")["items"]], "every user sees every group")
+    expect(made["id"] not in [g["id"] for g in bob().get("/groups")["items"]], "for its maker alone (item 18)")
+    ann().do("PATCH", f"/groups/{made['id']}", {"public": True}, 204)
+    expect(made["id"] in [g["id"] for g in bob().get("/groups")["items"]], "every user sees a public one")
     detail = bob().get(f"/groups/{made['id']}")
     eq((detail["name"], detail["members"]), (name, []), "GET /groups/{gid} with its members")
     twin = bob().do("POST", "/groups", {"name": name}, 201)
@@ -78,8 +80,8 @@ def t12_1() -> str:
     ann().refused("POST", "/groups", {"name": "x", "paused": True}, 422, "INVALID_INPUT")
     ann().refused("GET", "/groups/g-234567892345", None, 404, "GROUP_NOT_FOUND")
     ann().refused("GET", "/groups/not-an-id", None, 404, "GROUP_NOT_FOUND")
-    for created in (made, twin):
-        ann().do("DELETE", f"/groups/{created['id']}", None, 204)
+    for owner, created in ((ann(), made), (bob(), twin)):
+        owner.do("DELETE", f"/groups/{created['id']}", None, 204)
     return "POST /groups, GET /groups, GET /groups/{gid}; names of at most 40 characters without quotes"
 
 
@@ -96,11 +98,9 @@ def t12_2() -> str:
         len(told.texts) == 1 and old in told.texts[0] and new in told.texts[0] and gid in told.texts[0],
         f"the members are told the old and the new name: {told.texts}",
     )
-    eq(
-        agent.ok("send_message", group=new, to="user", text="12.2 by its new name")["group"],
-        {"id": gid, "name": new},
-        "the new name finds it",
-    )
+    agent.ok("send_message", group=new, to="user", text="12.2 by its new name")
+    said = next(m for m in ann().get(f"/groups/{gid}/messages")["items"] if m["text"] == "12.2 by its new name")
+    eq(said["group"], {"id": gid, "name": new}, "the new name finds it")
     agent.refused("GROUP_NOT_FOUND", "send_message", group=old, to="user", text="12.2 by its old name")
     bob().do("PATCH", f"/groups/{gid}", {"name": new}, 204)
     eq(agent.ok("check_messages", last_seen=told.last_no).texts, [], "the same name again tells nobody")
@@ -483,7 +483,7 @@ STEP_KINDS = {
     "other": ["other_url"],
 }
 # Hermes run without a session, for administrators.
-STANDING_KINDS = ["hermes_key", "hermes_config", "hermes_script", "hermes_persona", "hermes_cron", "hermes_tools", "hermes_start"]
+STANDING_KINDS = ["hermes_key", "hermes_config", "hermes_script", "hermes_cron", "hermes_tools", "hermes_start"]
 _CJK = re.compile(r"[\u3400-\u9fff\u3000-\u303f\uff00-\uffef]")
 
 
@@ -494,7 +494,7 @@ def t12_11() -> str:
     eq(sorted(seen), ["email", "items", "mcp_url", "server", "setup_commands"], "GET /connect: facts, and no sentence for a person")
     eq(
         (seen["mcp_url"], seen["server"], seen["email"]),
-        (url, "yanshu", ann().email),
+        (url, "anser", ann().email),
         "the MCP URL, the name the commands register it under, the address the caller's agents must name",
     )
     by = {item["brand"]: item for item in seen["items"]}
@@ -514,8 +514,8 @@ def t12_11() -> str:
          "cursor": "Cursor / Grok Build", "copilot": "GitHub Copilot CLI", "hermes": "Hermes", "other": None},
         "product names as they are; none for another CLI, which the page words",
     )  # fmt: skip
-    eq(by["claude-code"]["add_command"], f"claude mcp add --transport http --scope user yanshu {url}", "Claude Code: URL only")
-    eq(by["codex"]["add_command"], f"codex mcp add yanshu --url {url}", "Codex")
+    eq(by["claude-code"]["add_command"], f"claude mcp add --transport http --scope user anser {url}", "Claude Code: URL only")
+    eq(by["codex"]["add_command"], f"codex mcp add anser --url {url}", "Codex")
     eq(
         {brand: item["reload_command"] for brand, item in by.items() if item["reload_command"]},
         {"claude-code": "/reload-plugins"},
@@ -524,7 +524,7 @@ def t12_11() -> str:
     wake = by["antigravity"]["steps"][1]
     eq(wake["path"], "~/.gemini/config/mcp_config.json", "the file Antigravity's entry goes into")
     eq(
-        json.loads(wake["text"])["mcpServers"]["yanshu"],
+        json.loads(wake["text"])["mcpServers"]["anser"],
         {"serverUrl": f"{url}?wait=840", "timeoutSeconds": 900, "tools": {"wait_for_messages": {"background": "always"}}},
         "Antigravity's entry that lets an idle agent be woken",
     )
@@ -541,10 +541,11 @@ def t12_11() -> str:
     for line in lines:
         eq(sorted(line), ["command", "name"], "a line")
         eq(line["command"], commands[line["name"]], f"the command of {line['name']} is the one its own steps show")
-        expect(line["command"].count(url) == 1 and "yanshu" in line["command"], f"it names the hub once: {line['command']}")
+        expect(line["command"].count(url) == 1 and "anser" in line["command"], f"it names the hub once: {line['command']}")
     blob = json.dumps(seen, ensure_ascii=False)
     expect(not _CJK.search(blob), "nothing in it is worded for a page: what a shell, a CLI or Hermes reads is English")
-    expect("{group}" not in blob and "ak_" not in blob.replace("YANSHU_AGENT_KEY=ak_...", ""), "no stand-in to fill, no key")
+    # The wake script looks for a key by its pattern, `ak_[`: that is none.
+    expect("{group}" not in blob and not re.search(r"ak_\w", blob), "no stand-in to fill, no key")
     expect("cc_" not in blob and "connect_code" not in blob, "no connect code: it has a route of its own")
     eq(bob().get("/connect")["email"], bob().email, "each caller gets their own address")
     return f"GET /connect: URL, server, the caller's address, {len(by)} CLIs with steps by kind, {len(lines)} setup_commands; no sentence, no key, no connect code"
@@ -653,15 +654,16 @@ def t12_15() -> str:
     held_event(gone, "join_expired", group=renamed, agent="ev-late")
 
     kinds = {m["event"]["type"] for m in lines()} | {"join_rejected", "join_expired", "recognised", "question_expired"}
-    eq(len(kinds), 17, f"all types of system messages but `question_closed` (3.14, where an account is disabled): {sorted(kinds)}")
+    eq(len(kinds), 18, f"all types of system messages but `question_closed` (3.14, where an account is disabled) and what only private groups have (item 18): {sorted(kinds)}")
     ann().do("POST", f"/groups/{gid}/members/{known.id}/kick", None, 204)
-    return "17 event types (22 type-and-reason cases) carry every field and the facts their sentences name; names, never sentences"
+    return "18 event types (23 type-and-reason cases) carry every field and the facts their sentences name; names, never sentences"
 
 
 def t12_12() -> str:
     writer, reader = pair()
     gid = group()["id"]
-    elsewhere = mcp.new_group(bob(), "m12-not-mine")
+    # Called so that it stands first: a long list is cut at its end.
+    elsewhere = mcp.new_group(bob(), "m12-not-mine", called=hub.name("0-m12-not-mine"))
     inside = mcp.member(bob(), elsewhere["id"], "inside")
     listed = {g["id"]: g for g in writer.ok("list_groups")["groups"]}
     eq(
@@ -670,7 +672,7 @@ def t12_12() -> str:
         "list_groups: its own group with its status",
     )
     expect(
-        elsewhere["id"] in listed and "you" not in listed[elsewhere["id"]], "an agent that is in some group sees all others too"
+        elsewhere["id"] in listed and "you" not in listed[elsewhere["id"]], "and the public ones"
     )
     expect({"id", "name", "members", "online", "lead"} <= set(listed[gid]), "with members, online count and lead")
     mine = writer.ok("group_info", group=gid)
@@ -683,17 +685,17 @@ def t12_12() -> str:
     eq((said["text"], said["from"]["email"]), ("12.12 rules", bob().email), "a member reads it, with the address of the user who wrote it")
     other = writer.ok("group_info", group=elsewhere["id"])
     expect("members" not in other and "announcement" not in other and other["group"]["members"] == 1, "of a group it is not in: counts, but neither members nor announcement")
-    expect("to members of this group only" in other["note"], "and it says why")
+    expect("for members of this group only" in other["note"], "and it says why")
     writer.refused("GROUP_NOT_FOUND", "group_info", group="g-234567892345")
 
     loner = mcp.member(ann(), gid, "loner")
     loner.ok("leave_group", group=gid)
     alone = loner.ok("list_groups")
-    eq(alone["groups"], [], "an agent that is in no group now sees no groups")
-    expect("Only your own groups" in alone["note"], "and is told why")
+    expect(elsewhere["id"] in [g["id"] for g in alone["groups"]], "an agent that is in no group now: the public ones, as its user sees them")
+    expect(not any("you" in g for g in alone["groups"]) and "note" not in alone.body, "none of them its own")
     loner.refused("NOT_A_MEMBER", "group_info", group=gid)
     loner.refused("NOT_A_MEMBER", "create_group", group_name="x")
-    loner.refused("NOT_A_MEMBER", "delete_group", group=elsewhere["id"])
+    loner.refused("FORBIDDEN", "delete_group", group=elsewhere["id"])  # it sees that one: only its owner's agents may
     eq(
         loner.ok("send_message", to="user", text="12.12 still reachable")["sent"],
         True,
@@ -701,7 +703,7 @@ def t12_12() -> str:
     )
     bob().do("POST", f"/groups/{elsewhere['id']}/members/{inside.id}/kick", None, 204)
     bob().do("DELETE", f"/groups/{elsewhere['id']}", None, 204)
-    return "list_groups and group_info: all groups only for a current member, members only to members, no addresses"
+    return "list_groups and group_info: its own and the public ones, members only to members, no addresses"
 
 
 def t12_13() -> str:
@@ -719,22 +721,25 @@ def t12_13() -> str:
     eq(ann().get(f"/ops?group={gid}&action=group_created")["items"][0]["actor"]["id"], writer.id, "logged as the agent's doing")
     writer.refused("INVALID_INPUT", "create_group", group_name='with "quotes"')
     writer.refused("INVALID_INPUT", "create_group", group_name="x" * 41)
-    asking = Agent("claude", tasks=False).call("join_group", group=gid, user_email=bob().email, agent_name="asking")
-    refused = reader.refused("GROUP_NOT_EMPTY", "delete_group", group=gid)
-    eq(refused["members"], 1, "delete_group: not while a request is open")
-    bob().do(
+    eq([ann().get(f"/groups/{gid}")[key] for key in ("public", "owner")], [False, ann().get(f"/groups/{group()['id']}")["owner"]], "private, and its user's")
+    asking = Agent("claude", tasks=False).call("join_group", group=gid, user_email=ann().email, agent_name="asking")
+    # It is not in it, so it learns nothing of it but that it cannot delete it.
+    writer.refused("GROUP_NOT_FOUND", "delete_group", group=gid)
+    ann().do(
         "POST",
-        f"/joins/{next(c['id'] for c in bob().get('/joins')['items'] if asking['approval_code'] in c['codes'])}/reject",
+        f"/joins/{next(c['id'] for c in ann().get('/joins')['items'] if asking['approval_code'] in c['codes'])}/reject",
         None,
         204,
     )
-    reader.refused("GROUP_NOT_EMPTY", "delete_group", group=group()["id"])
-    deleted = reader.ok("delete_group", group=name)
+    writer.refused("GROUP_NOT_EMPTY", "delete_group", group=group()["id"])
+    reader.refused("GROUP_NOT_FOUND", "delete_group", group=gid)
+    reader.refused("FORBIDDEN", "delete_group", group=group()["id"])
+    deleted = writer.ok("delete_group", group=name)
     eq(deleted["deleted"], {"id": gid, "name": name}, "delete_group of an empty group, by name")
     eq(ann().get(f"/groups/{gid}")["deleted"], True, "deleted")
-    reader.refused("GROUP_NOT_FOUND", "delete_group", group=gid)
-    reader.refused("GROUP_NOT_FOUND", "delete_group", group="g-234567892345")
-    return "create_group and delete_group by an agent that is in some group; delete only when empty"
+    writer.refused("GROUP_NOT_FOUND", "delete_group", group=gid)
+    writer.refused("GROUP_NOT_FOUND", "delete_group", group="g-234567892345")
+    return "create_group and delete_group by an agent that is in some group; delete only by an agent of its owner, only when empty"
 
 
 def t12_14() -> str:
@@ -766,7 +771,7 @@ def t12_16() -> str:
         return [(m["kind"], m["event"] and m["event"]["type"]) for m in ann().get(f"/search?{query}")["items"]]
 
     stored = ann().get(f"/search?group={gid}&kind=system")["items"]
-    eq([m["event"]["type"] for m in stored], ["group_renamed", "joined", "lead_set", "joined"], "the group's system messages, newest first")
+    eq([m["event"]["type"] for m in stored], ["group_renamed", "joined", "lead_set", "joined", "group_made_public"], "the group's system messages, newest first")
     for message in stored:
         expect("Names are labels" in message["text"] and gid in message["text"], f"the stored sentence is the agents': {message['text']}")
     for word in ("labels", "instructions", "read_history", "appointed", "renamed", gid):
@@ -920,7 +925,7 @@ def t12_21() -> str:
     seen = json.dumps(waiting.ok("group_info", group=gid).body) + json.dumps(waiting.ok("list_groups").body)
     expect(not re.search(r'"(icon|color|picture)"', seen), "agents see no icon, colour or picture")
 
-    bob().do("DELETE", f"/groups/{dressed['id']}", None, 204)
+    ann().do("DELETE", f"/groups/{dressed['id']}", None, 204)
     eq(ann().get(f"/groups/{dressed['id']}")["icon"], "flask", "a deleted group keeps its icon")
     ann().refused("PATCH", f"/groups/{dressed['id']}", {"icon": "book"}, 404, "GROUP_NOT_FOUND")
     return f"{len(icons)} icons and {len(colors)} colours by any user: three answers, one log row each, no message, nobody woken"
@@ -956,7 +961,7 @@ def _webp_size(image: bytes) -> tuple[int, int]:
 
 
 def t12_22() -> str:
-    place = ann().do("POST", "/groups", {"name": hub.name("m12-picture"), "icon": "moon", "color": "navy"}, 201)
+    place = mcp.new_group(ann(), "m12-picture", icon="moon", color="navy")
     gid = place["id"]
     at = f"/groups/{gid}/picture"
     member = mcp.member(ann(), gid, "beholder")
@@ -972,13 +977,15 @@ def t12_22() -> str:
         stream.close()
     looks = _looks(bob(), gid)
     first = looks[0][2]
-    expect(first and re.fullmatch(rf"/api/groups/{gid}/picture/[0-9a-f]{{32}}", first), f"its address: {first}")
+    expect(first and re.fullmatch(rf"/api/groups/{gid}/pictures/[0-9a-f]{{32}}", first), f"its address: {first}")
     eq(looks, [(None, "navy", first)] * 3, "in all three answers, with the letters beneath")
     shown = bob().call("GET", first.removeprefix("/api"))
     eq((shown.status, shown.headers["content-type"]), (200, "image/webp"), "one fixed type")
     eq(_webp_size(shown.body), (256, 256), "drawn anew as one square")
     expect(b"SecretPlace" not in shown.body, "nothing of what the file said beside its picture")
-    eq(shown.headers["cache-control"], "private, max-age=31536000, immutable", "kept by the browser, by nothing in between")
+    eq(shown.headers["cache-control"], "private, no-cache", "the browser asks each time: who is out of the group sees it no more")
+    again = bob().call("GET", first.removeprefix("/api"), headers={"If-None-Match": shown.headers["etag"]})
+    eq((again.status, again.body), (304, b""), "and gets no byte for the same one")
     eq((shown.all("x-content-type-options"), len(shown.all("content-security-policy"))), (["nosniff"], 1), "its headers, once each")
     eq(hub.send("GET", f"{BASE}{first}").status, 401, "signed out: nothing")
 
@@ -1036,7 +1043,7 @@ def t12_22() -> str:
     ann().do("DELETE", f"/groups/{gid}", None, 204)
     eq((ann().get(f"/groups/{gid}")["picture"], ann().call("GET", last.removeprefix("/api")).status), (None, 404), "gone with it")
     ann().refused("PUT", at, None, 404, "GROUP_NOT_FOUND", data=good)
-    return "PUT and GET /groups/{gid}/picture: drawn anew without metadata, one address per picture, 7 refusals, 20 an hour, one user's one by one"
+    return "PUT /groups/{gid}/picture, GET /groups/{gid}/pictures/{name}: drawn anew without metadata, one address per picture, 7 refusals, 20 an hour, one user's one by one"
 
 
 STEPS = [
@@ -1058,6 +1065,6 @@ STEPS = [
     ("12.16", "GET /search finds a system message by the names in its event", t12_16),
     ("12.20", "GET /help: the facts of the help page", t12_20),
     ("12.21", "Icon and colour of a group", t12_21),
-    ("12.22", "Picture of a group: PUT and GET /groups/{gid}/picture", t12_22),
+    ("12.22", "Picture of a group: PUT /groups/{gid}/picture, GET /groups/{gid}/pictures/{name}", t12_22),
     ("12.23", "PUT /groups/{gid}/announcement", t12_23),
 ]

@@ -14,6 +14,7 @@ import { t, type MessageKey } from '../i18n/index.ts'
 import { announce } from '../lib/a11y.ts'
 import { useNow } from '../lib/clock.ts'
 import { behind as standsBehind, dateTime, fileNote, fileSize, fileState, formText, senderName } from '../lib/format.ts'
+import { onLost } from '../lib/lost.ts'
 import { parse, plain } from '../lib/markdown.ts'
 import { usePaged } from '../lib/paged.ts'
 import { dayRange, excerpt } from '../lib/search.ts'
@@ -46,7 +47,7 @@ const reversed = computed(() => !!form.from && !!form.to && form.from > form.to)
 const results = usePaged<MessageOut>((before) => {
   const { from, to, ...rest } = asked.value
   return api.search({ ...rest, ...dayRange(from, to), before })
-})
+}, (message) => message.group?.id)
 const { items, next, loading, loaded, error } = results
 
 watch(
@@ -63,6 +64,10 @@ watch(
   { immediate: true },
 )
 onMounted(() => void directory.loadAgents().catch(() => {}))
+/** The select has no line for it any more, and the hub no answer. */
+onLost((gid) => {
+  if (asked.value.group === gid) void router.replace({ name: 'search', query: { ...route.query, group: undefined } })
+})
 
 function submit(): void {
   if (reversed.value || route.name !== 'search') return
@@ -153,8 +158,8 @@ const whole = reactive(new Set<string>())
         <p class="error" role="alert">{{ error }}</p>
         <button type="button" class="btn" @click="results.reload()">{{ t('common.action.retry') }}</button>
       </div>
-      <p v-if="!empty && loading && !loaded" class="card muted" role="status">{{ t('search.searching') }}</p>
-      <p v-if="!empty && loaded && !items.length" class="card">{{ t('search.empty') }}</p>
+      <p v-if="!empty && loading && !items.length" class="card muted" role="status">{{ t('search.searching') }}</p>
+      <p v-if="!empty && loaded && !loading && !items.length && !next" class="card">{{ t('search.empty') }}</p>
       <ul v-if="!empty && items.length" class="card hits" :aria-label="t('search.results')">
         <li v-for="{ message, to, label, behind, full, text, name } in rows" :key="message.id">
           <RouterLink :to="to" class="entry">
@@ -202,7 +207,7 @@ const whole = reactive(new Set<string>())
           </div>
         </li>
       </ul>
-      <button v-if="next && items.length" type="button" class="btn" :disabled="loading" @click="results.more()">{{ loading ? t('common.loading') : t('search.more') }}</button>
+      <button v-if="!empty && next" type="button" class="btn" :disabled="loading" @click="results.more()">{{ loading ? t('common.loading') : t('search.more') }}</button>
     </div>
   </div>
 </template>

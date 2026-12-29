@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Where an agent runs. Its computer's name: for everybody. Address and session: for its own user and admins, folded, so that a
+/** Where an agent runs. Its computer's name: for whoever sees the agent. Address and session: for its own user and admins, folded, so that a
     picture of the page gives nothing away. Those two also read why the hub does not know something; nobody else gets a word
     of it (who sees what: the help page). The values are claims of others: text only. */
 import { computed, onScopeDispose, ref, watch } from 'vue'

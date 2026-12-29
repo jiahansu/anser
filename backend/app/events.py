@@ -8,10 +8,11 @@ import asyncio
 import contextlib
 import json
 import logging
-from collections.abc import AsyncIterator, Hashable, Iterable, Iterator
+from collections.abc import AsyncIterator, Collection, Hashable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import Enum, StrEnum
+from itertools import batched
 from typing import Any
 from uuid import UUID
 
@@ -24,10 +25,21 @@ from app.settings import get_settings
 
 log = logging.getLogger(__name__)
 
-_WAKE = "yanshu_wake"
-_HINT = "yanshu_hint"
+_WAKE = "anser_wake"
+_HINT = "anser_hint"
 _HEARTBEAT = 30.0
 _MAX_PENDING_HINTS = 200
+# PostgreSQL refuses a payload of 8,000 bytes, and the message with it: one id takes 39.
+_USERS_PER_HINT = 150
+
+
+class _Everyone(Enum):
+    EVERYONE = "*"
+
+
+# Every active user: a word of its own, for a forgotten argument must not reach them (services/access.py says who else).
+EVERYONE = _Everyone.EVERYONE
+type Watchers = Collection[UUID] | _Everyone
 
 
 class HintType(StrEnum):
@@ -68,16 +80,16 @@ async def send_hint(
     session: AsyncSession,
     kind: HintType,
     *,
+    users: Watchers,
     id: str | UUID | None = None,
     group_id: str | None = None,
     agent_id: str | None = None,
-    users: Iterable[UUID] | None = None,
 ) -> None:
-    """`users=None` reaches every active user."""
     payload: dict[str, Any] = {"t": kind, "i": str(id) if id else None, "g": group_id, "a": agent_id}
-    if users is not None:
-        payload["u"] = [str(u) for u in users]
-    await session.execute(select(func.pg_notify(_HINT, json.dumps(payload, separators=(",", ":")))))
+    pieces = ["*"] if users is EVERYONE else batched(sorted(map(str, users)), _USERS_PER_HINT, strict=False)  # type: ignore[arg-type]
+    for piece in pieces:
+        body = payload | {"u": piece}
+        await session.execute(select(func.pg_notify(_HINT, json.dumps(body, separators=(",", ":")))))
 
 
 async def account_changed(session: AsyncSession, user_id: UUID) -> None:
@@ -96,10 +108,11 @@ class HintStream:
         self._signal = asyncio.Event()
         self._closed = False
 
-    def wants(self, kind: HintType, users: list[str] | None) -> bool:
+    def wants(self, kind: HintType, users: Collection[str]) -> bool:
+        """`users`: ids, or `*`."""
         if not self.active and kind != HintType.ME:
             return False
-        return self.active if users is None else str(self.user_id) in users
+        return self.active if users == "*" else str(self.user_id) in users
 
     def push(self, *hints: Hint) -> None:
         self._pending.update(dict.fromkeys(hints))
@@ -247,7 +260,7 @@ class EventHub:
         # Whatever was notified while nobody listened.
         self._wake_all_agents()
         for stream in self._streams:
-            stream.push(*(hint for hint in RESYNC if stream.wants(hint.type, None) or hint.type == HintType.ME))
+            stream.push(*(hint for hint in RESYNC if stream.wants(hint.type, "*") or hint.type == HintType.ME))
         while not lost.is_set():
             try:
                 await asyncio.wait_for(lost.wait(), _HEARTBEAT)
@@ -268,7 +281,7 @@ class EventHub:
         data = json.loads(str(payload))
         hint = Hint(HintType(data["t"]), data["i"], data["g"], data["a"])
         for stream in self._streams:
-            if stream.wants(hint.type, data.get("u")):
+            if stream.wants(hint.type, data["u"]):
                 stream.push(hint)
                 if data.get("end"):
                     stream.close()

@@ -8,7 +8,7 @@
 # it is copied hours later. A stage that could not be copied waits (stage_waits), and is a whole backup on this host meanwhile.
 # Needs from backup.sh: in_db <command>... (docker exec -i into the db container), seal <recipient> (the age container),
 # PIECES (backup_pieces.pl as text), KEY, BACKUPS, DBDIR (a folder in the db container that only runs use), HUB (the
-# folder with .env and secrets/), SECRET (YANSHU_KEY_SECRET).
+# folder with .env and secrets/), SECRET (ANSER_KEY_SECRET).
 # shellcheck disable=SC2001,SC2153
 STAGE=$BACKUPS/stage NEW=$BACKUPS/stage.new MADE=$BACKUPS/stage.made
 
@@ -45,10 +45,10 @@ seal_host() { # recipient
   rm -r "$NEW/SUMS" "$BACKUPS/stage.host"; mv "$NEW" "$STAGE/host"
 }
 # Sums prove nothing where others can write: whoever changes a file changes them as well. SEAL can be made only with
-# YANSHU_KEY_SECRET, which the owner keeps: so a new host can still tell whether a generation is as this hub made it.
-proof() { # file with sums
+# ANSER_KEY_SECRET, which the owner keeps: so a new host can still tell whether a generation is as this hub made it.
+proof() { # file with sums [, the name the hub had then]
   # shellcheck disable=SC2016
-  { printf '%s\n' "$SECRET"; cat "$1"; } | in_db perl -MDigest::SHA=hmac_sha256_hex -e 'chomp(my $key = <STDIN>); local $/; print hmac_sha256_hex("yanshu backup 1\n" . <STDIN>, $key), "\n"'
+  { printf '%s\n' "$SECRET"; cat "$1"; } | in_db perl -MDigest::SHA=hmac_sha256_hex -e 'chomp(my $key = <STDIN>); local $/; print hmac_sha256_hex("$ARGV[0] backup 1\n" . <STDIN>, $key), "\n"' "${2:-anser}"
 }
 # The dump of the db container becomes the stage. Any failure: 1, and nothing that looks whole is left.
 make_stage() { # recipient or nothing, function that writes MANIFEST and the like into a folder, "all" for a trial restore

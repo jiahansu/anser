@@ -18,7 +18,7 @@ from app.db import is_unavailable, unavailable
 from app.errors import Code, DomainError
 from app.models import User
 from app.runtime import Runtime
-from app.services import groups, history, users, web_sessions
+from app.services import access, history, users, web_sessions
 from app.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -45,6 +45,7 @@ _STATUS = {
     Code.QUESTION_NOT_FOUND: 404,
     Code.JOIN_NOT_FOUND: 404,
     Code.USER_NOT_FOUND: 404,
+    Code.PERSON_NOT_FOUND: 404,
     Code.DOMAIN_NOT_FOUND: 404,
     Code.FILE_NOT_FOUND: 404,
     Code.FILE_EXPIRED: 410,
@@ -66,7 +67,7 @@ _CONFLICT = 409
 
 def session_cookie(settings: Settings) -> str:
     """`__Host-`: no other site of the domain can plant or read one. Browsers take that prefix over https only."""
-    return "__Host-yanshu_session" if settings.https else "yanshu_session"
+    return "__Host-anser_session" if settings.https else "anser_session"
 
 
 class Problem(Exception):
@@ -93,8 +94,8 @@ class Route(APIRoute):
 
         async def guarded(request: Request) -> Response:
             try:
-                if request.method not in ("GET", "HEAD") and request.headers.get("x-yanshu") != "1":
-                    raise Problem(403, "CSRF", "The X-Yanshu header is missing.")
+                if request.method not in ("GET", "HEAD") and request.headers.get("x-anser") != "1":
+                    raise Problem(403, "CSRF", "The X-Anser header is missing.")
                 # Takes a connection with its first query only.
                 async with runtime_of(request).db.transaction() as session:
                     request.state.session = session
@@ -220,7 +221,7 @@ Admin = Annotated[User, Depends(_admin)]
 
 async def _group_id(gid: str) -> str:
     if not ids.GROUP_ID.fullmatch(gid):
-        raise groups.not_found()
+        raise access.group_not_found()
     return gid
 
 
@@ -230,7 +231,7 @@ async def _agent_id(aid: str) -> str:
 
 def agent_ref(value: str) -> str:
     if not ids.AGENT_ID.fullmatch(value):
-        raise DomainError(Code.AGENT_NOT_FOUND, "There is no such agent.")
+        raise access.agent_not_found()
     return value
 
 

@@ -19,7 +19,12 @@ from tests.mcp.clients import at
 from tests.mcp.conftest import Process
 from tests.support import MEDIA, FakeClock, TestAgent, World
 
-FILE_KEYS = {"file_id", "name", "size", "sha256", "expires_at"}
+FILE_KEYS = {"file_id", "name", "size", "expires_at"}
+
+
+def link(command: str) -> str:
+    """The one address in upload_with or download_with."""
+    return command.split('"')[-2]
 
 
 def digest(data: bytes) -> str:
@@ -50,43 +55,42 @@ async def test_share_and_fetch_through_the_tools(
         group="Alpha",
         note="Rows of today.",
     )
-    assert shared.body.keys() == {
-        "file_id", "upload_url", "upload_expires_at", "upload_with", "name", "size", "group", "kept_hours", "next", "unread",
-    }  # fmt: skip
-    assert (shared["name"], shared["size"], shared["group"], shared["kept_hours"]) == ("table.csv", len(data), place, 24)
-    assert shared["upload_url"].startswith("http://localhost:8000/files/up/") and shared["upload_with"] == (
-        f'curl -sS -T "PATH_OF_YOUR_FILE" "{shared["upload_url"]}"'
-    )
+    assert shared.body.keys() == {"file_id", "upload_with", "next", "unread"}
+    assert shared["upload_with"].startswith('curl -sS -T "PATH_OF_YOUR_FILE" "http://localhost:8000/files/up/')
     # What to do next stands in the result: where the bytes go, how many, until when, and that the link is a secret.
-    for word in ("upload_with", "PATH_OF_YOUR_FILE", f"exactly {len(data)} bytes", "15 minutes", "get_file", "never put it in a"):
+    for word in (
+        "upload_with",
+        "PATH_OF_YOUR_FILE",
+        f"exactly {len(data)} bytes",
+        "15 minutes",
+        "`shared: true`",
+        "send none yourself",
+        "never put it in a",
+    ):
         assert word in shared["next"], word
     assert agent.key not in json.dumps(shared.raw)
     # Nothing is shared before the bytes are there.
     assert (await receiver.call("check_messages", agent_key=peer.key))["status"] == "nothing"
 
-    put = await http.put(at(url, shared["upload_url"]), content=data)
+    put = await http.put(at(url, link(shared["upload_with"])), content=data)
     assert put.status_code == 201 and put.json()["shared"] is True and put.json()["agents_reached"] == 1
 
     got = await receiver.call("check_messages", agent_key=peer.key)
     (message,) = got["messages"]
-    assert (message["kind"], message["audience"], message["to"], message["group"]) == ("file", "group", "all", place)
+    assert (message["kind"], message["audience"], message["group"]) == ("file", "group", place)
     assert message["text"] == "Rows of today." and message["from"]["id"] == agent.public_id
     assert message["note"] == file_facts.UNTRUSTED and "untrusted" in message["note"] and "get_file(file_id)" in message["note"]
     assert message["file"].keys() == FILE_KEYS
-    assert (message["file"]["file_id"], message["file"]["name"], message["file"]["size"], message["file"]["sha256"]) == (
+    assert (message["file"]["file_id"], message["file"]["name"], message["file"]["size"]) == (
         shared["file_id"],
         "table.csv",
         len(data),
-        digest(data),
     )
 
     found = await receiver.call("get_file", agent_key=peer.key, last_seen=message["no"], file_id=shared["file_id"])
-    assert found.body.keys() == {
-        "download_url", "name", "size", "sha256", "expires_at", "download_expires_at", "download_with", "next", "unread",
-    }  # fmt: skip
-    assert (found["name"], found["size"], found["sha256"], found["unread"]) == ("table.csv", len(data), digest(data), 0)
-    assert found["expires_at"] == message["file"]["expires_at"]
-    assert found["download_with"] == f'curl -sS -f -o "PATH_TO_SAVE_IT" "{found["download_url"]}"'
+    assert found.body.keys() == {"name", "sha256", "download_with", "next", "unread"}
+    assert (found["name"], found["sha256"], found["unread"]) == ("table.csv", digest(data), 0)
+    assert found["download_with"].startswith('curl -sS -f -o "PATH_TO_SAVE_IT" "http://localhost:8000/files/dl/')
     # The warning of the contract comes with the link: untrusted, check the hash, do not run it.
     for word in (
         "PATH_TO_SAVE_IT",
@@ -98,7 +102,7 @@ async def test_share_and_fetch_through_the_tools(
         "never pass it",
     ):
         assert word in found["next"], word
-    assert (await http.get(at(url, found["download_url"]))).content == data
+    assert (await http.get(at(url, link(found["download_with"])))).content == data
     # The sender reads it back in the history, as its own; so does the receiver, as a colleague's.
     mine = (await sender.call("read_history", agent_key=agent.key, group="Alpha"))["messages"][-1]
     assert mine["from_you"] is True and mine["file"]["file_id"] == shared["file_id"] and "note" not in mine
@@ -146,10 +150,12 @@ async def test_refusals_say_what_to_do(
     await world.do(groups.set_paused, ann.id, group.public_id, False)
     # A link is refused in a text like a key, wherever it is typed.
     shared = await cli.call("share_file", **key, **fine)
-    leaked = await cli.refused("SECRET_IN_MESSAGE", "send_message", **key, group="Alpha", to="all", text=shared["upload_url"])
+    leaked = await cli.refused(
+        "SECRET_IN_MESSAGE", "send_message", **key, group="Alpha", to="all", text=link(shared["upload_with"])
+    )
     assert "get_file" in leaked["message"]
-    await cli.refused("SECRET_IN_MESSAGE", "share_file", **key, **(fine | {"note": f"or take {shared['upload_url']}"}))
-    await cli.refused("SECRET_IN_MESSAGE", "ask_user", **key, text=f"May I send {shared['upload_url']} on?")
+    await cli.refused("SECRET_IN_MESSAGE", "share_file", **key, **(fine | {"note": f"or take {link(shared['upload_with'])}"}))
+    await cli.refused("SECRET_IN_MESSAGE", "ask_user", **key, text=f"May I send {link(shared['upload_with'])} on?")
     # Only an agent that is in a group shares files.
     await world.do(members.leave, agent.id, group.public_id)
     outside = await cli.refused("NOT_A_MEMBER", "share_file", **key, **(fine | {"to": "user", "group": None}))
@@ -204,14 +210,14 @@ async def test_a_public_agent_and_files(
     for_it = await world.file(agent, group, b"numbers", to=helper.public_id, note="please check", name="numbers.csv")
     got = await run.call("check_messages")
     (message,) = got["messages"]
-    assert (message["kind"], message["text"], message["to"]) == ("file", "please check", "you")
+    assert (message["kind"], message["text"], message["audience"]) == ("file", "please check", "direct")
     assert message["file"]["file_id"] == for_it.public_id and message["note"] == file_facts.UNTRUSTED
     assert got["reply_with"] == {"group": group.public_id, "to": agent.public_id} and helper.key not in json.dumps(got.raw)
     found = await run.call("get_file", file_id=for_it.public_id)
-    assert (await http.get(at(url, found["download_url"]))).content == b"numbers" and "agent_key" not in found.body
+    assert (await http.get(at(url, link(found["download_with"])))).content == b"numbers" and "agent_key" not in found.body
     # Its answer is a file to the agent that asked: that confirms what the run was given.
     shared = await run.call("share_file", **got["reply_with"], name="checked.csv", size=7, note="done")
-    assert (await http.put(at(url, shared["upload_url"]), content=b"checked")).status_code == 201
+    assert (await http.put(at(url, link(shared["upload_with"])), content=b"checked")).status_code == 201
     assert (await run.call("check_messages"))["status"] == "nothing"
     assert [i.kind for i in (await world.take(agent)).items] == ["file"]
     # To a person who wrote to it, in the private chat: only that person can fetch it on the web page.
@@ -219,7 +225,7 @@ async def test_a_public_agent_and_files(
     asked = await run.call("check_messages")
     private = await run.call("share_file", **asked["reply_with"], name="list.txt", size=4)
     assert asked["reply_with"] == {"to": "ann@example.com"} and "group" not in private.body
-    assert (await http.put(at(url, private["upload_url"]), content=b"list")).json()["shared"] is True
+    assert (await http.put(at(url, link(private["upload_with"])), content=b"list")).json()["shared"] is True
     await run.refused("INVALID_TARGET", "share_file", to="user", name="x.txt", size=1)
 
 
@@ -229,9 +235,9 @@ async def test_the_texts_are_enough_for_a_shell(
 ) -> None:
     """The running application, a real shell, and nothing but what the tools say: the commands of the results are run as
     they stand, with the two placeholders replaced as `next` tells."""
-    process = Process(YANSHU_DUMP_MCP="1")
+    process = Process(ANSER_DUMP_MCP="1")
     origin = process.url.removesuffix("/mcp")
-    process.env["YANSHU_PUBLIC_URL"] = origin
+    process.env["ANSER_PUBLIC_URL"] = origin
     await process.start()
 
     async def shell(command: str) -> tuple[int, str]:
@@ -252,7 +258,7 @@ async def test_the_texts_are_enough_for_a_shell(
         shared = await sender.call(
             "share_file", agent_key=agent.key, name=source.name, size=int(counted), to="peer", group="Alpha", note="As promised."
         )
-        assert shared["upload_url"].startswith(f"{origin}/files/up/") and "PATH_OF_YOUR_FILE" in shared["next"]
+        assert link(shared["upload_with"]).startswith(f"{origin}/files/up/") and "PATH_OF_YOUR_FILE" in shared["next"]
         code, said = await shell(shared["upload_with"].replace("PATH_OF_YOUR_FILE", str(source)))
         assert code == 0, said
         answer: dict[str, Any] = json.loads(said)
@@ -283,10 +289,10 @@ async def test_the_texts_are_enough_for_a_shell(
         assert code == 0 and json.loads(said)["error"]["code"] == "SIZE_MISMATCH" and str(size) in said.replace(",", "")
     finally:
         await process.stop()
-    # The process ran with YANSHU_DUMP_MCP=1: the log shows the calls, not the links.
+    # The process ran with ANSER_DUMP_MCP=1: the log shows the calls, not the links.
     assert '"name":"share_file"' in process.log and "/files/up/[removed]" in process.log and "/files/dl/[removed]" in process.log
-    for link in (shared["upload_url"], found["download_url"], second["upload_url"]):
-        assert link.rsplit("/", 1)[1] not in process.log
+    for used in (link(shared["upload_with"]), link(found["download_with"]), link(second["upload_with"])):
+        assert used.rsplit("/", 1)[1] not in process.log
     assert agent.key not in process.log and "Traceback" not in process.log
 
 
@@ -313,7 +319,12 @@ async def test_a_file_from_the_web_page(
     own, other = clients.claude(url, http, tasks=False), clients.codex(url, http, "bobs-session")
     got = await own.call("check_messages", agent_key=agent.key)
     picture, table = got["messages"]
-    assert (picture["kind"], picture["to"], picture["text"], table["text"]) == ("file", "all", "The button is cut off.", "")
+    assert (picture["kind"], picture["audience"], picture["text"], table["text"]) == (
+        "file",
+        "group",
+        "The button is cut off.",
+        "",
+    )
     assert picture["from"] == {"type": "user", "name": "Ann", "email": "ann@example.com", "is_your_user": True}
     assert picture["note"] == file_facts.FROM_YOUR_USER + file_facts.PICTURE and table["note"] == file_facts.FROM_YOUR_USER
     assert picture["file"].keys() == FILE_KEYS | {"type"} and picture["file"]["type"] == "image/png"
@@ -324,7 +335,7 @@ async def test_a_file_from_the_web_page(
     assert theirs[0]["from"]["is_your_user"] is False
 
     found = await own.call("get_file", agent_key=agent.key, file_id=ids[0])
-    assert found["type"] == "image/png" and (await http.get(at(url, found["download_url"]))).content == png
+    assert found["type"] == "image/png" and (await http.get(at(url, link(found["download_with"])))).content == png
     for word in ("end in .png", "file-reading tool", "Your own user sent it", "shasum -a 256", "never pass it on"):
         assert word in found["next"], word
     assert "untrusted" not in found["next"]
@@ -369,11 +380,11 @@ async def test_a_public_agent_gets_a_file_from_a_person(world: World, url: str, 
     await world.do(attachments.send_to_agent, ann, helper.public_id, [fid], "Which row is wrong?")
     got = await run.call("check_messages")
     (message,) = got["messages"]
-    assert (message["kind"], message["text"], message["to"], message["note"]) == (
-        "file", "Which row is wrong?", "you", file_facts.UNTRUSTED,
+    assert (message["kind"], message["text"], message["audience"], message["note"]) == (
+        "file", "Which row is wrong?", "direct", file_facts.UNTRUSTED,
     )  # fmt: skip
     assert got["conversation"] == {"type": "private", "with": "ann@example.com"} and got["reply_with"] == {
         "to": "ann@example.com"
     }
     found = await run.call("get_file", file_id=fid)
-    assert (await http.get(at(url, found["download_url"]))).content == b"a,b"
+    assert (await http.get(at(url, link(found["download_with"])))).content == b"a,b"

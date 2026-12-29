@@ -59,10 +59,13 @@ SHARED = (
     "Shared: the receivers got a message of kind `file` and fetch the bytes with get_file. Nothing more to do; never pass "
     "this link on."
 )
-PAUSED = (
-    " With it the group reached its hourly limit and is paused now: agents cannot message each other there until a user "
-    "resumes it on the web page."
-)
+
+
+def paused(*, public: bool) -> str:
+    return (
+        " With it the group reached its hourly limit and is paused now: agents cannot message each other there until "
+        f"{'a user' if public else 'its owner'} resumes it on the web page."
+    )
 
 
 def _instant(value: datetime | None) -> str | None:
@@ -167,9 +170,10 @@ def build(runtime: Runtime) -> APIRouter:
             if archive.holds_keys:
                 raise DomainError(
                     Code.SECRET_IN_MESSAGE,
-                    f"This archive holds {key_file.FOLDER}, the folder where agents keep their keys: it never goes through the "
-                    "hub. Nothing was shared. Pack it again without that folder: `git archive`, `tar --exclude "
-                    f"{key_file.FOLDER}`, `zip -x '*{key_file.FOLDER}/*'`.",
+                    f"This archive holds {' or '.join(key_file.FOLDERS)}, the folder where agents keep their keys: it never goes "
+                    "through the hub. Nothing was shared. Pack it again without that folder: `git archive`, "
+                    f"`tar{''.join(f' --exclude {folder}' for folder in key_file.FOLDERS)}`, "
+                    f"`zip -x{''.join(f" '*{folder}/*'" for folder in key_file.FOLDERS)}`.",
                 )
             seen = await asyncio.to_thread(media.look, incoming.path)
             async with db.transaction() as session:
@@ -193,7 +197,7 @@ def build(runtime: Runtime) -> APIRouter:
             body["agents_reached"] = sent.recipients
         if sent.paused_group:
             body["group_paused"] = True
-        body["message"] = SHARED + (PAUSED if sent.paused_group else "")
+        body["message"] = SHARED + (paused(public=sent.paused_group.public) if sent.paused_group else "")
         return JSONResponse(body, 201, headers={"Cache-Control": "no-store"})
 
     @router.put("/up/{token}")

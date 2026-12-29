@@ -41,9 +41,9 @@ export default {
   async setup() {
     ana = await s.user("ana");
     ben = await s.user("ben");
-    alpha = await s.group(ana, "Alpha team");
+    alpha = await s.group(ana, "Alpha team", { people: [ben] });
     omega = await s.group(ana, "Omega archive");
-    gone = await s.group(ana, "Closed project");
+    gone = await s.group(ana, "Closed project", { people: [ben] });
     writer = await s.member(ana, alpha, "Scribe", "claude");
     helper = await s.member(ben, alpha, "Clerk", "codex");
     await ana.web.post(`/groups/${alpha.id}/messages`, { text: `The ${WORD} release is ready for review` });
@@ -95,9 +95,10 @@ export default {
         await expect(hits(page).filter({ hasText: "goes out on Tuesday" })).toContainText(`${writer.name}你的 agent在「${alpha.name}」`);
         await expect(hits(page).filter({ hasText: "tests pass" })).toContainText(`${ben.name} 的 agent`);
         await expect(hits(page).filter({ hasText: "Privately" })).toContainText("私下對話");
-        // The same words for a colleague: everything in groups, nothing of the private chat.
+        // The same words for a colleague: everything in his groups, nothing of the private chat.
         const forBen = (await ben.web.get(`/search?q=${WORD}`)).items.map((message) => message.text);
         equal([forBen.length, forBen.some((text) => text.startsWith("Privately"))], [4, false], "hits for a colleague");
+        equal((await ben.web.get(`/search?q=${DEEP}`)).items, [], "hits in a group that he is not in");
       },
     },
     {

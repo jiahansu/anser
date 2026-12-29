@@ -18,4 +18,5 @@
 - `tests/backup/` — the backup's scripts by themselves: group `parts`; `tables.sql`, `seed.sql`: a database to dump
 - `tests/host/` — image of the Linux container that plays the host in the tests: with cron, or with systemd; `start.sh` writes the file through which `host.sh` gets the tests' stub
 - `tests/together/` — people, agents and an administrator in Chromium on a real hub; every row before and after: group `together`
-- `tests/stub_backend.py` — stands in for the application in the other groups
+- `tests/fake_cloudflare.py` — stands in for Cloudflare's API: group `skill`
+- `tests/stub_backend.py` — stands in for the application in the other groups, but for `private` and those with real images

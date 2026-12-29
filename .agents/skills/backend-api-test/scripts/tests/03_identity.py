@@ -55,8 +55,12 @@ def cards_for(agent_id: str) -> list[dict]:
     return [c for user in (ann(), bob()) for c in user.get("/joins")["items"] if c["agent"]["id"] == agent_id]
 
 
+def card_with(code: str) -> dict:
+    return next(c for c in ann().get("/joins")["items"] if code in c["codes"])
+
+
 def turn_down(asked: mcp.Told) -> None:
-    card = next(c for c in ann().get("/joins")["items"] if asked["approval_code"] in c["codes"])
+    card = card_with(asked["approval_code"])
     ann().do("POST", f"/joins/{card['id']}/reject", None, 204)
 
 
@@ -74,10 +78,12 @@ def t3_1() -> str:
     expect(KEY.fullmatch(got["agent_key"]), "agent key: ak_ + the 8 characters of the id + 43 of a MAC")
     eq(got["agent_key"][3:11], got["agent_id"][2:], "the key names its agent")
     expect(CODE.fullmatch(got["approval_code"]), f"approval code XXX-XXX without 0 O 1 I L: {got['approval_code']}")
-    expect(GROUP_ID.fullmatch(got["group"]["id"]) and got["group"]["name"] == group()["name"], "the group by id and name")
+    said = mcp.asks(got)
+    expect(GROUP_ID.fullmatch(said["group"]) and said["called"] == group()["name"], "the group by id and name")
     for part in (got["approval_code"], got["agent_id"], "first-call", group()["id"]):
         expect(part in got["tell_your_user"], f"what the agent shows its user holds {part}")
-    left = time.mktime(time.strptime(got["expires_at"], "%Y-%m-%dT%H:%M:%SZ")) - time.mktime(time.gmtime())
+    expires = card_with(got["approval_code"])["expires_at"]
+    left = time.mktime(time.strptime(expires[:19], "%Y-%m-%dT%H:%M:%S")) - time.mktime(time.gmtime())
     expect(29 * 60 < left <= 30 * 60, f"a request lives 30 minutes: {left:.0f} s")
     for words in (f"write your user this line as your reply: `Approval code: {got['approval_code']}`", "context", "wait_for_messages"):
         expect(words in got["next"], f"the result says what to do next: {words}")
@@ -86,8 +92,8 @@ def t3_1() -> str:
     eq(got["unread"], 0, "every result ends with unread")
     agent.key = got["agent_key"]
     again = agent.call("join_group", group=group()["id"], user_email=ann().email, agent_name="first-call")
-    eq((again["agent_id"], again["agent_key"], again["approval_code"], again["expires_at"]),
-       (got["agent_id"], got["agent_key"], got["approval_code"], got["expires_at"]), "asking again returns the same request, not renewed")  # fmt: skip
+    eq((again["agent_id"], again["agent_key"], again["approval_code"], card_with(again["approval_code"])["expires_at"]),
+       (got["agent_id"], got["agent_key"], got["approval_code"], expires), "asking again returns the same request, not renewed")  # fmt: skip
     eq(agent.ok("leave_group", group=group()["id"])["left"]["id"], group()["id"], "the request is withdrawn")
     return f"{got['agent_id']}, key of 54 characters, code {got['approval_code'][:1]}..-..."
 
@@ -151,12 +157,12 @@ def t3_3() -> str:
         "claude": f"Call whoami with session_id, the value that {PRINT_ID} prints",
         "codex": "Call whoami without agent_key",
         "antigravity": "Call whoami without agent_key",
-        "other": "run `grep -rh <agent_id> .yanshu ~/.yanshu` at the top of your project",
+        "other": f"run `grep -rh <agent_id> .anser {mcp.EARLIER} ~/{mcp.EARLIER}` at the top of your project",
     }
     for kind, way in ways.items():
         told = Agent(kind, tasks=False).refused("KEY_REQUIRED", "check_messages")
         expect(way in told["message"], f"{kind}: {told['message']}")
-        eq(".yanshu" in told["message"], kind == "other", f"{kind}: a path only where the hub cannot find the file itself")
+        eq(".anser" in told["message"], kind == "other", f"{kind}: a path only where the hub cannot find the file itself")
     return f"{len(calls)} tools answer KEY_REQUIRED without a key, also next to a session id, and name the client's way back to it"
 
 
@@ -249,7 +255,7 @@ def t3_6() -> str:
     thief.key = first.key
     twins = hub.name("m03-twin-group")
     for _ in range(2):
-        bob().do("POST", "/groups", {"name": twins}, 201)
+        mcp.new_group(bob(), "", called=twins)
     told = {
         (answer["message"], tuple(sorted(answer.body)))
         for answer in (
@@ -421,7 +427,7 @@ def t3_10() -> str:
         "all",
         "Lead",
         "user",
-        # "yanshu everyone: ..." and 「雁書 全群：…」 would have two readings.
+        # "anser everyone: ..." and 「雁書 全群：…」 would have two readings.
         "Everyone",
         "全群",
         "群主",
@@ -433,11 +439,11 @@ def t3_10() -> str:
         # The hub's own names, whatever the blanks, marks and capitals: "平台 asks you" would be the page speaking.
         "平台",
         "雁 書",
-        "Yanshu",
+        "Anser",
         "系統管理員",
-        "Yanshu (雁書)",
+        "Anser (雁書)",
         # The same to whoever reads them: a letter that draws nothing, a Cyrillic a, a Greek u, the simplified character.
-        "Yanshu\u3164",
+        "Anser\u3164",
         "y\u0430nshu",
         "yansh\u03c5",
         "雁书",
@@ -448,7 +454,7 @@ def t3_10() -> str:
     ):
         Agent("claude", tasks=False).refused("INVALID_INPUT", "join_group", group=gid, user_email=user.email, agent_name=wrong)
     forty = Agent("claude", tasks=False).call("join_group", group=gid, user_email=user.email, agent_name="n" * 40)
-    eq(forty["your_name"], "n" * 40, "40 characters are fine")
+    eq(mcp.asks(forty)["name"], "n" * 40, "40 characters are fine")
     card = next(c for c in user.get("/joins")["items"] if forty["approval_code"] in c["codes"])
     user.do("POST", f"/joins/{card['id']}/reject", None, 204)
     one = mcp.member(user, gid, "Twin")
@@ -534,7 +540,7 @@ def t3_12() -> str:
     hub.admin().do("POST", f"/agents/{others.id}/remove", None, 204)
     others.refused("INVALID_KEY", "whoami")
     # One that is in no group any more still has a good key, in its file as well: it is removed in the same way.
-    for how, remover in (("leaves", bob()), ("is kicked", hub.admin())):
+    for how in ("leaves", "is kicked"):
         gone = mcp.member(bob(), gid, "out-already")
         if how == "leaves":
             gone.ok("leave_group", group=gid)
@@ -543,13 +549,15 @@ def t3_12() -> str:
         seen = bob().get(f"/agents/{gone.id}")
         eq((seen["ended"], seen["removed"], seen["groups"]), (True, False, []), f"one that {how}: ended, not removed")
         eq(gone.ok("whoami")["agent_id"], gone.id, "and its key works on")
-        remover.do("POST", f"/agents/{gone.id}/remove", None, 204)
+        # In no group it is its user's alone to see, an administrator does not find it either.
+        hub.admin().refused("POST", f"/agents/{gone.id}/remove", None, 404, "AGENT_NOT_FOUND")
+        bob().do("POST", f"/agents/{gone.id}/remove", None, 204)
         gone.refused("INVALID_KEY", "whoami")
         listed = next(a for a in bob().get("/agents?ended=true")["items"] if a["id"] == gone.id)
         eq((listed["ended"], listed["removed"]), (True, True), "the list says that nothing is left to remove")
     actions = [(row["action"], row["actor"]["type"]) for row in ann().get(f"/ops?agent={mine.id}&limit=20")["items"]]
     expect(("agent_removed", "user") in actions, f"the operation log names who removed it: {actions}")
-    return "its user or an admin removes an online agent: held wait ends AGENT_REMOVED, key INVALID_KEY, memberships gone"
+    return "its user, or an admin who sees it, removes an online agent: held wait ends AGENT_REMOVED, key INVALID_KEY, memberships gone"
 
 
 @once
@@ -829,7 +837,7 @@ def t3_18() -> str:
         eq({path.name: oct(stat.S_IMODE(path.stat().st_mode)) for path in (own, *own.iterdir())},
            {own.name: "0o700"} | dict.fromkeys((".gitignore", ".ignore", "agent.key"), "0o600"), "open to its user alone")  # fmt: skip
     eq(mcp.in_shell("git add . && git status --porcelain --untracked-files=all", home()).stdout, "", "git has nothing to commit")
-    expect(not (home() / mcp.FOLDER).exists(), "nothing in the home folder")
+    expect(not any((home() / name).exists() for name in (mcp.FOLDER, mcp.EARLIER)), "nothing in the home folder")
     eq(stat.S_IMODE(folder.stat().st_mode), 0o700, "the folder is open to its user alone")
 
     agent, _, told, file = savers()["codex"]
@@ -875,7 +883,7 @@ def t3_19() -> str:
             command = told["read_with"]
             stale = lost.ok("whoami", agent_key="ak_" + agent.id[2:] + "A" * 43, **typed)
             eq(stale.body, told.body, f"{kind}: a key that is not valid is a lost key")
-        expect(f"{mcp.FOLDER}/{file.parent.name}/{file.name}" in command, f"{kind}: the file it saved to: {command}")
+        eq(mcp.READ_WITH.fullmatch(command)["name"], file.parent.name, f"{kind}: the file it saved to: {command}")
         eq("printenv" in command, kind == "claude", f"{kind}: an id that a model typed is compared with the real one: {command}")
         done = lost.read_key(home(), command, shell, within=below)
         eq((done.returncode, done.stderr), (0, ""), f"{kind}: read_with in {shell}, in a folder below the project")
@@ -1009,7 +1017,7 @@ def t3_22() -> str:
             got = first.ok("check_messages")
             mcp.fetch_key(got)
             lost = second.refused("KEY_REQUIRED", "whoami", agent_key=None, session_id=typed)
-            expect("grep -rh <agent_id> .yanshu" in lost["message"] and first.id not in json.dumps(lost.body), "nobody is sent to another one's file")
+            expect("grep -rh <agent_id> .anser" in lost["message"] and first.id not in json.dumps(lost.body), "nobody is sent to another one's file")
             eq(first.ok("whoami", session_id="something else")["agent_id"], first.id, "beside a key it changes nothing")
     return "a typed session_id counts for Claude Code only: two terminals of another CLI with the same one are two agents"
 
@@ -1060,7 +1068,7 @@ def t3_25() -> str:
         expect(event["lead"] is None, "one line in each group")
     api.ok("send_message", group=one, to="web", text="3.25 from the alias")
     got = held.result(60)
-    eq([m["kind"] for m in got["messages"]], ["system", "message"], "the notice comes with the next message")
+    eq([m.get("kind") for m in got["messages"]], ["system", None], "the notice comes with the next message")
     eq(got["messages"][1]["from"]["name"], "ledger", "who writes")
     for to in ("ledger", "api-dev", "API-DEV", api.id):
         web.ok("send_message", group=one, to=to, text=f"3.25 to {to}")
@@ -1145,8 +1153,8 @@ def t3_23() -> str:
     eq(mcp.runs_at(ann(), claude)[0], claude.session, "Claude Code: the id that was typed last")
     ann().do("POST", f"/agents/{claude.id}/remove", None, 204)
     eq(mcp.runs_at(ann(), claude), (None, False, "claude-7.example.com", claude.ip), "removed: no session any more; where it ran stays")
-    eq(mcp.runs_at(bob(), claude), (None, None, "claude-7.example.com", None), "for a colleague too")
-    return "GET /agents/{aid}: `host_name` for everybody, `connection` for its own user and administrators; each fact as last seen or null"
+    bob().refused("GET", f"/agents/{claude.id}", None, 404, "AGENT_NOT_FOUND")
+    return "GET /agents/{aid}: `host_name` for whoever sees it, `connection` for its own user and administrators; each fact as last seen or null"
 
 
 def t3_24() -> str:
@@ -1164,7 +1172,7 @@ def t3_24() -> str:
         expect("save_with" not in agent.ok("whoami"), "a computer without a name is not asked again")
     plain = mcp.member(ann(), gid, "plainly-called", "codex")
     asked = [plain.ok("whoami") for _ in range(2)]
-    for told, name in zip(asked, ("admin", "Yanshu"), strict=True):
+    for told, name in zip(asked, ("admin", "Anser"), strict=True):
         mcp.fetch_key(told, f"?host={name}")
         eq(mcp.runs_at(ann(), plain)[2], name, "no agent may be called so, a computer may")
     return f"{len(odd)} saves without a name, or with something that is none: the key each time, `host_name` null"
@@ -1214,44 +1222,51 @@ def t3_27() -> str:
 
 
 def t3_28() -> str:
-    gid, here = mcp.new_group(ann(), "m03-moves")["id"], mcp.throw_away_home()
-    old_folder = here / mcp.FOLDER
-    old_folder.mkdir(mode=0o700)
-    for number, kind in enumerate(("codex", "claude")):
-        shell = mcp.SHELLS[number % len(mcp.SHELLS)]
-        agent = mcp.member(ann(), gid, f"moves-{kind}", kind, session=str(uuid.uuid4()))
-        typed = {"session_id": agent.session} if kind == "claude" else {}
-        first = agent.ok("whoami", **typed)
-        expect(mcp.save_command(first)["old"] is None and "~/" not in first["save_note"], f"{kind}: a new agent has nothing to move")
-        name, line = mcp.save_command(first)["name"], mcp.fetch_key(first, "?host=desk-5")
-        expect("save_with" not in agent.ok("whoami", **typed), f"{kind}: saved")
-        # What the version of before left: the bare name with the hub, the file in the home folder.
-        hub.shift(f"UPDATE agents SET key_file = '{name}' WHERE public_id = '{agent.id}'")
-        old = old_folder / f"{name}.key"
-        old.write_text(line)
-        old.chmod(0o600)
+    gid = mcp.new_group(ann(), "m03-moves")["id"]
+    # Where the versions before 2026-12-28 and before 2026-12-29 left it, and what each noted with the hub.
+    for place, at, noted, deleted in (
+        ("home folder", "{old}/{name}.key", "{name}", "old"),
+        ("project", "{project}/{old}/{name}/agent.key", "./{name}", "before"),
+    ):
+        for number, kind in enumerate(("codex", "claude")):
+            what, here = f"{kind}, {place}", mcp.throw_away_home()
+            shell = mcp.SHELLS[number % len(mcp.SHELLS)]
+            agent = mcp.member(ann(), gid, f"moves-{kind}-{place[0]}", kind, session=str(uuid.uuid4()))
+            typed = {"session_id": agent.session} if kind == "claude" else {}
+            first = agent.ok("whoami", **typed)
+            command = mcp.save_command(first)
+            expect(not command["old"] and not command["before"] and "deletes" not in first["save_note"], f"{what}: a new agent has nothing to move")
+            name, line = command["name"], mcp.fetch_key(first, "?host=desk-5")
+            expect("save_with" not in agent.ok("whoami", **typed), f"{what}: saved")
+            hub.shift(f"UPDATE agents SET key_file = '{noted.format(name=name)}' WHERE public_id = '{agent.id}'")
+            old = here / at.format(project=mcp.PROJECT, old=mcp.EARLIER, name=name)
+            old.parent.mkdir(mode=0o700, parents=True)
+            old.write_text(line)
+            old.chmod(0o600)
 
-        again = agent.ok("whoami", **typed)
-        eq((mcp.save_command(again)["name"], mcp.save_command(again)["old"]), (name, name), f"{kind}: offered once more, with the old file to delete")
-        for words in ("no longer in your user's home folder", "then deletes the old one in ~/.yanshu"):
-            expect(words in again["save_note"], f"{kind}: the note says so: {words}")
-        lost = Agent(kind, tasks=False, session=agent.session)
-        told = lost.ok("whoami", **typed)
-        eq(mcp.READ_WITH.fullmatch(told["read_with"])["old"], name, f"{kind}: until it moves, a lost key is found in the old file")
-        eq((lost.read_key(here, told["read_with"], shell).returncode, lost.key), (0, agent.key), f"{kind}: read from there")
+            again = agent.ok("whoami", **typed)
+            command = mcp.save_command(again)
+            eq((command["name"], command[deleted]), (name, name), f"{what}: offered once more, with the old file to delete")
+            folder = mcp.EARLIER if place == "project" else f"~/{mcp.EARLIER}"
+            expect(f"then deletes the old one in {folder}." in again["save_note"], f"{what}: the note says so")
+            eq("no longer in your user's home folder" in again["save_note"], place != "project", f"{what}: from where")
+            lost = Agent(kind, tasks=False, session=agent.session)
+            told = lost.ok("whoami", **typed)
+            expect(mcp.READ_WITH.fullmatch(told["read_with"])["old" if place != "project" else "name"] == name, f"{what}: until it moves, a lost key is found in the old file")
+            eq((lost.read_key(here, told["read_with"], shell).returncode, lost.key), (0, agent.key), f"{what}: read from there")
 
-        # A link that no longer answers: nothing new, so the old file stays.
-        dead = mcp.in_shell(again["save_with"].replace("/files/key/", "/files/key/x"), here, shell)
-        expect(dead.returncode != 0 and "saved" not in dead.stdout and old.exists(), f"{kind}: a failed download deletes nothing")
-        new = agent.save_key(here, again, shell)
-        eq((new.read_text(), old.exists()), (line, False), f"{kind}: the new file has the key, the old one is gone")
-        expect("save_with" not in agent.ok("whoami", **typed), f"{kind}: asked once")
-        lost = Agent(kind, tasks=False, session=agent.session)
-        told = lost.ok("whoami", **typed)
-        eq(mcp.READ_WITH.fullmatch(told["read_with"])["name"], name, f"{kind}: from now on the project's file is named")
-        eq((lost.read_key(here, told["read_with"], shell).returncode, lost.key), (0, agent.key), f"{kind}: read from there")
-    eq(list(old_folder.iterdir()), [], "nothing left in the home folder")
-    return "saved by the version of before: whoami offers the save again, both places are read until then, the old file goes last"
+            # A link that no longer answers: nothing new, so the old file stays.
+            dead = mcp.in_shell(again["save_with"].replace("/files/key/", "/files/key/x"), here, shell)
+            expect(dead.returncode != 0 and "saved" not in dead.stdout and old.exists(), f"{what}: a failed download deletes nothing")
+            new = agent.save_key(here, again, shell)
+            eq((new.read_text(), old.exists()), (line, False), f"{what}: the new file has the key, the old one is gone")
+            expect("save_with" not in agent.ok("whoami", **typed), f"{what}: asked once")
+            lost = Agent(kind, tasks=False, session=agent.session)
+            told = lost.ok("whoami", **typed)
+            eq(mcp.READ_WITH.fullmatch(told["read_with"])["name"], name, f"{what}: from now on the new file is named")
+            eq((lost.read_key(here, told["read_with"], shell).returncode, lost.key), (0, agent.key), f"{what}: read from there")
+            eq([path.name for path in here.rglob("*.key")], ["agent.key"], f"{what}: one file with the key is left")
+    return "saved by a version of before, in the home folder or in the project: whoami offers the save again, both places are read until then, the old file goes last"
 
 
 def t3_29() -> str:
@@ -1292,7 +1307,7 @@ def t3_29() -> str:
     )  # fmt: skip
     for step in steps:
         eq(mcp.in_shell(step, here).returncode, 0, step)
-    eq(mcp.in_shell("git ls-files", here).stdout, f".gitignore\n{rule}\n", "the rule is in, the key is not")
+    eq(mcp.in_shell("git ls-files", here).stdout, f"{rule}\n.gitignore\n", "the rule is in, the key is not")
     expect(file.exists(), "which is there")
     return "a tracked folder, a link, a broken repository: stopped, no key written, the link still good; let in by the project or by a branch: ignored all the same"
 
@@ -1325,6 +1340,6 @@ STEPS = [
     ("3.25", "An alias: PATCH /agents/{aid}", t3_25),
     ("3.26", "group_info: the computers of a group, for its agents", t3_26),
     ("3.27", "whoami asks once more for the name of a computer that was cleared", t3_27),
-    ("3.28", "A key file in the home folder moves into the project", t3_28),
+    ("3.28", "A key file of an earlier version moves", t3_28),
     ("3.29", "The save command stops before the link where git would take the key", t3_29),
 ]

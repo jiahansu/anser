@@ -1,6 +1,6 @@
 """The MCP endpoint `/mcp` (sections 4 and 7): one stateless server for protocol 2026-07-28 and the older ones.
 
-`YANSHU_DUMP_MCP=1` logs every MCP message (dump.py), with keys, approval codes and session ids removed. Off by default.
+`ANSER_DUMP_MCP=1` logs every MCP message (dump.py), with keys, approval codes and session ids removed. Off by default.
 """
 
 from mcp.server.transport_security import TransportSecuritySettings

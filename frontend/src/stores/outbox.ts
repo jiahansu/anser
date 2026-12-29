@@ -94,7 +94,10 @@ export const useOutbox = defineStore('outbox', () => {
     return all
   }
   async function take(key: ThreadKey, files: File[], folders: string[]): Promise<number> {
+    const place = parcel(key)
     const [heic] = await Promise.all([Promise.all(files.map(isHeic)), learn()])
+    // Its group was forgotten meanwhile.
+    if (parcels.get(key) !== place) return 0
     const box = parcel(key)
     if (box.phase) return 0
     const before = box.items.length
@@ -212,9 +215,9 @@ export const useOutbox = defineStore('outbox', () => {
         }
       }
     } catch (reason) {
-      const there = arrived(box, threads.thread(key).items)
+      const there = arrived(box, threads.threads.get(key)?.items ?? [])
       if (there) return there
-      for (const item of box.items.filter(({ held }) => !held)) {
+      for (const item of box.items.filter(({ held }) => !held || parcels.get(key) !== box)) {
         // The way there failed, not the link: every announcement counts against the hour's.
         if (isCode(reason, 'NETWORK')) item.sent = 0
         else release(item)
@@ -261,11 +264,20 @@ export const useOutbox = defineStore('outbox', () => {
     for (const [key, box] of parcels) if (box.items.length) drafts.message(key).lost = box.items.map((item) => item.name)
   }
 
+  /** Only `forgetGroup` calls this. What `send` holds at this moment it gives back itself. */
+  function lose(key: ThreadKey): void {
+    const box = parcels.get(key)
+    cancel(key)
+    parcels.delete(key)
+    coming.delete(key)
+    if (box?.phase === '') box.items.forEach(release)
+  }
+
   function reset(): void {
     for (const stop of stops.values()) stop.abort()
     parcels.clear()
     limits.value = null
   }
 
-  return { parcels, limits, parcel, learn, attach, coming: (key: ThreadKey) => coming.get(key), remove, send, cancel, keepNames, reset }
+  return { parcels, limits, parcel, learn, attach, coming: (key: ThreadKey) => coming.get(key), remove, send, cancel, keepNames, lose, reset }
 })

@@ -1,6 +1,6 @@
 """Shared by all backend tests: a real PostgreSQL 18, one database per xdist worker, emptied before each test.
 
-The server is a container of this run (tests/compose.yml), or set YANSHU_TEST_DATABASE_URL to a server where the user may
+The server is a container of this run (tests/compose.yml), or set ANSER_TEST_DATABASE_URL to a server where the user may
 create databases.
 """
 
@@ -15,16 +15,18 @@ import asyncpg
 import pytest
 from alembic import command
 from alembic.config import Config
+from sqlalchemy import insert
 
 from app.db import Database
 from app.events import EventHub
-from app.models import Base
+from app.models import Base, OpsStatus
+from app.services import first_people
 from app.settings import Settings, get_settings
 from tests.support import FakeClock, World
 
 BACKEND = Path(__file__).parent.parent
-_SERVER = "YANSHU_TEST_DATABASE_URL"
-_PROJECT = f"yanshu-dev-backend-{os.getpid()}"
+_SERVER = "ANSER_TEST_DATABASE_URL"
+_PROJECT = f"anser-dev-backend-{os.getpid()}"
 
 
 def _compose(*args: str) -> str:
@@ -40,7 +42,7 @@ def pytest_configure(config: pytest.Config) -> None:
         return
     config.add_cleanup(lambda: _compose("down", "--volumes"))
     _compose("up", "--detach", "--wait")
-    os.environ[_SERVER] = f"postgresql://yanshu:test@{_compose('port', 'db', '5432')}/yanshu"
+    os.environ[_SERVER] = f"postgresql://anser:test@{_compose('port', 'db', '5432')}/anser"
 
 
 @pytest.fixture(scope="session")
@@ -64,13 +66,13 @@ def database_url(worker_id: str) -> Iterator[str]:
 
 @pytest.fixture(scope="session", autouse=True)
 def _environment(database_url: str, tmp_path_factory: pytest.TempPathFactory) -> None:
-    for name in [n for n in os.environ if n.startswith("YANSHU_") and n != _SERVER]:
+    for name in [n for n in os.environ if n.startswith("ANSER_") and n != _SERVER]:
         del os.environ[name]
-    os.environ["YANSHU_DATABASE_URL"] = database_url
-    os.environ["YANSHU_KEY_SECRET"] = "only-for-tests-" * 3
-    os.environ["YANSHU_ADMIN_EMAIL"] = "admin@example.com"
+    os.environ["ANSER_DATABASE_URL"] = database_url
+    os.environ["ANSER_KEY_SECRET"] = "only-for-tests-" * 3
+    os.environ["ANSER_ADMIN_EMAIL"] = "admin@example.com"
     # The file store of this worker, also of the servers it starts; emptied with the tables.
-    os.environ["YANSHU_FILE_DIR"] = str(tmp_path_factory.mktemp("files"))
+    os.environ["ANSER_FILE_DIR"] = str(tmp_path_factory.mktemp("files"))
 
 
 @pytest.fixture
@@ -93,6 +95,8 @@ async def db(settings: Settings, _database: Database) -> Database:
     tables = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
     async with _database.engine.begin() as connection:
         await connection.exec_driver_sql(f"TRUNCATE {tables}")
+        # A server that a test starts finds groups of today, not of the release before (tests/core/test_first_people.py).
+        await connection.execute(insert(OpsStatus).values(name=first_people.MARKER))
     for left in settings.file_dir.iterdir():
         left.unlink()
     return _database

@@ -19,12 +19,12 @@ from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.errors import Code, DomainError
-from app.models import Agent, Group
+from app.models import Agent, Group, Membership, MemberStatus
 
 log = logging.getLogger(__name__)
 
 # A stuck transaction must not stop everybody else for good.
-_GUARDS = {"application_name": "yanshu", "lock_timeout": "15s", "idle_in_transaction_session_timeout": "60s"}
+_GUARDS = {"application_name": "anser", "lock_timeout": "15s", "idle_in_transaction_session_timeout": "60s"}
 # Connection lost or refused, server shutting down or starting; and what a second try cures: deadlock, lock timeout.
 _PASSING_STATES = ("08", "57P", "40001", "40P01", "55P03")
 _LOG_EVERY = 60.0
@@ -122,6 +122,35 @@ async def lock_agents(session: AsyncSession, agent_ids: Iterable[UUID]) -> dict[
 
 async def lock_agent(session: AsyncSession, agent_id: UUID) -> Agent:
     return (await lock_agents(session, [agent_id]))[agent_id]
+
+
+async def active_agent_ids(session: AsyncSession, group_id: UUID) -> list[UUID]:
+    query = select(Membership.agent_id).where(Membership.group_id == group_id, Membership.status == MemberStatus.ACTIVE)
+    return list(await session.scalars(query))
+
+
+async def lock_group_with_members(session: AsyncSession, group_id: UUID, *also: UUID) -> tuple[Group, dict[UUID, Agent]]:
+    """The group and all its active agents, plus others. What `post.announce` needs: they must be locked in one go."""
+    group = await lock_group(session, group_id)
+    members = await active_agent_ids(session, group_id)
+    return group, await lock_agents(session, [*members, *also])
+
+
+async def lock_groups_with_members(
+    session: AsyncSession, group_ids: Iterable[UUID], *also: UUID
+) -> tuple[dict[UUID, Group], dict[UUID, set[UUID]], dict[UUID, Agent]]:
+    """Several groups at once: the groups, the active agents of each, and all those agents (plus others), locked."""
+    found = await lock_groups(session, group_ids)
+    active = {group_id: set(await active_agent_ids(session, group_id)) for group_id in found}
+    return found, active, await lock_agents(session, {*also, *(i for here in active.values() for i in here)})
+
+
+async def lock_accounts(session: AsyncSession) -> None:
+    """Accounts change seldom; one lock keeps "the last admin" and "one row per person" simple.
+
+    Also taken to change the approved domains, and to invite: a first sign-in never overlaps with either.
+    """
+    await advisory_lock(session, "accounts")
 
 
 async def advisory_lock(session: AsyncSession, name: str) -> None:

@@ -3,17 +3,21 @@
 import type { MessageOut, SystemEvent } from '../api/types.ts'
 import { t, type MessageKey } from './index.ts'
 
-type Fact = 'group' | 'agent' | 'old_name' | 'lead' | 'by' | 'limit' | 'days'
+type Fact = 'group' | 'agent' | 'old_name' | 'lead' | 'person' | 'by' | 'limit' | 'days'
 /** The text of an event and the facts it names. Null: a type or reason this version has no text for. A reason is
-    matched by name, never by "anything else": a reason of a later version must not be told as another one. */
-function chosen({ type, reason }: SystemEvent): [MessageKey, ...Fact[]] | null {
+    matched by name, never by "anything else": a reason of a later version must not be told as another one. `apart`: in a
+    private chat. */
+function chosen({ type, reason, group }: SystemEvent, apart: boolean): [MessageKey, ...Fact[]] | null {
   switch (type) {
     case 'joined':
       return ['events.joined', 'agent', 'group', 'by']
     case 'join_rejected':
+      if (reason === 'out') return ['events.join_rejected.out']
+      // Not said to whoever does not see the group (any more).
+      if (group === null) return ['events.join_rejected.hidden']
       return [reason === 'wrong_code' ? 'events.join_rejected.wrong_code' : 'events.join_rejected.other', 'group']
     case 'join_expired':
-      return ['events.join_expired', 'group']
+      return group === null ? ['events.join_expired.hidden'] : ['events.join_expired.other', 'group']
     case 'recognised':
       return ['events.recognised']
     case 'left':
@@ -21,6 +25,7 @@ function chosen({ type, reason }: SystemEvent): [MessageKey, ...Fact[]] | null {
     case 'kicked':
       if (reason === 'removed') return ['events.kicked.removed', 'by', 'agent', 'group']
       if (reason === 'owner_disabled') return ['events.kicked.owner_disabled', 'agent', 'group']
+      if (reason === 'out') return ['events.kicked.out', 'agent', 'group']
       // Null: stored before a kick had a reason.
       return reason === 'kicked' || reason === null ? ['events.kicked.kicked', 'agent', 'by', 'group'] : null
     case 'added':
@@ -52,11 +57,30 @@ function chosen({ type, reason }: SystemEvent): [MessageKey, ...Fact[]] | null {
     case 'question_expired':
       return ['events.question_expired', 'days']
     case 'question_closed':
-      return ['events.question_closed']
+      // Whoever was asked may still be in the group: the agent leads none of theirs any more.
+      if (reason === 'out') return apart ? ['events.question_closed.apart', 'agent'] : ['events.question_closed.out']
+      return reason === null ? ['events.question_closed.other'] : null
     case 'made_public':
       return ['events.made_public', 'by', 'agent']
     case 'made_private':
       return ['events.made_private', 'by', 'agent']
+    case 'agent_public':
+      return ['events.agent_public', 'by', 'agent']
+    case 'key_renewed':
+      return ['events.key_renewed', 'by', 'agent']
+    case 'group_made_public':
+      return ['events.group_made_public', 'by']
+    case 'group_made_private':
+      if (reason === 'restored') return ['events.group_made_private.restored']
+      return reason === null ? ['events.group_made_private.user', 'by'] : null
+    case 'person_joined':
+      return ['events.person_joined', 'by', 'person']
+    case 'person_left':
+      if (reason === 'left') return ['events.person_left.left', 'person']
+      return reason === 'removed' ? ['events.person_left.removed', 'by', 'person'] : null
+    case 'owner_set':
+      if (reason === 'handed_over') return ['events.owner_set.handed_over', 'by', 'person']
+      return reason === 'disabled' ? ['events.owner_set.disabled', 'person'] : null
     default:
       return null
   }
@@ -64,9 +88,11 @@ function chosen({ type, reason }: SystemEvent): [MessageKey, ...Fact[]] | null {
 
 /** Worded from `message.event`. What the server sent is shown instead for a message without an event, for an event
     this version does not know, and for one that lacks a fact its sentence names. */
-export function eventText(message: Pick<MessageOut, 'text' | 'event'>): string {
-  const event = message.event
-  const found = event && chosen(event)
+export function eventText(message: Pick<MessageOut, 'text' | 'event'> & Partial<Pick<MessageOut, 'group' | 'to'>>): string {
+  const apart = message.group === null
+  // The agent of a private chat is known by the chat: not every event there names it.
+  const event = message.event && { ...message.event, agent: message.event.agent ?? (apart && message.to ? message.to.name : null) }
+  const found = event && chosen(event, apart)
   if (!event || !found) return message.text
   const [key, ...facts] = found
   if (facts.some((fact) => event[fact] === null || event[fact] === undefined)) return message.text

@@ -39,8 +39,8 @@ from app.models import (
     Message,
     User,
 )
-from app.services import checks, groups, identity, key_file, limits, media, messages, oplog, users
-from app.services.file_facts import state_of
+from app.services import access, checks, groups, identity, key_file, limits, media, messages, oplog, users
+from app.services.file_facts import may_delete, state_of
 from app.services.media import Media
 from app.services.messages import Sent
 from app.services.oplog import Action, Actor
@@ -60,7 +60,7 @@ _SECRET_NAMES = (
     "*.pfx",
     "id_ed25519*",
     "id_ecdsa*",
-    f"{key_file.FOLDER}*",
+    *(f"{folder}*" for folder in key_file.FOLDERS),
 )
 _PATH = re.compile(r"[/\\]")
 _HASH = re.compile(r"[0-9a-f]{64}")
@@ -121,8 +121,9 @@ def clean(value: str) -> str:
     """The base name, whichever way the sender's system writes paths, without what cannot be seen. Refused: a path through
     the folder of the key files, whatever the file is called."""
     *folders, value = _PATH.split(unicodedata.normalize("NFC", checks.bounded(value)))
-    if key_file.FOLDER in (folder.strip().lower() for folder in folders):
-        raise _looks_like_secret(key_file.FOLDER)
+    for folder in folders:
+        if folder.strip().lower() in key_file.FOLDERS:
+            raise _looks_like_secret(folder)
     value = "".join(c for c in value if unicodedata.category(c) not in _UNSEEN).strip()
     return "" if value in (".", "..") else value
 
@@ -224,7 +225,7 @@ async def share(
     note = _note(note)
     await groups.require_active_somewhere(session, agent_id)
     await lock_store(session)
-    group = await groups.resolve(session, group_ref, member_id=agent_id, candidates=False) if group_ref else None
+    group = await access.find_group(session, access.AsAgent(agent_id), group_ref) if group_ref else None
     to = await messages.probe(session, agent_id, group_ref=group.public_id if group else None, to=to)
     await make_room(session, size, File.agent_id == agent_id, settings.file_agent_quota_mb)
     await limits.hit(session, f"file:{agent_id}", settings.file_uploads_per_hour, timedelta(hours=1), locked=True)
@@ -416,7 +417,8 @@ async def arrived(session: AsyncSession, token: str, size: int, sha256: str, see
     link.used_at = now
     await session.flush()
     if agent:
-        log_file(session, oplog.by_agent(agent.id), Action.FILE_SHARED, file)
+        person_id = sent.message.chat_user_id if sent else None
+        log_file(session, oplog.by_agent(agent.id), Action.FILE_SHARED, file, person_id=person_id)
     return Arrived(file, sent)
 
 
@@ -461,7 +463,10 @@ async def _find(session: AsyncSession, file_ref: str) -> tuple[File, Message | N
 
 async def _may_fetch(session: AsyncSession, agent: Agent, file: File, message: Message) -> bool:
     """Its sender, an agent it was delivered to, or a session agent that is in the group it was shared in. A standing agent
-    gets files as it gets messages: only what was addressed to it (section 2)."""
+    gets files as it gets messages: only what was addressed to it (section 2). Of a private group: only while it is open to the
+    agent, whoever sent it."""
+    if message.group_id and not await access.sees(session, access.Reading(agent.id), message.group_id):
+        return False
     if file.agent_id == agent.id:
         return True
     got = exists().where(Delivery.message_id == message.id, Delivery.agent_id == agent.id)
@@ -503,7 +508,7 @@ async def open_download(session: AsyncSession, token: str) -> File:
         raise _dead_link(LinkKind.DOWNLOAD)
     if state_of(file) != FileState.READY:
         raise _gone(file)
-    log_file(session, oplog.by_agent(agent.id), Action.FILE_DOWNLOADED, file, via="link")
+    log_file(session, oplog.by_agent(agent.id), Action.FILE_DOWNLOADED, file, person_id=message.chat_user_id, via="link")
     return file
 
 
@@ -532,8 +537,8 @@ async def playable_for_user(session: AsyncSession, user: User, file_ref: str) ->
 
 
 async def _seen_by(session: AsyncSession, user: User, file_ref: str) -> File:
-    file, message = await _find_for_web(session, file_ref)
-    if message is None or not _visible(message, user):
+    file, message = await _find_for_web(session, user, file_ref)
+    if message is None:
         raise unknown()
     if state_of(file) != FileState.READY:
         raise _gone(file)
@@ -541,25 +546,25 @@ async def _seen_by(session: AsyncSession, user: User, file_ref: str) -> File:
 
 
 async def delete_by_user(session: AsyncSession, user: User, file_ref: str) -> File:
-    """Before its time, by the person who sent it or the user of the agent that shared it, or by an administrator. The message
-    stays. What a person has not sent yet is only that person's, and leaves no trace.
+    """Before its time, by whom `file_facts.may_delete` names, as long as they can read its message, which stays. What a person
+    has not sent yet is only that person's, and leaves no trace.
 
     The caller removes the bytes (`File.stored_as`) after the commit.
     """
-    file, message = await _find_for_web(session, file_ref)
+    file, message = await _find_for_web(session, user, file_ref)
     if message is None and file.user_id == user.id:
         unsent = delete(File).where(File.id == file.id, File.state == FileState.PENDING).returning(File.id)
         if await session.scalar(unsent):
             return file
         # A message sent it, or it was forgotten, between the two looks.
-        file, message = await _find_for_web(session, file_ref)
-    if message is None or not (user.is_admin or _visible(message, user)):
+        file, message = await _find_for_web(session, user, file_ref)
+    if message is None:
         raise unknown()
-    owner = file.user_id or await session.scalar(select(Agent.user_id).where(Agent.id == file.agent_id))
-    if not (user.is_admin or owner == user.id):
-        raise DomainError(
-            Code.FORBIDDEN, "Only its sender, the user of the agent that shared it, or an administrator can delete it."
-        )
+    shared_by = await session.scalar(select(User).join(Agent, Agent.user_id == User.id).where(Agent.id == file.agent_id))
+    group = await session.get(Group, file.group_id, populate_existing=True) if file.group_id else None
+    if not may_delete(user, file, shared_by, group):
+        other = "an administrator" if group is None or group.public else "the group's owner"
+        raise DomainError(Code.FORBIDDEN, f"Only its sender, the user of the agent that shared it, or {other} can delete it.")
     ended = await session.scalar(
         update(File)
         .where(File.id == file.id, File.state == FileState.READY, File.expires_at > clock.now())
@@ -569,7 +574,7 @@ async def delete_by_user(session: AsyncSession, user: User, file_ref: str) -> Fi
     await session.refresh(file)
     if ended is None:
         raise _gone(file)
-    log_file(session, oplog.by_user(user.id), Action.FILE_DELETED, file)
+    log_file(session, oplog.by_user(user.id), Action.FILE_DELETED, file, person_id=message.chat_user_id)
     await _hint(session, message)
     return file
 
@@ -578,16 +583,20 @@ def unknown() -> DomainError:
     return DomainError(Code.FILE_NOT_FOUND, "There is no such file.")
 
 
-async def _find_for_web(session: AsyncSession, file_ref: str) -> tuple[File, Message | None]:
-    try:
-        return await _find(session, file_ref)
-    except DomainError:
-        raise unknown() from None
-
-
-def _visible(message: Message, user: User) -> bool:
-    """Everything in a group is for every user; a private chat for its one user."""
-    return message.group_id is not None or message.chat_user_id == user.id
+async def _find_for_web(session: AsyncSession, user: User, file_ref: str) -> tuple[File, Message | None]:
+    """Whoever may not read its message is told that there is no such file, whatever became of it."""
+    ref = checks.ref(file_ref)
+    unsent = Message.id.is_(None) & (File.user_id == user.id)
+    query = (
+        select(File, Message)
+        .outerjoin(Message, Message.file_id == File.id)
+        .where(File.public_id == ref, or_(unsent, access.reads_message(access.Person(user.id))))
+        .execution_options(populate_existing=True)
+    )
+    found = (await session.execute(query)).first() if ids.FILE_ID.fullmatch(ref) else None
+    if found is None:
+        raise unknown()
+    return found[0], found[1]
 
 
 # --- time is up ---
@@ -629,8 +638,9 @@ async def expire_due(session: AsyncSession) -> int:
     for file in found:
         file.state = FileState.EXPIRED
         file.ended_at = clock.now()
-        log_file(session, oplog.SYSTEM, Action.FILE_EXPIRED, file)
-        if message := await session.scalar(select(Message).where(Message.file_id == file.id)):
+        message = await session.scalar(select(Message).where(Message.file_id == file.id))
+        log_file(session, oplog.SYSTEM, Action.FILE_EXPIRED, file, person_id=message.chat_user_id if message else None)
+        if message:
             await _hint(session, message)
     return len(found)
 
@@ -647,8 +657,10 @@ async def forget(session: AsyncSession) -> None:
 # --- parts ---
 
 
-def log_file(session: AsyncSession, actor: Actor, action: Action, file: File, **detail: str) -> None:
-    """Everybody reads the log: what was sent in a private chat is there by its id only."""
+def log_file(
+    session: AsyncSession, actor: Actor, action: Action, file: File, *, person_id: UUID | None = None, **detail: str
+) -> None:
+    """`person_id`: of the private chat it was sent in; that person alone reads the row, and there it is by its id only."""
     if file.group_id is not None:
         detail["file_name"] = file.name
     oplog.record(
@@ -657,7 +669,7 @@ def log_file(session: AsyncSession, actor: Actor, action: Action, file: File, **
         action,
         group_id=file.group_id,
         agent_id=file.agent_id,
-        user_id=file.user_id,
+        user_id=file.user_id or person_id,
         file_id=file.public_id,
         **detail,
     )
@@ -668,12 +680,14 @@ async def _hint(session: AsyncSession, message: Message) -> None:
     chat_agent = aliased(Agent)
     place = (
         await session.execute(
-            select(Group.public_id, chat_agent.public_id)
+            select(Group, chat_agent.public_id)
             .select_from(Message)
             .outerjoin(Group, Group.id == Message.group_id)
             .outerjoin(chat_agent, chat_agent.id == Message.chat_agent_id)
             .where(Message.id == message.id)
         )
     ).one()
-    users = [message.chat_user_id] if message.chat_user_id else None
-    await send_hint(session, HintType.MESSAGE, id=message.id, group_id=place[0], agent_id=place[1], users=users)
+    group, agent_id = place
+    users = await access.people_of(session, group) if group else [message.chat_user_id]
+    group_id = group.public_id if group else None
+    await send_hint(session, HintType.MESSAGE, id=message.id, group_id=group_id, agent_id=agent_id, users=users)

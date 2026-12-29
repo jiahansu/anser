@@ -7,17 +7,17 @@ from sqlalchemy import delete, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock
-from app.db import Database
+from app.db import Database, lock_group_with_members
 from app.models import Agent, AgentKind, Group, Membership, MemberStatus, RateEvent
 from app.services import (
     files,
+    group_people,
     groups,
     joins,
     key_file,
     limits,
     members,
     ops,
-    post,
     presence,
     questions,
     users,
@@ -30,7 +30,9 @@ from app.settings import get_settings
 
 async def run_all(db: Database) -> None:
     async with db.transaction() as session:
-        await ops.heartbeat(session)
+        # Together: a round that breaks off here comes again, with the same `before`.
+        before = await ops.heartbeat(session)
+        await hint_leads_long_away(session, before)
     async with db.transaction() as session:
         await presence.sweep(session)
     async with db.transaction() as session:
@@ -57,12 +59,40 @@ async def run_all(db: Database) -> None:
         await waits.sweep_tasks(session)
         await key_file.sweep(session)
         await web_sessions.sweep(session)
+        strange = await group_people.sweep(session)
         await session.execute(delete(RateEvent).where(RateEvent.created_at <= clock.now() - limits.LONGEST))
         if await ops.changed(session):
             await users.hint_admins(session)
+    for group_id in strange:
+        async with db.transaction() as session:
+            await group_people.mend(session, group_id)
+    async with db.transaction() as session:
+        ownerless = await group_people.without_owner(session)
+    for group_id in ownerless:
+        async with db.transaction() as session:
+            await group_people.take_over(session, group_id)
+    async with db.transaction() as session:
+        forgotten = await group_people.forgotten(session)
+    for group_id in forgotten:
+        async with db.transaction() as session:
+            await group_people.close_forgotten(session, group_id)
     async with db.transaction() as session:
         await whereabouts.forget(session)
     await files.sweep(db)
+
+
+async def hint_leads_long_away(session: AsyncSession, before: datetime) -> None:
+    """A lead that is away becomes a to-do by time alone: open pages are told in the first round after that moment. `before`: the
+    last round."""
+    period = presence.long_away()
+    query = (
+        select(Group)
+        .join(Agent, Agent.id == Group.lead_agent_id)
+        .where(Group.deleted_at.is_(None), Agent.last_seen_at <= clock.now() - period, Agent.last_seen_at > before - period)
+        .order_by(Group.id)
+    )
+    for group in (await session.scalars(query)).all():
+        await groups.hint_group(session, group, todo=True)
 
 
 async def absent_before(session: AsyncSession) -> datetime:
@@ -85,7 +115,7 @@ async def groups_with_absent_lead(session: AsyncSession) -> list[UUID]:
 
 async def drop_absent_lead(session: AsyncSession, group_id: UUID) -> bool:
     cutoff = await absent_before(session)
-    group, agents = await post.lock_with_members(session, group_id)
+    group, agents = await lock_group_with_members(session, group_id)
     lead = agents.get(group.lead_agent_id) if group.lead_agent_id else None
     if lead is None:
         return False

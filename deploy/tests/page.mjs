@@ -27,7 +27,7 @@ const visit = async (path) => {
 }
 const signedOut = await visit('/')
 const login = await page.evaluate(
-  (body) => fetch('/api/auth/dev', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Yanshu': '1' }, body }).then((r) => r.status),
+  (body) => fetch('/api/auth/dev', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Anser': '1' }, body }).then((r) => r.status),
   JSON.stringify({ email }),
 )
 const pages = []

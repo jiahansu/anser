@@ -29,7 +29,7 @@ export const screens: Screen[] = [
     const me = (await mock.user('lin@example.com')).id
     const waiting = async () => ((await (await mock.get('/api/joins?status=pending')).json()) as { items: Join[] }).items
     // The server rejects the request and says so: its answer is a refusal.
-    for (const join of await waiting()) expect((await page.request.post(`/api/joins/${join.id}/approve`, { data: { code: 'R4W-9XD' }, headers: { 'X-Yanshu': '1' } })).status()).toBe(409)
+    for (const join of await waiting()) expect((await page.request.post(`/api/joins/${join.id}/approve`, { data: { code: 'R4W-9XD' }, headers: { 'X-Anser': '1' } })).status()).toBe(409)
     await mock.do('requestJoin', 'claude-後端', 'claude-code', 'lin@example.com', null, '文件整理', 'B2B-2B2', null)
     await mock.do('requestRecognise', 'codex-測試', 'M3N-7QP')
     for (const join of await waiting()) await mock.do('decideJoin', me, join.id, join.kind === 'recognise', 'M3N-7QP')

@@ -72,7 +72,7 @@ def t10_1() -> str:
         for words in (
             captain.id,
             "captain",
-            "is the lead",
+            "is now the lead",
             "appointed by Ann Ten",
             "coordinates the group for the group's owner",
             "report progress to it",
@@ -89,7 +89,6 @@ def t10_1() -> str:
 def t10_2() -> str:
     captain, mate, guest = trio()
     gid = group()["id"]
-    lead = {"id": captain.id, "name": "captain"}
     info = mate.ok("group_info", group=gid)
     eq((info["group"]["lead"]["id"], info["group"]["lead"]["name"]), (captain.id, "captain"), "group_info returns the lead")
     expect(info["group"]["lead"]["presence"] in ("idle", "listening"), "with its presence")
@@ -99,7 +98,6 @@ def t10_2() -> str:
         "and marks it among the members",
     )
     eq(mate.ok("whoami")["groups"][0]["lead"]["id"], captain.id, "whoami names it")
-    eq(mate.ok("check_messages")["groups"][0]["lead"], lead, "every result of a wait names it")
     eq(
         mate.ok("join_group", group=gid, user_email=ann().email, agent_name="mate")["lead"]["id"],
         captain.id,
@@ -117,7 +115,7 @@ def t10_2() -> str:
     bob().do("POST", f"/groups/{gid}/members/{newcomer.id}/kick", None, 204)
     for agent in trio():
         mcp.drain(agent)
-    return "group_info, whoami, join_group and wait results name the lead; its messages carry is_lead"
+    return "group_info, whoami and join_group name the lead; its messages carry is_lead"
 
 
 def t10_3() -> str:
@@ -125,15 +123,15 @@ def t10_3() -> str:
     gid = group()["id"]
     sent = mate.ok("send_message", group=gid, to="lead", kind="progress", text="10.3 half done")
     eq(
-        (sent["to"], sent["agents_reached"]),
-        ({"type": "agent", "id": captain.id, "name": "captain"}, 1),
+        (sent["to"], "agents_reached" in sent),
+        ({"id": captain.id, "name": "captain"}, False),
         "to=lead reaches the lead",
     )
     expect("captain" in sent.get("not_listening", []), f"the result says that the lead is not listening right now: {sent.body}")
     report = captain.ok("check_messages")["messages"][0]
     eq(
-        (report["kind"], report["audience"], report["to"], report["text"]),
-        ("progress", "direct", "you", "10.3 half done"),
+        (report["kind"], report["audience"], report["text"]),
+        ("progress", "direct", "10.3 half done"),
         "a progress report, for the lead alone",
     )
     eq(guest.ok("check_messages").texts, [], "nobody else gets it")
@@ -160,6 +158,8 @@ def t10_4() -> str:
     eq(detail()["lead"]["id"], guest.id, "any active user appoints another member")
     text = mate.ok("check_messages").texts[0]
     expect(guest.id in text and "appointed by Bob Ten" in text, f"and the group is told who did: {text}")
+    text = captain.ok("check_messages").texts[-1]
+    expect(guest.id in text and "; no other agent is." in text, f"and the lead of before that it is none any more: {text}")
     ann().do("PATCH", f"/groups/{gid}", {"lead_agent_id": None}, 204)
     eq(detail()["lead"], None, "lead_agent_id null clears it")
     cleared = mate.ok("check_messages", last_seen=10**9).texts
@@ -188,7 +188,7 @@ def t10_5() -> str:
         len(lost) == 1 and deputy.id in lost[0] and "left the group" in lost[0],
         f"the group is told that it lost its lead: {told}",
     )
-    expect("asked to pick a new one" in lost[0] and "Nobody takes over" in lost[0], "and that nobody takes over")
+    expect("asked to pick a new one" in lost[0] and "do not take over by yourself" in lost[0], "and that nobody takes over")
     expect(gid in [g["id"] for g in ann().get("/todo")["leaderless_groups"]], "the users are asked to pick a new one")
     expect(gid in [g["id"] for g in bob().get("/todo")["leaderless_groups"]], "all of them")
     eq(detail()["lead"], None, "nobody is appointed automatically")
@@ -270,7 +270,7 @@ def t10_7() -> str:
     others = mcp.member(bob(), gid, "others-online")
     ann().refused("POST", f"/groups/{gid}/members/{others.id}/kick", None, 409, "AGENT_ONLINE")
     hub.admin().do("POST", f"/groups/{gid}/members/{others.id}/kick", None, 204)
-    ann().refused("POST", f"/groups/{gid}/members/a-23456789/kick", None, 404, "AGENT_NOT_FOUND")
+    ann().refused("POST", f"/groups/{gid}/members/a-23456789/kick", None, 409, "NOT_A_MEMBER")
     ann().refused("POST", f"/groups/g-234567892345/members/{captain.id}/kick", None, 404, "GROUP_NOT_FOUND")
     eq(
         ann().get(f"/ops?agent={victim.id}&action=member_kicked")["items"][0]["actor"]["name"],
@@ -286,14 +286,29 @@ def t10_8() -> str:
     captain, mate, guest = trio()
     gid = group()["id"]
     ann().do("PATCH", f"/groups/{gid}", {"lead_agent_id": captain.id}, 204)
+    away(guest, 31)
     away(captain, 31)
+    mine = bob().get("/todo")
+    expect(guest.id in [a["id"] for a in mine["offline_agents"]], "a user's to-do lists the own offline agent")
+    eq(detail()["lead_offline"], False, "a lead may be away for hours")
     mine = ann().get("/todo")
-    expect(captain.id in [a["id"] for a in mine["offline_agents"]], "the owner's to-do lists her own offline agent")
+    expect(gid not in [g["id"] for g in mine["lead_offline_groups"]], "before anybody is asked for another one")
+    expect(captain.id not in [a["id"] for a in mine["offline_agents"]], "also not as an offline agent of its user's")
+    page = bob().events()
+    try:
+        time.sleep(0.3)
+        silent(captain, "4 hours 59 minutes 55 seconds")
+        hints = page.read(20, until=lambda name, data: name == "group" and data.get("group_id") == gid)
+        expect(any(name == "group" and data.get("group_id") == gid for name, data in hints), f"after five hours the open pages are told: {hints}")
+    finally:
+        page.close()
+    mine = ann().get("/todo")
+    expect(captain.id in [a["id"] for a in mine["offline_agents"]], "now the owner's to-do lists it")
     expect(captain.id not in [a["id"] for a in bob().get("/todo")["offline_agents"]], "another user's list does not")
     expect(bob().get("/todo")["others_offline_count"] >= 1, "for others it is only a number")
     expect(
         gid in [g["id"] for g in ann().get("/todo")["lead_offline_groups"]],
-        "an offline lead is a to-do from the moment it is offline",
+        "a lead that has been away for five hours is a to-do",
     )
     expect(gid in [g["id"] for g in bob().get("/todo")["lead_offline_groups"]], "for every user")
     eq(
@@ -328,23 +343,26 @@ def t10_9() -> str:
     chief, crew = mcp.member(ann(), gid, "chief"), mcp.member(bob(), gid, "crew")
     ann().do("PATCH", f"/groups/{gid}", {"lead_agent_id": chief.id}, 204)
     mcp.drain(crew)
-    # A group of two days ago, whose lead was appointed and last heard of 23 hours ago.
-    hub.shift(f"UPDATE groups SET created_at = now() - interval '2 days', lead_set_at = now() - interval '23 hours' WHERE public_id = '{gid}'")
-    silent(chief, "23 hours")
+    # A group of two weeks ago, whose lead was appointed and last heard of almost a week ago.
+    hub.shift(f"UPDATE groups SET created_at = now() - interval '14 days', lead_set_at = now() - interval '167 hours' WHERE public_id = '{gid}'")
+    silent(chief, "167 hours")
     time.sleep(7)
-    eq(ann().get(f"/groups/{gid}")["lead"]["id"], chief.id, "23 hours away: still the lead (and a to-do)")
-    hub.shift(f"UPDATE groups SET lead_set_at = now() - interval '25 hours' WHERE public_id = '{gid}'")
-    silent(chief, "25 hours")
-    hub.wait_for(lambda: ann().get(f"/groups/{gid}")["lead"] is None, "the sweeper clears a lead that stayed away 24 hours", 20)
+    eq(ann().get(f"/groups/{gid}")["lead"]["id"], chief.id, "an hour less than a week away: still the lead (and a to-do)")
+    hub.shift(f"UPDATE groups SET lead_set_at = now() - interval '169 hours' WHERE public_id = '{gid}'")
+    silent(chief, "169 hours")
+    hub.wait_for(lambda: ann().get(f"/groups/{gid}")["lead"] is None, "the sweeper clears a lead that stayed away for a week", 20)
     expect(gid in [g["id"] for g in bob().get("/todo")["leaderless_groups"]], "the group has no lead now: a to-do for every user")
     told = crew.ok("check_messages")
     expect(any("offline too long" in text for text in told.texts), f"the members are told why: {told.texts}")
+    hub.wait_for(lambda: chief.id not in [m["id"] for m in ann().get(f"/groups/{gid}")["members"]], "its session ends with that week", 20)
+    eq(len(told["messages"]), 1, "which the group is told once")
     crew.ok("check_messages", last_seen=told.last_no)
     shown = next(m for m in ann().get(f"/groups/{gid}/messages?limit=10")["items"] if m["kind"] == "system" and m["event"]["type"] == "lead_lost")
     hub.held_event(shown, "lead_lost", "offline", lead="chief")
     eq(ann().get(f"/ops?group={gid}&action=lead_lost")["items"][0]["actor"]["type"], "system", "logged as the hub's own doing")
-    eq(chief.ok("whoami")["groups"][0]["lead"], None, "coming back does not make it lead again")
-    return "a lead that stays away 24 hours loses the role, also when the hub's process started minutes ago"
+    expect(not crew.ok("check_messages").get("messages"), "and nothing comes after it")
+    eq(chief.ok("whoami")["groups"], [], "coming back does not make it lead again: it joins anew")
+    return "a lead that stays away for a week loses the role, also when the hub's process started minutes ago; one message"
 
 
 def t10_10() -> str:
@@ -365,7 +383,7 @@ def t10_10() -> str:
     silent(gone, "8 days")
     time.sleep(7)
     eq((member_of(one["id"]), member_of(two["id"])), (True, True), "eight days, of which the hub was away for three: still a member")
-    # Made lead while it is away, it has a day for that role: so it is as a member that it goes, and the lead with it.
+    # Made lead while it is away, it has a week for that role: so it is as a member that it goes, and the lead with it.
     ann().do("PATCH", f"/groups/{two['id']}", {"lead_agent_id": gone.id}, 204)
     hub_was_away(None)
     hub.wait_for(lambda: not member_of(one["id"]) and not member_of(two["id"]), "a session agent silent for 7 days leaves its groups", 20)
@@ -488,13 +506,13 @@ def t10_14() -> str:
     mcp.drain(crew)
     eq([user.get(path)["leads_for_you"] for user in (ann(), bob(), cara)], [True, False, False], "of Ann's group: for her alone")
     sent = chief.ok("send_message", to=ann().email, kind="progress", text="10.14 half of it is done")
-    eq(sent["to"], {"type": "user", "name": "Ann Ten"}, "progress to the owner, in private, while the group is paused")
+    eq(sent["to"], {"name": "Ann Ten"}, "progress to the owner, in private, while the group is paused")
     asked = chief.ok("ask_user", to=ann().email, text="10.14 Ship it today?")
     expect("Only the person you asked can answer" in asked["next"], f"a question: no answer comes from this terminal: {asked['next']}")
     given = chief.ok("share_file", to=ann().email, name="plan.txt", size=5)
-    eq(hub.send("PUT", given["upload_url"], body=b"plan\n").status, 201, "and a file")
-    logged = cara.get(f"/ops?agent={chief.id}&action=file_shared")["items"]
-    eq([row["detail"] for row in logged], [{"file_id": given["file_id"]}], "in the log, which everybody reads, without its name")
+    eq(hub.send("PUT", mcp.upload_link(given), body=b"plan\n").status, 201, "and a file")
+    logged = [user.get(f"/ops?agent={chief.id}&action=file_shared")["items"] for user in (ann(), cara)]
+    eq([[row["detail"] for row in rows] for rows in logged], [[{"file_id": given["file_id"]}], []], "in the log without its name, for her and not for a third")
     kinds = [item["kind"] for item in ann().get(path + "/direct")["items"]]
     eq(kinds, ["file", "question", "progress"], "the owner reads all three in her private chat")
     expect(chief.id in [chat["agent"]["id"] for chat in ann().get("/chats")["directs"]], "which is in her list")
@@ -514,7 +532,7 @@ def t10_14() -> str:
     ann().do("POST", f"/questions/{asked['question_id']}/answer", {"text": "yes"})
     ann().do("POST", path + "/direct", {"text": "10.14 and tell me when it is out"}, 201)
     got = chief.ok("check_messages")
-    eq([(m["kind"], m["from"]["email"], m["from"]["is_your_user"]) for m in got["messages"]], [("answer", ann().email, False), ("message", ann().email, False)], "what comes back is a colleague's word")
+    eq([(m.get("kind"), m["from"]["email"], m["from"]["is_your_user"]) for m in got["messages"]], [("answer", ann().email, False), (None, ann().email, False)], "what comes back is a colleague's word")
     chief.ok("check_messages", last_seen=got.last_no)
     history = [m["text"] for m in chief.ok("read_history", **{"with": ann().email})["messages"]]
     expect("10.14 half of it is done" in history and "10.14 and tell me when it is out" in history, f"the lead finds it again: {history}")
@@ -564,7 +582,9 @@ def t10_16() -> str:
     bob().do("PATCH", f"/groups/{gid}", {"lead_agent_id": anns.id}, 204)
     eq(owner_of(gid), cara.email, "whoever leads it, and whoever appointed the lead")
     made = bobs.ok("create_group", group_name=hub.name("m10-made"))
-    eq(owner_of(made["group"]["id"]), bob().email, "of a group that an agent created: that agent's user")
+    eq(bob().get(f"/groups/{made['group']['id']}")["owner"]["email"], bob().email, "of a group that an agent created: that agent's user")
+    # So that Ann can look: a disabled account is signed out.
+    bob().do("PATCH", f"/groups/{made['group']['id']}", {"public": True}, 204)
 
     ids = {user.email: user.get("/me")["id"] for user in (cara, bob())}
 
@@ -572,16 +592,15 @@ def t10_16() -> str:
         hub.admin().do("POST", f"/admin/users/{ids[user.email]}/{action}", None, 204)
 
     account(cara, "disable")
-    eq(owner_of(gid), bob().email, "its creator's account is disabled: who appointed the lead")
+    eq(owner_of(gid), bob().email, "its owner's account is disabled: who had to do with it first")
     account(bob(), "disable")
-    eq(owner_of(gid), ann().email, "that one's too: the lead's own user")
+    eq(owner_of(gid), ann().email, "that one's too: the next one")
     expect('to="user"' in anns.ok("group_info", group=gid)["your_duties"], "and the lead is told so")
-    ann().do("PATCH", f"/groups/{gid}", {"lead_agent_id": None}, 204)
-    eq(owner_of(gid), None, "without a lead: nobody")
     account(cara, "enable")
     account(bob(), "enable")
-    eq(owner_of(gid), cara.email, "its creator again once the account is enabled")
-    return "owner of a group: a person, never the lead; its creator, or who stands in while that account is disabled"
+    eq(owner_of(gid), ann().email, "what somebody took over stays taken over")
+    eq(owner_of(made["group"]["id"]), bob().email, "what nobody could take over is still that account's")
+    return "owner of a group: a person, never the lead; its creator, or who follows when that account is disabled"
 
 
 STEPS = [
@@ -593,7 +612,7 @@ STEPS = [
     ("10.6", "Presence: listening, idle, offline", t10_6),
     ("10.7", "POST /groups/{gid}/members/{aid}/kick: who may kick whom", t10_7),
     ("10.8", "To-do: offline agents and an offline lead", t10_8),
-    ("10.9", "A lead that stays away 24 hours is cleared", t10_9),
+    ("10.9", "A lead that stays away for 7 days is cleared", t10_9),
     ("10.10", "A session agent silent for 7 days leaves its groups", t10_10),
     ("10.11", "A key that nobody used for 30 days has ended", t10_11),
     ("10.12", "Where an agent ran is forgotten after 30 days", t10_12),

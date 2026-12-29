@@ -17,7 +17,7 @@ import { ApiError } from '../api/client.ts'
 import { api } from '../api/index.ts'
 import { list, quoted, t } from '../i18n/index.ts'
 import { brandLook } from '../lib/brand.ts'
-import { canChat, canKick, canManage, canRemove } from '../lib/format.ts'
+import { canBringIn, canChat, canKick, canPublish, canRemove, mayChange } from '../lib/format.ts'
 import { toast } from '../lib/toast.ts'
 import { useChats } from '../stores/chats.ts'
 import { useDirectory } from '../stores/directory.ts'
@@ -39,6 +39,16 @@ const kicking = ref<KickTarget | null>(null)
 const removing = ref<RemoveTarget | null>(null)
 /** Its own user and admins, until it is removed. */
 const manages = computed(() => !!agent.value && !agent.value.removed && canRemove(agent.value, session.me))
+/** The groups of it that this user knows, as the list has them. */
+const places = computed(() => (agent.value?.groups ?? []).flatMap((ref) => chats.chats?.groups.filter((group) => group.id === ref.id).map((place) => ({ ref, place })) ?? []))
+/** Out of these at once. */
+const kickable = computed(() => places.value.filter(({ place }) => canKick(agent.value!, place, session.me)).map(({ ref }) => ref))
+/** Somebody else's in public groups: not before it is offline, and that is said. */
+const later = computed(() => agent.value?.kind === 'session' && places.value.some(({ place }) => place.public))
+/** In a group's details there is a button for it: for one it is in, or one it can be brought into. */
+const elsewhere = computed(
+  () => mine.value || places.value.some(({ place }) => mayChange(place, session.me?.id)) || !!chats.chats?.groups.some((group) => canBringIn(agent.value!, group, session.me?.id)),
+)
 /** Kept while the dialog closes, when the agent has been read again already. */
 const own = computed(() => agent.value?.own_name ?? agent.value?.name ?? '')
 const aliasHint = computed(() => {
@@ -78,7 +88,6 @@ const settle = () => nextTick(() => heading.value?.focus())
             <span class="row wrap-row name"
               ><NameInPlace
                 v-if="manages"
-                :key="agent.id"
                 :shown="agent.name"
                 :action="agent.own_name ? t('agentInfo.alias.changeAria', { name: agent.name }) : t('agentInfo.alias.addAria', { name: agent.name })"
                 :label="t('agentInfo.alias.label')"
@@ -113,12 +122,12 @@ const settle = () => nextTick(() => heading.value?.focus())
             <div class="tiny muted">{{ t('common.label.publicAgent') }}</div>
             {{ agent.public ? t('agentInfo.public.yes') : t('agentInfo.public.no') }}
           </div>
-          <button v-if="canManage(agent, session.me)" type="button" class="btn" @click="switching = true">{{ agent.public ? t('agentInfo.public.off.action') : t('agentInfo.public.on.action') }}</button>
+          <button v-if="canPublish(agent, session.me)" type="button" class="btn" @click="switching = true">{{ agent.public ? t('agentInfo.public.off.action') : t('agentInfo.public.on.action') }}</button>
         </div>
         <!-- Another agent: closed again. -->
         <AgentConnection :key="agent.id" :agent="agent" />
       </div>
-      <h3 ref="heading" tabindex="-1">{{ agent.ended ? t('common.state.leftAllGroups') : t('agentInfo.groups', { n: agent.groups.length }) }}</h3>
+      <h3 ref="heading" tabindex="-1">{{ agent.ended ? t('common.state.leftAllGroups') : agent.groups.length ? t('agentInfo.groups', { n: agent.groups.length }) : t('common.state.inNoGroup') }}</h3>
       <ul class="pane-body groups">
         <li v-for="group in agent.groups" :key="group.id">
           <RouterLink :to="`/g/${group.id}`" class="entry"><AppAvatar :group="chats.look(group)" :size="44" /><span class="grow wrap">
@@ -128,23 +137,22 @@ const settle = () => nextTick(() => heading.value?.focus())
           </span></RouterLink>
         </li>
         <li v-if="agent.ended" class="muted">{{ t('agentInfo.ended') }}</li>
-        <li v-else-if="!agent.groups.length" class="muted">{{ t('agentInfo.noGroups') }}</li>
       </ul>
       <div class="foot">
         <RouterLink v-if="direct" :to="`/agents/${aid}`" class="btn">{{ t('agentInfo.allMessages') }}</RouterLink>
         <RouterLink v-else-if="chat" :to="`/a/${aid}`" class="btn"><AppIcon name="chats" :size="20" />{{ t('common.label.privateChat') }}</RouterLink>
-        <span v-if="agent.kind === 'standing' || (agent.public && !canKick(agent, session.me))" class="tiny muted">{{ t('agentInfo.publicHint') }}</span>
-        <div v-else-if="agent.groups.length" class="act">
+        <span v-if="agent.kind === 'standing' || (agent.public && !kickable.length)" v-show="elsewhere" class="tiny muted">{{ t('agentInfo.publicHint') }}</span>
+        <div v-else-if="kickable.length || later" class="act">
           <button
             type="button"
             class="btn danger"
-            :disabled="!canKick(agent, session.me)"
+            :disabled="!kickable.length"
             aria-describedby="kick-hint"
-            @click="kicking = { id: agent.id, name: agent.name, groups: agent.groups, online: agent.presence !== 'offline' }"
+            @click="kicking = { id: agent.id, name: agent.name, groups: kickable, online: agent.presence !== 'offline' }"
           >
             {{ t('agentInfo.kick.action') }}
           </button>
-          <span id="kick-hint" class="tiny muted">{{ canKick(agent, session.me) ? t('agentInfo.kick.allowed') : t('agentInfo.kick.online') }}</span>
+          <span id="kick-hint" class="tiny muted">{{ kickable.length ? t('agentInfo.kick.allowed') : t('agentInfo.kick.online') }}</span>
         </div>
         <!-- Also in no group: its key works until then. -->
         <div v-if="manages" class="act">

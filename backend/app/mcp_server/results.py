@@ -16,7 +16,7 @@ from mcp_types import CallToolResult, TextContent
 from app import texts as core_texts
 from app.errors import Code, DomainError
 from app.mcp_server import texts
-from app.models import ActorType, MemberStatus, MessageKind
+from app.models import ActorType, MemberStatus, MessageKind, User
 from app.services import file_facts, forms, whereabouts
 from app.services.directory import GroupView, MemberView, OwnGroup
 from app.services.history import Entry
@@ -36,7 +36,7 @@ _OF_THE_KEY = ("agent_key", "save_with", "save_note")
 
 def _plain(value: Any) -> Any:
     if isinstance(value, datetime):
-        return value.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+        return value.astimezone(UTC).isoformat(timespec="minutes").replace("+00:00", "Z")
     if isinstance(value, UUID):
         return str(value)
     raise TypeError(type(value).__name__)
@@ -95,13 +95,11 @@ def fits(body: Body) -> bool:
 
 
 def fit(body: Body) -> Body:
-    """A result with messages: fewer groups first, then less of the earlier conversation (`read_history` has it all).
+    """A result with messages: less of the earlier conversation (`read_history` has it all).
 
     The key, and the command that saves it, never travel in a result that is still too big: Antigravity stores such a
     result in a file.
     """
-    if "groups" in body:
-        body = shorten(body, "groups")
     limit = LIMIT - _UNREAD
     left_out = 0
     while body.get("context") and size(body) > limit:
@@ -154,14 +152,25 @@ def _to(to: dict[str, Any] | None, reader: Caller) -> Any:
     return "you" if to["type"] == ActorType.AGENT and to.get("id") == reader.public_id else to
 
 
+def _speaks(sender: Origin) -> Body:
+    """`from`, without what gives a reader nothing to act on. Which CLI an agent runs in: group_info."""
+    return {name: value for name, value in sender.as_dict().items() if name != "brand" and (name != "is_lead" or value)}
+
+
+def _envelope(kind: str, audience: str, to: Any) -> Body:
+    """`kind` of all but a plain message; `to` where `audience` does not say it: "direct" is to the reader, "group" to all."""
+    return _some(kind=None if kind == MessageKind.MESSAGE else kind, audience=audience, to=None if to in ("you", "all") else to)
+
+
 def inbox_message(item: Item, reader: Caller) -> Body:
     # A standing agent's result is about one place, which stands at its top.
     group = {"group": place(item.group_id, item.group_name)} if item.group_id and not reader.standing else {}
     content: Body = {"answers": item.answers} if item.answers else {"text": item.text}
     return (
-        {"no": item.no, "kind": item.kind, "audience": item.audience, "to": _to(item.to, reader)}
+        {"no": item.no}
+        | _envelope(item.kind, item.audience, _to(item.to, reader))
         | group
-        | {"from": item.sender.as_dict(), "sent_at": item.created_at}
+        | {"from": _speaks(item.sender), "sent_at": item.created_at}
         | _some(again=item.again, question_id=item.question_id, your_question=item.question_text, fields=item.fields)
         | _some(
             note=forms.NOTE
@@ -177,7 +186,7 @@ def said(entry: Said, reader: Caller) -> Body:
     """One earlier message of a standing agent's conversation."""
     mine = entry.sender.type == ActorType.AGENT and entry.sender.id == reader.public_id
     return (
-        {"kind": entry.kind, "to": _to(entry.to, reader), "from": entry.sender.as_dict(), "sent_at": entry.created_at}
+        {"kind": entry.kind, "to": _to(entry.to, reader), "from": _speaks(entry.sender), "sent_at": entry.created_at}
         | _some(from_you=mine, cut=entry.cut)
         | {"text": entry.text}
     )
@@ -191,8 +200,8 @@ def old_message(entry: Entry, reader: Caller) -> Body:
     file = file_facts.for_agents(view.file) if view.file else None
     return (
         _some(inbox_no=entry.inbox_no)
-        | {"kind": message.kind, "audience": message.audience, "to": _to(view.to, reader)}
-        | {"from": sender.as_dict(), "sent_at": message.created_at}
+        | _envelope(message.kind, message.audience, _to(view.to, reader))
+        | {"from": _speaks(sender), "sent_at": message.created_at}
         | _some(from_you=mine, question_id=view.question.public_id if view.question else None)
         | (entry.became or {})
         | _some(
@@ -204,8 +213,7 @@ def old_message(entry: Entry, reader: Caller) -> Body:
     )
 
 
-def own_group(own: OwnGroup, *, brief: bool = False) -> Body:
-    """`brief`: for the results of waits, which have little room."""
+def own_group(own: OwnGroup) -> Body:
     # Its own code again: a context that lost it can still show it to the user.
     asked = _some(approval_code=own.code if own.status == MemberStatus.PENDING else None)
     if own.group is None:
@@ -216,13 +224,9 @@ def own_group(own: OwnGroup, *, brief: bool = False) -> Body:
         return mine | {"status": own.status} | asked
     lead = None
     if own.lead_id:
-        lead = {"id": own.lead_id, "name": own.lead_name} | ({} if brief else {"presence": own.lead_presence})
-    return (
-        mine
-        | ({} if brief else {"status": own.status})
-        | {"lead": lead}
-        | _some(you_are_lead=own.is_lead, paused=bool(own.group.paused_at))
-    )
+        lead = {"id": own.lead_id, "name": own.lead_name, "presence": own.lead_presence}
+    more = _some(you_are_lead=own.is_lead, paused=bool(own.group.paused_at), public=own.group.public)
+    return mine | {"status": own.status, "lead": lead} | more
 
 
 def _lead(view: GroupView) -> Body | None:
@@ -234,8 +238,12 @@ def group(view: GroupView, **more: Any) -> Body:
     return (
         place(found.public_id, found.name)
         | {"members": view.member_count, "online": view.online_count, "lead": _lead(view)}
-        | _some(paused=bool(found.paused_at), **more)
+        | _some(paused=bool(found.paused_at), public=found.public, **more)
     )
+
+
+def person(user: User, *, owner: bool) -> Body:
+    return {"name": user.display_name, "email": user.email} | _some(owner=owner)
 
 
 def pause(view: GroupView) -> Body | None:

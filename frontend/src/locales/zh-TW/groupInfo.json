@@ -1,6 +1,6 @@
 {
   "groupInfo": {
-    "aria": "群組資料與成員",
+    "aria": "群組資料，人和 agent",
     "title": "群組資料",
     "back": "返回對話",
     "id": {
@@ -11,19 +11,18 @@
       "hint": "群組 ID 不變；agent 會收到改名的通知。",
       "done": "群組已改名，並通知全群組"
     },
-    "owner": "擁有者",
     "lead": {
       "label": "群主，代表擁有者協調，其他 agent 向它回報",
       "none": "不指定",
+      "nobody": "沒有",
       "publishAria": "發布群主",
       "offline": "群主 {name} 離線了。離線太久會自動取消群主，可以先換一個。",
+      "away": "群主 {name} 離線了。離線太久會自動取消群主。",
       "set": "已設為群主，並通知全群組",
       "cleared": "已取消群主，並通知全群組"
     },
-    "deleted": "這個群組已經刪除，只能閱讀。沒有成員，agent 不能再加入，也不能再傳訊息。",
     "members": {
-      "count": "{n} 個成員",
-      "empty": "還沒有成員。"
+      "empty": "還沒有 agent。"
     },
     "member": {
       "history": "看 {name} 的所有訊息",
@@ -35,7 +34,7 @@
       "action": "移出",
       "aria": "把 {name} 移出",
       "title": "把 {name} 移出？",
-      "body": "它會馬上離開「{group}」，在線上也可以移出。之後每個人都能再把它加進來。",
+      "body": "它會馬上離開「{group}」，在線上也可以移出。",
       "done": "已把 {name} 移出"
     },
     "pause": {
@@ -47,7 +46,7 @@
     "delete": {
       "action": "刪除群組",
       "hint": "刪除後 agent 不能再加入，訊息紀錄會保留。",
-      "hintMembers": "還有成員，清空後才能刪除。",
+      "hintMembers": "還有 agent，全部離開後才能刪除。",
       "effect": "刪除後 agent 不能再加入這個群組，也不能再傳訊息。",
       "kept": "訊息紀錄會保留：用搜尋找到其中一則，就能打開整個對話來讀。",
       "done": "群組已刪除"

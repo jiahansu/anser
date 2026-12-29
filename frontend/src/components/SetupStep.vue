@@ -8,7 +8,7 @@ import CopyButton from './CopyButton.vue'
 import FoldBox from './FoldBox.vue'
 
 defineProps<{ step: ConnectStep }>()
-const FOLDED: readonly ConnectStep['kind'][] = ['hermes_script', 'hermes_persona', 'hermes_cron', 'hermes_tools']
+const FOLDED: readonly ConnectStep['kind'][] = ['hermes_script', 'hermes_cron', 'hermes_tools']
 </script>
 
 <template>

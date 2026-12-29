@@ -54,6 +54,12 @@ export class Refused extends Error {
   }
 }
 
+/** The link of a file stands in its command alone: the end of `upload_with` and `download_with`. */
+export const linkIn = (command) => /"(https?:[^"]+)"$/.exec(command)[1];
+
+/** What the hub calls a newcomer: a member reads it in `your_name`, a request says it in the words for the user alone. */
+const calledIn = (body) => body.your_name ?? /: agent a-\w+ \((.+?)\) asks to (?:join group g-|create the group )/.exec(body.tell_your_user ?? "")?.[1];
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let ids = 0;
 
@@ -216,7 +222,7 @@ export class Agent {
   async join(group, email, name, code) {
     const connect_code = code === undefined ? await Agent.codeFor(email) : code;
     const body = await this.tool("join_group", { group, user_email: email, agent_name: name, connect_code, session_id: this.brand === "claude" ? this.session : undefined });
-    this.name = body.your_name ?? name;
+    this.name = calledIn(body) ?? name;
     this.code = body.approval_code ?? null;
     return body;
   }
@@ -224,7 +230,7 @@ export class Agent {
   async createGroup(groupName, email, name, code) {
     const connect_code = code === undefined ? await Agent.codeFor(email) : code;
     const body = await this.tool("create_group", { group_name: groupName, user_email: email, agent_name: name, connect_code });
-    this.name = body.your_name ?? name;
+    this.name = calledIn(body) ?? name;
     this.code = body.approval_code ?? null;
     return body;
   }
@@ -266,7 +272,7 @@ export class Agent {
         return found;
       }
       if (Date.now() > end) {
-        const seen = this.inbox.map((m) => `#${m.no} ${m.kind} ${JSON.stringify(String(m.text ?? JSON.stringify(m.answers)).slice(0, 60))}`).join("; ");
+        const seen = this.inbox.map((m) => `#${m.no} ${m.kind ?? "message"} ${JSON.stringify(String(m.text ?? JSON.stringify(m.answers)).slice(0, 60))}`).join("; ");
         throw new Error(`${this.name ?? this.id}: ${what} did not arrive within ${timeout} ms. In its inbox: ${seen || "nothing"}`);
       }
       const before = this.seen;
@@ -345,7 +351,7 @@ export class Agent {
 
   async shareFile({ name, bytes, to, group, note, ttl_hours, sha256 }) {
     const announced = await this.tool("share_file", { name, size: bytes.length, to, group, note, ttl_hours, sha256 });
-    const put = await fetch(announced.upload_url, { method: "PUT", body: bytes });
+    const put = await fetch(linkIn(announced.upload_with), { method: "PUT", body: bytes });
     const text = await put.text();
     let answer;
     try {
@@ -358,7 +364,7 @@ export class Agent {
 
   async fetchFile(fileId) {
     const link = await this.tool("get_file", { file_id: fileId });
-    const got = await fetch(link.download_url);
+    const got = await fetch(linkIn(link.download_with));
     const bytes = Buffer.from(await got.arrayBuffer());
     return { ...link, status: got.status, bytes, sha256: createHash("sha256").update(bytes).digest("hex"), headers: Object.fromEntries(got.headers) };
   }
@@ -366,7 +372,7 @@ export class Agent {
   /** The bytes as the agent's own shell gets them: `download_with` as it stands. */
   async fetchByShell(fileId) {
     const link = await this.tool("get_file", { file_id: fileId });
-    const folder = await mkdtemp(path.join(tmpdir(), "yanshu-e2e-"));
+    const folder = await mkdtemp(path.join(tmpdir(), "anser-e2e-"));
     try {
       const target = path.join(folder, "fetched");
       await run("/bin/sh", ["-c", link.download_with.replace("PATH_TO_SAVE_IT", target)]);

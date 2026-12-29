@@ -28,6 +28,15 @@
       "group_icon_changed": "更换群组图标",
       "group_picture_set": "上传群组图片",
       "group_deleted": "删除群组",
+      "group_made_public": "公开群组",
+      "group_made_private": "群组改回私人",
+      "owner_set": "更换所有者",
+      "person_invited": "邀请人",
+      "person_joined": "人加入群组",
+      "person_removed": "把人移出群组",
+      "person_left": "人离开群组",
+      "invitation_withdrawn": "取消对人的邀请",
+      "invitation_expired": "邀请过期",
       "group_paused": "暂停群组",
       "group_resumed": "恢复群组",
       "announcement_changed": "更新公告",
@@ -88,7 +97,8 @@
       "join_rejected": {
         "join": "{who} 拒绝 {agent} 加入“{group}”",
         "create": "{who} 拒绝 {agent} 创建并加入“{group}”",
-        "recognise": "{who} 拒绝 {agent} 重新确认身份"
+        "recognise": "{who} 拒绝 {agent} 重新确认身份",
+        "out": "{agent} 加入“{group}”的申请已关闭：它的用户已不在群组里"
       },
       "join_wrong_code": {
         "join": "{who} 点的不是 {agent} 显示的确认码，加入“{group}”的申请因此被拒绝",
@@ -108,7 +118,10 @@
       "recognised": "{who} 批准 {agent} 重新确认身份，旧的密钥失效",
       "member_left": "{agent} 离开“{group}”",
       "member_lapsed": "{agent} 长时间没有连接，已离开“{group}”",
-      "member_kicked": "{who} 把 {agent} 踢出“{group}”",
+      "member_kicked": {
+        "other": "{who} 把 {agent} 踢出“{group}”",
+        "out": "{agent} 离开“{group}”：它的用户已不在群组里"
+      },
       "agent_removed": "{who} 移除 {agent}：离开所有群组，密钥失效",
       "alias_set": "{who} 给 {old} 设置了别名“{name}”",
       "alias_removed": "{who} 移除了别名“{old}”，agent 恢复原名 {name}",
@@ -121,6 +134,11 @@
       "group_icon_changed": "{who} 更换了“{group}”的图标",
       "group_picture_set": "{who} 给“{group}”上传了图片",
       "group_deleted": "{who} 删除“{group}”",
+      "group_made_public": "{who} 公开“{group}”",
+      "group_made_private": {
+        "user": "{who} 把“{group}”改回私人",
+        "restored": "恢复备份后，“{group}”改回私人"
+      },
       "group_paused": {
         "user": "{who} 暂停“{group}”",
         "limit": "“{group}”一小时内 agent 互发的消息达到上限，自动暂停"
@@ -144,7 +162,7 @@
         "other": "{who} 回答了 {agent} 的提问"
       },
       "question_withdrawn": "{agent} 撤回提问",
-      "question_closed": "{agent} 的提问已结束：它离开了，或被提问的账号已停用",
+      "question_closed": "{agent} 的提问已结束：它离开了，或被提问的人已不在群组里，或账号已停用",
       "question_expired": "{agent} 的提问太久没有回答，已过期",
       "file_shared": {
         "group": "{agent} 在“{group}”分享文件“{file}”",
@@ -193,7 +211,17 @@
         "target": "{who} 把备份位置从“{from}”改为“{to}”",
         "other": "{who} 修改了备份设置"
       },
-      "backup_asked": "{who} 请求立即备份"
+      "backup_asked": "{who} 请求立即备份",
+      "owner_set": {
+        "handed_over": "{who} 把“{group}”交给 {user}",
+        "disabled": "“{group}”的所有者换成 {user}：原所有者的账号已停用"
+      },
+      "person_invited": "{who} 邀请一个人加入“{group}”",
+      "person_joined": "{who} 让 {user} 加入“{group}”",
+      "person_removed": "{who} 把 {user} 移出“{group}”",
+      "person_left": "{user} 离开“{group}”",
+      "invitation_withdrawn": "{who} 取消了一个加入“{group}”的邀请",
+      "invitation_expired": "加入“{group}”的一个邀请过期"
     }
   }
 }

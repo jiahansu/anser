@@ -61,7 +61,7 @@ async def test_one_conversation_per_run(
 
     # Its answer confirms what the run was given; the next run starts empty and gets the conversation so far.
     sent = await run.call("send_message", text="Which Friday?", **first["reply_with"])
-    assert sent["to"] == {"type": "user", "name": "Bob"} and sent["unread"] == 2
+    assert sent["to"] == {"name": "Bob"} and sent["unread"] == 2
     await world.do(messages.send_directly, bob.id, helper.public_id, "the next one")
     second = await run.call("check_messages")
     assert second["conversation"] == place and second.texts == ["Helper, what is on today?"]
@@ -133,7 +133,7 @@ async def test_added_to_a_group_is_a_notice_with_fields(world: World, run: Cli, 
     await world.do(sharing.add_to_group, ann.id, second.public_id, helper.public_id)
     got = await run.call("check_messages")
     (notice,) = got["messages"]
-    assert notice["from"] == {"type": "system", "name": "Yanshu"} and notice["kind"] == "system"
+    assert notice["from"] == {"type": "system", "name": "Anser"} and notice["kind"] == "system"
     assert notice["fields"] == {
         "group": {"id": second.public_id, "name": "Second"},
         "added_by": {"name": "Ann", "email": "ann@example.com"},

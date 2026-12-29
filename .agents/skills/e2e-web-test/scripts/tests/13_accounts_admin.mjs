@@ -51,7 +51,7 @@ export default {
     boss = await s.user("cho", { admin: true });
     ana = await s.user("ana");
     ben = await s.user("ben");
-    group = await s.group(ana, "Team room");
+    group = await s.group(ana, "Team room", { people: [ben] });
     anasAgent = await s.member(ana, group, "Listener", "claude");
     bensAgent = await s.member(ben, group, "Talker", "codex");
     await ben.web.post(`/groups/${group.id}/messages`, { text: `Ben was here ${s.tag}` });
@@ -113,12 +113,12 @@ export default {
         await expect(card.getByRole("status")).toHaveText("沒有開啟。");
         await card.getByRole("button", { name: "開啟瀏覽器通知" }).click();
         await expect(card.getByRole("status")).toHaveText("已開啟。");
-        equal(await page.evaluate(() => [Notification.permission, localStorage.getItem("yanshu.notify")]), ["granted", "1"], "the browser's permission and this device's choice");
+        equal(await page.evaluate(() => [Notification.permission, localStorage.getItem("anser.notify")]), ["granted", "1"], "the browser's permission and this device's choice");
         await page.reload();
         await expect(card.getByRole("status")).toHaveText("已開啟。"); // remembered on this device
         await card.getByRole("button", { name: "關閉瀏覽器通知" }).click();
         await expect(card.getByRole("status")).toHaveText("沒有開啟。");
-        equal(await page.evaluate(() => localStorage.getItem("yanshu.notify")), null, "this device's choice afterwards");
+        equal(await page.evaluate(() => localStorage.getItem("anser.notify")), null, "this device's choice afterwards");
         await expect(main(page).getByRole("link", { name: /Noto Sans 字型授權/ })).toHaveAttribute("href", "/licenses/noto-sans.txt");
         equal((await page.request.get(`${BASE_URL}/licenses/noto-sans.txt`)).status(), 200, "the licence text is served");
         // Of the decoder only where there is one.
@@ -212,18 +212,18 @@ export default {
       name: "停用 asks first and then clears out: signed out, agents out of their groups, requests withdrawn, questions closed",
       async fn(page) {
         await openUsers(page);
-        equal([(await ben.web.raw("GET", "/me")).status, (await boss.web.get(`/groups/${group.id}`)).members.some((member) => member.id === bensAgent.id)], [200, true], "before: signed in, agent in the group");
+        equal([(await ben.web.raw("GET", "/me")).status, (await ana.web.get(`/groups/${group.id}`)).members.some((member) => member.id === bensAgent.id)], [200, true], "before: signed in, agent in the group");
         await choose(row(page, ben.email), ben.email, `停用 ${ben.email}`);
         const box = dialog(page);
         await expect(box.getByRole("heading", { name: `停用 ${ben.email}？` })).toBeVisible();
         await expect(box).toContainText("對方會馬上被登出，不能再使用這個網站。");
-        await expect(box).toContainText("他的 agent 會離開所有群組，等他核准的申請會取消，問他的問題也會結束。");
+        await expect(box).toContainText("他的 agent 會離開所有群組，他的群組會交給在裡面最久的人，等他核准的申請會取消，問他的問題也會結束。");
         await box.getByRole("button", { name: "停用", exact: true }).click();
         await heard(page, `已停用 ${ben.email}`);
         await expect(row(page, ben.email).locator(".tag").first()).toHaveText("已停用");
         await expect(row(page, ben.email).getByRole("button", { name: `恢復 ${ben.email}` })).toBeVisible();
         equal((await ben.web.raw("GET", "/me")).status, 401, "the user's session");
-        const now = await boss.web.get(`/groups/${group.id}`);
+        const now = await ana.web.get(`/groups/${group.id}`);
         equal(now.members.map((member) => member.id), [anasAgent.id], "who is left in the group");
         const refused = await bensAgent.call("send_message", { text: "anyone?", to: "all", group: group.id });
         equal(refused.error, true, `the agent of a disabled user is refused (${refused.body.code})`);
@@ -234,7 +234,7 @@ export default {
         // What others' agents asked the user ends with the sweeper's next round.
         const closed = await anasAgent.receive((message) => message.kind === "system" && message.text.includes(question.question_id), { what: "the notice about the question", timeout: 40_000 });
         assert(/closed|no longer|disabled/i.test(closed.text), `what the asking agent hears about its question: ${closed.text}`);
-        const asked = (await boss.web.get(`/groups/${group.id}/messages`)).items.find((message) => message.question?.id === question.question_id).question;
+        const asked = (await ana.web.get(`/groups/${group.id}/messages`)).items.find((message) => message.question?.id === question.question_id).question;
         equal(asked.status, "closed", "the question that was asked of the user");
       },
     },
@@ -249,7 +249,7 @@ export default {
         await expect(row(page, ben.email).locator(".tag").first()).toHaveText("可以使用");
         const again = await Web.signIn(ben.email);
         equal([(await again.get("/me")).status, (await again.raw("GET", "/chats")).status], ["active", 200], "the account after signing in again");
-        equal((await boss.web.get(`/groups/${group.id}`)).members.map((member) => member.id), [anasAgent.id], "the group's members: the agent did not come back");
+        equal((await ana.web.get(`/groups/${group.id}`)).members.map((member) => member.id), [anasAgent.id], "the group's members: the agent did not come back");
         equal((await again.get("/joins?status=pending")).items.length, 0, "requests that wait for the user");
         equal((await again.get("/todo")).questions.length, 0, "questions that wait for the user");
         // The agent may ask again, and that needs the user's approval like the first time.

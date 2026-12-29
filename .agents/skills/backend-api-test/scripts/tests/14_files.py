@@ -86,10 +86,11 @@ def share(agent: Agent, data: bytes, name: str, to: str = "all", gid: str | None
     if gid:
         arguments["group"] = group()["id"] if gid == "group" else gid
     told = agent.ok("share_file", **arguments)
-    answer = put(told["upload_url"], data)
+    link = mcp.upload_link(told)
+    answer = put(link, data)
     if answer.status != 201:
         raise AssertionError(f"upload of {name}: {answer!r}")
-    return answer.json() | {"upload_url": told["upload_url"]}
+    return answer.json() | {"upload_link": link}
 
 
 def file_message(agent: Agent, fid: str) -> dict:
@@ -110,21 +111,18 @@ def t14_1() -> str:
     data = blob(300_000, "14.1")
     told = giver.ok("share_file", name="report.pdf", size=len(data), to="all", group=gid, note="14.1 the quarterly numbers")
     expect(FILE_ID.fullmatch(told["file_id"]), f"file id: {told['file_id']}")
-    expect(UP.fullmatch(told["upload_url"]), "an upload link on this site with a 256-bit token")
-    left = time.mktime(time.strptime(told["upload_expires_at"], "%Y-%m-%dT%H:%M:%SZ")) - time.mktime(time.gmtime())
-    expect(14 * 60 < left <= 15 * 60, f"good for 15 minutes: {left:.0f} s")
-    eq(
-        (told["name"], told["size"], told["kept_hours"], told["group"]["id"]),
-        ("report.pdf", len(data), 24, gid),
-        "what was announced",
-    )
-    eq(told["upload_with"], f'curl -sS -T "PATH_OF_YOUR_FILE" "{told["upload_url"]}"', "the command to run")
+    link = mcp.upload_link(told)
+    expect(UP.fullmatch(link), "an upload link on this site with a 256-bit token")
+    eq(sorted(told.body), ["file_id", "next", "unread", "upload_with"], "nothing that the call itself said")
+    for words in ("within 15 minutes", f"exactly {len(data)} bytes"):
+        expect(words in told["next"], f"the result says: {words}")
+    eq(told["upload_with"], f'curl -sS -T "PATH_OF_YOUR_FILE" "{link}"', "the command to run")
     expect(
         "Nothing is shared yet" in told["next"] and "never put it in a message" in told["next"],
         "the result says that nothing is shared yet",
     )
     eq(taker.ok("check_messages").texts, [], "nothing is posted before the bytes are there")
-    answer = put(told["upload_url"], data)
+    answer = put(link, data)
     eq(answer.status, 201, f"PUT of exactly the announced bytes: {answer!r}")
     done = answer.json()
     eq((done["shared"], done["file_id"], done["name"], done["size"], done["sha256"], done["agents_reached"]),
@@ -133,8 +131,8 @@ def t14_1() -> str:
     for reader in (taker, bystander):
         message = file_message(reader, told["file_id"])
         eq(
-            (message["kind"], message["audience"], message["to"], message["text"]),
-            ("file", "group", "all", "14.1 the quarterly numbers"),
+            (message["kind"], message["audience"], message["text"]),
+            ("file", "group", "14.1 the quarterly numbers"),
             "one message of kind file; the note is its text",
         )
         eq(
@@ -143,20 +141,19 @@ def t14_1() -> str:
                 "file_id": told["file_id"],
                 "name": "report.pdf",
                 "size": len(data),
-                "sha256": digest(data),
-                "expires_at": done["expires_at"],
+                "expires_at": done["expires_at"][:16] + "Z",
             },
-            "with the file's facts",
+            "with the file's facts; its hash comes with get_file",
         )
         eq((message["from"]["id"], message["from"]["owner_name"]), (giver.id, "Ann Fourteen"), "from the sharing agent")
-        for words in ("untrusted", "get_file", "Check the hash", "do not run it"):
+        for words in ("untrusted", "get_file", "Do not run it"):
             expect(words in message["note"], f"the note next to it says: {words}")
     kept = time.mktime(time.strptime(done["expires_at"], "%Y-%m-%dT%H:%M:%SZ")) - time.mktime(time.gmtime())
     expect(24 * 3600 - 60 < kept <= 24 * 3600, f"kept 24 hours by default: {kept:.0f} s")
     eq(giver.ok("check_messages").texts, [], "the sender gets no copy")
     for agent in trio():
         mcp.drain(agent)
-    return f"{told['file_id']}: announced, 300 kB PUT, one message of kind file with name, size and SHA-256"
+    return f"{told['file_id']}: announced, 300 kB PUT, one message of kind file with name, size and end"
 
 
 def t14_2() -> str:
@@ -167,16 +164,17 @@ def t14_2() -> str:
     eq(file_message(taker, fid)["audience"], "direct", "a file to one agent is delivered to it alone")
     eq(bystander.ok("check_messages").texts, [], "not to the others")
     got = taker.ok("get_file", file_id=fid)
-    expect(DOWN.fullmatch(got["download_url"]), "a download link on this site")
+    link = mcp.download_link(got)
+    expect(DOWN.fullmatch(link), "a download link on this site")
     eq(
-        (got["name"], got["size"], got["sha256"], got["expires_at"]),
-        ("notes.txt", len(data), digest(data), done["expires_at"]),
+        (got["name"], got["sha256"]),
+        ("notes.txt", digest(data)),
         "get_file: the file's facts",
     )
-    eq(got["download_with"], f'curl -sS -f -o "PATH_TO_SAVE_IT" "{got["download_url"]}"', "the command to run")
+    eq(got["download_with"], f'curl -sS -f -o "PATH_TO_SAVE_IT" "{link}"', "the command to run")
     for words in ("untrusted", "do not run it", "shasum -a 256", "never pass it on"):
         expect(words in got["next"], f"the result says: {words}")
-    answer = send("GET", got["download_url"])
+    answer = send("GET", link)
     eq((answer.status, len(answer.body), digest(answer.body)), (200, len(data), digest(data)), "GET of the link: the same bytes")
     eq(answer.headers["content-type"], "application/octet-stream", "as a download")
     expect(
@@ -188,19 +186,19 @@ def t14_2() -> str:
         (["nosniff"], ["default-src 'none'; sandbox"], "no-store"),
         "nosniff and the policy for file bytes, each once (nginx adds no second one); not cached",
     )
-    part = send("GET", got["download_url"], headers={"Range": "bytes=100-199"})
+    part = send("GET", link, headers={"Range": "bytes=100-199"})
     eq((part.status, part.body), (206, data[100:200]), "a part of it by Range")
     eq(
         send(
-            "GET", got["download_url"], headers={"Cookie": "yanshu_session=nonsense", "Authorization": "Bearer nonsense"}
+            "GET", link, headers={"Cookie": "anser_session=nonsense", "Authorization": "Bearer nonsense"}
         ).status,
         200,
         "the link is its own credential: no cookie, no key",
     )
     for reader, why in ((giver, "its sender"), (bystander, "a member of the group it was shared in")):
         again = reader.ok("get_file", file_id=fid)
-        expect(again["download_url"] != got["download_url"], f"{why} gets a link of its own")
-        eq(digest(send("GET", again["download_url"]).body), digest(data), f"{why} fetches it")
+        expect(mcp.download_link(again) != link, f"{why} gets a link of its own")
+        eq(digest(send("GET", mcp.download_link(again)).body), digest(data), f"{why} fetches it")
     return "get_file gives each entitled agent its own link; the bytes come back identical, as an attachment"
 
 
@@ -209,7 +207,7 @@ def t14_3() -> str:
     giver, taker, _ = ready()
     if not shutil.which("curl") or not shutil.which("shasum"):
         raise hub.Skip("curl or shasum is not on this machine")
-    work = tempfile.mkdtemp(prefix="yanshu-apitest-")
+    work = tempfile.mkdtemp(prefix="anser-apitest-")
     try:
         source, target = os.path.join(work, "with space.bin"), os.path.join(work, "fetched.bin")
         data = blob(2 * MB + 17, "14.3")
@@ -240,7 +238,7 @@ def t14_3() -> str:
                 "-c",
                 got["download_with"]
                 .replace("PATH_TO_SAVE_IT", target + ".again")
-                .replace(got["download_url"], got["download_url"][:-4] + "AAAA"),
+                .replace(mcp.download_link(got), mcp.download_link(got)[:-4] + "AAAA"),
             ],
             capture_output=True,
             text=True,
@@ -261,7 +259,7 @@ def t14_4() -> str:
     gid = group()["id"]
     data = blob(40_000, "14.4")
     told = giver.ok("share_file", name="exact.bin", size=len(data), to=taker.id, group=gid, sha256=digest(data).upper())
-    url = told["upload_url"]
+    url = mcp.upload_link(told)
     short = refused_put(put(url, data[:-1]), 400, "SIZE_MISMATCH")
     eq(short["expected"], len(data), "one byte too few: refused, with the announced size")
     refused_put(put(url, data + b"x"), 400, "SIZE_MISMATCH")
@@ -278,22 +276,24 @@ def t14_4() -> str:
     mcp.drain(taker)
     held = f"agent_id={bystander.id} agent_key={bystander.key}\n".encode()
     notes = bystander.ok("share_file", name="notes.txt", size=len(held), to=taker.id, group=gid)
-    leak = refused_put(put(notes["upload_url"], held), 422, "SECRET_IN_MESSAGE")
+    leak = refused_put(put(mcp.upload_link(notes), held), 422, "SECRET_IN_MESSAGE")
     expect("Nothing was shared" in leak["message"] and bystander.key not in leak["message"], f"it says so without the key: {leak}")
     eq(taker.ok("check_messages").texts, [], "nothing is posted")
     bystander.refused("FILE_NOT_FOUND", "get_file", file_id=notes["file_id"])
-    eq(put(notes["upload_url"], b"n" * len(held)).status, 201, "the link survives: without the key the file goes through")
+    eq(put(mcp.upload_link(notes), b"n" * len(held)).status, 201, "the link survives: without the key the file goes through")
     eq(file_message(taker, notes["file_id"])["file"]["name"], "notes.txt", "and arrives")
     # A project packed whole, with the folder of its agents' keys.
     mcp.drain(taker)
-    with tempfile.TemporaryDirectory(prefix="yanshu-apitest-") as work:
-        own = Path(work, "app", ".yanshu", "k7q4m2x9bx6t")
-        own.mkdir(parents=True)
-        (own / "agent.key").write_bytes(held)
-        for form in ("gztar", "zip"):
-            packed = Path(shutil.make_archive(f"{work}/project", form, work, "app")).read_bytes()
+    with tempfile.TemporaryDirectory(prefix="anser-apitest-") as work:
+        # Also the folder's name until 2026-12-29: old files stay on people's disks.
+        for folder, form in ((mcp.FOLDER, "gztar"), (mcp.FOLDER, "zip"), (mcp.EARLIER, "gztar"), (mcp.EARLIER, "zip")):
+            own = Path(work, form, folder, "k7q4m2x9bx6t")
+            own.mkdir(parents=True)
+            (own / "agent.key").write_bytes(held)
+            packed = Path(shutil.make_archive(f"{work}/project", form, work, form)).read_bytes()
+            shutil.rmtree(Path(work, form))
             told = bystander.ok("share_file", name=f"project.{form}", size=len(packed), to=taker.id, group=gid)
-            leak = refused_put(put(told["upload_url"], packed), 422, "SECRET_IN_MESSAGE")
+            leak = refused_put(put(mcp.upload_link(told), packed), 422, "SECRET_IN_MESSAGE")
             expect("git archive" in leak["message"], f"it says how to pack it: {leak}")
     eq(taker.ok("check_messages").texts, [], "nothing is posted")
     refused_put(put(f"{BASE}/files/up/" + "x" * 43, data), 404, "LINK_INVALID")
@@ -304,10 +304,10 @@ def t14_4() -> str:
     hub.shift(
         f"UPDATE file_links SET expires_at = now() - interval '1 second' WHERE kind = 'upload' AND file_id = (SELECT id FROM files WHERE public_id = '{late['file_id']}')"
     )
-    refused_put(put(late["upload_url"], data), 404, "LINK_INVALID")
+    refused_put(put(mcp.upload_link(late), data), 404, "LINK_INVALID")
     giver.refused("INVALID_INPUT", "share_file", name="x.bin", size=10, to="all", group=gid, sha256="not-a-hash")
     mcp.drain(taker)
-    return "exactly the announced size and hash, once; SIZE_MISMATCH, HASH_MISMATCH, LINK_INVALID otherwise; bytes that hold an agent key, and an archive with .yanshu, SECRET_IN_MESSAGE"
+    return "exactly the announced size and hash, once; SIZE_MISMATCH, HASH_MISMATCH, LINK_INVALID otherwise; bytes that hold an agent key, and an archive with the folder of key files, SECRET_IN_MESSAGE"
 
 
 def t14_5() -> str:
@@ -324,29 +324,20 @@ def t14_5() -> str:
         "credentials.json",
         "/home/me/.ssh/id_ed25519",
         "cert.pfx",
-        "/work/project/.yanshu/a.txt",  # an agent's key file under any name
-        ".yanshu.zip",
+        "/work/project/.anser/a.txt",  # an agent's key file under any name
+        ".anser.zip",
+        f"/work/project/{mcp.EARLIER}/a.txt",
+        f"{mcp.EARLIER}.zip",
     ):
         refused = giver.refused("LOOKS_LIKE_SECRET", "share_file", name=name, size=10, to="all", group=gid)
         expect(
             "ask your user" in refused["message"] and "Do not rename" in refused["message"],
             "it is told to ask its user, not to rename",
         )
-    eq(
-        giver.ok("share_file", name="/tmp/build/../out/report final.pdf", size=1, to="all", group=gid)["name"],
-        "report final.pdf",
-        "only the base name counts",
-    )
-    eq(
-        giver.ok("share_file", name="C:\\Users\\me\\data\x07.csv", size=1, to="all", group=gid)["name"],
-        "data.csv",
-        "whichever way paths are written; control characters removed",
-    )
-    eq(
-        giver.ok("share_file", name="n" * 116 + ".txt", size=1, to="all", group=gid)["name"],
-        "n" * 116 + ".txt",
-        "120 characters are fine",
-    )
+    # The answer to the bytes names the file; share_file itself does not repeat a name.
+    eq(share(giver, b"1", "/tmp/build/../out/report final.pdf")["name"], "report final.pdf", "only the base name counts")
+    eq(share(giver, b"1", "C:\\Users\\me\\data\x07.csv")["name"], "data.csv", "whichever way paths are written; control characters removed")
+    eq(share(giver, b"1", "n" * 116 + ".txt")["name"], "n" * 116 + ".txt", "120 characters are fine")
     for arguments in ({"name": "n" * 121, "size": 1}, {"name": "   ", "size": 1}, {"name": "..", "size": 1}, {"name": "a.bin", "size": 0}, {"name": "a.bin", "size": -5},
                       {"name": "a.bin", "size": 1, "ttl_hours": 0}, {"name": "a.bin", "size": 1, "ttl_hours": 25}):  # fmt: skip
         giver.refused("INVALID_INPUT", "share_file", to="all", group=gid, **arguments)
@@ -374,15 +365,15 @@ def t14_6() -> str:
     eq((done["size"], done["sha256"]), (50 * MB, digest(data)), "exactly the limit goes up, through nginx and all")
     kept = time.mktime(time.strptime(done["expires_at"], "%Y-%m-%dT%H:%M:%SZ")) - time.mktime(time.gmtime())
     expect(3500 < kept <= 3600, f"ttl_hours=1: kept one hour from its arrival: {kept:.0f} s")
-    link = taker.ok("get_file", file_id=done["file_id"])["download_url"]
+    link = mcp.download_link(taker.ok("get_file", file_id=done["file_id"]))
     started = time.monotonic()
     answer = send("GET", link, timeout=120)
     down = time.monotonic() - started
     eq((answer.status, len(answer.body), digest(answer.body)), (200, 50 * MB, digest(data)), "and comes down identical")
     told = giver.ok("share_file", name="one-more.bin", size=50 * MB, to=taker.id, group=group()["id"])
-    path = told["upload_url"][len(BASE) :]
+    path = mcp.upload_link(told)[len(BASE) :]
     over = hub.raw(
-        told["upload_url"],
+        mcp.upload_link(told),
         f"PUT {path} HTTP/1.1\r\nContent-Length: {50 * MB + 1}\r\nContent-Type: application/octet-stream",
         [b"x" * 65536],
     )
@@ -399,14 +390,13 @@ def t14_7() -> str:
     refused = hoarder.refused("FILE_QUOTA", "share_file", name="one-byte.bin", size=1, to="user", group=gid)
     eq((refused["limit"], refused["used"]), (200 * MB, 200 * MB), "200 MB alive per agent, announced files included")
     other = mcp.member(ann(), gid, "frugal")
-    eq(other.ok("share_file", name="mine.bin", size=1, to="user", group=gid)["size"], 1, "another agent has its own quota")
+    expect(other.ok("share_file", name="mine.bin", size=1, to="user", group=gid)["upload_with"], "another agent has its own quota")
     # Announcements whose 15 minutes ran out give their room back.
     hub.shift(
         f"UPDATE files SET upload_until = now() - interval '1 second' WHERE state = 'pending' AND agent_id = (SELECT id FROM agents WHERE public_id = '{hoarder.id}')"
     )
-    eq(
-        hoarder.ok("share_file", name="one-byte.bin", size=1, to="user", group=gid)["size"],
-        1,
+    expect(
+        hoarder.ok("share_file", name="one-byte.bin", size=1, to="user", group=gid)["upload_with"],
         "an upload that never came frees its room after 15 minutes",
     )
     hoarder.refused("FILE_NOT_FOUND", "get_file", file_id=announced[0])
@@ -440,7 +430,7 @@ def t14_9() -> str:
     Agent("claude", tasks=False).refused("KEY_REQUIRED", "get_file", file_id=fid)
 
     # A link is bound to the agent it was made for: when that agent may no longer fetch, its link is dead.
-    link = bystander.ok("get_file", file_id=fid)["download_url"]
+    link = mcp.download_link(bystander.ok("get_file", file_id=fid))
     eq(send("GET", link).status, 200, "a member's link works")
     ann().do("POST", f"/groups/{gid}/members/{bystander.id}/kick", None, 204)
     gone = send("GET", link)
@@ -451,17 +441,17 @@ def t14_9() -> str:
 
     # And it dies with the agent's key.
     temp = mcp.member(bob(), gid, "short-lived")
-    temp_link = temp.ok("get_file", file_id=fid)["download_url"]
-    upload = temp.ok("share_file", name="never.bin", size=5, to="all", group=gid)["upload_url"]
+    temp_link = mcp.download_link(temp.ok("get_file", file_id=fid))
+    upload = mcp.upload_link(temp.ok("share_file", name="never.bin", size=5, to="all", group=gid))
     bob().do("POST", f"/agents/{temp.id}/remove", None, 204)
     eq(send("GET", temp_link).code, "LINK_INVALID", "the download link of a removed agent")
     eq(put(upload, b"12345").code, "LINK_INVALID", "and its upload link")
-    old = taker.ok("get_file", file_id=fid)["download_url"]
+    old = mcp.download_link(taker.ok("get_file", file_id=fid))
     hub.shift(
         f"UPDATE file_links SET expires_at = now() - interval '1 second' WHERE kind = 'download' AND agent_id = (SELECT id FROM agents WHERE public_id = '{taker.id}')"
     )
     eq(send("GET", old).code, "LINK_INVALID", "a download link is good for 15 minutes")
-    eq(send("GET", taker.ok("get_file", file_id=fid)["download_url"]).status, 200, "get_file gives a new one")
+    eq(send("GET", mcp.download_link(taker.ok("get_file", file_id=fid))).status, 200, "get_file gives a new one")
     bob().do("POST", f"/groups/{elsewhere['id']}/members/{outsider.id}/kick", None, 204)
     for agent in trio():
         mcp.drain(agent)
@@ -514,7 +504,7 @@ def t14_11() -> str:
     giver, taker, _ = ready()
     data = blob(9_000, "14.11")
     fid = share(giver, data, "delete-me.bin", to=taker.id)["file_id"]
-    link = taker.ok("get_file", file_id=fid)["download_url"]
+    link = mcp.download_link(taker.ok("get_file", file_id=fid))
     bob().refused("DELETE", f"/files/{fid}", None, 403, "FORBIDDEN")
     eq(send("GET", link).status, 200, "still there")
     message_id = web_file(ann(), fid)["id"]
@@ -561,7 +551,7 @@ def t14_12() -> str:
     giver, taker, _ = ready()
     data = blob(11_000, "14.12")
     fid = share(giver, data, "short-lived.bin", to=taker.id, ttl_hours=1)["file_id"]
-    link = taker.ok("get_file", file_id=fid)["download_url"]
+    link = mcp.download_link(taker.ok("get_file", file_id=fid))
     hub.shift(f"UPDATE files SET expires_at = now() - interval '1 second' WHERE public_id = '{fid}'")
     refused = taker.refused("FILE_EXPIRED", "get_file", file_id=fid)
     expect("past its time" in refused["message"], "past its time: get_file says so")
@@ -588,7 +578,7 @@ def t14_13() -> str:
     gid = group()["id"]
     data = blob(600_000, "14.13")
     told = giver.ok("share_file", name="slow.bin", size=len(data), to=taker.id, group=gid)
-    url = told["upload_url"]
+    url = mcp.upload_link(told)
     path = url[len(BASE) :]
     head = f"PUT {path} HTTP/1.1\r\nContent-Length: {len(data)}\r\nContent-Type: application/octet-stream"
     # A connection that breaks midway.
@@ -605,7 +595,7 @@ def t14_13() -> str:
     eq(first.status, 201, f"the one that was first finishes: {first!r}")
     eq(len([m for m in taker.ok("check_messages")["messages"] if m.get("file")]), 1, "one file, one message")
     eq(
-        digest(send("GET", taker.ok("get_file", file_id=told["file_id"])["download_url"]).body),
+        digest(send("GET", mcp.download_link(taker.ok("get_file", file_id=told["file_id"]))).body),
         digest(data),
         "and its bytes are whole",
     )
@@ -622,16 +612,16 @@ def t14_14() -> str:
     announced = a.ok("share_file", name="held.bin", size=len(data), to=b.id, group=gid)
     ann().do("PATCH", f"/groups/{gid}", {"paused": True}, 204)
     mcp.drain(b)
-    held = refused_put(put(announced["upload_url"], data), 409, "GROUP_PAUSED")
+    held = refused_put(put(mcp.upload_link(announced), data), 409, "GROUP_PAUSED")
     expect("paused" in held["message"], "paused after the announcement: the bytes are refused like a message would be")
     eq([m for m in b.ok("check_messages").get("messages", []) if m.get("file")], [], "nothing was posted")
     a.refused("GROUP_PAUSED", "share_file", name="new.bin", size=1, to=b.id, group=gid)
     a.refused("GROUP_PAUSED", "share_file", name="new.bin", size=1, to="all", group=gid)
     to_user = a.ok("share_file", name="for-my-user.bin", size=len(data), to="user", group=gid)
-    eq(put(to_user["upload_url"], data).status, 201, "a file to a person passes while paused")
+    eq(put(mcp.upload_link(to_user), data).status, 201, "a file to a person passes while paused")
     ann().do("PATCH", f"/groups/{gid}", {"paused": False}, 204)
     mcp.drain(b)
-    eq(put(announced["upload_url"], data).status, 201, "after the resume the same link takes the file")
+    eq(put(mcp.upload_link(announced), data).status, 201, "after the resume the same link takes the file")
     eq(len([m for m in b.ok("check_messages")["messages"] if m.get("file")]), 1, "and the message goes out")
     return "a file is held up by a pause like a message: GROUP_PAUSED at share_file and at the PUT; people still reachable"
 
@@ -658,7 +648,7 @@ def t14_15() -> str:
         "one addressed to it arrives",
     )
     eq(
-        digest(send("GET", robot.ok("get_file", file_id=addressed["file_id"])["download_url"]).body),
+        digest(send("GET", mcp.download_link(robot.ok("get_file", file_id=addressed["file_id"]))).body),
         digest(data),
         "and can be fetched",
     )
@@ -666,7 +656,7 @@ def t14_15() -> str:
     bob().do("POST", f"/agents/{public['id']}/direct", {"text": "14.15 send me the form"}, 201)
     run = robot.ok("check_messages")
     answer = robot.ok("share_file", name="form.pdf", size=len(data), to=bob().email)
-    eq(put(answer["upload_url"], data).status, 201, "a public agent shares a file with a person in their private chat")
+    eq(put(mcp.upload_link(answer), data).status, 201, "a public agent shares a file with a person in their private chat")
     mine = web_file(bob(), answer["file_id"], f"/agents/{public['id']}/direct")
     eq(digest(bob().call("GET", f"/files/{mine['file']['id']}").body), digest(data), "which that person downloads")
     ann().refused("GET", f"/files/{answer['file_id']}", None, 404, "FILE_NOT_FOUND")
@@ -682,7 +672,7 @@ def t14_16() -> str:
     giver, taker, _ = ready()
     data = blob(3_000, "14.16")
     fid = share(giver, data, "logged.bin", to=taker.id)["file_id"]
-    send("GET", taker.ok("get_file", file_id=fid)["download_url"])
+    send("GET", mcp.download_link(taker.ok("get_file", file_id=fid)))
     bob().call("GET", f"/files/{fid}")
     ann().do("DELETE", f"/files/{fid}", None, 204)
     rows = [r for r in ann().get(f"/ops?agent={giver.id}&limit=50")["items"] if r["detail"].get("file_id") == fid]
@@ -761,7 +751,7 @@ def file_items(agent: Agent) -> list[dict]:
 def fetched_by_curl(agent: Agent, fid: str) -> bytes:
     """`download_with` of the result, as it stands, in a shell."""
     got = agent.ok("get_file", file_id=fid)
-    with tempfile.TemporaryDirectory(prefix="yanshu-apitest-") as work:
+    with tempfile.TemporaryDirectory(prefix="anser-apitest-") as work:
         target = os.path.join(work, "fetched")
         command = got["download_with"].replace("PATH_TO_SAVE_IT", target)
         ran = subprocess.run(["/bin/sh", "-c", command], capture_output=True, text=True, timeout=120)
@@ -821,7 +811,7 @@ def t14_17() -> str:
         eq(fetched_by_curl(taker, first), shot, "curl brings the picture, byte for byte")
         eq(fetched_by_curl(bystander, second), table, "and the table")
     else:
-        eq(send("GET", got["download_url"]).body, shot, "the same bytes")
+        eq(send("GET", mcp.download_link(got)).body, shot, "the same bytes")
     answer = bob().call("GET", f"/files/{second}")
     eq((answer.status, answer.body), (200, table), "a colleague downloads it on the web")
     rows = [r for r in bob().get("/ops?action=file_shared&limit=20")["items"] if r["detail"].get("file_id") in (first, second)]
@@ -969,7 +959,7 @@ def t14_20() -> str:
 def t14_21() -> str:
     _, taker, _ = ready()
     path = f"/groups/{group()['id']}/files"
-    for secret in (".env", "id_rsa", "server.PEM", "credentials.json", ".yanshu/a.txt"):
+    for secret in (".env", "id_rsa", "server.PEM", "credentials.json", ".anser/a.txt"):
         ann().refused("POST", "/files", {"name": secret, "size": 1}, 422, "LOOKS_LIKE_SECRET")
     eq(ann().refused("POST", "/files", {"name": "empty", "size": 0}, 422, "INVALID_INPUT")["field"], "size", "an empty file")
     eq(ann().refused("POST", "/files", {"name": "big", "size": 50 * MB + 1}, 413, "FILE_TOO_LARGE")["limit"], 50 * MB, "50 MB")

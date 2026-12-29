@@ -7,11 +7,12 @@ import { expect, it } from 'vitest'
 import facts from '../../mock/connect.json'
 import { IN_TERMINAL } from '../../src/i18n/connect.ts'
 
-/** Quoted, and no label of the page: what a person says or sees in the terminal, and the values. */
+/** Quoted, and no label of the page: what a person says or sees in the terminal, the plus of an icon, and the values. */
 const SPOKEN = new Set([
   ...['雁書', '雁書，有新訊息嗎？', '雁書，加入 XX 群組', '確認碼：XXX-XXX', '一律允許', '不再詢問'],
   ...['雁书', '雁书，有新消息吗？', '雁书，加入 XX 群组', '确认码：XXX-XXX', '始终允许', '不再询问'],
-  ...['yanshu', 'yanshu, are there new messages?', 'yanshu, join the group XX', 'yanshu everyone: …', 'yanshu claude-frontend: …', 'Approval code: XXX-XXX', 'always', 'don’t ask again'],
+  ...['anser', 'anser, are there new messages?', 'anser, join the group XX', 'anser, tell everyone …', 'anser, ask claude-frontend …', 'Approval code: XXX-XXX', 'always', 'don’t ask again'],
+  ...['＋', '+'],
   ...['(umask 077; c=./$(git rev-parse', 'Yes', 'Yes, and switch to auto mode', '{line}', '{page}', '{text}'],
 ])
 

@@ -41,6 +41,10 @@ class Code(StrEnum):
     NOT_A_MEMBER = "NOT_A_MEMBER"
     AGENT_NOT_FOUND = "AGENT_NOT_FOUND"
     AGENT_ONLINE = "AGENT_ONLINE"
+    # The owner of a group hands it over before leaving.
+    OWNER_STAYS = "OWNER_STAYS"
+    # Not, or no more, one of the people of the group.
+    PERSON_NOT_FOUND = "PERSON_NOT_FOUND"
     # messages
     TARGET_NOT_FOUND = "TARGET_NOT_FOUND"
     INVALID_TARGET = "INVALID_TARGET"

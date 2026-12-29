@@ -30,6 +30,7 @@ import type {
   TodoOut,
   UploadOut,
   UserOut,
+  UserRef,
 } from './types.ts'
 
 const enc = encodeURIComponent
@@ -108,10 +109,29 @@ export const api = {
   /** A question with a `form`: one per question, in order, all at once. */
   answerForm: (id: string, answers: FormAnswer[]) => http.post(`/questions/${enc(id)}/answer`, { answers }),
 
+  /** Private, and the caller's own. */
   createGroup: (body: { name: string; icon?: GroupIcon | null; color?: GroupColor }) => http.post<GroupOut>('/groups', body),
   group: (gid: string) => http.get<GroupDetail>(`/groups/${enc(gid)}`),
-  updateGroup: (gid: string, patch: { name?: string; icon?: GroupIcon | null; color?: GroupColor; lead_agent_id?: string | null; paused?: boolean }) =>
-    http.patch(`/groups/${enc(gid)}`, patch),
+  /** All of it or nothing. Of a private group only its owner; `public` and `owner_id` (a person in it) of any group only its owner. */
+  updateGroup: (
+    gid: string,
+    patch: {
+      name?: string
+      icon?: GroupIcon | null
+      color?: GroupColor
+      lead_agent_id?: string | null
+      paused?: boolean
+      public?: boolean
+      owner_id?: string
+    },
+  ) => http.patch(`/groups/${enc(gid)}`, patch),
+  /** Colleagues with an active account, by a part of name or address, from two characters on; at most 20. */
+  people: (q: string) => http.get<List<UserRef>>('/people', { q }),
+  /** Its owner. An address without an active account is kept as an invitation. The answer is the same for both. */
+  invite: (gid: string, email: string) => http.post(`/groups/${enc(gid)}/people`, { email }),
+  /** Its owner; or a person who leaves. The agents that person brought go too. */
+  removePerson: (gid: string, uid: string) => http.delete(`/groups/${enc(gid)}/people/${enc(uid)}`),
+  withdrawInvitation: (gid: string, id: string) => http.delete(`/groups/${enc(gid)}/invitations/${enc(id)}`),
   /** The square that `lib/cutting.ts` made: never the file as it was chosen. */
   setGroupPicture: (gid: string, image: Blob) => http.put(`/groups/${enc(gid)}/picture`, image),
   /** `replaces`: the version the writer saw, null for none. Empty `text`: there shall be none. */
@@ -122,9 +142,9 @@ export const api = {
   sendToGroup: (gid: string, text: string, to_agent_id?: string) =>
     http.post<MessageOut>(`/groups/${enc(gid)}/messages`, to_agent_id ? { text, to_agent_id } : { text }),
   markRead: (gid: string, message_id: string) => http.post(`/groups/${enc(gid)}/read`, { message_id }),
-  /** An offline agent: any user. Its own user or an admin: also while online. Else 409 `AGENT_ONLINE`. */
+  /** An offline agent of a public group: any user. Its own user or an admin: also while online. Else 409 `AGENT_ONLINE`. */
   kick: (gid: string, aid: string) => http.post(`/groups/${enc(gid)}/members/${enc(aid)}/kick`),
-  /** Its user or an admin: on or off, at once for everybody. A name that another public agent has gets a number. */
+  /** Its user, of one without a session also an admin: on or off, at once for everybody. A name that another public agent has gets a number. */
   setPublic: (aid: string, isPublic: boolean) => http.patch(`/agents/${enc(aid)}`, { public: isPublic }),
   /** Its user or an admin, at any time: every membership ends and its key dies. */
   removeAgent: (aid: string) => http.post(`/agents/${enc(aid)}/remove`),

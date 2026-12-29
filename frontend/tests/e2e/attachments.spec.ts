@@ -79,7 +79,7 @@ test('a file alone needs no words, also in a private chat, where it stays betwee
   await mock.signIn('chen@example.com', other)
   expect((await other.request.get(`/api/files/${last.file!.id}`)).status()).toBe(404)
   await other.close()
-  // The log is for everybody: that a file was sent, not what it is called.
+  // The log says that a file was sent, not what it is called.
   await page.goto('/log?action=file_shared')
   const row = main(page).getByRole('listitem').first()
   await expect(row).toContainText(`lin 分享檔案「${last.file!.id}」`)
@@ -399,7 +399,14 @@ test('a picture opens large, and its look is no download', async ({ page, mock }
   const large = dialog(page).getByRole('img', { name: 'checkout.png' })
   await expect.poll(() => colour(large)).toEqual(BLUE)
   await expect(dialog(page).getByRole('link', { name: '下載 checkout.png' })).toBeVisible()
-  await dialog(page).getByRole('button', { name: '關閉' }).click()
+  // A cross at the top right closes it, no button in the foot.
+  const cross = dialog(page).getByRole('button', { name: '關閉' })
+  const [at, around] = await Promise.all([cross.boundingBox(), dialog(page).locator('.dialog-body').boundingBox()])
+  expect(around!.x + around!.width - (at!.x + at!.width)).toBeLessThan(16)
+  expect(at!.y - around!.y).toBeLessThan(16)
+  expect(Math.min(at!.width, at!.height)).toBeGreaterThanOrEqual(44)
+  await expect(dialog(page).locator('.dialog-foot')).not.toContainText('關閉')
+  await cross.click()
   await expect(dialog(page)).toHaveCount(0)
   await expect(preview(page, 'checkout.png')).toBeFocused()
   await page.goto('/log?action=file_downloaded')

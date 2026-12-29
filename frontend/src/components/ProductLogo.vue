@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import mark from '../assets/yanshu/mark.svg'
+import mark from '../assets/anser/mark.svg'
 import { t } from '../i18n/index.ts'
 </script>
 
-<!-- The approved lockup (doc/ui/brand/yanshu) with the name as text: read once, in the page's language. -->
+<!-- The approved lockup (doc/ui/brand/anser) with the name as text: read once, in the page's language. -->
 <template>
-  <span class="product"><img :src="mark" alt="" /><span><slot>{{ t('common.app') }}</slot></span></span>
+  <span class="product"><img :src="mark" alt="" /><span>{{ t('common.app') }}</span></span>
 </template>
 
 <style scoped>
-/* Grows with the text, less so in a narrow window: neither name may break inside. One without room beside the mark goes
+/* Grows with the text, less so in a narrow window: the name may not break inside. Without room beside the mark it goes
    below it. */
 .product {
   display: flex;

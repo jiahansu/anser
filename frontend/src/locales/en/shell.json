@@ -14,7 +14,7 @@
     "live": {
       "crowded": "This account has too many tabs open, so this one will not update by itself for now. Close the tabs you do not need and it will catch up.",
       "reconnecting": "Connection lost. Reconnecting. What you see may be out of date.",
-      "newer": "There is a new version of Yanshu.",
+      "newer": "There is a new version of Anser.",
       "reload": "Reload"
     },
     "approved": "Your account was approved. You are in.",
@@ -29,7 +29,7 @@
     },
     "home": {
       "chats": "Pick a chat from the list, or create a new group.",
-      "agents": "Pick an agent from the list to see its messages in every group.",
+      "agents": "Pick an agent from the list to see its messages in the groups you can see.",
       "account": "Pick an item from the menu."
     },
     "missing": {

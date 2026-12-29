@@ -1,9 +1,9 @@
 # Production stack. Host commands: deploy/remote.sh, runbooks: deploy/DEPLOY.md, OPERATIONS.md. Settings: .env (see .env.example).
 # The host may be shared with other projects: no host port (the tunnel reaches web on the Docker network; a run on a
 # developer's machine adds deploy/compose.local.yml), no fixed container name, every name starts with the project's.
-# deploy/host.sh sets YANSHU_VERSION (the release id), YANSHU_ENV_FILE, YANSHU_SECRETS_DIR and YANSHU_HOST_GID.
+# deploy/host.sh sets ANSER_VERSION (the release id), ANSER_ENV_FILE, ANSER_SECRETS_DIR and ANSER_HOST_GID.
 # Another project name, when this one is taken on the host: COMPOSE_PROJECT_NAME in .env.
-name: yanshu
+name: anser
 
 x-service: &service
   restart: unless-stopped
@@ -23,8 +23,8 @@ services:
     # Raising a pin: OPERATIONS.md, "Every quarter". The digest decides; the tag says which version it is.
     image: postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     environment:
-      POSTGRES_DB: yanshu
-      POSTGRES_USER: yanshu
+      POSTGRES_DB: anser
+      POSTGRES_USER: anser
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
       POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale-provider=builtin --locale=C.UTF-8
     volumes:
@@ -32,7 +32,7 @@ services:
     networks: [app]
     healthcheck:
       # Over TCP: during the first start a temporary server answers on the socket only.
-      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "yanshu", "-d", "yanshu"]
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "anser", "-d", "anser"]
       interval: 5s
       timeout: 3s
       retries: 12
@@ -42,21 +42,21 @@ services:
 
   backend:
     <<: *service
-    image: ${COMPOSE_PROJECT_NAME}-backend:${YANSHU_VERSION:-dev}
+    image: ${COMPOSE_PROJECT_NAME}-backend:${ANSER_VERSION:-dev}
     build:
       context: ./backend
-      args: { VERSION: "${YANSHU_VERSION:-dev}" }
-    # Every YANSHU_ setting in .env reaches the backend; TUNNEL_TOKEN is none of its business.
+      args: { VERSION: "${ANSER_VERSION:-dev}" }
+    # Every ANSER_ setting in .env reaches the backend; TUNNEL_TOKEN is none of its business.
     # The developer sign-in never runs behind the tunnel: with both set this names a file that does not exist. Not
     # ${...:?}: Compose before 5.0.2 fails on one inside ${...:+} always.
-    env_file: ${YANSHU_DEV_LOGIN:+${TUNNEL_TOKEN:+YANSHU_DEV_LOGIN and TUNNEL_TOKEN are both set, remove YANSHU_DEV_LOGIN from }}${YANSHU_ENV_FILE:-.env}
+    env_file: ${ANSER_DEV_LOGIN:+${TUNNEL_TOKEN:+ANSER_DEV_LOGIN and TUNNEL_TOKEN are both set, remove ANSER_DEV_LOGIN from }}${ANSER_ENV_FILE:-.env}
     environment:
       TUNNEL_TOKEN: ""
       BACKUP_AGE_RECIPIENT: ""
-      YANSHU_DATABASE_URL: postgresql+asyncpg://yanshu:${POSTGRES_PASSWORD}@db:5432/yanshu
-      YANSHU_KEY_SECRET: ${YANSHU_KEY_SECRET:?set it in .env}
-      YANSHU_PUBLIC_URL: ${YANSHU_PUBLIC_URL:?set it in .env}
-      YANSHU_ADMIN_EMAIL: ${YANSHU_ADMIN_EMAIL:?set it in .env}
+      ANSER_DATABASE_URL: postgresql+asyncpg://anser:${POSTGRES_PASSWORD}@db:5432/anser
+      ANSER_KEY_SECRET: ${ANSER_KEY_SECRET:?set it in .env}
+      ANSER_PUBLIC_URL: ${ANSER_PUBLIC_URL:?set it in .env}
+      ANSER_ADMIN_EMAIL: ${ANSER_ADMIN_EMAIL:?set it in .env}
       # uvicorn believes X-Forwarded-* only from this network.
       FORWARDED_ALLOW_IPS: ${NET_PREFIX:-10.213.71}.128/25
     networks: [app]
@@ -64,12 +64,12 @@ services:
       db: { condition: service_healthy }
     volumes:
       # For settings that name a file: the Microsoft certificate or client secret.
-      - ${YANSHU_SECRETS_DIR:-./secrets}:/run/yanshu:ro
+      - ${ANSER_SECRETS_DIR:-./secrets}:/run/anser:ro
       # What agents hand each other, until it expires. In no backup.
       - files:/data/files
     # On Linux the files in secrets/ keep their owner, who is not the user of this container: it reads them as a member
     # of that owner's group (deploy/host.sh, open_secrets). Without the variable: the container's own group.
-    group_add: ["${YANSHU_HOST_GID:-10001}"]
+    group_add: ["${ANSER_HOST_GID:-10001}"]
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -78,17 +78,17 @@ services:
 
   web:
     <<: *service
-    image: ${COMPOSE_PROJECT_NAME}-web:${YANSHU_VERSION:-dev}
+    image: ${COMPOSE_PROJECT_NAME}-web:${ANSER_VERSION:-dev}
     build:
       context: ./frontend
-      args: { VERSION: "${YANSHU_VERSION:-dev}", HEIC_DECODER: "${HEIC_DECODER:-0}" }
+      args: { VERSION: "${ANSER_VERSION:-dev}", HEIC_DECODER: "${HEIC_DECODER:-0}" }
     environment:
-      YANSHU_TUNNEL_IP: ${NET_PREFIX:-10.213.71}.10
-      YANSHU_DUMP_ACCESS: ${YANSHU_DUMP_ACCESS:-0}
-      YANSHU_LIMIT_MCP: ${MCP_CONNECTIONS_PER_ADDRESS:-100}
-      YANSHU_LIMIT_EVENTS: ${EVENT_CONNECTIONS_PER_ADDRESS:-100}
+      ANSER_TUNNEL_IP: ${NET_PREFIX:-10.213.71}.10
+      ANSER_DUMP_ACCESS: ${ANSER_DUMP_ACCESS:-0}
+      ANSER_LIMIT_MCP: ${MCP_CONNECTIONS_PER_ADDRESS:-100}
+      ANSER_LIMIT_EVENTS: ${EVENT_CONNECTIONS_PER_ADDRESS:-100}
       # The backend reads the same line of .env: nginx lets through what the backend accepts.
-      YANSHU_FILE_MAX_MB: ${YANSHU_FILE_MAX_MB:-50}
+      ANSER_FILE_MAX_MB: ${ANSER_FILE_MAX_MB:-50}
     volumes:
       # The logo of whoever runs this hub (brand.json and a picture). Mounted, never copied: no image holds it.
       - ${BRAND_DIR:-./frontend/public/brand}:/usr/share/nginx/html/brand:ro

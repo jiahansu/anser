@@ -42,14 +42,14 @@ COPY --from=heic /nginx/ /etc/nginx/csp/
 # 192.0.2.1 (a documentation address) = trust nobody's CF-Connecting-IP; docker-compose.yml sets the tunnel's address
 # and the limits. The timeout is for every route but /mcp, /api/events and /files/; only the tests shorten it.
 ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp \
-    NGINX_ENVSUBST_FILTER=^YANSHU_ \
+    NGINX_ENVSUBST_FILTER=^ANSER_ \
     NGINX_ENTRYPOINT_QUIET_LOGS=1 \
-    YANSHU_TUNNEL_IP=192.0.2.1 \
-    YANSHU_DUMP_ACCESS=0 \
-    YANSHU_LIMIT_MCP=100 \
-    YANSHU_LIMIT_EVENTS=100 \
-    YANSHU_FILE_MAX_MB=50 \
-    YANSHU_API_TIMEOUT=60s
+    ANSER_TUNNEL_IP=192.0.2.1 \
+    ANSER_DUMP_ACCESS=0 \
+    ANSER_LIMIT_MCP=100 \
+    ANSER_LIMIT_EVENTS=100 \
+    ANSER_FILE_MAX_MB=50 \
+    ANSER_API_TIMEOUT=60s
 USER 101
 EXPOSE 8080
 CMD ["nginx", "-c", "/tmp/nginx.conf"]

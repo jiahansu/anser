@@ -14,7 +14,6 @@ from mcp.server.mcpserver import Context
 from mcp_types import CallToolResult
 from pydantic import Field
 from pydantic.json_schema import SkipJsonSchema
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock
@@ -22,14 +21,16 @@ from app.errors import Code, DomainError
 from app.mcp_server import results, texts
 from app.mcp_server.caller import credentials, url_wait, waits_in_background
 from app.mcp_server.results import Body
-from app.models import ActorType, Agent, Audience, Delivery, DeliveryState, Group, MemberStatus, Message, MessageKind, User
+from app.models import ActorType, Agent, Audience, Group, MemberStatus, Message, MessageKind, User
 from app.runtime import Runtime
 from app.services import (
+    access,
     announcements,
     calls,
     directory,
     files,
     forms,
+    group_people,
     groups,
     history,
     identity,
@@ -78,6 +79,11 @@ def _about(name: str, **more: Any) -> Any:
         found.update(more)
 
     return Field(description=texts.ARGUMENTS[name], json_schema_extra=schema)
+
+
+def _as(tool: str) -> Any:
+    """The same argument of a tool that every client has loaded (`CORE`), for one that may come later. Never in a core tool."""
+    return Field(description=f"As in {tool}.", json_schema_extra=_plain_schema)
 
 
 def _optional(description: str, **more: Any) -> Any:
@@ -144,10 +150,10 @@ class Tools:
         self,
         ctx: Context,
         group_name: Annotated[str, Field(description=texts.ARGUMENTS["group_name"])],
-        user_email: Annotated[_NoText, _about("user_email")] = None,
-        agent_name: Annotated[_NoText, _about("agent_name")] = None,
-        connect_code: ConnectCode = None,
-        session_id: SessionId = None,
+        user_email: Annotated[_NoText, _as("join_group")] = None,
+        agent_name: Annotated[_NoText, _as("join_group")] = None,
+        connect_code: Annotated[_NoText, _as("join_group")] = None,
+        session_id: Annotated[_NoText, _as("join_group")] = None,
         agent_key: AgentKey = None,
         last_seen: LastSeen = None,
     ) -> CallToolResult:
@@ -194,13 +200,10 @@ class Tools:
             told = texts.approve(
                 joined.code, caller.public_id, joined.name, joined.group_id, joined.group_name, self.settings.public_url
             )
-            body |= {"approval_code": joined.code, "tell_your_user": told, "expires_at": joined.expires_at}
-        if joined.group_id:
-            body["group"] = results.place(joined.group_id, joined.group_name)
-        else:
-            body["group"] = {"name": joined.group_name, "to_be_created": True}
-        body["your_name"] = joined.name
+            # The group and both names stand in it, and in the approval.
+            body |= {"approval_code": joined.code, "tell_your_user": told}
         if joined.status == MemberStatus.ACTIVE:
+            body |= {"group": results.place(joined.group_id, joined.group_name), "your_name": joined.name}
             # Only a member learns who leads the group.
             mine = next((o for o in own if o.group and o.group.public_id == joined.group_id), None)
             body["lead"] = results.own_group(mine)["lead"] if mine else None
@@ -217,7 +220,7 @@ class Tools:
     ) -> CallToolResult:
         async def work(session: AsyncSession, caller: Caller) -> Body:
             try:
-                found = await groups.resolve(session, group, member_id=caller.agent_id, candidates=False)
+                found = await access.find_group(session, access.Within(caller.agent_id), group)
             except DomainError:
                 found = None  # a request to create it, or nothing: `leave` says which
             name = await members.leave(session, caller.agent_id, group)
@@ -239,7 +242,7 @@ class Tools:
     async def whoami(
         self,
         ctx: Context,
-        session_id: SessionId = None,
+        session_id: Annotated[_NoText, _about("session_id_again")] = None,
         connect_code: ConnectCodeAgain = None,
         agent_key: AgentKey = None,
         last_seen: LastSeen = None,
@@ -260,7 +263,7 @@ class Tools:
                 body: Body = {"status": "waiting_to_be_recognised"}
                 if found.code:
                     told = texts.recognise(found.code, caller.public_id, self.settings.public_url)
-                    body |= {"approval_code": found.code, "tell_your_user": told, "expires_at": found.expires_at}
+                    body |= {"approval_code": found.code, "tell_your_user": told}
                 # Nothing else about the agent: the session id that found it proves nothing.
                 return results.success(body | _identity(caller) | {"next": texts.recognise_next(found.code)}, None)
             async with self.db.transaction() as session:
@@ -276,6 +279,7 @@ class Tools:
                 body["groups"] = [
                     results.own_group(one) | told for one, told in zip(own, await _rules(session, caller, own), strict=True)
                 ]
+                body |= _may_miss(caller)
                 body["next"] = texts.WHOAMI_STANDING if caller.standing else texts.WHOAMI
                 if saving:
                     body["next"] = texts.WHOAMI_SAVE + body["next"]
@@ -288,9 +292,7 @@ class Tools:
             found = await directory.list_groups_for_agent(session, caller.agent_id)
             # Stable: by name within each half.
             found.sort(key=lambda entry: entry[1] is None)
-            body: Body = {"groups": [results.group(view, you=status) for view, status in found]}
-            if MemberStatus.ACTIVE not in [status for _, status in found]:
-                body["note"] = texts.OWN_GROUPS_ONLY
+            body: Body = {"groups": [results.group(view, you=status) for view, status in found]} | _may_miss(caller)
             return results.shorten(body, "groups")
 
         return await self._act(credentials(ctx.request_context, agent_key), last_seen, work)
@@ -306,6 +308,10 @@ class Tools:
             if duties := await leads.duties(session, await session.get_one(Agent, caller.agent_id), view.group):
                 body["your_duties"] = duties
             body["announcement"] = await _announcement(session, caller, view.group.id)
+            if not view.group.public:
+                body["people"] = [
+                    results.person(one.user, owner=one.is_owner) for one in await group_people.of_group(session, view.group)
+                ]
             return results.with_members(body, found, caller)
 
         return await self._act(credentials(ctx.request_context, agent_key), last_seen, work)
@@ -325,7 +331,7 @@ class Tools:
             except DomainError as error:
                 if error.code == Code.ANNOUNCEMENT_CHANGED:
                     # All that the next call needs.
-                    found = await groups.resolve(session, group, member_id=caller.agent_id, candidates=False)
+                    found = await access.find_group(session, access.AsAgent(caller.agent_id), group)
                     error.data["announcement"] = await _announcement(session, caller, found.id)
                 raise
             message = done.message
@@ -336,7 +342,7 @@ class Tools:
             elif done.first:
                 body["tell_your_user"] = texts.BINDS_NOBODY
             if done.paused_group:
-                return body | {"group_paused": True, "next": texts.PAUSED_NOW}
+                return body | {"group_paused": True, "next": texts.paused_now(public=done.paused_group.public)}
             return body | {"note": texts.ANNOUNCED if done.changed else texts.UNCHANGED}
 
         return await self._act(credentials(ctx.request_context, agent_key), last_seen, work)
@@ -350,22 +356,20 @@ class Tools:
         to: Annotated[
             str,
             Field(
-                description='"all", an agent id or name of the group, "lead", "user" (your own user), or the e-mail address '
-                "of a person who wrote to you or in that group (a public agent: of any user)."
+                description='"all" (only what concerns everybody), "lead", an agent\'s id or name, "user" (your own user), or '
+                "the from.email of a person who wrote to you or in the group (a public agent: any user's address)."
             ),
         ],
-        group: Annotated[
-            _NoText, _optional("Id (g-...) or name of the group. Leave it out only for the private chat with a person.")
-        ] = None,
+        group: Annotated[_NoText, _optional("Id (g-...) or name. Leave it out only for the private chat with a person.")] = None,
         kind: Annotated[
             str,
             Field(
-                description='"message", or "progress" for a progress report (usually to="lead").',
+                description='"progress": a progress report, usually to="lead".',
                 json_schema_extra={"enum": list(messages.AGENT_KINDS)},
             ),
         ] = "message",
         client_msg_id: Annotated[
-            _NoText, _optional("Optional: a text of your own, unique to this message. A repeated call then cannot send twice.")
+            _NoText, _optional("Your own unique id for this message: a repeated call then cannot send twice.")
         ] = None,
         agent_key: AgentKey = None,
         last_seen: LastSeen = None,
@@ -387,15 +391,15 @@ class Tools:
     async def read_history(
         self,
         ctx: Context,
-        group: Annotated[_NoText, _optional("Id (g-...) or name of a group you are in.")] = None,
+        group: Annotated[_NoText, _optional("Id (g-...) or name.")] = None,
         with_: Annotated[
             _NoText,
             _optional(
-                'Instead of group, a private chat: "user" (your own user), or for a public agent the person\'s e-mail address.',
+                'A private chat instead of `group`: "user" (your own user), or for a public agent the person\'s e-mail address.',
                 alias="with",
             ),
         ] = None,
-        before: Annotated[UUID | SkipJsonSchema[None], _optional("`before` of the previous result, for older messages.")] = None,
+        before: Annotated[UUID | SkipJsonSchema[None], _optional("`before` of the previous result: still older ones.")] = None,
         limit: Annotated[int, Field(description="At most 20.")] = inbox.MAX_ITEMS,
         agent_key: AgentKey = None,
         last_seen: LastSeen = None,
@@ -508,7 +512,7 @@ class Tools:
             return results.success({"status": "replaced", "next": texts.REPLACED}, unread)
         if not batch.items and outcome == DELIVERED:
             return results.success({"status": "already_delivered", "next": texts.DELIVERED}, unread)
-        body: Body = {"for_agent": texts.for_agent(caller.public_id, caller.name)} if task and not caller.standing else {}
+        body: Body = {"agent_id": caller.public_id, "for_agent": texts.FOR_AGENT} if task and not caller.standing else {}
         checked = outcome == CHECKED
         saving = await self._save_after(caller, batch, session_hash)
         if batch.conversation:
@@ -535,10 +539,7 @@ class Tools:
             body |= {"status": "nothing", "next": texts.expired(self.settings.task_ttl_days)}
         else:
             body |= {"status": "nothing"} | (still or {"next": texts.CHECKED if checked else texts.WAIT_AGAIN})
-        body |= _identity(caller) | saving
-        if not caller.standing:
-            body["groups"] = [results.own_group(one, brief=True) for one in own]
-        return results.success(results.fit(body), unread)
+        return results.success(results.fit(body | _identity(caller) | saving), unread)
 
     async def _still_open(self, caller: Caller, held: float) -> Body | None:
         """The newest open question to the agent's own user. With `print` once more when it was asked just before this wait."""
@@ -569,7 +570,7 @@ class Tools:
     def _saving(self, offer: key_file.Offer | None) -> Body:
         if offer is None:
             return {}
-        return {"save_with": offer.command, "save_note": texts.save_note(self.settings.key_link_minutes, moves=offer.moves)}
+        return {"save_with": offer.command, "save_note": texts.save_note(self.settings.key_link_minutes, old=offer.old)}
 
     def _messages(
         self, caller: Caller, batch: Batch, checked: bool, save: Literal["first", "last"] | None, *, nowhere: bool
@@ -603,7 +604,9 @@ class Tools:
         assert batch.conversation
         waiting = batch.conversation.waiting
         last = batch.items[-1].no
-        body: Body = {"status": "messages", "conversation": waiting.place, "readers": waiting.readers}
+        body: Body = {"status": "messages", "conversation": waiting.place}
+        if not waiting.out:
+            body["readers"] = waiting.readers
         if waiting.reply:
             reply = {name: value for name, value in waiting.reply.items() if value is not None}
             body |= {"reply_with": reply, "rules": texts.STANDING_RULES}
@@ -646,14 +649,14 @@ class Tools:
         text: Annotated[str, Field(description=texts.ARGUMENTS["question_text"])],
         group: Annotated[
             _NoText,
-            _optional("Id or name of the group it belongs to: every user can read it there. Leave it out to ask privately."),
+            _optional("Its group (id or name): all in it can read it. Leave it out to ask privately."),
         ] = None,
         template: Annotated[_NoText, _about("template", enum=list(forms.TEMPLATES))] = None,
         options: Annotated[Any, _about("options", type="array", items=_TEXT)] = None,
         questions: Annotated[Any, _about("questions", type="array", items=_ENTRY)] = None,
         to: Annotated[
             _NoText,
-            _optional("E-mail address of the person to ask, if not your own user. An agent without a session must pass it."),
+            _optional("The person's e-mail address, if not your own user. An agent without a session must pass it."),
         ] = None,
         agent_key: AgentKey = None,
         last_seen: LastSeen = None,
@@ -671,8 +674,12 @@ class Tools:
             )
             asked = await session.get_one(User, question.user_id)
             where = await session.get_one(Group, question.group_id) if question.group_id else None
-            place: Body = {"group": results.place(where.public_id, where.name)} if where else {"in": "private chat"}
-            body = {"question_id": question.public_id, "status": question.status, "asked": {"name": asked.display_name}} | place
+            body: Body = {"question_id": question.public_id}
+            closed = where and await access.closed(session, caller.agent_id, where.id)
+            if question.user_id != caller.user_id and not closed:
+                body["asked"] = {"name": asked.display_name}
+            if where and not closed:
+                body["group"] = results.place(where.public_id, where.name)
             form = question.form
             if form is None:
                 beside = texts.ASKED if question.user_id == caller.user_id else texts.ASKED_OTHER
@@ -699,9 +706,9 @@ class Tools:
         self,
         ctx: Context,
         question_id: Annotated[str, Field(description="q-... from ask_user.")],
-        answer: Annotated[_NoText, _optional("What your own user answered in the terminal, in the user's words.")] = None,
+        answer: Annotated[_NoText, _optional("What your own user answered in the terminal, word for word.")] = None,
         answers: Annotated[Any, _about("answers", type="array", items=_TEXT)] = None,
-        withdrawn: Annotated[bool, Field(description="True: you no longer need an answer.")] = False,
+        withdrawn: Annotated[bool, Field(description="True: no answer needed any more.")] = False,
         agent_key: AgentKey = None,
         last_seen: LastSeen = None,
     ) -> CallToolResult:
@@ -722,25 +729,15 @@ class Tools:
     async def share_file(
         self,
         ctx: Context,
-        name: Annotated[str, Field(description="The file's name without folders, for example report.pdf.")],
-        size: Annotated[int, Field(description="Its size in bytes, exactly: `wc -c < file`.")],
-        to: Annotated[
-            str,
-            Field(
-                description='Who gets it, as in send_message: "all", an agent id or name of the group, "lead", "user" (your '
-                "own user), or a person's e-mail address."
-            ),
-        ],
-        group: Annotated[
-            _NoText, _optional("Id (g-...) or name of the group. Leave it out only for the private chat with a person.")
-        ] = None,
-        note: Annotated[_NoText, _optional("A line or two: what the file is and what the receiver should do with it.")] = None,
+        name: Annotated[str, Field(description="Without folders, for example report.pdf.")],
+        size: Annotated[int, Field(description="Exact bytes: `wc -c < file`.")],
+        to: Annotated[str, _as("send_message")],
+        group: Annotated[_NoText, _as("send_message")] = None,
+        note: Annotated[_NoText, _optional("A line or two: what it is and what the receiver should do with it.")] = None,
         ttl_hours: Annotated[
-            int | SkipJsonSchema[None], _optional("Hours the hub keeps the file. Leave it out for the longest time, a day.")
+            int | SkipJsonSchema[None], _optional("Hours until the hub removes it. Left out: a day, the longest.")
         ] = None,
-        sha256: Annotated[
-            _NoText, _optional("Its SHA-256 in hex (`shasum -a 256 file`). The hub then refuses bytes that differ.")
-        ] = None,
+        sha256: Annotated[_NoText, _optional("In hex (`shasum -a 256 file`): the hub then refuses other bytes.")] = None,
         agent_key: AgentKey = None,
         last_seen: LastSeen = None,
     ) -> CallToolResult:
@@ -759,12 +756,12 @@ class Tools:
                 sha256=sha256,
             )
             file = shared.file
-            return (
-                {"file_id": file.public_id, "upload_url": shared.upload_url, "upload_expires_at": file.upload_until}
-                | {"upload_with": texts.upload_command(shared.upload_url), "name": file.name, "size": file.size}
-                | ({"group": results.place(shared.group.public_id, shared.group.name)} if shared.group else {})
-                | {"kept_hours": file.ttl_hours, "next": texts.share_next(file.size, self.settings.file_link_minutes)}
-            )
+            # The link once, in the command.
+            return {
+                "file_id": file.public_id,
+                "upload_with": texts.upload_command(shared.upload_url),
+                "next": texts.share_next(file.size, self.settings.file_link_minutes),
+            }
 
         return await self._act(credentials(ctx.request_context, agent_key), last_seen, work)
 
@@ -779,9 +776,8 @@ class Tools:
             found = await files.link(session, caller.agent_id, file_id)
             file = found.file
             return (
-                {"download_url": found.url, "name": file.name, "size": file.size, "sha256": file.sha256}
+                {"name": file.name, "sha256": file.sha256}
                 | ({"type": media.plain_type(file.media_type)} if file.media_type else {})
-                | {"expires_at": file.expires_at, "download_expires_at": found.until}
                 | {"download_with": texts.download_command(found.url)}
                 | {
                     "next": texts.fetch_next(
@@ -846,6 +842,11 @@ def _no_session_id(creds: Credentials) -> CallToolResult | None:
     return None
 
 
+def _may_miss(caller: Caller) -> Body:
+    """Always: "some are missing" would tell a stranger of them."""
+    return {"note": texts.MAY_BE_MISSING} if caller.public or caller.standing else {}
+
+
 def _identity(caller: Caller) -> Body:
     """Restated wherever the contract wants it, so that a compacted context gets it back."""
     return {"agent_id": caller.public_id} | ({"agent_key": caller.agent_key} if caller.agent_key else {})
@@ -858,10 +859,8 @@ async def _unread(session: AsyncSession, caller: Caller, shown: Sequence[int] = 
     """
     if caller.limited:
         return None
-    mine = (Delivery.agent_id == caller.agent_id) & (Delivery.state != DeliveryState.ACKED) & inbox.loud()
-    if shown:
-        mine &= Delivery.inbox_no.not_in(shown)
-    return await session.scalar(select(func.count()).where(mine)) or 0
+    found = await inbox.unread(session, caller.agent_id, but=shown)
+    return found.waiting + found.unacked
 
 
 async def _rules(session: AsyncSession, caller: Caller, own: Sequence[directory.OwnGroup]) -> list[Body]:
@@ -891,26 +890,24 @@ async def _announcement(session: AsyncSession, caller: Caller, group_id: UUID) -
 
 async def _sent(session: AsyncSession, caller: Caller, sent: Sent) -> Body:
     message: Message = sent.message
+    if sent.out:
+        # Said of a group that it is out of: nothing else.
+        return {"sent": True, "note": texts.REPEAT}
     body: Body = {"sent": True}
-    if message.to_agent_id:
+    closed = message.group_id is not None and await access.closed(session, caller.agent_id, message.group_id)
+    if message.to_agent_id and not closed:
         target = await session.get_one(Agent, message.to_agent_id)
-        body["to"] = {"type": "agent", "id": target.public_id, "name": message.to_name}
-    elif message.to_user_id:
-        body["to"] = {"type": "user", "name": message.to_name}
-    else:
-        body["to"] = "all"
-    if message.group_id:
-        where = await session.get_one(Group, message.group_id)
-        body["group"] = results.place(where.public_id, where.name)
+        body["to"] = results.place(target.public_id, message.to_name)
+    elif message.to_user_id and not closed:
+        body["to"] = {"name": message.to_name}
+    elif not (message.to_agent_id or message.to_user_id):
+        body["agents_reached"] = sent.recipients
     notes = []
     if message.to_user_id is None:
-        body["agents_reached"] = sent.recipients
-        if sent.offline:
-            body["offline"] = sent.offline[:_MAX_NAMES]
-            notes.append("Offline agents get it when they return.")
-        if sent.not_listening:
-            body["not_listening"] = sent.not_listening[:_MAX_NAMES]
-            notes.append("Agents that are not listening get it when they next ask the hub.")
+        away = {"offline": sent.offline, "not_listening": sent.not_listening}
+        body |= {state: len(names) if closed else names[:_MAX_NAMES] for state, names in away.items() if names}
+        if sent.offline or sent.not_listening:
+            notes.append(texts.LATER)
     elif message.group_id:
         notes.append(texts.IN_GROUP_TO_PERSON)
     if sent.duplicate:
@@ -918,7 +915,7 @@ async def _sent(session: AsyncSession, caller: Caller, sent: Sent) -> Body:
     if notes:
         body["note"] = " ".join(notes)
     if sent.paused_group:
-        body |= {"group_paused": True, "next": texts.PAUSED_NOW}
+        body |= {"group_paused": True, "next": texts.paused_now(public=sent.paused_group.public)}
     elif not caller.standing:
         steps = [texts.ASKS_NOTHING] if message.to_user_id and message.to_user_id == caller.user_id else []
         if not await waits.running(session, caller.agent_id):

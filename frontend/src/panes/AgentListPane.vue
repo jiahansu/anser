@@ -86,7 +86,7 @@ const nothing = computed(() => {
     <header class="head">
       <div class="title">
         <h1 tabindex="-1">{{ t('common.page.agents') }}</h1>
-        <RouterLink to="/me/connect" class="btn create"><AppIcon name="plus" />{{ t('agentList.connect') }}</RouterLink>
+        <RouterLink to="/me/connect" class="btn icon-only" :aria-label="t('agentList.connect')" :title="t('agentList.connect')"><AppIcon name="newAgent" :size="26" /></RouterLink>
       </div>
       <label>
         <span class="sr-only">{{ t('agentList.search') }}</span>
@@ -115,7 +115,7 @@ const nothing = computed(() => {
           </select></label
         >
       </div>
-      <p class="tiny muted" role="status">{{ ready ? t('agentList.count', { n: count }) : error ? '' : t('common.loading') }}</p>
+      <p class="tiny muted" role="status">{{ ready ? t('common.agents', { n: count }) : error ? '' : t('common.loading') }}</p>
     </header>
     <div class="pane-body entries">
       <div v-if="error" class="stack pad">
@@ -165,10 +165,6 @@ h1 {
   flex: 1 0 auto;
   font-size: 1.375rem;
   line-height: 1.3;
-}
-.create {
-  gap: 0.375rem;
-  padding: 0.25rem 0.625rem;
 }
 .filters {
   display: grid;

@@ -33,7 +33,7 @@ export default {
   async setup() {
     ana = await s.user("ana");
     ben = await s.user("ben");
-    group = await s.group(ana, "Audit trail");
+    group = await s.group(ana, "Audit trail", { people: [ben] });
     busy = await s.group(ana, "Busy");
     // Before any agent joins: later it would reject what waits.
     connect.push((await ana.web.get("/connect/code")).connect_code, (await ana.web.post("/connect/code")).connect_code);
@@ -47,8 +47,8 @@ export default {
     const join = (await ana.web.get("/joins?status=pending")).items.find((item) => item.agent.id === stray.id);
     await ana.web.refused("POST", `/joins/${join.id}/approve`, { code: join.codes.find((code) => code !== stray.code) });
     await ana.web.patch(`/groups/${group.id}`, { lead_agent_id: agent.id });
-    await ben.web.patch(`/groups/${group.id}`, { paused: true });
-    await ben.web.patch(`/groups/${group.id}`, { paused: false });
+    await ana.web.patch(`/groups/${group.id}`, { paused: true });
+    await ana.web.patch(`/groups/${group.id}`, { paused: false });
     await ana.web.post(`/groups/${group.id}/messages`, { text: `The password hint is ${SECRET}` });
     await agent.send(`Got it: ${SECRET}`, "all", group.id);
     const asked = await agent.tool("ask_user", { text: `Is ${SECRET} still valid?`, group: group.id });
@@ -75,13 +75,14 @@ export default {
           `${agent.name} 分享檔案「evidence-${s.tag}.txt」到「${group.name}」`,
           `${ana.name} 回答了 ${agent.name} 的提問`,
           `${agent.name} 向使用者提問`,
-          `${ben.name} 恢復「${group.name}」`,
-          `${ben.name} 暫停「${group.name}」`,
+          `${ana.name} 恢復「${group.name}」`,
+          `${ana.name} 暫停「${group.name}」`,
           `${ana.name} 把 ${agent.name} 設為「${group.name}」的群主`,
           `${ana.name} 按了不是 ${stray.name} 畫面上的確認碼，加入「${group.name}」的申請因此被拒絕`,
           `${stray.name} 申請加入「${group.name}」`,
           `${ana.name} 核准 ${agent.name} 加入「${group.name}」`,
           `${agent.name} 申請加入「${group.name}」`,
+          `${ana.name} 讓 ${ben.name} 加入「${group.name}」`,
           `${ana.name} 建立「${group.name}」`,
         ];
         await expect(rows(page)).toHaveCount(expected.length);
@@ -89,8 +90,11 @@ export default {
         await expect(main(page).getByRole("region", { name: "今天" }).getByRole("heading", { level: 3 })).toHaveText("今天");
         for (const time of await rows(page).locator("time").allInnerTexts()) assert(/^\d\d:\d\d$/.test(time), `a time of day stands before each row: ${time}`);
         const api = (await ana.web.get(`/ops?group=${group.id}`)).items;
-        equal(api.map((row) => row.action), ["file_shared", "question_answered", "question_asked", "group_resumed", "group_paused", "lead_set", "join_rejected", "join_requested", "join_approved", "join_requested", "group_created"], "the actions as GET /ops gives them");
+        equal(api.map((row) => row.action), ["file_shared", "question_answered", "question_asked", "group_resumed", "group_paused", "lead_set", "join_rejected", "join_requested", "join_approved", "join_requested", "person_joined", "group_created"], "the actions as GET /ops gives them");
         equal(api.find((row) => row.action === "join_rejected").detail.reason, "wrong_code", "the reason of the rejection");
+        // Who is not in a group finds nothing of it.
+        equal((await ben.web.get(`/ops?group=${group.id}`)).items.length, api.length, "the rows for somebody in the group");
+        equal([(await ben.web.get("/ops?limit=100")).items.some((row) => row.group?.id === busy.id), (await ben.web.raw("GET", `/ops?group=${busy.id}`)).body?.items?.length ?? 0], [false, 0], "rows of a group he is not in");
       },
     },
     {

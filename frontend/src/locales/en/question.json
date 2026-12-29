@@ -27,7 +27,7 @@
       "refused": "{reason}. What you wrote was not sent."
     },
     "ended": "Ended",
-    "asker": "An agent, {name}, asks this, not Yanshu.",
+    "asker": "An agent, {name}, asks this, not Anser.",
     "noSecrets": "Do not write passwords, keys or sign-in codes here.",
     "fixed": {
       "yes": "Yes",
@@ -58,7 +58,7 @@
       "nth": "question {no}",
       "unsent": "Not sent yet: until you choose “Send answers”, your answers stay in this tab only.",
       "send": "Send answers",
-      "noApproval": "This only answers its question. It does not approve any request on Yanshu.",
+      "noApproval": "This only answers its question. It does not approve any request on Anser.",
       "choice": "{letter}) {label}",
       "showQuestions": "Show {n} question | Show {n} questions",
       "showAnswers": "Show {n} answer | Show {n} answers",

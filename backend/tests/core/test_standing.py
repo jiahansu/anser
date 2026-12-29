@@ -34,13 +34,14 @@ from app.services import (
     users,
     waits,
 )
+from app.services.access import Person
 from app.services.identity import Credentials
 from app.settings import Settings
 from app.waiting import Ended, hold
 from tests.support import EVENT_FACTS, FakeClock, TestAgent, World, page_event, refused
 
 ANN = {"type": "user", "name": "Ann", "email": "ann@example.com", "is_your_user": False}
-HUB = {"type": "system", "name": "Yanshu"}
+HUB = {"type": "system", "name": "Anser"}
 
 
 async def arrived(stream: HintStream) -> list[Hint]:
@@ -130,7 +131,7 @@ async def test_where_its_key_may_come_from(world: World) -> None:
     assert (row.last_source, row.allowed_sources) == ("203.0.113.10", []) and row.last_source_at
     # Shown to administrators with the agent; another address is seen at once.
     await world.do(calls.begin, Credentials(header_key=helper.key, client_ip="198.51.100.77"))
-    assert (await world.do(directory.agent_view, helper.public_id)).agent.last_source == "198.51.100.77"
+    assert (await world.agent_view(helper.public_id)).agent.last_source == "198.51.100.77"
 
     await world.do(standing.set_sources, boss.id, helper.public_id, [" 203.0.113.10 ", "2001:db8::/32", "203.0.113.10"])
     assert (await world.row(helper)).allowed_sources == ["203.0.113.10/32", "2001:db8::/32"]
@@ -183,7 +184,7 @@ async def test_the_header_key_applies_to_every_call_and_is_not_restated(world: W
         async with refused(Code.KEY_CONFLICT):
             await world.do(calls.begin, Credentials(header_key=helper.key, agent_key=wrong))
     # A session agent's key does not belong into a configuration file.
-    for bad in (other.key, "${YANSHU_AGENT_KEY}", helper.key[:-1]):
+    for bad in (other.key, "${ANSER_AGENT_KEY}", helper.key[:-1]):
         async with refused(Code.INVALID_KEY):
             await world.do(calls.begin, Credentials(header_key=bad, session_id="s-other", brand="hermes"))
         async with refused(Code.INVALID_KEY):
@@ -267,7 +268,7 @@ async def test_any_user_adds_and_removes_it(world: World) -> None:
     for call in (sharing.add_to_group, sharing.take_out):
         async with refused(Code.INVALID_TARGET):
             await world.do(call, boss.id, group.public_id, lead.public_id)
-        async with refused(Code.AGENT_NOT_FOUND):
+        async with refused(Code.AGENT_NOT_FOUND if call is sharing.add_to_group else Code.NOT_A_MEMBER):
             await world.do(call, boss.id, group.public_id, "a-nobody22")
     actions = await world.do(lambda s: s.scalars(select(OpLog.action).where(OpLog.agent_id == helper.id).order_by(OpLog.id)))
     assert list(actions) == ["standing_created", "made_public", "member_added", "member_removed"]
@@ -311,7 +312,7 @@ async def test_its_name_is_reserved(world: World) -> None:
     helper = await world.standing(boss)
     # Reserved everywhere, also where it is not.
     agent = await world.agent(boss, other, name="HELPER")
-    assert agent.name == "HELPER-2" == (await world.do(directory.agent_view, agent.public_id)).agent.name
+    assert agent.name == "HELPER-2" == (await world.agent_view(agent.public_id)).agent.name
     for target in ({"group_ref": other.public_id}, {"new_group": "Third"}):
         real = await world.request(boss, None, "helper", **target)
         assert real.name.startswith("helper-")
@@ -687,7 +688,7 @@ async def test_the_wake_check_is_listening(world: World, fake_clock: FakeClock, 
     helper = await world.standing(boss)
 
     async def state() -> Presence:
-        return (await world.do(directory.agent_view, helper.public_id)).presence
+        return (await world.agent_view(helper.public_id)).presence
 
     fake_clock.advance(minutes=40)
     await world.do(presence.sweep)
@@ -845,7 +846,7 @@ async def test_questions_to_a_person(world: World) -> None:
     assert len({in_group.id, private.id, also.id}) == 3
     assert [q.question.id for q in await world.do(questions.asked, bob.id)] == [private.id, also.id]
     assert [q.question.id for q in (await world.do(todo.collect, ann)).questions] == [in_group.id]
-    async with refused(Code.FORBIDDEN):
+    async with refused(Code.QUESTION_NOT_FOUND):
         await world.do(questions.answer_on_web, boss.id, in_group.public_id, "A")
     # It has no CLI where a person could have answered: it can only withdraw.
     async with refused(Code.INVALID_TARGET):
@@ -903,7 +904,7 @@ async def test_a_form_to_a_person(world: World) -> None:
 async def test_the_hubs_own_names_are_not_for_public_agents(world: World) -> None:
     boss = await world.user("boss", admin=True)
     helper = await world.standing(boss)
-    for name in ("Yanshu", "平 台", "ADMIN", "雁書"):
+    for name in ("Anser", "平 台", "ADMIN", "雁書"):
         async with refused(Code.INVALID_INPUT):
             await world.do(standing.create, boss.id, name, "hermes")
         async with refused(Code.INVALID_INPUT):
@@ -983,10 +984,10 @@ async def test_disable_and_enable(world: World, hub: EventHub) -> None:
         async with refused(Code.AGENT_DISABLED):
             await call
     # Out of the lists for users, still there for administrators and for its history. Its name stays taken.
-    assert [v.agent.name for v in await world.do(directory.list_agents)] == ["witness"]
-    (listed,) = await world.do(directory.list_standing)
+    assert [v.agent.name for v in await world.do(directory.list_agents, Person(ann.id))] == ["witness"]
+    (listed,) = await world.do(directory.list_standing, Person(boss.id), admin=True)
     assert listed.agent.disabled_at and listed.presence == Presence.OFFLINE
-    assert (await world.do(directory.agent_view, helper.public_id)).agent.id == helper.id
+    assert (await world.agent_view(helper.public_id)).agent.id == helper.id
     async with refused(Code.NAME_TAKEN):
         await world.do(standing.create, boss.id, "helper", "hermes")
 
@@ -1005,26 +1006,27 @@ async def test_directory(world: World) -> None:
     helper = await world.standing(boss, group)
     await world.standing(boss, name="Idle")
     await world.agent(ann, group, name="mine")
-    assert [(v.agent.name, v.owner.email) for v in await world.do(directory.list_agents)] == [
+    assert [(v.agent.name, v.owner.email) for v in await world.do(directory.list_agents, Person(ann.id))] == [
         ("Helper", "boss@example.com"),
         ("Idle", "boss@example.com"),
         ("mine", "ann@example.com"),
     ]
-    assert [v.agent.name for v in await world.do(directory.list_agents, text="ann")] == ["mine"]
-    assert [v.agent.name for v in await world.do(directory.list_agents, kind="standing")] == ["Helper", "Idle"]
-    assert [(v.agent.name, [g.name for g, _ in v.groups]) for v in await world.do(directory.list_standing)] == [
+    assert [v.agent.name for v in await world.do(directory.list_agents, Person(ann.id), text="ann")] == ["mine"]
+    assert [v.agent.name for v in await world.do(directory.list_agents, Person(ann.id), kind="standing")] == ["Helper", "Idle"]
+    managed = await world.do(directory.list_standing, Person(boss.id), admin=True)
+    assert [(v.agent.name, [g.name for g, _ in v.groups]) for v in managed] == [
         ("Helper", ["Alpha"]),
         ("Idle", []),
     ]
     await world.do(groups.set_lead, ann.id, group.public_id, helper.public_id)
-    view = (await world.do(directory.list_groups))[0]
+    view = (await world.do(directory.list_groups, Person(ann.id)))[0]
     assert view.lead and view.lead.owner.id == boss.id and view.lead.name == "Helper" and view.member_count == 2
     # Nobody has to do something because it is offline: its next run is a clock's work. As a lead it is the group's to-do.
-    await world.go_offline(helper)
+    await world.go_offline(helper, minutes=301)
     board = await world.do(todo.collect, boss)
     assert board.offline_agents == [] and board.others_offline_count == 0
     assert [v.group.id for v in board.lead_offline_groups] == [group.id]
-    assert not (await world.do(directory.agent_view, helper.public_id)).ended
+    assert not (await world.agent_view(helper.public_id)).ended
 
 
 # --- all at once ---

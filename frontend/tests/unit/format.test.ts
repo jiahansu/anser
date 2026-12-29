@@ -54,22 +54,55 @@ describe('presence', () => {
     expect(f.presence({ presence: 'offline', last_seen_at: null }, now)).toBe('離線')
   })
 
-  it('lets others kick only what is offline, and the own user or an admin at any time', () => {
-    const [lin, chen, admin] = [{ id: 'u-1', is_admin: false }, { id: 'u-2', is_admin: false }, { id: 'u-9', is_admin: true }]
+  const [lin, chen, admin] = [{ id: 'u-1', is_admin: false }, { id: 'u-2', is_admin: false }, { id: 'u-9', is_admin: true }]
+  const open = group('g-1', { public: true, owner: person('u-1', 'lin') })
+
+  it('in a public group lets others kick only what is offline, and the own user or an admin at any time', () => {
     const online = agent('a-1', { presence: 'idle', owner: person('u-2', 'chen') })
-    expect([f.canKick(online, lin), f.canKick(online, chen), f.canKick(online, admin), f.canKick(online, null)]).toEqual([false, true, true, false])
-    expect(f.canKick({ ...online, presence: 'offline' }, lin)).toBe(true)
+    expect([lin, chen, admin, null].map((who) => f.canKick(online, open, who))).toEqual([false, true, true, false])
+    expect(f.canKick({ ...online, presence: 'offline' }, open, lin)).toBe(true)
     expect([f.canRemove(online, lin), f.canRemove(online, chen), f.canRemove(online, admin)]).toEqual([false, true, true])
     // A public one is taken out by anybody where somebody else brought it in; where its own user let it in, it is kicked.
     const shared = agent('a-2', { public: true, owner: person('u-2', 'chen') })
     const [brought, joined] = [{ ...shared, brought_in: true }, { ...shared, brought_in: false }]
-    expect([f.canTakeOut(brought, lin), f.canTakeOut(joined, lin), f.canTakeOut(joined, chen), f.canKick(joined, lin), f.canKick(joined, chen)]).toEqual([true, false, false, false, true])
+    expect([f.canTakeOut(brought, open, lin), f.canTakeOut(joined, open, lin), f.canTakeOut(joined, open, chen), f.canKick(joined, open, lin), f.canKick(joined, open, chen)]).toEqual([true, false, false, false, true])
     expect([f.canRemove(shared, lin), f.canRemove(shared, chen)]).toEqual([false, true])
     // One without a session is never kicked and never removed: an admin disables it. Not public, its user takes it out.
     const helper = { ...agent('a-3', { kind: 'standing', owner: person('u-2', 'chen') }), brought_in: false }
-    expect([f.canKick(helper, admin), f.canRemove(helper, chen), f.canTakeOut(helper, chen), f.canTakeOut(helper, lin)]).toEqual([false, false, true, false])
-    expect([f.canTakeOut({ ...helper, public: true }, lin), f.canTakeOut({ ...helper, presence: 'offline' }, lin)]).toEqual([true, true])
-    expect([f.canBringIn(helper, 'u-2'), f.canBringIn(helper, 'u-1'), f.canBringIn(shared, 'u-1'), f.canBringIn(online, 'u-2')]).toEqual([true, false, true, false])
+    expect([f.canKick(helper, open, admin), f.canRemove(helper, chen), f.canTakeOut(helper, open, chen), f.canTakeOut(helper, open, lin)]).toEqual([false, false, true, false])
+    expect([f.canTakeOut({ ...helper, public: true }, open, lin), f.canTakeOut({ ...helper, presence: 'offline' }, open, lin)]).toEqual([true, true])
+    expect([f.canBringIn(helper, open, 'u-2'), f.canBringIn(helper, open, 'u-1'), f.canBringIn(shared, open, 'u-1'), f.canBringIn(online, open, 'u-2')]).toEqual([true, false, true, false])
+  })
+
+  it('leaves a private group to its owner, and to everybody else their own agents', () => {
+    const closed = { ...open, public: false }
+    const nobodys = { ...closed, owner: null }
+    expect([lin, chen, admin, undefined].map((who) => [f.isOwner(closed, who?.id), f.mayChange(closed, who?.id), f.mayChange(open, who?.id)])).toEqual([
+      [true, true, true],
+      [false, false, true],
+      [false, false, true],
+      [false, false, true],
+    ])
+    expect([f.isOwner(nobodys, 'u-1'), f.isOwner(nobodys, undefined)]).toEqual([false, false])
+    // Whether it is online makes no difference there, and an admin is a user like any other.
+    const hsus = person('u-3', 'hsu')
+    for (const presence of ['listening', 'offline'] as const) {
+      const theirs = agent('a-1', { presence, owner: hsus })
+      const brought = { ...theirs, public: true, brought_in: true }
+      const helper = { ...theirs, kind: 'standing' as const, brought_in: false }
+      const everybody = [lin, chen, admin, { id: 'u-3', is_admin: false }]
+      expect(everybody.map((who) => f.canKick(theirs, closed, who))).toEqual([true, false, false, true])
+      expect(everybody.map((who) => f.canTakeOut(brought, closed, who))).toEqual([true, false, false, true])
+      expect(everybody.map((who) => f.canTakeOut(helper, closed, who))).toEqual([true, false, false, true])
+      expect(everybody.map((who) => f.canBringIn({ ...theirs, public: true }, closed, who.id))).toEqual([true, false, false, true])
+      expect(everybody.map((who) => f.canBringIn(helper, closed, who.id))).toEqual([false, false, false, true])
+    }
+  })
+
+  it('leaves the switch "public" to the own user, and to admins only without a session', () => {
+    const chens = { owner: person('u-2', 'chen') }
+    expect([lin, chen, admin].map((who) => f.canPublish({ ...chens, kind: 'session' }, who))).toEqual([false, true, false])
+    expect([lin, chen, admin].map((who) => f.canPublish({ ...chens, kind: 'standing' }, who))).toEqual([false, true, true])
   })
 
   it('notes what matters about a choice of agent', () => {
@@ -89,7 +122,7 @@ describe('messages', () => {
   it('counts receipts of a broadcast and names the state of a message to one agent', () => {
     expect(receipt('group', 3, 0, 1)).toBe('3 個已讀，1 個等待中')
     expect(receipt('group', 0, 2, 0)).toBe('2 個已送達')
-    expect(receipt('group', 0, 0, 0)).toBe('沒有其他成員')
+    expect(receipt('group', 0, 0, 0)).toBe('沒有其他 agent')
     expect(receipt('direct', 1, 0, 0)).toBe('已讀')
     expect(receipt('direct', 0, 1, 0)).toBe('已送達')
     expect(receipt('direct', 0, 0, 1)).toBe('等待中')
@@ -286,14 +319,14 @@ describe('questions and to-do', () => {
     const items = f.noticeItems(todo({ joins: [join()], questions: [question({ text: 'Go\nnow?' })], paused_groups: [night], offline_agents: [agent('a-1')], leaderless_groups: [night], users: [] }))
     expect([...items.keys()]).toEqual(['join:j-1', 'question:q-1', 'paused:g-9:2026-03-18T10:00:00+08:00'])
     // No code leaves the page: none of the three is marked as the agent's, and a notice must not pick one.
-    expect(items.get('join:j-1')).toEqual({ title: '有 agent 等你核准', body: 'claude-one 想加入「Group」' })
+    expect(items.get('join:j-1')).toEqual({ title: '有 agent 等你核准', body: 'claude-one 想加入「Group」', group: 'g-1' })
     expect(JSON.stringify([...items.values()])).not.toMatch(/[A-Z0-9]{3}-[A-Z0-9]{3}/)
     expect(items.get('question:q-1')).toEqual({ title: 'claude-one 問你', body: 'Go now?' })
     expect(items.get('paused:g-9:2026-03-18T10:00:00+08:00')!.title).toBe('「Night」已暫停')
   })
 
   it('makes a notice of what an agent wrote in private, not of its question nor of what the user wrote', () => {
-    const chat = (id: string, last: Parameters<typeof message>[0]) => ({ agent: agent(id), last_message: message({ id: `m-${id}`, group: null, audience: 'direct', ...last }), unread: 0 })
+    const chat = (id: string, last: Parameters<typeof message>[0]) => ({ agent: agent(id), last_message: message({ id: `m-${id}`, group: null, audience: 'direct', ...last }), unread: 0, hidden: false })
     const items = f.directNotices([
       chat('a-1', { text: '進度：\n做完了' }),
       chat('a-2', { kind: 'question', question: question({ text: 'Go?' }) }),

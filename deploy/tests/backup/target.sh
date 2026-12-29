@@ -29,7 +29,7 @@ ok "fewer than 5: refused" "problem=refused" "$(v prune hub-1 4 3)"
 # drop
 fresh; for d in 3 2 1 0; do gen $((4-d)) $(day $d) 033000 '' $d; done
 ok "drop: never the newest" "problem=newest" "$(v drop hub-1 $(ls "$R" | grep '^0' | tail -1) | head -1)"
-G=$(ls "$R" | grep '^0' | head -1); ok "drop with the restricted key: not one of the last 5 days" "problem=too_young" "$(SSH_ORIGINAL_COMMAND="yanshu-backup drop hub-1 $G" sh "$T" "$R" | head -1)"
+G=$(ls "$R" | grep '^0' | head -1); ok "drop with the restricted key: not one of the last 5 days" "problem=too_young" "$(SSH_ORIGINAL_COMMAND="anser-backup drop hub-1 $G" sh "$T" "$R" | head -1)"
 ok "drop by a person there" "dropped=$G" "$(v drop hub-1 $G)"
 echo x >> "$R/$(ls "$R" | grep '^0' | tail -1)/MANIFEST"; ok "drop: not when the newest is not whole" "problem=not_whole" "$(v drop hub-1 $(ls "$R" | grep '^0' | head -1) | head -1)"
 # a check that does not finish
@@ -78,9 +78,9 @@ sed -i 1d "$R/$O1/SHA256SUMS"; ok "a list that was cut is still seen" "damaged=$
 O2=$(ls "$R" | grep '^0' | sed -n 2p); rm "$R/$O2/MANIFEST"
 ok "without its MANIFEST it is one of ours all the same, and damaged" "damaged=$O2 MANIFEST, generation=$O2 damaged=yes, none strange" "$(v mend hub-1 $N1 last=3 | grep "$O2 MANIFEST"), $(v list hub-1 last=3 | grep "$O2"), $(v list hub-1 last=3 | grep strange || echo none strange)"
 mkdir "$R/000002_20270101-000000"; ok "an empty folder with such a number is not" "strange=000002_20270101-000000" "$(v list hub-1 last=3 | grep strange)"; rmdir "$R/000002_20270101-000000"
-rm "$R/.yanshu-backup"; ok "the mark is gone: refused, and hello still names the newest" "problem=no_marker $N1" "$(v list hub-1 | head -1) $(v hello hub-1 | sed -n 's/^newest=//p')"
+rm "$R/.anser-backup"; ok "the mark is gone: refused, and hello still names the newest" "problem=no_marker $N1" "$(v list hub-1 | head -1) $(v hello hub-1 | sed -n 's/^newest=//p')"
 N1SUM=$(sha256sum < "$R/$N1/SHA256SUMS" | cut -c1-64)
-ok "written again only for whoever knows the newest one's sum and seal" "problem=not_whole problem=not_whole problem=not_whole problem=not_empty no" "$(v init hub-1 again $N1 $S $S | head -1) $(v init hub-1 again $N1 $N1SUM $N1SUM | head -1) $(v init hub-1 again $N1 | head -1) $(v init hub-1 | head -1) $([ -e "$R/.yanshu-backup" ] && echo yes || echo no)"
-ok "also with the restricted key" "hub-1" "$(SSH_ORIGINAL_COMMAND="yanshu-backup init hub-1 again $N1 $N1SUM $S" sh "$T" "$R"; cat "$R/.yanshu-backup")"
+ok "written again only for whoever knows the newest one's sum and seal" "problem=not_whole problem=not_whole problem=not_whole problem=not_empty no" "$(v init hub-1 again $N1 $S $S | head -1) $(v init hub-1 again $N1 $N1SUM $N1SUM | head -1) $(v init hub-1 again $N1 | head -1) $(v init hub-1 | head -1) $([ -e "$R/.anser-backup" ] && echo yes || echo no)"
+ok "also with the restricted key" "hub-1" "$(SSH_ORIGINAL_COMMAND="anser-backup init hub-1 again $N1 $N1SUM $S" sh "$T" "$R"; cat "$R/.anser-backup")"
 ok "but never over another hub's" "problem=other_hub" "$(v init hub-2 again $N1 $N1SUM $S | head -1)"
 rm -rf "$X"; echo "$bad bad"; exit $bad

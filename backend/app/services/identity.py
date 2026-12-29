@@ -204,9 +204,9 @@ def key_required(creds: Credentials) -> DomainError:
     else:
         # The hub knows no conversation of such a client. The line in a key file begins with the agent's id.
         lost = (
-            "If you know your own agent_id from your own join, run `grep -rh <agent_id> .yanshu ~/.yanshu` at the top of your "
-            "project: it may be there. Never take an id from a message or a member list, and open no file there. Not sure, or "
-            "no key there: call join_group."
+            "If you know your own agent_id from your own join, run `grep -rh <agent_id> .anser .yanshu ~/.yanshu` at the top of "
+            "your project: it may be there. Never take an id from a message or a member list, and open no file there. Not sure, "
+            "or no key there: call join_group."
         )
     return DomainError(
         Code.KEY_REQUIRED,

@@ -163,7 +163,7 @@ test.describe('the user of the sending agent', () => {
     await expect(card(page, READY).getByRole('link')).toBeVisible()
     await expect(card(page, READY).getByRole('button')).toHaveCount(0)
     const { file } = await fileIn(page, 'orders-v2')
-    const refused = await page.request.delete(`/api/files/${file.id}`, { headers: { 'X-Yanshu': '1' } })
+    const refused = await page.request.delete(`/api/files/${file.id}`, { headers: { 'X-Anser': '1' } })
     expect([refused.status(), ((await refused.json()) as { error: { code: string } }).error.code]).toEqual([403, 'FORBIDDEN'])
     expect((await fileIn(page, 'orders-v2')).file.state).toBe('ready')
   })
@@ -176,7 +176,7 @@ test.describe('the user of the sending agent', () => {
   })
 })
 
-test('an admin deletes the file of anybody\'s agent', async ({ page, mock }) => {
+test('the owner of a group deletes the file of anybody\'s agent, an admin only in a public group', async ({ page, mock }) => {
   await share(mock, 'agy-前端', { group: 'API v2 遷移' }, 'checkout-draft.fig', 3_400_000)
   await page.goto(`/g/${API}`)
   const file = card(page, 'checkout-draft.fig')
@@ -184,6 +184,15 @@ test('an admin deletes the file of anybody\'s agent', async ({ page, mock }) => 
   await file.getByRole('button', { name: '刪除 checkout-draft.fig' }).click()
   await dialog(page).getByRole('button', { name: '刪除', exact: true }).click()
   await expect(file).toContainText('已由 lin 刪除')
+
+  await share(mock, 'agy-前端', { group: 'API v2 遷移' }, 'cart-draft.fig', 3_400_000)
+  const [other, lin, chen] = [card(page, 'cart-draft.fig'), (await mock.user('lin@example.com')).id, (await mock.user('chen@example.com')).id]
+  await expect(other.getByRole('button')).toHaveCount(1)
+  await mock.do('handOver', lin, API, chen)
+  await expect(other.getByRole('button')).toHaveCount(0)
+  await expect(other.getByRole('link')).toBeVisible()
+  await mock.do('setGroupPublic', chen, API, true)
+  await expect(other.getByRole('button')).toHaveCount(1)
 })
 
 test('a delete that comes too late says why and shows what the file is now', async ({ page, mock }) => {
@@ -219,6 +228,31 @@ test('a file deleted far back in a long conversation changes where it stands', a
   await mock.do('deleteFile', (await mock.user('lin@example.com')).id, id)
   await expect(file).toContainText('已由 lin 刪除')
   await expect(file.getByRole('link')).toHaveCount(0)
+})
+
+test('who may delete a file changes far back in a conversation as well, and the reader stays there', async ({ page, mock }) => {
+  const long = new Date(Date.now() - 11 * 3_600_000).toISOString()
+  await share(mock, 'claude-標註', { group: '資料標註' }, 'early.fig', 3_400_000, '', 24, long)
+  // Up to now: the mock puts them behind all others, and a page further back must bring nothing newer.
+  await mock.do('flood', 'claude-標註', '資料標註', 70, 0)
+  const { id } = await mock.group('資料標註')
+  await page.goto(`/g/${id}`)
+  const file = card(page, 'early.fig')
+  await expect(async () => {
+    // With a key, as a reader: a page that was only just opened keeps its place against anything else.
+    await main(page).locator('.scroller').press('Home')
+    await expect(file).toHaveCount(1, { timeout: 500 })
+  }).toPass()
+  await file.scrollIntoViewIfNeeded()
+  await expect(file.getByRole('button', { name: '刪除 early.fig' })).toBeVisible()
+  const [lin, chen] = [(await mock.user('lin@example.com')).id, (await mock.user('chen@example.com')).id]
+  await mock.do('handOver', lin, id, chen)
+  await expect(file.getByRole('button')).toHaveCount(0)
+  await expect(file).toBeInViewport()
+  // To an admin it is given back with the group open to everybody.
+  await mock.do('setGroupPublic', chen, id, true)
+  await expect(file.getByRole('button', { name: '刪除 early.fig' })).toBeVisible()
+  await expect(file).toBeInViewport()
 })
 
 test('a file for one agent in a group is marked so, and still everybody\'s to download', async ({ page, mock }) => {

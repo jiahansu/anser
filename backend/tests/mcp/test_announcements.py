@@ -45,7 +45,12 @@ async def test_an_agent_writes_it_for_its_user(
     }  # fmt: skip
     assert list(shown.body).index("announcement") < list(shown.body).index("members")
     (told,) = (await other.call("check_messages", **theirs))["messages"]
-    assert (told["kind"], told["to"], told["text"], told["note"]) == ("announcement", "all", RULES, shown["announcement"]["note"])
+    assert (told["kind"], told["audience"], told["text"], told["note"]) == (
+        "announcement",
+        "group",
+        RULES,
+        shown["announcement"]["note"],
+    )
 
     # Without the version it has seen: refused, with all that the next call needs.
     changed = f"{RULES}\nReport on Fridays."
@@ -98,8 +103,7 @@ async def test_a_users_rule_that_an_agent_rewrites(
     (mine,) = (await cli.call("whoami", **key))["groups"]
     assert mine["announcement"] == texts.ANNOUNCEMENT_OF_USER
     # In the results of waits there is no room for it, and the approval had it.
-    (brief,) = (await cli.call("check_messages", **key))["groups"]
-    assert "announcement" not in brief
+    assert "groups" not in (await cli.call("check_messages", **key)).body
 
     done = await cli.call("set_announcement", **key, group="Alpha", text=f"{RULES}\nMore.", replaces=str(first.message.id))
     assert done["tell_your_user"] == texts.no_longer_bound("Ann", removed=False) and done["note"] == texts.ANNOUNCED
@@ -131,7 +135,7 @@ async def test_what_a_joining_agent_reads(world: World, url: str, http: httpx2.A
     await world.do(messages.announce_by_user, ann.id, group.public_id, RULES, None)
     cli = clients.codex(url, http, "s-9")
     asked = await cli.call("join_group", group=group.public_id, user_email=ann.email, agent_name="new")
-    assert RULES not in str(asked.body) and "here" not in str(asked["group"])
+    assert RULES not in str(asked.body) and "group" not in asked.body
     await clients.approve(world, ann, asked["approval_code"])
     got = await cli.call("wait_for_messages", agent_key=asked["agent_key"])
     (told,) = got["messages"]

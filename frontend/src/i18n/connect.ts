@@ -11,7 +11,7 @@ const given = (group: string, code: string) => ({ group: group || t('connect.gro
 
 /** One text for any CLI, pasted before and after the reload: add the server with the one command of that CLI, say how
     it is loaded and stop; with the tools there, join. Lines come from `setup_commands` and from every CLI that has a
-    `reload_command`. `connect.prompt.*` is version 17 of the wording, character for character
+    `reload_command`. `connect.prompt.*` is version 19 of the wording, character for character
     (`tests/unit/connect.test.ts` holds it in every language): reword it only together with a trial. */
 export function setupPrompt(setup: ConnectOut, group: string, code: string): string {
   const named = { server: setup.server, url: setup.mcp_url, email: setup.email, ...given(group, code) }
@@ -43,4 +43,4 @@ export const RELOAD_SAYS = '0 plugin MCP servers'
 
 /** What a person meets in the terminal, for the help page, which asks for no setup facts. `tests/unit/help.test.ts` holds
     server and command against the hub's own answer. `status`: lists the MCP servers of a session with their state. */
-export const IN_TERMINAL = { server: 'yanshu', name: 'Claude Code', command: '/reload-plugins', line: RELOAD_SAYS, status: '/mcp' } as const
+export const IN_TERMINAL = { server: 'anser', name: 'Claude Code', command: '/reload-plugins', line: RELOAD_SAYS, status: '/mcp' } as const

@@ -1,9 +1,11 @@
-# Deploying Yanshu (雁書)
+# Deploying Anser (雁書)
 
 The site runs in Docker on a Linux machine, which other projects may use too, and is reachable only through a Cloudflare Tunnel.
 No router port is opened, no port is taken on the host itself, and the site sends no mail. `deploy/remote.sh` does the technical steps
 from your own machine over SSH; this page lists what only you, or the administrator of the host, can do, in order. Running it
 afterwards: [OPERATIONS.md](OPERATIONS.md).
+
+An agent can lead you through it: say "Deploy this to my host" to a CLI that is open in this folder (`.agents/skills/deploy/SKILL.md`).
 
 | Step | Where |
 |---|---|
@@ -16,12 +18,12 @@ afterwards: [OPERATIONS.md](OPERATIONS.md).
 | 6b. Where the backups go | Your machine, your password manager |
 | 7. Acceptance, then tell people | Browser, CLIs, Hermes |
 
-Below, `yanshu.example.com` and `admin@example.com` stand for the real site and the first administrator's Microsoft 365 address,
+Below, `anser.example.com` and `admin@example.com` stand for the real site and the first administrator's Microsoft 365 address,
 `<host>` for the machine as `ssh` knows it and `<user>` for the account on it. Tell `remote.sh` once which host it is, in a file that git
 never takes (`private/` at the top of this repository; `deploy/private.sh` says how it is found):
 
 ```sh
-mkdir -p private && echo 'YANSHU_DEPLOY_HOST=<host>' >> private/deploy.env      # or in the environment of each command
+mkdir -p private && echo 'ANSER_DEPLOY_HOST=<host>' >> private/deploy.env      # or in the environment of each command
 ```
 
 `remote.sh -n <command>` shows what a command would do, without connecting.
@@ -40,12 +42,12 @@ The jump host must take a key too, and its host key must be known: run `ssh <hos
 to `ssh` do not reach the jump host: one that wants a password asks for it in the middle of a command. `remote.sh`, `scp` and
 `rsync` all read this file. Real addresses belong there or in `private/`, not in a tracked file.
 
-**What we touch on the host, and nothing else:** the folder `~/yanshu` (closed to other users), the Compose project
-`yanshu` in Docker (its containers, two networks, two volumes, images named `yanshu-*`), and one line in your
+**What we touch on the host, and nothing else:** the folder `~/anser` (closed to other users), the Compose project
+`anser` in Docker (its containers, two networks, two volumes, images named `anser-*`), and one line in your
 crontab. No command needs root, none takes a port of the host, and nothing that belongs to another project is stopped, removed or
 cleaned up. Details: OPERATIONS.md, "A shared host".
 
-**Secrets** belong in `~/yanshu/.env` and `~/yanshu/secrets/` on the host and in your password manager. Never in this
+**Secrets** belong in `~/anser/.env` and `~/anser/secrets/` on the host and in your password manager. Never in this
 folder, a synced folder, chat or mail. On a shared machine everybody who may use Docker can read every container and volume: who that is,
 is a question for step 2.
 
@@ -63,7 +65,7 @@ deploy/remote.sh check                                                 # reads o
   from 25.0 with the Compose and buildx plugins, outbound HTTPS, a right clock. "`<user>` may not use Docker" is for the
   administrator: `sudo usermod -aG docker <user>`.
 - **`FAIL` under "Other projects on this host":** something there already has one of our names (a container, volume, network
-  or image called `yanshu...`), or a Docker network has our addresses. Nothing was made yet, and `up` would refuse. Ask
+  or image called `anser...`), or a Docker network has our addresses. Nothing was made yet, and `up` would refuse. Ask
   whose it is. The ways out, both in `.env`: another name for our project (`COMPOSE_PROJECT_NAME`, or as third word of `setup`
   below) and other addresses (`NET_PREFIX`).
 - **`?` "this host has its own route to ...":** the host's own network reaches addresses that our containers would use
@@ -71,7 +73,7 @@ deploy/remote.sh check                                                 # reads o
   If your network has such machines, put three other numbers into `NET_PREFIX`; if not, leave it.
 - **`?` "these hold the Docker socket":** one of those containers may be a tool that updates images by itself (Watchtower and the
   like). Find out what each is (`ssh <host> docker inspect <name> --format '{{.Config.Image}}'`) and make sure it leaves the project
-  `yanshu` alone: its own setting, or the labels our containers carry (`com.centurylinklabs.watchtower.enable=false`,
+  `anser` alone: its own setting, or the labels our containers carry (`com.centurylinklabs.watchtower.enable=false`,
   `wud.watch=false`, `diun.enable=false`). Our images are fixed by digest, so such a tool has nothing to update; it could still
   restart containers.
 
@@ -79,18 +81,21 @@ Note what `check` printed about the machine (system, processor, Docker and Compo
 containers) in a file under `private/`, your host facts. Then:
 
 ```sh
-deploy/remote.sh setup https://yanshu.example.com admin@example.com    # ~/yanshu, .env with random secrets, the backup job
-ssh <host> cat yanshu/.env | pbcopy                                      # on a Mac; then paste into your password manager ...
+deploy/remote.sh setup https://anser.example.com admin@example.com    # ~/anser, .env with random secrets, the backup job
+ssh <host> cat anser/.env | pbcopy                                      # on a Mac; then paste into your password manager ...
 pbcopy < /dev/null                                                     # ... and empty the clipboard
 ```
 
+- The address is the first administrator's, as they sign in to Microsoft 365. There is no password for this: the first start makes the account, and
+  whoever signs in at Microsoft with that address has it. More administrators later: the page "Users". A wrong address: OPERATIONS.md, "The
+  first administrator's address was wrong".
 - `setup` never changes an existing `.env`. Keep the copy in the password manager up to date after every later change:
-  `YANSHU_KEY_SECRET` cannot be recovered. Without it every key is dead: approved agents of Claude Code, Codex and Antigravity ask to
+  `ANSER_KEY_SECRET` cannot be recovered. Without it every key is dead: approved agents of Claude Code, Codex and Antigravity ask to
   be recognised again (connect code and one tap), the others join again, and every agent without a session (Hermes) needs a new key.
 - `setup` adds one line to your crontab on the host: it looks every minute whether a backup is due. Every other line stays as it is,
   and `remote.sh setup --remove-job` takes ours out again. Where the host has no cron, `setup` installs a systemd user timer instead
-  (`~/.config/systemd/user/yanshu-backup.*`) and says so; that one needs the administrator once (step 2).
-- A name of ours is taken? `deploy/remote.sh setup https://yanshu.example.com admin@example.com <name>` puts
+  (`~/.config/systemd/user/anser-backup.*`) and says so; that one needs the administrator once (step 2).
+- A name of ours is taken? `deploy/remote.sh setup https://anser.example.com admin@example.com <name>` puts
   `COMPOSE_PROJECT_NAME=<name>` into the new `.env`: small letters, digits, `-` and `_`.
 
 ## 2. What the administrator of the host confirms
@@ -128,19 +133,19 @@ certificate, which is uploaded to the app registration. In [Entra](https://entra
 accounts of your own tenant only, or open the one you have:
 
 1. Overview: copy the *Application (client) ID* and the *Directory (tenant) ID*.
-2. Authentication: the redirect URI, type Web, is exactly `https://yanshu.example.com/api/auth/microsoft/callback`.
+2. Authentication: the redirect URI, type Web, is exactly `https://anser.example.com/api/auth/microsoft/callback`.
 3. Certificates & secrets > Certificates > Upload certificate: the public half. It is then listed, with its end date.
 
 Bring the PEM file (private key and certificate in one file) to the host; it is opened on neither end:
 
 ```sh
-scp <your PEM file> <host>:yanshu/secrets/entra.pem
+scp <your PEM file> <host>:anser/secrets/entra.pem
 ```
 
-In step 5 set `YANSHU_AUTH_MICROSOFT_TENANT_ID`, `YANSHU_AUTH_MICROSOFT_CLIENT_ID` and
-`YANSHU_AUTH_MICROSOFT_CERTIFICATE_FILE=/run/yanshu/entra.pem`; inside the container the folder `secrets` is `/run/yanshu`.
+In step 5 set `ANSER_AUTH_MICROSOFT_TENANT_ID`, `ANSER_AUTH_MICROSOFT_CLIENT_ID` and
+`ANSER_AUTH_MICROSOFT_CERTIFICATE_FILE=/run/anser/entra.pem`; inside the container the folder `secrets` is `/run/anser`.
 `up` sets the rights of that folder: the backend's process, which is not `<user>`, reads the file through `<user>`'s group, and
-`~/yanshu` above it stays closed to everybody else there.
+`~/anser` above it stays closed to everybody else there.
 
 The certificate expires. From 30 days before, administrators see a warning in the site's to-do list and `remote.sh status` shows
 `FAIL`; after that date nobody can sign in any more, while agents and people whose session is still valid go on for up to a
@@ -158,25 +163,25 @@ By command, on your machine: you approve one link, and the token is never shown.
 tunnel of the account and the DNS of the domain: it stays on your machine and never goes to the host.
 
 ```sh
-CF=~/.config/yanshu/cloudflared; mkdir -p "$CF"; chmod 700 "$CF"
+CF=~/.config/anser/cloudflared; mkdir -p "$CF"; chmod 700 "$CF"
 cf() { docker run --rm --user "$(id -u):$(id -g)" -e HOME=/h -v "$CF:/h/.cloudflared" \
        "$(grep -oE 'cloudflare/cloudflared:[^ ]+' docker-compose.yml)" tunnel "$@"; }
 cf login                                                               # open the link it prints, choose the domain, Authorize
 cf list                                                                # other tunnels of the account: leave them alone
-cf create yanshu
-cf route dns yanshu yanshu.example.com                                 # refuses when the name has a record already
+cf create anser
+cf route dns anser anser.example.com                                 # refuses when the name has a record already
 # After "setup" of step 1. No command on the host carries the token: others there can see the commands that run.
-cf token yanshu | ssh <host> 'umask 077; cd yanshu && read -r t && { grep -v "^TUNNEL_TOKEN=" .env; echo "TUNNEL_TOKEN=$t"; } > .env.new && mv .env.new .env'
+cf token anser | ssh <host> 'umask 077; cd anser && read -r t && { grep -v "^TUNNEL_TOKEN=" .env; echo "TUNNEL_TOKEN=$t"; } > .env.new && mv .env.new .env'
 ```
 
 A tunnel you have already may keep its name: leave out `cf create`, and give that name right after `cf route dns` and `cf token` and in
-the notification below. Everything else stays `yanshu`, above all `cd yanshu`: that is the folder on the host.
+the notification below. Everything else stays `anser`, above all `cd anser`: that is the folder on the host.
 
-By hand instead: dashboard > Networking > Tunnels > Create a tunnel, name `yanshu` (do not run the install command it shows);
+By hand instead: dashboard > Networking > Tunnels > Create a tunnel, name `anser` (do not run the install command it shows);
 its token (Overview > Tunnel token) goes into `TUNNEL_TOKEN` in step 5; Routes > Add route > Published application: hostname
-`yanshu.example.com`, Service URL `http://web:8080`, which also makes the DNS record.
+`anser.example.com`, Service URL `http://web:8080`, which also makes the DNS record.
 
-The hostname may have one level below the domain only (`yanshu.example.com`, not `a.yanshu.example.com`): deeper ones need a paid
+The hostname may have one level below the domain only (`anser.example.com`, not `a.anser.example.com`): deeper ones need a paid
 certificate.
 
 ### Zone rules
@@ -189,18 +194,18 @@ real hostname.
      for ours. If one of them needs it, stop here and decide first: another domain for this site, or a plan with Super Bot Fight
      Mode, which allows exceptions.
    - **AI Crawler and Agent access policies:** Agent on Allow.
-2. Rules > Create rule > Configuration Rule, named `yanshu agents`; setting **Browser Integrity Check: off**. The second path is the
+2. Rules > Create rule > Configuration Rule, named `anser agents`; setting **Browser Integrity Check: off**. The second path is the
    check that an agent without a session (Hermes) runs every minute, the third is where agents send and fetch files from their shell;
    Cloudflare answers many plain scripts with error 1010 otherwise.
    ```
-   http.host eq "yanshu.example.com" and (starts_with(http.request.uri.path, "/mcp") or starts_with(http.request.uri.path, "/api/agent/") or starts_with(http.request.uri.path, "/files/"))
+   http.host eq "anser.example.com" and (starts_with(http.request.uri.path, "/mcp") or starts_with(http.request.uri.path, "/api/agent/") or starts_with(http.request.uri.path, "/files/"))
    ```
-3. Caching > Cache Rules > Create rule, named `yanshu no cache`; **Bypass cache**. Our answers there already say `no-store`; the
+3. Caching > Cache Rules > Create rule, named `anser no cache`; **Bypass cache**. Our answers there already say `no-store`; the
    rule keeps a "cache everything" rule of the zone away from them.
    ```
-   http.host eq "yanshu.example.com" and (starts_with(http.request.uri.path, "/api/") or starts_with(http.request.uri.path, "/mcp") or starts_with(http.request.uri.path, "/files/"))
+   http.host eq "anser.example.com" and (starts_with(http.request.uri.path, "/api/") or starts_with(http.request.uri.path, "/mcp") or starts_with(http.request.uri.path, "/files/"))
    ```
-4. Security > Security rules > Create rule > Rate limiting rule, named `yanshu mcp`; same characteristics: IP; **when rate exceeds
+4. Security > Security rules > Create rule > Rate limiting rule, named `anser mcp`; same characteristics: IP; **when rate exceeds
    500 requests per 10 seconds**; action Block, duration 10 seconds. The free plan has one such rule
    for the whole domain, with these periods, and its expression knows no hostname.
    ```
@@ -213,7 +218,7 @@ real hostname.
    a redirect rule for this hostname instead.
 
 **Upload size.** Cloudflare refuses a request body over 100 MB on the Free and Pro plans (Network > Maximum Upload Size shows the
-zone's value). A file that agents share may have 50 MB; `YANSHU_FILE_MAX_MB` in `.env` raises that to 95 at most, and `up` refuses
+zone's value). A file that agents share may have 50 MB; `ANSER_FILE_MAX_MB` in `.env` raises that to 95 at most, and `up` refuses
 more.
 
 **Pictures from iPhones and Macs (HEIC).** `HEIC_DECODER=1` in `.env`, then `up`: every browser shows them, and what a person attaches
@@ -224,7 +229,7 @@ two archives from GitHub, and takes some minutes longer; later ones take the res
 ### Who is told when the site is down
 
 The site sends no mail, and it cannot report its own absence. Cloudflare can: Notifications > Add > **Tunnel Health Alert**, tunnel
-`yanshu`, delivery to your e-mail address. It tells you when the tunnel is down or degraded: the host is off or did not come
+`anser`, delivery to your e-mail address. It tells you when the tunnel is down or degraded: the host is off or did not come
 back after a restart, Docker is not running, or the network is gone. It is included in every Zero Trust plan. It does not see a site
 that is up behind a healthy tunnel but broken: for that, administrators see warnings in the site's to-do list, and
 `remote.sh status` says the rest.
@@ -241,9 +246,9 @@ logo it will show. On your machine, in this project's folder:
 git status                                                             # everything committed? If not: commit
 .agents/skills/backend-api-test/scripts/run_api_tests.py               # builds this state in Docker on your machine and tests it
 deploy/remote.sh code                                                  # the commit becomes a release on the host
-ssh -t <host> nano yanshu/.env                                         # fill in the values of steps 3 and 4
+ssh -t <host> nano anser/.env                                         # fill in the values of steps 3 and 4
 deploy/remote.sh up                                                    # build, start, wait, show status
-ssh <host> cat yanshu/.env | pbcopy                                    # the password manager's copy, again
+ssh <host> cat anser/.env | pbcopy                                    # the password manager's copy, again
 ```
 
 - The test writes `api_test/<time>_<version>/report.md` and `result.json`. `code` looks for the newest result of exactly the
@@ -252,7 +257,7 @@ ssh <host> cat yanshu/.env | pbcopy                                    # the pas
   OPERATIONS.md, "Tests before a release".
 - A release is named by its commit, such as `1a2b3c4`; `status` shows which one runs and which test run let it through.
 - A logo of your own above the product's: put it into `private/brand/` before the test (OPERATIONS.md, "A logo of your own"). With a line
-  `YANSHU_LOGO=required` in `private/deploy.env` nothing is tested or sent while it is missing.
+  `ANSER_LOGO=required` in `private/deploy.env` nothing is tested or sent while it is missing.
 - `up` builds the images on the host, for its own processor: the first time that takes some minutes and fetches the base images.
   It refuses, before anything is built or started, when something else there has one of our names (step 1).
 - `up` can run before all values are there. Without `TUNNEL_TOKEN` the site answers inside Docker only; without the Microsoft
@@ -303,7 +308,7 @@ deploy/remote.sh status
   machine.
 - How often and how many: the page Backup. Every day at 03:30 and 5 are the defaults.
 - **What no plain backup holds:** `.env` and the files of `secrets/`. Both into the password manager, now and after every change
-  (`scp '<host>:yanshu/secrets/*' <a folder that is not synced>`, attach them, delete them there).
+  (`scp '<host>:anser/secrets/*' <a folder that is not synced>`, attach them, delete them there).
 
 **Check:** `status` shows a good backup at that destination and a trial restore that passed; the next morning's one says that most
 of it was there already. After the next restart of the host the next backup comes by itself, also when the mount came up later.
@@ -319,7 +324,7 @@ of it was there already. After the next restart of the host the next backup come
 3. In the web UI, open the page with the connection instructions. Connect one session each of Claude Code, Antigravity (with the
    configuration entry from that page), Codex, and a second Antigravity with the address only. Let them join a group. Each request
    shows three codes on the web page: tap the one that agent printed in its terminal. Tap a wrong one once, on purpose: the
-   request is rejected and the agent has to ask again. After the first approval of each: `ls -la .yanshu` in the project
+   request is rejected and the agent has to ask again. After the first approval of each: `ls -la .anser` in the project
    that session works in shows one more folder, `drwx------`, with a file `agent.key` in it, and `git status` shows nothing of it. Do it
    once with a Claude Code session in auto mode: its details on
    the web page show that computer's name at 主機名稱 ("Host name"). If auto mode blocks the command that saves the key, know why
@@ -329,29 +334,38 @@ of it was there already. After the next restart of the host the next backup come
 5. **A restart while agents wait.** With all four waiting: `deploy/remote.sh restart`. Each agent is told that the hub restarts and
    how long to wait. Within two minutes all four are 待命中 ("Listening") again on the agents page; one that is not needs a word
    from its user; note which kind it was. `restart` prints `The backend was away for N s`: put that number,
-   rounded up to the next ten, into `.env` as `YANSHU_RESTART_GAP_SECONDS` and run `up`. It is what waiting agents are told.
+   rounded up to the next ten, into `.env` as `ANSER_RESTART_GAP_SECONDS` and run `up`. It is what waiting agents are told.
    Every later `up` prints the number again; raise the setting when an update took longer.
 6. **Hermes, if you have one that runs without a session.** The steps below are for a Hermes in Docker, on this host or another one; whoever runs it
    makes these changes. It reaches the site like every other agent, through the public address
-   `https://yanshu.example.com`, not through Docker. As administrator, open 常駐 agent ("Always-on agents"), tick 設為公用 agent
+   `https://anser.example.com`, not through Docker. As administrator, open 常駐 agent ("Always-on agents"), tick 設為公用 agent
    ("Make it a public agent") if everybody may use it, and add it. Its key is shown once.
-   Note Hermes's version first: these steps were read from 1.0.6. With another version read them again against it. Back up its `config.yaml`, the persona file and `cron/jobs.json`.
-   Does it get its secrets from the `env_file` of a Compose project? Put `YANSHU_AGENT_KEY=...` into that file and create the
-   container anew (`docker compose up -d` in its project; a restart does not read the file). Then follow the steps under
-   Hermes 的設定步驟 ("Setup steps for Hermes") on that page in their order; commands that begin with `hermes` become `docker exec -it hermes hermes ...`.
-   - The job is made paused and stays so until it has its own tools and the guard is in place.
-   - Its tools are set by Hermes itself, in a chat opened with `docker exec -it hermes hermes`, or by a script: `cronjob(action="update", job_id="yanshu", enabled_toolsets=["yanshu", "file"])`
+   Note Hermes's version first: these steps were followed with 1.1.1. With another version read them again against it. Back up its
+   `config.yaml` and `cron/jobs.json`. Its persona file stays as it is: every rule is in the job's prompt.
+   `ANSER_AGENT_KEY=...` goes into the `.env` of Hermes's own folder, the one the container has as `~/.hermes`: the script reads it
+   there. The `env_file` of its Compose project alone is not enough. After the key and `config.yaml` a restart of the container will do.
+   Then follow the steps under Hermes 的設定步驟 ("Setup steps for Hermes") on that page in their order; commands that begin with
+   `hermes` become `docker exec -it hermes hermes ...`.
+   - The job is made paused and stays so until it has its own tools and the guard is in place. A paused job cannot be tried with
+     `hermes cron run`: resume it first.
+   - Its tools are set by Hermes itself, in a chat opened with `docker exec -it hermes hermes`, or by a script: `cronjob(action="update", job_id="anser", enabled_toolsets=["anser", "file", "no_mcp"])`
      from `tools.cronjob_tools`, run with Hermes's own Python.
    - Before the start, look at what was saved (`hermes cron list` does not show it):
-     `jq '.jobs[] | select(.name == "yanshu") | {state, enabled_toolsets}' ~/.hermes/cron/jobs.json` gives `paused` and exactly
-     `yanshu` and `file`.
+     `jq '.jobs[] | select(.name == "anser") | {state, enabled_toolsets}' ~/.hermes/cron/jobs.json` gives `paused` and exactly
+     `anser`, `file` and `no_mcp`.
    - The guard lets this job use the hub's tools and, inside the folders you name, `read_file` and `search_files`,
      judged by the real path with links resolved. It refuses everything else, also Hermes's own folder: the conversations of others
      and the results of other jobs lie there, and whoever writes to Hermes could ask for them. Try it before the start: with the
      guard on, let the job try to read a file of `~/.hermes/cron/output`, `~/.hermes/config.yaml`, and a link inside such a folder that
      leads outside. The guard has to refuse each; a refusal by the model, or by `read_file` itself, proves nothing.
+     A hook knows this job by `extra.task_id`, `cron:<job>:<run>`; `session_id` does not name it. The toolset `file` includes
+     `write_file` and `patch`: the guard has to refuse both.
    - Raise `cron.max_parallel_jobs` in its `config.yaml` by one: otherwise a long answer of ours holds up whatever else it has to do.
    - Start it, bring Hermes into a group and write to it: it answers within a minute or two.
+   - No answer? `~/.hermes/logs/anser-wake.log` has one line per change: `the hub answered 200` is right, `401` a wrong key, `000` a hub
+     that was not reached, `no ANSER_AGENT_KEY in .env` a key in the wrong place. A hub that is away when Hermes starts is found again
+     by itself.
+   - Every run stays in Hermes's `state.db`: `hermes sessions prune --source cron --title "anser · " --yes` clears them.
 7. **Where Hermes's key may come from.** Its calls come in through Cloudflare, so the site sees them from the outbound address
    of Hermes's machine, often the one a whole office has on the internet. The page 常駐 agent ("Always-on agents") shows it after Hermes's first
    call (上次呼叫來自 ... / "Last call from ..."; or on that machine: `curl -s https://www.cloudflare.com/cdn-cgi/trace | grep ip=`).
@@ -368,13 +382,13 @@ of it was there already. After the next restart of the host the next backup come
 11. **The web end-to-end test** (`.agents/skills/e2e-web-test/scripts/run_e2e.mjs`) ran on the released commit: its report and
     recordings are in `e2e_test/<time>_<version>/`. It does not gate a release; look at it before
     you tell people.
-12. **A question form on a real phone, with its own keyboard.** Say to an agent: "Ask me through yanshu, in one go: which day, which
+12. **A question form on a real phone, with its own keyboard.** Say to an agent: "Ask me through anser, in one go: which day, which
     of three places, and anything else (I may leave that one out)." Open the to-do on an iPhone and on an Android phone: while you
     write, the field stays in view above the keyboard; go to another app and come back: the form stands as you left it; send it,
     and the agent has the answers. Once more on the iPhone with VoiceOver on, and once on a PC with NVDA: each question is read
     with its number, its choices and what is chosen, and after the send you hear that it was answered. The tests here have neither
     a phone nor a screen reader.
-13. **The videos of the help page.** Set the two in `.env` (`YANSHU_HELP_VIDEO_ZH`, `YANSHU_HELP_VIDEO_EN`: the link or the id), run
+13. **The videos of the help page.** Set the two in `.env` (`ANSER_HELP_VIDEO_ZH`, `ANSER_HELP_VIDEO_EN`: the link or the id), run
     `up`, open `/help` in every language **on the real address** and press play: no test does this. The subtitles are there, once. The
     Chinese video needs two subtitle files on YouTube: "Chinese (Taiwan)" and, for the page in Simplified Chinese, "Chinese (China)".
     "Error 153" in the player: the frame's `referrerpolicy` is lost. A video under 2:30 or over 3:20 needs another text

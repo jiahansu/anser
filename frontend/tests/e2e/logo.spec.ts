@@ -5,11 +5,11 @@ import type { Page } from '@playwright/test'
 import { chooseLanguage, expect, test } from './app.ts'
 
 const PLACES = [
-  { place: 'the sign-in page', path: '/login', me: null, 'zh-TW': '雁書（Yanshu）', 'zh-CN': '雁书（Yanshu）', en: 'Yanshu (雁書)' },
-  { place: 'the chat list', path: '/chats', me: 'lin@example.com', 'zh-TW': '雁書', 'zh-CN': '雁书', en: 'Yanshu' },
-  { place: 'the waiting page', path: '/', me: 'wang@example.com', 'zh-TW': '雁書', 'zh-CN': '雁书', en: 'Yanshu' },
-  { place: 'the page of a rejected account', path: '/', me: 'intern@example.com', 'zh-TW': '雁書', 'zh-CN': '雁书', en: 'Yanshu' },
-  { place: 'the page of a disabled account', path: '/', me: 'former@example.com', 'zh-TW': '雁書', 'zh-CN': '雁书', en: 'Yanshu' },
+  { place: 'the sign-in page', path: '/login', me: null, 'zh-TW': '雁書', 'zh-CN': '雁书', en: 'Anser' },
+  { place: 'the chat list', path: '/chats', me: 'lin@example.com', 'zh-TW': '雁書', 'zh-CN': '雁书', en: 'Anser' },
+  { place: 'the waiting page', path: '/', me: 'wang@example.com', 'zh-TW': '雁書', 'zh-CN': '雁书', en: 'Anser' },
+  { place: 'the page of a rejected account', path: '/', me: 'intern@example.com', 'zh-TW': '雁書', 'zh-CN': '雁书', en: 'Anser' },
+  { place: 'the page of a disabled account', path: '/', me: 'former@example.com', 'zh-TW': '雁書', 'zh-CN': '雁书', en: 'Anser' },
 ] as const
 
 /** What an installation mounts over `public/brand/`: here a stand-in at the proportions of a usual logo. */
@@ -33,8 +33,8 @@ const drawn = (page: Page) =>
     }
     const name = document.querySelector('.product > span')!
     const text = [...name.childNodes].find((node) => node.textContent)!
-    /** Each name, the Chinese one and Yanshu, in one line of its own or together. */
-    const whole = [...text.textContent!.matchAll(/雁[書书]|Yanshu/g)].every(({ 0: part, index }) => {
+    /** The name in one line. */
+    const whole = [...text.textContent!.matchAll(/雁[書书]|Anser/g)].every(({ 0: part, index }) => {
       const range = document.createRange()
       range.setStart(text, index)
       range.setEnd(text, index + part.length)
@@ -140,7 +140,7 @@ test.describe(() => {
   test("a phone's home screen gets the approved icon, and the name in the language of the page", async ({ page }) => {
     await page.goto('/login')
     const browser = await page.context().newCDPSession(page)
-    for (const [name, language] of [['雁書'], ['雁书', '简体中文'], ['Yanshu', 'English']] as const) {
+    for (const [name, language] of [['雁書'], ['雁书', '简体中文'], ['Anser', 'English']] as const) {
       if (language) await chooseLanguage(page, language)
       await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute('content', name)
       // As the browser itself reads it, under the CSP.
@@ -149,7 +149,7 @@ test.describe(() => {
       expect(JSON.parse(data!)).toMatchObject({ name, start_url: '/', display: 'browser', icons: [{ src: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }] })
     }
 
-    const tile = readFileSync(new URL('../../../doc/ui/brand/yanshu/tile-app.svg', import.meta.url)).toString('base64')
+    const tile = readFileSync(new URL('../../../doc/ui/brand/anser/tile-app.svg', import.meta.url)).toString('base64')
     const icon = await page.evaluate(async (approved) => {
       const { href } = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]')!
       const pixels = async (src: string) => {
@@ -174,5 +174,24 @@ test.describe(() => {
     expect(rest).toEqual({ type: 'image/png', size: [180, 180], opaque: true })
     // Two programs smooth an edge differently; the mark drawn 1% smaller gives 1,778.
     expect(differing).toBeLessThan(50)
+  })
+
+  test('the tab has its icon as a PNG too, plain and marked: Safari before 26 draws no SVG there', async ({ page }) => {
+    await page.goto('/login')
+    for (const [icon, tile] of [['favicon-96.png', 'tile.svg'], ['favicon-96-marked.png', 'tile-marked.svg']] as const) {
+      const approved = readFileSync(new URL(`../../../doc/ui/brand/anser/${tile}`, import.meta.url)).toString('base64')
+      const { size, differing } = await page.evaluate(async (sources) => {
+        const [own, drawing] = await Promise.all(sources.map(async (src) => {
+          const img = Object.assign(new Image(96, 96), { src })
+          await img.decode()
+          const context = Object.assign(document.createElement('canvas'), { width: 96, height: 96 }).getContext('2d')!
+          context.drawImage(img, 0, 0, 96, 96)
+          return { size: [img.naturalWidth, img.naturalHeight], data: context.getImageData(0, 0, 96, 96).data }
+        }))
+        return { size: own!.size, differing: own!.data.filter((value, index) => Math.abs(value - drawing!.data[index]!) > 48).length }
+      }, [`/${icon}`, `data:image/svg+xml;base64,${approved}`])
+      expect(size).toEqual([96, 96])
+      expect(differing, icon).toBeLessThan(50)
+    }
   })
 })

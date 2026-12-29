@@ -1,10 +1,11 @@
 import { defineStore } from 'pinia'
 import { reactive, watch } from 'vue'
-import { errorText } from '../api/client.ts'
+import { ApiError, errorText } from '../api/client.ts'
 import { api, type Cursor } from '../api/index.ts'
 import type { MessageOut, MessagePage } from '../api/types.ts'
 import { locale } from '../i18n/index.ts'
 import { coalesce } from '../lib/coalesce.ts'
+import { current, onSight } from '../lib/lost.ts'
 
 /** `g:` a group, `d:` the private chat with an agent, `h:` everything one agent sent or received. */
 export type ThreadKey = `${'g' | 'd' | 'h'}:${string}`
@@ -29,11 +30,14 @@ const MAX_CATCH_UP = 10
 /** What the server gives at once: a refresh reads that many of the newest messages again. */
 const PAGE = 50
 
-function fetchPage(key: ThreadKey, cursor: Cursor = {}): Promise<MessagePage> {
+function ask(key: ThreadKey, cursor: Cursor = {}): Promise<MessagePage> {
   const id = key.slice(2)
   if (key.startsWith('g:')) return api.groupMessages(id, cursor)
   return key.startsWith('d:') ? api.direct(id, cursor) : api.agentMessages(id, cursor)
 }
+const fetchPage = (key: ThreadKey, cursor?: Cursor): Promise<MessagePage> => current(() => ask(key, cursor))
+
+const later = (one: MessageOut, other: MessageOut) => Date.parse(one.created_at) > Date.parse(other.created_at)
 
 export function mergeMessages(old: MessageOut[], fresh: MessageOut[]): MessageOut[] {
   const byId = new Map(old.map((message) => [message.id, message]))
@@ -62,6 +66,15 @@ export const useThreads = defineStore('threads', () => {
   const arrivals = new Set<(key: ThreadKey, messages: MessageOut[]) => void>()
   /** Question to reach on the next refresh, when it sits further back than the newest page. */
   const wanted = new Map<ThreadKey, string>()
+  /** Read from scratch at the next load, as far back as they are shown. */
+  const stale = new Set<ThreadKey>()
+  onSight(() => {
+    for (const [key, state] of threads) {
+      if (key.startsWith('g:') || !(state.loaded || starting.has(key))) continue
+      stale.add(key)
+      void refresh(key).catch(() => {})
+    }
+  })
 
   function thread(key: ThreadKey): Thread {
     let found = threads.get(key)
@@ -77,8 +90,20 @@ export const useThreads = defineStore('threads', () => {
   }
 
   async function load(key: ThreadKey): Promise<void> {
+    const anew = stale.delete(key)
+    try {
+      await read(key, anew)
+    } catch (error) {
+      if (anew) stale.add(key)
+      throw error
+    }
+  }
+
+  async function read(key: ThreadKey, anew: boolean): Promise<void> {
     const state = thread(key)
     if (state.loaded && state.later) {
+      // The message it was opened at may be out of sight.
+      if (anew) return around(key, state.anchor).catch((reason) => (reason instanceof ApiError && reason.status === 404 ? latest(key) : Promise.reject(reason)))
       // A window: only what is in it can have changed (receipts, the state of a question).
       const page = await fetchPage(key, { around: state.anchor })
       const shown = new Set(state.items.map((message) => message.id))
@@ -86,23 +111,30 @@ export const useThreads = defineStore('threads', () => {
       return
     }
     const known = new Set(state.items.map((message) => message.id))
+    const [oldest, newest] = [state.items[0], state.items.at(-1)]
     const question = wanted.get(key)
     wanted.delete(key)
-    const fresh: MessageOut[] = []
+    let fresh: MessageOut[] = []
     let cursor: string | null = null
     let joined = false
     if (!state.loaded) starting.add(key)
     try {
-      for (let page = 0; page < MAX_CATCH_UP; page++) {
-        const result: MessagePage = await fetchPage(key, { before: cursor })
-        fresh.push(...result.items)
-        cursor = result.next
-        joined = fresh.some((message) => known.has(message.id))
-        const found = !question || fresh.some((m) => m.kind === 'question' && m.question?.id === question)
-        if ((found && (joined || !state.loaded)) || !cursor || !result.items.length) break
-      }
+      // As one: of a group lost between two pages, the first has messages.
+      await current(async () => {
+        fresh = []
+        cursor = null
+        for (let page = 0; page < MAX_CATCH_UP; page++) {
+          const result = await ask(key, { before: cursor })
+          fresh.push(...result.items)
+          cursor = result.next
+          joined = !anew && fresh.some((message) => known.has(message.id))
+          const enough = joined || !state.loaded || (anew && (!oldest || fresh.some((message) => !later(message, oldest))))
+          const found = !question || fresh.some((m) => m.kind === 'question' && m.question?.id === question)
+          if ((found && enough) || !cursor || !result.items.length) break
+        }
+      })
     } catch (error) {
-      if (!state.loaded) {
+      if (!state.loaded && threads.get(key) === state) {
         failures.set(key, error)
         state.error = errorText(error)
       }
@@ -110,17 +142,21 @@ export const useThreads = defineStore('threads', () => {
     } finally {
       starting.delete(key)
     }
+    // Forgotten meanwhile.
+    if (threads.get(key) !== state) return
     const first = !state.loaded
     if (joined) {
       state.items = mergeMessages(state.items, fresh)
     } else {
-      state.items = mergeMessages([], fresh)
+      // Sent while it was read.
+      state.items = mergeMessages(anew ? state.items.filter((message) => !known.has(message.id)) : [], fresh)
       state.next = cursor
     }
     state.loaded = true
     state.error = ''
     if (!first) {
-      const added = state.items.filter((message) => !known.has(message.id))
+      // What a group brings along that has come into sight is no news.
+      const added = state.items.filter((message) => !known.has(message.id) && !(anew && newest && later(newest, message)))
       if (added.length) for (const listener of arrivals) listener(key, added)
     }
   }
@@ -147,11 +183,25 @@ export const useThreads = defineStore('threads', () => {
       const at = state.loaded ? state.items.findIndex((message) => message.id === id) : -1
       return at >= 0 && (!stale || !!state.later || state.items.length - at > PAGE)
     })
+    await Promise.all(shows.map(([key, state]) => patch(key, state, id)))
+  }
+
+  /** The page around a message, for what is shown of it. Gives the ids that were read. */
+  async function patch(key: ThreadKey, state: Thread, id: string): Promise<Set<string>> {
+    const page = await fetchPage(key, { around: id })
+    const shown = new Set(state.items.map((message) => message.id))
+    state.items = mergeMessages(state.items, page.items.filter((message) => shown.has(message.id)))
+    return new Set(page.items.map((message) => message.id))
+  }
+
+  /** Who may delete the files of a group has changed: they are read again where an ordinary refresh does not reach them. Not
+      the whole thread: the reader keeps the place. */
+  async function refreshFiles(gid: string): Promise<void> {
     await Promise.all(
-      shows.map(async ([key, state]) => {
-        const page = await fetchPage(key, { around: id })
-        const shown = new Set(state.items.map((message) => message.id))
-        state.items = mergeMessages(state.items, page.items.filter((message) => shown.has(message.id)))
+      [...threads].map(async ([key, state]) => {
+        const far = state.loaded ? (state.later ? state.items : state.items.slice(0, -PAGE)) : []
+        const due = new Set(far.filter(({ group, file }) => group?.id === gid && file?.state === 'ready').map(({ id }) => id))
+        for (const id of due) for (const read of await patch(key, state, id)) due.delete(read)
       }),
     )
   }
@@ -184,6 +234,8 @@ export const useThreads = defineStore('threads', () => {
     if (!cursor) return Promise.resolve()
     return step(key, 'loadingOlder', async (state) => {
       const page = await fetchPage(key, { before: cursor })
+      // Read from scratch meanwhile.
+      if (state.next !== cursor) return
       state.items = mergeMessages(page.items, state.items)
       state.next = page.next
     })
@@ -195,6 +247,7 @@ export const useThreads = defineStore('threads', () => {
     if (!cursor) return Promise.resolve()
     return step(key, 'loadingNewer', async (state) => {
       const page = await fetchPage(key, { after: cursor })
+      if (state.later !== cursor) return
       state.items = mergeMessages(state.items, page.items)
       state.later = page.later
     })
@@ -223,6 +276,16 @@ export const useThreads = defineStore('threads', () => {
     return () => arrivals.delete(listener)
   }
 
+  const shows = (gid: string) => threads.has(`g:${gid}`) || [...threads.values()].some(({ items }) => items.some(({ group }) => group?.id === gid))
+  /** Only `forgetGroup` calls this. */
+  function lose(gid: string): void {
+    const key: ThreadKey = `g:${gid}`
+    threads.delete(key)
+    for (const held of [refreshers, failures, wanted, stale]) held.delete(key)
+    for (const id of moving.keys()) if (id.endsWith(`:${key}`)) moving.delete(id)
+    for (const state of threads.values()) if (state.items.some(({ group }) => group?.id === gid)) state.items = state.items.filter(({ group }) => group?.id !== gid)
+  }
+
   function reset(): void {
     threads.clear()
     refreshers.clear()
@@ -230,7 +293,8 @@ export const useThreads = defineStore('threads', () => {
     failures.clear()
     moving.clear()
     wanted.clear()
+    stale.clear()
   }
 
-  return { threads, starting, thread, refresh, refreshQuestion, refreshMessage, refreshFile, older, newer, around, latest, add, onArrival, reset }
+  return { threads, starting, thread, refresh, refreshQuestion, refreshMessage, refreshFile, refreshFiles, older, newer, around, latest, add, onArrival, shows, lose, reset }
 })

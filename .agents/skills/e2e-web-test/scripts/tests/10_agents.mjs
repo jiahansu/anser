@@ -33,10 +33,10 @@ export default {
   video: "10_agents.mp4",
 
   async setup() {
-    boss = await s.user("cho", { admin: true });
+    boss = await s.first();
     ana = await s.user("ana");
     ben = await s.user("ben");
-    one = await s.group(ana, "Payments");
+    one = await s.group(ana, "Payments", { people: [ben, boss] });
     two = await s.group(ana, "Billing");
     alpha = await s.member(ana, one, "Ledger", "claude");
     await alpha.join(two.id, ana.email, alpha.name);
@@ -216,11 +216,11 @@ export default {
         await composer(page).getByRole("button", { name: "傳送" }).click();
         await heard(page, `已傳給 ${alpha.name}`);
         const got = await alpha.receive((message) => message.text === text, { what: "the private message" });
-        equal([got.audience, got.to, got.group, got.from.is_your_user, got.from.email], ["direct", "you", undefined, true, ana.email], "the message as the agent got it");
+        equal([got.audience, got.to, got.group, got.from.is_your_user, got.from.email], ["direct", undefined, undefined, true, ana.email], "the message as the agent got it");
         await expect(bubble(page, text).locator("footer")).toContainText("已讀");
         const answer = `Only about the wake-up call ${s.tag}`;
         const sent = await alpha.send(answer, "user");
-        equal(sent.to, { type: "user", name: ana.name }, "where the answer went");
+        equal(sent.to, { name: ana.name }, "where the answer went");
         await expect(bubble(page, answer).locator("header")).toContainText(alpha.name);
         equal((await ben.web.get(`/search?q=${encodeURIComponent(`wake-up call ${s.tag}`)}`)).items.length, 0, "search hits for a colleague");
       },
@@ -230,7 +230,7 @@ export default {
       name: "A colleague's agent has no private chat for this user: the page says whose it is and leads to its group messages",
       async fn(page) {
         await signInAs(page, ana, `/a/${beta.id}`);
-        await expect(main(page).getByText(`只有 ${ben.name} 能和這個 agent 私下對話。`)).toBeVisible();
+        await expect(main(page).getByText(`你不能私下寫給 ${beta.name}。`)).toBeVisible();
         await expect(composer(page)).toHaveCount(0);
         equal((await ana.web.refused("POST", `/agents/${beta.id}/direct`, { text: "psst" })).status, 403, "writing to it through the API");
         equal((await ana.web.refused("GET", `/agents/${beta.id}/direct`)).status, 403, "reading that chat through the API");
@@ -301,8 +301,8 @@ export default {
         const { members } = await beta.tool("group_info", { group: one.id });
         equal(members.map((member) => [member.id, member.host_name]), [[alpha.id, "Ledger-PC.example.com"], [beta.id, undefined]], "what ben's agent reads in group_info");
         // Without a name there is no row for him.
-        await signInAs(page, ben, `/agents/${gamma.id}`);
-        await expect(info(page).getByText(gamma.id, { exact: true })).toBeVisible();
+        await signInAs(page, ben, `/agents/${oracle.id}`);
+        await expect(info(page).getByText(oracle.id, { exact: true })).toBeVisible();
         await expect(info(page)).toContainText("公用 agent");
         await expect(info(page)).not.toContainText("主機名稱");
         await signInAs(page, boss, `/agents/${alpha.id}`);
