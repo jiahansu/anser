@@ -198,7 +198,6 @@ OWNERS = [
     ("PATCH", "", {"owner_id": "{cat}"}),
     ("PUT", "/announcement", {"text": "my rules", "replaces": None}),
     ("PUT", "/picture", plain()),
-    ("POST", "/dismiss-warning", None),
     ("DELETE", "", None),
     ("POST", "/people", {"email": "bob@example.com"}),
     ("DELETE", "/people/{ann}", None),

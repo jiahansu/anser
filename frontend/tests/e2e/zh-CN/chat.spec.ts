@@ -9,7 +9,7 @@ const to = (page: Page) => writing(page).getByRole('combobox', { name: '发给' 
 
 test('a broadcast goes to the whole group, a message to one agent is marked', async ({ page }) => {
   await page.goto(`/g/${API}`)
-  await expect(page).toHaveTitle('(8) API v2 遷移 | 雁书')
+  await expect(page).toHaveTitle('(7) API v2 遷移 | 雁书')
   await expect(to(page).locator('option:checked')).toHaveText('全群（4 个 agent）')
   await text(page).fill('三点先停一下。')
   await writing(page).getByRole('button', { name: '广播' }).click()

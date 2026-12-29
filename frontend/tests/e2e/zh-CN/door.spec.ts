@@ -26,7 +26,7 @@ test.describe('nobody is signed in', () => {
 
     await page.locator('input[type=email]').fill('lin@example.com')
     await page.getByRole('button', { name: '免密码登录' }).click()
-    await expect(page).toHaveTitle('(8) 对话 | 雁书')
+    await expect(page).toHaveTitle('(7) 对话 | 雁书')
   })
 })
 
@@ -46,11 +46,11 @@ test('the main menu, the account menu and the titles', async ({ page, phone }) =
   await page.goto('/chats')
   const rail = page.getByRole('navigation', { name: '主菜单' })
   for (const name of ['对话', 'Agents', '记录', '账号']) await expect(rail.getByRole('link', { name, exact: true })).toBeVisible()
-  await expect(rail.getByRole('link', { name: /^待办\s*，待处理 8$/ })).toBeVisible()
+  await expect(rail.getByRole('link', { name: /^待办\s*，待处理 7$/ })).toBeVisible()
   await rail.getByRole('link', { name: '记录', exact: true }).click()
-  await expect(page).toHaveTitle('(8) 操作记录 | 雁书')
+  await expect(page).toHaveTitle('(7) 操作记录 | 雁书')
   await page.goto('/me')
-  await expect(page).toHaveTitle('(8) 账号 | 雁书')
+  await expect(page).toHaveTitle('(7) 账号 | 雁书')
   const menu = page.getByRole('region', { name: '账号菜单' })
   await expect(menu.getByRole('listitem')).toHaveText(['个人资料', '连接 agent', '使用说明', '用户管理', '常驻 agent', '备份'])
   if (!phone) await expect(main(page)).toHaveText('从菜单选一项。')

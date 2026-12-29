@@ -67,7 +67,6 @@ const TODO: Item[] = [
   { title: 'help.todo.question.title', text: 'help.todo.question.text' },
   { title: 'help.todo.paused.title', text: 'help.todo.paused.text' },
   { title: 'help.todo.lead.title', text: 'help.todo.lead.text' },
-  { title: 'help.todo.quiet.title', text: 'help.todo.quiet.text' },
   { title: 'help.todo.offline.title', text: 'help.todo.offline.text' },
 ]
 const GROUPS: (Item & { limits?: true })[] = [

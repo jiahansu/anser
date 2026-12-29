@@ -98,8 +98,8 @@ async def send_by_agent(
     """`to`: `all`, `lead`, an agent id or name of the group, `user` (a session agent's own user) or the e-mail address
     of a person (`people.addressee`).
 
-    Without a group only a person: the private chat. Messages to people work while the group is paused and count for
-    neither the hourly limit nor the unattended warning.
+    Without a group only a person: the private chat. Messages to people work while the group is paused and do not count for
+    the hourly limit.
     """
     text = checks.text(text)
     if kind not in AGENT_KINDS:
@@ -188,11 +188,12 @@ async def _deliver(session: AsyncSession, agent_id: UUID, group_ref: str | None,
         raise groups.paused_error(group, closed=closed)
     if letter is None:
         return None
-    # The group is locked, so neither the count nor the members can change before the commit.
-    traffic = await groups.agent_traffic(session, group)
-    reaches_limit = traffic + 1 >= get_settings().group_hourly_limit
+    # The group is locked, so neither what is written there nor the members can change before the commit.
+    reaches_limit = await groups.reaches_limit(session, group)
     needed = set(members) if chosen is None or reaches_limit else {chosen.agent_id, agent_id}
     agents = await lock_agents(session, needed)
+    # A private chat locks its agent alone: what a user was just writing there is seen only now.
+    reaches_limit = reaches_limit and await groups.reaches_limit(session, group)
     one = Target(chosen.name, agent_id=chosen.agent_id) if chosen else None
     if sent := await _repeat(session, agent_id, letter, group_ref, to, group.id, None, one):
         return sent
@@ -203,7 +204,6 @@ async def _deliver(session: AsyncSession, agent_id: UUID, group_ref: str | None,
     receivers = [agents[i] for i in hear if i != agent_id]
     message = await _post(session, group, sender, letter, recipients=receivers, to=one)
     await confirm_given(session, agents[agent_id], group.id, None, to_agent_id=chosen.agent_id if chosen else None)
-    await groups.count_unattended(session, group)
     if reaches_limit:
         await groups.pause(session, group, {i: agents[i] for i in members}, oplog.SYSTEM)
     states = {a.id: presence.of(a) for a in receivers}
@@ -264,9 +264,7 @@ async def send_letters_by_user(
     agents = await lock_agents(session, [chosen.agent_id] if chosen else members)
     to = Target(chosen.name, agent_id=chosen.agent_id) if chosen else None
     sender = post.from_user(user)
-    sent = [await _post(session, group, sender, letter, recipients=agents.values(), to=to) for letter in letters]
-    await groups.attended(session, group)
-    return sent
+    return [await _post(session, group, sender, letter, recipients=agents.values(), to=to) for letter in letters]
 
 
 def _answering(letters: Sequence[Letter], reply_to: UUID | None) -> Sequence[Letter]:
@@ -332,7 +330,6 @@ async def announce_by_user(session: AsyncSession, user_id: UUID, group_ref: str,
         recipients=agents.values(),
     )
     await _announced(session, group, message, oplog.by_user(user_id))
-    await groups.attended(session, group)
     return Announced(message, changed=True)
 
 

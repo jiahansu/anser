@@ -5,11 +5,11 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 
 import pytest
-from sqlalchemy import event
+from sqlalchemy import event, select
 
 from app import clock
-from app.models import MessageKind, User, UserStatus
-from app.services import files, members, questions
+from app.models import Group, MessageKind, User, UserStatus
+from app.services import files, members, oplog, questions
 from app.settings import Settings
 from tests.api.conftest import OpenBrowser
 from tests.api.support import Browser
@@ -251,6 +251,13 @@ async def test_the_operation_log(browser: OpenBrowser, world: World) -> None:
     await ann.refused(422, "INVALID_INPUT", "GET", "/ops", action="nothing")
     await ann.refused(404, "GROUP_NOT_FOUND", "GET", "/ops", group="Beta")
 
+    # What only an earlier version wrote stays readable.
+    async with world.db.transaction() as session:
+        row = await session.scalar(select(Group.id).where(Group.public_id == gid))
+        oplog.record(session, oplog.by_user(ann_user.id), oplog.Action.WARNING_DISMISSED, group_id=row)
+    (old,) = (await ann.get("/ops", action="warning_dismissed"))["items"]
+    assert (old["actor"]["name"], old["group"]["id"]) == ("Ann", gid)
+
 
 # --- queries ---
 
@@ -293,11 +300,8 @@ async def fill(world: World, ann: User, boss: User, browser: Browser, round: int
     return agent
 
 
-async def test_lists_take_a_fixed_number_of_queries(
-    browser: OpenBrowser, world: World, settings: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_lists_take_a_fixed_number_of_queries(browser: OpenBrowser, world: World) -> None:
     """Not one per row."""
-    monkeypatch.setattr(settings, "group_unattended_warn", 1)
     ann, boss = await world.user("ann", admin=True), await world.user("boss", admin=True)
     client = await browser(ann)
     agent = await fill(world, ann, boss, client, 0)

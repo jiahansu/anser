@@ -99,9 +99,9 @@ test("a form in the group opens at its first line and is an agent's text inside 
 
 test('a form is one more to do, and the lines that name it say how many questions it has', async ({ page, mock }) => {
   await visit(page, '/chats')
-  await expect(page).toHaveTitle(/^\(8\) /)
+  await expect(page).toHaveTitle(/^\(7\) /)
   await ask(mock)
-  await expect(page).toHaveTitle(/^\(9\) /)
+  await expect(page).toHaveTitle(/^\(8\) /)
   await expect(list(page).getByRole('link', { name: /^API v2 遷移/ })).toContainText(`${ASKER}：${HEADING}（4 題）`)
   // A single one is told by its text alone.
   await askOne(mock, '現在可以重啟嗎？', { template: 'yes_no' })
@@ -116,7 +116,7 @@ test('a form that arrives in the open conversation is read out by its line and s
   await ask(mock)
   await expect.poll(said).toContain(`${ASKER}：${HEADING}（4 題）`)
   // "One more to do" says less, and never takes its place.
-  await expect(page).toHaveTitle(/^\(9\) /)
+  await expect(page).toHaveTitle(/^\(8\) /)
   expect((await said()).at(-1)).toBe(`${ASKER}：${HEADING}（4 題）`)
   const message = main(page).getByRole('article').filter({ has: card(page) })
   await expect.poll(() => below(page, message)).toBeGreaterThanOrEqual(-1)
@@ -676,7 +676,7 @@ test('half filled, it goes along from the to-do to the conversation and back, an
   expect((await answers(page, id))![1]).toEqual({ picked: ['QA'], own_words: '下班前' })
 
   await visit(page, '/todo')
-  await expect(main(page)).toContainText('8 件事等你處理')
+  await expect(main(page)).toContainText('7 件事等你處理')
   await expect(card(page)).toHaveCount(0)
   await visit(page, HERE)
   await page.reload()

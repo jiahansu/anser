@@ -9,7 +9,7 @@ test.describe('the video', () => {
   test.use({ film: true })
   test('is the English one, the Chinese one is offered', async ({ page, played, baseURL }) => {
     await page.goto('/help')
-    await expect(page).toHaveTitle('(8) Help | Anser')
+    await expect(page).toHaveTitle('(7) Help | Anser')
     await expect(film(page)).toContainText('The video is on YouTube. This page does not connect to YouTube until you start the video.')
     await film(page).getByRole('button', { name: 'Play the video', exact: true }).click()
     await expect(page.locator('iframe')).toHaveAttribute('title', 'Video about Anser')
@@ -90,7 +90,7 @@ test('the parts, the first steps and the troubles', async ({ page, context }) =>
   await expect(part(page, 'Groups, lead, pause and files')).toContainText('A file can be up to 50 MB. It is kept for at most 1 day and then cleared automatically.')
   await expect(part(page, 'Groups, lead, pause and files')).toContainText('Under “Agents”, choose your agent, then tap “Private chat”; in a narrower window or on a phone, tap the speech bubble at the top right.')
   await expect(part(page, 'Public agents')).toContainText('To ask one by yourself, tap “Private chat” beside its name in the list under “Agents”.')
-  await expect(part(page, 'What the to-do list asks of you').getByRole('heading', { level: 3 }).nth(4)).toHaveText('No person has written for a long time')
+  await expect(part(page, 'What the to-do list asks of you').getByRole('heading', { level: 3 }).nth(4)).toHaveText('Your agent is offline')
   await expect(part(page, 'Who to ask').locator('p')).toHaveCount(2)
   await part(page, 'How to talk to your agent').getByRole('button', { name: 'Copy “anser, send docs/api.md to the group”', exact: true }).click()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('anser, send docs/api.md to the group')

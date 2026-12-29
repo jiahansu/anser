@@ -373,7 +373,6 @@ async def test_a_bit_of_everything_has_the_declared_shape(
     browser: OpenBrowser, world: World, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(settings, "group_hourly_limit", 3)
-    monkeypatch.setattr(settings, "group_unattended_warn", 2)
     monkeypatch.setattr(settings, "auth_microsoft_secret_expires", clock.now().date() + timedelta(days=10))
     boss_user, ann_user = await world.user("boss", admin=True), await world.user("ann")
     await world.user("pat", status=UserStatus.PENDING)
@@ -420,7 +419,7 @@ async def test_a_bit_of_everything_has_the_declared_shape(
     # A deleted group, a lead that is offline, a pause by the limit and one by hand.
     await world.do(members.leave, left.id, gone.public_id)
     await ann.delete(f"/groups/{gone.public_id}")
-    for number in range(2):
+    for number in range(3):
         await world.send(other, busy, f"chatter {number}")
     await ann.patch(f"/groups/{quiet.public_id}", {"lead_agent_id": lead.public_id, "paused": True})
     await world.go_offline(lead, minutes=301)
@@ -481,7 +480,7 @@ async def test_a_bit_of_everything_has_the_declared_shape(
     assert {j["kind"] for j in todo["joins"]} == {"join", "create", "recognise"}
     assert {(j["same_network"], j["source"]) for j in todo["joins"]} == {(True, None), (False, "192.0.2.9"), (None, None)}
     assert [len(todo[part]) for part in ("questions", "offline_agents", "lead_offline_groups", "paused_groups")] == [1, 1, 2, 2]
-    assert todo["users"] is None and todo["warnings"] is None and len(todo["unattended_groups"]) == 1
+    assert todo["users"] is None and todo["warnings"] is None
     of_boss = await boss.get("/todo")
     # Weekly now: a backup of yesterday is not too old.
     assert {w["kind"] for w in of_boss["warnings"]} == {"signin_secret"} and len(of_boss["users"]) == 1

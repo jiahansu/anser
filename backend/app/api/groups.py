@@ -128,11 +128,6 @@ async def delete(me: Me, gid: GroupId, session: Session) -> None:
     await groups.delete(session, oplog.by_user(me.id), gid)
 
 
-@router.post("/groups/{gid}/dismiss-warning", status_code=204)
-async def dismiss_warning(me: Me, gid: GroupId, session: Session) -> None:
-    await groups.dismiss_warning(session, me.id, gid)
-
-
 # --- its own picture ---
 
 # Asked anew each time: whoever is out of the group gets it no more, not from the browser's cache either. Its address holds a

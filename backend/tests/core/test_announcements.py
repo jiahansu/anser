@@ -304,9 +304,6 @@ async def test_an_agents_changes_count_like_its_messages(
         assert done.message
         last = done.message.id
     assert done.paused_group and (await world.reload(group)).paused_at
-    assert (await world.reload(group)).unattended_count == 3
-    await by_user(world, ann, group, "a person", last)
-    assert (await world.reload(group)).unattended_count == 0
 
 
 async def test_people_see_that_there_is_a_new_one(world: World) -> None:

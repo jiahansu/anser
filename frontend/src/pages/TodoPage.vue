@@ -132,15 +132,11 @@ function decideUser(user: UserOut, approve: boolean): Promise<void> {
 
 /* --- groups --- */
 
-/** A group can stand in more than one list: its item in the paused ones, and in the unattended ones. */
+/** A group can stand in more than one list: its item in the paused ones. */
 const pausedKey = (group: GroupOut) => `p:${group.id}`
-const unattendedKey = (group: GroupOut) => `u:${group.id}`
 
 const resume = (group: GroupOut): Promise<void> =>
   act('groups', pausedKey(group), () => directory.setPaused(group.id, false), t('todo.groups.resumed', { group: group.name }), group.id)
-function dismiss(group: GroupOut): Promise<void> {
-  return act('groups', unattendedKey(group), () => api.dismissWarning(group.id), t('todo.groups.dismissed', { group: group.name }), group.id)
-}
 
 /** Groups that need a decision about their lead: it was lost, or it is offline and will be lost. */
 const leadItems = computed(() => [
@@ -246,7 +242,7 @@ async function settle(done: string): Promise<void> {
   ;(document.getElementById('t-offline') ?? document.querySelector<HTMLElement>('.main .pane-head h2'))?.focus()
 }
 
-const groupItems = computed(() => (todo.value ? todo.value.paused_groups.length + leadItems.value.length + todo.value.unattended_groups.length : 0))
+const groupItems = computed(() => (todo.value ? todo.value.paused_groups.length + leadItems.value.length : 0))
 const nothing = computed(() => todo.value && !chats.count && !kept.size && !rejected.size && !Object.values(said).some(Boolean))
 </script>
 
@@ -432,18 +428,6 @@ const nothing = computed(() => todo.value && !chats.count && !kept.size && !reje
               </div>
               <p v-if="failed.get(group.id)" class="error small" role="alert">{{ failed.get(group.id) }}</p>
             </form>
-            <div v-for="group in todo.unattended_groups" :id="`item-${unattendedKey(group)}`" :key="unattendedKey(group)" class="has-acts item">
-              <div class="row">
-                <AppAvatar :group="group" />
-                <div class="grow wrap">
-                  <strong>{{ chats.label(group) }}</strong>
-                  <div class="small muted">{{ t('todo.groups.unattended') }}</div>
-                  <RouterLink :to="`/g/${group.id}`" class="link-btn small" :aria-label="t('todo.groups.openChatAria', { group: group.name })">{{ t('todo.groups.openChat') }}</RouterLink>
-                </div>
-              </div>
-              <button type="button" class="btn" :disabled="busy.has(unattendedKey(group))" :aria-label="t('todo.groups.dismissAria', { group: group.name })" @click="dismiss(group)">{{ t('todo.groups.dismiss') }}</button>
-              <p v-if="failed.get(unattendedKey(group))" class="error small full" role="alert">{{ failed.get(unattendedKey(group)) }}</p>
-            </div>
           </div>
           <p role="status" class="muted said">{{ said.groups }}</p>
         </section>

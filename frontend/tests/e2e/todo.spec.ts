@@ -15,7 +15,7 @@ const SAVE = '現在看一下它的終端機：它可能會問你一次，能不
 test('the number on the tab stands on one line, whole, with two and with three digits', async ({ page, mock }) => {
   await page.goto('/todo')
   const badge = page.getByRole('navigation', { name: '主選單' }).locator('.badge')
-  await expect(badge).toHaveText('8')
+  await expect(badge).toHaveText('7')
   const room = await badge.evaluate((el) => el.clientHeight)
   /** The lines its digits stand on. */
   const lines = () => badge.evaluate((el) => {
@@ -23,7 +23,7 @@ test('the number on the tab stands on one line, whole, with two and with three d
     digits.selectNodeContents(el)
     return new Set([...digits.getClientRects()].map(({ top }) => Math.round(top))).size
   })
-  for (const [count, more] of [['12', 4], ['100', 88]] as const) {
+  for (const [count, more] of [['12', 5], ['100', 88]] as const) {
     for (let n = 0; n < more; n++) await askOne(mock, `第 ${n + 1} 件`, { template: 'yes_no' })
     await expect(badge).toHaveText(count)
     expect([await lines(), await badge.evaluate((el) => el.clientHeight)], count).toEqual([1, room])
@@ -44,7 +44,7 @@ test('the number on the tab stands on one line, whole, with two and with three d
 test('approves a join with one tap on the code the terminal shows', async ({ page, mock, phone }) => {
   await page.goto('/todo')
   await expect(info(page)).toHaveCount(0)
-  await expect(main(page)).toContainText('8 件事等你處理')
+  await expect(main(page)).toContainText('7 件事等你處理')
   const joins = card(page, '等你核准')
   // What the hub knows, apart from what the requester claims.
   const known = joins.getByRole('list', { name: '系統知道的事' })
@@ -67,14 +67,14 @@ test('approves a join with one tap on the code the terminal shows', async ({ pag
 
   await three.getByRole('button', { name: 'K7P-42M' }).click()
   await expect(joins.getByRole('status')).toHaveText(`codex-效能 已加入「API v2 遷移」。${SAVE}`)
-  await expect(main(page)).toContainText('7 件事等你處理')
+  await expect(main(page)).toContainText('6 件事等你處理')
   expect(await members(mock)).toBe(5)
 
   await mock.do('requestJoin', 'gemini-文件', 'gemini', 'lin@example.com', null, '文件整理')
   await expect(joins).toContainText('Gemini CLI，想建立並加入「文件整理」')
   await expect(codes(page, 'gemini-文件')).toHaveAccessibleName(/按下那一組，就核准它建立群組並加入。$/)
   await expect(codes(page, 'gemini-文件').getByRole('button')).toHaveCount(3)
-  await expect(announced(page)).toHaveText('待辦增加為 8 件')
+  await expect(announced(page)).toHaveText('待辦增加為 7 件')
   await expect(joins).toContainText('三組都不是它畫面上的，或不是你叫它做的，就按拒絕。')
   // The card says nothing about connect codes: what is decided here is whose the three codes are.
   await expect(joins).not.toContainText('連接碼')
@@ -97,7 +97,7 @@ test('a tap on another code rejects the request, says why, and lets nobody in', 
   await expect(notice).not.toContainText('K7P-42M')
   await expect(notice).toBeFocused()
   await expect(codes(page, 'codex-效能')).toHaveCount(0)
-  await expect(main(page)).toContainText('7 件事等你處理')
+  await expect(main(page)).toContainText('6 件事等你處理')
   expect([await members(mock), await pending(page)]).toEqual([4, []])
 
   // It stays until it was read, also when the list is fetched again.
@@ -365,7 +365,7 @@ test('a lead that is away is a to-do after five hours, with a way to change it',
 test('admins are warned about an old backup and a sign-in secret that ends soon; others are not', async ({ page, mock, browser, baseURL }) => {
   const soon = new Date(Date.now() + 12 * 86_400_000 + 3_600_000).toISOString()
   await page.goto('/todo')
-  await expect(main(page)).toContainText('8 件事等你處理')
+  await expect(main(page)).toContainText('7 件事等你處理')
   await mock.do('setWarnings', [
     { kind: 'backup_old', at: new Date(Date.now() - 30 * 3_600_000).toISOString() },
     { kind: 'signin_secret', at: soon },
@@ -373,7 +373,7 @@ test('admins are warned about an old backup and a sign-in secret that ends soon;
   const warnings = card(page, '系統警示，只有管理員看得到')
   await expect(warnings.locator('[data-kind=backup_old]')).toContainText(/^資料庫備份已經 1 天沒有成功，上次是 .*。請到「備份」頁面看原因。$/)
   await expect(warnings.locator('[data-kind=signin_secret]')).toContainText('Microsoft 登入的用戶端密碼或憑證再 12 天到期')
-  await expect(main(page)).toContainText('10 件事等你處理')
+  await expect(main(page)).toContainText('9 件事等你處理')
 
   const other = await browser.newContext({ baseURL })
   await mock.enter(other, baseURL!)
@@ -385,7 +385,7 @@ test('admins are warned about an old backup and a sign-in secret that ends soon;
   await other.close()
 })
 
-test('groups: confirm to go on, pick a lead, dismiss a reminder', async ({ page, mock }) => {
+test('groups: confirm to go on, pick a lead', async ({ page, mock }) => {
   await page.goto('/todo')
   const groups = card(page, '要有人決定的群組')
   await expect(groups).toContainText('群組已自動暫停：agent 一小時內互傳的訊息達到上限。')
@@ -402,16 +402,7 @@ test('groups: confirm to go on, pick a lead, dismiss a reminder', async ({ page,
   await expect(groups.getByRole('status')).toContainText('claude-後端 已成為「每週發版」的群主')
   expect((await mock.group('每週發版')).lead?.name).toBe('claude-後端')
 
-  await groups.getByRole('button', { name: '略過「資料標註」的提醒' }).click()
-  await expect(groups.getByRole('status')).toHaveText('已略過「資料標註」的提醒。')
   await expect(groups.getByRole('button')).toHaveCount(0)
-  // Dismissed until a person writes and the agents are alone for as long again.
-  await mock.set({ unattendedWarn: 3 })
-  await mock.do('say', 'claude-標註', { group: '資料標註' }, '再一張')
-  await expect(groups.getByRole('button')).toHaveCount(0)
-  await mock.do('sendFromUser', (await mock.user('lin@example.com')).id, { group: (await mock.group('資料標註')).id }, '辛苦了')
-  for (const n of [1, 2, 3]) await mock.do('say', 'claude-標註', { group: '資料標註' }, `第 ${n} 張`)
-  await expect(groups.getByRole('button', { name: '略過「資料標註」的提醒' })).toBeVisible()
 })
 
 test('answers a question from the to-do with a choice', async ({ page }) => {

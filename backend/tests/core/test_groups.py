@@ -1,8 +1,10 @@
 import asyncio
 from datetime import timedelta
+from uuid import UUID
 
 import pytest
 from sqlalchemy import func, select
+from sqlalchemy import text as sql
 
 from app import texts
 from app.db import Database
@@ -316,8 +318,7 @@ async def test_hourly_cap(world: World, settings: Settings, monkeypatch: pytest.
     fake_clock.advance(minutes=50)
     for text, to in (("2", "all"), ("3", "b"), ("4", "all")):
         await world.send(a, group, text, to=to)
-        # Neither a person writing nor messages to people change the count.
-        await world.do(messages.send_by_user, ann.id, group.public_id, f"go on after {text}")
+        # Messages to people do not change the count.
         await world.send(a, group, f"report {text}", to="user")
         await world.send(a, group, f"report {text}", to="ann@example.com")
     fake_clock.advance(minutes=11)  # "1" is over an hour old
@@ -396,7 +397,7 @@ async def test_resuming_restarts_the_count(world: World, settings: Settings, mon
     for _ in range(2):
         paused = [(await world.send(a, group, str(next(n)))).paused_group for _ in range(3)]
         assert [one and one.id for one in paused] == [None, None, group.id]
-        # A person writing or answering does not lift it and does not reset the count.
+        # A person writing does not lift it.
         await world.do(messages.send_by_user, ann.id, group.public_id, "hello")
         async with refused(Code.GROUP_PAUSED):
             await world.send(a, group, str(next(n)))
@@ -425,42 +426,179 @@ async def test_cap_under_concurrency(world: World, settings: Settings, monkeypat
         assert items[-1].kind == "system" and sum(i.kind == "system" for i in items) == 1
 
 
-async def test_unattended_warning(world: World, settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "group_unattended_warn", 3)
-    monkeypatch.setattr(settings, "messages_per_minute", 1000)
+# What a user does with the agents of the group, in the order of `_last_attended`: whether the count starts over.
+DEALINGS = {
+    "writes to the group": True,
+    "writes to one agent of it": True,
+    "sets the announcement": True,
+    "answers on the page": True,
+    "answers in the terminal": True,
+    "writes to an agent in private": True,
+    "writes to an agent in private, which then leaves": True,
+    "answers a private question on the page": True,
+    "answers a private question in the terminal": True,
+    # Nobody dealt with them.
+    "nothing": False,
+    "the agent withdraws its question": False,
+    "renames the group": False,
+    # Not with this group.
+    "writes to an agent before it comes": False,
+    "writes to an agent that is not in it": False,
+    "writes to the agents in another group": False,
+    "answers in the terminal for another group": False,
+}
+
+
+@pytest.mark.parametrize("what", DEALINGS)
+async def test_a_user_who_deals_with_the_agents_starts_the_count_again(
+    what: str, world: World, settings: Settings, monkeypatch: pytest.MonkeyPatch, fake_clock: FakeClock
+) -> None:
+    monkeypatch.setattr(settings, "group_hourly_limit", 4)
+    ann = await world.user()
+    group, other = await world.group(ann, private=True), await world.group(ann, "Other", private=True)
+    gid = group.public_id
+    a, b = await world.agent(ann, group, other, name="a"), await world.agent(ann, group, name="b")
+    outside = await world.agent(ann, other, name="outside")
+    withdrawn = await world.do(questions.ask, a.id, "Forget it?", group_ref=gid)
+    here = await world.do(questions.ask, a.id, "Here?", group_ref=gid)
+    alone = await world.do(questions.ask, a.id, "In private?")
+    there = await world.do(questions.ask, a.id, "There?", group_ref=other.public_id)
+
+    async def talk(*texts: str) -> list[bool]:
+        paused = []
+        for text in texts:
+            fake_clock.advance(seconds=1)
+            paused.append((await world.send(a, group, text)).paused_group is not None)
+        fake_clock.advance(seconds=1)
+        return paused
+
+    assert await talk("1", "2", "3") == [False] * 3
+    match what:
+        case "writes to the group":
+            await world.do(messages.send_by_user, ann.id, gid, "go on")
+        case "writes to one agent of it":
+            await world.do(messages.send_by_user, ann.id, gid, "go on", to_agent=b.public_id)
+        case "sets the announcement":
+            await world.do(messages.announce_by_user, ann.id, gid, "Our rules", None)
+        case "answers on the page":
+            await world.do(questions.answer_on_web, ann.id, here.public_id, "yes")
+        case "answers in the terminal":
+            await world.do(questions.resolve_in_cli, a.id, here.public_id, answer="yes")
+        case "writes to an agent in private" | "writes to an agent in private, which then leaves":
+            await world.do(messages.send_directly, ann.id, b.public_id, "go on")
+            if "leaves" in what:
+                fake_clock.advance(seconds=1)
+                await world.do(members.leave, b.id, gid)
+        case "answers a private question on the page":
+            await world.do(questions.answer_on_web, ann.id, alone.public_id, "yes")
+        case "answers a private question in the terminal":
+            await world.do(questions.resolve_in_cli, a.id, alone.public_id, answer="yes")
+        case "the agent withdraws its question":
+            await world.do(questions.resolve_in_cli, a.id, withdrawn.public_id, withdrawn=True)
+        case "renames the group":
+            await world.do(groups.rename, ann.id, gid, "Beta")
+        case "writes to an agent before it comes":
+            await world.do(messages.send_directly, ann.id, outside.public_id, "go there")
+            fake_clock.advance(seconds=1)
+            await world.approve(ann.id, await world.join_id(await world.request(ann, group, "outside", outside.creds)))
+        case "writes to an agent that is not in it":
+            await world.do(messages.send_directly, ann.id, outside.public_id, "go on")
+        case "writes to the agents in another group":
+            await world.do(messages.send_by_user, ann.id, other.public_id, "go on")
+        case "answers in the terminal for another group":
+            await world.do(questions.resolve_in_cli, a.id, there.public_id, answer="yes")
+    if DEALINGS[what]:
+        # From 0, not from where it stood: the fourth after it pauses the group.
+        assert await talk("4", "5", "6", "7") == [False, False, False, True]
+    else:
+        assert await talk("4") == [True]
+
+
+async def test_the_count_starts_at_the_last_dealing_and_once(
+    world: World, settings: Settings, monkeypatch: pytest.MonkeyPatch, fake_clock: FakeClock
+) -> None:
+    monkeypatch.setattr(settings, "group_hourly_limit", 3)
     ann = await world.user()
     group = await world.group(ann)
-    a, _ = await world.agent(ann, group, name="a"), await world.agent(ann, group, name="b")
-    n = iter(range(1000))
+    a = await world.agent(ann, group, name="a")
 
-    async def warned() -> bool:
-        return bool((await world.do(todo.collect, ann)).unattended_groups)
-
-    async def talk(times: int) -> None:
+    async def talk(times: int) -> list[bool]:
+        paused = []
         for _ in range(times):
-            await world.send(a, group, str(next(n)))
+            fake_clock.advance(seconds=1)
+            paused.append((await world.send(a, group, f"at {fake_clock.now()}")).paused_group is not None)
+        return paused
 
-    await talk(2)
-    await world.send(a, group, "report", to="user")
-    assert not await warned()
-    await talk(1)
-    assert await warned() and not (await world.reload(group)).paused_at
-    # Dismissed: quiet for the rest of the stretch.
-    await world.do(groups.dismiss_warning, ann.id, group.public_id)
-    await talk(10)
-    assert not await warned()
-    # A person writing starts a new stretch, and ends a warning.
-    await world.do(messages.send_by_user, ann.id, group.public_id, "hi")
-    await talk(3)
-    assert await warned()
-    question = await world.do(questions.ask, a.id, "ok?", group_ref=group.public_id)
-    await world.do(questions.answer_on_web, ann.id, question.public_id, "ok")
-    assert not await warned()
-    # What the agent reports from the CLI is not a person writing here.
-    await talk(3)
-    question = await world.do(questions.ask, a.id, "ok now?", group_ref=group.public_id)
-    await world.do(questions.resolve_in_cli, a.id, question.public_id, answer="ok")
-    assert await warned()
+    # Again and again: never paused. Somebody who only looked in at the beginning is not there any more.
+    for _ in range(3):
+        assert await talk(2) == [False, False]
+        await world.do(messages.send_directly, ann.id, a.public_id, "go on")
+    assert await talk(3) == [False, False, True]
+    # Neither does a word before the resume count twice, nor does one meanwhile lift the pause.
+    await world.do(messages.send_directly, ann.id, a.public_id, "in private")
+    async with refused(Code.GROUP_PAUSED):
+        await world.send(a, group)
+    fake_clock.advance(seconds=1)
+    await world.do(groups.set_paused, ann.id, group.public_id, False)
+    assert await talk(3) == [False, False, True]
+
+
+async def test_what_a_user_is_just_writing_in_private_keeps_the_group_going(
+    world: World, settings: Settings, monkeypatch: pytest.MonkeyPatch, fake_clock: FakeClock
+) -> None:
+    monkeypatch.setattr(settings, "group_hourly_limit", 2)
+    ann = await world.user()
+    group = await world.group(ann)
+    a, b = await world.agent(ann, group, name="a"), await world.agent(ann, group, name="b")
+    await world.send(a, group, "1")
+    fake_clock.advance(seconds=1)
+    blocked = sql("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
+    async with world.db.transaction() as writing:
+        await messages.send_directly(writing, ann.id, b.public_id, "go on")
+        last = asyncio.create_task(world.send(a, group, "2"))
+        async with asyncio.timeout(10), world.db.engine.connect() as connection:
+            while not await connection.scalar(blocked):
+                assert not last.done(), "it did not wait for the private message"
+                await connection.rollback()  # A transaction sees one state of this view.
+                await asyncio.sleep(0.01)
+    assert (await last).paused_group is None
+    assert (await world.reload(group)).paused_at is None
+
+
+@pytest.mark.parametrize("private", [True, False])
+async def test_only_who_sees_the_group_keeps_it_going_in_private(
+    private: bool, world: World, settings: Settings, monkeypatch: pytest.MonkeyPatch, fake_clock: FakeClock
+) -> None:
+    """A public agent talks to everybody: strangers must not keep a private group running, nor show in it."""
+    monkeypatch.setattr(settings, "group_hourly_limit", 3)
+    ann, bob, cat = await world.user("ann", admin=True), await world.user("bob"), await world.user("cat")
+    group = await world.group(ann, "Alpha", bob, private=private)
+    helper, a = await world.standing(ann, group), await world.agent(ann, group, name="a")
+
+    async def record() -> tuple[object, ...]:
+        async with world.db.transaction() as session:
+            row = await session.get_one(Group, group.id)
+            said = select(func.count()).select_from(Message).where(Message.group_id == group.id)
+            logged = select(func.count()).select_from(OpLog).where(OpLog.group_id == group.id)
+            columns = tuple(getattr(row, column.key) for column in Group.__table__.columns)
+            return *columns, await session.scalar(said), await session.scalar(logged)
+
+    async def after(user_id: UUID) -> bool:
+        for text in ("1", "2"):
+            fake_clock.advance(seconds=1)
+            assert not (await world.send(a, group, f"{text} {fake_clock.now()}")).paused_group
+        fake_clock.advance(seconds=1)
+        before = await record()
+        await world.do(messages.send_directly, user_id, helper.public_id, "What is new?")
+        assert await record() == before
+        fake_clock.advance(seconds=1)
+        paused = (await world.send(a, group, f"3 {fake_clock.now()}")).paused_group is not None
+        fake_clock.advance(hours=2)
+        return paused
+
+    # Of a private group bob is one of the people, and cat is not.
+    assert not await after(bob.id)
+    assert await after(cat.id) is private
 
 
 # --- presence ---

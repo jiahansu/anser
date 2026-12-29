@@ -3055,6 +3055,8 @@ print(os.getuid(), type(load_pem_private_key(open("/run/anser/entra.pem", "rb").
   # Not by "docker stop": that would count as wanted.
   docker exec "$(cid db)" sh -c 'kill -QUIT 1'; docker exec "$(cid backend)" sh -c 'kill -9 -1; kill -TERM 1' 2>/dev/null
   sleep 2; is "both come back after a crash" "yes yes" "$(healthy db 60) $(healthy backend 60)"
+  # nginx may still ask at the address of before (`resolver` in nginx.conf).
+  for _ in {1..15}; do ! curl -sf -m 5 -o /dev/null "$url/healthz" || break; sleep 1; done
 
   if [ -n "$app" ]; then api -N $url/api/events > "$WORK/events" & sleep 2; has "an event stream is open" '^:|^event' "$(cat "$WORK/events")"; fi
   out=$SECONDS; docker stop -t 20 "$(cid backend)" >/dev/null 2>&1; out=$((SECONDS - out))

@@ -352,7 +352,9 @@ def test_a_refused_setting_is_not_repeated(make) -> None:  # type: ignore[no-unt
 
 def test_settings(make) -> None:  # type: ignore[no-untyped-def]
     settings = make(group_hourly_limit="", public_url="https://anser.example.com/", admin_email=" Admin@Example.com ")
-    assert (settings.group_hourly_limit, settings.group_unattended_warn) == (200, 100)
+    assert settings.group_hourly_limit == 200
+    # A setting of an earlier version that still stands in `.env`.
+    assert make(group_unattended_warn="100").group_hourly_limit == 200
     # The numbers of the contract, by their names there.
     named = {
         "join_ttl_minutes": 30,

@@ -11,7 +11,7 @@ const members = async (mock: Mock) => (await mock.group('API v2 遷移')).member
 test('approves a join with one tap on the code the terminal shows', async ({ page, mock }) => {
   await page.goto('/todo')
   await expect(main(page).getByRole('heading', { name: 'To-do', exact: true })).toBeVisible()
-  await expect(main(page)).toContainText('8 things need you')
+  await expect(main(page)).toContainText('7 things need you')
   const joins = card(page, 'Waiting for your approval')
   const known = joins.getByRole('list', { name: 'What the system knows' })
   await expect(known).toContainText(/Asked .+ ago, expires in .+\./)
@@ -30,7 +30,7 @@ test('approves a join with one tap on the code the terminal shows', async ({ pag
 
   await three.getByRole('button', { name: 'K7P-42M' }).click()
   await expect(joins.getByRole('status')).toHaveText('codex-效能 joined “API v2 遷移”. Now look at its terminal: it may ask once whether it may save its key in your project folder. Allow it this once: in Claude Code choose “Yes”, not the answer that switches to auto mode. Until you answer there, it may not react to messages. If you refuse, tell it to go on waiting for messages.')
-  await expect(main(page)).toContainText('7 things need you')
+  await expect(main(page)).toContainText('6 things need you')
   expect(await members(mock)).toBe(5)
 
   // A request to create a group, and the way out of it.

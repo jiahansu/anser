@@ -268,9 +268,10 @@ class Group(Uuid7Mixin, CreatedMixin, Base):
     paused_at: Mapped[datetime | None]
     pause_reason: Mapped[str | None]
     paused_by_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
-    # The hourly count starts over here: the last resume.
+    # The hourly count starts over here: the last resume, or later a user who dealt with the agents (`groups.reaches_limit`).
     counted_since: Mapped[datetime | None]
-    # Agent messages since a person last wrote here.
+    # Both unused; the next migration takes them away. Not the release that stopped using them: the one before still serves while
+    # `migrate` runs, and a `rollback` over a migration loads the dump.
     unattended_count: Mapped[int] = mapped_column(default=0)
     unattended_dismissed_at: Mapped[datetime | None]
 

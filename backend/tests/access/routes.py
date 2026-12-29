@@ -105,7 +105,6 @@ RULES: dict[Route, Free | Lists | tuple[Call, ...]] = {
         Call("/groups/{group}/announcement", {"text": "rules", "replaces": "{message}"}),
     ),
     Route("DELETE", "/api/groups/{gid}"): (Call("/groups/{group}"),),
-    Route("POST", "/api/groups/{gid}/dismiss-warning"): (Call("/groups/{group}/dismiss-warning"),),
     Route("PUT", "/api/groups/{gid}/picture"): (Call("/groups/{group}/picture", plain()),),
     Route("GET", "/api/groups/{gid}/pictures/{name}"): (
         Call("/groups/{group}/pictures/{look}"),

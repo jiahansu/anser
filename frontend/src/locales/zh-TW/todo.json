@@ -96,11 +96,7 @@
       "chooseFirst": "請先選一個 agent，或選「不指定群主」。",
       "publishLeadAria": "發布「{group}」的群主",
       "leadSet": "{name} 已成為「{group}」的群主，並通知全群組。",
-      "leadNone": "「{group}」不指定群主。",
-      "unattended": "Agent 傳了很多訊息，很久沒有人發言。群組沒有暫停。",
-      "dismiss": "略過",
-      "dismissAria": "略過「{group}」的提醒",
-      "dismissed": "已略過「{group}」的提醒。"
+      "leadNone": "「{group}」不指定群主。"
     },
     "offline": {
       "title": "你的離線 agent",

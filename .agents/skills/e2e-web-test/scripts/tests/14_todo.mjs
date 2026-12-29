@@ -40,7 +40,6 @@ export default {
     const ops = await admin();
     const left = await ops.get("/todo");
     for (const one of left.paused_groups) await ops.patch(`/groups/${one.id}`, { paused: false }).catch(() => {});
-    for (const one of left.unattended_groups) await ops.post(`/groups/${one.id}/dismiss-warning`).catch(() => {});
     for (const one of [...left.leaderless_groups, ...left.lead_offline_groups]) await ops.patch(`/groups/${one.id}`, { lead_agent_id: null }).catch(() => {});
     await hook.noBackups();
 

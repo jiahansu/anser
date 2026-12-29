@@ -138,7 +138,6 @@ export const api = {
   setGroupPicture: (gid: string, image: Blob) => http.put(`/groups/${enc(gid)}/picture`, image),
   /** `replaces`: the version the writer saw, null for none. Empty `text`: there shall be none. */
   announce: (gid: string, text: string, replaces: string | null) => http.put(`/groups/${enc(gid)}/announcement`, { text, replaces }),
-  dismissWarning: (gid: string) => http.post(`/groups/${enc(gid)}/dismiss-warning`),
   deleteGroup: (gid: string) => http.delete(`/groups/${enc(gid)}`),
   groupMessages: (gid: string, cursor?: Cursor) => http.get<MessagePage>(`/groups/${enc(gid)}/messages`, paged(cursor)),
   /** `reply_to`, in all four: the message of the same conversation that it answers; of several files the first message has it.

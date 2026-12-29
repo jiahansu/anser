@@ -219,7 +219,6 @@ async def test_a_deleted_group_can_still_be_read(browser: OpenBrowser, world: Wo
     await ann.refused(404, "GROUP_NOT_FOUND", "PATCH", f"/groups/{gid}", {"name": "Back"})
     await ann.refused(404, "GROUP_NOT_FOUND", "PATCH", f"/groups/{gid}", {"paused": True})
     await ann.refused(404, "GROUP_NOT_FOUND", "DELETE", f"/groups/{gid}")
-    await ann.refused(404, "GROUP_NOT_FOUND", "POST", f"/groups/{gid}/dismiss-warning")
     await ann.refused(404, "GROUP_NOT_FOUND", "GET", "/groups/g-222222222222")
     await ann.refused(404, "GROUP_NOT_FOUND", "GET", "/groups/g-222222222222/messages")
 
@@ -499,22 +498,6 @@ async def test_unread(browser: OpenBrowser, world: World) -> None:
     assert await unread() == (1, 1)
     other = (await bob.post("/groups", {"name": "Other"}))["id"]
     await bob.refused(404, "MESSAGE_NOT_FOUND", "POST", f"/groups/{other}/read", {"message_id": ids[0]})
-
-
-async def test_the_unattended_warning(
-    browser: OpenBrowser, world: World, settings: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(settings, "group_unattended_warn", 2)
-    user = await world.user()
-    ann = await browser(user)
-    group = await world.group(user)
-    agent = await world.agent(user, group)
-    for number in range(2):
-        await world.send(agent, group, f"on my own {number}")
-    todo = await ann.get("/todo")
-    assert [g["id"] for g in todo["unattended_groups"]] == [group.public_id] and not todo["paused_groups"]
-    await ann.post(f"/groups/{group.public_id}/dismiss-warning")
-    assert (await ann.get("/todo"))["unattended_groups"] == []
 
 
 async def test_the_hourly_limit_pauses_and_a_user_resumes(

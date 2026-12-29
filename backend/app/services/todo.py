@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import User, UserStatus
-from app.services import access, directory, groups, joins, ops, questions
+from app.services import access, directory, joins, ops, questions
 from app.services.access import Person
 from app.services.directory import AgentView, GroupView
 from app.services.joins import JoinView
@@ -25,7 +25,6 @@ class Todo:
     lead_offline_groups: list[GroupView]  # the lead is away for hours but still the lead
     leaderless_groups: list[GroupView]  # the lead was lost, nobody chose another or cleared it
     paused_groups: list[GroupView]
-    unattended_groups: list[GroupView]
     users: Sequence[User] = field(default_factory=list)  # accounts to approve; admins only
     warnings: list[Warning] = field(default_factory=list)  # admins only
 
@@ -41,7 +40,6 @@ class Todo:
                 self.lead_offline_groups,
                 self.leaderless_groups,
                 self.paused_groups,
-                self.unattended_groups,
                 self.users,
                 self.warnings,
             )
@@ -62,7 +60,6 @@ async def collect(session: AsyncSession, user: User, browser_ip: str | None = No
         lead_offline_groups=[v for v in views if v.lead_offline],
         leaderless_groups=[v for v in views if v.group.lead_lost_at],
         paused_groups=[v for v in views if v.group.paused_at],
-        unattended_groups=[v for v in views if groups.is_unattended(v.group)],
         users=(await session.scalars(waiting)).all() if user.is_admin else [],
         warnings=await ops.warnings(session) if user.is_admin else [],
     )

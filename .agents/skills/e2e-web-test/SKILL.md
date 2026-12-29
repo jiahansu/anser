@@ -52,7 +52,7 @@ after an error or Ctrl-C. Exit code 0 only when every sub-item passed. A complet
 - Compose project `anser-dev-e2e`: `docker-compose.yml` + `deploy/compose.local.yml`, images built from the working
   tree, empty database, first free port from 18197 on 127.0.0.1.
 - Its `.env` is generated under `$TMPDIR` (never in the repository): development sign-in, `admin@example.com`, and the
-  settings of plan section 2.2 (hourly limit 12, reminder at 6, sweeper every 2 s, two made-up video ids, …).
+  settings of plan section 2.2 (hourly limit 12, sweeper every 2 s, two made-up video ids, …).
 - `cleanup` removes containers, volumes and images only when this `ensure` created them. `down` removes them always.
 
 ## Output

@@ -3,12 +3,12 @@ of a group: group_people.py."""
 
 import hashlib
 from collections.abc import Mapping
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy import delete as sql_delete
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock, ids
@@ -18,6 +18,7 @@ from app.models import (
     ActorType,
     Agent,
     AgentKind,
+    AnsweredVia,
     Group,
     GroupPerson,
     GroupPicture,
@@ -25,6 +26,7 @@ from app.models import (
     MemberStatus,
     Message,
     PauseReason,
+    Question,
     RequestKind,
     User,
 )
@@ -294,11 +296,26 @@ def paused_error(group: Group, *, closed: bool = False) -> DomainError:
     )
 
 
-async def agent_traffic(session: AsyncSession, group: Group) -> int:
-    """Agent-to-agent messages of the last hour, but not from before the last resume."""
+async def reaches_limit(session: AsyncSession, group: Group) -> bool:
+    """Whether one more agent-to-agent message fills the hour and no user dealt with the agents meanwhile: else the count starts
+    there. The group must be locked.
+
+    Looked up here, at the limit, and not noted when a user writes: a private chat takes no lock of the groups of its agent and
+    leaves nothing in them."""
+    limit = get_settings().group_hourly_limit
     since = clock.now() - timedelta(hours=1)
     if group.counted_since and group.counted_since > since:
         since = group.counted_since
+    if await _agent_traffic(session, group, since) + 1 < limit:
+        return False
+    attended = await _last_attended(session, group, since)
+    if attended is None:
+        return True
+    group.counted_since = attended
+    return await _agent_traffic(session, group, attended) + 1 >= limit
+
+
+async def _agent_traffic(session: AsyncSession, group: Group, since: datetime) -> int:
     query = select(func.count()).where(
         Message.group_id == group.id,
         Message.sender_type == ActorType.AGENT,
@@ -306,6 +323,38 @@ async def agent_traffic(session: AsyncSession, group: Group) -> int:
         Message.created_at > since,
     )
     return await session.scalar(query) or 0
+
+
+async def _last_attended(session: AsyncSession, group: Group, since: datetime) -> datetime | None:
+    """When a user last dealt with the agents of the group: wrote there, answered a question there, also in the CLI, or did so in
+    the private chat with an agent that was in it. That only of somebody who sees the group: others who talk to a public agent
+    would keep a group they do not know of from ever pausing."""
+
+    def member_at(agent_id: ColumnElement[Any], at: ColumnElement[Any]) -> ColumnElement[bool]:
+        return exists().where(
+            Membership.group_id == group.id,
+            Membership.agent_id == agent_id,
+            Membership.joined_at <= at,
+            or_(Membership.ended_at.is_(None), Membership.ended_at >= at),
+        )
+
+    written = select(func.max(Message.created_at)).where(Message.sender_type == ActorType.USER, Message.created_at > since)
+    here = written.where(Message.group_id == group.id)
+    privately = written.where(access.seen_by(group, Message.chat_user_id), member_at(Message.chat_agent_id, Message.created_at))
+    in_cli = select(func.max(Question.settled_at)).where(
+        Question.answered_via == AnsweredVia.CLI,
+        Question.settled_at > since,
+        or_(
+            Question.group_id == group.id,
+            and_(
+                Question.group_id.is_(None),
+                access.seen_by(group, Question.user_id),
+                member_at(Question.agent_id, Question.settled_at),
+            ),
+        ),
+    )
+    # GREATEST passes over NULLs.
+    return await session.scalar(select(func.greatest(*(q.scalar_subquery() for q in (here, privately, in_cli)))))
 
 
 def _place(group: Group) -> dict[str, Any]:
@@ -332,7 +381,7 @@ async def pause(session: AsyncSession, group: Group, members: Mapping[UUID, Agen
 
 
 async def set_paused(session: AsyncSession, user_id: UUID, group_ref: str, paused: bool) -> Group:
-    """Resuming is the user's confirmation that the agents may go on: the hourly count starts anew."""
+    """Resuming is the user's confirmation that the agents may go on: the hourly count starts anew. Nothing else resumes."""
     group, members = await _open(session, user_id, group_ref)
     actor = oplog.by_user(user_id)
     if paused:
@@ -344,37 +393,6 @@ async def set_paused(session: AsyncSession, user_id: UUID, group_ref: str, pause
         user = await session.get_one(User, user_id)
         await post.announce(session, group, members, {"type": Event.RESUMED, **_place(group), "by": user.display_name})
         await hint_group(session, group, todo=True)
-    return group
-
-
-def is_unattended(group: Group) -> bool:
-    return group.unattended_count >= get_settings().group_unattended_warn and group.unattended_dismissed_at is None
-
-
-async def count_unattended(session: AsyncSession, group: Group) -> None:
-    """One more agent message without a person. The group must be locked."""
-    warned = is_unattended(group)
-    group.unattended_count += 1
-    if is_unattended(group) and not warned:
-        await hint_todo(session, group)
-
-
-async def attended(session: AsyncSession, group: Group) -> None:
-    """A person wrote in the group, which starts a new stretch. The group must be locked."""
-    warned = is_unattended(group)
-    group.unattended_count = 0
-    group.unattended_dismissed_at = None
-    if warned:
-        await hint_todo(session, group)
-
-
-async def dismiss_warning(session: AsyncSession, user_id: UUID, group_ref: str) -> Group:
-    """Until a person writes and the agents are on their own for as long again."""
-    group = await _open_alone(session, user_id, group_ref)
-    if is_unattended(group):
-        group.unattended_dismissed_at = clock.now()
-        oplog.record(session, oplog.by_user(user_id), Action.WARNING_DISMISSED, group_id=group.id)
-        await hint_todo(session, group)
     return group
 
 

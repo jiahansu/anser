@@ -106,10 +106,7 @@ interface Group {
   owner: string | null
   lead: string | null
   leadLost: boolean
-  /** Agent messages since a person last wrote; `dismissed` until then. */
-  alone: number
-  dismissed: boolean
-  /** Messages before the last resume do not count for the hourly cap. */
+  /** The hourly count starts over here: the last resume, or a user who dealt with the agents. */
   counted_since: string
   deleted: boolean
 }
@@ -426,7 +423,6 @@ export class World {
   /** Connect codes (section 3), by user: how often they were ended, and since when the windows count. */
   connects = new Map<string, { epoch: number; from: number }>()
   hourlyLimit = 200
-  unattendedWarn = 100
   /** Delay before listening agents have read a message. */
   ackMs = 250
 
@@ -754,7 +750,7 @@ export class World {
   #announcement = (gid: string) => this.messages.findLast((message) => message.group === gid && message.kind === 'announcement')
   /** Section 4: the newest version holds, an empty one says that there is none. Agents without a session get no copy. */
   announce(sender: Message['sender'], gid: string, asked: string, replaces: string | null, at?: string): void {
-    const group = sender.type === 'user' ? this.groupFor(sender.id!, gid, 'change') : this.group(gid)
+    if (sender.type === 'user') this.groupFor(sender.id!, gid, 'change')
     const text = announcementText(asked)
     const size = Buffer.byteLength(JSON.stringify(text)) - 2
     if (size > 1500) throw new Refusal(422, 'TOO_LONG', `The announcement takes ${size} bytes; the limit is 1,500.`, { field: 'text', limit: 1500 })
@@ -763,26 +759,10 @@ export class World {
     // What a user takes over from somebody else is a change, though the words are the same.
     if ((held?.text ?? '') === text && (!text || sender.type === 'agent' || held!.sender.id === sender.id)) return
     if (replaces !== (held?.text ? held.id : null)) throw new Refusal(409, 'ANNOUNCEMENT_CHANGED', 'Nothing was changed: another announcement stands there.')
-    if (sender.type === 'user') this.#attended(group)
     this.op(sender.type === 'user' ? this.byUser(sender.id!) : this.byAgent(sender.id!), text ? 'announcement_changed' : 'announcement_removed', { group: gid })
     const message = this.post({ group: gid, sender, kind: 'announcement', text }, at)
     for (const id of message.deliveries.keys()) if (this.agent(id).kind === 'standing') message.deliveries.delete(id)
     this.#groupHint(gid)
-  }
-
-  #unattended = (group: Group) => group.alone >= this.unattendedWarn && !group.dismissed
-  /** A person wrote: a new stretch begins. */
-  #attended(group: Group): void {
-    const warned = this.#unattended(group)
-    Object.assign(group, { alone: 0, dismissed: false })
-    if (warned) this.hint('todo')
-  }
-  dismissWarning(me: string, gid: string): void {
-    const group = this.groupFor(me, gid, 'change')
-    if (!this.#unattended(group)) return
-    group.dismissed = true
-    this.op(this.byUser(me), 'warning_dismissed', { group: gid })
-    this.hint('todo', {}, this.#people(group))
   }
 
   #checkText(text: string): void {
@@ -920,7 +900,7 @@ export class World {
       lead_offline_groups: groups(({ out }) => out.lead_offline),
       leaderless_groups: groups(({ group }) => group.leadLost),
       paused_groups: groups(({ out }) => out.paused),
-      unattended_groups: groups(({ group }) => this.#unattended(group)),
+      unattended_groups: [],
       users: admin ? this.users.filter((user) => user.status === 'pending') : null,
       warnings: admin ? [...backupWarnings(this.backup), ...this.warnings] : null,
     }
@@ -1075,7 +1055,6 @@ export class World {
     const group = this.groupFor(me, target.group)
     this.#answers(reply, this.messages.filter((message) => message.group === group.id))
     if (target.agent && !this.#isMember(group.id, target.agent)) throw new Refusal(409, 'TARGET_NOT_FOUND', 'This agent is not in the group.')
-    this.#attended(group)
     return this.post({ group: group.id, sender, to: target.agent ? { type: 'agent', id: target.agent } : null, ...what })
   }
 
@@ -1185,7 +1164,7 @@ export class World {
   }
   /** Private, and its owner alone in it. */
   addGroup(name: string, extra: Partial<Group> = {}): Group {
-    const group: Group = { id: `g-${pick(12)}`, name, icon: null, color: 'slate', picture: null, created_at: ago(60 * 24 * 7), pausedAt: null, pausedBy: null, public: false, people: new Map(), invited: [], owner: this.users[0]?.id ?? null, lead: null, leadLost: false, alone: 0, dismissed: false, counted_since: '', deleted: false, ...extra }
+    const group: Group = { id: `g-${pick(12)}`, name, icon: null, color: 'slate', picture: null, created_at: ago(60 * 24 * 7), pausedAt: null, pausedBy: null, public: false, people: new Map(), invited: [], owner: this.users[0]?.id ?? null, lead: null, leadLost: false, counted_since: '', deleted: false, ...extra }
     if (group.owner) group.people.set(group.owner, group.created_at)
     this.groups.push(group)
     return group
@@ -1523,7 +1502,6 @@ export class World {
     if (!question.form !== (typeof given === 'string')) throw new Refusal(422, 'INVALID_INPUT', `This question is answered with \`${field}\`.`, { field })
     const answers = typeof given === 'string' ? null : this.#taken(question.form!, given)
     Object.assign(question, { status: 'answered', via: 'web', answer: answers ? null : given, answers, answered_at: new Date().toISOString() })
-    if (question.group) this.#attended(this.group(question.group))
     this.op(this.byUser(me), 'question_answered', { agent: question.agent, ...(question.group ? { group: question.group } : {}) }, { via: 'web', question_id: id })
     this.post({
       group: question.group,
@@ -2084,12 +2062,21 @@ export class World {
   }
   /** The message that reaches the cap is still delivered. */
   #count(group: Group): void {
-    const warned = this.#unattended(group)
-    group.alone++
-    if (this.#unattended(group) && !warned) this.hint('todo')
     const since = [new Date(Date.now() - HOUR).toISOString(), group.counted_since].sort().at(-1)!
-    const traffic = this.messages.filter((message) => message.group === group.id && message.sender.type === 'agent' && message.to?.type !== 'user' && message.created_at > since)
-    if (traffic.length >= this.hourlyLimit) this.pause(group.id, null)
+    const full = (from: string) =>
+      this.messages.filter((message) => message.group === group.id && message.sender.type === 'agent' && message.to?.type !== 'user' && message.created_at > from).length >= this.hourlyLimit
+    if (!full(since)) return
+    const attended = this.#lastAttended(group, since)
+    if (attended) group.counted_since = attended
+    if (!attended || full(attended)) this.pause(group.id, null)
+  }
+  /** A user wrote or answered in the group, or in the private chat with an agent of it, if this user sees the group. The hub
+   *  also counts an agent that has left since; here nobody knows of it any more. */
+  #lastAttended(group: Group, since: string): string | undefined {
+    const inside = (agent: string, user: string, at: string) => this.sees(group, user) && this.members.some((member) => member.group === group.id && member.agent === agent && member.joined_at <= at)
+    const written = this.messages.filter(({ sender, group: gid, chat, with: user, created_at }) => sender.type === 'user' && (gid ? gid === group.id : inside(chat!, user!, created_at))).map((message) => message.created_at)
+    const told = this.questions.filter(({ via, group: gid, agent, user, answered_at }) => via === 'cli' && (gid ? gid === group.id : inside(agent, user, answered_at!))).map((question) => question.answered_at!)
+    return [...written, ...told].filter((at) => at > since).sort().at(-1)
   }
   ask(from: string, group: string | null, text: string, options: string[] = [], at?: string, to?: string): Question {
     return this.#asked(from, group, { text, options, form: null }, at, to)

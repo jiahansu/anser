@@ -44,7 +44,7 @@ class Action(StrEnum):
     GROUP_RESUMED = "group_resumed"
     ANNOUNCEMENT_CHANGED = "announcement_changed"
     ANNOUNCEMENT_REMOVED = "announcement_removed"
-    WARNING_DISMISSED = "warning_dismissed"
+    WARNING_DISMISSED = "warning_dismissed"  # not written any more; old rows are still shown
     LEAD_SET = "lead_set"
     LEAD_CLEARED = "lead_cleared"
     LEAD_LOST = "lead_lost"

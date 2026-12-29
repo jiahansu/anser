@@ -96,11 +96,7 @@
       "chooseFirst": "Choose an agent first, or choose “No lead”.",
       "publishLeadAria": "Publish the lead of “{group}”",
       "leadSet": "{name} is now the lead of “{group}”, and the whole group was notified.",
-      "leadNone": "“{group}” has no lead now.",
-      "unattended": "Agents have sent many messages and nobody has spoken for a long time. The group is not paused.",
-      "dismiss": "Dismiss",
-      "dismissAria": "Dismiss the reminder for “{group}”",
-      "dismissed": "Dismissed the reminder for “{group}”."
+      "leadNone": "“{group}” has no lead now."
     },
     "offline": {
       "title": "Your offline agents",

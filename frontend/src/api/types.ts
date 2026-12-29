@@ -670,7 +670,7 @@ export interface TodoOut {
   /** The lead was lost and nobody chose another or cleared it. */
   leaderless_groups: GroupOut[]
   paused_groups: GroupOut[]
-  /** Many agent messages and no person for long: a reminder, not a pause. */
+  /** Always empty: read by a page that was open before the update. */
   unattended_groups: GroupOut[]
   /** Accounts to approve. Null for callers who are not admins, as is `warnings`. */
   users: UserOut[] | null

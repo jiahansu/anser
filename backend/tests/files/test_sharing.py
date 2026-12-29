@@ -330,8 +330,6 @@ async def test_a_file_counts_like_one_message(
     assert first.public_id != second.public_id and len(await shell.messages()) == 6
     got = [(i.kind, i.text) for i in (await world.take(agent, 99)).items]
     assert got[-3:] == [("message", "same"), ("file", "same"), ("file", "same")]
-    # The unattended count of the group moves with files as with messages.
-    assert (await world.reload(group)).unattended_count >= 5
 
 
 async def test_a_public_agent_gets_only_what_is_addressed_to_it(

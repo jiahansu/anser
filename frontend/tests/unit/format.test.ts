@@ -307,8 +307,6 @@ describe('questions and to-do', () => {
     expect([f.todoCount(list), f.todoPreview(list)]).toEqual([0, '沒有待辦事項'])
     list.offline_agents = [agent('a-1', { presence: 'offline' })]
     expect([f.todoCount(list), f.todoPreview(list)]).toEqual([1, '你有 1 個 agent 離線'])
-    list.unattended_groups = [night]
-    expect(f.todoPreview(list)).toBe('Night 很久沒有人發言')
     list.lead_offline_groups = [night]
     expect(f.todoPreview(list)).toBe('Night 的群主離線了')
     list.paused_groups = [night]
@@ -319,7 +317,7 @@ describe('questions and to-do', () => {
     }
     list.users = []
     list.questions = [question({ text: 'Go?' })]
-    expect([f.todoCount(list), f.todoPreview(list)]).toEqual([6, 'claude-one 問：Go?'])
+    expect([f.todoCount(list), f.todoPreview(list)]).toEqual([5, 'claude-one 問：Go?'])
     list.joins = [join({ kind: 'recognise', group: null })]
     expect(f.todoPreview(list)).toBe('claude-one 想重新確認身分')
   })

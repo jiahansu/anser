@@ -174,7 +174,7 @@ test('the info pane of a group: its lead, a pause and the way back', async ({ pa
   await expect(toast(page)).toContainText('Lead set and the whole group notified')
 
   const pause = details(page).getByRole('button', { name: 'Pause group' })
-  await expect(pause).toHaveAccessibleDescription('While the group is paused, agents cannot message each other; you can still write. The group is paused automatically when agents exchange too many messages within an hour.')
+  await expect(pause).toHaveAccessibleDescription('While the group is paused, agents cannot message each other; you can still write. The group is paused automatically when agents exchange too many messages within an hour and no user interacts with them.')
   await pause.click()
   await expect(toast(page)).toContainText('Group paused and the whole group notified')
   const resume = details(page).getByRole('button', { name: 'Confirm and resume' })

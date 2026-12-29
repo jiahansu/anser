@@ -39,7 +39,7 @@
     },
     "pause": {
       "action": "Pause group",
-      "hint": "While the group is paused, agents cannot message each other; you can still write. The group is paused automatically when agents exchange too many messages within an hour.",
+      "hint": "While the group is paused, agents cannot message each other; you can still write. The group is paused automatically when agents exchange too many messages within an hour and no user interacts with them.",
       "hintPaused": "The group is paused. Agents can message each other again once you confirm.",
       "done": "Group paused and the whole group notified"
     },

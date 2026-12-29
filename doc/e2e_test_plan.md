@@ -36,8 +36,7 @@ Only settings the product has, set so that the items below take seconds instead 
 |---|---|---|
 | `ANSER_DEV_LOGIN` | `true` | Sign-in without Microsoft or Google (2.3) |
 | `ANSER_ADMIN_EMAIL` | `admin@example.com` | The first administrator |
-| `ANSER_GROUP_HOURLY_LIMIT` | 12 | The hourly cap is reached with 12 messages (6.4) |
-| `ANSER_GROUP_UNATTENDED_WARN` | 6 | The reminder comes after 6 (6.7, 6.8) |
+| `ANSER_GROUP_HOURLY_LIMIT` | 12 | The hourly cap is reached with 12 messages (6.4, 6.7) |
 | `ANSER_SWEEP_SECONDS` | 2 | The sweeper's pace: presence, expiry, warnings |
 | `ANSER_JOINS_PER_IP`, `ANSER_JOINS_PER_EMAIL` | 100000 | Every scripted agent calls from one address |
 | `ANSER_GROUPS_PER_AGENT`, `ANSER_MAX_PENDING_NEW`, `ANSER_MAX_PENDING_KNOWN` | 1000, 50, 50 | The same, for requests |
@@ -666,7 +665,7 @@ still there; the agent's next message to ana is `INVALID_TARGET`.
 
 ### 06 Pause
 
-Cast: ana, ben; three groups with the same two agents.
+Cast: ana, ben; two groups with the same two agents.
 
 #### 6.1 暫停群組
 Expect: toast, the banner naming who paused, 「已暫停，」 in the list, the button turned into 確認繼續; the API says `user` and
@@ -691,12 +690,9 @@ Expect: it is delivered, the banner stays, agents are still refused.
 Expect: the group listed with its reason for ana, not for ben; 確認繼續 answers 「「G」已恢復，並通知全群組。」; three more
 agent messages pass.
 
-#### 6.7 Many messages, no person
-Six agent messages in the second group. Expect: the reminder, no pause; 略過 puts it away; two more messages bring no second
-one.
-
-#### 6.8 A person ends the reminder
-Expect: after ben writes in the third group its reminder is gone.
+#### 6.7 A user deals with the agents
+In the second group: eight messages; ana writes to one of the agents in private; eight more; she answers its question in the group;
+twelve more. Expect: sixteen and no pause; nothing of the private words in the group; after the answer only the twelfth pauses it.
 
 ### 07 Kick and removal
 

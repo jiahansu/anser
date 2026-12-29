@@ -146,7 +146,6 @@ describe('the texts of the door and the to-do', () => {
     ['todo.groups.openChat', 'todo.groups.openChatAria'],
     ['common.action.confirmResume', 'todo.groups.resumeAria'],
     ['common.action.publish', 'todo.groups.publishLeadAria'],
-    ['todo.groups.dismiss', 'todo.groups.dismissAria'],
     ['common.action.kick', 'common.action.kickOne'],
     ['common.action.remove', 'common.action.removeOne'],
     ['question.answer', 'question.answerTo'],
@@ -1120,20 +1119,18 @@ describe('the to-do', () => {
     expect(await under('j-3')).toEqual(['', null])
   })
 
-  it('groups: resume, a lead that is lost or offline, a reminder', async () => {
+  it('groups: resume, a lead that is lost or offline', async () => {
     const paused = group('g-p', { name: 'Nightly', paused: true, pause_reason: 'limit', paused_at: '2026-01-01T00:00:00Z' })
     const lost = group('g-l', { name: 'Weekly' })
     const away = group('g-o', { name: 'Migration', lead: { id: 'a-7', name: 'claude-lead', brand: 'claude-code' }, lead_offline: true })
-    const quiet = group('g-u', { name: 'Labels' })
     const members = [{ ...agent('a-8', { name: 'codex-two' }), is_lead: false }]
-    const state = server(todo({ paused_groups: [paused], leaderless_groups: [lost], lead_offline_groups: [away], unattended_groups: [quiet] }), {
+    server(todo({ paused_groups: [paused], leaderless_groups: [lost], lead_offline_groups: [away] }), {
       'GET /groups/g-l': () => ({ ...lost, members }),
       'GET /groups/g-o': () => ({ ...away, members }),
       'GET /groups/g-p': () => ({ ...paused, members }),
       'PATCH /groups/g-p': () => new Reply(204),
       'PATCH /groups/g-l': () => new Reply(204),
       'PATCH /groups/g-o': () => new Reply(204),
-      'POST /groups/g-u/dismiss-warning': () => new Reply(204),
     })
     const page = await mount(TodoPage)
     const groups = section(page, 'groups')
@@ -1167,13 +1164,6 @@ describe('the to-do', () => {
 
     await click(stopped, 'button')
     expect(status()).toBe('“Nightly” has resumed, and the whole group was notified.')
-
-    const reminder = find(groups, '[id="item-u:g-u"]')
-    expect(text(find(reminder, '.small.muted'))).toBe('Agents have sent many messages and nobody has spoken for a long time. The group is not paused.')
-    expect([text(find(reminder, 'button')), find(reminder, 'button').getAttribute('aria-label')]).toEqual(['Dismiss', 'Dismiss the reminder for “Labels”'])
-    state.todo = todo()
-    await click(reminder, 'button')
-    expect(status()).toBe('Dismissed the reminder for “Labels”.')
   })
 
   it('questions: where each was asked, the way to it, and how one ended that somebody else settled', async () => {

@@ -98,6 +98,8 @@ describe('operation log', () => {
   it('words the actions the contract cares about', () => {
     expect(describeOp(op({ action: 'group_paused', actor: SYSTEM, detail: { reason: 'limit' } }))).toBe('「Group」一小時內 agent 互傳的訊息達到上限，自動暫停')
     expect(describeOp(op({ action: 'group_paused' }))).toBe('lin 暫停「Group」')
+    // Of an earlier version: not written any more, still read.
+    expect(describeOp(op({ action: 'warning_dismissed' }))).toBe('lin 略過「Group」很久沒有人發言的提醒')
     expect(describeOp(op({ action: 'group_renamed', detail: { old_name: 'A', name: 'B' } }))).toBe('lin 把「A」改名為「B」')
     expect(describeOp(op({ action: 'lead_lost', agent: one, detail: { reason: 'offline' } }))).toBe('「Group」沒有群主了：one 離線太久')
     expect(describeOp(op({ action: 'lead_lost', agent: one, detail: { reason: 'kicked' } }))).toBe('「Group」沒有群主了：one 被移出群組')

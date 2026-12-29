@@ -17,7 +17,6 @@
       "paused": "{name} is paused and waiting for you to confirm",
       "leaderless": "{name} has no lead",
       "leadOffline": "The lead of {name} is offline",
-      "unattended": "Nobody has spoken in {name} for a long time",
       "offline": "{n} of your agents is offline | {n} of your agents are offline"
     },
     "raise": {

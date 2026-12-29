@@ -9,7 +9,7 @@ test.describe('the video', () => {
   test.use({ film: true })
   test('keeps the Chinese voice and asks for Simplified subtitles; the English one is offered', async ({ page, played, baseURL }) => {
     await page.goto('/help')
-    await expect(page).toHaveTitle('(8) 使用说明 | 雁书')
+    await expect(page).toHaveTitle('(7) 使用说明 | 雁书')
     await part(page, '看视频').getByRole('button', { name: '播放视频', exact: true }).click()
     await expect(page.locator('iframe')).toHaveAttribute('title', '雁书介绍视频')
     await expect.poll(() => played).toEqual([{ url: `${PLAYER}mock-film-z?autoplay=1&playsinline=1&rel=0&hl=zh-CN&cc_load_policy=1&cc_lang_pref=zh-CN`, referer: `${baseURL}/` }])

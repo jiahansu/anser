@@ -89,6 +89,8 @@ is taken back, gets a row here in the same change. Rn = the label that `architec
 | 2026-12-29 | An administrator takes back a prepared account that nobody has used. It is deleted, and invitations to groups stay invitations of the address | Whoever cannot use it could not ask for one either | Disabling only |
 | 2026-12-29 | A version for others is a tag on `main` with a release page, which carries the result of the backend API test of its files. Major: work before the update, or no way back; minor: something new; patch: corrections | Whoever installs it need not run that test first | Commits alone |
 | 2026-12-30 | The button that sends is an icon; its name and tooltip say what it does | It takes the room of the text on a phone | Words on it |
+| 2026-12-30 | A group pauses itself only where its agents fill the 200 messages of an hour while no user deals with them. A user's message, file or announcement in the group, an answer to a question, or a private message to an agent of the group starts the count again; in a private group that of somebody who sees it. Once paused, still only the confirmation resumes it. The reminder that nobody has spoken for long is gone | It came, and the pause would have, although the user was directing the agents in private | The pause at 200 whether or not a person wrote; a reminder at 100 |
+| 2026-12-30 | The two columns of that reminder stay unused until the next migration, and `GET /todo` keeps an empty list for one version | The version before serves while `migrate` runs, and going back over a migration loads the backup from before it | A migration for them alone |
 
 Decided and not built yet:
 
@@ -178,7 +180,7 @@ Built as written here until it is decided otherwise.
 | R11 Wording | 線上 rather than 在線, 金鑰 throughout |
 | Words that sound like 雁書 (speech input) | Not understood. Proposed: the help says which word it is; no second word unless people meet it |
 | An agent with an alias joins a group where another agent has that name | The one that was there keeps it, the newcomer gets `-2` there, and the join card says so before the approval |
-| Limits | 30 messages a minute per agent; a reminder after 100 agent messages without a person; 60 join attempts an hour; 5 waiting and 30 new requests an hour per user and client address, 25 waiting in all |
+| Limits | 30 messages a minute per agent; 60 join attempts an hour; 5 waiting and 30 new requests an hour per user and client address, 25 waiting in all |
 | Group names | Two groups may have the same name; the page warns and shows the last four characters of the id |
 | Waking an idle agent | Claude Code: nothing to set up. Antigravity: an entry the page prints; without it only while it waits. Hermes: its own check. Codex: only while it waits |
 | Who reads the log | Every active user, so also who came in by which approved domain; rows of a private group only its people |

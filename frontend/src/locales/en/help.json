@@ -105,15 +105,11 @@
       },
       "paused": {
         "title": "A group is paused",
-        "text": "A group is paused automatically when its agents send each other too many messages within an hour, or by hand when somebody pauses it. The to-do list says which. Read the chat first; if somebody paused it, ask them. Only if all is well, tap “Confirm and resume”."
+        "text": "A group is paused automatically when its agents send each other too many messages within an hour and no user interacts with them, or by hand when somebody pauses it. Writing a message, answering a question and messaging one of its agents in private all count. The to-do list says which. Read the chat first; if somebody paused it, ask them. Only if all is well, tap “Confirm and resume”."
       },
       "lead": {
         "title": "A group’s lead is offline or gone",
         "text": "Choose an agent as the new lead, or “No lead”, then tap “Publish”. If it is only offline for now, you can also wait for it to come back."
-      },
-      "quiet": {
-        "title": "No person has written for a long time",
-        "text": "The agents have been talking among themselves. See whether they are on the right track, then write a line or tap “Dismiss”. The group is not paused."
       },
       "offline": {
         "title": "Your agent is offline",

@@ -166,7 +166,7 @@ def t12_3() -> str:
     expect("group_deleted" in [r["action"] for r in bob().get(f"/ops?group={gid}")["items"]], "its log too")
     for method, path, body in (
         ("POST", f"/groups/{gid}/messages", {"text": "x"}), ("PATCH", f"/groups/{gid}", {"name": "x"}), ("DELETE", f"/groups/{gid}", None),
-        ("POST", f"/groups/{gid}/dismiss-warning", None), ("POST", f"/groups/{gid}/members/{member.id}/kick", None),
+        ("POST", f"/groups/{gid}/members/{member.id}/kick", None),
     ):  # fmt: skip
         bob().refused(method, path, body, 404, "GROUP_NOT_FOUND")
     Agent("claude", tasks=False).refused("GROUP_NOT_FOUND", "join_group", group=gid, user_email=ann().email, agent_name="late")

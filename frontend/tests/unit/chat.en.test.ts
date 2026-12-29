@@ -293,7 +293,7 @@ describe('the info pane of a group in English', () => {
     ])
     expect(all(root, '.foot .btn')).toEqual(['Pause group', 'Delete group'])
     expect([words(root.querySelector('#pause-hint')), words(root.querySelector('#delete-hint'))]).toEqual([
-      'While the group is paused, agents cannot message each other; you can still write. The group is paused automatically when agents exchange too many messages within an hour.',
+      'While the group is paused, agents cannot message each other; you can still write. The group is paused automatically when agents exchange too many messages within an hour and no user interacts with them.',
       'The group still has agents. It can be deleted once they are gone.',
     ])
     useDirectory().groups.set('g-1', detail([], { paused: true }))

@@ -206,8 +206,6 @@ describe('questions and to-do in English', () => {
     expect(f.todoPreview(list)).toBe('1 of your agents is offline')
     list.offline_agents.push(agent('a-2', { presence: 'offline' }))
     expect(f.todoPreview(list)).toBe('2 of your agents are offline')
-    list.unattended_groups = [night]
-    expect(f.todoPreview(list)).toBe('Nobody has spoken in Night for a long time')
     list.lead_offline_groups = [night]
     expect(f.todoPreview(list)).toBe('The lead of Night is offline')
     list.leaderless_groups = [night]

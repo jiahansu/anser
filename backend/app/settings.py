@@ -77,7 +77,6 @@ class Settings(BaseSettings):
     # What one person may write in private to somebody else's public session.
     private_messages_per_hour: int = Field(30, ge=1)
     group_hourly_limit: int = Field(200, ge=1)
-    group_unattended_warn: int = Field(100, ge=1)
     max_open_questions: int = Field(5, ge=1)
     # A standing agent: per asked person.
     standing_open_questions: int = Field(2, ge=1)

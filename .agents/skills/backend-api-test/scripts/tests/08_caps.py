@@ -1,7 +1,6 @@
 """Major item 08 — pause and the loop and cost limits (architecture section 4, "Loop and cost limits"). Plan: item 08.
 
-The numbers are the product's defaults: 30 messages a minute per agent, a warning at 100 agent messages without a
-person, a pause at 200 in an hour.
+The numbers are the product's defaults: 30 messages a minute per agent, a pause at 200 in an hour without a user.
 """
 
 from lib import hub, mcp
@@ -28,8 +27,8 @@ def group() -> dict:
 
 @once
 def crew() -> list[Agent]:
-    """Eight agents: each may send 30 a minute, and the item needs a little over 200."""
-    found = [mcp.member(ann(), group()["id"], f"crew-{n}", "codex" if n % 2 else "claude") for n in range(8)]
+    """Ten agents: each may send 30 a minute, and the item needs a little over 230."""
+    found = [mcp.member(ann(), group()["id"], f"crew-{n}", "codex" if n % 2 else "claude") for n in range(10)]
     for agent in found:
         mcp.drain(agent)
     return found
@@ -92,28 +91,22 @@ def t8_1() -> str:
 
 
 def t8_2() -> str:
-    chatter(99)
-    expect(not in_todo(ann(), "unattended_groups"), "99 agent messages without a person: no warning yet")
-    chatter(1)
-    expect(in_todo(ann(), "unattended_groups") and in_todo(bob(), "unattended_groups"), "at 100: a warning in every user's to-do")
-    eq((state()["paused"], state()["pause_reason"]), (False, None), "a reminder only, never a pause")
-    bob().do("POST", f"/groups/{group()['id']}/dismiss-warning", None, 204)
-    expect(not in_todo(ann(), "unattended_groups"), "dismissed by one user: gone for all")
-    chatter(1)
-    expect(not in_todo(ann(), "unattended_groups"), "once per stretch: more messages do not bring it back")
-    bob().do("POST", f"/groups/{group()['id']}/dismiss-warning", None, 204)
-    actions = [row["action"] for row in ann().get(f"/ops?group={group()['id']}&action=warning_dismissed")["items"]]
-    eq(actions, ["warning_dismissed"], "the log has the dismissal, once")
-    return "to-do warning at 100 agent messages since the last person; dismissed once per stretch"
+    crew_, gid = crew(), group()["id"]
+    chatter(30)
+    before = ann().get(f"/groups/{gid}/messages?limit=1")["items"][0]["id"]
+    ann().do("POST", f"/agents/{crew_[1].id}/direct", {"text": "8.2 how far are you?"}, 201)
+    expect("8.2 how far are you?" in crew_[1].ok("check_messages").texts, "the agent has the private word")
+    eq(ann().get(f"/groups/{gid}/messages?limit=1")["items"][0]["id"], before, "nothing of it stands in the group")
+    chatter(170)
+    eq((SENT["total"], state()["paused"]), (200, False), "200 of the hour, 170 since a user dealt with one of them: not paused")
+    expect(not in_todo(ann(), "paused_groups"), "nor in the to-do")
+    return "a private message of a user to an agent of the group starts the count of the hour again, and leaves nothing in the group"
 
 
 def t8_3() -> str:
     crew_ = crew()
-    ann().do("POST", f"/groups/{group()['id']}/messages", {"text": "8.3 a person looks in"}, 201)
-    chatter(98)
-    eq(SENT["total"], 199, "199 agent messages this hour")
-    eq(state()["paused"], False, "199: not paused")
-    expect(not in_todo(ann(), "unattended_groups"), "a person wrote: the stretch began anew (98 since)")
+    chatter(29)
+    eq((SENT["total"] - 30, state()["paused"]), (199, False), "199 since a user dealt with the agents: not paused")
     listener = crew_[(SENT["total"] + 1) % len(crew_)]
     mcp.drain(listener)
     last = chatter(1)
@@ -145,7 +138,7 @@ def t8_3() -> str:
         "system",
         "logged as the system's doing",
     )
-    return "200 agent-to-agent messages in an hour pause the group; the 200th is delivered before the pause message"
+    return "200 agent-to-agent messages in an hour without a user pause the group; the 200th is delivered before the pause message"
 
 
 def t8_4() -> str:
@@ -162,8 +155,9 @@ def t8_4() -> str:
         True,
         "a message to its user passes",
     )
+    bob().do("POST", f"/groups/{gid}/messages", {"text": "8.4 Bob writes to the paused group"}, 201)
     eq(
-        a.ok("send_message", group=gid, to=ann().email, text="8.4 to a person by address")["sent"],
+        a.ok("send_message", group=gid, to=bob().email, text="8.4 to a person by address")["sent"],
         True,
         "and to a person who wrote in the group",
     )
@@ -261,8 +255,7 @@ def t8_7() -> str:
     for number in range(199):
         speaker, listener = agents[number % 7], agents[(number + 1) % 7]
         speaker.ok("send_message", group=gid, to=listener.id, text=f"8.7 chatter {number}")
-    warned = lambda: gid in [g["id"] for g in ann().get("/todo")["unattended_groups"]]  # noqa: E731
-    eq((ann().get(f"/groups/{gid}")["paused"], warned()), (False, True), "199 of the hour, and nobody looked in")
+    eq(ann().get(f"/groups/{gid}")["paused"], False, "199 of the hour, and nobody looked in")
     last = agents[3].ok("set_announcement", group=gid, text="8.7 rules")
     eq((last["announced"], last.get("group_paused")), (True, True), "the 200th is an announcement: written, and its author is told of the pause")
     now = ann().get(f"/groups/{gid}")
@@ -272,13 +265,12 @@ def t8_7() -> str:
     bob().do("PUT", where, {"text": "8.7 from a person", "replaces": last["version"]}, 204)
     now = ann().get(f"/groups/{gid}")
     eq((now["paused"], now["announcement"]["text"]), (True, "8.7 from a person"), "a user writes it all the same, which does not resume the group")
-    expect(not warned(), "but is a word from a person: no warning any more")
     return "an agent's announcement counts as one of the 200 and is refused in a pause; a user's is not"
 
 
 STEPS = [
     ("8.1", "30 messages a minute per agent; messages to people are not counted", t8_1),
-    ("8.2", "Unattended warning at 100 agent messages, dismissed per stretch", t8_2),
+    ("8.2", "A user who deals with the agents starts the count again", t8_2),
     ("8.3", "The hourly cap of 200 pauses the group", t8_3),
     ("8.4", "While paused: what is refused and what still works", t8_4),
     ("8.5", "Web messages pass and do not resume; a user's confirmation does", t8_5),

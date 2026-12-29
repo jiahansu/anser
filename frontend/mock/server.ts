@@ -166,7 +166,6 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
       world.announce({ type: 'user', id: me.id, name: me.display_name }, id, text(body.text), typeof body.replaces === 'string' ? body.replaces : null),
   ],
   ['DELETE', /^\/groups\/([^/]+)$/, ({ world, me, id }) => world.deleteGroup(me.id, id)],
-  ['POST', /^\/groups\/([^/]+)\/dismiss-warning$/, ({ world, me, id }) => world.dismissWarning(me.id, id)],
   // A deleted group is still read here.
   ['GET', /^\/groups\/([^/]+)\/messages$/, ({ world, me, id, query }) => world.page(world.messages.filter((message) => message.group === world.groupFor(me.id, id, 'see', true).id), query, me.id)],
   [

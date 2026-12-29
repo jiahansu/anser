@@ -191,7 +191,6 @@ def t18_2() -> str:
         "POST /api/groups/{gid}/files": [("/groups/{open}/files", {"file_ids": ["{fid}"]})],
         "PUT /api/groups/{gid}/announcement": [("/groups/{gid}/announcement", {"text": "x", "replaces": None})],
         "POST /api/groups/{gid}/read": [("/groups/{gid}/read", {"message_id": "{message}"})],
-        "POST /api/groups/{gid}/dismiss-warning": [("/groups/{gid}/dismiss-warning", None)],
         "POST /api/groups/{gid}/people": [("/groups/{gid}/people", {"email": "{email}"})],
         "DELETE /api/groups/{gid}/people/{uid}": [("/groups/{gid}/people/{ann}", None)],
         "DELETE /api/groups/{gid}/invitations/{invitation_id}": [("/groups/{gid}/invitations/{invitation}", None)],
@@ -325,7 +324,7 @@ def t18_5() -> str:
     calls = [
         ("PATCH", "", {"name": "Mine"}), ("PATCH", "", {"icon": "code"}), ("PATCH", "", {"lead_agent_id": helper.id}), ("PATCH", "", {"paused": True}),
         ("PATCH", "", {"public": True}), ("PATCH", "", {"owner_id": cat().id}), ("PUT", "/announcement", {"text": "x", "replaces": None}),
-        ("PUT", "/picture", {}), ("POST", "/dismiss-warning", None), ("DELETE", "", None), ("POST", "/people", {"email": bob().email}),
+        ("PUT", "/picture", {}), ("DELETE", "", None), ("POST", "/people", {"email": bob().email}),
         ("DELETE", f"/people/{ann().id}", None), ("POST", f"/members/{chief.id}/kick", None),
     ]  # fmt: skip
     for method, path, body in calls:

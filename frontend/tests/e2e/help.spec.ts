@@ -40,7 +40,7 @@ test('the menus lead to it: the main menu where there is room, the account menu 
     await expect(list(page)).toHaveCount(0)
   }
   await expect(page).toHaveURL(/\/help$/)
-  await expect(page).toHaveTitle('(8) 使用說明 | 雁書')
+  await expect(page).toHaveTitle('(7) 使用說明 | 雁書')
   await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('使用說明')
   await expect(main(page).getByRole('heading', { level: 1 })).toBeFocused()
   await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(HEADINGS)

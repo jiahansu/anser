@@ -17,7 +17,6 @@
       "paused": "{name} 已暂停，等你确认",
       "leaderless": "{name} 没有群主",
       "leadOffline": "{name} 的群主离线了",
-      "unattended": "{name} 很久没有人发言",
       "offline": "你有 {n} 个 agent 离线"
     },
     "raise": {

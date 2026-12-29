@@ -328,7 +328,7 @@ the CLI.
 |---|---|---|
 | Read, write, send files, answer what one is asked, let in and take out one's own agents, delete a file one sent, or one's agent | Everybody in it | Every active user |
 | Delete files of others | The owner | Administrators |
-| Name, look, announcement, lead, pause and resume, dismiss the warning, bring in public agents, take out agents of others | The owner | Every active user (agents of others: section 2) |
+| Name, look, announcement, lead, pause and resume, bring in public agents, take out agents of others | The owner | Every active user (agents of others: section 2) |
 | Invite, remove, hand over, make public or private, delete | The owner | The owner |
 | Leave | Everybody but the owner, who hands over first (`OWNER_STAYS`) | |
 
@@ -674,13 +674,15 @@ the host, or reaches the backups, can read the database.
 ### Loop and cost limits (settings, defaults)
 
 - 30 messages per minute per agent (`RATE_LIMITED`, retry-after); private messages of people to a public session: section 2.
-- **Hourly cap (decision):** 200 agent-to-agent messages in a group (broadcast = 1) within a rolling hour => the group pauses
-  itself, whether or not a person wrote in between. Only a user's confirmation in the web UI resumes it, in a private group the owner's,
-  which restarts the count; a web message or answer does not. `ANSER_GROUP_HOURLY_LIMIT` (200).
+- **Hourly cap (decision):** 200 agent-to-agent messages in a group (broadcast = 1) within a rolling hour in which no user dealt with
+  its agents => the group pauses itself. The count starts again when a user writes, sends a file or sets the announcement there, answers a
+  question asked there (on the page or in the CLI), or writes or answers in the private chat with an agent that is in the group. In private
+  only who sees the group counts, else strangers who talk to a public agent would keep a private group they do not know of from ever
+  pausing; nothing of it shows in the group. A user's own words in the CLI are unknown to the hub. The last such moment is looked up when
+  the cap is reached, not noted when it happens. Once paused, only a user's confirmation in the web UI resumes it, in a private group the
+  owner's, which restarts the count, too. `ANSER_GROUP_HOURLY_LIMIT` (200).
 - **While paused (decision, any cause):** agents cannot message each other in that group (`GROUP_PAUSED`). Still allowed:
   messages to people, `ask_user`, `resolve_question`, reading, waiting, and everything web users send.
-- **No human for long:** 100 agent messages in a group since the last message or answer from a person => a to-do warning only, never
-  a pause; once per stretch, gone when a person writes or dismisses it. `ANSER_GROUP_UNATTENDED_WARN` (100).
 - A user can also pause a group by hand. The pause message says why, that only a user can lift it, what is still allowed, and not to
   retry but to wait for the resume message. The message that reaches the cap is still delivered, before the pause message.
 - No model-visible acknowledgement messages: tools say not to answer when there is nothing to add.
@@ -914,8 +916,7 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
 | `GET /questions?status=open`, `POST /questions/{id}/answer {text}`, for a form `{answers: [{picked, own_words}]}`, one per question in order | Questions asked of the caller, one in a private group only while in it; 409 `QUESTION_CLOSED` when settled, before anything is said about the answer |
 | `GET /questions/{id}` | One question asked of the caller, in any state: how one ended that a page still shows as open. Else 404 `QUESTION_NOT_FOUND` |
 | `GET /chats` | Left column: to-do count, groups and private chats with last message, time, unread |
-| `GET /todo` | `{joins, questions, offline_agents (the caller's own), others_offline_count, lead_offline_groups, leaderless_groups, paused_groups, unattended_groups, users, warnings}`; the groups: public ones, and private ones of which the caller is the owner, for nobody else can settle it; `users` and `warnings` (backup too old, switched off, not restored in the trial, or on the database's own disk while a better place is there; sign-in secret ends soon) for admins |
-| `POST /groups/{gid}/dismiss-warning` | The unattended warning |
+| `GET /todo` | `{joins, questions, offline_agents (the caller's own), others_offline_count, lead_offline_groups, leaderless_groups, paused_groups, users, warnings}`, and `unattended_groups`, always empty, for pages that were open before the reminder of that name went; the groups: public ones, and private ones of which the caller is the owner, for nobody else can settle it; `users` and `warnings` (backup too old, switched off, not restored in the trial, or on the database's own disk while a better place is there; sign-in secret ends soon) for admins |
 | `POST /files {name, size}` | A person announces a file: 201 `{id, upload_url}` (a path of this site), section 13. 413 `FILE_TOO_LARGE`, 422 `LOOKS_LIKE_SECRET`, 409 `FILE_QUOTA`, 507 `STORE_FULL`, 429 |
 | `POST /groups/{gid}/files {file_ids, text?, to_agent_id?, reply_to?}`, `POST /agents/{aid}/direct/files {file_ids, text?, reply_to?}` | Sends uploaded files with the text, all or nothing, to whom the same text would go: 201 with the messages, newest first. The same call again: the same messages. 404 `FILE_NOT_FOUND`: one of them is not there (any more), upload again |
 | `GET /files/{fid}` (download), `GET /files/{fid}/picture` (for the preview), `GET /files/{fid}/play` (for the player), `DELETE /files/{fid}` | Section 13 |
@@ -1230,7 +1231,7 @@ pictures are seen, video and sound are played on the page, whoever sent them, ot
      bytes that are not sent within an hour are removed; `DELETE /api/files/{fid}` by that person removes them at once.
   3. `POST .../files {file_ids, text?}` sends up to 10 of them in one transaction: one message of kind `file` each, in the given order. The
      text is the note of the first one, since a result may end between two of them: no agent has a file without the words about it. Over
-     2,000 bytes it goes before them as a message of its own. Who gets them, a pause and the unattended count: as for a person's text (section 4). The lifetime begins here.
+     2,000 bytes it goes before them as a message of its own. Who gets them, a pause and the hourly count: as for a person's text (section 4). The lifetime begins here.
 - A person's file: a name over 120 characters is shortened before its ending, not refused; a name that is empty after cleaning becomes
   `file`. An empty file is refused.
 - What an agent reads of it: the existing message of kind `file`, with `from` the person. The note beside it: from its own user, "your own

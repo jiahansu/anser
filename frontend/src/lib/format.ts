@@ -377,7 +377,6 @@ export function todoCount(todo: TodoOut): number {
     todo.lead_offline_groups.length +
     todo.leaderless_groups.length +
     todo.paused_groups.length +
-    todo.unattended_groups.length +
     (todo.users?.length ?? 0) +
     (todo.warnings?.length ?? 0)
   )
@@ -401,7 +400,6 @@ export function todoPreview(todo: TodoOut): string {
   if (todo.paused_groups[0]) return t('notices.preview.paused', { name: todo.paused_groups[0].name })
   if (todo.leaderless_groups[0]) return t('notices.preview.leaderless', { name: todo.leaderless_groups[0].name })
   if (todo.lead_offline_groups[0]) return t('notices.preview.leadOffline', { name: todo.lead_offline_groups[0].name })
-  if (todo.unattended_groups[0]) return t('notices.preview.unattended', { name: todo.unattended_groups[0].name })
   if (todo.offline_agents.length) return t('notices.preview.offline', { n: todo.offline_agents.length })
   return t('common.empty.todo')
 }

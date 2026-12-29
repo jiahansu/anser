@@ -177,6 +177,11 @@ def _handles_others(agent_id: UUID) -> ColumnElement[bool]:
     return and_(public.exists(), given.exists())
 
 
+def seen_by(group: Group, user_id: ColumnElement[UUID]) -> ColumnElement[bool]:
+    """`sees_group` of a `Person`, the other way round: of this group, for a user of the outer query."""
+    return true() if group.public else user_id.in_(select(GroupPerson.user_id).where(GroupPerson.group_id == group.id))
+
+
 def visible_groups(viewer: Viewer) -> Select[UUID]:
     return select(Group.id).where(sees_group(viewer))
 

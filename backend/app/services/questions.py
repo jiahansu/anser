@@ -166,8 +166,6 @@ async def answer_on_web(session: AsyncSession, user_id: UUID, question_ref: str,
         to=Target(member.name if member else await _called(session, question, agent), agent_id=agent.id),
         question_id=question.id,
     )
-    if group:
-        await groups.attended(session, group)
     _record(session, oplog.by_user(user_id), Action.QUESTION_ANSWERED, question, via=AnsweredVia.WEB)
     await _hint(session, question, group)
     return question

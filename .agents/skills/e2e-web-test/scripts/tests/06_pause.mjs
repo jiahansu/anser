@@ -1,20 +1,18 @@
 // Major item 06 of doc/e2e_test_plan.md: a group pauses by hand and by the hourly cap; only a user's confirmation
-// resumes it; many agent messages without a person are a reminder only.
+// resumes it; a user who deals with the agents starts the count of the cap again.
 //
-// The test stack sets ANSER_GROUP_HOURLY_LIMIT=12 and ANSER_GROUP_UNATTENDED_WARN=6 (plan section 2.2).
+// The test stack sets ANSER_GROUP_HOURLY_LIMIT=12 (plan section 2.2).
 "use strict";
 
-import { assert, bubble, composer, equal, eventually, expect, info, list, main, say, scenario, signInAs, toast } from "../lib/harness.mjs";
+import { assert, bubble, composer, equal, expect, info, list, main, say, scenario, signInAs, toast } from "../lib/harness.mjs";
 
 const HOURLY_LIMIT = 12;
-const UNATTENDED = 6;
 
 const s = scenario("06");
 let ana;
 let ben;
 let group;
-let quiet; // a second group, for the reminder
-let third;
+let quiet; // a second group, for the count
 let one; // ana's agent
 let two; // ben's agent
 
@@ -44,24 +42,18 @@ export default {
     ben = await s.user("ben");
     group = await s.group(ana, "Refactor", { people: [ben] });
     quiet = await s.group(ana, "Night shift", { people: [ben] });
-    third = await s.group(ana, "Weekend", { people: [ben] });
     one = await s.member(ana, group, "Planner", "claude");
     two = await s.member(ben, group, "Coder", "codex");
-    for (const where of [quiet, third]) {
-      await one.join(where.id, ana.email, one.name);
-      await ana.web.approve(one.code);
-      await two.join(where.id, ben.email, two.name);
-      await ben.web.approve(two.code);
-    }
+    await one.join(quiet.id, ana.email, one.name);
+    await ana.web.approve(one.code);
+    await two.join(quiet.id, ben.email, two.name);
+    await ben.web.approve(two.code);
     await one.drain();
     await two.drain();
   },
   async teardown() {
-    // Paused groups and reminders are in ana's to-do: nothing of this item stays there.
-    for (const where of [group, quiet, third]) {
-      await ana?.web.patch(`/groups/${where.id}`, { paused: false }).catch(() => {});
-      await ana?.web.post(`/groups/${where.id}/dismiss-warning`).catch(() => {});
-    }
+    // Paused groups are in ana's to-do: nothing of this item stays there.
+    for (const where of [group, quiet]) await ana?.web.patch(`/groups/${where.id}`, { paused: false }).catch(() => {});
     await s.end();
   },
 
@@ -187,34 +179,27 @@ export default {
     },
     {
       id: "6.7",
-      name: "Many agent messages and no person: a reminder in the to-do, no pause; 略過 puts it away",
+      name: "A user who deals with the agents, in private or by an answer, starts the count again; without one the cap comes",
       async fn(page) {
-        await signInAs(page, ana, "/todo");
-        const item = decide(page).locator(`[id="item-u:${quiet.id}"]`);
-        await expect(item).toHaveCount(0);
-        const results = await chatter(UNATTENDED, quiet, "night");
-        equal(results.every((result) => !result.error && !result.body.group_paused), true, "all messages were taken and nothing paused");
-        await expect(item).toContainText("Agent 傳了很多訊息，很久沒有人發言。群組沒有暫停。");
-        equal((await state(quiet)).paused, false, "paused");
-        await item.getByRole("button", { name: `略過「${quiet.name}」的提醒` }).click();
-        await expect(decide(page).locator(".said")).toHaveText(`已略過「${quiet.name}」的提醒。`);
-        await expect(item).toHaveCount(0);
-        // Once per stretch: more of the same brings no second reminder.
-        await chatter(2, quiet, "later");
-        await eventually(async () => equal((await ana.web.get("/todo")).unattended_groups.some((entry) => entry.id === quiet.id), false, "a second reminder in the same stretch"), { timeout: 3000 });
-      },
-    },
-    {
-      id: "6.8",
-      name: "A person who writes in the group ends the reminder by that alone",
-      async fn(page) {
-        await signInAs(page, ana, "/todo");
-        const item = decide(page).locator(`[id="item-u:${third.id}"]`);
-        await chatter(UNATTENDED, third, "weekend");
-        await expect(item).toBeVisible();
-        await ben.web.post(`/groups/${third.id}/messages`, { text: `I am here ${s.tag}` });
-        await expect(item).toHaveCount(0);
-        equal((await ana.web.get("/todo")).unattended_groups.some((entry) => entry.id === third.id), false, "the reminder after a person wrote");
+        const passed = (results, what) => equal(results.map((result) => [result.error, !!result.body.group_paused]), Array(results.length).fill([false, false]), what);
+        passed(await chatter(8, quiet, "night"), "eight messages");
+        await signInAs(page, ana, `/a/${one.id}`);
+        const word = `How far are you? ${s.tag}`;
+        await say(page, word);
+        await expect(bubble(page, word)).toBeVisible();
+        passed(await chatter(8, quiet, "later"), "eight more, sixteen of the hour");
+        await signInAs(page, ana, `/g/${quiet.id}`);
+        await expect(bubble(page, `later 8 ${s.tag}`)).toBeVisible();
+        await expect(main(page)).not.toContainText(word); // what is private leaves nothing here
+        await expect(banner(page)).toHaveCount(0);
+        const text = `Go on with the rest? ${s.tag}`;
+        await one.tool("ask_user", { text, group: quiet.id, options: ["Yes", "No"] });
+        await main(page).locator("article").filter({ has: page.locator(".question"), hasText: text }).getByRole("button", { name: "Yes" }).click();
+        await expect(bubble(page, "回答：")).toBeVisible();
+        const results = await chatter(HOURLY_LIMIT, quiet, "alone");
+        passed(results.slice(0, -1), "eleven after the answer");
+        equal(results.at(-1).body.group_paused, true, "the twelfth without a user");
+        await expect(banner(page)).toContainText("群組已自動暫停：agent 一小時內互傳的訊息達到上限。");
       },
     },
   ],

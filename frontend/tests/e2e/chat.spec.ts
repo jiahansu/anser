@@ -550,6 +550,11 @@ test('the hourly cap pauses a group until somebody confirms, and the user can st
   await mock.do('say', 'codex-測試', { group: 'API v2 遷移', to: 'user' }, '給使用者的回報')
   await mock.do('say', 'codex-測試', { group: 'API v2 遷移' }, '第一則')
   await expect(paused(page)).toHaveCount(0)
+  // The user deals with one of them, if only in private: the count starts again.
+  await mock.do('sendFromUser', lin, { agent: (await mock.agent('codex-測試')).id }, '進度如何？')
+  await mock.do('say', 'codex-測試', { group: 'API v2 遷移' }, '繼續做')
+  await expect(bubble(page, '繼續做')).toBeVisible()
+  await expect(paused(page)).toHaveCount(0)
   await mock.do('say', 'agy-前端', { group: 'API v2 遷移' }, '第二則')
   await expect(paused(page)).toContainText('群組已自動暫停：agent 一小時內互傳的訊息達到上限。')
   await expect(paused(page)).toContainText('仍然可以傳給使用者、提問和讀訊息')
@@ -717,7 +722,7 @@ test('notices outside the page are a choice, come only for what waits for me, an
 
   // Off: nothing is raised, whatever happens.
   await mock.do('ask', 'claude-後端', null, '可以重啟測試資料庫嗎？')
-  await expect(page).toHaveTitle(/^\(9\) /)
+  await expect(page).toHaveTitle(/^\(8\) /)
   expect(await raised()).toEqual([])
 
   await notices.getByRole('button', { name: '開啟瀏覽器通知' }).click()
@@ -750,13 +755,13 @@ test('notices outside the page are a choice, come only for what waits for me, an
   // Not mine to act on: a colleague's offline agent, an account to approve.
   await mock.do('setPresence', 'opencode-重構', 'offline')
   await mock.do('signIn', 'newcomer@example.com')
-  await expect(page).toHaveTitle(/^\(13\) /)
+  await expect(page).toHaveTitle(/^\(12\) /)
   expect(await raised()).toHaveLength(4)
   // While the user looks at the page, the page itself is the notice.
   await page.evaluate(() => Object.assign(window, { away: false }))
   await mock.do('say', 'claude-後端', { to: 'user' }, '再說一句')
   await mock.do('ask', 'claude-後端', null, '第三個問題')
-  await expect(page).toHaveTitle(/^\(14\) /)
+  await expect(page).toHaveTitle(/^\(13\) /)
   expect(await raised()).toHaveLength(4)
 
 
@@ -767,7 +772,7 @@ test('notices outside the page are a choice, come only for what waits for me, an
   await expect(notices.getByRole('status')).toHaveText('沒有開啟。')
   await page.evaluate(() => Object.assign(window, { away: true }))
   await mock.do('ask', 'claude-後端', null, '第四個問題')
-  await expect(page).toHaveTitle(/^\(15\) /)
+  await expect(page).toHaveTitle(/^\(14\) /)
   expect(await raised()).toEqual([])
   expect(context).toBeDefined()
 })

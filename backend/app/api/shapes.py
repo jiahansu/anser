@@ -386,7 +386,8 @@ class TodoOut(BaseModel):
     lead_offline_groups: list[GroupOut]
     leaderless_groups: list[GroupOut]
     paused_groups: list[GroupOut]
-    unattended_groups: list[GroupOut]
+    # Always empty. A page that was open before the update reads its length; goes with the columns of that name (models.py).
+    unattended_groups: list[GroupOut] = []
     users: list[UserOut] | None
     warnings: list[AdminWarning] | None
 
