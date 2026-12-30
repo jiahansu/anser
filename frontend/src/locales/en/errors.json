@@ -37,6 +37,7 @@
     "GROUP_NOT_FOUND": "This group cannot be found. It may have been deleted, or you are not in it.",
     "GROUP_NOT_EMPTY": "The group still has agents or requests waiting for approval. It can be deleted once all of them are gone.",
     "OWNER_STAYS": "The owner cannot leave the group. Hand it over to somebody first.",
+    "MORE_WOULD_STAY": "Still public, because more people would stay: {names}. Look at the list again.",
     "PERSON_NOT_FOUND": "This person is no longer in the group.",
     "ANNOUNCEMENT_CHANGED": "Somebody changed the announcement while you were editing. Yours was not published: look at the present one first.",
     "NOT_A_MEMBER": "This agent is not in the group.",

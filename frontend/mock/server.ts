@@ -8,7 +8,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { readFileSync } from 'node:fs'
 import type { Connect, Plugin } from 'vite'
-import type { Brand, ConnectOut, FormAnswer, List, OpOut, SignInWay, UserOut } from '../src/api/types.ts'
+import type { Brand, ConnectOut, FormAnswer, List, OpOut, SignInWay, Stay, UserOut } from '../src/api/types.ts'
 import answer from './connect.json' with { type: 'json' }
 import { seed } from './seed.ts'
 import { pictureType, Refusal, type Stream, type World } from './world.ts'
@@ -155,7 +155,7 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
       if ('lead_agent_id' in body) world.setLead(me.id, id, body.lead_agent_id as string | null)
       if (body.paused === true) world.pause(id, me.id)
       if (body.paused === false) world.resume(id, me.id)
-      if (typeof body.public === 'boolean') world.setGroupPublic(me.id, id, body.public)
+      if (typeof body.public === 'boolean') world.setGroupPublic(me.id, id, body.public, body.stay as Stay | undefined)
       if (typeof body.owner_id === 'string') world.handOver(me.id, id, body.owner_id)
     },
   ],

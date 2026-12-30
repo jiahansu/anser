@@ -37,6 +37,7 @@
     "GROUP_NOT_FOUND": "找不到這個群組。可能已經刪除，或你不在群組裡。",
     "GROUP_NOT_EMPTY": "群組裡還有 agent 或待核准的申請，全部離開後才能刪除。",
     "OWNER_STAYS": "擁有者不能離開群組：請先把群組交給別人。",
+    "MORE_WOULD_STAY": "還沒改回私人：改回後 {names} 也看得到這個群組。請再看一次名單。",
     "PERSON_NOT_FOUND": "這個人不在群組裡了。",
     "ANNOUNCEMENT_CHANGED": "你編輯的時候，有人改了公告。沒有發布，請先看過現在的公告。",
     "NOT_A_MEMBER": "這個 agent 不在群組裡。",

@@ -43,6 +43,8 @@ class Code(StrEnum):
     AGENT_ONLINE = "AGENT_ONLINE"
     # The owner of a group hands it over before leaving.
     OWNER_STAYS = "OWNER_STAYS"
+    # A public group stays public: made private, it would keep somebody whom its owner has not read of.
+    MORE_WOULD_STAY = "MORE_WOULD_STAY"
     # Not, or no more, one of the people of the group.
     PERSON_NOT_FOUND = "PERSON_NOT_FOUND"
     # messages

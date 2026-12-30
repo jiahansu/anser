@@ -48,6 +48,7 @@ import type {
   Sender,
   SignInWay,
   StandingOut,
+  Stay,
   SystemEvent,
   TodoOut,
   UploadOut,
@@ -1677,14 +1678,28 @@ export class World {
     this.system(group.id, 'owner_set', { person, by: by && this.user(by).display_name, reason })
     this.#groupHint(group.id)
   }
-  setGroupPublic(me: string, gid: string, wanted: boolean): void {
+  setGroupPublic(me: string, gid: string, wanted: boolean, read?: Stay): void {
     const group = this.groupFor(me, gid, 'own')
     if (group.public === wanted) return
-    if (!wanted) return this.#shut(group, me)
+    if (!wanted) {
+      if (!read) throw new Refusal(409, 'MORE_WOULD_STAY', 'Nothing was changed. Reload this page: it was open before an update. (`stay` has to say who stays.)')
+      const now = this.#stay(me, gid)
+      const more = [...now.people.filter((id) => !read.people.includes(id)), ...Object.entries(now.guests).filter(([id, of]) => !read.people.includes(of) && read.guests[id] !== of).map(([, of]) => of)]
+      if (more.length) throw new Refusal(409, 'MORE_WOULD_STAY', 'Nothing was changed: more people would stay than were read of. Read the group again.', { names: [...new Set(more)].map((id) => this.user(id).display_name) })
+      return this.#shut(group, me)
+    }
     group.public = true
     this.op(this.byUser(me), 'group_made_public', { group: gid })
     this.system(gid, 'group_made_public', { by: this.user(me).display_name })
     this.#groupHint(gid, this.users.map((user) => user.id))
+  }
+  /** For the tests: its owner reads who stays, and confirms it. */
+  makePrivate(me: string, gid: string): void {
+    this.setGroupPublic(me, gid, false, this.#stay(me, gid))
+  }
+  #stay(me: string, gid: string): Stay {
+    const { people, guests } = this.groupDetail(gid, me)
+    return { people: people!.map(({ id }) => id), guests: Object.fromEntries(guests!.map((id) => [id, this.agent(id).owner])) }
   }
   /** For the tests: a backup was loaded, which cannot know what was decided since. */
   restored(gid: string): void {

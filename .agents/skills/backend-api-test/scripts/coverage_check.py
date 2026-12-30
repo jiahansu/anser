@@ -100,7 +100,7 @@ def events() -> list[str]:
 LOCALES = ROOT / "frontend" / "src" / "locales"
 TYPES = ROOT / "frontend" / "src" / "api" / "types.ts"
 # What a refusal may carry beside `code` and `message`: `ErrorOut` of frontend/src/api/types.ts.
-FACTS = ("field", "limit", "retry_after", "status", "answer", "answered_via", "group", "agent", "own_name", "agent_id", "way_out")
+FACTS = ("field", "limit", "retry_after", "status", "answer", "answered_via", "group", "agent", "own_name", "agent_id", "way_out", "names")
 
 
 def page_codes() -> list[str]:

@@ -14,7 +14,7 @@ from app.mcp_server.server import KINDS
 from app.mcp_server.tasks import WaitTasks
 from app.models import Agent, Delivery, Message
 from app.runtime import Runtime
-from app.services import aliases, group_people, groups, history, inbox, messages, questions, sharing
+from app.services import aliases, groups, history, inbox, messages, questions, sharing
 from app.services.identity import Credentials
 from tests.access.scene import MARK, NAME, NO_GROUP, NO_NAME, Scene, Secret, marked
 from tests.access.test_routes import filled, stand_ins
@@ -203,7 +203,7 @@ async def test_a_name_that_a_closed_group_has_as_well(scene: Scene, client: Any,
     # To read, there is one.
     assert (await cli.call("group_info", **key, group=NAME))["group"]["id"] == twin.public_id
     # Both closed: nothing says that there are two.
-    await world.do(group_people.set_public, scene.bob.id, twin.public_id, False)
+    await world.make_private(scene.bob, twin)
     await world.do(messages.send_directly, scene.dan.id, agent.public_id, "And that I am late")
     await cli.call("check_messages", **key, last_seen=held["messages"][-1]["no"])
     held = await cli.call("check_messages", **key)

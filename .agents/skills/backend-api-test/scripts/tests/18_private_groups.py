@@ -119,6 +119,13 @@ def people(user: hub.Web, gid: str) -> dict[str, bool]:
     return {one["email"]: one["is_owner"] for one in user.get(f"/groups/{gid}")["people"]}
 
 
+def staying(user: hub.Web, gid: str) -> dict[str, object]:
+    """The body that makes it private, with who stays as its owner reads it now."""
+    found = user.get(f"/groups/{gid}")
+    guests = {one["id"]: one["owner"]["id"] for one in found["members"] if one["id"] in found["guests"]}
+    return {"public": False, "stay": {"people": [one["id"] for one in found["people"]], "guests": guests}}
+
+
 def same(user: hub.Web, method: str, path: str, body: object, names: dict[str, str], what: str) -> None:
     """The answer about the hidden thing is the answer about nothing: status, words, headers."""
 
@@ -470,13 +477,19 @@ def t18_8() -> str:
         bob().refused(method, f"/groups/{gid}", body, 403, "FORBIDDEN")
     bob().do("PATCH", f"/groups/{gid}", {"color": "navy"}, 204)
     eq({p["email"] for p in ann().get(f"/groups/{gid}")["people"]}, {ann().email, cat().email}, "the owner sees who would stay; a look alone keeps nobody")
+    read = staying(ann(), gid)
     bob().do("POST", f"/groups/{gid}/messages", {"text": "18.8 I write here"}, 201)
+    refusal = ann().refused("PATCH", f"/groups/{gid}", read, 409, "MORE_WOULD_STAY")
+    eq(refusal["names"], [bob().name], "nobody stays whom the owner has not read of")
+    old = ann().refused("PATCH", f"/groups/{gid}", {"public": False}, 409, "MORE_WOULD_STAY")
+    expect("Reload this page" in old["message"], "a page from before the update shows this sentence")
+    eq(ann().get(f"/groups/{gid}")["public"], True, "nothing changed")
     guest = mcp.member(bob(), gid, "guest")
     chief = hub.admin()
     page = chief.events()
     try:
         time.sleep(0.3)
-        ann().do("PATCH", f"/groups/{gid}", {"public": False}, 204)
+        ann().do("PATCH", f"/groups/{gid}", staying(ann(), gid), 204)
         eq(set(people(ann(), gid)), {ann().email, cat().email, bob().email}, "private again: who was in it, and who wrote there")
         chief.refused("GET", f"/groups/{gid}", None, 404, "GROUP_NOT_FOUND")
     finally:
@@ -486,7 +499,7 @@ def t18_8() -> str:
     eq(here, {agent.id, hers.id, guest.id}, "agents of who stayed stay")
     told = json.dumps(agent.ok("check_messages").body)
     expect("is private from now on" in told and "elsewhere tell nothing of it" in told, "its agents are told to keep it there")
-    return "PATCH public: the past opens, nobody but the owner closes it again, who had to do with it stays"
+    return "PATCH public: the past opens, nobody but the owner closes it again, who had to do with it stays, and the owner has read of each"
 
 
 def t18_9() -> str:
@@ -553,7 +566,7 @@ def t18_11() -> str:
     bob().do("DELETE", f"{where}/members/{known.id}", None, 204)
     ann().do("POST", f"{where}/members", {"agent_id": known.id}, 204)
     eq(ann().get(where)["guests"], [known.id], "but the one that Ann brings in after that")
-    ann().do("PATCH", where, {"public": False}, 204)
+    ann().do("PATCH", where, staying(ann(), gid), 204)
     bob().refused("GET", where, None, 404, "GROUP_NOT_FOUND")
     now = ann().get(where)
     eq({p["email"] for p in now["people"]}, {ann().email, cat().email}, "private: without Bob")

@@ -63,6 +63,7 @@ export const ERROR_CODES = [
   'AGENT_DISABLED',
   'AGENT_REMOVED',
   'OWNER_STAYS',
+  'MORE_WOULD_STAY',
   'PERSON_NOT_FOUND',
   'TARGET_NOT_FOUND',
   'INVALID_TARGET',
@@ -127,6 +128,8 @@ export interface ErrorOut {
   /** For its own user and admins: what they can take away there so that the name is free, its `alias`, or (`remove`) only the
       agent. */
   way_out?: 'alias' | 'remove'
+  /** `MORE_WOULD_STAY`: of whom the owner has not read yet. */
+  names?: string[]
 }
 
 export type Brand = 'claude-code' | 'antigravity' | 'codex' | 'hermes' | 'gemini' | 'opencode' | 'cursor' | 'copilot' | 'other'
@@ -580,6 +583,13 @@ export interface InvitationOut {
   id: string
   email: string
   created_at: string
+}
+
+/** What the owner of a public group has read of who stays when it turns private: the ids in `people`; of each agent in `guests`
+    its id and its user's. */
+export interface Stay {
+  people: string[]
+  guests: Record<string, string>
 }
 
 export interface GroupDetail extends GroupOut {

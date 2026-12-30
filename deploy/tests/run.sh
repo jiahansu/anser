@@ -2744,7 +2744,7 @@ EOF
   is "the hub itself goes on as it was" 2 "$(db 'select count(*) from groups where public')"
   docker exec "$(cid db)" sh -c 'dropdb -U anser anser_restored; rm -rf /tmp/hand'
   as ann -o /dev/null -X PATCH -d '{"public":false}' "$url/api/agents/$aid"
-  as ann -o /dev/null -X PATCH -d '{"public":false}' "$url/api/groups/$gid"
+  as ann -o /dev/null -X PATCH -d "$(as ann "$url/api/groups/$gid" | jq -c '{public: false, stay: {people: [.people[].id], guests: (.guests as $ids | [.members[] | select(.id | IN($ids[])) | {(.id): .owner.id}] | add // {})}}')" "$url/api/groups/$gid"
   as ann -o /dev/null -X DELETE "$url/api/groups/$gid/people/$(user_id bob)"
   as ann -o /dev/null -d '{"email":"later@example.com"}' "$url/api/groups/$gid/people"
   as ann -o /dev/null -X DELETE "$url/api/groups/$gid/invitations/$(db 'select id from group_invitations')"

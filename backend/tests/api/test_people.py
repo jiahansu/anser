@@ -12,6 +12,7 @@ from app import db
 from app.errors import Code
 from app.models import Group, GroupInvitation, GroupPerson, Membership, Message, Question, User, UserIdentity, UserStatus
 from app.services import (
+    access,
     announcements,
     directory,
     domains,
@@ -279,7 +280,7 @@ async def test_after_the_automatic_pause_the_owner_resumes(
     assert (await cats.get("/todo"))["paused_groups"] == []
     await mine.patch(path, {"public": True})
     assert [g["id"] for g in (await cats.get("/todo"))["paused_groups"]] == [group.public_id]
-    await mine.patch(path, {"public": False})
+    await mine.make_private(group.public_id)
     await mine.patch(path, {"paused": False})
     assert not (await cats.get(path))["paused"]
 
@@ -368,7 +369,7 @@ async def test_public_and_private_again(browser: OpenBrowser, world: World, ann:
     assert {one["name"] for one in found["people"]} == {"Ann", "Cat", "Bob", "Dan", "Eve"}
     flo = await browser(await world.user("flo"))
     asked = await world.do(questions.ask, dans_public.id, "Which?", group_ref=group.public_id, to="flo@example.com")
-    await mine.patch(path, {"public": False})
+    await mine.make_private(group.public_id)
     assert set(await names(mine, group)) == {"Ann", "Cat", "Bob", "Dan", "Eve"}
     assert await here(world, group) == {"anns", "eves", "dans"} and eves_agent
     # Its agents are told what one is told that joins a private group.
@@ -638,6 +639,123 @@ async def test_who_owns_it_no_more_cannot_delete_it(world: World, ann: User, cat
     assert getattr(refusal, "code", None) == (Code.FORBIDDEN if who == "person" else Code.GROUP_NOT_FOUND), refusal
     left = await world.reload(group)
     assert left.deleted_at is None and left.owner_id == cat.id
+
+
+@pytest.mark.parametrize("what", ["writes", "lets an agent in", "an agent of whom is let in"])
+async def test_nobody_stays_whom_the_owner_has_not_read_of(
+    what: str, browser: OpenBrowser, world: World, ann: User, cat: User, group: Group
+) -> None:
+    bob = await world.user("bob")
+    bobs = await world.agent(bob, await world.group(bob, "Open"), name="bobs")
+    await world.publish(bob, bobs)
+    mine, gid, path = await browser(ann), group.public_id, f"/groups/{group.public_id}"
+    await mine.patch(path, {"public": True})
+    read = await mine.who_stays(gid)
+    match what:
+        case "writes":
+            await world.do(messages.send_by_user, bob.id, gid, "just now")
+        case "lets an agent in":
+            await world.agent(bob, group, name="another")
+        case _:
+            await world.do(sharing.add_to_group, cat.id, gid, bobs.public_id)
+
+    error = await mine.refused(409, "MORE_WOULD_STAY", "PATCH", path, {"name": "New", "public": False, "stay": read})
+    assert error["names"] == ["Bob"]
+    # All of a body or nothing.
+    found = await mine.get(path)
+    assert (found["public"], found["name"]) == (True, "Plans")
+    assert not {"group_made_private", "group_renamed"} & {event["type"] for event in await events(mine, group)}
+    # Read again, it turns private with all of them.
+    await mine.make_private(gid)
+    is_guest = what == "an agent of whom is let in"
+    assert set(await names(mine, group)) == ({"Ann", "Cat"} if is_guest else {"Ann", "Cat", "Bob"})
+    assert ("bobs" in await here(world, group)) == is_guest
+
+
+async def test_fewer_than_the_owner_read_of_are_no_matter(
+    browser: OpenBrowser, world: World, ann: User, cat: User, group: Group
+) -> None:
+    mine, gid = await browser(ann), group.public_id
+    await mine.patch(f"/groups/{gid}", {"public": True})
+    read = await mine.who_stays(gid)
+    await mine.delete(f"/groups/{gid}/people/{cat.id}")
+    await mine.patch(f"/groups/{gid}", {"public": False, "stay": read})
+    assert await names(mine, group) == ["Ann"]
+
+
+async def test_a_page_from_before_does_not_make_it_private_unread(browser: OpenBrowser, ann: User, group: Group) -> None:
+    """It does not know `stay`. Its reader gets the hub's sentence, for it does not know the code either."""
+    mine, path = await browser(ann), f"/groups/{group.public_id}"
+    # Nothing to change: nothing to read.
+    await mine.patch(path, {"public": False})
+    await mine.patch(path, {"public": True})
+    error = await mine.refused(409, "MORE_WOULD_STAY", "PATCH", path, {"public": False})
+    assert "Reload this page" in error["message"] and "names" not in error
+    for stay in ({}, {"people": []}, {"people": ["Ann"], "guests": {}}, {"people": [], "guests": ["a-1"]}):
+        await mine.refused(422, "INVALID_INPUT", "PATCH", path, {"public": False, "stay": stay})
+    assert (await mine.get(path))["public"]
+
+
+async def test_who_is_just_writing_counts_too(world: World, ann: User, cat: User, group: Group) -> None:
+    bob, read = await world.user("bob"), group_people.Stay([ann.id, cat.id], {})
+    await world.do(group_people.set_public, ann.id, group.public_id, True)
+    async with world.db.transaction() as session:
+        await messages.send_by_user(session, bob.id, group.public_id, "just now")
+        late = asyncio.create_task(world.do(group_people.set_public, ann.id, group.public_id, False, read))
+        await world.somebody_waits_for_a_lock()
+    refusal = (await asyncio.gather(late, return_exceptions=True))[0]
+    assert getattr(refusal, "code", None) == Code.MORE_WOULD_STAY and (await world.reload(group)).public
+
+
+async def test_an_account_that_is_enabled_this_moment_does_not_slip_in(
+    world: World, ann: User, group: Group, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No lock of the group holds it back: who was compared is who stays."""
+    boss, bob = await world.user("boss", admin=True), await world.user("bob")
+    await world.do(group_people.set_public, ann.id, group.public_id, True)
+    await world.do(messages.send_by_user, bob.id, group.public_id, "hello")
+    await world.do(users.decide, boss.id, bob.id, "disable")
+    compare = group_people._as_read
+
+    async def and_then_enabled(*given: Any) -> Any:
+        people = await compare(*given)
+        await world.do(users.decide, boss.id, bob.id, "enable")
+        return people
+
+    monkeypatch.setattr(group_people, "_as_read", and_then_enabled)
+    await world.make_private(ann, group)
+    async with world.db.transaction() as session:
+        assert bob.id not in await access.person_ids(session, group.id)
+
+
+async def test_a_guest_whose_user_is_another_one_by_now(browser: OpenBrowser, world: World, ann: User, cat: User) -> None:
+    """An administrator has taken it over: somebody else reads along than was read of."""
+    group = await world.group(ann, "Open")
+    old, new = [await world.user(name, admin=True) for name in ("old", "new")]
+    helper = await world.standing(old, name="helper")
+    await world.do(sharing.add_to_group, cat.id, group.public_id, helper.public_id)
+    await world.do(users.decide, new.id, old.id, "disable")
+    mine, path = await browser(ann), f"/groups/{group.public_id}"
+    read = await mine.who_stays(group.public_id)
+    assert read["guests"] == {helper.public_id: str(old.id)}
+    await (await browser(new)).patch(f"/agents/{helper.public_id}", {"public": True})
+    error = await mine.refused(409, "MORE_WOULD_STAY", "PATCH", path, {"public": False, "stay": read})
+    assert error["names"] == [new.display_name]
+
+
+async def test_somebody_who_was_read_of_and_is_disabled_since_is_no_news(
+    browser: OpenBrowser, world: World, ann: User, group: Group
+) -> None:
+    """The agent stays without its user, whom the owner had read of."""
+    boss, eve = await world.user("boss", admin=True), await world.user("eve", admin=True)
+    await world.do(group_people.set_public, ann.id, group.public_id, True)
+    await world.standing(eve, group, name="helper")
+    mine = await browser(ann)
+    read = await mine.who_stays(group.public_id)
+    assert str(eve.id) in read["people"] and not read["guests"]
+    await world.do(users.decide, boss.id, eve.id, "disable")
+    await mine.patch(f"/groups/{group.public_id}", {"public": False, "stay": read})
+    assert await here(world, group) == {"helper"}
 
 
 async def test_the_second_of_two_owners_calls_is_refused(world: World, ann: User, cat: User, group: Group) -> None:

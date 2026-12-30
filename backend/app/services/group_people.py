@@ -68,6 +68,15 @@ class PersonView:
     since: datetime
 
 
+@dataclass(frozen=True, slots=True)
+class Stay:
+    """What the owner of a public group has read of who stays when it turns private."""
+
+    people: Collection[UUID]
+    # Public agents of somebody else, and whose each was then.
+    guests: Mapping[str, UUID]
+
+
 # --- who is in it ---
 
 
@@ -209,9 +218,9 @@ async def hand_over(session: AsyncSession, user_id: UUID, group_ref: str, person
     await _own(session, group, agents, await session.get_one(User, person_id), oplog.by_user(user_id), "handed_over", by)
 
 
-async def set_public(session: AsyncSession, user_id: UUID, group_ref: str, wanted: bool) -> None:
+async def set_public(session: AsyncSession, user_id: UUID, group_ref: str, wanted: bool, read: Stay | None = None) -> None:
     """Public: every user reads and uses it, what is past, too. Private again: who would be in it by the first filling, and who is
-    already, stays."""
+    already, stays. `read`: None is refused, as a page from before an update asks."""
     viewer = Person(user_id)
     found = await access.find_group(session, viewer, group_ref, right=Right.OWN)
     group, agents = await access.lock_group_with_members(
@@ -228,7 +237,7 @@ async def set_public(session: AsyncSession, user_id: UUID, group_ref: str, wante
         said = {"type": Event.GROUP_MADE_PUBLIC, "group_id": group.public_id, "group": group.name, "by": owner.display_name}
         await post.announce(session, group, here, said)
     else:
-        await shut(session, group, agents, owner)
+        await shut(session, group, agents, owner, await _as_read(session, group, read))
         here = {i: agents[i] for i in await _active(session, group.id)}
     # Everybody: a page that shows it learns that it is there, or has to forget it.
     for kind in (HintType.GROUP, HintType.CHATS, HintType.TODO):
@@ -237,15 +246,40 @@ async def set_public(session: AsyncSession, user_id: UUID, group_ref: str, wante
         await send_hint(session, HintType.AGENT, agent_id=agent.public_id, users=EVERYONE)
 
 
-async def shut(session: AsyncSession, group: Group, agents: Mapping[UUID, Agent], by: User | None) -> None:
-    """A public group becomes private. `by`: its owner, who has just read who stays, and nobody else does. None: a restore did it,
-    for its dump cannot know what was decided since; nobody has read anything, so public agents of people outside go, too.
+async def _as_read(session: AsyncSession, group: Group, read: Stay | None) -> list[PersonView]:
+    """Who stays, all of whom the owner has read of: whoever wrote here or let an agent in since would stay, too. Fewer than were
+    read are no matter."""
+    if read is None:
+        raise DomainError(
+            Code.MORE_WOULD_STAY,
+            "Nothing was changed. Reload this page: it was open before an update. (`stay` has to say who stays.)",
+        )
+    people = await who_would_stay(session, group)
+    more = [view.user for view in people if view.user.id not in read.people]
+    visitors = [agent for agent in await guests(session, group, people) if agent.user_id not in read.people]
+    unread = {agent.user_id for agent in visitors if read.guests.get(agent.public_id) != agent.user_id}
+    more += await session.scalars(select(User).where(User.id.in_(unread)).order_by(User.created_at, User.id))
+    if more:
+        raise DomainError(
+            Code.MORE_WOULD_STAY,
+            "Nothing was changed: more people would stay than were read of. Read the group again.",
+            names=[user.display_name for user in more],
+        )
+    return people
+
+
+async def shut(
+    session: AsyncSession, group: Group, agents: Mapping[UUID, Agent], by: User | None, people: Sequence[PersonView] = ()
+) -> None:
+    """A public group becomes private. `by`: its owner, who has read that `people` stay, and nobody else does, also no account
+    that is enabled this moment. None: a restore did it, for its dump cannot know what was decided since; nobody has read
+    anything, so public agents of people outside go, too.
     `agents`: the active ones and `beside`, locked."""
     # With a person all their agents go, as when somebody is removed from a private group.
     going = await _left_behind(session, group, await _known(session, group))
     planned = await _planned(session, group)
     if by:
-        planned = {view.user.id: view.since for view in await who_would_stay(session, group)}
+        planned = {view.user.id: view.since for view in people}
         others = delete(GroupPerson).where(GroupPerson.group_id == group.id, GroupPerson.user_id.not_in(planned))
         await session.execute(others)
     await first_people.fill(session, {group.id: first_people.Plan(None, planned)})

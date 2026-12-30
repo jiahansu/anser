@@ -427,7 +427,7 @@ describe('private groups in the mock', () => {
     const { world, chen, wu, open } = scene()
     world.join(open.id, world.addAgent('wu-1', 'codex', wu.email))
     expect(world.groupDetail(open.id, chen.id).people!.map(({ name }) => name)).toEqual(['chen', 'wu'])
-    world.setGroupPublic(chen.id, open.id, false)
+    world.makePrivate(chen.id, open.id)
     expect(refusal(() => world.groupDetail(open.id, world.userByEmail('lin@example.com')!.id))).toMatchObject(HIDDEN)
     expect(world.membersOf(open.id).map(({ name }) => name)).toContain('公用助理')
   })
@@ -478,13 +478,30 @@ describe('private groups in the mock', () => {
   it('made private by their owner are as the list said: its public agents are the owner\'s guests, a disabled account has no place', async () => {
     const { world, lin, chen, hsu, open, names, here } = await visited()
     const own = Object.keys(here()).filter((name) => !['公用助理', 'tsai-1', 'hsu-bot', 'wu-1'].includes(name))
-    world.setGroupPublic(chen.id, open.id, false)
+    world.makePrivate(chen.id, open.id)
     expect(here()).toEqual({ ...Object.fromEntries(own.filter((name) => world.named(name).owner === chen.id).map((name) => [name, 'chen'])), 公用助理: 'chen', 'tsai-1': 'chen', 'hsu-bot': 'chen' })
     expect(names()).toEqual([['chen'], undefined])
     world.decideUser(lin.id, hsu.id, 'enable')
     expect(refusal(() => world.groupDetail(open.id, hsu.id))).toMatchObject(HIDDEN)
     world.invite(chen.id, open.id, hsu.email)
     expect(names()[0]).toEqual(['chen', 'hsu'])
+  })
+
+  it('stay public when somebody would stay whom their owner has not read of', async () => {
+    const { world, chen, hsu, open } = await visited()
+    const { people, guests } = world.groupDetail(open.id, chen.id)
+    const read = { people: people!.map(({ id }) => id), guests: Object.fromEntries(guests!.map((id) => [id, world.agent(id).owner])) }
+    const MORE = { status: 409, code: 'MORE_WOULD_STAY' }
+    expect(refusal(() => world.setGroupPublic(chen.id, open.id, false))).toMatchObject(MORE)
+    expect(refusal(() => world.setGroupPublic(chen.id, open.id, false, { ...read, people: [] }))).toMatchObject({ ...MORE, extra: { names: ['chen'] } })
+    const others = Object.fromEntries(Object.entries(read.guests).filter(([, of]) => of !== hsu.id))
+    expect(refusal(() => world.setGroupPublic(chen.id, open.id, false, { ...read, guests: others }))).toMatchObject({ ...MORE, extra: { names: ['hsu'] } })
+    // The agent was read of, but as somebody else's.
+    const bot = Object.keys(read.guests).find((id) => !(id in others))!
+    expect(refusal(() => world.setGroupPublic(chen.id, open.id, false, { ...read, guests: { ...read.guests, [bot]: chen.id } }))).toMatchObject({ ...MORE, extra: { names: ['hsu'] } })
+    expect(world.group(open.id).public).toBe(true)
+    world.setGroupPublic(chen.id, open.id, false, { ...read, people: [...read.people, hsu.id] })
+    expect(world.group(open.id).public).toBe(false)
   })
 
   it('made private by a restore lose every public agent of an outsider, each with a line; a disabled account keeps its place', async () => {

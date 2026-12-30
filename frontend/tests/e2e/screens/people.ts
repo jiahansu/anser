@@ -100,6 +100,13 @@ export const screens: Screen[] = [
     await people(page).getByRole('checkbox').click()
     await opened(page, tr('people.private.title', { group: GROUP }))
   } },
+  { name: 'dialog-make-private-more', path: groupPath(WEB, '/info'), me: 'chen@example.com', before: known, after: async (page, mock) => {
+    await people(page).getByRole('checkbox').click()
+    await opened(page, tr('people.private.title', { group: WEB }))
+    await mock.do('sendFromUser', (await mock.do<'userByEmail', { id: string }>('userByEmail', 'tsai@example.com')).id, { group: (await mock.group(WEB)).id }, '深色模式我也看一下。')
+    await dialog(page).getByRole('button', { name: tr('people.private.action') }).click()
+    await expect(dialog(page).getByRole('alert')).toHaveText(tr('errors.MORE_WOULD_STAY', { names: 'tsai' }))
+  } },
   { name: 'dialog-leave', path: `/g/${API}/info`, me: 'chen@example.com', after: async (page) => {
     await people(page).getByRole('button', { name: tr('people.leave.action') }).click()
     await opened(page, tr('people.leave.title', { group: GROUP }))
@@ -121,7 +128,7 @@ export const screens: Screen[] = [
     await colleagues(mock, ['wu', 'tsai'])
     await mock.do('removePerson', await lin(mock), API, (await mock.user('wu@example.com')).id)
     await mock.do('setGroupPublic', await lin(mock), API, true)
-    await mock.do('setGroupPublic', await lin(mock), API, false)
+    await mock.do('makePrivate', await lin(mock), API)
     await mock.do('handOver', await lin(mock), API, (await mock.user('tsai@example.com')).id)
   } },
   { name: 'group-missing-unsent', path: `/g/${API}`, me: 'chen@example.com', typed: ['結帳頁我來改，今天下班前會好。'], after: async (page, mock) => {

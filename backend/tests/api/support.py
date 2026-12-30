@@ -117,6 +117,15 @@ class Browser:
     async def delete(self, path: str) -> None:
         await self._ok("DELETE", path)
 
+    async def who_stays(self, gid: str) -> dict[str, object]:
+        """What the owner of a public group reads before making it private, as the page sends it."""
+        found = await self.get(f"/groups/{gid}")
+        guests = {one["id"]: one["owner"]["id"] for one in found["members"] if one["id"] in found["guests"]}
+        return {"people": [one["id"] for one in found["people"]], "guests": guests}
+
+    async def make_private(self, gid: str) -> None:
+        await self.patch(f"/groups/{gid}", {"public": False, "stay": await self.who_stays(gid)})
+
     async def refused(self, status: int, code: str, method: str, path: str, body: object = None, **query: object) -> Any:
         """The error object."""
         response = await self.call(method, path, body, **query)

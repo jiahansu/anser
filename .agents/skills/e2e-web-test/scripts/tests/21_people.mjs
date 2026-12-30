@@ -24,11 +24,19 @@ const inside = async (which = group) => (await ana.web.get(`/groups/${which.id}`
 const letIn = (user) => ana.web.post(`/groups/${group.id}/people`, { email: user.email });
 const open = (page, user, which = group) => signInAs(page, user, `/g/${which.id}`);
 
+/** Its owner reads who stays, and confirms it. */
+async function makePrivate(user) {
+  const { public: open, people: all, members, guests } = await user.web.get(`/groups/${group.id}`);
+  if (!open) return;
+  const visiting = members.filter((one) => guests.includes(one.id)).map((one) => [one.id, one.owner.id]);
+  await user.web.patch(`/groups/${group.id}`, { public: false, stay: { people: all.map((one) => one.id), guests: Object.fromEntries(visiting) } });
+}
 /** Whatever an earlier sub-item left: private, ana's, with ben and his agent in it. */
 async function asItWas() {
   const now = await ana.web.raw("GET", `/groups/${group.id}`);
   if (now.body.owner?.id !== ana.id) await ben.web.patch(`/groups/${group.id}`, { owner_id: ana.id });
-  await ana.web.patch(`/groups/${group.id}`, { public: false, paused: false });
+  await makePrivate(ana);
+  await ana.web.patch(`/groups/${group.id}`, { paused: false });
   if (!(await inside()).includes(ben.name)) await letIn(ben);
   if (!(await ana.web.get(`/groups/${group.id}`)).members.some((one) => one.id === theirs.id)) {
     await theirs.join(group.id, ben.email, theirs.name);
@@ -305,7 +313,7 @@ export default {
     },
     {
       id: "21.10",
-      name: "公開群組 is asked first and opens it to everybody; 改回私人 names who stays, and the others lose it at once",
+      name: "公開群組 is asked first and opens it to everybody; 改回私人 names who stays, asks again when somebody came meanwhile, and the others lose it at once",
       async fn(page) {
         await asItWas();
         await open(page, ana);
@@ -331,7 +339,20 @@ export default {
           await box.click();
           await expect(dialog(page).getByRole("heading", { name: `把「${group.name}」改回私人？` })).toBeVisible();
           await expect(dialog(page).getByRole("listitem").filter({ hasText: ben.name })).toHaveCount(1);
-          await expect(dialog(page).getByRole("listitem").filter({ hasText: cho.name })).toHaveCount(0);
+          const herName = dialog(page).getByRole("listitem").filter({ hasText: cho.name });
+          await expect(herName).toHaveCount(0);
+
+          // She writes while the question stands there: not kept unseen.
+          await cho.web.post(`/groups/${group.id}/messages`, { text: `Just now ${s.tag}` });
+          await press(page, "改回私人").click();
+          await expect(dialog(page).getByRole("alert")).toHaveText(`還沒改回私人：改回後 ${cho.name} 也看得到這個群組。請再看一次名單。`);
+          await expect(herName).toHaveCount(1);
+          equal((await ana.web.get(`/groups/${group.id}`)).public, true, "still public");
+          const old = await ana.web.refused("PATCH", `/groups/${group.id}`, { public: false });
+          equal([old.status, old.code], [409, "MORE_WOULD_STAY"], "as a page from before the update asks");
+
+          await ana.web.delete(`/groups/${group.id}/people/${cho.id}`);
+          await expect(herName).toHaveCount(0);
           await press(page, "改回私人").click();
           await expect(main(hers).getByRole("alert")).toHaveText(GONE);
           await expect(entry(hers, group)).toHaveCount(0);
@@ -401,7 +422,7 @@ export default {
         await expect(people(page).getByRole("checkbox")).toHaveCount(0);
         equal((await ana.web.refused("PATCH", `/groups/${group.id}`, { public: false })).status, 403, "made private by the owner of before");
 
-        await cho.web.patch(`/groups/${group.id}`, { public: false });
+        await makePrivate(cho);
         equal((await ben.web.refused("GET", `/groups/${group.id}`)).status, 404, "read by him now that it is private");
         await expect(info(page).locator(".members li").filter({ hasText: theirs.name })).toHaveCount(0);
         equal((await members(ana)).includes(theirs.id), false, "his agent");

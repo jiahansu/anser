@@ -14,7 +14,7 @@ from sqlalchemy import func, select, update
 
 from app.errors import Code
 from app.models import Agent, Group, KeyLink, OpsStatus, User, WebSession
-from app.services import calls, connect_codes, group_people, groups, key_file, oplog, standing, users, web_sessions
+from app.services import calls, connect_codes, groups, key_file, oplog, standing, users, web_sessions
 from app.services.identity import Credentials
 from tests.support import World, refused
 
@@ -141,7 +141,7 @@ async def test_a_group_that_was_public_that_day_is_shut(world: World, dump: Call
     one, two = [await world.group(ann, name) for name in ("one", "two")]
     await world.group(ann, "private", private=True)
     load = await dump()
-    await world.do(group_people.set_public, ann.id, one.public_id, False)
+    await world.make_private(ann, one)
 
     ids = sorted([one.public_id, two.public_id])
     said = note(*ids)

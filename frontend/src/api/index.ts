@@ -28,6 +28,7 @@ import type {
   QuestionOut,
   SignInWay,
   StandingOut,
+  Stay,
   TodoOut,
   UploadOut,
   UserOut,
@@ -114,7 +115,8 @@ export const api = {
   /** Private, and the caller's own. */
   createGroup: (body: { name: string; icon?: GroupIcon | null; color?: GroupColor }) => http.post<GroupOut>('/groups', body),
   group: (gid: string) => http.get<GroupDetail>(`/groups/${enc(gid)}`),
-  /** All of it or nothing. Of a private group only its owner; `public` and `owner_id` (a person in it) of any group only its owner. */
+  /** All of it or nothing. Of a private group only its owner; `public` and `owner_id` (a person in it) of any group only its owner.
+      `public: false` with `stay`; 409 `MORE_WOULD_STAY` with `names` when somebody stays who is not in it. */
   updateGroup: (
     gid: string,
     patch: {
@@ -124,6 +126,7 @@ export const api = {
       lead_agent_id?: string | null
       paused?: boolean
       public?: boolean
+      stay?: Stay
       owner_id?: string
     },
   ) => http.patch(`/groups/${enc(gid)}`, patch),

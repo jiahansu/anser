@@ -1,6 +1,6 @@
 /** A refusal in the page's language (doc/architecture.md section 15): worded from `error.code` and the facts beside
     it. Texts: `errors` in the catalogues, one per code of `ERROR_CODES`, several where the facts tell cases apart. */
-import { LANGUAGES, locale, t, tCode } from './index.ts'
+import { LANGUAGES, list, locale, t, tCode } from './index.ts'
 
 type Facts = Record<string, unknown>
 
@@ -37,6 +37,8 @@ function worded(code: string, facts: Facts): string | undefined {
       const n = count(facts.limit)
       return n === null ? undefined : t('errors.TOO_MANY_DOMAINS', { n })
     }
+    case 'MORE_WOULD_STAY':
+      return Array.isArray(facts.names) && facts.names.length ? t('errors.MORE_WOULD_STAY', { names: list(facts.names.map(String)) }) : undefined
     case 'NAME_TAKEN': {
       const { group, agent, own_name: own, way_out: way } = facts
       if (typeof group !== 'string' || typeof agent !== 'string') return t('errors.NAME_TAKEN.other')

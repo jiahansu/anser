@@ -174,7 +174,7 @@ async def test_whoever_was_removed_stays_out(browser: OpenBrowser, world: World,
     # A public group is still everybody's.
     await world.do(messages.send_by_user, cat.id, gid, "here again")
     assert await names(mine, group) == ["Ann", "Cat"]
-    await mine.patch(f"/groups/{gid}", {"public": False})
+    await mine.make_private(gid)
     assert await names(mine, group) == ["Ann", "Cat"] and await here(world, group) == set()
     assert ("kicked", "out") in await told(world, dans)
 
@@ -202,7 +202,7 @@ async def test_who_is_out_does_not_read_on_through_a_public_agent(
     assert (await (await browser(bob)).get(f"/groups/{gid}"))["guests"] is None
     assert await here(world, group) == {"Dans", "Eves"}
     if by == "owner":
-        await mine.patch(f"/groups/{gid}", {"public": False})
+        await mine.make_private(gid)
     else:
         await loaded(world, group)
         await first_people.finish_restore(world.db)
@@ -223,7 +223,7 @@ async def test_who_is_out_and_whose_agent_somebody_brings_in_after_that(browser:
     await mine.delete(f"/groups/{gid}/people/{dan.id}")
     await world.do(sharing.add_to_group, ann.id, gid, dans.public_id)
     assert (await mine.get(f"/groups/{gid}"))["guests"] == [dans.public_id]
-    await mine.patch(f"/groups/{gid}", {"public": False})
+    await mine.make_private(gid)
     assert await here(world, group) == {"dans"}
 
 
@@ -240,7 +240,7 @@ async def test_an_agent_without_a_session_whose_users_account_ended(
     mine = await browser(ann)
     shown = await mine.get(f"/groups/{gid}")
     assert ([one["name"] for one in shown["people"]], shown["guests"]) == (["Ann"], [helper.public_id])
-    await mine.patch(f"/groups/{gid}", {"public": False})
+    await mine.make_private(gid)
     assert await here(world, group) == {"helper"}
     # The list was all: once enabled, the owner invites again.
     await world.do(users.decide, boss.id, other.id, "enable")
@@ -259,7 +259,7 @@ async def test_whoever_was_in_it_before_and_is_disabled_now_has_no_place_either(
     await mine.patch(f"/groups/{gid}", {"public": True})
     await world.do(users.decide, boss.id, bob.id, "disable")
     assert await names(mine, group) == ["Ann"]
-    await mine.patch(f"/groups/{gid}", {"public": False})
+    await mine.make_private(gid)
     await world.do(users.decide, boss.id, bob.id, "enable")
     await (await browser(bob)).refused(404, "GROUP_NOT_FOUND", "GET", f"/groups/{gid}")
 
@@ -313,7 +313,7 @@ async def test_the_agent_of_somebody_inside_is_theirs_whoever_brought_it_in(
         await world.do(messages.send_by_user, bob.id, gid, "hello")
         await world.do(sharing.add_to_group, cat.id, gid, bobs.public_id)
         await world.do(users.decide, boss.id, cat.id, "disable")
-        await world.do(group_people.set_public, ann.id, gid, False)
+        await world.make_private(ann, group)
     await world.do(users.decide, boss.id, ann.id, "disable")
     assert await owner(world, group) == "Bob" and await here(world, group) == {"bobs"}
 
@@ -333,7 +333,7 @@ async def test_an_agent_that_leaves_while_the_group_turns_private(
         return set()
 
     monkeypatch.setattr(group_people, "beside", nobody)
-    await world.do(group_people.set_public, ann.id, group.public_id, False)
+    await world.make_private(ann, group)
     assert [row.state for row in await world.inbox_rows(cats) if row.state != "acked"] == []
 
 
@@ -347,7 +347,7 @@ async def test_an_agent_that_had_left_keeps_nothing_unread(world: World, ann: Us
     async with world.db.transaction() as session:
         await session.execute(update(Membership).where(Membership.agent_id == cats.id).values(status="left"))
     assert await world.do(inbox.unread, cats.id) == inbox.Unread(1, 1)
-    await world.do(group_people.set_public, ann.id, group.public_id, False)
+    await world.make_private(ann, group)
     assert await world.do(inbox.unread, cats.id) == inbox.Unread(0, 0)
     assert [row.state for row in await world.inbox_rows(cats) if row.state != "acked"] == []
 

@@ -2,9 +2,9 @@
 /** Who sees the group, and for its owner the ways to change that. What only the owner may do is not shown to anybody else.
     Leaving is asked by the pane: this part goes away with the group. */
 import { computed, nextTick, ref, watch } from 'vue'
-import { errorText } from '../api/client.ts'
+import { ApiError, errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
-import type { GroupDetail, InvitationOut, UserRef } from '../api/types.ts'
+import type { GroupDetail, InvitationOut, Stay, UserRef } from '../api/types.ts'
 import { list, t } from '../i18n/index.ts'
 import { agentsOf, isOwner } from '../lib/format.ts'
 import { toast } from '../lib/toast.ts'
@@ -114,15 +114,33 @@ const newcomer = computed(() => {
   return written.findLast(({ sender }) => sender.type === 'user' && !stay.value.some((user) => user.id === sender.id))?.id
 })
 watch(newcomer, (id) => void (id && directory.loadGroup(props.group.id).catch(() => undefined)))
+/** As they stood there to be read: whoever comes into the open dialog may go unseen. */
+let named: Stay = { people: [], guests: {} }
+const staying = (): Stay => ({ people: stay.value.map(({ id }) => id), guests: Object.fromEntries(guests.value.map(({ id, owner }) => [id, owner.id])) })
+let asking = false
 async function askPublic(): Promise<void> {
+  // Pressed twice: the later answer must not count as read.
+  if (asking || opening.value) return
   const before = props.group.public
+  asking = true
   // Whoever wrote here stays, and that may be more people than when the group was read.
-  if ((before && !(await read())) || !mine.value || props.group.public !== before) return
+  const known = !before || (await read())
+  asking = false
+  if (!known || !mine.value || props.group.public !== before) return
   wasPublic.value = before
+  named = staying()
   opening.value = true
 }
 async function setPublic(): Promise<void> {
-  await api.updateGroup(props.group.id, { public: !wasPublic.value })
+  try {
+    await api.updateGroup(props.group.id, wasPublic.value ? { public: false, stay: named } : { public: true })
+  } catch (reason) {
+    if (reason instanceof ApiError && reason.code === 'MORE_WOULD_STAY') {
+      await directory.loadGroup(props.group.id).catch(() => undefined)
+      named = staying()
+    }
+    throw reason
+  }
   void toast(t(wasPublic.value ? 'people.private.done' : 'people.public.done'))
   await props.reload()
 }

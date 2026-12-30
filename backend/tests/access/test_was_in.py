@@ -222,7 +222,7 @@ async def test_an_agent_without_a_session_hears_that_it_is_out_and_nothing_else(
     else:
         await world.do(sharing.take_out, ann.id if how == "taken out" else boss.id, group.public_id, robot.public_id)
     if how == "taken out while public":
-        await world.do(group_people.set_public, ann.id, group.public_id, False)
+        await world.make_private(ann, group)
     await world.do(groups.rename, ann.id, group.public_id, f"{MARK} afterwards")
     await world.do(messages.announce_by_user, ann.id, group.public_id, f"{MARK}: a rule afterwards", None)
     cli = clients.hermes(url, http, robot.key)

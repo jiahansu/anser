@@ -56,6 +56,68 @@ test.describe('the owner of a public group', () => {
     await expect(dialog(page)).toHaveCount(0)
   })
 
+  for (const heard of [true, false]) {
+    test(`keeps nobody in it whom the open question did not name, whether the page ${heard ? 'heard' : 'has not heard'} of them`, async ({ page, mock }) => {
+      await colleagues(mock)
+      await outsider(mock)
+      const [open, chen] = [await gid(mock, WEB), await uid(mock, 'chen')]
+      if (!heard) await deaf(page)
+      await page.goto(`/g/${open}/info`)
+      await people(page).getByRole('checkbox', { name: '公開群組' }).click()
+      await opened(page, `把「${WEB}」改回私人？`)
+      const [names, confirm] = [dialog(page).getByRole('listitem'), dialog(page).getByRole('button', { name: '改回私人' })]
+      const wu = names.filter({ hasText: 'wu@example.com' })
+      await expect(wu).toHaveCount(0)
+      await mock.do('sendFromUser', await uid(mock, 'wu'), { group: open }, '我也看一下。')
+      await mock.do('addMember', chen, open, (await mock.agent('codex-翻譯')).id)
+      // A name that comes into the list may go unread, too.
+      if (heard) await expect(wu).toBeVisible()
+
+      await confirm.click()
+      await expect(dialog(page).getByRole('alert')).toHaveText('還沒改回私人：改回後 wu、tsai 也看得到這個群組。請再看一次名單。')
+      await expect(wu).toBeVisible()
+      await expect(names.filter({ hasText: 'codex-翻譯（tsai）' })).toBeVisible()
+      expect((await mock.group(WEB)).public).toBe(true)
+
+      // Fewer by now: what was read of them is enough.
+      await mock.do('removePerson', chen, open, await uid(mock, 'wu'))
+      await confirm.click()
+      await expect(toast(page)).toContainText('群組已改回私人')
+      await expect(dialog(page)).toHaveCount(0)
+      expect((await mock.group(WEB)).public).toBe(false)
+    })
+  }
+
+  test('pressing the box twice asks once, and whoever comes after the question is no less new', async ({ page, mock }) => {
+    await colleagues(mock)
+    const open = await gid(mock, WEB)
+    await deaf(page)
+    await page.goto(`/g/${open}/info`)
+    const box = people(page).getByRole('checkbox', { name: '公開群組' })
+    await expect(box).toBeChecked()
+    await atRest(page)
+    // The first answer comes only after the second press.
+    let [asked, answer] = [0, () => {}]
+    const pressed = new Promise<void>((resolve) => (answer = resolve))
+    await page.route(`**/api/groups/${open}`, async (route) => {
+      if (route.request().method() === 'GET' && ++asked === 1) await pressed
+      await route.fallback()
+    })
+    await box.click()
+    await expect.poll(() => asked).toBe(1)
+    await box.click()
+    answer()
+    await opened(page, `把「${WEB}」改回私人？`)
+    await atRest(page)
+    expect(asked).toBe(1)
+    await mock.do('sendFromUser', await uid(mock, 'wu'), { group: open }, '我也看一下。')
+    await dialog(page).getByRole('button', { name: '改回私人' }).click()
+    await expect(dialog(page).getByRole('alert')).toContainText('改回後 wu 也看得到')
+    await dialog(page).getByRole('button', { name: '取消' }).click()
+    await expect(dialog(page)).toHaveCount(0)
+    expect((await mock.group(WEB)).public).toBe(true)
+  })
+
   test('takes people off its list and hands it over; before, it is said what that means in a public one', async ({ page, mock }) => {
     await colleagues(mock)
     const [open, lin] = [await gid(mock, WEB), await uid(mock, 'lin')]
@@ -102,7 +164,7 @@ test.describe('the owner of a public group', () => {
     await page.goto(`/g/${open}/info`)
     await choose(page, 'wu', '把 wu 移出')
     await opened(page, `把 wu 移出「${WEB}」？`)
-    await mock.do('setGroupPublic', await uid(mock, 'chen'), open, false)
+    await mock.do('makePrivate', await uid(mock, 'chen'), open)
     await expect(dialog(page)).toHaveCount(0)
     await choose(page, 'wu', '把 wu 移出')
     await expect(dialog(page)).toContainText('wu 會馬上看不到這個群組。')
@@ -116,7 +178,7 @@ test.describe('the owner of a public group', () => {
     await page.goto(`/g/${open}/info`)
     await expect(people(page).getByRole('listitem').filter({ hasText: 'wu' })).toBeVisible()
     await atRest(page)
-    await mock.do('setGroupPublic', await uid(mock, 'chen'), open, false)
+    await mock.do('makePrivate', await uid(mock, 'chen'), open)
     await choose(page, 'wu', '把 wu 移出')
     await expect(dialog(page)).toContainText('wu 會馬上看不到這個群組。')
     await dialog(page).getByRole('button', { name: '取消' }).click()

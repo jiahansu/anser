@@ -72,6 +72,7 @@ const CASES: [string, Facts, string, string][] = [
   ['GROUP_NOT_FOUND', {}, '找不到這個群組。可能已經刪除，或你不在群組裡。', 'This group cannot be found. It may have been deleted, or you are not in it.'],
   ['GROUP_NOT_EMPTY', {}, '群組裡還有 agent 或待核准的申請，全部離開後才能刪除。', 'The group still has agents or requests waiting for approval. It can be deleted once all of them are gone.'],
   ['OWNER_STAYS', {}, '擁有者不能離開群組：請先把群組交給別人。', 'The owner cannot leave the group. Hand it over to somebody first.'],
+  ['MORE_WOULD_STAY', { names: ['wu', 'tsai'] }, '還沒改回私人：改回後 wu、tsai 也看得到這個群組。請再看一次名單。', 'Still public, because more people would stay: wu, tsai. Look at the list again.'],
   ['PERSON_NOT_FOUND', {}, '這個人不在群組裡了。', 'This person is no longer in the group.'],
   ['ANNOUNCEMENT_CHANGED', {}, '你編輯的時候，有人改了公告。沒有發布，請先看過現在的公告。', 'Somebody changed the announcement while you were editing. Yours was not published: look at the present one first.'],
   ['NOT_A_MEMBER', {}, '這個 agent 不在群組裡。', 'This agent is not in the group.'],

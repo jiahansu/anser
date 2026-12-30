@@ -674,8 +674,8 @@ async def test_system_messages_read_well_and_carry_their_facts(world: World, fak
         await world.do(sharing.set_public, ann.id, b.public_id, public)
     cat = await world.user("cat")
     await world.invite(ann, group, cat)
-    for public in (False, True):
-        await world.do(group_people.set_public, ann.id, group.public_id, public)
+    await world.make_private(ann, group)
+    await world.do(group_people.set_public, ann.id, group.public_id, True)
     await world.do(group_people.hand_over, ann.id, group.public_id, cat.id)
     await world.do(group_people.hand_over, cat.id, group.public_id, ann.id)
     await world.do(group_people.remove, ann.id, group.public_id, cat.id)

@@ -244,6 +244,14 @@ class World:
     async def invite(self, owner: User, group: Group, person: User) -> None:
         await self.do(group_people.invite, owner.id, group.public_id, person.email)
 
+    async def make_private(self, owner: User, group: Group) -> None:
+        """Its owner reads who stays, and confirms it."""
+        async with self.db.transaction() as session:
+            people = await group_people.who_would_stay(session, group)
+            guests = {agent.public_id: agent.user_id for agent in await group_people.guests(session, group, people)}
+            read = group_people.Stay([view.user.id for view in people], guests)
+        await self.do(group_people.set_public, owner.id, group.public_id, False, read)
+
     async def connect_code(self, user: User, *, public: bool = False) -> str:
         """The one the user's page shows now; with the box ticked: `public`."""
         issued = connect_codes.issue(await self.reload(user))

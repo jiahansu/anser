@@ -36,9 +36,16 @@ class NewGroup(Body):
     color: str | None = None
 
 
+class Stay(Body):
+    """Of the group as its owner read it: the ids in `people`; of each agent in `guests` its id and its user's."""
+
+    people: list[UUID]
+    guests: dict[str, UUID]
+
+
 class GroupChange(Body):
     """Only what is sent changes, all of it or nothing; `lead_agent_id: null` clears the lead, `icon: null` brings back the
-    letters of the name. Any `icon` ends the group's own picture."""
+    letters of the name. Any `icon` ends the group's own picture. A public group is made private with `stay`."""
 
     name: str | None = None
     icon: str | None = None
@@ -46,6 +53,7 @@ class GroupChange(Body):
     lead_agent_id: str | None = None
     paused: bool | None = None
     public: bool | None = None
+    stay: Stay | None = None
     owner_id: UUID | None = None
 
 
@@ -112,7 +120,8 @@ async def change(me: Me, gid: GroupId, body: GroupChange, session: Session) -> N
     if body.paused is not None:
         await groups.set_paused(session, me.id, gid, body.paused)
     if body.public is not None:
-        await group_people.set_public(session, me.id, gid, body.public)
+        read = group_people.Stay(body.stay.people, body.stay.guests) if body.stay else None
+        await group_people.set_public(session, me.id, gid, body.public, read)
     if body.owner_id is not None:
         # The last: afterwards the caller may do none of the others.
         await group_people.hand_over(session, me.id, gid, body.owner_id)
