@@ -1730,11 +1730,11 @@ Expect: ben reads 「請擁有者（ana）恢復。」 above the chat, without a
 
 #### 21.10 公開群組, and private again
 Expect: the box is off; asked first, that everybody sees earlier messages too; then 「所有人都看得到」 and the mark 「公開」, for ana with everybody who stays when it is private
-again; cho finds it in the list without an invitation, reads whose it is and no other name, may pause it, not delete it. Back: the names of
-who stays, and 「已邀請的人，登入後也看得到，包括以前的訊息：」 with the address that ana invited meanwhile. cho writes while the question stands there:
-「還沒改回私人：改回後 cho 也看得到這個群組。請再看一次名單。」, she is on the list, it is still public; a request without `stay` gets 409
-`MORE_WOULD_STAY`. Taken off the list, the same press makes it private; cho's open page loses it at once, ben stays; the address is on ana's list
-and is taken back there.
+again; cho finds it in the list without an invitation, reads whose it is and no other name, may pause it, not delete it. ana invites an
+address without an account: on her list, not counted, not on cho's. Back: the names of who stays, and 「已邀請的人，登入後也看得到，包括以前的訊息：」
+with that address. cho writes while the question stands there: 「還沒改回私人：改回後 cho 也看得到這個群組。請再看一次名單。」, she is on the list,
+it is still public; a request without `stay` gets 409 `MORE_WOULD_STAY`. Taken off the list, the same press makes it private; cho's open page
+loses it at once, ben stays; the address is on ana's list and is taken back there.
 
 #### 21.11 A public agent of somebody outside
 Expect: ben is offered his own agents alone, public or not; for ana the dialog says that its user will read along, by name; brought in, it reads the group.

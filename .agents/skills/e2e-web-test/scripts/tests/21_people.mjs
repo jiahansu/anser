@@ -329,13 +329,17 @@ export default {
         await expect(people(page).getByRole("listitem")).toHaveCount((await inside()).length);
         await expect(people(page)).toContainText("改回私人時會留下。");
         const waits = `waits.${s.tag}@example.com`;
+        const count = await people(page).getByText("改回私人時會留下。").textContent();
         await ana.web.post(`/groups/${group.id}/people`, { email: waits });
+        await expect(person(page, waits)).toContainText("還沒開始使用雁書");
+        await expect(people(page)).toContainText(count);
         await elsewhere(page, cho, async (hers) => {
           await expect(entry(hers, group)).toContainText("公開");
           await expect(bubble(hers, PAST)).toBeVisible();
           await expect(info(hers).getByRole("button", { name: "暫停群組" })).toBeVisible();
           await expect(info(hers).getByRole("button", { name: "刪除群組" })).toHaveCount(0);
           await expect(people(hers).getByRole("listitem")).toHaveCount(1);
+          await expect(people(hers)).not.toContainText(waits);
           await expect(people(hers).getByRole("button")).toHaveCount(0);
           equal((await cho.web.refused("DELETE", `/groups/${group.id}`)).status, 403, "deleted by her through the API");
           await box.click();

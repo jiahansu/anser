@@ -40,7 +40,7 @@ interface Row {
 const rows = computed<Row[]>(() => {
   const { owner, public: open } = props.group
   const people = open && !stay.value.length ? (owner ? [owner] : []) : stay.value
-  return [...people.map((user) => ({ key: user.id, user })), ...(open ? [] : waiting.value).map((one) => ({ key: one.id, invited: one }))]
+  return [...people.map((user) => ({ key: user.id, user })), ...waiting.value.map((one) => ({ key: one.id, invited: one }))]
 })
 const parts = computed(() => (rows.value.length > SHOWN ? [rows.value.slice(0, SHOWN), rows.value.slice(SHOWN)] : [rows.value]))
 const unfolded = ref(false)
@@ -175,7 +175,7 @@ async function uninvite(one: InvitationOut): Promise<void> {
   <section class="people" :aria-label="t('people.aria')">
     <h3 ref="heading" tabindex="-1">{{ group.public ? t('people.everybody') : t('people.count', { n: stay.length }) }}</h3>
     <button v-if="mine && !group.public" type="button" class="btn" @click="inviting = true">{{ t('common.action.inviteColleague') }}</button>
-    <p v-if="group.public && rows.length > 1" class="small muted">{{ t('people.inside', { n: rows.length }) }}</p>
+    <p v-if="group.public && stay.length > 1" class="small muted">{{ t('people.inside', { n: stay.length }) }}</p>
     <component :is="k ? FoldBox : 'div'" v-for="(part, k) in parts" :key="k" v-bind="k ? { label: t('people.others', { n: part.length }), open: unfolded, 'onUpdate:open': (now: boolean) => (unfolded = now) } : {}">
       <ul>
         <li v-for="row in part" :key="row.key" class="row">

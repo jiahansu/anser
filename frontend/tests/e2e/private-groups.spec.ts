@@ -296,6 +296,41 @@ test('a public group is marked and everybody\'s; back to private it says who sta
   await theirs.context().close()
 })
 
+test('the owner alone sees who is still invited to a public group, and takes that back before making it private', async ({ page, mock, browser, baseURL, viewport }) => {
+  await colleagues(mock)
+  const [lin, wu] = [await id(mock, 'lin'), await id(mock, 'wu')]
+  await mock.do('setGroupPublic', lin, API, true)
+  await mock.do('removePerson', lin, API, await id(mock, 'chen'))
+  for (const name of ['dora', 'emil']) await mock.do('invite', lin, API, `${name}@example.com`)
+  await page.goto(`/g/${API}/info`)
+  const [card, rows, count] = [people(page), people(page).getByRole('listitem'), people(page).getByText('改回私人時會留下')]
+  await expect(rows).toHaveText([/^lin（你）擁有者/, /^dora@example\.com還沒開始使用雁書/, /^emil@example\.com還沒開始使用雁書/])
+  // Who is not there yet is not counted: lin is alone.
+  await expect(count).toHaveCount(0)
+  await mock.do('sendFromUser', wu, { group: API }, '我也看一下。')
+  await expect(rows).toHaveCount(4)
+  await expect(count).toHaveText('群組裡有 2 個人，改回私人時會留下。')
+  const theirs = await as('wu', mock, browser, baseURL!, viewport!)
+  await theirs.goto(`/g/${API}/info`)
+  await expect(people(theirs).getByRole('listitem')).toHaveText([/^lin擁有者/])
+
+  await person(page, 'dora@example.com', '取消邀請：dora@example.com')
+  await expect(rows).toHaveText([/^lin/, /^wu/, /^emil@example\.com/])
+  await card.getByRole('checkbox', { name: '公開群組' }).click()
+  await opened(page, `把「${GROUP}」改回私人？`)
+  const names = dialog(page).getByRole('listitem')
+  await expect(names.filter({ hasText: 'emil@example.com' })).toBeVisible()
+  await expect(names.filter({ hasText: 'dora@example.com' })).toHaveCount(0)
+  // Taken back in another window: the open question follows.
+  await mock.do('withdrawInvitation', lin, API, (await mock.do<'groupDetail', { invited: { id: string }[] }>('groupDetail', API, lin)).invited[0]!.id)
+  await expect(dialog(page)).not.toContainText('已邀請的人')
+  await expect(names.filter({ hasText: 'emil@example.com' })).toHaveCount(0)
+  await dialog(page).getByRole('button', { name: '改回私人' }).click()
+  await expect(page.locator('ion-toast').last()).toContainText('群組已改回私人')
+  await expect(rows).toHaveText([/^lin/, /^wu/])
+  await theirs.context().close()
+})
+
 test('a public agent of an outsider: its user will read along, and that is said', async ({ page, mock }) => {
   await colleagues(mock)
   await outsider(mock)
