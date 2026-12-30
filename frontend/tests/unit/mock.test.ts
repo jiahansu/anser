@@ -503,7 +503,7 @@ describe('private groups in the mock', () => {
     world.invite(chen.id, open.id, 'dora@example.com')
     expect(refusal(() => world.setGroupPublic(chen.id, open.id, false, read))).toMatchObject({ ...MORE, extra: { names: ['dora@example.com'] } })
     const older = { people: read.people, guests: read.guests } as Parameters<typeof world.setGroupPublic>[3]
-    expect(refusal(() => world.setGroupPublic(chen.id, open.id, false, older))).toMatchObject({ ...MORE, extra: {} })
+    expect(refusal(() => world.setGroupPublic(chen.id, open.id, false, older))).toEqual({ ...MORE, extra: {} })
     expect(world.group(open.id).public).toBe(true)
     read.invited = world.groupDetail(open.id, chen.id).invited!.map(({ id }) => id)
     world.setGroupPublic(chen.id, open.id, false, { ...read, people: [...read.people, hsu.id] })
