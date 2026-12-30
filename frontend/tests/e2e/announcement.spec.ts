@@ -115,6 +115,32 @@ test('nobody sees it, so it is not in it', async ({ page, mock }) => {
   expect(announcement.text).toBe('1 月 9 日上線\n\n先跑測試')
 })
 
+test('what happens while the group is read for the first time is not missed', async ({ page, mock }) => {
+  let begun = () => {}
+  const reading = new Promise<void>((resolve) => (begun = resolve))
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  let reads = 0
+  await page.route(`**/api/groups/${API}`, async (route) => {
+    const response = await route.fetch()
+    if (reads++ === 0) {
+      begun()
+      await held
+    }
+    await route.fulfill({ response })
+  })
+  const live = page.waitForResponse('**/api/events*')
+  await page.goto(`/g/${API}`)
+  await Promise.all([reading, live])
+  await announceIn(mock, API, '1 月 8 日上線')
+  await mock.do('pause', API, (await mock.user('lin@example.com')).id)
+  // The hints are there before the answer is.
+  await expect(main(page).getByRole('log')).toContainText('更新了公告')
+  answer()
+  await expect(bar(page)).toContainText('1 月 8 日上線')
+  await expect(main(page).getByRole('region', { name: '群組已暫停' })).toBeVisible()
+})
+
 test('a good version is found again behind any number of others', async ({ page, mock }) => {
   test.slow()
   await announceIn(mock, API, '第零版')

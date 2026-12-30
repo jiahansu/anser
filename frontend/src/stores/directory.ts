@@ -4,7 +4,7 @@ import { ApiError, errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
 import type { AgentDetail, AgentOut, GroupDetail, StandingOut, UserRef } from '../api/types.ts'
 import { byName, locale } from '../i18n/index.ts'
-import { coalesce } from '../lib/coalesce.ts'
+import { coalesce, type Coalesced } from '../lib/coalesce.ts'
 import { current } from '../lib/lost.ts'
 import { useChats } from './chats.ts'
 import { useDrafts } from './drafts.ts'
@@ -24,7 +24,7 @@ export const useDirectory = defineStore('directory', () => {
   const standing = ref<StandingOut[] | null>(null)
   /** Read one by one. Only these say where an agent runs. */
   const single = reactive(new Map<string, AgentDetail>())
-  const loaders = new Map<string, () => Promise<void>>()
+  const loaders = new Map<string, Coalesced>()
   /** Why `g:<id>` or `a:<id>` could not be read, for panes that only show it. */
   const failures = reactive(new Map<string, string>())
   /** What each of them words: kept, so that the sentences follow a change of language. */
@@ -68,18 +68,26 @@ export const useDirectory = defineStore('directory', () => {
     return loader()
   }
 
+  /** The ids in `known`, and those that are being read, the first time too: of these a hint would be missed. */
+  const reached = (kind: 'g:' | 'a:', known: string[]): string[] => {
+    const first = [...loaders].filter(([key, load]) => key.startsWith(kind) && load.busy()).map(([key]) => key.slice(kind.length))
+    return [...new Set([...known, ...first])]
+  }
+
   async function readGroup(id: string): Promise<void> {
     groups.set(id, await current(() => api.group(id)))
     if (lost.delete(id)) useDrafts().regain(id)
   }
   const loadGroup = (id: string) => once(`g:${id}`, () => readGroup(id), () => forgetGroup(id))
+  /** The groups that were opened, or of those only `id`. A lost one too: this user may have been let in (again). */
+  const reloadGroups = (id?: string): Promise<void>[] => reached('g:', [...groups.keys(), ...lost]).filter((key) => !id || key === id).map(loadGroup)
   const loadAgent = (id: string) => once(`a:${id}`, async () => void single.set(id, await current(() => api.agent(id))), () => single.delete(id))
   /** Every list that was read, and the agents read one by one, or of those only `id`. */
   const reloadAgents = (id?: string): Promise<void>[] => [
-    ...(agents.value ? [loadAgents()] : []),
-    ...(everyone.value ? [loadEveryone()] : []),
-    ...(standing.value ? [loadStanding()] : []),
-    ...[...single.keys()].filter((key) => !id || key === id).map(loadAgent),
+    ...(agents.value || loadAgents.busy() ? [loadAgents()] : []),
+    ...(everyone.value || loadEveryone.busy() ? [loadEveryone()] : []),
+    ...(standing.value || loadStanding.busy() ? [loadStanding()] : []),
+    ...reached('a:', [...single.keys()]).filter((key) => !id || key === id).map(loadAgent),
   ]
 
   const listed = computed(
@@ -130,5 +138,5 @@ export const useDirectory = defineStore('directory', () => {
     reasons.clear()
   }
 
-  return { agents, everyone, groups, lost, standing, single, failures, owners, agent, isPublic, setPaused, agentChanged, loadAgents, loadEveryone, loadStanding, loadGroup, loadAgent, reloadAgents, lose, reset }
+  return { agents, everyone, groups, lost, standing, single, failures, owners, agent, isPublic, setPaused, agentChanged, loadAgents, loadEveryone, loadStanding, loadGroup, reloadGroups, loadAgent, reloadAgents, lose, reset }
 })

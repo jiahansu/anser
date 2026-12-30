@@ -5,6 +5,7 @@ import type { ChatsOut, MeOut, MessageOut, MessagePage, SignInWay } from '../../
 import { useChats } from '../../src/stores/chats.ts'
 import { useDirectory } from '../../src/stores/directory.ts'
 import { useDrafts } from '../../src/stores/drafts.ts'
+import { forgetGroup } from '../../src/stores/forget.ts'
 import { useLive } from '../../src/stores/live.ts'
 import { browser, useSession } from '../../src/stores/session.ts'
 import { mergeMessages, useThreads } from '../../src/stores/threads.ts'
@@ -453,6 +454,89 @@ describe('live hints', () => {
     await first
     await settle()
     expect(threads.thread('g:g-1').items.at(-1)!.text).toBe('meanwhile')
+  })
+  /** The first read of a group and an agent stands still until `answer`, with what the server knew at its beginning. */
+  async function firstRead(now: { name: string; status?: number }) {
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    let reads = 0
+    const read = (made: () => object) => async () => {
+      const [status, body] = [now.status, made()]
+      if (reads++ === 0) await held
+      return status ? new Reply(status, { error: { code: status === 404 ? 'GROUP_NOT_FOUND' : 'UNAVAILABLE', message: '' } }) : body
+    }
+    const seen = fakeFetch({
+      'GET /me': () => me,
+      'GET /chats': noChats,
+      'GET /todo': () => todo(),
+      'GET /standing-agents': () => ({ items: [], next: null }),
+      'GET /groups/g-1': read(() => ({ ...group('g-1', { name: now.name }), members: [] })),
+      'GET /agents/a-1': read(() => ({ ...agent('a-1'), name: now.name })),
+      'GET /agents': read(() => ({ items: [{ ...agent('a-1'), name: now.name }], next: null })),
+    })
+    await useSession().load()
+    seen.calls.length = 0
+    return { answer, of: (path: string) => seen.calls.filter((call) => call === `GET ${path}`).length }
+  }
+  it('reach a group that is read for the first time: once more after it, however many they are', async () => {
+    const now = { name: 'before' }
+    const { answer, of } = await firstRead(now)
+    const first = useDirectory().loadGroup('g-1')
+    await settle()
+    now.name = 'after'
+    for (let n = 0; n < 5; n++) useLive().handle({ type: 'group', group_id: 'g-1' })
+    useLive().handle({ type: 'group', group_id: 'g-other' })
+    answer()
+    await first
+    await settle()
+    expect(useDirectory().groups.get('g-1')!.name).toBe('after')
+    expect([of('/groups/g-1'), of('/groups/g-other')]).toEqual([2, 0])
+  })
+  it('reach an agent, and the list of the agents, read for the first time', async () => {
+    for (const [path, load, name] of [
+      ['/agents/a-1', () => useDirectory().loadAgent('a-1'), () => useDirectory().single.get('a-1')?.name],
+      ['/agents', () => useDirectory().loadAgents(), () => useDirectory().agents?.[0]?.name],
+    ] as const) {
+      setActivePinia(createPinia())
+      const now = { name: 'before' }
+      const { answer, of } = await firstRead(now)
+      const first = load()
+      await settle()
+      now.name = 'after'
+      useLive().handle({ type: 'agent', agent_id: 'a-1' })
+      answer()
+      await first
+      await settle()
+      expect([path, name(), of(path)]).toEqual([path, 'after', 2])
+    }
+  })
+  it('bring no group back that is lost while it is read for the first time', async () => {
+    for (const left of [false, true]) {
+      setActivePinia(createPinia())
+      const now: { name: string; status?: number } = { name: 'before' }
+      const { answer, of } = await firstRead(now)
+      const first = useDirectory().loadGroup('g-1').catch(() => undefined)
+      await settle()
+      now.status = 404
+      if (left) forgetGroup('g-1')
+      useLive().handle({ type: 'group', group_id: 'g-1' })
+      answer()
+      await first
+      await settle()
+      expect([left, useDirectory().groups.has('g-1'), useDirectory().lost.has('g-1')]).toEqual([left, false, true])
+      expect(of('/groups/g-1')).toBeLessThanOrEqual(3)
+    }
+  })
+  it('ask once more for a group whose first read fails', async () => {
+    const now: { name: string; status?: number } = { name: 'before', status: 503 }
+    const { answer, of } = await firstRead(now)
+    const first = useDirectory().loadGroup('g-1').catch(() => undefined)
+    await settle()
+    useLive().handle({ type: 'group', group_id: 'g-1' })
+    answer()
+    await first
+    await settle()
+    expect([useDirectory().groups.has('g-1'), useDirectory().failures.has('g:g-1'), of('/groups/g-1')]).toEqual([false, true, 2])
   })
   it('reach a message that changed further back than a refresh looks', async () => {
     const old = message({ kind: 'file', text: '', file: file() })

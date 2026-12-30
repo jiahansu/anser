@@ -29,8 +29,7 @@ export const useLive = defineStore('live', () => {
   }
 
   function refreshGroups(id?: string): void {
-    // A lost one too: this user may have been let in (again).
-    for (const key of [...directory.groups.keys(), ...directory.lost]) if (!id || key === id) quiet(directory.loadGroup(key))
+    directory.reloadGroups(id).forEach(quiet)
   }
 
   function refreshAgents(id?: string): void {
@@ -90,9 +89,9 @@ export const useLive = defineStore('live', () => {
     quiet(chats.loadTodo())
     refreshThreads(() => true)
     refreshGroups()
+    refreshAgents()
     // The "public" mark of an agent that is only referred to comes from this list.
     if (!directory.agents) quiet(directory.loadAgents())
-    refreshAgents()
   }
 
   let opened = false
