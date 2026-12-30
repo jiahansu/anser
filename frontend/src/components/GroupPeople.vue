@@ -117,6 +117,11 @@ watch(newcomer, (id) => void (id && directory.loadGroup(props.group.id).catch(()
 /** As they stood there to be read: whoever comes into the open dialog may go unseen. */
 let named: Stay = { people: [], guests: {} }
 const staying = (): Stay => ({ people: stay.value.map(({ id }) => id), guests: Object.fromEntries(guests.value.map(({ id, owner }) => [id, owner.id])) })
+/** Who goes off the open list and comes back is new again. */
+watch([stay, guests], () => {
+  const now = staying()
+  named = { people: named.people.filter((id) => now.people.includes(id)), guests: Object.fromEntries(Object.entries(named.guests).filter(([id, user]) => now.guests[id] === user)) }
+})
 let asking = false
 async function askPublic(): Promise<void> {
   // Pressed twice: the later answer must not count as read.

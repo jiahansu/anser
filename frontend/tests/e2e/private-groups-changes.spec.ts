@@ -88,6 +88,42 @@ test.describe('the owner of a public group', () => {
     })
   }
 
+  for (const shown of [true, false]) {
+    test(`who went off the open list and is back is new again, ${shown ? 'shown' : 'not shown'} there by then`, async ({ page, mock }) => {
+      await colleagues(mock)
+      await outsider(mock)
+      const [open, chen, wu, { id: agent }] = [await gid(mock, WEB), await uid(mock, 'chen'), await uid(mock, 'wu'), await mock.agent('codex-翻譯')]
+      const comes = async () => {
+        await mock.do('sendFromUser', wu, { group: open }, '我也看一下。')
+        await mock.do('addMember', chen, open, agent)
+      }
+      await comes()
+      await page.goto(`/g/${open}/info`)
+      await people(page).getByRole('checkbox', { name: '公開群組' }).click()
+      await opened(page, `把「${WEB}」改回私人？`)
+      const both = dialog(page).getByRole('listitem').filter({ hasText: /wu@example|codex-翻譯（tsai）/ })
+      await expect(both).toHaveCount(2)
+      await mock.do('removePerson', chen, open, wu)
+      await mock.do('removeMember', chen, open, agent)
+      await expect(both).toHaveCount(0)
+
+      // The page asks, and has no answer yet when the button is pressed.
+      const group = `**/api/groups/${open}`
+      if (!shown) await page.route(group, (route) => (route.request().method() === 'GET' ? route.abort() : route.fallback()))
+      await comes()
+      if (shown) await expect(both).toHaveCount(2)
+      const confirm = dialog(page).getByRole('button', { name: '改回私人' })
+      await confirm.click()
+      await expect(dialog(page).getByRole('alert')).toContainText('改回後 wu、tsai 也看得到')
+      expect((await mock.group(WEB)).public).toBe(true)
+      if (!shown) return expect(both).toHaveCount(0)
+
+      await confirm.click()
+      await expect(toast(page)).toContainText('群組已改回私人')
+      expect((await mock.group(WEB)).public).toBe(false)
+    })
+  }
+
   test('pressing the box twice asks once, and whoever comes after the question is no less new', async ({ page, mock }) => {
     await colleagues(mock)
     const open = await gid(mock, WEB)
