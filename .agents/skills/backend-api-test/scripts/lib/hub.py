@@ -746,8 +746,9 @@ def sign_ins() -> int:
 # --- connect codes (architecture, section 3) ---
 
 CONNECT_CODE = re.compile(r"cc_[2-9a-hjkmnp-z]{20}")
-# Enough of one to be a leak, in any case. Prose such as `cc_...` does not fit.
-_CONNECT_PART = re.compile(r"cc_[2-9a-hjkmnp-z]{8}", re.IGNORECASE)
+# Enough of one to be a leak, in any case. Prose such as `cc_...` does not fit, nor the inside of a random key; the letter before it
+# may be the end of an escape, of JSON or of a URL.
+_CONNECT_PART = re.compile(r"(?:(?<![A-Za-z0-9_-])|(?<=\\[bfnrt])|(?<=%[0-9A-F]{2}))cc_[2-9a-hjkmnp-z]{8}", re.IGNORECASE)
 
 
 def code_for(email: Any) -> str | None:
