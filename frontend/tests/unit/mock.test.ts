@@ -490,7 +490,7 @@ describe('private groups in the mock', () => {
   it('stay public when somebody would stay whom their owner has not read of', async () => {
     const { world, chen, hsu, open } = await visited()
     const { people, guests } = world.groupDetail(open.id, chen.id)
-    const read = { people: people!.map(({ id }) => id), guests: Object.fromEntries(guests!.map((id) => [id, world.agent(id).owner])) }
+    const read = { people: people!.map(({ id }) => id), guests: Object.fromEntries(guests!.map((id) => [id, world.agent(id).owner])), invited: [] as string[] }
     const MORE = { status: 409, code: 'MORE_WOULD_STAY' }
     expect(refusal(() => world.setGroupPublic(chen.id, open.id, false))).toMatchObject(MORE)
     expect(refusal(() => world.setGroupPublic(chen.id, open.id, false, { ...read, people: [] }))).toMatchObject({ ...MORE, extra: { names: ['chen'] } })
@@ -499,7 +499,13 @@ describe('private groups in the mock', () => {
     // The agent was read of, but as somebody else's.
     const bot = Object.keys(read.guests).find((id) => !(id in others))!
     expect(refusal(() => world.setGroupPublic(chen.id, open.id, false, { ...read, guests: { ...read.guests, [bot]: chen.id } }))).toMatchObject({ ...MORE, extra: { names: ['hsu'] } })
+    // An address that waits will come in later. A page from before the update cannot have shown it.
+    world.invite(chen.id, open.id, 'dora@example.com')
+    expect(refusal(() => world.setGroupPublic(chen.id, open.id, false, read))).toMatchObject({ ...MORE, extra: { names: ['dora@example.com'] } })
+    const older = { people: read.people, guests: read.guests } as Parameters<typeof world.setGroupPublic>[3]
+    expect(refusal(() => world.setGroupPublic(chen.id, open.id, false, older))).toMatchObject({ ...MORE, extra: {} })
     expect(world.group(open.id).public).toBe(true)
+    read.invited = world.groupDetail(open.id, chen.id).invited!.map(({ id }) => id)
     world.setGroupPublic(chen.id, open.id, false, { ...read, people: [...read.people, hsu.id] })
     expect(world.group(open.id).public).toBe(false)
   })

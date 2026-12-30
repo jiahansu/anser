@@ -39,6 +39,7 @@
     "private": {
       "title": "Make “{group}” private again?",
       "body": "After that only this {n} person can see it: | After that only these {n} people can see it:",
+      "invited": "Invited people will see it once they sign in, earlier messages included:",
       "guests": "Public agents stay, and their users can read the group too:",
       "guest": "{agent} ({name})",
       "rest": "Agents of other people leave. What others already read or downloaded cannot be taken back.",

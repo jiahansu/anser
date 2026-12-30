@@ -697,7 +697,7 @@ async def test_a_page_from_before_does_not_make_it_private_unread(browser: OpenB
 
 
 async def test_who_is_just_writing_counts_too(world: World, ann: User, cat: User, group: Group) -> None:
-    bob, read = await world.user("bob"), group_people.Stay([ann.id, cat.id], {})
+    bob, read = await world.user("bob"), group_people.Stay([ann.id, cat.id], {}, [])
     await world.do(group_people.set_public, ann.id, group.public_id, True)
     async with world.db.transaction() as session:
         await messages.send_by_user(session, bob.id, group.public_id, "just now")
@@ -756,6 +756,43 @@ async def test_somebody_who_was_read_of_and_is_disabled_since_is_no_news(
     await world.do(users.decide, boss.id, eve.id, "disable")
     await mine.patch(f"/groups/{group.public_id}", {"public": False, "stay": read})
     assert await here(world, group) == {"helper"}
+
+
+async def test_an_open_invitation_is_read_of_too(browser: OpenBrowser, world: World, ann: User, cat: User, group: Group) -> None:
+    """Whoever it is for comes in later, and reads what was before."""
+    mine, gid, path = await browser(ann), group.public_id, f"/groups/{group.public_id}"
+    await mine.post(f"{path}/people", {"email": "dora@example.com"})
+    await mine.patch(path, {"public": True})
+    boss = await world.user("boss", admin=True)
+    for user in (cat, boss):
+        assert (await (await browser(user)).get(path))["invited"] is None
+    read = await mine.who_stays(gid)
+    # A page from before the update shows none, so it cannot say that they were read. Where there is none it goes on.
+    older = {name: read[name] for name in ("people", "guests")}
+    error = await mine.refused(409, "MORE_WOULD_STAY", "PATCH", path, {"public": False, "stay": older})
+    assert "Reload this page" in error["message"] and "names" not in error
+    error = await mine.refused(409, "MORE_WOULD_STAY", "PATCH", path, {"public": False, "stay": read | {"invited": []}})
+    assert error["names"] == ["dora@example.com"]
+    await mine.make_private(gid)
+    await world.do(users.add, boss.id, "dora@example.com")
+    assert len(await names(mine, group)) == 3 and (await mine.get(path))["invited"] == []
+    await mine.patch(path, {"public": True})
+    await mine.patch(path, {"public": False, "stay": older | {"people": (await mine.who_stays(gid))["people"]}})
+
+
+async def test_a_withdrawn_account_is_invited_unread(browser: OpenBrowser, world: World, ann: User, group: Group) -> None:
+    """Disabled, it was on no list; withdrawn by an administrator, its address waits."""
+    boss = await world.user("boss", admin=True)
+    new = await world.do(users.add, boss.id, "new@example.com")
+    await world.invite(ann, group, new)
+    await world.do(group_people.set_public, ann.id, group.public_id, True)
+    await world.do(users.decide, boss.id, new.id, "disable")
+    mine, path = await browser(ann), f"/groups/{group.public_id}"
+    read = await mine.who_stays(group.public_id)
+    assert str(new.id) not in read["people"] and read["invited"] == []
+    await world.do(users.withdraw, boss.id, new.id)
+    error = await mine.refused(409, "MORE_WOULD_STAY", "PATCH", path, {"public": False, "stay": read})
+    assert error["names"] == [new.email]
 
 
 async def test_the_second_of_two_owners_calls_is_refused(world: World, ann: User, cat: User, group: Group) -> None:

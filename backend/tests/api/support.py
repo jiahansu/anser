@@ -121,7 +121,8 @@ class Browser:
         """What the owner of a public group reads before making it private, as the page sends it."""
         found = await self.get(f"/groups/{gid}")
         guests = {one["id"]: one["owner"]["id"] for one in found["members"] if one["id"] in found["guests"]}
-        return {"people": [one["id"] for one in found["people"]], "guests": guests}
+        invited = [one["id"] for one in found["invited"]]
+        return {"people": [one["id"] for one in found["people"]], "guests": guests, "invited": invited}
 
     async def make_private(self, gid: str) -> None:
         await self.patch(f"/groups/{gid}", {"public": False, "stay": await self.who_stays(gid)})

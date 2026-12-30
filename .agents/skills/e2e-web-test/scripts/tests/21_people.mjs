@@ -26,10 +26,10 @@ const open = (page, user, which = group) => signInAs(page, user, `/g/${which.id}
 
 /** Its owner reads who stays, and confirms it. */
 async function makePrivate(user) {
-  const { public: open, people: all, members, guests } = await user.web.get(`/groups/${group.id}`);
+  const { public: open, people: all, members, guests, invited } = await user.web.get(`/groups/${group.id}`);
   if (!open) return;
   const visiting = members.filter((one) => guests.includes(one.id)).map((one) => [one.id, one.owner.id]);
-  await user.web.patch(`/groups/${group.id}`, { public: false, stay: { people: all.map((one) => one.id), guests: Object.fromEntries(visiting) } });
+  await user.web.patch(`/groups/${group.id}`, { public: false, stay: { people: all.map((one) => one.id), guests: Object.fromEntries(visiting), invited: invited.map((one) => one.id) } });
 }
 /** Whatever an earlier sub-item left: private, ana's, with ben and his agent in it. */
 async function asItWas() {
@@ -313,7 +313,7 @@ export default {
     },
     {
       id: "21.10",
-      name: "公開群組 is asked first and opens it to everybody; 改回私人 names who stays, asks again when somebody came meanwhile, and the others lose it at once",
+      name: "公開群組 is asked first and opens it to everybody; 改回私人 names who stays and who is invited, asks again when somebody came meanwhile, and the others lose it at once",
       async fn(page) {
         await asItWas();
         await open(page, ana);
@@ -328,6 +328,8 @@ export default {
         await expect(entry(page, group)).toContainText("公開");
         await expect(people(page).getByRole("listitem")).toHaveCount((await inside()).length);
         await expect(people(page)).toContainText("改回私人時會留下。");
+        const waits = `waits.${s.tag}@example.com`;
+        await ana.web.post(`/groups/${group.id}/people`, { email: waits });
         await elsewhere(page, cho, async (hers) => {
           await expect(entry(hers, group)).toContainText("公開");
           await expect(bubble(hers, PAST)).toBeVisible();
@@ -341,6 +343,8 @@ export default {
           await expect(dialog(page).getByRole("listitem").filter({ hasText: ben.name })).toHaveCount(1);
           const herName = dialog(page).getByRole("listitem").filter({ hasText: cho.name });
           await expect(herName).toHaveCount(0);
+          await expect(dialog(page)).toContainText("已邀請的人，登入後也看得到，包括以前的訊息：");
+          await expect(dialog(page).getByRole("listitem").filter({ hasText: waits })).toHaveCount(1);
 
           // She writes while the question stands there: not kept unseen.
           await cho.web.post(`/groups/${group.id}/messages`, { text: `Just now ${s.tag}` });
@@ -359,6 +363,8 @@ export default {
         });
         await expect(box).not.toBeChecked();
         equal([(await inside()).includes(ben.name), (await inside()).includes(cho.name)], [true, false], "who is in it now");
+        await choose(person(page, waits), waits, `取消邀請：${waits}`);
+        await expect(person(page, waits)).toHaveCount(0);
       },
     },
     {

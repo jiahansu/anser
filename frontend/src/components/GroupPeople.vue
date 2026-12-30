@@ -30,6 +30,7 @@ const session = useSession()
 const mine = computed(() => isOwner(props.group, session.me?.id))
 const stay = computed(() => props.group.people ?? [])
 const guests = computed(() => props.group.members.filter((member) => props.group.guests?.includes(member.id)))
+const waiting = computed(() => props.group.invited ?? [])
 interface Row {
   key: string
   user?: UserRef
@@ -37,9 +38,9 @@ interface Row {
 }
 /** Of a public one the hub tells its owner alone who would stay; the others read whose it is. */
 const rows = computed<Row[]>(() => {
-  const { owner, public: open, invited } = props.group
+  const { owner, public: open } = props.group
   const people = open && !stay.value.length ? (owner ? [owner] : []) : stay.value
-  return [...people.map((user) => ({ key: user.id, user })), ...(open ? [] : (invited ?? [])).map((one) => ({ key: one.id, invited: one }))]
+  return [...people.map((user) => ({ key: user.id, user })), ...(open ? [] : waiting.value).map((one) => ({ key: one.id, invited: one }))]
 })
 const parts = computed(() => (rows.value.length > SHOWN ? [rows.value.slice(0, SHOWN), rows.value.slice(SHOWN)] : [rows.value]))
 const unfolded = ref(false)
@@ -115,12 +116,20 @@ const newcomer = computed(() => {
 })
 watch(newcomer, (id) => void (id && directory.loadGroup(props.group.id).catch(() => undefined)))
 /** As they stood there to be read: whoever comes into the open dialog may go unseen. */
-let named: Stay = { people: [], guests: {} }
-const staying = (): Stay => ({ people: stay.value.map(({ id }) => id), guests: Object.fromEntries(guests.value.map(({ id, owner }) => [id, owner.id])) })
+let named: Stay = { people: [], guests: {}, invited: [] }
+const staying = (): Stay => ({
+  people: stay.value.map(({ id }) => id),
+  guests: Object.fromEntries(guests.value.map(({ id, owner }) => [id, owner.id])),
+  invited: waiting.value.map(({ id }) => id),
+})
 /** Who goes off the open list and comes back is new again. */
-watch([stay, guests], () => {
+watch([stay, guests, waiting], () => {
   const now = staying()
-  named = { people: named.people.filter((id) => now.people.includes(id)), guests: Object.fromEntries(Object.entries(named.guests).filter(([id, user]) => now.guests[id] === user)) }
+  named = {
+    people: named.people.filter((id) => now.people.includes(id)),
+    guests: Object.fromEntries(Object.entries(named.guests).filter(([id, user]) => now.guests[id] === user)),
+    invited: named.invited.filter((id) => now.invited.includes(id)),
+  }
 })
 let asking = false
 async function askPublic(): Promise<void> {
@@ -210,6 +219,12 @@ async function uninvite(one: InvitationOut): Promise<void> {
         <ul class="stay" tabindex="0">
           <li v-for="one in stay" :key="one.id" class="wrap"><strong>{{ one.name }}{{ one.id === session.me?.id ? t('common.youSuffix') : '' }}</strong> <span class="small muted">{{ one.email }}</span></li>
         </ul>
+        <template v-if="waiting.length">
+          <p>{{ t('people.private.invited') }}</p>
+          <ul class="stay" tabindex="0">
+            <li v-for="one in waiting" :key="one.id" class="wrap"><strong>{{ one.email }}</strong></li>
+          </ul>
+        </template>
         <template v-if="guests.length">
           <p>{{ t('people.private.guests') }}</p>
           <ul class="stay" tabindex="0">

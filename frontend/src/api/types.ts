@@ -128,7 +128,7 @@ export interface ErrorOut {
   /** For its own user and admins: what they can take away there so that the name is free, its `alias`, or (`remove`) only the
       agent. */
   way_out?: 'alias' | 'remove'
-  /** `MORE_WOULD_STAY`: of whom the owner has not read yet. */
+  /** `MORE_WOULD_STAY`: of whom the owner has not read yet; of an invitation the address. */
   names?: string[]
 }
 
@@ -586,10 +586,11 @@ export interface InvitationOut {
 }
 
 /** What the owner of a public group has read of who stays when it turns private: the ids in `people`; of each agent in `guests`
-    its id and its user's. */
+    its id and its user's; the ids in `invited`. */
 export interface Stay {
   people: string[]
   guests: Record<string, string>
+  invited: string[]
 }
 
 export interface GroupDetail extends GroupOut {

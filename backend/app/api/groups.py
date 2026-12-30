@@ -37,10 +37,12 @@ class NewGroup(Body):
 
 
 class Stay(Body):
-    """Of the group as its owner read it: the ids in `people`; of each agent in `guests` its id and its user's."""
+    """Of the group as its owner read it: the ids in `people`; of each agent in `guests` its id and its user's; the ids in
+    `invited`, which a page from before that list does not send."""
 
     people: list[UUID]
     guests: dict[str, UUID]
+    invited: list[UUID] | None = None
 
 
 class GroupChange(Body):
@@ -120,7 +122,7 @@ async def change(me: Me, gid: GroupId, body: GroupChange, session: Session) -> N
     if body.paused is not None:
         await groups.set_paused(session, me.id, gid, body.paused)
     if body.public is not None:
-        read = group_people.Stay(body.stay.people, body.stay.guests) if body.stay else None
+        read = group_people.Stay(body.stay.people, body.stay.guests, body.stay.invited) if body.stay else None
         await group_people.set_public(session, me.id, gid, body.public, read)
     if body.owner_id is not None:
         # The last: afterwards the caller may do none of the others.

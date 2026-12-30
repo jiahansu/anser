@@ -93,6 +93,7 @@ is taken back, gets a row here in the same change. Rn = the label that `architec
 | 2026-12-30 | The two columns of that reminder stay unused until the next migration, and `GET /todo` keeps an empty list for one version | The version before serves while `migrate` runs, and going back over a migration loads the backup from before it | A migration for them alone |
 | 2026-12-30 | A public group turns private only with the people its owner has read of: whoever came since is named, and the owner looks again. A request that does not say who was read of, as from a page older than the update, is refused | Somebody who wrote between the look and the press stayed in it unseen | Who stays was worked out at the press alone |
 | 2026-12-30 | All page tests run in a Linux container, not on a Mac; there only the files a change touches, and none once WindowServer holds more than 220,000 ports (a warning from 150,000) | Measured: about 147 ports a minute while they ran on a Mac with four workers, about 1 a minute afterwards; at about 300,000 macOS ended the desktop session. No picture is compared, so fonts do not matter | All on the Mac, and again on Linux |
+| 2026-12-30 | The question before a group turns private also names the addresses that are invited and have no account yet; one that came since is named, and the owner looks again | They come in at the first sign-in and read what was before; a new owner could not know of them | Shown in the group's details only once it was private |
 
 Decided and not built yet:
 

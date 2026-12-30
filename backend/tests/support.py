@@ -249,7 +249,8 @@ class World:
         async with self.db.transaction() as session:
             people = await group_people.who_would_stay(session, group)
             guests = {agent.public_id: agent.user_id for agent in await group_people.guests(session, group, people)}
-            read = group_people.Stay([view.user.id for view in people], guests)
+            waiting = [one.id for one in await group_people.invited(session, group)]
+            read = group_people.Stay([view.user.id for view in people], guests, waiting)
         await self.do(group_people.set_public, owner.id, group.public_id, False, read)
 
     async def connect_code(self, user: User, *, public: bool = False) -> str:

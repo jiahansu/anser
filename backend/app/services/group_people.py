@@ -75,6 +75,8 @@ class Stay:
     people: Collection[UUID]
     # Public agents of somebody else, and whose each was then.
     guests: Mapping[str, UUID]
+    # Open invitations: whoever they are for comes in later. None: a page that does not show them.
+    invited: Collection[UUID] | None
 
 
 # --- who is in it ---
@@ -247,9 +249,10 @@ async def set_public(session: AsyncSession, user_id: UUID, group_ref: str, wante
 
 
 async def _as_read(session: AsyncSession, group: Group, read: Stay | None) -> list[PersonView]:
-    """Who stays, all of whom the owner has read of: whoever wrote here or let an agent in since would stay, too. Fewer than were
-    read are no matter."""
-    if read is None:
+    """Who stays, all of whom the owner has read of: whoever wrote here or let an agent in since would stay, too, and an address
+    may wait by now whose account was withdrawn (`forget`). Fewer than were read are no matter."""
+    waiting = await invited(session, group)
+    if read is None or (waiting and read.invited is None):
         raise DomainError(
             Code.MORE_WOULD_STAY,
             "Nothing was changed. Reload this page: it was open before an update. (`stay` has to say who stays.)",
@@ -259,11 +262,12 @@ async def _as_read(session: AsyncSession, group: Group, read: Stay | None) -> li
     visitors = [agent for agent in await guests(session, group, people) if agent.user_id not in read.people]
     unread = {agent.user_id for agent in visitors if read.guests.get(agent.public_id) != agent.user_id}
     more += await session.scalars(select(User).where(User.id.in_(unread)).order_by(User.created_at, User.id))
-    if more:
+    names = [user.display_name for user in more] + [one.email for one in waiting if one.id not in (read.invited or ())]
+    if names:
         raise DomainError(
             Code.MORE_WOULD_STAY,
             "Nothing was changed: more people would stay than were read of. Read the group again.",
-            names=[user.display_name for user in more],
+            names=names,
         )
     return people
 

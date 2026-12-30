@@ -1682,10 +1682,11 @@ export class World {
     const group = this.groupFor(me, gid, 'own')
     if (group.public === wanted) return
     if (!wanted) {
-      if (!read) throw new Refusal(409, 'MORE_WOULD_STAY', 'Nothing was changed. Reload this page: it was open before an update. (`stay` has to say who stays.)')
+      if (!read || (group.invited.length && !read.invited)) throw new Refusal(409, 'MORE_WOULD_STAY', 'Nothing was changed. Reload this page: it was open before an update. (`stay` has to say who stays.)')
       const now = this.#stay(me, gid)
       const more = [...now.people.filter((id) => !read.people.includes(id)), ...Object.entries(now.guests).filter(([id, of]) => !read.people.includes(of) && read.guests[id] !== of).map(([, of]) => of)]
-      if (more.length) throw new Refusal(409, 'MORE_WOULD_STAY', 'Nothing was changed: more people would stay than were read of. Read the group again.', { names: [...new Set(more)].map((id) => this.user(id).display_name) })
+      const names = [...[...new Set(more)].map((id) => this.user(id).display_name), ...group.invited.filter(({ id }) => !read.invited.includes(id)).map(({ email }) => email)]
+      if (names.length) throw new Refusal(409, 'MORE_WOULD_STAY', 'Nothing was changed: more people would stay than were read of. Read the group again.', { names })
       return this.#shut(group, me)
     }
     group.public = true
@@ -1698,8 +1699,8 @@ export class World {
     this.setGroupPublic(me, gid, false, this.#stay(me, gid))
   }
   #stay(me: string, gid: string): Stay {
-    const { people, guests } = this.groupDetail(gid, me)
-    return { people: people!.map(({ id }) => id), guests: Object.fromEntries(guests!.map((id) => [id, this.agent(id).owner])) }
+    const { people, guests, invited } = this.groupDetail(gid, me)
+    return { people: people!.map(({ id }) => id), guests: Object.fromEntries(guests!.map((id) => [id, this.agent(id).owner])), invited: invited!.map(({ id }) => id) }
   }
   /** For the tests: a backup was loaded, which cannot know what was decided since. */
   restored(gid: string): void {

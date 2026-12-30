@@ -123,7 +123,8 @@ def staying(user: hub.Web, gid: str) -> dict[str, object]:
     """The body that makes it private, with who stays as its owner reads it now."""
     found = user.get(f"/groups/{gid}")
     guests = {one["id"]: one["owner"]["id"] for one in found["members"] if one["id"] in found["guests"]}
-    return {"public": False, "stay": {"people": [one["id"] for one in found["people"]], "guests": guests}}
+    invited = [one["id"] for one in found["invited"]]
+    return {"public": False, "stay": {"people": [one["id"] for one in found["people"]], "guests": guests, "invited": invited}}
 
 
 def same(user: hub.Web, method: str, path: str, body: object, names: dict[str, str], what: str) -> None:
@@ -484,6 +485,16 @@ def t18_8() -> str:
     old = ann().refused("PATCH", f"/groups/{gid}", {"public": False}, 409, "MORE_WOULD_STAY")
     expect("Reload this page" in old["message"], "a page from before the update shows this sentence")
     eq(ann().get(f"/groups/{gid}")["public"], True, "nothing changed")
+
+    # Whoever is invited and has no account yet comes in later.
+    waits, seen = hub.address("m18-waits"), staying(ann(), gid)
+    ann().do("POST", f"/groups/{gid}/people", {"email": waits}, 204)
+    eq([hub.admin().get(f"/groups/{gid}")["invited"], bob().get(f"/groups/{gid}")["invited"]], [None, None], "told to its owner alone")
+    refusal = ann().refused("PATCH", f"/groups/{gid}", seen, 409, "MORE_WOULD_STAY")
+    eq(refusal["names"], [waits], "the address, of which the owner has not read")
+    older = {"public": False, "stay": {name: seen["stay"][name] for name in ("people", "guests")}}
+    old = ann().refused("PATCH", f"/groups/{gid}", older, 409, "MORE_WOULD_STAY")
+    expect("Reload this page" in old["message"] and "names" not in old, "a page that shows no invitations asks to be reloaded")
     guest = mcp.member(bob(), gid, "guest")
     chief = hub.admin()
     page = chief.events()
@@ -492,6 +503,7 @@ def t18_8() -> str:
         ann().do("PATCH", f"/groups/{gid}", staying(ann(), gid), 204)
         eq(set(people(ann(), gid)), {ann().email, cat().email, bob().email}, "private again: who was in it, and who wrote there")
         chief.refused("GET", f"/groups/{gid}", None, 404, "GROUP_NOT_FOUND")
+        eq([one["email"] for one in ann().get(f"/groups/{gid}")["invited"]], [waits], "still invited")
     finally:
         page.close()
     held_event(lines(ann(), gid, "group_made_private")[0], "group_made_private", by=ann().name)

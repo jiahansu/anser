@@ -100,6 +100,14 @@ export const screens: Screen[] = [
     await people(page).getByRole('checkbox').click()
     await opened(page, tr('people.private.title', { group: GROUP }))
   } },
+  { name: 'dialog-make-private-invited', path: groupPath(WEB, '/info'), me: 'chen@example.com', before: async (mock) => {
+    await known(mock)
+    const chen = await mock.do<'userByEmail', { id: string }>('userByEmail', 'chen@example.com')
+    for (const email of ['dora@example.com', 'maximiliane.oberhuber-lindenthal@subsidiary.example.com']) await mock.do('invite', chen.id, (await mock.group(WEB)).id, email)
+  }, after: async (page) => {
+    await people(page).getByRole('checkbox').click()
+    await opened(page, tr('people.private.title', { group: WEB }))
+  } },
   { name: 'dialog-make-private-more', path: groupPath(WEB, '/info'), me: 'chen@example.com', before: known, after: async (page, mock) => {
     await people(page).getByRole('checkbox').click()
     await opened(page, tr('people.private.title', { group: WEB }))

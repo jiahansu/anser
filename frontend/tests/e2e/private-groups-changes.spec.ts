@@ -88,6 +88,38 @@ test.describe('the owner of a public group', () => {
     })
   }
 
+  test('names an address that is still invited, and one that waits since the question', async ({ page, mock }) => {
+    await colleagues(mock)
+    const [open, chen, lin] = [await gid(mock, WEB), await uid(mock, 'chen'), await uid(mock, 'lin')]
+    const box = people(page).getByRole('checkbox', { name: '公開群組' })
+    const waits = dialog(page).getByText('已邀請的人，登入後也看得到，包括以前的訊息：')
+    await page.goto(`/g/${open}/info`)
+    await box.click()
+    await opened(page, `把「${WEB}」改回私人？`)
+    // Nobody is invited: nothing is said of it.
+    await expect(waits).toHaveCount(0)
+    await dialog(page).getByRole('button', { name: '取消' }).click()
+
+    await mock.do('invite', chen, open, 'dora@example.com')
+    // Prepared and never used; disabled, it is on no list.
+    await mock.do('invite', chen, open, (await mock.do<'addUser', { email: string }>('addUser', 'pia@example.com', 'pia', 'active')).email)
+    await mock.do('decideUser', lin, await uid(mock, 'pia'), 'disable')
+    await box.click()
+    await opened(page, `把「${WEB}」改回私人？`)
+    await expect(waits).toBeVisible()
+    const names = dialog(page).getByRole('listitem')
+    await expect(names.filter({ hasText: 'dora@example.com' })).toBeVisible()
+    await expect(names.filter({ hasText: 'pia@example.com' })).toHaveCount(0)
+    await mock.do('withdrawUser', lin, await uid(mock, 'pia'))
+    await dialog(page).getByRole('button', { name: '改回私人' }).click()
+    await expect(dialog(page).getByRole('alert')).toHaveText('還沒改回私人：改回後 pia@example.com 也看得到這個群組。請再看一次名單。')
+    await expect(names.filter({ hasText: 'pia@example.com' })).toBeVisible()
+    expect((await mock.group(WEB)).public).toBe(true)
+    await dialog(page).getByRole('button', { name: '改回私人' }).click()
+    await expect(toast(page)).toContainText('群組已改回私人')
+    await expect(people(page).getByRole('listitem').filter({ hasText: '還沒開始使用雁書' })).toHaveCount(2)
+  })
+
   for (const shown of [true, false]) {
     test(`who went off the open list and is back is new again, ${shown ? 'shown' : 'not shown'} there by then`, async ({ page, mock }) => {
       await colleagues(mock)
