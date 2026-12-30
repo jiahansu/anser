@@ -1319,6 +1319,10 @@ Three layers: the in-process suites (pytest; Vitest; Playwright against the mock
 the **web end-to-end test** on the live stack with video evidence. Their output is
 ignored by git and stays on the machine that made it.
 
+Where the browsers run: all page tests against the mock in a Linux container (`npm run test:e2e:linux`, the image of the locked Playwright)
+and on GitHub; on a Mac only named files. Before browsers start on a Mac, `frontend/scripts/mac-browsers.ts` reads how many ports WindowServer
+holds: above 150,000 a warning, above 220,000 no start. A whole run holds a lock there, one per Mac.
+
 - `<version>` = the short commit, with `-dirty` when the tree has changes. **Snapshot** = the git tree id of the working tree as
   it is, computed on a scratch index so that nothing is staged. A commit made without further changes has the same tree id: that
   ties a test run to what is deployed.

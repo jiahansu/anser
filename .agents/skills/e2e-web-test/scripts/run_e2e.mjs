@@ -292,6 +292,9 @@ async function main() {
   }
   if (argv.includes("--check")) return console.log(`plan and tests agree: ${mods.reduce((sum, mod) => sum + mod.tests.length, 0)} sub-items in ${mods.length} major items`);
 
+  const { beforeBrowsers } = await import(pathToFileURL(path.join(ROOT, "frontend", "scripts", "mac-browsers.ts")).href);
+  beforeBrowsers(!only);
+
   const { encoder } = await lib("video.mjs");
   const hevc = encoder(); // before anything is started: without an encoder there is no evidence
 

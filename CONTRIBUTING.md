@@ -22,7 +22,7 @@ Before a pull request, the parts you touched:
 | Part | Commands |
 |---|---|
 | `backend/` | `uv sync --locked`, `.venv/bin/ruff check .`, `.venv/bin/ruff format --check .`, `.venv/bin/pytest` (needs Docker) |
-| `frontend/` | `npm ci`, `npm test`, `npm run build`, `npx playwright install chromium`, `npm run test:e2e` |
+| `frontend/` | `npm ci`, `npm test`, `npm run build`, `npm run test:e2e:linux` (needs Docker; a part of them without it: `npx playwright install chromium`, `npm run test:e2e -- <files>`) |
 | `deploy/`, `.githooks/` | `deploy/tests/run.sh` (needs Docker, Git LFS, gitleaks, jq, rsync; stop a hub of README's first, it holds the same addresses) |
 
 GitHub runs most of it again. No real name, address, key or recording of a screen in a commit: use `example.com`. The `private/` folder is

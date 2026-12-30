@@ -18,6 +18,7 @@
     "preview:mock": "vite preview --mode mock",
     "test": "npm run check:i18n && vitest run",
     "test:e2e": "playwright test",
+    "test:e2e:linux": "scripts/e2e-linux.sh",
     "test:e2e:zh": "playwright test --project=desktop --project=tablet --project=phone --project=small",
     "test:e2e:en": "playwright test --project=desktop-en --project=phone-en --project=small-en",
     "test:e2e:cn": "playwright test --project=desktop-cn --project=phone-cn --project=small-cn",

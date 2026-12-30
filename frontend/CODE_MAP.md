@@ -70,6 +70,7 @@
 - `src/theme/app.css` — tokens, layout, shared classes; `fonts.ts` the slices of the font, `fonts.zh-CN.ts` those fetched for zh-CN alone
 - `mock/` — typed mock backend as a Vite plugin (`--mode mock`): `world.ts` state and agents' side, `server.ts` routes and test controls, `seed.ts` scene, `backup.ts` the host's side of the backups, `picture.ts` drawn PNGs, `connect.json` the backend's own answer of `GET /connect`
 - `scripts/check-i18n.mjs` — the catalogues against each other and the style of each language, and no Chinese outside them; `--todo` lists what is still to be worded; `writing.json` the characters of one writing of Chinese only
+- `scripts/e2e-linux.sh` — the page tests in a Linux container; `scripts/mac-browsers.ts` what is asked before browsers start on a Mac, here and in the recorded test
 - `tests/unit/` — Vitest; `setup.ts` every test starts in zh-TW; `i18n.test.ts` catalogues, raw text in templates, styles and scripts, calls against their messages, keys against their uses, codes against `types.ts`; part of `npm run build`
 - `tests/media/` — small real videos, sounds and pictures, for every suite; a video is 2 s blue, 2 s gold
 - `tests/e2e/` — Playwright; `app.ts` fixtures, `tr`, `checkScreen`; `attached.ts` files to attach, drop and paste; `buttons.ts` the rules for buttons as a measure; `pictures.ts` picture files and the cutter; `screens/` the screens that `screens.spec.ts` walks, a list per part of the app; `en/`, `zh-CN/` flows in these

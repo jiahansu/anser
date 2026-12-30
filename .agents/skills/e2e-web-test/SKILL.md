@@ -34,6 +34,9 @@ own recording → `.webm` to HEVC, `ffprobe` check, `.webm` removed → `report.
 that run alone → `services.sh cleanup`. Cleanup also runs
 after an error or Ctrl-C. Exit code 0 only when every sub-item passed. A complete run takes about six minutes.
 
+On a Mac it first reads how many ports WindowServer holds (`frontend/scripts/mac-browsers.ts`): too many ⇒ it does not start, tell the user. One complete
+run at a time on a Mac; while you work, `--only` what you changed.
+
 | Variable | Default | Meaning |
 |---|---|---|
 | `E2E_KEEP` | 0 | 1: leave the stack up; the next run rebuilds what changed and reuses the data |

@@ -69,7 +69,8 @@
 - Group picture: only the square of `lib/cutting.ts` leaves the browser, never the chosen file or its name. Shown by `AppAvatar.vue` alone, over the letters, `alt=""`. No drag without a tap, a button and a key that do the same; what they did is said (`role="status"`).
 - Focus after a dialog whose opener is gone ⇒ `nextTick` inside `@done`: Ionic first tries to give it back to the opener.
 - `npm run dev:mock` = no backend. `npm run dev` proxies to `ANSER_API`.
-- `npm test`; `npm run test:e2e` (`:zh`, `:cn`, `:en` for one language; `SHOTS=<dir>` saves pictures, `E2E_PORT` moves the port). One Vite preview per checkout: stop `preview:mock` first.
+- `npm test`; `npm run test:e2e -- <files> --project=<width>` (`SHOTS=<dir>` saves pictures, `E2E_PORT` moves the port). One Vite preview per checkout: stop `preview:mock` first.
+- All page tests ⇒ `npm run test:e2e:linux` (arguments of `playwright test` after `--`; a Docker container), once, before handing in. On a Mac each test leaves ports in WindowServer until the user signs out, and macOS ends the desktop session when they are too many: there only the files and widths the change touches; `scripts/mac-browsers.ts` warns, then refuses. Refused ⇒ tell the user; never sign out, restart or end WindowServer yourself. A script of your own ⇒ one browser for all of it, closed in `finally`.
 - `npm run check:i18n` = Chinese outside `src/locales/`, a key a language lacks, values that differ, the marks of the English style, characters, quotes or words of the other writing; `npm run build` and `npm test` run it first. The build then runs `tests/unit/i18n.test.ts`: it and `setup.ts` are the only tests in the image's context (`.dockerignore`), so it imports nothing else under `tests/`.
 
 ## Buttons

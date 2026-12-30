@@ -1,4 +1,7 @@
 import { defineConfig } from '@playwright/test'
+import { beforeBrowsers, isWhole } from './scripts/mac-browsers.ts'
+
+if (process.argv.includes('test')) beforeBrowsers(isWhole(process.argv.slice(process.argv.indexOf('test') + 1)), 'npm run test:e2e:linux')
 
 const port = Number(process.env.E2E_PORT ?? 4731)
 
