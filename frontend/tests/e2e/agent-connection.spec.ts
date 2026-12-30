@@ -97,8 +97,10 @@ test.describe('a colleague', () => {
     const { id, owner } = await mock.agent('codex-測試')
     await mock.do('setPublic', owner.id, id, true)
     for (const [name, host] of [['claude-後端', 'lin-macbook-pro.local'], ['codex-測試', 'build-01'], ['公用助理', 'hermes-01']] as const) {
-      const answer = page.waitForResponse((response) => /\/api\/agents\/[^/?]+$/.test(response.url()))
-      await visit(page, mock, name)
+      // Of this agent: the page before may still get an answer, and takes its body along.
+      const { id: shown } = await mock.agent(name)
+      const answer = page.waitForResponse((response) => response.url().endsWith(`/api/agents/${shown}`))
+      await page.goto(`/agents/${shown}/info`)
       expect((await (await answer).json()) as unknown).toMatchObject({ host_name: host, connection: null })
       await expect(computer(page)).toHaveText(`主機名稱，由它的電腦回報，沒有查證${host}`)
       await expect(fold(page)).toHaveCount(0)
