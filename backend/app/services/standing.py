@@ -113,7 +113,7 @@ async def rotate_key(session: AsyncSession, admin_id: UUID, agent_ref: str) -> t
             "group": group.name,
             "agent_id": agent.public_id,
             "name": agent.name,
-            "by": admin.display_name,
+            **post.by(admin),
         }
         await post.announce(session, group, {}, event)
     return agent, identity.current_key(agent)

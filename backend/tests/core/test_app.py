@@ -29,6 +29,7 @@ from app.errors import Code, DomainError
 from app.main import McpMount, create_app
 from app.models import Base, User
 from app.runtime import Runtime
+from app.services import user_pictures
 from app.settings import Settings, get_settings
 from app.sweeper import _LOCK, Sweeper
 from app.watchdog import EXIT_CODE, Watchdog
@@ -68,6 +69,22 @@ async def test_health(settings: Settings, world: World, core_only: None, monkeyp
     # The administrator from the settings exists now.
     async with world.db.engine.connect() as connection:
         assert (await connection.execute(text("SELECT email FROM users"))).scalars().all() == ["admin@example.com"]
+
+
+async def test_a_start_without_people_s_pictures_deletes_them(
+    settings: Settings, world: World, core_only: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ann = await world.user("ann")
+    for offered in (True, False):
+        monkeypatch.setattr(settings, "profile_pictures", offered)
+        asked = await world.do(user_pictures.ask, ann.id)
+        if offered:
+            assert await world.do(user_pictures.keep, ann.id, "google", b"a picture", asked)
+        app = create_app()
+        async with app.router.lifespan_context(app):
+            async with world.db.engine.connect() as connection:
+                kept = (await connection.execute(text("SELECT count(*) FROM user_pictures"))).scalar_one()
+        assert kept == (1 if offered else 0)
 
 
 async def test_health_without_a_database(settings: Settings, monkeypatch: pytest.MonkeyPatch, core_only: None) -> None:

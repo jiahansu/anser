@@ -98,7 +98,7 @@ async def set_alias(session: AsyncSession, user_id: UUID, agent_ref: str, alias:
             "name": m.name,
             "old_name": before[m.id][0],
             "own_name": m.own_name,
-            "by": user.display_name,
+            **post.by(user),
             "reason": reason,
         }
         # Not to one without a session: each of its runs starts with nothing in mind and is given the names of now.

@@ -10,6 +10,7 @@ import AnnouncementDialog from '../components/AnnouncementDialog.vue'
 import AppAvatar from '../components/AppAvatar.vue'
 import AppIcon from '../components/AppIcon.vue'
 import CopyButton from '../components/CopyButton.vue'
+import FaceText from '../components/FaceText.vue'
 import FailedNote from '../components/FailedNote.vue'
 import IconButton from '../components/IconButton.vue'
 import InviteDialog from '../components/InviteDialog.vue'
@@ -18,6 +19,7 @@ import MessageList from '../components/MessageList.vue'
 import PaneHeader from '../components/PaneHeader.vue'
 import { t } from '../i18n/index.ts'
 import { useNow } from '../lib/clock.ts'
+import { faced } from '../lib/faces.ts'
 import { isOwner, listTime, mayChange, pauseReason } from '../lib/format.ts'
 import { toast } from '../lib/toast.ts'
 import { useChats } from '../stores/chats.ts'
@@ -147,9 +149,9 @@ watch(
       <div class="beside grow">
         <div class="grow" role="status">
           <p>
-            <strong>{{ pauseReason(group) }}</strong> <time v-if="group.paused_at" class="small muted" :datetime="group.paused_at">{{ listTime(group.paused_at, now) }}</time>
+            <strong><FaceText :say="(faces) => pauseReason(group!, faces)" /></strong> <time v-if="group.paused_at" class="small muted" :datetime="group.paused_at">{{ listTime(group.paused_at, now) }}</time>
           </p>
-          <p v-if="!may && group.owner"><strong>{{ t('status.pause.askOwner', { name: group.owner.name }) }}</strong></p>
+          <p v-if="!may && group.owner"><strong><FaceText :say="(faces) => t('status.pause.askOwner', { name: faced(group!.owner!.name, group!.owner, faces) })" /></strong></p>
           <p class="small">{{ may ? t('group.paused.body') : t('group.paused.askOwner') }}</p>
         </div>
         <button v-if="may" type="button" class="btn primary" :disabled="resuming" @click="resume">{{ t('common.action.confirmResume') }}</button>

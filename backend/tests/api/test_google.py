@@ -1,7 +1,8 @@
 """Sign-in with Google, alone and beside Microsoft, against tests/api/fake_google.py. What both have in common is in
 test_microsoft.py; who is let in to whose account, in tests/core/test_two_ways.py."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -32,8 +33,10 @@ class Site:
     def client(self) -> httpx2.AsyncClient:
         """Both at their real addresses."""
         google = httpx2.ASGITransport(self.google.app)
-        hosts = ("accounts.google.com", "oauth2.googleapis.com", "www.googleapis.com")
-        mounts = {f"https://{host}": google for host in hosts} | {fake_microsoft.HOST: httpx2.ASGITransport(self.microsoft.app)}
+        microsoft = httpx2.ASGITransport(self.microsoft.app)
+        hosts = ("accounts.google.com", "oauth2.googleapis.com", "www.googleapis.com", "lh3.googleusercontent.com")
+        mounts = {f"https://{host}": google for host in hosts}
+        mounts |= {fake_microsoft.HOST: microsoft, "https://graph.microsoft.com": microsoft}
         return httpx2.AsyncClient(mounts=mounts)
 
     async def there(self, browser: Browser, by: str = "google", **query: str) -> str:
@@ -51,13 +54,13 @@ class Site:
         return browser, back.headers["location"]
 
 
-@pytest.fixture
-async def site(
-    request: pytest.FixtureRequest, settings: Settings, world: World, database_url: str, monkeypatch: pytest.MonkeyPatch
-) -> Any:
+@asynccontextmanager
+async def running(
+    settings: Settings, world: World, database_url: str, monkeypatch: pytest.MonkeyPatch, public_url: str | None = None
+) -> AsyncIterator[Site]:
     monkeypatch.setattr(settings, "auth_google_client_id", CLIENT_ID)
     monkeypatch.setattr(settings, "auth_google_client_secret", SecretStr(SECRET))
-    monkeypatch.setattr(settings, "public_url", getattr(request, "param", settings.public_url))
+    monkeypatch.setattr(settings, "public_url", public_url or settings.public_url)
     app = make_app(settings, world.db, EventHub(database_url))
     opened: list[Browser] = []
 
@@ -70,6 +73,14 @@ async def site(
     yield here
     for browser in opened:
         await browser.http.aclose()
+
+
+@pytest.fixture
+async def site(
+    request: pytest.FixtureRequest, settings: Settings, world: World, database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> Any:
+    async with running(settings, world, database_url, monkeypatch, getattr(request, "param", None)) as here:
+        yield here
 
 
 @pytest.fixture

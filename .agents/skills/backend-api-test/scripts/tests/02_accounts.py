@@ -286,8 +286,8 @@ def _start(query: str, ip: str, by: str = "microsoft") -> hub.Response:
     return send("GET", f"{EDGE}/api/auth/{by}/start{query}", headers={"CF-Connecting-IP": ip})
 
 
-def _login_cookie(answer: hub.Response) -> str:
-    cookie = next((c for c in answer.all("set-cookie") if c.startswith("anser_login=")), "")
+def _login_cookie(answer: hub.Response, name: str = "anser_login") -> str:
+    cookie = next((c for c in answer.all("set-cookie") if c.startswith(f"{name}=")), "")
     expect(cookie, f"a sign-in that started sets its own short cookie: {answer.all('set-cookie')}")
     return cookie
 
@@ -327,8 +327,9 @@ def _starts(by: str) -> None:
     expect(other["state"][0] != query["state"] and other["nonce"][0] != query["nonce"], "every start has its own state and nonce")
 
 
-def _finish(cookie: str | None, query: str, ip: str, by: str = "microsoft") -> str:
-    headers = {"CF-Connecting-IP": ip} | ({"Cookie": cookie.split(";")[0]} if cookie else {})
+def _finish(cookie: str | None, query: str, ip: str, by: str = "microsoft", signed_in: str = "") -> str:
+    jar = "; ".join(filter(None, [cookie and cookie.split(";")[0], signed_in]))
+    headers = {"CF-Connecting-IP": ip} | ({"Cookie": jar} if jar else {})
     answer = send("GET", f"{EDGE}/api/auth/{by}/callback{query}", headers=headers)
     eq(answer.status, 302, f"the callback always redirects: {answer!r}")
     expect(
@@ -469,7 +470,7 @@ def t2_19() -> str:
     row = made["domain"]
     eq(set(row), {"id", "domain", "added_by", "created_at"}, "an entry")
     eq((row["domain"], made["approved"]), (names[0], 0), "stored lower-case, blanks around it taken off; nobody waited")
-    eq(row["added_by"], {"id": boss.id, "name": boss.name, "email": boss.email}, "who added it")
+    eq(row["added_by"], {"id": boss.id, "name": boss.name, "email": boss.email, "picture": None}, "who added it")
     expect(len(row["id"]) == 36 and row["created_at"].endswith("Z"), f"an id and an instant: {row}")
     rows = [row] + [_list(name) for name in names[1:]]
     # An internationalised name is kept as the punycode a browser makes of it: a look-alike shows as what it is.
@@ -722,6 +723,57 @@ def t2_26() -> str:
     return "a prepared account that nobody used goes, its places become invitations, the log keeps the address; a used one 409 ACCOUNT_USED"
 
 
+def t2_27() -> str:
+    me, colleague = member(), hub.admin()
+    account = me.get("/me")
+    eq((account["picture"], account["picture_from"], account["picture_ways"]), (None, None, []), "who came neither way has none to take over")
+    nobody = hub.Web("nobody@example.com", None)
+    for by in WAYS:
+        wish = {"way": by}
+        eq(me.refused("POST", "/me/picture", wish, 422, "INVALID_INPUT")["field"], "way", f"and is sent nowhere: {by}")
+        nobody.refused("POST", "/me/picture", wish, 401, "AUTH_REQUIRED")
+        me.refused("POST", "/me/picture", wish, 403, "CSRF", csrf=False)
+
+    subject = {"microsoft": ("00000000-0000-4000-8000-00000000a001", "00000000-0000-4000-8000-0000000000aa"), "google": ("accounts.google.com", "1022")}
+    for tid, oid in subject.values():
+        hub.shift(
+            "INSERT INTO user_identities (id, user_id, tid, oid, created_at) "
+            f"SELECT uuidv7(), id, '{tid}', '{oid}', now() FROM users WHERE email = '{me.email}'"
+        )
+    try:
+        eq(me.get("/me")["picture_ways"], ["microsoft", "google"], "both ways of this person")
+        for by, scope in (("microsoft", "openid profile https://graph.microsoft.com/User.Read"), ("google", "openid profile")):
+            asked = me.call("POST", "/me/picture", {"way": by})
+            eq(asked.status, 200, "a click on the page of the account")
+            target = urlsplit(asked.json()["to"])
+            query = {name: values[0] for name, values in parse_qs(target.query).items()}
+            eq((target.scheme, target.netloc, target.path), WAYS[by][0], "the provider's own page")
+            eq((query["scope"], query["redirect_uri"]), (scope, f"{BASE}/api/auth/{by}/callback"), "no more than the picture needs")
+            back = f"?state={query['state']}&error=access_denied" + ("&iss=https://accounts.google.com" if by == "google" else "")
+            mine = _login_cookie(asked, "anser_picture")
+            eq(_finish(mine, back, hub.new_ip(), by, me.cookie), f"/me/profile?picture=refused&by={by}", "cancelled there: said, and nothing changed")
+            eq(_finish(mine, back, hub.new_ip(), by, me.cookie), f"/me/profile?picture=failed&by={by}", "an answer works once")
+        eq(me.get("/me")["picture"], None, "no picture came")
+
+        hub.shift(f"INSERT INTO user_pictures (user_id, image) SELECT id, decode('52494646', 'hex') FROM users WHERE email = '{me.email}'")
+        name = "p" * 32
+        hub.shift(f"UPDATE users SET picture = '{name}', picture_from = 'microsoft' WHERE email = '{me.email}'")
+        address = f"/pictures/{name}"
+        eq(me.get("/me")["picture"], f"/api{address}", "its address")
+        eq(_row(me.email)["picture"], f"/api{address}", "which others are given too")
+        shown = colleague.call("GET", address)
+        eq((shown.status, shown.headers["content-type"], shown.body), (200, "image/webp", b"RIFF"), "a colleague sees it")
+        eq((shown.headers["cache-control"], shown.headers["x-content-type-options"]), ("private, no-cache", "nosniff"), "asked for each time")
+        nobody.refused("GET", address, None, 401, "AUTH_REQUIRED")
+        me.do("DELETE", "/me/picture", None, 204)
+        colleague.refused("GET", address, None, 404, "NOT_FOUND")
+        eq((me.get("/me")["picture"], me.get("/me")["picture_from"]), (None, None), "gone at once")
+        me.do("DELETE", "/me/picture", None, 204)
+    finally:
+        hub.shift(f"DELETE FROM user_identities WHERE oid IN ({', '.join(repr(oid) for _, oid in subject.values())})")
+    return "asked for by a click alone, at the provider of the sign-in; cancelled: said; the picture is for signed-in people and gone at once"
+
+
 STEPS = [
     ("2.1", "GET /auth/options says which sign-ins this door offers", t2_1),
     ("2.2", "Development sign-in: the session cookie and what it refuses", t2_2),
@@ -749,4 +801,5 @@ STEPS = [
     ("2.24", "Approved domains: DELETE /admin/domains/{id} changes no account", t2_24),
     ("2.25", "Approved domains: administrators only; added and removed are logged", t2_25),
     ("2.26", "DELETE /admin/users/{id} withdraws a pre-approval that nobody used", t2_26),
+    ("2.27", "A person's picture: asked for, refused, seen, hidden", t2_27),
 ]

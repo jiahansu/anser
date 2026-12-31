@@ -117,7 +117,7 @@ async def add_to_group(session: AsyncSession, user_id: UUID, group_ref: str, age
         "group": group.name,
         "agent_id": agent.public_id,
         "name": name,
-        "by": user.display_name,
+        **post.by(user),
         "by_email": user.email,
         **await groups.lead_fields(session, group),
     }

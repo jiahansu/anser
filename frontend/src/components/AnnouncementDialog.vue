@@ -6,6 +6,7 @@ import { api } from '../api/index.ts'
 import type { GroupDetail, MessageOut } from '../api/types.ts'
 import { t } from '../i18n/index.ts'
 import { useNow } from '../lib/clock.ts'
+import type { Face } from '../lib/faces.ts'
 import { announcedBy, announcementRoom, announcementText, senderName } from '../lib/format.ts'
 import { toast } from '../lib/toast.ts'
 import { useDirectory } from '../stores/directory.ts'
@@ -14,6 +15,7 @@ import { useSession } from '../stores/session.ts'
 import ActionRow from './ActionRow.ts'
 import AppDialog from './AppDialog.vue'
 import AppIcon from './AppIcon.vue'
+import FaceText from './FaceText.vue'
 import MessageText from './MessageText.vue'
 
 const open = defineModel<boolean>('open', { required: true })
@@ -60,10 +62,10 @@ const action = computed(() => {
 })
 /** Somebody else's words are in the field, and will count as this user's. Not so once another version came in between: whose
     that one is stands above the field. */
-const weight = computed(() => {
+function weight(faces: Face[]): string {
   const now = current.value
-  return now && !now.mine && !overtaken.value ? t('announcement.others', { who: now.sender.name }) : t('announcement.author')
-})
+  return now && !now.mine && !overtaken.value ? t('announcement.others', { who: senderName(now, faces) }) : t('announcement.author')
+}
 
 const failure = shallowRef<{ reason: unknown } | null>(null)
 const error = computed(() => (failure.value ? errorText(failure.value.reason) : ''))
@@ -173,11 +175,11 @@ async function use(version: MessageOut): Promise<void> {
     <form class="stack" novalidate @submit.prevent="save">
       <div :id="hintId" class="small muted">
         <p>{{ t('announcement.hint') }}</p>
-        <p>{{ weight }}</p>
+        <p><FaceText :say="weight" /></p>
       </div>
       <div v-if="overtaken || (followed && same)" class="note overtaken" role="alert">
         <template v-if="current">
-          <p>{{ t('announcement.changed', { who: senderName(current) }) }}</p>
+          <p><FaceText :say="(faces) => t('announcement.changed', { who: senderName(current!, faces) })" /></p>
           <div v-if="overtaken" class="small said" tabindex="0"><MessageText :text="current.text" /></div>
         </template>
         <p v-else>{{ t('announcement.gone') }}</p>
@@ -200,7 +202,7 @@ async function use(version: MessageOut): Promise<void> {
         <ul v-else>
           <li v-for="version in offered" :key="version.id" class="act">
             <p v-if="version === byPerson" class="first">{{ t('announcement.byPerson') }}</p>
-            <p class="muted">{{ announcedBy(version, session.me?.id, now) }}</p>
+            <p class="muted"><FaceText :say="(faces) => announcedBy(version, session.me?.id, now, faces)" /></p>
             <template v-if="version.text">
               <div class="said" tabindex="0"><MessageText :text="version.text" /></div>
               <button type="button" class="btn" :aria-label="t('announcement.useAria', { by: announcedBy(version, session.me?.id, now) })" @click="use(version)">{{ t('announcement.use') }}</button>

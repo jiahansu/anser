@@ -8,7 +8,7 @@ import { lineOf } from '../../src/lib/format.ts'
 
 /** What the agents got: stored, and sent beside the event. */
 const STORED = 'English from the server.'
-const NOTHING = { group: null, agent: null, old_name: null, lead: null, person: null, by: null, reason: null, limit: null, days: null, inviter: null, names: null }
+const NOTHING = { group: null, agent: null, old_name: null, lead: null, person: null, by: null, reason: null, limit: null, days: null, inviter: null, names: null, by_picture: null, person_picture: null }
 const event = (type: SystemEvent['type'], facts: Partial<SystemEvent> = {}): SystemEvent => ({ type, ...NOTHING, group: 'API v2', ...facts })
 
 const TAIL_ZH = '，已通知全群組。恢復之前 agent 不能互傳訊息，但仍可傳訊息給使用者。'

@@ -38,7 +38,7 @@ from app.services.access import Person
 from app.services.identity import Credentials
 from app.settings import Settings
 from app.waiting import Ended, hold
-from tests.support import EVENT_FACTS, FakeClock, TestAgent, World, page_event, refused
+from tests.support import EVENT_FACTS, FakeClock, TestAgent, World, event_facts, refused
 
 ANN = {"type": "user", "name": "Ann", "email": "ann@example.com", "is_your_user": False}
 HUB = {"type": "system", "name": "Anser"}
@@ -274,9 +274,9 @@ async def test_any_user_adds_and_removes_it(world: World) -> None:
     assert list(actions) == ["standing_created", "made_public", "member_added", "member_removed"]
     shown = [texts.for_page(e) for v in (await world.do(history.group_page, group.id, limit=2)).items if (e := v.message.event)]
     assert shown == [
-        page_event("removed", reason="taken_out", agent="小幫手", group="Alpha", by="Boss"),
+        event_facts("removed", reason="taken_out", agent="小幫手", group="Alpha", by="Boss"),
         # The group's lead of that moment is told to agents only.
-        page_event("added", agent="小幫手", group="Alpha", by="Ann"),
+        event_facts("added", agent="小幫手", group="Alpha", by="Ann"),
     ]
 
 
@@ -997,7 +997,7 @@ async def test_disable_and_enable(world: World, hub: EventHub) -> None:
     removed = await world.do(lambda s: s.scalars(select(OpLog.group_id).where(OpLog.action == "member_removed")))
     assert set(removed) == {one.id, two.id}
     shown = [texts.for_page(e) for v in (await world.do(history.group_page, two.id, limit=1)).items if (e := v.message.event)]
-    assert shown == [page_event("removed", reason="disabled", agent="Helper", group="Two", by="Boss")]
+    assert shown == [event_facts("removed", reason="disabled", agent="Helper", group="Two", by="Boss")]
 
 
 async def test_directory(world: World) -> None:
@@ -1116,7 +1116,7 @@ def test_texts_for_agents_and_facts_for_the_page() -> None:
         for reason in texts.REASONS.get(kind, (None,)):
             assert texts.for_agents(event | {"type": kind, "reason": reason}).isascii()
             shown = texts.for_page(event | {"type": kind, "reason": reason})
-            assert shown.keys() == page_event(kind).keys() and (shown["type"], shown["agent"]) == (kind, "Helper")
+            assert shown.keys() == event_facts(kind).keys() and (shown["type"], shown["agent"]) == (kind, "Helper")
             assert all(shown[fact] is not None for fact in EVENT_FACTS[kind, reason]), (kind, reason)
             # Not for a page: ids, the address of who did it, and a lead that is no news.
             assert "ann@example.com" not in str(shown) and "a-abcd2345" not in str(shown) and shown["lead"] is None

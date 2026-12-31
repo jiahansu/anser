@@ -11,6 +11,7 @@ export interface Release {
 }
 
 export const VERSIONS: [Release, ...Release[]] = [
+  { version: '1.2.0', day: '2027-01-01', notes: ['about.v1_2_0.pictures', 'about.v1_2_0.corner'] },
   { version: '1.1.2', day: '2026-12-31', notes: ['about.v1_1_2.lost', 'about.v1_1_2.reconnect'] },
   { version: '1.1.1', day: '2026-12-31', notes: ['about.v1_1_1.stuck'] },
   { version: '1.1.0', day: '2026-12-31', notes: ['about.v1_1_0.bring', 'about.v1_1_0.from', 'about.v1_1_0.images'] },

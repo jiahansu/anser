@@ -12,7 +12,7 @@ from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import ids
+from app import file_routes, ids, pictures
 from app.api import wording
 from app.db import is_unavailable, unavailable
 from app.errors import Code, DomainError
@@ -84,6 +84,20 @@ def not_signed_in() -> Problem:
 
 def no_such_address() -> Problem:
     return Problem(404, "NOT_FOUND", "There is no such address.")
+
+
+# Asked anew each time: whoever may see a picture no more gets it no more, not from the browser's cache either.
+_PICTURE_HEADERS = file_routes.SAFE_HEADERS | {"Cache-Control": "private, no-cache"}
+
+
+def picture_answer(request: Request, name: str, image: bytes | None) -> Response:
+    """`name`: another one for other bytes, so it also is the `ETag`."""
+    if image is None:
+        raise no_such_address()
+    headers = _PICTURE_HEADERS | {"ETag": f'"{name}"'}
+    if headers["ETag"] in request.headers.get("if-none-match", ""):
+        return Response(status_code=304, headers=headers)
+    return Response(image, media_type=pictures.MEDIA_TYPE, headers=headers)
 
 
 class Route(APIRoute):

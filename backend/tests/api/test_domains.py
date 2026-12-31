@@ -35,7 +35,7 @@ async def test_administrators_keep_the_list(browser: OpenBrowser, world: World) 
     check_answer("POST", LIST, answer)
     added = answer.json()
     assert added["approved"] == 0 and added["domain"]["domain"] == "example.org"
-    assert added["domain"]["added_by"] == {"id": str(boss_user.id), "name": "Boss", "email": "boss@example.com"}
+    assert added["domain"]["added_by"] == {"id": str(boss_user.id), "name": "Boss", "email": "boss@example.com", "picture": None}
     assert UUID(added["domain"]["id"]).version == 7
 
     # An internationalised name is kept, and shown, as punycode; a subdomain is an entry of its own.
@@ -205,8 +205,9 @@ async def test_adding_lets_the_waiting_in_and_tells_them(live_app: FastAPI, sess
         "public": False,
         "email": None,
         "owner": None,
+        "picture": None,
     }
-    assert approval["user"] == {"id": str(pat_user.id), "name": "Pat", "email": "pat@example.com"}
+    assert approval["user"] == {"id": str(pat_user.id), "name": "Pat", "email": "pat@example.com", "picture": None}
     assert approval["detail"] == {"email": "pat@example.com", "domain": "example.com"}
     [addition] = (await boss.get("/ops", action="domain_added"))["items"]
     assert (addition["actor"]["id"], addition["detail"]) == (str(boss_user.id), {"domain": "example.com"})

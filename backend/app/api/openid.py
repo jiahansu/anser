@@ -11,6 +11,8 @@ import logging
 import re
 import time
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, ClassVar
 from urllib.parse import urlencode
@@ -22,8 +24,8 @@ from joserfc.jwk import RSAKey
 from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import clock
-from app.models import User
+from app import clock, pictures
+from app.models import User, UserIdentity
 from app.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -33,6 +35,8 @@ _LEEWAY = 60
 _KEYS_FRESH = 24 * 3600
 # A provider may change its keys at any time, but an invented `kid` must not make us ask it again and again.
 _KEYS_AGAIN = 60
+# For all of a person's picture.
+PICTURE_SECONDS = 5.0
 
 
 class SignInFailed(Exception):
@@ -47,6 +51,15 @@ def http_client() -> httpx2.AsyncClient:
     return httpx2.AsyncClient(timeout=10)
 
 
+@dataclass(frozen=True, slots=True)
+class Visitor:
+    """Who came back, for the sake of their picture (section 9), and what leads to it: used once, never kept or logged."""
+
+    tid: str
+    oid: str
+    lead: str | None = field(repr=False)
+
+
 class Provider(ABC):
     """One way to sign in. `name`: in the addresses, the log and the page's `by`."""
 
@@ -54,9 +67,12 @@ class Provider(ABC):
     title: ClassVar[str]
     # Claims without which nobody is known, beside those of every ID token.
     essential: ClassVar[tuple[str, ...]]
-    # Beside what the standard asks for, with the visit to its page and with the exchange of the code.
+    # What a visit for the person's picture asks for instead of `SCOPE`.
+    picture_scope: ClassVar[str]
+    # Beside what the standard asks for, with the visit to its page.
     asks: ClassVar[dict[str, str]] = {}
-    sends: ClassVar[dict[str, str]] = {}
+    # The exchange of the code names the scope once more.
+    scope_again: ClassVar[bool] = False
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
@@ -112,32 +128,80 @@ class Provider(ABC):
         """The answer to a silent sign-in that only says that a page would have to be shown."""
         return error in _NEEDS_A_CLICK
 
+    @abstractmethod
+    def known_as(self, identity: UserIdentity) -> str | None:
+        """`login_hint` for this person: no choice between several accounts."""
+
+    @abstractmethod
+    def visitor(self, claims: jwt.Claims, access_token: str = "") -> Visitor:
+        """`claims`: checked."""
+
+    @abstractmethod
+    async def picture(self, visitor: Visitor) -> bytes | None:
+        """As it is there, at most `pictures.MAX_BYTES`. None: the account has none."""
+
     # --- what does not ---
 
     def sign_in_url(self, state: str, nonce: str, verifier: str, *, silent: bool = False, account: str | None = None) -> str:
         """`silent`: no page is shown; the provider answers at once, with an error when the user would have to act."""
+        return self.visit(
+            state,
+            nonce,
+            verifier,
+            SCOPE,
+            # Else a wrong account that is signed in would be taken again and again.
+            {"prompt": "none" if silent else "select_account"} | self.asks | (self.hint(account) if silent and account else {}),
+        )
+
+    def visit(self, state: str, nonce: str, verifier: str, scope: str, more: dict[str, str]) -> str:
+        """The address of its page."""
         query = {
             "client_id": self.client_id,
             "response_type": "code",
             "redirect_uri": self._redirect_uri,
-            "scope": SCOPE,
+            "scope": scope,
             "state": state,
             "nonce": nonce,
             "code_challenge": b64(hashlib.sha256(verifier.encode()).digest()),
             "code_challenge_method": "S256",
-            # Else a wrong account that is signed in would be taken again and again.
-            "prompt": "none" if silent else "select_account",
-            **self.asks,
-            **(self.hint(account) if silent and account else {}),
+            **more,
         }
         return f"{self.authorize_url}?{urlencode(query)}"
+
+    def picture_url(self, state: str, nonce: str, verifier: str, *, silent: bool, account: str | None) -> str:
+        """The visit for the person's picture. Not `silent`: the provider asks what it has to, nothing if that was answered."""
+        more = self.asks | ({"prompt": "none"} if silent else {}) | ({"login_hint": account} if account else {})
+        return self.visit(state, nonce, verifier, self.picture_scope, more)
+
+    async def came_back(self, code: str, nonce: str, verifier: str) -> Visitor:
+        """From `picture_url`."""
+        async with asyncio.timeout(PICTURE_SECONDS), http_client() as client:
+            tokens = await self._exchange(client, code, verifier, self.picture_scope)
+            claims = await self._verify(client, str(tokens["id_token"]), nonce)
+        return self.visitor(claims, str(tokens["access_token"]))
+
+    async def _download(self, addresses: Iterable[str], headers: dict[str, str] | None = None) -> bytes | None:
+        """From the first address that has something. A redirect is not followed: it counts as a refusal."""
+        async with asyncio.timeout(PICTURE_SECONDS), http_client() as client:
+            for address in addresses:
+                async with client.stream("GET", address, headers=headers, follow_redirects=False) as answer:
+                    if answer.status_code == 404:
+                        continue
+                    answer.raise_for_status()
+                    found = bytearray()
+                    async for piece in answer.aiter_bytes():
+                        found += piece
+                        if len(found) > pictures.MAX_BYTES:
+                            raise pictures.too_large()
+                    return bytes(found)
+        return None
 
     async def claims(self, code: str, nonce: str, verifier: str) -> jwt.Claims:
         """Exchanges the code; what the ID token says, if everything about it is right."""
         try:
             async with http_client() as client:
-                id_token = await self._exchange(client, code, verifier)
-                return await self._verify(client, id_token, nonce)
+                tokens = await self._exchange(client, code, verifier, SCOPE)
+                return await self._verify(client, str(tokens["id_token"]), nonce)
         except httpx2.HTTPError as error:
             log.error("%s sign-in: no usable answer (%s)", self.title, type(error).__name__)
             raise SignInFailed("LOGIN_UNAVAILABLE") from error
@@ -157,14 +221,14 @@ class Provider(ABC):
         log.error("%s sign-in: cannot use %s (%s)", self.title, file, type(error).__name__)
         return SignInFailed("LOGIN_UNAVAILABLE")
 
-    async def _exchange(self, client: httpx2.AsyncClient, code: str, verifier: str) -> str:
+    async def _exchange(self, client: httpx2.AsyncClient, code: str, verifier: str, scope: str) -> dict[str, Any]:
         form = {
             "grant_type": "authorization_code",
             "client_id": self.client_id,
             "code": code,
             "redirect_uri": self._redirect_uri,
             "code_verifier": verifier,
-            **self.sends,
+            **({"scope": scope} if self.scope_again else {}),
             **self.proof(),
         }
         response = await client.post(self.token_url, data=form)
@@ -176,7 +240,7 @@ class Provider(ABC):
             log.log(logging.ERROR if ours else logging.WARNING, "%s sign-in: the code was refused (%s)", self.title, why)
             raise SignInFailed("LOGIN_UNAVAILABLE" if ours else "LOGIN_FAILED")
         response.raise_for_status()
-        return str(response.json()["id_token"])
+        return dict(response.json())
 
     async def _verify(self, client: httpx2.AsyncClient, id_token: str, nonce: str) -> jwt.Claims:
         registry = jws.JWSRegistry(algorithms=["RS256"], strict_check_header=False)

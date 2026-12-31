@@ -3,13 +3,13 @@
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request, Response
 
 from app.api import shapes
-from app.api.http import Admin, Before, Body, Limit, Route, Session, SignedIn
+from app.api.http import Admin, Before, Body, Limit, Me, Route, Session, SignedIn, picture_answer
 from app.api.shapes import ApprovedDomainOut, DomainAdded, Listing, MeOut, UserOut
 from app.models import UserStatus
-from app.services import domains, users
+from app.services import domains, user_pictures, users
 
 router = APIRouter(route_class=Route)
 
@@ -42,6 +42,17 @@ async def me(user: SignedIn, session: Session) -> MeOut:
 @router.patch("/me", status_code=204)
 async def rename_me(user: SignedIn, body: NewName, session: Session) -> None:
     await users.set_display_name(session, user.id, body.display_name)
+
+
+@router.delete("/me/picture", status_code=204)
+async def drop_picture(me: Me, session: Session) -> None:
+    await user_pictures.hide(session, me.id)
+
+
+@router.get("/pictures/{name}")
+async def picture(request: Request, _: Me, name: str, session: Session) -> Response:
+    """Of a person, for everybody who may use the hub: names and addresses are, too."""
+    return picture_answer(request, name, await user_pictures.find(session, name))
 
 
 @router.get("/admin/users")

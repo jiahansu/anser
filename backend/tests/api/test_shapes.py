@@ -39,7 +39,7 @@ def test_the_reader_takes_what_fits() -> None:
     assert problems("GroupRef", REF) == []
     assert problems("List<GroupRef>", {"items": [REF, REF], "next": None}) == []
     assert problems("AgentRef | UserRef | null", None) == []
-    assert problems("AgentRef | UserRef | null", {"id": "u", "name": "Ann", "email": "ann@example.com"}) == []
+    assert problems("AgentRef | UserRef | null", {"id": "u", "name": "Ann", "email": "ann@example.com", "picture": None}) == []
     assert problems("Hint", {"type": "message", "group_id": "g-1"}) == []
     assert problems("AdminWarning", {"kind": "backup_old", "at": None}) == []
     assert problems("Record<string, unknown>", {"anything": [1, None]}) == []
@@ -244,6 +244,8 @@ ELSEWHERE = {
     ("GET", "/auth/microsoft/callback"),
     ("GET", "/auth/google/start"),
     ("GET", "/auth/google/callback"),
+    # In an <img>, by the address an answer gave.
+    ("GET", f"/pictures/{'0' * 32}"),
     ("GET", "/events"),
     ("GET", "/agent/wake"),
     # Opened as a link, so that the browser saves it: `fileUrl` of index.ts (tests/api/test_files.py).

@@ -363,7 +363,7 @@ describe('what mixes groups, when others come into sight or go out of it', () =>
 
   it('says no name any more that the hub does not say: a private chat, the page around a search hit, the hits', async () => {
     const { state, routes } = scene()
-    const line = (n: number) => message({ group: null, kind: 'system', text: '', event: { type: 'join_expired', group: state.gone ? null : 'Secret', agent: null, old_name: null, lead: null, by: null, reason: null, limit: null, days: null, person: null, inviter: null, names: null }, id: `m-${n}`, created_at: '2026-01-01T00:00:00Z' })
+    const line = (n: number) => message({ group: null, kind: 'system', text: '', event: { type: 'join_expired', group: state.gone ? null : 'Secret', agent: null, old_name: null, lead: null, by: null, reason: null, limit: null, days: null, person: null, inviter: null, names: null, by_picture: null, person_picture: null }, id: `m-${n}`, created_at: '2026-01-01T00:00:00Z' })
     routes['GET /agents/a-1/direct'] = (url) => ({ items: [line(1)], next: null, later: url.searchParams.has('around') ? 'c' : null })
     routes['GET /agents/a-2/direct'] = routes['GET /agents/a-1/direct']!
     routes['GET /messages/search'] = () => ({ items: [line(1)], next: null, later: null })

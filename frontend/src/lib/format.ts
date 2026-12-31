@@ -4,6 +4,7 @@ import type { AdminWarning, AgentOut, DirectChat, FileOut, FileState, FormAnswer
 import { eventText } from '../i18n/events.ts'
 import { byName, list, t, tCode, type MessageKey } from '../i18n/index.ts'
 import { visible } from './announcement.ts'
+import { faced, type Face } from './faces.ts'
 import { headOf, isFixed, lettered } from './forms.ts'
 import { parse, plain } from './markdown.ts'
 
@@ -150,10 +151,10 @@ export function announcementRoom(text: string): { over: boolean; text: string } 
 export const folded = (text: string): string => text.replace(/\n\s*\n/g, '\n')
 
 /** Who wrote it, for an agent with whose it is, and when. */
-export function announcedBy(message: Pick<MessageOut, 'mine' | 'sender' | 'created_at'>, me: string | undefined, now: Date): string {
-  const facts = { who: senderName(message), time: listTime(message.created_at, now) }
+export function announcedBy(message: Pick<MessageOut, 'mine' | 'sender' | 'created_at'>, me: string | undefined, now: Date, faces?: Face[]): string {
+  const facts = { who: senderName(message, faces), time: listTime(message.created_at, now) }
   const { owner } = message.sender
-  return owner ? t('announcement.byAgent', { ...facts, whose: owner.id === me ? t('announcement.yourAgent') : whose(owner, me) }) : t('announcement.by', facts)
+  return owner ? t('announcement.byAgent', { ...facts, whose: owner.id === me ? t('announcement.yourAgent') : whose(owner, me, faces) }) : t('announcement.by', facts)
 }
 
 /** Two characters of a name in Chinese or the like, or the first word up to three letters of a Latin one. */
@@ -164,8 +165,9 @@ export function shortName(name: string): string {
   return [...text].slice(0, 2).join('') || '?'
 }
 
-export function senderName(message: Pick<QuotedOut, 'mine' | 'sender'>): string {
-  return message.mine ? t('common.you') : message.sender.name
+export function senderName(message: Pick<QuotedOut, 'mine' | 'sender'>, faces?: Face[]): string {
+  const { sender, mine } = message
+  return faced(mine ? t('common.you') : sender.name, sender.type === 'user' ? sender : null, faces)
 }
 
 export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
@@ -198,38 +200,39 @@ export function fileState(file: Pick<FileOut, 'state' | 'expires_at'>, now: Date
 }
 
 /** How long it can still be had, or why not any more: a note that follows the file's size. */
-export function fileNote(file: Pick<FileOut, 'state' | 'expires_at' | 'deleted_by'>, now: Date): string {
+export function fileNote(file: Pick<FileOut, 'state' | 'expires_at' | 'deleted_by'>, now: Date, faces?: Face[]): string {
   switch (fileState(file, now)) {
     case 'ready':
       return t('status.file.ready', { duration: duration(Date.parse(file.expires_at) - now.getTime()) })
     case 'expired':
       return t('status.file.expired')
     case 'deleted':
-      return file.deleted_by ? t('status.file.deletedBy', { name: file.deleted_by.name }) : t('status.file.deleted')
+      return file.deleted_by ? t('status.file.deletedBy', { name: faced(file.deleted_by.name, file.deleted_by, faces) }) : t('status.file.deleted')
   }
 }
 
 /** A message as one line of text: a file by its name, then the sender's note; a system message and a form in the page's words. */
-export function lineOf(message: Pick<QuotedOut, 'text' | 'file'> & Partial<Pick<MessageOut, 'kind' | 'event' | 'question' | 'group' | 'to'>>): string {
+export function lineOf(message: Pick<QuotedOut, 'text' | 'file'> & Partial<Pick<MessageOut, 'kind' | 'event' | 'question' | 'group' | 'to'>>, faces?: Face[]): string {
   const { kind, question } = message
   if (kind === 'question' && question) return questionLine(question)
   if (kind === 'answer' && question?.answers) return (question.form?.length ?? 0) > 1 ? t('status.line.formAnswer', { text: inShort(question.text) }) : oneLine(formText(question, question.answers))
   if (kind === 'announcement') return message.text ? t('status.line.announcement', { text: inShort(message.text) }) : t('status.line.announcementRemoved')
-  const text = message.kind === 'system' ? oneLine(eventText({ ...message, event: message.event ?? null })) : inShort(message.text)
+  const text = message.kind === 'system' ? oneLine(eventText({ ...message, event: message.event ?? null }, faces)) : inShort(message.text)
   if (!message.file) return text
   return text ? t('status.line.fileWithNote', { name: message.file.name, text }) : t('status.line.file', { name: message.file.name })
 }
 
 /** Second line of a chat list entry. In a private chat the other side needs no name. */
-export function preview(message: MessageOut, inDirectChat = false): string {
-  const text = lineOf(message)
+export function preview(message: MessageOut, inDirectChat = false, faces?: Face[]): string {
+  const text = lineOf(message, faces)
   if (message.kind === 'system') return text
   if (inDirectChat && !message.mine) return text
-  return t('common.labelled', { label: senderName(message), value: text })
+  return t('common.labelled', { label: senderName(message, faces), value: text })
 }
 
 /** Whose agent it is. */
-export const whose = (owner: UserRef, me: string | undefined) => (owner.id === me ? t('status.agent.yours') : t('status.agent.of', { name: owner.name }))
+export const whose = (owner: UserRef, me: string | undefined, faces?: Face[]) =>
+  owner.id === me ? t('status.agent.yours') : t('status.agent.of', { name: faced(owner.name, owner, faces) })
 /** Who stands behind a message: the address of a user, or whose agent wrote it. Empty when there is nothing to add. */
 export function behind(sender: Sender, me: string | undefined): string {
   if (sender.type === 'user') return sender.id === me ? '' : (sender.email ?? '')
@@ -288,15 +291,15 @@ export const canChat = (agent: Pick<AgentOut, 'owner' | 'public'> & { leads_for_
 export const isCalled = (agent: Pick<AgentOut, 'name' | 'own_name' | 'groups'>, needle: string) =>
   [agent.name, agent.own_name ?? '', ...agent.groups.map((group) => group.called)].some((name) => name.toLowerCase().includes(needle))
 
-export function pauseReason(group: Pick<GroupOut, 'pause_reason' | 'paused_by'>): string {
+export function pauseReason(group: Pick<GroupOut, 'pause_reason' | 'paused_by'>, faces?: Face[]): string {
   if (group.pause_reason === 'limit') return t('status.pause.limit')
-  return group.paused_by ? t('status.pause.user', { name: group.paused_by.name }) : t('status.pause.other')
+  return group.paused_by ? t('status.pause.user', { name: faced(group.paused_by.name, group.paused_by, faces) }) : t('status.pause.other')
 }
 
-export function questionState(question: Pick<QuestionOut, 'status' | 'answered_via' | 'can_answer' | 'to'>): string {
+export function questionState(question: Pick<QuestionOut, 'status' | 'answered_via' | 'can_answer' | 'to'>, faces?: Face[]): string {
   switch (question.status) {
     case 'open':
-      return question.can_answer ? t('common.state.waitingForYou') : t('status.question.open', { name: question.to.name })
+      return question.can_answer ? t('common.state.waitingForYou') : t('status.question.open', { name: faced(question.to.name, question.to, faces) })
     case 'answered':
       return question.answered_via === 'cli' ? t('status.question.answered.cli') : t('status.question.answered.web')
     case 'withdrawn':

@@ -7,10 +7,12 @@ import { api } from '../api/index.ts'
 import type { ApprovedDomainOut } from '../api/types.ts'
 import { t } from '../i18n/index.ts'
 import { announce } from '../lib/a11y.ts'
+import { faced } from '../lib/faces.ts'
 import { dateTime, domainInput, waitingAt } from '../lib/format.ts'
 import { useOffered } from '../lib/ways.ts'
 import { useChats } from '../stores/chats.ts'
 import ConfirmDialog from './ConfirmDialog.vue'
+import FaceText from './FaceText.vue'
 import FailedNote from './FailedNote.vue'
 import IconButton from './IconButton.vue'
 
@@ -131,7 +133,7 @@ const settle = () => nextTick(() => void (domains.value?.some((item) => item.id 
         <div class="wrap">
           <strong>{{ item.domain }}</strong>
           <I18nT keypath="domains.addedBy" tag="div" class="small muted" scope="global">
-            <template #who>{{ item.added_by.name || item.added_by.email }}</template>
+            <template #who><FaceText :say="(faces) => faced(item.added_by.name || item.added_by.email, item.added_by, faces)" /></template>
             <template #time
               ><time :datetime="item.created_at">{{ dateTime(item.created_at) }}</time></template
             >

@@ -19,6 +19,7 @@ AUDIENCE = {
     HintType.TODO: "its people",
     HintType.AGENT: "who sees the agent: that a public one is at work reaches everybody, never where",
     HintType.ME: "one user, about the account",
+    HintType.FACE: "everybody: that somebody has another picture, never who",
 }
 
 

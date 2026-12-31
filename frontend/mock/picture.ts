@@ -34,3 +34,14 @@ export const HILLS: Paint = (x, y) => {
 }
 /** Four quarters, to see which part of a picture is where: red, green / blue, yellow. */
 export const QUARTERS: Paint = (x, y) => (y < 0.5 ? (x < 0.5 ? [220, 30, 30] : [30, 160, 60]) : x < 0.5 ? [30, 60, 220] : [240, 200, 20])
+/** A head and shoulders before a plain wall, in one of six colours. */
+export const person = (colour: number): Paint => {
+  const wall = ([[196, 214, 204], [238, 206, 176], [188, 204, 230], [226, 196, 206], [214, 214, 178], [202, 196, 226]] as const)[colour % 6]!
+  const coat = ([[46, 88, 104], [150, 74, 52], [52, 72, 128], [122, 58, 88], [92, 98, 44], [84, 66, 132]] as const)[colour % 6]!
+  return (x, y) => {
+    if (Math.hypot((x - 0.5) / 0.19, (y - 0.42) / 0.23) < 1 && y > 0.32 + 0.12 * Math.abs(x - 0.42)) return [236, 200, 170]
+    if (Math.hypot((x - 0.5) / 0.23, (y - 0.38) / 0.24) < 1) return [58, 44, 40]
+    if (Math.hypot((x - 0.5) / 0.38, (y - 1.02) / 0.34) < 1) return coat
+    return wall
+  }
+}

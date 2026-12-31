@@ -118,7 +118,7 @@ async def put_out(
         event = {
             "type": Event.REMOVED if out else Event.KICKED,
             **_who(group, agent, member),
-            "by": by.display_name if by else None,
+            **post.by(by),
             "reason": reason,
         }
         await post.announce(session, group, here, event)
@@ -214,7 +214,7 @@ async def end_all(
                 event = {
                     "type": Event.REMOVED if out else Event.KICKED,
                     **_who(group, agent, member),
-                    "by": by.display_name if by else None,
+                    **post.by(by),
                     "reason": reason,
                 }
                 await post.announce(session, group, rest, event)

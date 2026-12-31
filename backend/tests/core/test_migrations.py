@@ -40,6 +40,7 @@ INSTALLED: dict[str, str] = {
     "0011_reply_to.py": "0cdd10fe4819b9e210a364aae7202ff0b9768d34a753f5fe8350731cdb047735",
     "0012_second_identity.py": "94f46a4cd547dbd467ec4faf10c93e20761a80f6ecbcb8f5f8fc2e82f78f5cf8",
     "0013_agent_invites.py": "dbf5c2ab9e45ca5ddc191ba668620fcd065d5eb16ab5ae4784ceba47b8d1e2d6",
+    "0014_user_pictures.py": "c609206e1b214f44aef969125a08cf6d663a528daf90fab1cfe8b022d9eac2d0",
 }
 
 type Migrate = Callable[..., subprocess.CompletedProcess[str]]
@@ -291,6 +292,36 @@ def test_a_group_from_before_the_icons_keeps_its_letters(migrate: tuple[str, Mig
     asyncio.run(_run(url, old.format("meanwhile")))
     plain = (None, "slate", None, None)
     assert asyncio.run(groups()) == [("before", *plain), ("dressed", *plain), ("meanwhile", *plain)]
+
+
+def test_a_person_from_before_the_pictures_has_none(migrate: tuple[str, Migrate]) -> None:
+    """Also one that the version before this one makes while `migrate` runs. Going back takes the pictures away, and nobody."""
+    url, run = migrate
+
+    async def people() -> list[tuple[object, ...]]:
+        connection = await asyncpg.connect(url)
+        rows = await connection.fetch(
+            "SELECT display_name, picture, picture_from, picture_asked_at, image FROM users "
+            "LEFT JOIN user_pictures ON user_id = users.id ORDER BY display_name"
+        )
+        await connection.close()
+        return [tuple(row) for row in rows]
+
+    old = (
+        "INSERT INTO users (email, display_name, status, is_admin, connect_tag) "
+        "VALUES ('{0}@example.com', '{0}', 'active', false, '{0}')"
+    )
+    assert run().returncode == 0
+    asyncio.run(
+        _run(url, old.format("ann") + "; UPDATE users SET picture = 'p', picture_from = 'google', picture_asked_at = now()")
+    )
+    asyncio.run(_run(url, "INSERT INTO user_pictures (user_id, image) SELECT id, 'x' FROM users"))
+    _down(url, "0013")
+    asyncio.run(_run(url, old.format("bob")))
+    after = run()
+    assert after.returncode == 0, after.stderr
+    asyncio.run(_run(url, old.format("cid")))
+    assert asyncio.run(people()) == [(name, None, None, None, None) for name in ("ann", "bob", "cid")]
 
 
 def test_files_of_people_and_the_way_back(migrate: tuple[str, Migrate]) -> None:

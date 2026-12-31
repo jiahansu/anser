@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     auth_google_client_secret_file: Path | None = None
     # Domains of Google Workspace organizations, comma separated: then only their accounts get in.
     auth_google_workspace: str = ""
+    # People may take their picture over from the account they sign in with. Never a part of the sign-in itself.
+    profile_pictures: bool = False
     dev_login: bool = False
     session_hours: int = Field(24, ge=1)
     # Agents of a user who has not signed in for this long are refused.

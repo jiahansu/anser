@@ -207,6 +207,22 @@ class User(Uuid7Mixin, CreatedMixin, Base):
     connect_tag: Mapped[str] = mapped_column(default=ids.new_connect_tag, unique=True)
     connect_epoch: Mapped[int] = mapped_column(default=1, server_default=text("1"))
     connect_from: Mapped[datetime] = mapped_column(default=lambda: clock.now(), server_default=func.now())
+    # The name of the bytes in `user_pictures`, in their address: made anew for each picture, and nobody can guess one.
+    picture: Mapped[str | None] = mapped_column(unique=True)
+    # The way to sign in whose picture the person chose; there is a choice as long as there is a picture.
+    picture_from: Mapped[str | None]
+    # When it was last asked for there. Null: ask at the next sign-in.
+    picture_asked_at: Mapped[datetime | None]
+
+
+class UserPicture(Base):
+    """A person's picture (section 9). A table of its own, as `GroupPicture`."""
+
+    __tablename__ = "user_pictures"
+
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    # As `pictures.redraw` made it.
+    image: Mapped[bytes]
 
 
 # `UserIdentity.tid` of a Google account; no Microsoft tenant has such an id.

@@ -3,10 +3,13 @@
 import hmac
 import logging
 import re
-from datetime import timedelta
-from typing import Any
+from contextlib import suppress
+from datetime import datetime, timedelta
+from typing import Any, Literal
 from urllib.parse import urlencode
+from uuid import UUID
 
+import httpx2
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import RedirectResponse
 from joserfc import jwt
@@ -14,16 +17,17 @@ from joserfc.errors import JoseError
 from joserfc.jwk import OctKey
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.background import BackgroundTask
 
-from app import clock, ids
+from app import clock, ids, pictures
 from app.api.google import ISSUERS, Google
-from app.api.http import Body, Route, Session, client_ip, no_such_address, session_cookie
+from app.api.http import Body, Me, Route, Session, client_ip, no_such_address, session_cookie
 from app.api.microsoft import Microsoft
-from app.api.openid import Provider, SignInFailed, refusal
+from app.api.openid import Provider, SignInFailed, Visitor, refusal
 from app.errors import Code, DomainError
 from app.models import User
 from app.runtime import Runtime
-from app.services import connect_codes, limits, users, web_sessions
+from app.services import connect_codes, limits, user_pictures, users, web_sessions
 
 log = logging.getLogger(__name__)
 
@@ -31,10 +35,16 @@ log = logging.getLogger(__name__)
 _LOGIN_TIME = timedelta(minutes=10)
 # Per address; a whole office can share one.
 _ATTEMPTS, _WINDOW = 60, timedelta(minutes=10)
+# Per person: clicks for a picture keep nobody else from signing in.
+_CLICKS = 20
 
 # A path on this site: "//host", "/\host" and anything with spaces or control characters can leave it.
 _PATH = re.compile(r"/(?![/\\])[^\s\\\x00-\x1f\x7f]{0,499}")
 _NOT_A_PAGE = re.compile(r"/(api|login)(?![^/?#])")
+# The start of a `state` that is a visit for the person's picture: whatever becomes of it, it never ends at the sign-in page.
+# `quiet`: after a sign-in, shows nothing. `asked`: from the page of the account, which then says what came of it.
+_QUIET, _ASKED = "picture-quiet.", "picture-asked."
+_PROFILE = "/me/profile"
 # Set by Cloudflare on everything that comes through the tunnel.
 _TUNNEL_HEADERS = ("cf-ray", "cf-connecting-ip", "cf-visitor", "cdn-loop")
 
@@ -59,6 +69,14 @@ class Email(Body):
     email: str
 
 
+class PictureWish(Body):
+    way: Literal["microsoft", "google"]
+
+
+class Leaving(BaseModel):
+    to: str
+
+
 async def _count_attempt(session: AsyncSession, request: Request) -> None:
     await limits.hit(session, f"login:{client_ip(request) or ''}", _ATTEMPTS, _WINDOW)
 
@@ -68,6 +86,8 @@ def build(runtime: Runtime) -> APIRouter:
     settings = runtime.settings
     cookie = session_cookie(settings)
     login_cookie = "__Host-anser_login" if settings.https else "anser_login"
+    # Its own: a sign-in in another tab does not end a visit for a picture, nor the other way round.
+    picture_cookie = "__Host-anser_picture" if settings.https else "anser_picture"
     # Per provider that can use it: which of the accounts in this browser it was, for a sign-in without a click.
     account_cookie = "__Host-anser_account" if settings.https else "anser_account"
     login_key = OctKey.import_key(ids.keyed_hash(settings.key_secret.get_secret_value(), "login-cookie"))
@@ -110,11 +130,20 @@ def build(runtime: Runtime) -> APIRouter:
         dev = settings.dev_login and not from_outside(request)
         return Options(microsoft=settings.microsoft_ready, google=settings.google_ready, dev=dev)
 
-    def read_pending(request: Request, provider: Provider, state: str) -> dict[str, Any]:
+    def leave(
+        response: Response, pending: dict[str, Any], held_in: str = login_cookie, age: timedelta = _LOGIN_TIME
+    ) -> tuple[str, str, str]:
+        """To a provider's page: `state`, `nonce` and the verifier, which only this browser's cookie holds, for `age`."""
+        state, nonce, verifier = pending.pop("kind", "") + ids.new_token(), ids.new_token(), ids.new_token()
+        expires = int((clock.now() + _LOGIN_TIME).timestamp())
+        held = pending | {"state": state, "nonce": nonce, "verifier": verifier, "exp": expires}
+        set_cookie(response, held_in, jwt.encode({"alg": "HS256"}, held, login_key), age)
+        return state, nonce, verifier
+
+    def read_pending(request: Request, provider: Provider, state: str, held_in: str = login_cookie) -> dict[str, Any]:
         """What this browser started with this provider, if `state` belongs to it."""
         try:
-            pending = jwt.decode(request.cookies.get(login_cookie, ""), login_key, algorithms=["HS256"]).claims
-            jwt.JWTClaimsRegistry(now=lambda: int(clock.now().timestamp()), exp={"essential": True}).validate(pending)
+            pending = jwt.decode(request.cookies.get(held_in, ""), login_key, algorithms=["HS256"]).claims
         except (JoseError, ValueError):
             raise SignInFailed("LOGIN_EXPIRED") from None
         # An answer that one provider gave is worth nothing at the address of another.
@@ -122,6 +151,9 @@ def build(runtime: Runtime) -> APIRouter:
         if not same or not hmac.compare_digest(state.encode(), str(pending["state"]).encode()):
             raise SignInFailed("LOGIN_EXPIRED")
         return pending
+
+    def in_time(pending: dict[str, Any]) -> bool:
+        return int(pending["exp"]) > clock.now().timestamp()
 
     async def start(provider: Provider, request: Request, next: str, silent: bool) -> Response:
         next = safe_next(next)
@@ -132,13 +164,10 @@ def build(runtime: Runtime) -> APIRouter:
                 await _count_attempt(session, request)
         except Exception as error:
             return failed(provider, error, next)
-        state, nonce, verifier = ids.new_token(), ids.new_token(), ids.new_token()
-        expires = int((clock.now() + _LOGIN_TIME).timestamp())
-        pending = {"by": provider.name, "state": state, "nonce": nonce, "verifier": verifier, "next": next}
-        pending |= {"silent": silent, "exp": expires}
+        response = RedirectResponse(next, 302)
+        visit = leave(response, {"by": provider.name, "next": next, "silent": silent})
         account = request.cookies.get(account_cookie)
-        response = RedirectResponse(provider.sign_in_url(state, nonce, verifier, silent=silent, account=account), 302)
-        set_cookie(response, login_cookie, jwt.encode({"alg": "HS256"}, pending, login_key), _LOGIN_TIME)
+        response.headers["location"] = provider.sign_in_url(*visit, silent=silent, account=account)
         return response
 
     async def callback(provider: Provider, request: Request, state: str, code: str, error: str, description: str) -> Response:
@@ -146,6 +175,8 @@ def build(runtime: Runtime) -> APIRouter:
             return sign_in_page(provider, "LOGIN_METHOD_DISABLED", "/")
         try:
             pending = read_pending(request, provider, state)
+            if not in_time(pending):
+                raise SignInFailed("LOGIN_EXPIRED")
         except SignInFailed as reason:
             # Keeps the cookie: it may belong to a sign-in that is still open in another tab.
             return failed(provider, reason, "/")
@@ -163,15 +194,121 @@ def build(runtime: Runtime) -> APIRouter:
                 raise SignInFailed("LOGIN_FAILED")
             claims = await provider.claims(code, str(pending["nonce"]), str(pending["verifier"]))
             async with runtime.db.transaction() as session:
-                await sign_in(session, request, response, await provider.sign_in(session, claims))
-            if account := provider.remembered(claims):
-                set_cookie(response, account_cookie, account, timedelta(days=settings.user_idle_days))
+                user = await provider.sign_in(session, claims)
+                await sign_in(session, request, response, user)
+                asked = user_pictures.due(user, provider.name) if settings.profile_pictures else None
+                known = await user_pictures.identity(session, user.id, provider.name) if asked else None
+            if remembered := provider.remembered(claims):
+                set_cookie(response, account_cookie, remembered, timedelta(days=settings.user_idle_days))
+            # From here on the person is signed in: this answer carries the session's cookie.
+            if asked and provider is google:
+                # Google does not promise to name a picture each time: unsaid is not deleted.
+                if (visitor := google.visitor(claims)).lead:
+                    response.background = BackgroundTask(take_picture, google, user.id, visitor, asked)
+            elif asked and known:
+                visit = leave_for_picture(response, provider, _QUIET, next, user, asked)
+                response.headers["location"] = provider.picture_url(*visit, silent=True, account=provider.known_as(known))
         except Exception as reason:
             response = failed(provider, reason, next)
         drop_cookie(response, login_cookie)
         return response
 
     microsoft, google = Microsoft(settings), Google(settings)
+
+    # --- the person's picture ---
+
+    def leave_for_picture(
+        response: Response, provider: Provider, kind: str, next: str, user: User, asked: datetime
+    ) -> tuple[str, str, str]:
+        about = {"kind": kind, "by": provider.name, "next": next, "user": str(user.id), "asked": asked.isoformat()}
+        # Longer than the visit counts: back too late, it still says which page was asked for.
+        return leave(response, about, picture_cookie, timedelta(days=1))
+
+    async def take_picture(provider: Provider, user_id: UUID, visitor: Visitor, asked: datetime) -> str:
+        """What came of it, in a word for the page of the account. Never raises: nothing depends on a picture."""
+        try:
+            async with runtime.db.transaction() as session:
+                if not await user_pictures.is_theirs(session, user_id, visitor.tid, visitor.oid):
+                    return "other"
+            found = await provider.picture(visitor)
+            if found is None:
+                async with runtime.db.transaction() as session:
+                    await user_pictures.gone(session, user_id, provider.name, asked)
+                return "none"
+            async with pictures.turn(user_id):
+                drawn = await pictures.redraw(found)
+            async with runtime.db.transaction() as session:
+                kept = await user_pictures.keep(session, user_id, provider.name, drawn, asked)
+            return "done" if kept else "failed"
+        except Exception as error:
+            return await no_picture(provider, user_id, error, asked)
+
+    async def visit_ended(provider: Provider, user_id: UUID, pending: dict[str, Any], code: str) -> str:
+        asked = datetime.fromisoformat(pending["asked"])
+        try:
+            visitor = await provider.came_back(code, str(pending["nonce"]), str(pending["verifier"]))
+        except Exception as error:
+            if isinstance(error, SignInFailed) and error.code == "WRONG_TENANT":
+                return "other"
+            return await no_picture(provider, user_id, error, asked)
+        return await take_picture(provider, user_id, visitor, asked)
+
+    async def no_picture(provider: Provider, user_id: UUID, error: Exception, asked: datetime) -> str:
+        # The kind alone: an address, or what a provider says, can name the person.
+        status = f" {error.response.status_code}" if isinstance(error, httpx2.HTTPStatusError) else ""
+        log.warning("a picture from %s did not come (%s%s)", provider.title, type(error).__name__, status)
+        with suppress(Exception):
+            async with runtime.db.transaction() as session:
+                await user_pictures.ask_again(session, user_id, asked)
+        return "failed"
+
+    async def back_with_picture(
+        provider: Provider, request: Request, state: str, code: str, error: str, description: str
+    ) -> Response:
+        chosen = state.startswith(_ASKED)
+
+        def end(next: str, word: str) -> RedirectResponse:
+            return RedirectResponse(f"{_PROFILE}?{urlencode({'picture': word, 'by': provider.name})}" if chosen else next, 302)
+
+        try:
+            pending = read_pending(request, provider, state, picture_cookie)
+        except SignInFailed:
+            return end("/", "failed")
+        next = str(pending["next"])
+        user = None
+        try:
+            async with runtime.db.transaction() as session:
+                await _use_once(session, state)
+                user = await web_sessions.find_user(session, request.cookies.get(cookie, ""))
+        except Exception as reason:
+            log.warning("a visit for a picture ended early (%s)", type(reason).__name__)
+        if user is None or str(user.id) != pending["user"] or not in_time(pending) or not settings.profile_pictures:
+            response = end(next, "failed")
+        elif error or not code:
+            if error != "access_denied" and not provider.wants_a_click(error):
+                log.warning("%s: no visit for a picture (%s)", provider.title, refusal(error, description))
+            response = end(next, "refused" if error == "access_denied" else "failed")
+        elif chosen:
+            response = end(next, await visit_ended(provider, user.id, pending, code))
+        else:
+            response = end(next, "")
+            response.background = BackgroundTask(visit_ended, provider, user.id, pending, code)
+        drop_cookie(response, picture_cookie)
+        return response
+
+    # Not a link: a page elsewhere, or a message here, could send people to it, and their face would be shown unasked.
+    @router.post("/me/picture")
+    async def ask_for_picture(wish: PictureWish, me: Me, session: Session, response: Response) -> Leaving:
+        """The person's click on the page of the account: where the page goes now."""
+        await limits.hit(session, f"face:{me.id}", _CLICKS, _WINDOW)
+        provider: Provider = {"microsoft": microsoft, "google": google}[wish.way]
+        known = await user_pictures.identity(session, me.id, wish.way) if wish.way in user_pictures.offered() else None
+        if known is None:
+            raise DomainError(Code.INVALID_INPUT, "There is no picture for you to take over there.", field="way")
+        visit = leave_for_picture(response, provider, _ASKED, _PROFILE, me, await user_pictures.ask(session, me.id))
+        return Leaving(to=provider.picture_url(*visit, silent=False, account=provider.known_as(known)))
+
+    # --- the ways in ---
 
     # `silent=1`: the provider answers without showing a page, or says that it would have to (`LOGIN_REQUIRED`).
     @router.get("/auth/microsoft/start")
@@ -186,6 +323,8 @@ def build(runtime: Runtime) -> APIRouter:
     async def back_from_microsoft(
         request: Request, state: str = "", code: str = "", error: str = "", error_description: str = ""
     ) -> Response:
+        if state.startswith((_QUIET, _ASKED)):
+            return await back_with_picture(microsoft, request, state, code, error, error_description)
         return await callback(microsoft, request, state, code, error, error_description)
 
     @router.get("/auth/google/callback")
@@ -193,6 +332,8 @@ def build(runtime: Runtime) -> APIRouter:
         # RFC 9207: who answers, if it says so.
         if iss and iss not in ISSUERS:
             return sign_in_page(google, "LOGIN_FAILED", "/")
+        if state.startswith((_QUIET, _ASKED)):
+            return await back_with_picture(google, request, state, code, error, "")
         return await callback(google, request, state, code, error, "")
 
     @router.post("/auth/logout", status_code=204)

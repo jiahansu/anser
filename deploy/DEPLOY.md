@@ -124,7 +124,8 @@ Three more things to settle with the administrator when the host is shared:
 - **A firewall for outgoing connections:** the host must reach Docker Hub, `ghcr.io`, PyPI, the npm registry and Alpine's package
   servers over HTTPS when a version is built (with `HEIC_DECODER=1` also `github.com` and
   `release-assets.githubusercontent.com`), Cloudflare (TCP and UDP 7844) for the tunnel, and for signing in
-  `login.microsoftonline.com`, or `oauth2.googleapis.com` and `www.googleapis.com` for Google.
+  `login.microsoftonline.com`, or `oauth2.googleapis.com` and `www.googleapis.com` for Google. With people's pictures (step 3)
+  also `graph.microsoft.com`, and for Google `lh3` to `lh6.googleusercontent.com`.
 
 **Check:** `deploy/remote.sh check` ends without `FAIL`. The two `?` lines "not visible from a shell" stay: they are the
 questions above. Run `check` again after an upgrade of the host's system or of Docker.
@@ -166,8 +167,9 @@ how long the certificate lasts, not whether Microsoft accepts it.
 
 ### Google
 
-Tested against a stand-in for Google, not yet with a real Google account. Something does not work: an issue on GitHub, without real addresses,
-or for a weakness `SECURITY.md`.
+Tried with a real personal account (`gmail.com`): the sign-in with the approval, the person's picture taken over, hidden, and renewed by a
+later sign-in. Tested against a stand-in alone: an account of a Workspace, one without a picture, "Cancel" on Google's page, a picture that
+was changed at Google. Something does not work: an issue on GitHub, without real addresses, or for a weakness `SECURITY.md`.
 
 In the [Google Cloud console](https://console.cloud.google.com), in a project of its own:
 
@@ -206,6 +208,20 @@ accounts of certain organizations, also with *External*: their domains in `ANSER
 - **Google deletes a client that nobody used for six months,** after a mail 30 days before to the owners of the project.
 
 **Check:** with step 7. `status` shows whether the settings are complete, not whether Google accepts them.
+
+### People's pictures
+
+With `ANSER_PROFILE_PICTURES=true` in step 5 everybody can take over the picture of their Microsoft 365 or Google account, by a click of
+their own on the page of their account. Without the line nobody can, and the first letter of the name stands
+there. Signing in stays as it is, whatever becomes of a picture.
+
+- **Microsoft** asks the person once whether the site may read their profile (`User.Read`; nothing to set up in Entra). Where the
+  organization lets nobody agree to that by themselves, Microsoft says that an administrator has to approve: Entra > App
+  registrations > API permissions > Add > Microsoft Graph > Delegated > `User.Read`, then "Grant admin consent". Without it people go
+  without a picture.
+- **Google** needs nothing more than above.
+- The pictures lie in the database and so in every backup; one that was deleted is gone for good once the last backup that holds it is.
+- To end it for all: take the line away and run `remote.sh up`: that start deletes them.
 
 ## 4. Cloudflare
 

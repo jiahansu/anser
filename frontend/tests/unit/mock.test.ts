@@ -135,7 +135,7 @@ describe('approved domains in the mock', () => {
     const lin = world.userByEmail('lin@example.com')!
     world.addUser('lee@tw.example.com')
     const { domain, approved } = world.addDomain(lin.id, 'Example.COM')
-    expect([domain.domain, domain.added_by, approved]).toEqual(['example.com', { id: lin.id, name: 'lin', email: 'lin@example.com' }, 1])
+    expect([domain.domain, domain.added_by, approved]).toEqual(['example.com', world.userRef(lin.id), 1])
     const status = (email: string) => world.userByEmail(email)!.status
     expect(['wang@example.com', 'intern@example.com', 'former@example.com', 'lee@tw.example.com'].map(status)).toEqual(['active', 'rejected', 'disabled', 'pending'])
     const rows = world.ops.slice(-2).map((op) => [op.action, op.actor.type, op.user?.email ?? null, op.detail])
@@ -249,7 +249,7 @@ describe('what the mock says as the backend does', () => {
     world.decideUser(lin.id, chen.id, 'disable')
     expect(world.questions.find((item) => item.id === id)!.status).toBe('closed')
     const told = world.messages.filter((message) => message.event?.type === 'question_closed')
-    expect(told.map((message) => message.event)).toEqual([{ type: 'question_closed', group: null, agent: null, old_name: null, lead: null, person: null, by: null, reason: null, limit: null, days: null, inviter: null, names: null }])
+    expect(told.map((message) => message.event)).toEqual([{ type: 'question_closed', group: null, agent: null, old_name: null, lead: null, person: null, by: null, reason: null, limit: null, days: null, inviter: null, names: null, by_picture: null, person_picture: null }])
   })
 
   it('an agent that ended still has its key until it is removed', () => {

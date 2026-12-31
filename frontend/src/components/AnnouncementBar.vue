@@ -9,6 +9,7 @@ import { holdsMore, parse, plain } from '../lib/markdown.ts'
 import { useSession } from '../stores/session.ts'
 import ActionRow from './ActionRow.ts'
 import AppIcon from './AppIcon.vue'
+import FaceText from './FaceText.vue'
 import IconButton from './IconButton.vue'
 import MessageText from './MessageText.vue'
 
@@ -39,7 +40,7 @@ onBeforeUnmount(() => watcher.disconnect())
   <section class="announcement" :aria-label="t('announcement.title')">
     <AppIcon name="megaphone" />
     <p class="head">
-      <strong>{{ t('announcement.short') }}</strong> <span class="small muted">{{ announcedBy(held, session.me?.id, now) }}</span>
+      <strong>{{ t('announcement.short') }}</strong> <span class="small muted"><FaceText :say="(faces) => announcedBy(held, session.me?.id, now, faces)" /></span>
     </p>
     <ActionRow>
       <IconButton v-if="more || open" class="plain" :aria-expanded="open" :icon="open ? 'fold' : 'unfold'" :label="open ? t('announcement.fold') : t('announcement.open')" @click="open = !open" />

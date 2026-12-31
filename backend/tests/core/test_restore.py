@@ -13,8 +13,8 @@ import pytest
 from sqlalchemy import func, select, update
 
 from app.errors import Code
-from app.models import Agent, Group, KeyLink, OpsStatus, User, WebSession
-from app.services import calls, connect_codes, groups, invites, key_file, oplog, standing, users, web_sessions
+from app.models import Agent, Group, KeyLink, OpsStatus, User, UserPicture, WebSession
+from app.services import calls, connect_codes, groups, invites, key_file, oplog, standing, user_pictures, users, web_sessions
 from app.services.identity import Credentials
 from tests.support import World, refused
 
@@ -114,6 +114,18 @@ async def test_an_invitation_does_not_come_back(world: World, dump: Callable[[],
     await load()
     async with refused(Code.INVALID_CONNECT_CODE):
         await world.do(invites.join, Credentials(), email=ann.email, code=code, group_ref=group.public_id)
+
+
+async def test_a_picture_of_a_person_does_not_come_back(world: World, dump: Callable[[], Awaitable[Load]]) -> None:
+    """Hidden after the dump was made, maybe: the dump knows nothing of that."""
+    ann = await world.user()
+    asked = await world.do(user_pictures.ask, ann.id)
+    assert await world.do(user_pictures.keep, ann.id, "microsoft", b"x", asked)
+    await (await dump())()
+    account = await world.reload(ann)
+    assert (account.picture, account.picture_from, account.picture_asked_at) == (None, None, None)
+    async with world.db.transaction() as session:
+        assert await session.scalar(select(func.count()).select_from(UserPicture)) == 0
 
 
 async def test_browsers_sign_in_again_and_agents_go_on(world: World, dump: Callable[[], Awaitable[Load]]) -> None:

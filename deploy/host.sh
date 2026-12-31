@@ -834,6 +834,12 @@ DO $$ DECLARE ids text[]; said text; BEGIN
   UPDATE users SET connect_epoch = greatest(connect_epoch, extract(epoch FROM now())::int), connect_from = now();
   DELETE FROM web_sessions;
   DELETE FROM key_links;
+  -- Pictures of people: hidden since, maybe. Whoever wants theirs takes it over again.
+  IF to_regclass('user_pictures') IS NOT NULL THEN
+    DELETE FROM user_pictures;
+    UPDATE users SET picture = NULL, picture_from = NULL, picture_asked_at = NULL
+      WHERE num_nonnulls(picture, picture_from, picture_asked_at) > 0;
+  END IF;
   -- A dump from before private groups: the first start gives its groups their people.
   IF NOT EXISTS (SELECT FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'groups' AND column_name = 'public') THEN RETURN; END IF;
   WITH shut AS (UPDATE groups SET public = false WHERE public RETURNING public_id, deleted_at)

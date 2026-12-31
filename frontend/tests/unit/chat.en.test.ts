@@ -24,7 +24,7 @@ import { useSession } from '../../src/stores/session.ts'
 import { useThreads } from '../../src/stores/threads.ts'
 import { agent, fakeFetch, file, formQuestion, group, message, person, question, Reply, user } from './samples.ts'
 
-const ME: MeOut = { id: 'u-1', email: 'lin@example.com', display_name: 'lin', status: 'active', is_admin: true, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, admins: null }
+const ME: MeOut = { id: 'u-1', email: 'lin@example.com', display_name: 'lin', status: 'active', is_admin: true, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, picture: null, picture_from: null, picture_ways: [], admins: null }
 const member = (id: string, over: Partial<MemberOut> = {}): MemberOut => ({ ...agent(id), is_lead: false, brought_in: false, joined_at: '2026-01-01T00:00:00Z', ...over })
 const detail = (members: MemberOut[], over: Partial<GroupDetail> = {}): GroupDetail => ({ ...group('g-1', { name: 'Release', member_count: members.length, online_count: members.length }), members, announcement: null, people: [{ ...person('u-1', 'lin'), is_owner: true, since: '2026-01-01T00:00:00Z' }], guests: null, invited: [], ...over })
 
@@ -278,8 +278,8 @@ describe('the info pane of a group in English', () => {
 
   it('names the owner of a deleted group, a person, and none where there is none', async () => {
     const owner = (root: Element) => all(root, '.facts > div').filter((text) => text.startsWith('Owner'))
-    expect(owner(pane([mine], { deleted: true }))).toEqual(['Owner lin (you) lin@example.com'])
-    expect(owner(pane([mine], { deleted: true, owner: person('u-2', 'chen') }))).toEqual(['Owner chen chen@example.com'])
+    expect(owner(pane([mine], { deleted: true }))).toEqual(['Ownerlin (you) lin@example.com'])
+    expect(owner(pane([mine], { deleted: true, owner: person('u-2', 'chen') }))).toEqual(['Ownerchen chen@example.com'])
     expect(owner(pane([], { deleted: true, owner: null }))).toEqual([])
   })
 

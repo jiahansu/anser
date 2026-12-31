@@ -334,7 +334,7 @@ async def approve(session: AsyncSession, user_id: UUID, join_id: UUID, code: str
         "group": group.name,
         "agent_id": agent.public_id,
         "name": membership.name,
-        "by": user.display_name,
+        **post.by(user),
         **await groups.lead_fields(session, group),
     }
     if first:

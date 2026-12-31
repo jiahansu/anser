@@ -155,7 +155,7 @@ async def test_asked_for_begun_and_done(
     [row] = found["runs"]
     assert found["asked_at"] is None and found["last_good_at"] is None
     assert (row["id"], row["state"], row["ended_at"]) == (str(run), "running", None)
-    assert row["asked_by"] == {"id": str(boss_user.id), "name": "Boss", "email": "boss@example.com"}
+    assert row["asked_by"] == {"id": str(boss_user.id), "name": "Boss", "email": "boss@example.com", "picture": None}
     await other.refused(409, "BACKUP_RUNNING", "POST", "/admin/backup/run")
 
     done = f"{run}\tmanual\tdone\there\t000001_x\t{now}\t{now + 9}\t88\t4\t2\t-\t{by}\t-"

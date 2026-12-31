@@ -32,7 +32,7 @@ from app.services import (
 from app.services.access import Person
 from app.services.identity import Credentials
 from app.settings import Settings
-from tests.support import EVENT_FACTS, FakeClock, TestAgent, World, page_event, refused
+from tests.support import EVENT_FACTS, FakeClock, TestAgent, World, event_facts, refused
 
 
 async def system_texts(world: World, agent: TestAgent) -> list[str]:
@@ -705,7 +705,7 @@ async def test_system_messages_read_well_and_carry_their_facts(world: World, fak
         assert english.isascii() and "None" not in english
         # For the page: what its sentence for this type and reason needs, as data.
         shown = texts.for_page(event)
-        assert shown.keys() == page_event(event["type"]).keys() and "None" not in shown.values()
+        assert shown.keys() == event_facts(event["type"]).keys() and "None" not in shown.values()
         missing = [fact for fact in EVENT_FACTS[shown["type"], shown["reason"]] if shown[fact] is None]
         assert not missing, (event, missing)
         assert group.public_id not in str(shown) and a.public_id not in str(shown)
@@ -713,7 +713,7 @@ async def test_system_messages_read_well_and_carry_their_facts(world: World, fak
         if event.get("agent_id") or event.get("lead_id") or event["type"] in ("paused", "resumed", "group_renamed"):
             assert texts.LABELS in english and f"group {group.public_id} (" in english
     by_limit = {"type": "paused", "group_id": "g-abcdefghjkmn", "group": "A", "reason": "limit", "limit": 200}
-    assert texts.for_page(by_limit) == page_event("paused", group="A", reason="limit", limit=200)
+    assert texts.for_page(by_limit) == event_facts("paused", group="A", reason="limit", limit=200)
     assert "sent each other 200 messages within an hour" in texts.for_agents(by_limit)
 
 

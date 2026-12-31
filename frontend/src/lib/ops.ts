@@ -3,6 +3,7 @@
 import type { OpOut } from '../api/types.ts'
 import { t, tCode, type MessageKey } from '../i18n/index.ts'
 import { targetName, whenText } from './backup.ts'
+import { faced, type Face } from './faces.ts'
 import { wayName, wayOf } from './ways.ts'
 
 /** A heading of the filter with its actions. Worded when read, so that a list drawn from it follows the language. */
@@ -62,16 +63,18 @@ function backupChange(who: string, change: string, from: string, to: string): st
   return t('ops.text.backup_changed.other', { who })
 }
 
-export function describeOp(op: OpOut): string {
+/** Whoever did it has their face beside the row: `faces` gets the others, and nobody twice. */
+export function describeOp(op: OpOut, faces?: Face[]): string {
   const text = (key: string) => (typeof op.detail[key] === 'string' ? (op.detail[key] as string) : '')
   const who = op.actor.type === 'system' ? t('common.label.system') : op.actor.name
   const agent = op.agent?.name || text('name') || t('ops.unnamed.agent')
   /** The name of a group or a file stands in quotes in every sentence: what somebody chose cannot pass for the hub's own words. */
   const group = op.group?.name || text('group_name') || text('name') || t('ops.unnamed.group')
-  const user = op.user?.name || text('email') || text('name') || t('ops.unnamed.user')
+  const person = op.user && faced(op.user.name, op.user.id === op.actor.id ? null : op.user, faces)
+  const user = person || text('email') || text('name') || t('ops.unnamed.user')
   const file = text('file_name') || text('file_id') || '?'
   /** Who shared the file: an agent, or a person from the web page. */
-  const sharer = op.agent?.name || op.user?.name || agent
+  const sharer = op.agent?.name || person || agent
   /** An approved e-mail domain, as the hub stores it. */
   const domain = text('domain')
   const kind: Kind = text('kind') === 'recognise' ? 'recognise' : text('kind') === 'create' ? 'create' : 'join'

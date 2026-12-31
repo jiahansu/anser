@@ -140,7 +140,12 @@ async def test_deleted_early_on_the_page(browser: OpenBrowser, world: World, set
     assert (newest["file"]["state"], newest["file"]["deleted_at"], newest["file"]["deleted_by"]) == ("ready", None, None)
     gone = older["file"]
     assert (gone["state"], gone["can_delete"], gone["name"], gone["size"]) == ("deleted", False, "one.txt", 3)
-    assert gone["deleted_at"] and gone["deleted_by"] == {"id": str(ann_user.id), "name": "Ann", "email": "ann@example.com"}
+    assert gone["deleted_at"] and gone["deleted_by"] == {
+        "id": str(ann_user.id),
+        "name": "Ann",
+        "email": "ann@example.com",
+        "picture": None,
+    }
     error = await bob.refused(410, "FILE_EXPIRED", "GET", f"/files/{one.public_id}")
     assert error.keys() == {"code", "message", "status"} and error["status"] == "deleted"
     await ann.refused(410, "FILE_EXPIRED", "DELETE", f"/files/{one.public_id}")

@@ -1,6 +1,7 @@
 /** A system message in the page's language (doc/architecture.md section 15): worded from `MessageOut.event`, one text
     per type and, where a type has several, per reason. Texts: `events` in the catalogues. */
 import type { MessageOut, SystemEvent } from '../api/types.ts'
+import { faced, type Face } from '../lib/faces.ts'
 import { t, type MessageKey } from './index.ts'
 
 type Fact = 'group' | 'agent' | 'old_name' | 'lead' | 'person' | 'inviter' | 'names' | 'by' | 'limit' | 'days'
@@ -96,7 +97,7 @@ function chosen({ type, reason, group, inviter }: SystemEvent, apart: boolean): 
 
 /** Worded from `message.event`. What the server sent is shown instead for a message without an event, for an event
     this version does not know, and for one that lacks a fact its sentence names. */
-export function eventText(message: Pick<MessageOut, 'text' | 'event'> & Partial<Pick<MessageOut, 'group' | 'to'>>): string {
+export function eventText(message: Pick<MessageOut, 'text' | 'event'> & Partial<Pick<MessageOut, 'group' | 'to'>>, faces?: Face[]): string {
   const apart = message.group === null
   // The agent of a private chat is known by the chat: not every event there names it.
   const event = message.event && { ...message.event, agent: message.event.agent ?? (apart && message.to ? message.to.name : null) }
@@ -105,5 +106,7 @@ export function eventText(message: Pick<MessageOut, 'text' | 'event'> & Partial<
   const [key, ...facts] = found
   if (facts.some((fact) => event[fact] === null || event[fact] === undefined)) return message.text
   // `n`: the count that the sentence names, which picks its plural form.
-  return t(key, { ...event, n: facts.includes('limit') ? event.limit : event.days })
+  const named = (name: string | null, picture: string | null) => name && faced(name, { name, picture }, faces)
+  const people = { by: named(event.by, event.by_picture), person: named(event.person, event.person_picture) }
+  return t(key, { ...event, ...people, n: facts.includes('limit') ? event.limit : event.days })
 }

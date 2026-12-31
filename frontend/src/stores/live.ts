@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 import { LiveConnection } from '../api/events.ts'
 import type { Hint } from '../api/types.ts'
+import { endMissed, endPicture } from '../lib/faces.ts'
 import { outdated } from '../lib/release.ts'
 import { useChats } from './chats.ts'
 import { useDirectory } from './directory.ts'
@@ -17,7 +18,7 @@ export const useLive = defineStore('live', () => {
   const crowded = ref(false)
   /** The server has a newer page than this tab. */
   const newer = ref(false)
-  /** Goes up when the accounts may have changed: they have no hint of their own, the admins get `todo` for them. */
+  /** Goes up when the accounts may have changed: they have no hint of their own but for a picture, the admins get `todo` for them. */
   const accountHints = ref(0)
   const session = useSession()
   const chats = useChats()
@@ -80,7 +81,17 @@ export const useLive = defineStore('live', () => {
       case 'me':
         quiet(session.load())
         break
+      case 'face':
+        if (hint.id) endPicture(hint.id)
+        refreshAll()
+        quiet(threads.refreshFaces(hint.id ? [hint.id] : []))
+        break
     }
+  }
+
+  async function missedFaces(): Promise<void> {
+    const gone = await endMissed()
+    if (gone.length) await threads.refreshFaces(gone)
   }
 
   function refreshAll(): void {
@@ -109,6 +120,7 @@ export const useLive = defineStore('live', () => {
       refreshAll()
       // Hints were missed while the stream was away.
       accountHints.value++
+      quiet(missedFaces())
     },
     onState: (state) => {
       connected.value = state

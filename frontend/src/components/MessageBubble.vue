@@ -4,10 +4,12 @@ import type { MessageOut } from '../api/types.ts'
 import { eventText } from '../i18n/events.ts'
 import { t } from '../i18n/index.ts'
 import { useNow } from '../lib/clock.ts'
+import { faced, type Face } from '../lib/faces.ts'
 import { behind as standsBehind, clock, inShort, lineOf, readSoon, receiptText, senderName } from '../lib/format.ts'
 import { useDirectory } from '../stores/directory.ts'
 import { useSession } from '../stores/session.ts'
 import AppAvatar from './AppAvatar.vue'
+import FaceText from './FaceText.vue'
 import FileCard from './FileCard.vue'
 import FormAnswers from './FormAnswers.vue'
 import LeadBadge from './LeadBadge.vue'
@@ -49,20 +51,25 @@ const progress = computed(() => {
 /** Delivered to one agent, but every user of the group reads it: a mark, never a lock. Questions carry their own state. */
 const only = computed(() => {
   const { audience, kind, to } = props.message
-  if (props.context === 'direct' || audience !== 'direct' || kind === 'progress' || kind === 'question' || !to) return ''
-  return to.id === session.me?.id ? t('messages.onlyToYou') : t('messages.onlyTo', { name: to.name })
+  return props.context !== 'direct' && audience === 'direct' && kind !== 'progress' && kind !== 'question' ? to : null
 })
+function onlyTo(faces: Face[]): string {
+  const to = only.value!
+  return to.id === session.me?.id ? t('messages.onlyToYou', { face: faced('', person.value, faces) }) : t('messages.onlyTo', { name: faced(to.name, person.value, faces) })
+}
+/** Whom it is for, when that is a person. */
+const person = computed(() => (props.message.to && 'email' in props.message.to ? props.message.to : null))
 const receipt = computed(() => {
   const { mine, to } = props.message
   return mine ? receiptText(props.message, !!to && readSoon(props.message, directory.agent(to.id), now.value)) : ''
 })
 const question = computed(() => (props.message.kind === 'question' ? props.message.question : null))
 /** Whom a question is put to: without a name, the agent's own user. */
-const asks = computed(() => {
-  const { to } = props.message
+function asks(faces: Face[]): string {
+  const to = person.value
   if (!to) return t('messages.asks.owner')
-  return to.id === session.me?.id ? t('messages.asks.you') : t('messages.asks.other', { name: to.name })
-})
+  return to.id === session.me?.id ? t('messages.asks.you', { face: faced('', to, faces) }) : t('messages.asks.other', { name: faced(to.name, to, faces) })
+}
 const quoted = computed(() => (props.message.kind === 'answer' ? props.message.question : null))
 /** The answers to a form, drawn from the question: the message's text holds codes. */
 const answers = computed(() => (quoted.value?.form && quoted.value.answers ? { form: quoted.value.form, answers: quoted.value.answers } : null))
@@ -70,32 +77,32 @@ const file = computed(() => (props.message.kind === 'file' ? props.message.file 
 </script>
 
 <template>
-  <div v-if="message.kind === 'system'" class="system">{{ eventText(message) }}<span v-if="context === 'history' && message.group" class="place tiny">{{ t('messages.inGroup', { group: message.group.name }) }}</span></div>
+  <div v-if="message.kind === 'system'" class="system"><FaceText :say="(faces) => eventText(message, faces)" /><span v-if="context === 'history' && message.group" class="place tiny">{{ t('messages.inGroup', { group: message.group.name }) }}</span></div>
   <!-- The one that holds stands above the conversation: here only that it changed, and on request to what. -->
   <details v-else-if="message.kind === 'announcement' && message.text" class="system announced">
-    <summary>{{ t('announcement.event.changed', { who: senderName(message) }) }}<span v-if="context === 'history' && message.group" class="place tiny">{{ t('messages.inGroup', { group: message.group.name }) }}</span></summary>
+    <summary><FaceText :say="(faces) => t('announcement.event.changed', { who: senderName(message, faces) })" /><span v-if="context === 'history' && message.group" class="place tiny">{{ t('messages.inGroup', { group: message.group.name }) }}</span></summary>
     <MessageText :text="message.text" />
   </details>
-  <div v-else-if="message.kind === 'announcement'" class="system">{{ t('announcement.event.removed', { who: senderName(message) }) }}<span v-if="context === 'history' && message.group" class="place tiny">{{ t('messages.inGroup', { group: message.group.name }) }}</span></div>
+  <div v-else-if="message.kind === 'announcement'" class="system"><FaceText :say="(faces) => t('announcement.event.removed', { who: senderName(message, faces) })" /><span v-if="context === 'history' && message.group" class="place tiny">{{ t('messages.inGroup', { group: message.group.name }) }}</span></div>
   <article v-else class="message" :class="{ mine: message.mine, only: !!only, selecting }">
     <template v-if="!message.mine">
-      <AppAvatar v-if="message.sender.type === 'agent'" :brand="message.sender.brand" :size="36" />
-      <AppAvatar v-else :user="message.sender.name" :size="36" />
+      <AppAvatar v-if="message.sender.type === 'agent'" :brand="message.sender.brand" :owner="behind ? message.sender.owner : null" :size="36" />
+      <AppAvatar v-else :user="message.sender" :size="36" />
     </template>
     <div class="bubble" :class="{ wide: question || file || (answers && answers.form.length > 1), opened }">
       <button v-if="menu" type="button" class="opener sr-only" :tabindex="stop ? 0 : -1" aria-haspopup="menu" :aria-expanded="!!opened">{{ t('messages.menu.open') }}</button>
       <header>
-        <strong class="wrap">{{ senderName(message) }}</strong>
+        <strong class="wrap"><FaceText v-if="message.mine" :say="(faces) => senderName(message, faces)" :size="20" /><template v-else>{{ senderName(message) }}</template></strong>
         <LeadBadge v-if="isLead" />
         <PublicBadge v-if="directory.isPublic(message.sender.id, message.sender.public)" />
         <span v-if="behind" class="sub wrap">{{ behind }}</span>
         <span v-if="progress" class="sub">{{ progress }}</span>
-        <span v-if="question" class="sub">{{ asks }}</span>
-        <span v-if="only" class="sub only-to">{{ only }}</span>
+        <span v-if="question" class="sub"><FaceText :say="asks" :size="20" /></span>
+        <span v-if="only" class="sub only-to"><FaceText :say="onlyTo" /></span>
       </header>
       <component :is="context === 'history' ? 'div' : 'button'" v-if="message.reply_to" :type="context === 'history' ? undefined : 'button'" class="original" @click="context === 'history' || emit('original', message.reply_to.id)">
         <span class="sr-only">{{ t('messages.replyTo') }}</span>
-        <strong class="wrap">{{ senderName(message.reply_to) }}</strong>
+        <strong class="wrap"><FaceText :say="(faces) => senderName(message.reply_to!, faces)" /></strong>
         <span class="words">{{ lineOf(message.reply_to) }}</span>
       </component>
       <QuestionCard v-if="question" :question="question" />

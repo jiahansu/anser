@@ -31,7 +31,7 @@ from app.models import (
     UserStatus,
     WebSession,
 )
-from app.services import access, checks, connect_codes, group_people, members, oplog, public, questions
+from app.services import access, checks, connect_codes, group_people, members, oplog, public, questions, user_pictures
 from app.services.oplog import Action
 from app.settings import get_settings
 
@@ -281,6 +281,7 @@ async def _put_out(session: AsyncSession, user: User) -> None:
     """Whoever made this request: nothing of theirs stays, for it was never let in. The row does."""
     await session.execute(delete(UserIdentity).where(UserIdentity.user_id == user.id))
     await session.execute(delete(WebSession).where(WebSession.user_id == user.id))
+    await user_pictures.drop(session, user.id)
     await connect_codes.end(session, user.id)
 
 
@@ -502,6 +503,7 @@ async def _clear_out(session: AsyncSession, user: User) -> None:
         await send_hint(session, HintType.AGENT, agent_id=agent.public_id, users=watching[agent_id])
         await send_hint(session, HintType.TODO, users=watching[agent_id])
     await group_people.account_ended(session, user, {i: places[i] for i in concerned})
+    await user_pictures.drop(session, user.id)
     await session.execute(delete(WebSession).where(WebSession.user_id == user.id))
     # Their waits look at the account again and end.
     await wake_agents(session, own)

@@ -118,6 +118,8 @@ function focusPane(pane: '.list' | '.info' | '.main', from = ''): void {
 let ready = false
 const stopFocus = router.afterEach(async (to, from, failure) => {
   if (failure || to.path === from.path) return
+  // Asked whether to leave while a file was sent, the person stayed.
+  session.visiting = false
   if (!ready) {
     ready = true
     return
@@ -177,14 +179,22 @@ function reload(): void {
   location.reload()
 }
 /* A phone drops a tab that is out of sight, and a half-filled form with it. */
-const putAway = () => void (session.me && drafts.keep(session.me.id, reloading))
+const putAway = () => void (session.me && drafts.keep(session.me.id, reloading || session.visiting))
 const outOfSight = () => void (document.visibilityState === 'hidden' && putAway())
+function onLeft(): void {
+  if (session.visiting) outbox.keepNames()
+  putAway()
+}
+/** By the browser's Back from a visit, as it was left: what was put away is taken up as after any visit. */
+const onBack = ({ persisted }: PageTransitionEvent) => void (persisted && session.visiting && reload())
 document.addEventListener('visibilitychange', outOfSight)
-window.addEventListener('pagehide', putAway)
+window.addEventListener('pagehide', onLeft)
+window.addEventListener('pageshow', onBack)
 
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', outOfSight)
-  window.removeEventListener('pagehide', putAway)
+  window.removeEventListener('pagehide', onLeft)
+  window.removeEventListener('pageshow', onBack)
   clearInterval(knocking)
   stopFocus()
   stopArrivals()

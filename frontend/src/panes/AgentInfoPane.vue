@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import AgentConnection from '../components/AgentConnection.vue'
 import AppAvatar from '../components/AppAvatar.vue'
 import CopyButton from '../components/CopyButton.vue'
+import FaceText from '../components/FaceText.vue'
 import IconButton from '../components/IconButton.vue'
 import JoinGroupDialog from '../components/JoinGroupDialog.vue'
 import KickDialog, { type KickTarget } from '../components/KickDialog.vue'
@@ -18,6 +19,7 @@ import { ApiError } from '../api/client.ts'
 import { api } from '../api/index.ts'
 import { list, quoted, t } from '../i18n/index.ts'
 import { brandLook } from '../lib/brand.ts'
+import { faced } from '../lib/faces.ts'
 import { canBringIn, canChat, canKick, canPublish, canRemove, mayChange } from '../lib/format.ts'
 import { toast } from '../lib/toast.ts'
 import { useChats } from '../stores/chats.ts'
@@ -124,7 +126,7 @@ const settle = () => nextTick(() => heading.value?.focus())
         </div>
         <div>
           <div class="tiny muted">{{ t('common.label.user') }}</div>
-          {{ agent.owner.name }}{{ mine ? t('common.youSuffix') : '' }}
+          <FaceText :say="(faces) => faced(agent!.owner.name, agent!.owner, faces)" :size="20" />{{ mine ? t('common.youSuffix') : '' }}
           <span class="small muted wrap">{{ agent.owner.email }}</span>
         </div>
         <div v-if="agent.invited_by" class="wrap">

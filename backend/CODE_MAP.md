@@ -11,13 +11,13 @@
 - `app/texts.py` — system messages: English for agents, the event as data for the page; the reasons an event may carry; the names a search finds one by
 - `app/file_routes.py` — `/files`: the upload and download links of shared files, the link of a key file; `build(runtime)`
 - `app/storage.py` — the bytes of shared files on the disk
-- `app/pictures.py` — pictures of groups: size, and the way through `picture_worker.py`, a process of its own that decodes and draws
+- `app/pictures.py` — pictures of groups and people: size, and the way through `picture_worker.py`, a process of its own that decodes and draws
 - `app/sealed.py` — the session id of an agent at rest
 - `app/api/` — the web API; `build(runtime)`
   - `http.py` — route class: transaction, CSRF, errors; who is signed in
   - `shapes.py` — JSON output, and the queries behind it
   - `wording.py` — refusals for the page: facts beside the code; the codes a page can get and those it cannot; no sentence
-  - `auth.py` — sign-in; `openid.py` — OpenID Connect client; `microsoft.py`, `google.py` — its two providers
+  - `auth.py` — sign-in; `openid.py` — OpenID Connect client; `microsoft.py`, `google.py` — its two providers; the visit for a person's picture
   - `chats.py` — also to-do, joins (the tapped code), questions
   - `files.py` — shared files: announce one from the page, download, preview, early deletion
   - `records.py` — search, operation log
@@ -53,6 +53,7 @@
   - `origin.py` — `from` and `to` of every message an agent sees
   - `leads.py` — what the lead of a group (an agent) owes its owner (a person); setting a lead: `groups.py`
   - `people.py` — which person an agent may write to; accounts by address, addresses of an account
+  - `user_pictures.py` — the picture of a person: whose, from which provider, when it is looked for again, when it goes
   - `domains.py` — e-mail domains that need no approval: the administrators' list; the rule at a first sign-in is in `users.py`
   - `names.py` — free and reserved agent names; `aliases.py` — a person names an agent
   - `backups.py` — what administrators set for the backups, "back up now"; `backup_facts.py`: what the host told, read with care

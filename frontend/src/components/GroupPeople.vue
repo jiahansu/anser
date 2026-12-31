@@ -6,13 +6,16 @@ import { ApiError, errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
 import type { GroupDetail, InvitationOut, Stay, UserRef } from '../api/types.ts'
 import { list, t } from '../i18n/index.ts'
+import { faced } from '../lib/faces.ts'
 import { agentsOf, isOwner } from '../lib/format.ts'
 import { toast } from '../lib/toast.ts'
 import { useChats } from '../stores/chats.ts'
 import { useDirectory } from '../stores/directory.ts'
 import { useSession } from '../stores/session.ts'
 import { useThreads } from '../stores/threads.ts'
+import AppAvatar from './AppAvatar.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
+import FaceText from './FaceText.vue'
 import FoldBox from './FoldBox.vue'
 import IconButton from './IconButton.vue'
 import InviteDialog from './InviteDialog.vue'
@@ -182,6 +185,7 @@ async function uninvite(one: InvitationOut): Promise<void> {
     <component :is="k ? FoldBox : 'div'" v-for="(part, k) in parts" :key="k" v-bind="k ? { label: t('people.others', { n: part.length }), open: unfolded, 'onUpdate:open': (now: boolean) => (unfolded = now) } : {}">
       <ul>
         <li v-for="row in part" :key="row.key" class="row">
+          <AppAvatar :user="row.user ?? row.invited!.email" :size="44" />
           <div v-if="row.user" class="grow wrap">
             <span class="name"><strong>{{ row.user.name }}{{ row.user.id === session.me?.id ? t('common.youSuffix') : '' }}</strong><span v-if="isOwner(group, row.user.id)" class="tag">{{ t('people.owner') }}</span></span>
             <div class="small muted">{{ row.user.email }}</div>
@@ -220,7 +224,7 @@ async function uninvite(one: InvitationOut): Promise<void> {
       <template v-if="wasPublic">
         <p>{{ t('people.private.body', { n: stay.length }) }}</p>
         <ul class="stay" tabindex="0">
-          <li v-for="one in stay" :key="one.id" class="wrap"><strong>{{ one.name }}{{ one.id === session.me?.id ? t('common.youSuffix') : '' }}</strong> <span class="small muted">{{ one.email }}</span></li>
+          <li v-for="one in stay" :key="one.id" class="wrap"><strong><FaceText :say="(faces) => faced(one.name, one, faces)" :size="20" />{{ one.id === session.me?.id ? t('common.youSuffix') : '' }}</strong> <span class="small muted">{{ one.email }}</span></li>
         </ul>
         <template v-if="waiting.length">
           <p>{{ t('people.private.invited') }}</p>
@@ -231,7 +235,7 @@ async function uninvite(one: InvitationOut): Promise<void> {
         <template v-if="guests.length">
           <p>{{ t('people.private.guests') }}</p>
           <ul class="stay" tabindex="0">
-            <li v-for="one in guests" :key="one.id" class="wrap"><strong>{{ t('people.private.guest', { agent: one.name, name: one.owner.name }) }}</strong> <span class="small muted">{{ one.owner.email }}</span></li>
+            <li v-for="one in guests" :key="one.id" class="wrap"><strong><FaceText :say="(faces) => t('people.private.guest', { agent: one.name, name: faced(one.owner.name, one.owner, faces) })" :size="20" /></strong> <span class="small muted">{{ one.owner.email }}</span></li>
           </ul>
         </template>
         <p>{{ t('people.private.rest') }}</p>

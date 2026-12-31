@@ -5,6 +5,7 @@ import { errorText } from '../api/client.ts'
 import AppAvatar from '../components/AppAvatar.vue'
 import AppIcon, { type IconName } from '../components/AppIcon.vue'
 import { t, type MessageKey } from '../i18n/index.ts'
+import { faceOf } from '../lib/faces.ts'
 import { useSession } from '../stores/session.ts'
 
 const route = useRoute()
@@ -45,7 +46,7 @@ async function logout(): Promise<void> {
     <header class="head">
       <h1 tabindex="-1">{{ t('common.page.account') }}</h1>
       <div v-if="session.me" class="row">
-        <AppAvatar :user="session.me.display_name || session.me.email" />
+        <AppAvatar :user="faceOf(session.me)" />
         <div class="grow wrap">
           <strong>{{ session.me.display_name }}</strong>
           <div class="small muted">{{ session.me.email }}</div>

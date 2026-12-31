@@ -1,4 +1,5 @@
-"""An OpenID provider that behaves like Google, for a web client. Used like fake_microsoft.py."""
+"""An OpenID provider that behaves like Google, for a web client. Used like fake_microsoft.py. `photo` is what lies at PHOTO, the
+address that an ID token names as `picture` when `account` or `claims` says so."""
 
 import hashlib
 import secrets
@@ -18,6 +19,7 @@ from tests.api.fake_microsoft import b64, signing_key
 CLIENT_ID = "123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com"
 SECRET = "GOCSPX-secret-for-tests"
 ISSUER = "https://accounts.google.com"
+PHOTO = "https://lh3.googleusercontent.com/a/ACg8ocK-ann=s96-c"
 AUTHORIZE = f"{ISSUER}/o/oauth2/v2/auth"
 
 
@@ -38,6 +40,9 @@ class FakeGoogle:
     # What its page was asked for, newest last.
     asked: list[dict[str, str]] = field(default_factory=list)
     token_requests: int = 0
+    photo: bytes = b""
+    photo_status: int = 200
+    photo_requests: list[str] = field(default_factory=list)
     _codes: dict[str, dict[str, str]] = field(default_factory=dict)
 
     @property
@@ -47,6 +52,7 @@ class FakeGoogle:
                 Route("/o/oauth2/v2/auth", self._authorize),
                 Route("/token", self._token, methods=["POST"]),
                 Route("/oauth2/v3/certs", self._keys),
+                Route("/a/{name}", self._photo),
             ]
         )
 
@@ -54,7 +60,8 @@ class FakeGoogle:
         query = dict(request.query_params)
         assert request.url.hostname == "accounts.google.com" and query["client_id"] == CLIENT_ID
         assert (query["response_type"], query["code_challenge_method"]) == ("code", "S256")
-        assert set(query["scope"].split()) == {"openid", "profile", "email"} and query["nonce"] and query["state"]
+        assert set(query["scope"].split()) in ({"openid", "profile", "email"}, {"openid", "profile"})
+        assert query["nonce"] and query["state"]
         # Google refuses a parameter that it does not know.
         known = {"client_id", "response_type", "redirect_uri", "scope", "state", "nonce", "code_challenge", "prompt"}
         assert query.keys() <= known | {"code_challenge_method", "login_hint"}
@@ -85,6 +92,15 @@ class FakeGoogle:
         return jwt.encode(
             {"typ": "JWT", "alg": "RS256", "kid": "google-1"}, claims, signing_key(self.signer), algorithms=["RS256"]
         )
+
+    async def _photo(self, request: Request) -> Response:
+        self.photo_requests.append(str(request.url))
+        assert "authorization" not in request.headers and "cookie" not in request.headers
+        if self.photo_status == 302:
+            # To a picture that is one: only who does not follow comes back without.
+            self.photo_status = 200
+            return RedirectResponse(PHOTO, 302)
+        return Response(self.photo, self.photo_status, media_type="image/jpeg")
 
     async def _keys(self, request: Request) -> Response:
         assert request.url.hostname == "www.googleapis.com"

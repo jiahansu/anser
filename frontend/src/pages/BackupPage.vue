@@ -8,6 +8,7 @@ import { api } from '../api/index.ts'
 import type { BackupOut, BackupRun, BackupTarget } from '../api/types.ts'
 import BackupForm from '../components/BackupForm.vue'
 import CopyButton from '../components/CopyButton.vue'
+import FaceText from '../components/FaceText.vue'
 import FailedNote from '../components/FailedNote.vue'
 import FoldBox from '../components/FoldBox.vue'
 import PaneHeader from '../components/PaneHeader.vue'
@@ -15,6 +16,7 @@ import { t, type MessageKey } from '../i18n/index.ts'
 import { announce } from '../lib/a11y.ts'
 import { apart, knownProblem, problemText, targetName } from '../lib/backup.ts'
 import { useNow } from '../lib/clock.ts'
+import { faced, type Face } from '../lib/faces.ts'
 import { dateTime, duration, fileSize } from '../lib/format.ts'
 import { useSession } from '../stores/session.ts'
 
@@ -110,15 +112,15 @@ async function start(): Promise<void> {
 // "One is running" is over with it.
 watch(progress, () => (refused.value = null))
 
-const kind = (run: BackupRun): string => {
+const kind = (run: BackupRun, faces?: Face[]): string => {
   if (run.kind === 'scheduled') return t('backup.scheduled')
   if (run.kind === 'test') return t('backup.runs.test')
-  return run.asked_by ? t('backup.runs.manualBy', { name: run.asked_by.name }) : t('backup.runs.manual')
+  return run.asked_by ? t('backup.runs.manualBy', { name: faced(run.asked_by.name, run.asked_by, faces) }) : t('backup.runs.manual')
 }
 /** What a run was, and what it did when it went well. */
-const about = (run: BackupRun): string =>
+const about = (run: BackupRun, faces: Face[]): string =>
   [
-    kind(run),
+    kind(run, faces),
     run.state === 'done' && run.ended_at && duration(Date.parse(run.ended_at) - Date.parse(run.started_at)),
     !!run.mended && t('backup.runs.mended', { n: run.mended }),
   ]
@@ -238,7 +240,7 @@ watch(
                   <strong>{{ dateTime(run.started_at) }}</strong
                   ><span :class="{ error: run.state === 'failed' || run.state === 'interrupted' }">{{ t(STATE[run.state]) }}</span>
                 </div>
-                <p class="small muted">{{ about(run) }}</p>
+                <p class="small muted"><FaceText :say="(faces) => about(run, faces)" /></p>
                 <p v-if="run.problem" class="small">{{ problemText(run) }}</p>
                 <FoldBox v-if="run.detail && (run.problem || run.kind !== 'test')" :open="!!run.problem && !knownProblem(run)" :label="t('backup.runs.technical')">
                   <pre class="code">{{ run.detail }}</pre>

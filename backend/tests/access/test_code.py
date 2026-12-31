@@ -24,6 +24,7 @@ EVERYBODY = {
     ACCESS: "a public group, a public agent",
     "services/sharing.py": "an agent became public, or is not any more",
     "services/group_people.py": "a group became public, or is not any more",
+    "services/user_pictures.py": "somebody has another picture: never who",
 }
 
 

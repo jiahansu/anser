@@ -4,13 +4,15 @@ import { useRoute } from 'vue-router'
 import { api } from '../api/index.ts'
 import type { MessageOut } from '../api/types.ts'
 import AppIcon from '../components/AppIcon.vue'
+import FaceText from '../components/FaceText.vue'
 import FailedNote from '../components/FailedNote.vue'
 import IconButton from '../components/IconButton.vue'
 import MessageComposer from '../components/MessageComposer.vue'
 import MessageList from '../components/MessageList.vue'
 import PaneHeader from '../components/PaneHeader.vue'
 import { t } from '../i18n/index.ts'
-import { canChat } from '../lib/format.ts'
+import { faced, type Face } from '../lib/faces.ts'
+import { canChat, whose } from '../lib/format.ts'
 import { useChats } from '../stores/chats.ts'
 import { useDirectory } from '../stores/directory.ts'
 import { useSession } from '../stores/session.ts'
@@ -32,16 +34,16 @@ const allowed = computed(() => !!agent.value && !hidden.value && canChat(agent.v
 const unread = computed(() => !!agent.value && !hidden.value && !allowed.value && !directory.single.has(props.aid))
 /** What was written while it was public, or led a group of the reader's, stays readable. */
 const closed = computed(() => !!agent.value && !allowed.value && !unread.value && !!chats.chats?.directs.some((direct) => direct.agent.id === props.aid))
-const subtitle = computed(() => {
+function subtitle(faces: Face[]): string {
   const now = agent.value
   if (!now) return error.value ? t('common.state.notFound') : t('common.loading')
   if (unread.value) return error.value ? '' : t('common.loading')
   if (hidden.value) return t('direct.subtitle.hidden')
   if (closed.value) return t('direct.subtitle.closed')
-  if (!allowed.value) return t('status.agent.of', { name: now.owner.name })
+  if (!allowed.value) return whose(now.owner, session.me?.id, faces)
   if (mine.value) return t('direct.subtitle.own')
   return now.public ? t('direct.subtitle.public') : t('direct.subtitle.lead')
-})
+}
 
 const load = () => directory.loadAgent(props.aid).catch(() => {})
 watch(() => props.aid, load, { immediate: true })
@@ -59,7 +61,7 @@ watch(() => props.aid, () => (marked = ''))
 
 <template>
   <PaneHeader :title="agent?.name ?? t('common.label.agent')" :back="{ to: '/chats', label: t('common.back.chats') }">
-    <template #subtitle><AppIcon v-if="agent && (allowed || closed)" name="lock" :size="15" class="lock" />{{ subtitle }}</template>
+    <template #subtitle><AppIcon v-if="agent && (allowed || closed)" name="lock" :size="15" class="lock" /><FaceText :say="subtitle" /></template>
     <IconButton v-if="agent && !hidden" :to="`/a/${aid}/info`" class="plain to-info" icon="info" :label="t('common.action.viewAgent')" />
   </PaneHeader>
   <div v-if="error && (!agent || unread)" class="pane-body paper pad">
@@ -84,7 +86,7 @@ watch(() => props.aid, () => (marked = ''))
         <div class="card start">
           <h3>{{ t('direct.start.title', { name: agent.name }) }}</h3>
           <!-- Without a session each run knows one conversation only; an open one has them all. -->
-          <p v-if="!mine">{{ agent.kind === 'standing' ? t('direct.start.privacy') : t('direct.start.shared', { owner: agent.owner.name }) }}</p>
+          <p v-if="!mine"><FaceText :say="(faces) => (agent!.kind === 'standing' ? t('direct.start.privacy') : t('direct.start.shared', { owner: faced(agent!.owner.name, agent!.owner, faces) }))" /></p>
           <p v-if="agent.brand === 'hermes'">{{ t('direct.start.rules') }}</p>
           <p v-if="agent.kind === 'standing'">{{ t('direct.start.pace') }}</p>
         </div>

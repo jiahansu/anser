@@ -151,6 +151,10 @@ scp google.txt <host>:anser/secrets/google.txt
 
 *External*, but only certain Workspaces: also `ANSER_AUTH_GOOGLE_WORKSPACE=<domain>,<domain>`.
 
+### People's pictures
+
+Off unless they want it; ask (DEPLOY.md, step 3, "People's pictures"). Yes: `.agents/skills/deploy/scripts/settings.sh ANSER_PROFILE_PICTURES=true`.
+
 ## 5. Cloudflare
 
 **Tunnel and DNS** (DEPLOY.md, step 4, "Tunnel"; its `cf` runs `cloudflared` from Docker and has to be defined in each new shell):

@@ -6,10 +6,13 @@ import { errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
 import type { GroupDetail, UserRef } from '../api/types.ts'
 import { t } from '../i18n/index.ts'
+import { faced } from '../lib/faces.ts'
 import { useSession } from '../stores/session.ts'
 import ActionRow from './ActionRow.ts'
+import AppAvatar from './AppAvatar.vue'
 import AppDialog from './AppDialog.vue'
 import CopyButton from './CopyButton.vue'
+import FaceText from './FaceText.vue'
 import FailedNote from './FailedNote.vue'
 import IconButton from './IconButton.vue'
 
@@ -117,22 +120,28 @@ async function another(): Promise<void> {
       <p v-else-if="error" class="error" role="alert">{{ error }}</p>
       <ul v-if="free.length || stranger" class="rows slim found">
         <li v-for="user in free" :key="user.id" class="has-acts">
-          <div class="wrap">
-            <strong>{{ user.name }}</strong>
-            <div class="small muted">{{ user.email }}</div>
+          <div class="row">
+            <AppAvatar :user="user" :size="44" />
+            <div class="grow wrap">
+              <strong>{{ user.name }}</strong>
+              <div class="small muted">{{ user.email }}</div>
+            </div>
           </div>
           <IconButton class="primary" :disabled="!!busy" icon="newPerson" :size="24" :label="t('invite.aria', { name: user.name })" @click="invite(user.email, user.name)" />
         </li>
         <li v-if="stranger" class="has-acts">
-          <div class="wrap">
-            <strong>{{ needle }}</strong>
-            <div class="small muted">{{ t('common.state.notUsing') }}</div>
+          <div class="row">
+            <AppAvatar :user="needle" :size="44" />
+            <div class="grow wrap">
+              <strong>{{ needle }}</strong>
+              <div class="small muted">{{ t('common.state.notUsing') }}</div>
+            </div>
           </div>
           <IconButton class="primary" :disabled="!!busy" icon="newPerson" :size="24" :label="t('invite.aria', { name: needle })" @click="invite(needle, needle)" />
         </li>
       </ul>
       <div class="muted" role="status">
-        <p v-for="user in already" :key="user.id">{{ t('invite.inside', { name: user.name }) }}</p>
+        <p v-for="user in already" :key="user.id"><FaceText :say="(faces) => t('invite.inside', { name: faced(user.name, user, faces) })" /></p>
         <p v-if="own">{{ t('invite.you') }}</p>
         <p v-else-if="waiting">{{ t('invite.waiting', { name: needle }) }}</p>
         <p v-else-if="settled && !found.users.length && !stranger">{{ t('invite.none') }}</p>

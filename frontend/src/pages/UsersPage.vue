@@ -12,6 +12,7 @@ import MoreMenu from '../components/MoreMenu.vue'
 import PaneHeader from '../components/PaneHeader.vue'
 import { byName, list as inARow, t, type MessageKey } from '../i18n/index.ts'
 import { announce } from '../lib/a11y.ts'
+import { faceOf } from '../lib/faces.ts'
 import { dateTime, ruleDomain } from '../lib/format.ts'
 import { usePaged } from '../lib/paged.ts'
 import { useRest } from '../lib/rest.ts'
@@ -152,7 +153,7 @@ const refresh = () => Promise.allSettled([list.reload(), chats.loadTodo()])
         <ul class="rows many two" :class="{ resting }">
           <li v-for="user in users" :id="`user-${user.id}`" :key="user.id" :class="{ 'has-acts': user.status !== 'active' }" tabindex="-1">
             <div class="row">
-              <AppAvatar :user="user.display_name || user.email" />
+              <AppAvatar :user="faceOf(user)" />
               <div class="grow wrap">
                 <strong>{{ user.display_name || user.email }}{{ user.id === session.me.id ? t('common.youSuffix') : '' }}</strong>
                 <div class="small muted">{{ user.email }}</div>

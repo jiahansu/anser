@@ -131,13 +131,15 @@ EVENT_FACTS: dict[tuple[str, str | None], tuple[str, ...]] = {
 }
 
 
-def page_event(kind: str, **facts: object) -> dict[str, object]:
-    """A system message as a page gets it (`texts.for_page`): these facts, null for the rest."""
+def event_facts(kind: str, **facts: object) -> dict[str, object]:
+    """A system message in facts (`texts.for_page`): these, null for the rest."""
     parts = ("group", "agent", "old_name", "lead", "by", "reason", "limit", "days", "person", "inviter", "names")
-    return dict.fromkeys(parts) | {
-        "type": kind,
-        **facts,
-    }
+    return dict.fromkeys(parts) | {"type": kind, **facts}
+
+
+def page_event(kind: str, **facts: object) -> dict[str, object]:
+    """The same as a page gets it: with the pictures of the people it names."""
+    return event_facts(kind) | {"by_picture": None, "person_picture": None, **facts}
 
 
 def has_no_han(value: object) -> bool:

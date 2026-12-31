@@ -158,7 +158,10 @@ export interface UserRef {
   id: string
   name: string
   email: string
+  picture: PersonPicture
 }
+/** Address of a person's own picture, another one for each picture; null: the letters of the name. */
+export type PersonPicture = string | null
 
 /* --- accounts --- */
 
@@ -178,14 +181,23 @@ export interface UserOut {
   unconfirmed: boolean
   /** An administrator prepared it, and nobody has used it yet: `DELETE /admin/users/{id}`. */
   withdrawable: boolean
+  picture: PersonPicture
 }
 
 export type SignInWay = 'microsoft' | 'google'
+/** Where the page goes for the person's picture. Ends at `/me/profile?picture=<how>&by=<SignInWay>`. */
+export interface Leaving {
+  to: string
+}
 
 /** `GET /me`, `PATCH /me`. */
 export interface MeOut extends UserOut {
   /** Display names of the active admins, for an account that is `pending`: nobody is told, so the page says whom to ask. Else null. */
   admins: string[] | null
+  /** Where `picture` came from; null without one. */
+  picture_from: SignInWay | null
+  /** Where this person can take one over from: `/api/auth/<way>/picture`, a page load. `DELETE /me/picture` ends it. */
+  picture_ways: SignInWay[]
 }
 
 /** What this hub offers; its settings decide. */
@@ -233,6 +245,8 @@ export interface Sender {
   public: boolean
   /** Users only: of the signed-in account. */
   email: string | null
+  /** Users only: as it is now. */
+  picture: PersonPicture
   /** Agents only: whose agent it is. */
   owner: UserRef | null
 }
@@ -319,6 +333,9 @@ export interface SystemEvent {
   names: string | null
   /** Display name of the user who did it. Null: nobody did (a limit, a disabled account, the sweeper). */
   by: string | null
+  /** Of the people named in `by` and `person`, as they are now; null also in a notice from before they were kept. */
+  by_picture: PersonPicture
+  person_picture: PersonPicture
   /** One of `EVENT_REASONS` for its type; null for a type without reasons, and where there was none to tell. */
   reason: (typeof EVENT_REASONS)[keyof typeof EVENT_REASONS][number] | null
   /** `paused` with reason `limit`: agent messages in an hour. */
@@ -961,7 +978,7 @@ export interface ConnectCodeOut {
 /** One SSE frame: `event: <type>`, `data: {"id"?, "group_id"?, "agent_id"?}`. Hints to fetch again, never content. A comment
     line at least every 15 s: the page reopens a stream that was silent for 60 s. Over the limit of streams per user: 429.
     A message that changes in place (its file was deleted) is hinted like a new one: `message` with its `id`. */
-export const HINT_TYPES = ['chats', 'message', 'group', 'agent', 'join', 'question', 'todo', 'me'] as const
+export const HINT_TYPES = ['chats', 'message', 'group', 'agent', 'join', 'question', 'todo', 'me', 'face'] as const
 export type HintType = (typeof HINT_TYPES)[number]
 export interface Hint {
   type: HintType

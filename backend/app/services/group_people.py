@@ -187,7 +187,7 @@ async def remove(session: AsyncSession, user_id: UUID, group_ref: str, person_id
     await session.execute(delete(GroupPerson).where(GroupPerson.group_id == group.id, GroupPerson.user_id == person_id))
     action, reason = (Action.PERSON_LEFT, "left") if leaves else (Action.PERSON_REMOVED, "removed")
     oplog.record(session, oplog.by_user(user_id), action, group_id=group.id, user_id=person_id, name=person.display_name)
-    await _line(session, group, Event.PERSON_LEFT, person=person.display_name, by=by.display_name, reason=reason)
+    await _line(session, group, Event.PERSON_LEFT, person, by, reason=reason)
     if group.public:
         # Who may use it does not change, only who would stay in it: `known_there` reads the log.
         await groups.hint_group(session, group)
@@ -236,7 +236,7 @@ async def set_public(session: AsyncSession, user_id: UUID, group_ref: str, wante
         await session.flush()
         oplog.record(session, oplog.by_user(user_id), Action.GROUP_MADE_PUBLIC, group_id=group.id)
         here = {i: agents[i] for i in await _active(session, group.id)}
-        said = {"type": Event.GROUP_MADE_PUBLIC, "group_id": group.public_id, "group": group.name, "by": owner.display_name}
+        said = {"type": Event.GROUP_MADE_PUBLIC, "group_id": group.public_id, "group": group.name, **post.by(owner)}
         await post.announce(session, group, here, said)
     else:
         await shut(session, group, agents, owner, await _as_read(session, group, read))
@@ -311,7 +311,7 @@ async def shut(
     await session.flush()
     await receipts.drop_of_outsiders(session, group.id)
     said = {"type": Event.GROUP_MADE_PRIVATE, "group_id": group.public_id, "group": group.name}
-    await post.announce(session, group, here, said | {"by": by.display_name if by else None} | reason)
+    await post.announce(session, group, here, said | post.by(by) | reason)
 
 
 async def _left_behind(session: AsyncSession, group: Group, known: set[UUID]) -> list[Membership]:
@@ -598,7 +598,7 @@ async def _take_in(session: AsyncSession, group: Group, user: User, by: User) ->
     answered = delete(GroupInvitation).where(GroupInvitation.group_id == group.id, GroupInvitation.email == user.email)
     await session.execute(answered)
     oplog.record(session, oplog.by_user(by.id), Action.PERSON_JOINED, group_id=group.id, user_id=user.id, name=user.display_name)
-    await _line(session, group, Event.PERSON_JOINED, person=user.display_name, by=by.display_name)
+    await _line(session, group, Event.PERSON_JOINED, user, by)
     await reads.start_anew(session, user.id, group)
     await groups.hint_group(session, group, todo=True)
 
@@ -619,8 +619,8 @@ async def _own(
         "type": Event.OWNER_SET,
         "group_id": group.public_id,
         "group": group.name,
-        "person": heir.display_name,
-        "by": by.display_name if by else None,
+        **_person(heir),
+        **post.by(by),
         "reason": reason,
     }
     if lead:
@@ -629,9 +629,14 @@ async def _own(
     await groups.hint_group(session, group, todo=True)
 
 
-async def _line(session: AsyncSession, group: Group, kind: Event, **facts: str | None) -> None:
+async def _line(session: AsyncSession, group: Group, kind: Event, person: User, by: User, **facts: str) -> None:
     """In the conversation on the page. No agent gets a copy: who the people are is not its work."""
-    await post.announce(session, group, {}, {"type": kind, "group_id": group.public_id, "group": group.name, **facts})
+    place = {"type": kind, "group_id": group.public_id, "group": group.name}
+    await post.announce(session, group, {}, {**place, **_person(person), **post.by(by), **facts})
+
+
+def _person(user: User) -> dict[str, str]:
+    return {"person": user.display_name, "person_id": str(user.id)}
 
 
 async def _active(session: AsyncSession, group_id: UUID) -> list[UUID]:

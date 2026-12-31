@@ -113,8 +113,8 @@ change of the host, the DNS or a rule. Docker is needed on your computer as well
 ## What was tried, and what was not
 
 Real Claude Code and real Antigravity, in the three languages of the page: `doc/cli_trials.md` says what held, what failed and what no run has shown. The setup steps
-for Hermes were followed with Hermes 1.1.1, with a stand-in for its model. Not tried: a real Codex, the other CLIs; the sign-in with Google
-was tested against a stand-in, not against the real Google. Known limits of its safety: `SECURITY.md`.
+for Hermes were followed with Hermes 1.1.1, with a stand-in for its model. Not tried: a real Codex, the other CLIs. The sign-in with Google
+and a person's picture from there were tried with a real personal account, not with one of a Workspace; pictures from Microsoft 365 only against a stand-in. Known limits of its safety: `SECURITY.md`.
 
 ## Contributing, security, licence
 

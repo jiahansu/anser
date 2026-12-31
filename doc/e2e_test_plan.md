@@ -42,6 +42,7 @@ Only settings the product has, set so that the items below take seconds instead 
 | `ANSER_GROUPS_PER_AGENT`, `ANSER_MAX_PENDING_NEW`, `ANSER_MAX_PENDING_KNOWN` | 1000, 50, 50 | The same, for requests |
 | `ANSER_RESTART_GAP_SECONDS` | 5 | The number in the restart notice (16.1) |
 | `ANSER_AUTH_MICROSOFT_SECRET_EXPIRES` | today + 10 days | The administrators' warning (14.10) |
+| `ANSER_PROFILE_PICTURES` | true | People's pictures (21.13) |
 | `ANSER_HELP_VIDEO_ZH`, `ANSER_HELP_VIDEO_EN` | `e2e-film-zh`, `e2e-film-en` | The two videos of the help page; no such videos exist (17.15, 18.20, 19.2) |
 
 Everything else is the default, among it `ANSER_OFFLINE_MINUTES` (30) and `ANSER_CONNECT_CODE_MINUTES` (30): see
@@ -1768,6 +1769,12 @@ cho writes there while ana has the details open. Expect: cho comes onto the list
 reads on, his agent is there. Handed over to cho, asked with what only she may do then: ana reads whose it is, without the box, 403 by the API. cho makes it private:
 404 for ben, his agent is out.
 
+#### 21.13 A person's picture
+ana's picture is put into the database, as no provider stands behind a test stack. Expect: in the group her face in the list of people and on the
+corner of her agent's mark; in 「對話」 before 「你：」, and for ben before her name; all loaded, none with a name of its own for a screen reader. In
+「個人資料」 it stands large with the sentence on backups; 「不顯示」: 「照片已經刪除，現在顯示名字的第一個字。」, the letter instead,
+at once also on ben’s open page, and in her own 「對話」 before 「你：」; its address answers 404.
+
 ## 7 Behind the product
 
 What no screen, tool or setting can bring about within a test. Each is one statement in the stack's own database
@@ -1809,6 +1816,7 @@ For the languages (major item 18):
 | What | Why not here | Where |
 |---|---|---|
 | Sign-in with Microsoft 365 and with Google, one account for both, silent renewal after 24 h and the text being typed that it carries over, the failure pages `/login?error=` | No provider behind a test stack; the system sends no sign-in of its own | `backend/tests/api` (fake OpenID providers); `frontend/tests/e2e/account.spec.ts` (the renewal and the kept text) and `two-ways.spec.ts` (the page with one and with both), against the mock; DEPLOY.md step 7 with a real account |
+| A picture taken over from Microsoft 365 or Google, what the page says when none comes, and a face at every place a name stands | No provider behind a test stack | `backend/tests/api/test_user_pictures.py`; `frontend/tests/e2e/faces.spec.ts` against the mock |
 | The card of a request by IPv6 in a browser with IPv4: 「無法比對…」 with the address | The network of the test stack has IPv4 only | Backend API test 4.6; `frontend/tests/e2e/agent-connection.spec.ts` |
 | Approved domains: a guest of the tenant waits whatever its address; which claim of the token is the account's address | Need an ID token; the development sign-in has no claims | `backend/tests/api/test_microsoft.py`, `backend/tests/core/test_domains.py` |
 | Approved domains: the limit of 50; rejected and disabled accounts that an add leaves alone; a first sign-in after a removal waits again | No screen adds to what the API answers; each costs sign-ins of the 60 | Backend API test 2.21, 2.23, 2.24 |

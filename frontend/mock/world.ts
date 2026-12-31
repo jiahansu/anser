@@ -9,7 +9,7 @@ import { announcementText } from '../src/lib/announcement.ts'
 import { ruleDomain } from '../src/lib/domains.ts'
 import { isFixed, lettered, missing } from '../src/lib/forms.ts'
 import { backupOut, backupWarnings, generation, installed, period, refusedField, run, type Backup } from './backup.ts'
-import { HILLS, png, QUARTERS } from './picture.ts'
+import { HILLS, person as painted, png, QUARTERS } from './picture.ts'
 import type {
   AdminWarning,
   AgentDetail,
@@ -42,6 +42,7 @@ import type {
   MessagePage,
   OpOut,
   PersonOut,
+  PersonPicture,
   Playable,
   Presence,
   QuestionOut,
@@ -419,6 +420,11 @@ export class World {
   warnings: AdminWarning[] = []
   backup: Backup = installed()
   options = { microsoft: true, google: false, dev: true }
+  /** Pictures of people, by user (section 13): whether the hub has them, and how the next visit for one ends. */
+  profilePictures = false
+  visitEnds: 'done' | 'refused' | 'none' | 'other' | 'failed' = 'done'
+  faces = new Map<string, Buffer>()
+  pictureFrom = new Map<string, SignInWay>()
   /** Per button: whom it signs in, or an error code it comes back with. Not `alive`: it wants a click, so a silent sign-in
       fails. Not `sure`: Google does not vouch for the address. */
   microsoft = { who: 'lin@example.com', error: '', alive: true }
@@ -521,13 +527,21 @@ export class World {
 
   // --- output ---
 
-  userRef = (id: string): UserRef => ({ id, name: this.user(id).display_name, email: this.user(id).email })
+  face = (id: string | null | undefined): PersonPicture => (id && this.faces.has(id) ? `/api/pictures/${pictureName(this.faces.get(id)!)}` : null)
+  userOut = (user: UserOut): UserOut => ({ ...user, picture: this.face(user.id) })
+  userRef = (id: string): UserRef => ({ id, name: this.user(id).display_name, email: this.user(id).email, picture: this.face(id) })
+  /** The hub keeps the ids beside the names; here a name finds them. */
+  #event(event: SystemEvent | null): SystemEvent | null {
+    const of = (name: string | null) => (name ? this.face(this.users.find((user) => user.display_name === name)?.id) : null)
+    return event && { ...event, by_picture: of(event.by), person_picture: of(event.person) }
+  }
+  opOut = (op: OpOut): OpOut => ({ ...op, actor: { ...op.actor, picture: op.actor.type === 'user' ? this.face(op.actor.id) : null }, user: op.user && { ...op.user, picture: this.face(op.user.id) } })
   agentRef = (id: string): AgentRef => ({ id, name: this.agent(id).name, brand: this.agent(id).brand })
   groupRef = (id: string): GroupRef => ({ id, name: this.groups.find((group) => group.id === id)!.name })
 
   meOut(user: UserOut): MeOut {
     const admins = this.users.filter((item) => item.is_admin && item.status === 'active').map((item) => item.display_name)
-    return { ...user, admins: user.status === 'pending' ? admins : null }
+    return { ...this.userOut(user), admins: user.status === 'pending' ? admins : null, picture_from: this.pictureFrom.get(user.id) ?? null, picture_ways: this.profilePictures && user.status === 'active' ? user.ways : [] }
   }
 
   /** Of its groups those that `me` sees; without `me`: all. */
@@ -614,6 +628,7 @@ export class World {
       email: type === 'user' ? this.user(id!).email : null,
       owner: agent ? this.userRef(agent.owner) : null,
       public: !!agent?.public,
+      picture: type === 'user' ? this.face(id) : null,
     }
   }
 
@@ -629,7 +644,7 @@ export class World {
       sender: this.#sender(message),
       to: !message.to ? null : message.to.type === 'agent' ? this.agentRef(message.to.id) : this.userRef(message.to.id),
       text: message.text,
-      event: message.event,
+      event: this.#event(message.event),
       created_at: message.created_at,
       receipt:
         message.sender.type === 'system' || message.kind === 'question' || message.kind === 'announcement'
@@ -849,7 +864,7 @@ export class World {
   #inviteDone(invite: Invite, type: SystemEvent['type'], actor: Sender, facts: Partial<SystemEvent>): void {
     const names = invite.names.filter((name) => !invite.came.has(name)).join(', ')
     this.op(actor, `invites_${invite.status}`, { agent: invite.agent, group: invite.group }, { names })
-    const event: SystemEvent = { type, group: this.groupRef(invite.group).name, agent: this.agent(invite.agent).name, old_name: null, lead: null, by: null, reason: null, limit: null, days: null, person: null, inviter: null, names, ...facts }
+    const event: SystemEvent = { type, group: this.groupRef(invite.group).name, agent: this.agent(invite.agent).name, old_name: null, lead: null, by: null, reason: null, limit: null, days: null, person: null, inviter: null, names, by_picture: null, person_picture: null, ...facts }
     this.post({ chat: invite.agent, with: invite.user, kind: 'system', sender: { type: 'system', id: null, name: World.HUB }, to: { type: 'agent', id: invite.agent }, text: World.said(event), event })
     this.hint('todo', {}, [invite.user])
   }
@@ -962,7 +977,7 @@ export class World {
       leaderless_groups: groups(({ group }) => group.leadLost),
       paused_groups: groups(({ out }) => out.paused),
       unattended_groups: [],
-      users: admin ? this.users.filter((user) => user.status === 'pending') : null,
+      users: admin ? this.users.filter((user) => user.status === 'pending').map(this.userOut) : null,
       warnings: admin ? [...backupWarnings(this.backup), ...this.warnings] : null,
     }
   }
@@ -1013,7 +1028,7 @@ export class World {
   byAgent = (id: string): Sender => ({ ...World.SYSTEM, type: 'agent', id, name: this.agent(id).name, brand: this.agent(id).brand })
   /** The hub by its stored name; the page has its own word for it. */
   static readonly HUB = 'Anser'
-  static readonly SYSTEM: Sender = { type: 'system', id: null, name: World.HUB, brand: null, is_lead: false, email: null, owner: null, public: false }
+  static readonly SYSTEM: Sender = { type: 'system', id: null, name: World.HUB, brand: null, is_lead: false, email: null, owner: null, public: false, picture: null }
 
   post(input: Partial<Message> & Pick<Message, 'sender' | 'text'>, at?: string): Message {
     const time = at ?? new Date().toISOString()
@@ -1064,12 +1079,12 @@ export class World {
   /** `facts`: what this type of event has to say, the group's name apart. The page words the event; `text` is the
       English sentence the agents got, here a short one of the same meaning. */
   system(gid: string, type: SystemEvent['type'], facts: Partial<SystemEvent>, at?: string): void {
-    const event: SystemEvent = { type, group: this.groupRef(gid).name, agent: null, old_name: null, lead: null, by: null, reason: null, limit: null, days: null, person: null, inviter: null, names: null, ...facts }
+    const event: SystemEvent = { type, group: this.groupRef(gid).name, agent: null, old_name: null, lead: null, by: null, reason: null, limit: null, days: null, person: null, inviter: null, names: null, by_picture: null, person_picture: null, ...facts }
     this.post({ group: gid, kind: 'system', sender: { type: 'system', id: null, name: World.HUB }, text: World.said(event), event }, at)
   }
   /** In the agent's chat with its own user: who made it public, or private again. */
   #tellOwner(agent: Agent, type: 'made_public' | 'made_private', by: string): void {
-    const event: SystemEvent = { type, group: null, agent: agent.name, old_name: null, lead: null, by, reason: null, limit: null, days: null, person: null, inviter: null, names: null }
+    const event: SystemEvent = { type, group: null, agent: agent.name, old_name: null, lead: null, by, reason: null, limit: null, days: null, person: null, inviter: null, names: null, by_picture: null, person_picture: null }
     this.post({ chat: agent.id, with: agent.owner, kind: 'system', sender: { type: 'system', id: null, name: World.HUB }, to: { type: 'agent', id: agent.id }, text: World.said(event), event })
   }
   static said({ type, group, agent, old_name, lead, by, reason, limit, person, inviter, names }: SystemEvent): string {
@@ -1212,6 +1227,36 @@ export class World {
     if (!image || pictureName(image) !== name) throw new Refusal(404, 'NOT_FOUND', 'There is no such address.')
     return image
   }
+  /** A person's face, for the tests: painted in one of six colours. */
+  wearFace(email: string, colour = 0, from: SignInWay = 'microsoft'): void {
+    const { id } = this.userByEmail(email)!
+    const before = this.face(id)
+    this.faces.set(id, png(240, 240, painted(colour)))
+    this.pictureFrom.set(id, from)
+    this.#faceHint(id, before)
+  }
+  #faceHint(user: string, before: PersonPicture): void {
+    this.hint('me', {}, [user])
+    this.hint('face', before ? { id: before.split('/').at(-1)! } : {})
+  }
+  /** The person's click, and the visit it leads to. */
+  visitForPicture(me: UserOut, wish: unknown): string {
+    const by = this.profilePictures ? me.ways.find((way) => way === wish) : undefined
+    if (!by) throw new Refusal(422, 'INVALID_INPUT', 'There is no picture for you to take over there.', { field: 'way' })
+    if (this.visitEnds === 'done') this.wearFace(me.email, by === 'google' ? 3 : 0, by)
+    return `/me/profile?picture=${this.visitEnds}&by=${by}`
+  }
+  dropPicture(me: UserOut): void {
+    const before = this.face(me.id)
+    this.faces.delete(me.id)
+    this.pictureFrom.delete(me.id)
+    this.#faceHint(me.id, before)
+  }
+  faceNamed(name: string): Buffer {
+    const image = [...this.faces.values()].find((held) => pictureName(held) === name)
+    if (!image) throw new Refusal(404, 'NOT_FOUND', 'There is no such address.')
+    return image
+  }
   /** A colleague's picture, for the tests: hills, or four quarters. */
   wearPicture(me: string, name: string, kind: 'hills' | 'quarters' = 'hills'): void {
     this.setPicture(me, this.groupNamed(name).id, png(256, 256, kind === 'hills' ? HILLS : QUARTERS))
@@ -1337,7 +1382,7 @@ export class World {
     if (agent.public || agent.owner === uid || this.leadsFor(agent.id, uid)) return
     for (const question of this.questions.filter((item) => item.agent === agent.id && item.user === uid && !item.group && item.status === 'open')) {
       this.#close(question)
-      const event: SystemEvent = { type: 'question_closed', group: null, agent: null, old_name: null, lead: null, by: null, reason: 'out', limit: null, days: null, person: null, inviter: null, names: null }
+      const event: SystemEvent = { type: 'question_closed', group: null, agent: null, old_name: null, lead: null, by: null, reason: 'out', limit: null, days: null, person: null, inviter: null, names: null, by_picture: null, person_picture: null }
       this.post({ chat: agent.id, with: uid, kind: 'system', sender: { type: 'system', id: null, name: World.HUB }, to: { type: 'agent', id: agent.id }, text: World.said(event), event })
     }
   }
@@ -1667,7 +1712,7 @@ export class World {
   addUser(email: string, display_name = '', status: UserOut['status'] = 'pending', is_admin = false): UserOut {
     // The others asked for theirs, so they came.
     const prepared = status === 'active'
-    const user: UserOut = { id: uuid(), email: email.toLowerCase(), display_name: display_name || email.split('@')[0]!, status, is_admin, created_at: new Date().toISOString(), last_login_at: prepared ? null : new Date().toISOString(), ways: [], unconfirmed: false,
+    const user: UserOut = { id: uuid(), email: email.toLowerCase(), display_name: display_name || email.split('@')[0]!, status, is_admin, created_at: new Date().toISOString(), last_login_at: prepared ? null : new Date().toISOString(), ways: [], unconfirmed: false, picture: null,
       get withdrawable() { return !user.last_login_at && !user.ways.length } }
     this.users.push(user)
     if (status === 'active') this.#claim(user)

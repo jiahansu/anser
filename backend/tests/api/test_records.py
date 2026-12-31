@@ -232,14 +232,14 @@ async def test_the_operation_log(browser: OpenBrowser, world: World) -> None:
     assert [o["action"] for o in of_group["items"]] == ["group_deleted", "group_renamed", "group_created"]
     renamed = of_group["items"][1]
     person = {"type": "user", "id": str(ann_user.id), "name": "Ann", "brand": None, "is_lead": False, "public": False}
-    assert renamed["actor"] == person | {"email": "ann@example.com", "owner": None}
+    assert renamed["actor"] == person | {"email": "ann@example.com", "owner": None, "picture": None}
     assert renamed["group"] == {"id": gid, "name": "Beta"} and renamed["detail"]["old_name"] == "Alpha"
 
     of_agent = (await ann.get("/ops", agent=agent.public_id))["items"]
     assert [o["action"] for o in of_agent] == ["join_approved", "join_requested"]
     asking = of_agent[1]["actor"]
     assert (asking["type"], asking["id"], asking["brand"], asking["email"]) == ("agent", agent.public_id, "codex", None)
-    assert asking["owner"] == {"id": str(ann_user.id), "name": "Ann", "email": "ann@example.com"}
+    assert asking["owner"] == {"id": str(ann_user.id), "name": "Ann", "email": "ann@example.com", "picture": None}
     assert of_agent[0]["agent"] == {"id": agent.public_id, "name": "worker", "brand": "codex"}
     assert of_agent[0]["detail"]["kind"] == "join"
     added = (await ann.get("/ops", action="user_added"))["items"]

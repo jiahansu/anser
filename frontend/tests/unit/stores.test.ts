@@ -184,7 +184,7 @@ describe('threads', () => {
   })
 })
 
-const me: MeOut = { id: 'u-1', email: 'lin@example.com', display_name: 'lin', status: 'active', is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, admins: null }
+const me: MeOut = { id: 'u-1', email: 'lin@example.com', display_name: 'lin', status: 'active', is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, picture: null, picture_from: null, picture_ways: [], admins: null }
 const noChats = (): ChatsOut => ({ todo_count: 0, groups: [], directs: [] })
 
 describe('chats', () => {
@@ -200,7 +200,7 @@ describe('chats', () => {
     const chats = useChats()
     await chats.load()
     expect(chats.count).toBe(2)
-    expect(chats.entries.map((entry) => [entry.name, entry.last])).toEqual([
+    expect(chats.entries.map((entry) => [entry.name, entry.last()])).toEqual([
       ['one', recent.text],
       ['old', `claude-one：${old.text}`],
       ['empty', '還沒有 agent'],
@@ -606,6 +606,47 @@ describe('live hints', () => {
     // Nothing moves where it is read, and any other change of the group asks for nothing.
     expect(threads.thread('g:g-1').items.map(({ id }) => id)).toEqual(before)
     expect(await changed({ name: 'Another', paused: true }, true)).toEqual([])
+  })
+  it('reach a face far back when it is another one, or somebody has their first', async () => {
+    const from = (name: string | null) => ({ ...person('u-2', 'chen'), type: 'user' as const, picture: name && `/api/pictures/${name}` })
+    let now: string | null = 'one'
+    const old = message({ text: 'far back' })
+    const rest = Array.from({ length: 120 }, () => message())
+    const seen = fakeFetch({
+      'GET /me': () => me,
+      'GET /chats': noChats,
+      'GET /todo': () => todo(),
+      'GET /standing-agents': () => ({ items: [], next: null }),
+      'GET /agents': () => ({ items: [], next: null }),
+      'GET /groups/g-1/messages': (url) => server([{ ...old, sender: { ...old.sender, ...from(now) } }, ...rest], 50)(url),
+    })
+    const live = useLive()
+    await useSession().load()
+    await nextTick()
+    const threads = useThreads()
+    await threads.refresh('g:g-1')
+    while (threads.thread('g:g-1').next) await threads.older('g:g-1')
+    const before = threads.thread('g:g-1').items.map(({ id }) => id)
+    const face = () => threads.thread('g:g-1').items[0]!.sender.picture
+    const hinted = async (next: string | null, id?: string) => {
+      now = next
+      seen.calls.length = 0
+      live.handle({ type: 'face', id })
+      await settle()
+      return seen.calls.filter((call) => call.includes('/messages'))
+    }
+    expect(face()).toBe('/api/pictures/one')
+    // Only the page around the one that shows it, beside the newest one.
+    expect((await hinted('two', 'one')).sort()).toEqual([`GET /groups/g-1/messages?around=${old.id}&limit=50`, 'GET /groups/g-1/messages?limit=50'])
+    expect(face()).toBe('/api/pictures/two')
+    await hinted(null, 'two')
+    expect(face()).toBeNull()
+    // Whose first one it is nobody says: everything that is loaded is looked at.
+    await hinted('three')
+    expect(face()).toBe('/api/pictures/three')
+    expect(threads.thread('g:g-1').items.map(({ id }) => id)).toEqual(before)
+    // The accounts are not read again for it: that would take an administrator back to the first page of them.
+    expect(live.accountHints).toBe(0)
   })
   it('read a private chat again without moving its read marker', async () => {
     const after = await ready()

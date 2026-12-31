@@ -5,6 +5,7 @@ import { api } from '../api/index.ts'
 import type { Brand, ChatsOut, TodoOut } from '../api/types.ts'
 import { byName, locale, t } from '../i18n/index.ts'
 import { coalesce } from '../lib/coalesce.ts'
+import type { Face } from '../lib/faces.ts'
 import { preview, todoCount } from '../lib/format.ts'
 import type { GroupLook } from '../lib/groupLook.ts'
 import { current, sightChanged } from '../lib/lost.ts'
@@ -25,7 +26,8 @@ export interface ChatEntry {
   /** A group that everybody sees: marked, for a private one is the rule. */
   open: boolean
   time: string | null
-  last: string
+  /** For `FaceText`. */
+  last: (faces?: Face[]) => string
   unread: number
   paused: boolean
 }
@@ -111,7 +113,7 @@ export const useChats = defineStore('chats', () => {
       public: false,
       open: group.public,
       time: group.last_message?.created_at ?? null,
-      last: group.last_message ? preview(group.last_message) : group.member_count ? t('common.empty.messages') : t('common.empty.members'),
+      last: (faces?: Face[]) => (group.last_message ? preview(group.last_message, false, faces) : group.member_count ? t('common.empty.messages') : t('common.empty.members')),
       unread: group.unread,
       paused: group.paused,
     }))
@@ -125,7 +127,7 @@ export const useChats = defineStore('chats', () => {
       public: agent.public,
       open: false,
       time: last_message.created_at,
-      last: preview(last_message, true),
+      last: (faces?: Face[]) => preview(last_message, true, faces),
       unread,
       paused: false,
     }))

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api/index.ts'
 import AppAvatar from '../components/AppAvatar.vue'
 import AppIcon from '../components/AppIcon.vue'
+import FaceText from '../components/FaceText.vue'
 import FailedNote from '../components/FailedNote.vue'
 import GroupIconPicker from '../components/GroupIconPicker.vue'
 import IconButton from '../components/IconButton.vue'
@@ -160,7 +161,7 @@ const openCreated = () => router.push(`/g/${created}`)
                 ><span class="tiny sub">{{ listTime(entry.time, now) }}</span></span
               >
               <span class="line small sub">
-                <span class="grow clip">{{ entry.paused ? t('chatList.paused', { last: entry.last }) : entry.last }}</span>
+                <span class="grow clip"><FaceText :say="(faces) => (entry.paused ? t('chatList.paused', { last: entry.last(faces) }) : entry.last(faces))" /></span>
                 <span v-if="entry.unread && entry.key !== current" class="badge"
                   ><span aria-hidden="true">{{ entry.unread }}</span><span class="sr-only">{{ t('chatList.unread', { n: entry.unread }) }}</span></span
                 >

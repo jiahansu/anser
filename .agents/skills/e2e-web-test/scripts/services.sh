@@ -66,6 +66,7 @@ ANSER_MAX_PENDING_NEW=50
 ANSER_MAX_PENDING_KNOWN=50
 ANSER_RESTART_GAP_SECONDS=5
 ANSER_AUTH_MICROSOFT_SECRET_EXPIRES=$(later 10)
+ANSER_PROFILE_PICTURES=true
 # The videos of the help page: ids of no real video, answered by the suite (plan section 7).
 ANSER_HELP_VIDEO_ZH=e2e-film-zh
 ANSER_HELP_VIDEO_EN=e2e-film-en

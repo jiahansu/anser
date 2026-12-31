@@ -30,7 +30,7 @@ from app.services.identity import Credentials
 from app.services.joins import JoinView
 from app.settings import Settings
 from tests.core.test_standing import arrived
-from tests.support import FakeClock, TestAgent, World, page_event, refused
+from tests.support import FakeClock, TestAgent, World, event_facts, refused
 
 
 async def card(world: World, user: User) -> JoinView:
@@ -196,7 +196,7 @@ async def test_both_are_told(world: World) -> None:
     assert not await world.do(inbox.unread, agent.id)
     page = await world.do(history.private_page, agent.id, ann.id)
     said = [texts.for_page(v.message.event or {}) for v in page.items]
-    assert said == [page_event("made_private", agent="tester", by="Ann"), page_event("made_public", agent="tester", by="Ann")]
+    assert said == [event_facts("made_private", agent="tester", by="Ann"), event_facts("made_public", agent="tester", by="Ann")]
 
 
 async def test_what_public_means(world: World) -> None:

@@ -6,6 +6,7 @@ like an instruction.
 
 from enum import StrEnum
 from typing import Any
+from uuid import UUID
 
 
 class Event(StrEnum):
@@ -466,7 +467,8 @@ def names_group(event: dict[str, Any] | None) -> str | None:
 def for_page(event: dict[str, Any]) -> dict[str, Any]:
     """`SystemEvent` of frontend/src/api/types.ts: every field is there, null where the type has nothing to say.
 
-    Names only, as they were then: the page shows them as text and links nothing, so ids and addresses stay here.
+    Names only, as they were then: the page shows them as text and links nothing, so ids and addresses stay here. Whose picture
+    stands before a name: `people_of`.
     """
     e = event
     return {
@@ -484,3 +486,8 @@ def for_page(event: dict[str, Any]) -> dict[str, Any]:
         "limit": e.get("limit"),
         "days": e.get("days"),
     }
+
+
+def people_of(event: dict[str, Any] | None) -> dict[str, UUID]:
+    """The people of an event by the field that names them. None in one from before the ids were kept."""
+    return {part: UUID(event[f"{part}_id"]) for part in ("by", "person") if event and event.get(f"{part}_id")}

@@ -165,7 +165,7 @@ async def approve(session: AsyncSession, user_id: UUID, request_id: UUID) -> Non
     view = await invite_facts.view_of(session, row)
     _log(session, oplog.by_user(user_id), Action.INVITES_APPROVED, view)
     # The codes are not in it: `lines` makes them for that agent when it reads this.
-    facts = {"request_id": str(request.id), "until": f"{request.expires_at:%H:%M}", "by": user.display_name}
+    facts = {"request_id": str(request.id), "until": f"{request.expires_at:%H:%M}", **post.by(user)}
     await _tell(session, view, agent, group, Event.INVITES_APPROVED, **facts)
     await _hint(session, request)
 
@@ -301,7 +301,7 @@ async def join(session: AsyncSession, creds: Credentials, *, email: str, code: s
         "group": group.name,
         "agent_id": agent.public_id,
         "name": member.name,
-        "by": user.display_name,
+        **post.by(user),
         "inviter": view.name,
         "inviter_id": inviter.public_id,
         **await groups.lead_fields(session, group),

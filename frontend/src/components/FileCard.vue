@@ -17,6 +17,7 @@ import { useThreads } from '../stores/threads.ts'
 import ActionRow from './ActionRow.ts'
 import AppIcon from './AppIcon.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
+import FaceText from './FaceText.vue'
 import IconButton from './IconButton.vue'
 import MediaPlayer from './MediaPlayer.vue'
 import PictureDialog from './PictureDialog.vue'
@@ -87,7 +88,7 @@ async function remove(): Promise<void> {
         <strong class="wrap">{{ file.name }}</strong>
         <I18nT v-if="state === 'deleted' && file.deleted_at" keypath="file.factsDeleted" tag="span" class="small sub wrap" scope="global">
           <template #size>{{ fileSize(file.size) }}</template>
-          <template #note>{{ fileNote(file, now) }}</template>
+          <template #note><FaceText :say="(faces) => fileNote(file, now, faces)" /></template>
           <template #when
             ><time :datetime="file.deleted_at">{{ dateTime(file.deleted_at) }}</time></template
           >

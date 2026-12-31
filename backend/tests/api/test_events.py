@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import stream as module
 from app.models import User, UserStatus
-from app.services import groups, users, web_sessions
+from app.services import groups, user_pictures, users, web_sessions
 from app.settings import Settings
 from tests.api.support import Browser, Stream, check_refusal
 from tests.pictures import plain
@@ -65,6 +65,29 @@ async def test_a_picture_of_a_group_is_told_at_once(live_app: FastAPI, sessions:
         await ann.put(f"/groups/{gid}/picture", plain())
         assert [await stream.hint(), await stream.hint()] == [("group", {"group_id": gid}), ("chats", {})]
         await ann.put(f"/groups/{gid}/picture", plain())
+        assert await stream.quiet()
+
+
+async def test_a_picture_of_a_person_is_told_to_every_open_page(live_app: FastAPI, sessions: Open, world: World) -> None:
+    """And never whose it was."""
+    ann = await world.user()
+    bob = await sessions(live_app, await world.user("bob"))
+
+    async def comes(image: bytes) -> str | None:
+        asked = await world.do(user_pictures.ask, ann.id)
+        assert await world.do(user_pictures.keep, ann.id, "microsoft", image, asked)
+        return (await world.reload(ann)).picture
+
+    async with bob.events() as stream:
+        await opened(stream)
+        first = await comes(b"one")
+        assert await stream.hint() == ("face", {})
+        assert await comes(b"one") == first and await stream.quiet()
+        second = await comes(b"two")
+        assert await stream.hint() == ("face", {"id": first})
+        await world.do(user_pictures.hide, ann.id)
+        assert await stream.hint() == ("face", {"id": second})
+        await world.do(user_pictures.hide, ann.id)
         assert await stream.quiet()
 
 

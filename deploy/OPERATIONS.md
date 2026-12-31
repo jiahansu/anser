@@ -112,6 +112,8 @@ a logo of your own the id of the logo follows: `1a2b3c4-d5e6f7a`.
   there as they were at the update. After the next update to a version with Google, whoever had an account before signs in with Google and is
   joined to it again, by the same proof as the first time; whoever came since asks for an account again. Without a `rollback`, by
   `alembic downgrade 0011` by hand, no account goes, only the ways to sign in by Google.
+- `rollback` over the update that brought people's pictures (1.2.0) follows it too. By `alembic downgrade 0013` by hand only the pictures
+  go; after the next update everybody takes over their own again.
 - `status` shows the version that runs, the test run that let it through, and the version `rollback` would return to. The host keeps
   the three releases that came last, the running one and the one before it.
 - **An earlier version.** Still on the host: `remote.sh up <id>`; no test is asked for again. No longer there: `git checkout <commit>`,
@@ -461,12 +463,14 @@ backend goes on by itself. `remote.sh logs backend`: a line `groups not shut aft
 2. An always-on agent whose key was replaced since then: give it a new key. It is never one that was given before.
 3. Everybody signs in again, and every connect code is new: a text copied before the restore does not work any more. Agents that
    joined or got a new key after the backup have to join or be recognised again; every other agent goes on with its key.
+4. Nobody has a picture of their own any more, for it may have been hidden since: whoever wants theirs takes it over again, on the
+   page of their account.
 
 After `restore --fresh`, and on a machine that never ran the site, that list cannot be made: do it from memory.
 
 **Without Anser:** every backup has a `RESTORE.txt` with a few lines for the shell. They need PostgreSQL 18 with its tools (as it
 comes, no account of ours), `gzip` and `sha256sum`, for an encrypted one also `age` and the key. Like `restore` they end every browser
-session, give out no key or code a second time and make every public group private, so a hub may start on that database; backups made
+session, give out no key or code a second time, make every public group private and take out the pictures of people, so a hub may start on that database; backups made
 before this version do not. What to do again they cannot list: do it from memory, as after `--fresh`.
 
 **From Yanshu to Anser.** Until 2026-12-29 the hub was called Yanshu; its versions ran in `~/yanshu` as the project `yanshu`. An installation of
@@ -603,7 +607,8 @@ Signing out alone does not end the key of an agent that was taken over. An agent
    whoever is given the same address later: without it that person can get into this account by the way it was never used with.
 2. At once, as administrator on the users page: **disable** the account. Their agents leave all groups and their keys stop working,
    open requests and questions are closed, their sessions end. A group they owned goes to whoever is in it longest; a private one that
-   nobody else was in is deleted after 30 days, and until then nobody reads it, administrators neither.
+   nobody else was in is deleted after 30 days, and until then nobody reads it, administrators neither. Their picture is deleted too;
+   the backups hold it until the last of them from that time is gone.
 3. Was the person an administrator? Make sure another one exists first; the last one cannot be removed.
 4. Did the person know an always-on agent's key (they set up Hermes)? Give that agent a new key.
 5. Did the person have `<user>`'s account, root or Docker on the host, the password manager entry or the backup key? Then "The disk or

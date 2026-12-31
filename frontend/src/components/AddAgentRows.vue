@@ -28,7 +28,7 @@ const outside = (agent: AgentOut) => !props.group.public && !(props.group.people
   <ul class="rows slim">
     <li v-for="agent in agents" :key="agent.id" class="has-acts">
       <div class="row">
-        <AppAvatar :brand="agent.brand" :size="44" />
+        <AppAvatar :brand="agent.brand" :owner="agent.owner.id === session.me?.id ? null : agent.owner" :size="44" />
         <div class="grow wrap">
           <strong>{{ agent.name }}</strong> <PublicBadge v-if="agent.public" />
           <div class="tiny muted">{{ about(agent) }}</div>

@@ -8,6 +8,7 @@ import { api } from '../api/index.ts'
 import type { FormAnswer, QuestionOut } from '../api/types.ts'
 import { t } from '../i18n/index.ts'
 import { announce } from '../lib/a11y.ts'
+import type { Face } from '../lib/faces.ts'
 import { dateTime, formText, lengthNote, questionState } from '../lib/format.ts'
 import { isQuick, newDraft, sameAnswers, toAnswers } from '../lib/forms.ts'
 import { useChats } from '../stores/chats.ts'
@@ -16,6 +17,7 @@ import { useThreads } from '../stores/threads.ts'
 import ActionRow from './ActionRow.ts'
 import AppIcon from './AppIcon.vue'
 import CopyButton from './CopyButton.vue'
+import FaceText from './FaceText.vue'
 import FormAnswers from './FormAnswers.vue'
 import MessageText from './MessageText.vue'
 import QuestionForm from './QuestionForm.vue'
@@ -53,7 +55,7 @@ const draft = computed({
 })
 const open = computed(() => props.question.status === 'open' && !props.unclear)
 const answerable = computed(() => open.value && props.question.can_answer && !overtaken.value)
-const state = computed(() => (props.unclear ? t('question.ended') : questionState(props.question)))
+const state = (faces?: Face[]) => (props.unclear ? t('question.ended') : questionState(props.question, faces))
 const quick = computed(() => isQuick(props.question))
 const cli = computed(() => props.question.answered_via === 'cli')
 /** Who asks and who can read the answer: a question in a group is no private matter, and neither is its answer. */
@@ -114,7 +116,7 @@ function settle(): void {
     return
   }
   drafts.drop(props.question.id)
-  announce(t('question.announce', { name: props.question.agent.name, state: state.value }))
+  announce(t('question.announce', { name: props.question.agent.name, state: state() }))
 }
 watch(open, (now, before) => before && !now && !sending.value && settle())
 // Ended while this card was away: after a reload, or on another screen.
@@ -188,7 +190,7 @@ function dismiss(): void {
   <div ref="root" class="question" tabindex="-1" role="group" :aria-label="t('question.label', { name: question.agent.name })" :aria-describedby="answerable ? `${id}-w` : undefined">
     <p class="state">
       <span class="tag" :class="{ gold: open && question.can_answer }"
-        ><AppIcon :name="open ? 'question' : question.status === 'answered' ? 'check' : 'info'" :size="14" :weight="2.4" />{{ state }}</span
+        ><AppIcon :name="open ? 'question' : question.status === 'answered' ? 'check' : 'info'" :size="14" :weight="2.4" /><span><FaceText :say="state" /></span></span
       >
       <time v-if="question.answered_at" class="tiny muted" :datetime="question.answered_at">{{ dateTime(question.answered_at) }}</time>
     </p>

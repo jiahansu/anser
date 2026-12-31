@@ -526,6 +526,14 @@ async function standing() {
 
 export const hook = {
   sql,
+  /** As if the person had taken over a picture, one pixel in size: its address under /api. */
+  async picture(email) {
+    const name = randomUUID().replaceAll("-", "");
+    const image = Buffer.from("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==", "base64").toString("hex");
+    await sql(`INSERT INTO user_pictures (user_id, image) SELECT id, decode('${image}', 'hex') FROM users WHERE email = ${quoted(email)}`);
+    await sql(`UPDATE users SET picture = '${name}', picture_from = 'microsoft' WHERE email = ${quoted(email)}`);
+    return `/pictures/${name}`;
+  },
   /** As if the agent had been silent for that long: its own row, the way a silent agent's looks. */
   silent: (agentId, hours = 2) =>
     sql(`UPDATE agents SET last_seen_at = now() - interval '${Number(hours)} hours', listen_until = NULL WHERE public_id = ${quoted(agentId)} RETURNING public_id`),

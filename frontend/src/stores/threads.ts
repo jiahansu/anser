@@ -194,17 +194,24 @@ export const useThreads = defineStore('threads', () => {
     return new Set(page.items.map((message) => message.id))
   }
 
-  /** Who may delete the files of a group has changed: they are read again where an ordinary refresh does not reach them. Not
-      the whole thread: the reader keeps the place. */
-  async function refreshFiles(gid: string): Promise<void> {
+  /** Read again where an ordinary refresh does not reach them. Not the whole thread: the reader keeps the place. */
+  async function refreshFar(changed: (message: MessageOut) => boolean): Promise<void> {
     await Promise.all(
       [...threads].map(async ([key, state]) => {
         const far = state.loaded ? (state.later ? state.items : state.items.slice(0, -PAGE)) : []
-        const due = new Set(far.filter(({ group, file }) => group?.id === gid && file?.state === 'ready').map(({ id }) => id))
+        const due = new Set(far.filter(changed).map(({ id }) => id))
         for (const id of due) for (const read of await patch(key, state, id)) due.delete(read)
       }),
     )
   }
+  /** Who may delete the files of a group has changed. */
+  const refreshFiles = (gid: string) => refreshFar(({ group, file }) => group?.id === gid && file?.state === 'ready')
+  /** People have other pictures than those named, or, none named, somebody has their first. */
+  const refreshFaces = (before: string[]) =>
+    refreshFar((message) => {
+      const text = JSON.stringify(message)
+      return !before.length || before.some((name) => text.includes(`/${name}"`))
+    })
 
   /** The state of a file changed. */
   async function refreshFile(fid: string): Promise<void> {
@@ -296,5 +303,5 @@ export const useThreads = defineStore('threads', () => {
     stale.clear()
   }
 
-  return { threads, starting, thread, refresh, refreshQuestion, refreshMessage, refreshFile, refreshFiles, older, newer, around, latest, add, onArrival, shows, lose, reset }
+  return { threads, starting, thread, refresh, refreshQuestion, refreshMessage, refreshFile, refreshFiles, refreshFaces, older, newer, around, latest, add, onArrival, shows, lose, reset }
 })

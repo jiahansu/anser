@@ -93,7 +93,7 @@ afterEach(() => {
   toasts.length = 0
 })
 
-const lin: MeOut = { ...person('u-1', 'lin'), display_name: 'lin', status: 'active', is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, admins: null }
+const lin: MeOut = { ...person('u-1', 'lin'), display_name: 'lin', status: 'active', is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, picture: null, picture_from: null, picture_ways: [], admins: null }
 const blank = { render: () => null }
 async function mount(component: Component, props: Record<string, unknown> = {}, path = '/', meta: Record<string, unknown> = {}): Promise<HTMLElement> {
   const router = createRouter({
@@ -283,7 +283,7 @@ describe('the sign-in page', () => {
 /* --- an account that is not let in --- */
 
 describe('the page of an account that waits, was rejected or is disabled', () => {
-  const me = (status: UserStatus, admins: string[] | null = null): MeOut => ({ id: 'u-9', email: 'wang@example.com', display_name: 'wang', status, is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, admins })
+  const me = (status: UserStatus, admins: string[] | null = null): MeOut => ({ id: 'u-9', email: 'wang@example.com', display_name: 'wang', status, is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, picture: null, picture_from: null, picture_ways: [], admins })
   async function page(account: MeOut, routes: Record<string, Route> = {}): Promise<HTMLElement> {
     fakeFetch(routes)
     useSession().me = account
@@ -1072,7 +1072,7 @@ describe('the to-do', () => {
   })
 
   it('rejecting a request, and deciding about an account', async () => {
-    const wang = { id: 'u-9', email: 'wang@example.com', display_name: '', status: 'pending' as const, is_admin: false, created_at: '2026-01-01T09:12:00+08:00', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false }
+    const wang = { id: 'u-9', email: 'wang@example.com', display_name: '', status: 'pending' as const, is_admin: false, created_at: '2026-01-01T09:12:00+08:00', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, picture: null }
     const state = server(todo({ joins: asks.slice(0, 1), users: [wang] }), { 'POST /joins/j-1/reject': () => new Reply(204), 'POST /admin/users/u-9/approve': () => new Reply(204), 'POST /admin/users/u-9/reject': () => new Reply(204) })
     const page = await mount(TodoPage)
     const users = section(page, 'users')
@@ -1329,7 +1329,7 @@ describe('the pane with an agent\'s data', () => {
     expect([find(root, 'aside').getAttribute('aria-label'), text(find(root, '.pane-head h2'))]).toEqual(['Agent details', 'Agent details'])
     const labels = [...root.querySelectorAll('.facts .tiny')].map(text)
     expect(labels).toEqual(['Agent ID, never changes', t('common.label.cli'), 'User', 'Public agent'])
-    expect(text(find(root, '.facts > div:nth-last-child(3)'))).toBe('User lin (you) lin@example.com')
+    expect(text(find(root, '.facts > div:nth-last-child(3)'))).toBe('Userlin (you) lin@example.com')
     expect(text(find(root, '.facts > div:nth-last-child(2)'))).toBe('Public agent NoMake public')
     // How it connects: folded, the last of the facts (tests/unit/agentConnection.test.ts).
     expect([find<HTMLDetailsElement>(root, '.facts > details:last-child').open, text(find(root, '.facts summary'))]).toEqual([false, 'Connection'])
@@ -1396,7 +1396,7 @@ describe('the pane with an agent\'s data', () => {
   it('a colleague\'s session that is online cannot be kicked out of a public group by others, and says why; out of a private one it never is', async () => {
     const root = await pane(agent('a-1', { name: 'codex-one', owner: person('u-2', 'chen'), groups: [{ id: 'g-pub', name: 'Group', called: 'codex-one' }] }))
     expect(text(find(root, 'h3'))).toBe('1 group')
-    expect(text(find(root, '.facts > div:nth-last-child(2)'))).toBe('User chen chen@example.com')
+    expect(text(find(root, '.facts > div:nth-last-child(2)'))).toBe('Userchen chen@example.com')
     // The switch is its user's.
     expect(find(root, '.facts > div:last-child').querySelector('button')).toBeNull()
     expect(root.querySelector('details')).toBeNull()

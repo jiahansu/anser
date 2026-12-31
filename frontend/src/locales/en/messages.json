@@ -17,7 +17,7 @@
     },
     "asks": {
       "owner": "Asks its user",
-      "you": "Asks you",
+      "you": "Asks {face}you",
       "other": "Asks {name}"
     },
     "copyWhat": "the message",
@@ -27,7 +27,7 @@
       "select": "Select text"
     },
     "onlyTo": "Only to {name}",
-    "onlyToYou": "Only to you",
+    "onlyToYou": "Only to {face}you",
     "answerTo": "Answer to: {question}",
     "replyTo": "In reply to:",
     "inGroup": "In “{group}”",

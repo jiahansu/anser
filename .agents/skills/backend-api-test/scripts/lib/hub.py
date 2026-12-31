@@ -84,7 +84,10 @@ def asserted(code: str) -> None:
 
 
 # `SystemEvent` of frontend/src/api/types.ts: every field is always there, null where the type has nothing to say.
-EVENT_FIELDS = ("type", "group", "agent", "old_name", "lead", "person", "by", "reason", "limit", "days", "inviter", "names")
+EVENT_FIELDS = (
+    *("type", "group", "agent", "old_name", "lead", "person", "by", "reason", "limit", "days", "inviter", "names"),
+    *("by_picture", "person_picture"),
+)
 # What the page's sentence for an event names (frontend/src/i18n/events.ts), by type and reason: without one of them
 # the page falls back to the stored English text.
 EVENT_NEEDS: dict[tuple[str, str | None], tuple[str, ...]] = {
@@ -150,6 +153,8 @@ def held_event(message: dict[str, Any], kind: str, reason: str | None = None, **
         eq(event[name], value, f"`{name}` of the event `{kind}`")
     for name in ("group", "agent", "old_name", "lead", "person", "by", "inviter"):
         expect(event[name] is None or len(event[name]) <= 80, f"`{name}` is a name, not a sentence: {event[name]!r}")
+    for name in ("by_picture", "person_picture"):
+        expect(event[name] is None or event[name].startswith("/api/pictures/"), f"`{name}` is an address of ours, or none: {event[name]!r}")
     eq((message["kind"], message["sender"]["type"], message["sender"]["name"]), ("system", "system", "Anser"), "the hub is its sender")
     if kind in ("join_rejected", "join_expired") and event["group"] is None:
         eq(message["text"], "", "that sentence names a group its reader does not see: not given")

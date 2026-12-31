@@ -937,6 +937,7 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
 | `GET /auth/options` | `{microsoft: bool, google: bool, dev: bool}` |
 | `GET /auth/{microsoft,google}/start?next=&silent=` / `GET /auth/{microsoft,google}/callback` | Section 9; failure redirects to `/login?error=<CODE>&by=<provider>`, for `SIGN_IN_AS_BEFORE` with `way=<provider>` |
 | `POST /auth/logout`, `GET /me`, `PATCH /me {display_name}` | `me.status`: `pending`, `active`, `rejected`, `disabled`; a pending account also gets the admins' names |
+| `POST /me/picture {way}` → `{to}`, `DELETE /me/picture`, `GET /pictures/{name}` | A person's picture: section 13. `way`: `microsoft` or `google`, one of `picture_ways` of `GET /me`, else 422 `INVALID_INPUT` (`field: way`); 20 per ten minutes and account. The page goes to `to`, the provider's, and comes back at `/me/profile?picture=<done, refused, none, other or failed>&by=<provider>`. DELETE: 204. The last: any active account, the address that `picture` of a person gives, 404 once it is another one or none |
 | `GET /admin/users`, `POST /admin/users {email, display_name?, is_admin?}` | Admin; the POST pre-approves an e-mail |
 | `POST /admin/users/{id}/approve\|reject\|disable\|enable`, `PATCH /admin/users/{id} {is_admin}` | The last admin cannot be removed |
 | `DELETE /admin/users/{id}` | Admin; a pre-approval that nobody used is withdrawn (section 9): 204; 409 `ACCOUNT_USED`; 403 for the administrator of the settings. `withdrawable` of an account: nobody has signed in; a message for it is found at the withdrawal |
@@ -975,7 +976,7 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
 | `GET /connect/code` | The caller's connect codes (section 3): `{connect_code, public_connect_code, expires_at, renew_after}`; `renew_after` = seconds until the hub gives a newer one. The same for every session of the account within a window. Changes nothing |
 | `POST /connect/code` | Replaces it: every earlier code of the account ends, the waiting requests of agents this user never approved and every waiting "recognise again" are rejected; the answer has the new ones |
 | `GET /help` | Section 16: `{film_zh, film_en, file_max_mb, files_per_message, file_ttl_hours}`; facts only, also for the message box |
-| `GET /events` | SSE: `chats`, `message`, `group`, `agent`, `join`, `question`, `todo`, `me`; data = refetch hints, never content. Each goes to those who see what it is about, worked out in the transaction of the change (`access.people_of`, `watchers_of`): that an agent came to a private group or left it is told to its people alone, also of a public agent. A comment every 15 s. At most 5 streams per user, 1 for an account that is not active |
+| `GET /events` | SSE: `chats`, `message`, `group`, `agent`, `join`, `question`, `todo`, `me`, `face` (a person has another picture or none any more, `id` = the name of the one that is over: to every active user, never whose); data = refetch hints, never content. Each goes to those who see what it is about, worked out in the transaction of the change (`access.people_of`, `watchers_of`): that an agent came to a private group or left it is told to its people alone, also of a public agent. A comment every 15 s. At most 5 streams per user, 1 for an account that is not active |
 
 - Whoever sees a group reads all messages in it, including direct ones (decision). A private chat between
   a user and an agent is shown to that user only; whoever runs the agent can read what it receives, and whoever can log in to the
@@ -1098,7 +1099,8 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
 
 ## 10 Tables
 
-`users` (with the tag, the epoch and the start instant of its connect codes; no code is stored), `user_identities`,
+`users` (with the tag, the epoch and the start instant of its connect codes; no code is stored), `user_identities`, `user_pictures` (at
+most one per person, the bytes themselves; section 13),
 `approved_domains`, `web_sessions`, `groups` (soft delete keeps history; icon and colour without a constraint, their lists are the
 application's), `group_pictures` (at most one per group, the bytes themselves; it goes with the group's deletion), `group_people` (who is in a group, since when;
 `groups.owner_id` is one of them, `groups.public` opens it to all), `group_invitations` (an address without an active account, once per
@@ -1374,6 +1376,41 @@ agent sends, sees or is told of it.
 - A browser that gives out noise in place of what was drawn, as some do for privacy, is told apart before anything is cut: the page
   says so and sends nothing.
 - Operation log: `group_picture_set`; the way back is `group_icon_changed`.
+
+### Picture of a person (decision)
+
+With `ANSER_PROFILE_PICTURES=true` (off by default) a person can take over the picture of the account they sign in with. Agents neither
+see it nor are told of it.
+
+- **Only who asks for it has one.** On the page of the account: "Use the picture from Microsoft 365", or from Google, whichever they sign in
+  with. A request of our own page starts it, never an address: a link that somebody sent could show a face unasked. "Show none" deletes it
+  at once; so does disabling the account. What a visit from before that brings, or the first of two, is worth nothing. Without one the
+  first letter of the name stands there. With both ways it is from the one that was pressed. Off again, the next start of the backend deletes
+  all; so does a loaded dump, which does not know who has hidden theirs since.
+- **No sign-in depends on it.** What a sign-in asks of a provider is the same as without. The picture is a visit of its own, after
+  the click: Microsoft is asked for `User.Read`, which shows the person's own profile alone and which an organization may refuse to
+  let people agree to; Google for no more than the sign-in. Refused, cancelled, no picture, another account than the one of the sign-in, no answer
+  within 5 seconds, to the token or to the picture: the person reads which, and nothing else changes. Its cookie is its own, so a sign-in
+  in another tab and the visit do not end each other, and outlives the visit's 10 minutes: too late, the person still gets the page they asked for.
+- Whoever has one gets a newer one by themselves: every 7 days at most, a sign-in looks again, behind the page (Google: from the sign-in's own ID token; Microsoft: one
+  silent redirect more, `prompt=none`). None there any more ends it here, but not an ID token of Google without the claim, which it does not promise;
+  a picture that could not be fetched is tried again at the next sign-in, a visit that the provider turns back after the 7 days.
+- **Where from:** Microsoft: `graph.microsoft.com/v1.0/me/photo`, with a token that is used once and neither stored nor logged. Google: the
+  address in the claim `picture`, taken for hostile: `https`, one of `lh3` to `lh6.googleusercontent.com`, no port, no name in it.
+  Google names no list of these hosts; another one is refused, and the log says that a picture did not come, without the address. No
+  redirect is followed. The address is neither stored nor given to the page.
+- The bytes go through the process that draws the picture of a group, with its limits. Kept in the database, so in the backups, too: one
+  that was deleted is gone from them once the last that holds it is, and the page says so. Address, headers and loading in the page as for a group; the name in
+  the address is random, and any active account may read it, as it may read the name.
+- **In the page it stands wherever a person's name or "you" does:** beside a message and in lists of people; small before a name inside a
+  sentence; and on the lower right corner of an agent's mark, for its user, whose name in the lines beside it has none of its own. In a
+  private chat with an agent the corner is empty: only
+  one person can be meant. Not in native choices, titles and sentences of confirmations, and browser notifications, nor in what somebody
+  typed; in the log not twice in a row. A system message from
+  before this version names a person without a face. It is decoration: never read out, and no character more when a sentence is copied.
+- **Open pages follow** (`face`): the one that is over is seen nowhere from then on, also in a list that is not read again (the log, a
+  search, the accounts); chats, groups, agents and conversations, as far back as they are loaded, are read again. After a gap in the
+  stream the page asks for each picture that it has shown: one that answers 404 is over.
 
 ## 14 Tests and evidence (decisions)
 

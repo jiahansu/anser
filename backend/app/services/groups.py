@@ -188,7 +188,7 @@ async def rename(session: AsyncSession, user_id: UUID, group_ref: str, name: str
             "group_id": group.public_id,
             "group": name,
             "old_name": old_name,
-            "by": user.display_name,
+            **post.by(user),
         }
         await post.announce(session, group, members, event)
         await hint_group(session, group)
@@ -371,7 +371,7 @@ async def pause(session: AsyncSession, group: Group, members: Mapping[UUID, Agen
     oplog.record(session, actor, Action.GROUP_PAUSED, group_id=group.id, reason=group.pause_reason)
     event: dict[str, Any] = {"type": Event.PAUSED, **_place(group), "reason": group.pause_reason}
     if actor.user_id:
-        event["by"] = (await session.get_one(User, actor.user_id)).display_name
+        event |= post.by(await session.get_one(User, actor.user_id))
     else:
         event["limit"] = get_settings().group_hourly_limit
     if not group.public:
@@ -391,7 +391,7 @@ async def set_paused(session: AsyncSession, user_id: UUID, group_ref: str, pause
         group.counted_since = clock.now()
         oplog.record(session, actor, Action.GROUP_RESUMED, group_id=group.id)
         user = await session.get_one(User, user_id)
-        await post.announce(session, group, members, {"type": Event.RESUMED, **_place(group), "by": user.display_name})
+        await post.announce(session, group, members, {"type": Event.RESUMED, **_place(group), **post.by(user)})
         await hint_group(session, group, todo=True)
     return group
 
@@ -417,7 +417,7 @@ async def set_lead(session: AsyncSession, user_id: UUID, group_ref: str, agent_r
     """`None` clears it, which also settles the "pick a new lead" to-do."""
     group, members = await _open(session, user_id, group_ref)
     user = await session.get_one(User, user_id)
-    event = {**_place(group), "by": user.display_name}
+    event = {**_place(group), **post.by(user)}
     old = await lead_fields(session, group)
     before = members.get(group.lead_agent_id) if group.lead_agent_id else None
     if agent_ref is None:

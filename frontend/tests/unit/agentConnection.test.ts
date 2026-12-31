@@ -9,7 +9,7 @@ import { useDirectory } from '../../src/stores/directory.ts'
 import { useSession } from '../../src/stores/session.ts'
 import { agent, fakeFetch, person } from './samples.ts'
 
-const lin: MeOut = { ...person('u-1', 'lin'), display_name: 'lin', status: 'active', is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, admins: null }
+const lin: MeOut = { ...person('u-1', 'lin'), display_name: 'lin', status: 'active', is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, picture: null, picture_from: null, picture_ways: [], admins: null }
 const KNOWN: Connection = { session_id: '0199b2c4-7d1e', session_linked: true, last_source: '203.0.113.7' }
 const NOTHING: Connection = { session_id: null, session_linked: false, last_source: null }
 const HOST = 'lin-mbp.local'

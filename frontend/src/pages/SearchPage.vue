@@ -7,6 +7,7 @@ import { api, fileUrl } from '../api/index.ts'
 import type { MessageOut } from '../api/types.ts'
 import AppAvatar from '../components/AppAvatar.vue'
 import AppIcon from '../components/AppIcon.vue'
+import FaceText from '../components/FaceText.vue'
 import FailedNote from '../components/FailedNote.vue'
 import IconButton from '../components/IconButton.vue'
 import PaneHeader from '../components/PaneHeader.vue'
@@ -16,6 +17,7 @@ import { t, type MessageKey } from '../i18n/index.ts'
 import { announce } from '../lib/a11y.ts'
 import { useNow } from '../lib/clock.ts'
 import { behind as standsBehind, dateTime, fileNote, fileSize, fileState, formText, senderName } from '../lib/format.ts'
+import { partOf, type Face } from '../lib/faces.ts'
 import { onLost } from '../lib/lost.ts'
 import { parse, plain } from '../lib/markdown.ts'
 import { usePaged } from '../lib/paged.ts'
@@ -101,15 +103,23 @@ function found(message: MessageOut, typed: string) {
   const other = q && !said.hit ? excerpt(typed, q) : said
   return other.hit ? other : said
 }
+/** The parts as `FaceText` takes them: what the hub said, with the faces of whom it names. */
+function drawn(message: MessageOut, { before, hit, after, cut }: ReturnType<typeof excerpt>, full: string) {
+  const [from, to] = [before.length, before.length + hit.length]
+  const hub = message.kind === 'system'
+  const part = (text: string, a: number, b: number) => (faces: Face[]) => (hub && !cut ? partOf(eventText(message, faces), a, b) : text)
+  return { before: part(before, 0, from), hit: part(hit, from, to), after: part(after, to, Infinity), full: (faces: Face[]) => (hub ? eventText(message, faces) : full) }
+}
 const rows = computed(() =>
   items.value.map((message) => {
     const full = body(message)
+    const text = found(message, full)
     return {
       message,
       ...place(message),
       behind: standsBehind(message.sender, session.me?.id),
-      full,
-      text: found(message, full),
+      text,
+      say: drawn(message, text, full),
       /** A file is found by its name too. */
       name: message.file ? excerpt(message.file.name, asked.value.q, 120) : null,
     }
@@ -162,10 +172,10 @@ const whole = reactive(new Set<string>())
       <p v-if="!empty && loading && !items.length" class="card muted" role="status">{{ t('search.searching') }}</p>
       <p v-if="!empty && loaded && !loading && !items.length && !next" class="card">{{ t('search.empty') }}</p>
       <ul v-if="!empty && items.length" class="card hits" :aria-label="t('search.results')">
-        <li v-for="{ message, to, label, behind, full, text, name } in rows" :key="message.id">
+        <li v-for="{ message, to, label, behind, text, say, name } in rows" :key="message.id">
           <RouterLink :to="to" class="entry">
-            <AppAvatar v-if="message.sender.type === 'agent'" :brand="message.sender.brand" :size="36" />
-            <AppAvatar v-else-if="message.sender.type === 'user'" :user="message.sender.name" :size="36" />
+            <AppAvatar v-if="message.sender.type === 'agent'" :brand="message.sender.brand" :owner="behind ? message.sender.owner : null" :size="36" />
+            <AppAvatar v-else-if="message.sender.type === 'user'" :user="message.sender" :size="36" />
             <AppAvatar v-else :group="t('common.label.system')" :size="36" />
             <span class="grow">
               <span class="who small wrap"
@@ -178,12 +188,12 @@ const whole = reactive(new Set<string>())
                   ><template #name
                     ><strong>{{ name.before }}<mark v-if="name.hit">{{ name.hit }}</mark>{{ name.after }}</strong></template
                   ><template #details
-                    ><span class="muted">{{ t('search.file.details', { size: fileSize(message.file.size), note: fileNote(message.file, now) }) }}</span></template
+                    ><span class="muted"><FaceText :say="(faces) => t('search.file.details', { size: fileSize(message.file!.size), note: fileNote(message.file!, now, faces) })" /></span></template
                   ></I18nT
                 ></span
               >
-              <span v-if="whole.has(message.id)" class="wrap text all">{{ full }}</span>
-              <span v-else-if="message.text || !message.file" class="wrap text">{{ text.before }}<mark v-if="text.hit">{{ text.hit }}</mark>{{ text.after }}</span>
+              <span v-if="whole.has(message.id)" class="wrap text all"><FaceText :say="say.full" /></span>
+              <span v-else-if="message.text || !message.file" class="wrap text"><FaceText :say="say.before" /><mark v-if="text.hit"><FaceText :say="say.hit" /></mark><FaceText :say="say.after" /></span>
             </span>
           </RouterLink>
           <div v-if="text.cut || (message.file && fileState(message.file, now) === 'ready')" class="more">

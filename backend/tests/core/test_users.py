@@ -30,7 +30,7 @@ from app.services import (
 )
 from app.services.users import MicrosoftClaims
 from app.settings import Settings
-from tests.support import FakeClock, World, page_event, refused
+from tests.support import FakeClock, World, event_facts, refused
 
 TENANT = "11111111-2222-3333-4444-555555555555"
 
@@ -248,7 +248,7 @@ async def test_disabling_a_user_cleans_up(world: World, hub: EventHub) -> None:
     assert sum("its user's account was disabled" in t for t in told) == 1 and any("has no lead any more" in t for t in told)
     # The page words it from the event: nobody did it.
     shown = [texts.for_page(e) for v in (await world.do(history.group_page, two.id, limit=1)).items if (e := v.message.event)]
-    assert shown == [page_event("kicked", reason="owner_disabled", agent="anns", group="Two")]
+    assert shown == [event_facts("kicked", reason="owner_disabled", agent="anns", group="Two")]
     # What others asked her is closed by the sweeper, which tells them.
     await world.sweep()
     closed = {q.public_id: q.status for q in await world.do(lambda s: s.scalars(select(Question)))}

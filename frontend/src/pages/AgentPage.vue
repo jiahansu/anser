@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import FaceText from '../components/FaceText.vue'
 import FailedNote from '../components/FailedNote.vue'
 import IconButton from '../components/IconButton.vue'
 import MessageList from '../components/MessageList.vue'
@@ -8,6 +9,7 @@ import PaneHeader from '../components/PaneHeader.vue'
 import { t } from '../i18n/index.ts'
 import { useNow } from '../lib/clock.ts'
 import { brandLook } from '../lib/brand.ts'
+import { faced } from '../lib/faces.ts'
 import { canChat, presence } from '../lib/format.ts'
 import { useDirectory } from '../stores/directory.ts'
 import { useSession } from '../stores/session.ts'
@@ -28,9 +30,13 @@ watch(() => props.aid, load, { immediate: true })
 <template>
   <PaneHeader
     :title="agent?.name ?? t('common.label.agent')"
-    :subtitle="agent ? t('status.agent.line', { brand: brandLook(agent.brand).label, owner: agent.owner.name, presence: presence(agent, now) }) : error ? t('common.state.notFound') : t('common.loading')"
     :back="{ to: '/agents', label: t('agentPage.back') }"
   >
+    <template #subtitle
+      ><FaceText v-if="agent" :say="(faces) => t('status.agent.line', { brand: brandLook(agent!.brand).label, owner: faced(agent!.owner.name, agent!.owner, faces), presence: presence(agent!, now) })" /><template v-else>{{
+        error ? t('common.state.notFound') : t('common.loading')
+      }}</template></template
+    >
     <IconButton v-if="agent && canChat(agent, session.me?.id)" :to="`/a/${aid}`" class="plain" icon="whisper" :size="26" :label="t('agentPage.chat', { name: agent.name })" />
     <IconButton v-if="agent" :to="`/agents/${aid}/info`" class="plain to-info" icon="info" :label="t('common.action.viewAgent')" />
   </PaneHeader>

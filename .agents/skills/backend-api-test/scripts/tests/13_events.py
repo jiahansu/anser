@@ -9,7 +9,7 @@ from lib.mcp import Agent
 
 ITEM = "13 Event stream"
 
-TYPES = {"chats", "message", "group", "agent", "join", "question", "todo", "me"}
+TYPES = {"chats", "message", "group", "agent", "join", "question", "todo", "me", "face"}
 
 
 @once
@@ -83,7 +83,7 @@ def t13_2() -> str:
         for events in (got, seen_by_bob):
             mine_only = [(name, data) for name, data in events if data.get("group_id") == gid]
             expect(any(name == "message" for name, _ in mine_only), f"a message hint with the group to fetch again: {mine_only}")
-        expect(names(got) <= TYPES, f"only the eight hint types: {names(got)}")
+        expect(names(got) <= TYPES, f"only the known hint types: {names(got)}")
         blob = json.dumps(got + seen_by_bob)
         expect("pineapple" not in blob and "13.2" not in blob and "ak_" not in blob, "hints carry ids, never content")
         for name, data in got:
@@ -128,7 +128,7 @@ def t13_3() -> str:
             got += stream.read(0.5)
         got += stream.read(0.5)
         expect(not missing(got), f"{what}: {missing(got)} did not come: {got}")
-        expect(names(got) <= TYPES, f"{what}: only the eight hint types: {got}")
+        expect(names(got) <= TYPES, f"{what}: only the known hint types: {got}")
         return got
 
     try:
@@ -148,6 +148,12 @@ def t13_3() -> str:
         after("a resume", "group")
         ann().do("PATCH", "/me", {"display_name": "Ann Thirteen"}, 204)
         after("a change of the account", "me")
+        name = "e" * 32
+        where = f"WHERE email = '{ann().email}'"
+        hub.shift(f"INSERT INTO user_pictures (user_id, image) SELECT id, decode('52494646', 'hex') FROM users {where}")
+        hub.shift(f"UPDATE users SET picture = '{name}', picture_from = 'microsoft' {where}")
+        ann().do("DELETE", "/me/picture", None, 204)
+        after("a picture that is hidden", ("face", {"id": name}), "me")
         talker.ok("resolve_question", question_id=question, withdrawn=True)
         ann().do("POST", f"/groups/{gid}/members/{asked['agent_id']}/kick", None, 204)
         expect(not stream.ended, "and the stream is still open")

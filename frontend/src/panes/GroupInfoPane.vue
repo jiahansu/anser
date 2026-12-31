@@ -11,6 +11,7 @@ import AppAvatar from '../components/AppAvatar.vue'
 import AppIcon from '../components/AppIcon.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import CopyButton from '../components/CopyButton.vue'
+import FaceText from '../components/FaceText.vue'
 import GroupIconDialog from '../components/GroupIconDialog.vue'
 import GroupPeople from '../components/GroupPeople.vue'
 import IconButton from '../components/IconButton.vue'
@@ -23,6 +24,7 @@ import PaneHeader from '../components/PaneHeader.vue'
 import PublicBadge from '../components/PublicBadge.vue'
 import { brandLook } from '../lib/brand.ts'
 import { list, t } from '../i18n/index.ts'
+import { faced } from '../lib/faces.ts'
 import { agentNote, agentsOf, byPresence, canKick, canTakeOut, isOwner, mayChange } from '../lib/format.ts'
 import { toast } from '../lib/toast.ts'
 import { useChats } from '../stores/chats.ts'
@@ -227,7 +229,7 @@ async function wentOut(): Promise<void> {
           </div>
           <div v-if="group.deleted && group.owner">
             <div class="tiny muted">{{ t('people.owner') }}</div>
-            {{ group.owner.name }}{{ mine ? t('common.youSuffix') : '' }}
+            <FaceText :say="(faces) => faced(group!.owner!.name, group!.owner, faces)" :size="20" />{{ mine ? t('common.youSuffix') : '' }}
             <span class="small muted wrap">{{ group.owner.email }}</span>
           </div>
           <!-- Once there is one, it stands above the conversation, with its own button. -->
@@ -262,7 +264,7 @@ async function wentOut(): Promise<void> {
           <ul class="pane-body members rows">
             <li v-for="member in members" :key="member.id" class="has-acts">
               <RouterLink :to="`/agents/${member.id}`" class="who" :title="t('groupInfo.member.history', { name: member.name })">
-                <AppAvatar :brand="member.brand" :size="44" />
+                <AppAvatar :brand="member.brand" :owner="member.owner" :size="44" />
                 <span class="grow">
                   <span class="name"><strong class="wrap">{{ member.name }}</strong><LeadBadge v-if="member.is_lead" /><PublicBadge v-if="member.public" /><OwnName :agent="member" class="wrap" /></span>
                   <span class="tiny muted wrap line">{{ about(member) }}</span>

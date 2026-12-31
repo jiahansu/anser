@@ -40,13 +40,16 @@ async def test_a_group_from_start_to_end(browser: OpenBrowser, world: World) -> 
 
     detail = await ann.get(f"/groups/{gid}")
     assert (detail["name"], detail["paused"], detail["pause_reason"]) == ("Beta", True, "user")
-    assert detail["paused_by"] == {"id": str(bob_user.id), "name": "Bob", "email": "bob@example.com"} and detail["paused_at"]
+    assert (
+        detail["paused_by"] == {"id": str(bob_user.id), "name": "Bob", "email": "bob@example.com", "picture": None}
+        and detail["paused_at"]
+    )
     assert detail["lead"] == {"id": lead.public_id, "name": "chief", "brand": "codex"} and not detail["lead_offline"]
     assert (detail["member_count"], detail["online_count"]) == (2, 1)
     first, second = detail["members"]
     assert (first["id"], first["is_lead"], first["presence"]) == (lead.public_id, True, "idle")
     assert (second["id"], second["is_lead"], second["presence"]) == (other.public_id, False, "offline")
-    assert first["owner"] == {"id": str(ann_user.id), "name": "Ann", "email": "ann@example.com"}
+    assert first["owner"] == {"id": str(ann_user.id), "name": "Ann", "email": "ann@example.com", "picture": None}
     assert first["groups"] == [{"id": gid, "name": "Beta", "called": "chief"}] and first["joined_at"]
     # Clearing the lead is null; leaving it out changes nothing.
     await ann.patch(f"/groups/{gid}", {"paused": False})
@@ -303,7 +306,7 @@ async def test_messages_of_every_kind(browser: OpenBrowser, world: World) -> Non
     assert sent["group"] == {"id": gid, "name": "Alpha"} and sent["question"] is None
     assert sent["receipt"] == {"acked": 0, "offered": 0, "unconfirmed": 0, "pending": 2}
     person = {"type": "user", "id": str(ann_user.id), "name": "Ann", "brand": None, "is_lead": False, "public": False}
-    assert sent["sender"] == person | {"email": "ann@example.com", "owner": None}
+    assert sent["sender"] == person | {"email": "ann@example.com", "owner": None, "picture": None}
     await world.take(a)
     await world.drain(b)
     one = await ann.post(f"/groups/{gid}/messages", {"text": "to b", "to_agent_id": b.public_id})
@@ -322,18 +325,19 @@ async def test_messages_of_every_kind(browser: OpenBrowser, world: World) -> Non
         "is_lead": True,
         "public": False,
         "email": None,
-        "owner": {"id": str(ann_user.id), "name": "Ann", "email": "ann@example.com"},
+        "owner": {"id": str(ann_user.id), "name": "Ann", "email": "ann@example.com", "picture": None},
+        "picture": None,
     }
     assert broadcast["receipt"] == {"acked": 0, "offered": 0, "unconfirmed": 0, "pending": 1}
     # Everybody who sees the group sees this too (by design). No agent is to receive it.
-    assert private["to"] == {"id": str(bob_user.id), "name": "Bob", "email": "bob@example.com"}
+    assert private["to"] == {"id": str(bob_user.id), "name": "Bob", "email": "bob@example.com", "picture": None}
     assert (private["kind"], private["audience"]) == ("progress", "direct")
     assert private["receipt"] == {"acked": 0, "offered": 0, "unconfirmed": 0, "pending": 0}
     assert (await ann.get(f"/groups/{gid}/messages", limit=1))["items"][0]["id"] == private["id"]
     system = (await ann.get(f"/groups/{gid}/messages"))["items"][-1]
     # The hub under its stored name; the page has its own word for `type: system`.
     hub = {"type": "system", "id": None, "name": "Anser", "brand": None, "is_lead": False}
-    hub |= {"public": False, "email": None, "owner": None}
+    hub |= {"public": False, "email": None, "owner": None, "picture": None}
     assert system["sender"] == hub and system["receipt"] is None
     # What happened travels as data for the page to word; `text` is the sentence the agents got.
     assert system["event"] == page_event("joined", group="Alpha", agent="a", by="Ann")
@@ -606,7 +610,7 @@ async def test_a_question_and_its_answer(browser: OpenBrowser, world: World) -> 
     assert [q["id"] for q in listed] == [asked.public_id, private.public_id]
     question = listed[0]
     assert question["agent"] == {"id": agent.public_id, "name": "worker", "brand": "claude-code"}
-    assert question["to"] == {"id": str(ann_user.id), "name": "Ann", "email": "ann@example.com"}
+    assert question["to"] == {"id": str(ann_user.id), "name": "Ann", "email": "ann@example.com", "picture": None}
     assert question["group"] == {"id": group.public_id, "name": "Alpha"} and listed[1]["group"] is None
     assert (question["options"], question["status"], question["can_answer"]) == (["A", "B"], "open", True)
     assert (question["answer"], question["answered_via"], question["answered_at"]) == (None, None, None)

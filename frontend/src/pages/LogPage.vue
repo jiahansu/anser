@@ -3,6 +3,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api/index.ts'
 import type { OpOut } from '../api/types.ts'
+import AppAvatar from '../components/AppAvatar.vue'
+import FaceText from '../components/FaceText.vue'
 import FailedNote from '../components/FailedNote.vue'
 import IconButton from '../components/IconButton.vue'
 import PaneHeader from '../components/PaneHeader.vue'
@@ -113,7 +115,10 @@ const days = computed(() => {
         <ol>
           <li v-for="op in day.ops" :key="op.id">
             <time class="small muted" :datetime="op.created_at">{{ clock(op.created_at) }}</time>
-            <span class="wrap what">{{ describeOp(op) }}</span>
+            <AppAvatar v-if="op.actor.type === 'user'" :user="op.actor" :size="20" />
+            <AppAvatar v-else-if="op.actor.type === 'agent'" :brand="op.actor.brand" :size="20" aria-hidden="true" />
+            <AppAvatar v-else :group="t('common.label.system')" :size="20" />
+            <span class="wrap what"><FaceText :say="(faces) => describeOp(op, faces)" /></span>
           </li>
         </ol>
       </section>
@@ -144,6 +149,10 @@ li {
 }
 li + li {
   border-top: 1px solid var(--line);
+}
+li > .avatar {
+  align-self: flex-start;
+  margin-top: 0.125rem;
 }
 time {
   min-width: 2.75rem;

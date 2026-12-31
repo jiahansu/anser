@@ -2,7 +2,7 @@
 // do, and a group that is gone for somebody while it is open.
 "use strict";
 
-import { admin, assert, bubble, choose, composer, dialog, equal, eventually, expect, info, list, main, scenario, secondBrowser, signInAs, strip, toast } from "../lib/harness.mjs";
+import { admin, assert, BASE_URL, bubble, choose, composer, dialog, equal, eventually, expect, hook, info, list, main, scenario, secondBrowser, signInAs, strip, toast } from "../lib/harness.mjs";
 
 const s = scenario("21");
 let ana; // the owner
@@ -438,6 +438,45 @@ export default {
         equal((await members(ana)).includes(theirs.id), false, "his agent");
         await cho.web.patch(`/groups/${group.id}`, { owner_id: ana.id });
         await ana.web.delete(`/groups/${group.id}/people/${cho.id}`);
+      },
+    },
+    {
+      id: "21.13",
+      name: "A person's picture: at every name of hers, and gone everywhere with 不顯示",
+      async fn(page) {
+        await asItWas();
+        await ana.web.post(`/groups/${group.id}/messages`, { text: `Seen with a face ${s.tag}` });
+        const address = await hook.picture(ana.email);
+        const faces = (where) => where.locator(`.avatar.user img[src="/api${address}"]`);
+        const loaded = async (where) => {
+          await expect(faces(where).first()).toHaveJSProperty("naturalWidth", 1);
+          await expect(faces(where).first()).toHaveAttribute("alt", "");
+        };
+        await open(page, ana);
+        await loaded(person(page, ana.name));
+        await loaded(info(page).locator(".members li").filter({ hasText: mine.name }));
+        await loaded(entry(page, group));
+        await expect(entry(page, group)).toContainText("你：");
+        await elsewhere(page, ben, async (his) => {
+          await loaded(entry(his, group));
+          await loaded(bubble(his, `Seen with a face ${s.tag}`));
+          await page.goto(`${BASE_URL}/me/profile`);
+          const card = main(page).getByRole("region", { name: "大頭照" });
+          await loaded(card);
+          await expect(card).toContainText("照片會存在這個平台和它的備份裡。");
+          await card.getByRole("button", { name: "不顯示" }).click();
+          await expect(card.locator(".said")).toHaveText("照片已經刪除，現在顯示名字的第一個字。");
+          await expect(card.locator("img")).toHaveCount(0);
+          await expect(card.locator(".avatar")).toHaveAttribute("data-letter", ana.name[0].toUpperCase());
+          equal((await ben.web.refused("GET", address)).status, 404, "its address");
+          // At once, on the page that ben has open.
+          await expect(faces(his.locator("body"))).toHaveCount(0);
+          await expect(bubble(his, `Seen with a face ${s.tag}`).locator(".avatar.user").first()).toHaveAttribute("data-letter", ana.name[0].toUpperCase());
+        });
+        await open(page, ana);
+        await expect(entry(page, group)).toContainText("你：");
+        await expect(entry(page, group).locator(".avatar.user")).toHaveAttribute("data-letter", ana.name[0].toUpperCase());
+        await expect(faces(page.locator("body"))).toHaveCount(0);
       },
     },
   ],

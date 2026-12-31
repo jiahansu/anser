@@ -24,6 +24,7 @@
 - `src/components/InviteCard.vue` — an agent wants to bring in others: waiting, agreed to, over
 - `src/components/QuestionCard.vue` — agent question: states, who asks, answer to a plain one, lost race, lost reply
 - `src/components/QuestionForm.vue` — steps and review of a question form; `FormAnswers.vue` its questions with their answers, or choices
+- `src/components/AppAvatar.vue` — the mark of an agent, a group or a person; `FaceText.vue` faces inside a sentence (`src/lib/faces.ts`)
 - `src/components/FilmPlayer.vue` — video of the help page: still, then YouTube's frame
 - `src/components/FileCard.vue` — shared file in a message: states, preview, player, download link, delete with confirm
 - `src/components/StillPicture.vue` — the one way a sent picture is drawn; `PictureDialog.vue` it large
@@ -56,6 +57,7 @@
 - `src/lib/heic.ts` — HEIC to JPEG: by the browser itself or by the decoder, in `src/workers/heic.worker.ts`; `wrapped.ts` pixels with their colour profile as a PNG
 - `#heic-decoder` — alias (`vite.config.ts`): `src/lib/noDecoder.ts`, or `vendor/libheif/page.ts` with `HEIC_DECODER=1`
 - `src/lib/media.ts` — what this browser plays, one player at a time, why one stopped
+- `src/lib/faces.ts` — how a worded sentence says where a person's face stands
 - `src/lib/ops.ts` — wording of operation log rows
 - `src/lib/groupLook.ts` — drawings and tile colours of groups; what a group wears
 - `src/lib/cutting.ts` — geometry of the picture cutter; reads, draws and cuts the picture

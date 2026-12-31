@@ -33,6 +33,7 @@ from app.models import (
     Question,
     QuestionStatus,
     User,
+    UserStatus,
 )
 from app.services import (
     access,
@@ -46,6 +47,7 @@ from app.services import (
     media,
     post,
     reads,
+    user_pictures,
     whereabouts,
 )
 from app.services import users as accounts
@@ -98,6 +100,7 @@ class UserRef(BaseModel):
     id: UUID
     name: str
     email: str
+    picture: str | None
 
 
 class UserOut(BaseModel):
@@ -111,10 +114,13 @@ class UserOut(BaseModel):
     ways: list[str]
     unconfirmed: bool
     withdrawable: bool
+    picture: str | None
 
 
 class MeOut(UserOut):
     admins: list[str] | None
+    picture_from: str | None
+    picture_ways: list[str]
 
 
 class ApprovedDomainOut(BaseModel):
@@ -137,6 +143,7 @@ class Sender(BaseModel):
     is_lead: bool = False
     public: bool = False
     email: str | None = None
+    picture: str | None = None
     owner: UserRef | None = None
 
 
@@ -224,6 +231,8 @@ class SystemEvent(BaseModel):
     person: str | None
     inviter: str | None
     names: str | None
+    by_picture: str | None
+    person_picture: str | None
 
 
 class QuotedOut(BaseModel):
@@ -457,7 +466,11 @@ def agent_ref(agent: Agent, name: str | None = None) -> AgentRef:
 
 
 def user_ref(user: User, name: str | None = None) -> UserRef:
-    return UserRef(id=user.id, name=name or user.display_name, email=user.email)
+    return UserRef(id=user.id, name=name or user.display_name, email=user.email, picture=_face(user))
+
+
+def _face(user: User) -> str | None:
+    return f"/api/pictures/{user.picture}" if user.picture else None
 
 
 async def users(session: AsyncSession, rows: Sequence[User]) -> list[UserOut]:
@@ -467,13 +480,17 @@ async def users(session: AsyncSession, rows: Sequence[User]) -> list[UserOut]:
 
 
 def _user(row: User, ways: accounts.Ways) -> UserOut:
-    own = {name: getattr(row, name) for name in UserOut.model_fields if name not in ("ways", "unconfirmed", "withdrawable")}
-    return UserOut(**own, ways=list(ways.names), unconfirmed=ways.unconfirmed, withdrawable=accounts.withdrawable(row, ways))
+    made = {"ways", "unconfirmed", "withdrawable", "picture"}
+    own = {name: getattr(row, name) for name in UserOut.model_fields if name not in made}
+    withdrawable = accounts.withdrawable(row, ways)
+    return UserOut(**own, ways=list(ways.names), unconfirmed=ways.unconfirmed, withdrawable=withdrawable, picture=_face(row))
 
 
 async def me(session: AsyncSession, row: User, admins: list[str] | None) -> MeOut:
     [own] = await users(session, [row])
-    return MeOut(**own.model_dump(), admins=admins)
+    offered = user_pictures.offered() if row.status == UserStatus.ACTIVE else []
+    ways = [way for way in own.ways if way in offered]
+    return MeOut(**own.model_dump(), admins=admins, picture_from=row.picture_from, picture_ways=ways)
 
 
 async def domains(session: AsyncSession, rows: Sequence[ApprovedDomain]) -> list[ApprovedDomainOut]:
@@ -489,10 +506,11 @@ async def domains(session: AsyncSession, rows: Sequence[ApprovedDomain]) -> list
 
 
 async def messages(session: AsyncSession, views: Sequence[MessageView], viewer: User) -> list[MessageOut]:
-    """In the same order. One query more, whatever their number: the people who were written to or asked."""
-    wanted = {v.message.to_user_id for v in views}
+    """In the same order. One query more, whatever their number: the people who wrote, were written to or asked."""
+    wanted = {i for v in views for one in (v, v.reply_to) if one for i in (one.message.sender_user_id, one.message.to_user_id)}
     wanted |= {v.question.user_id for one in views for v in (one, one.reply_to) if v and v.question}
     wanted |= {v.file.ended_by_user_id for v in views if v.file}
+    wanted |= {i for v in views for i in texts.people_of(v.message.event).values()}
     people = await _rows(session, User, wanted - {viewer.id}) | {viewer.id: viewer}
     # The hub's word in a private chat may name a group that this person is out of by now.
     told = {gid for v in views if v.message.event and (gid := texts.names_group(v.message.event)) and not v.message.group_id}
@@ -538,11 +556,11 @@ def _message(view: MessageView, viewer: User, people: dict[UUID, User], hides: C
         group=group,
         kind=m.kind,
         audience=m.audience,
-        sender=_sender(view),
+        sender=_sender(view, people),
         to=to,
         # Of a system message: the sentence the agents got. The page words `event`.
         text="" if hidden else m.body,
-        event=SystemEvent(**texts.for_page(event | {"group": None} if hidden else event)) if event else None,
+        event=_event(event | {"group": None} if hidden else event, people) if event else None,
         created_at=m.created_at,
         receipt=None if m.kind in _NO_RECEIPT else Receipt(**counts._asdict()),
         mine=m.sender_user_id == viewer.id,
@@ -552,12 +570,18 @@ def _message(view: MessageView, viewer: User, people: dict[UUID, User], hides: C
     )
 
 
+def _event(event: dict[str, Any], people: dict[UUID, User]) -> SystemEvent:
+    # Whoever was withdrawn since has no row any more.
+    faces = {part: _face(user) for part, i in texts.people_of(event).items() if (user := people.get(i))}
+    return SystemEvent(**texts.for_page(event), by_picture=faces.get("by"), person_picture=faces.get("person"))
+
+
 def _quoted(view: MessageView, viewer: User, people: dict[UUID, User]) -> QuotedOut:
     m = view.message
     return QuotedOut(
         id=m.id,
         kind=m.kind,
-        sender=_sender(view),
+        sender=_sender(view, people),
         mine=m.sender_user_id == viewer.id,
         text=m.body[:_QUOTED],
         question=_question_of(view, group_ref(view.group) if view.group else None, viewer, people),
@@ -588,7 +612,7 @@ def _file(view: MessageView, viewer: User, people: dict[UUID, User]) -> FileOut 
     )
 
 
-def _sender(view: MessageView) -> Sender:
+def _sender(view: MessageView, people: dict[UUID, User]) -> Sender:
     m = view.message
     if view.sender_agent:
         agent = view.sender_agent
@@ -603,7 +627,9 @@ def _sender(view: MessageView) -> Sender:
         )
     if m.sender_type == ActorType.SYSTEM:
         return Sender(type=m.sender_type, name=m.sender_name)
-    return Sender(type=m.sender_type, id=m.sender_user_id, name=m.sender_name, email=m.sender_email)
+    # The name of then, the picture of now.
+    picture = _face(people[m.sender_user_id]) if m.sender_user_id else None
+    return Sender(type=m.sender_type, id=m.sender_user_id, name=m.sender_name, email=m.sender_email, picture=picture)
 
 
 def _question_of(view: MessageView, group: GroupRef | None, viewer: User, people: dict[UUID, User]) -> QuestionOut | None:
@@ -862,7 +888,8 @@ async def ops(session: AsyncSession, rows: Sequence[OpLog], viewer: User) -> lis
             return Sender(type=row.actor_type, **who, owner=owner)
         if row.actor_user_id:
             person = users[row.actor_user_id]
-            return Sender(type=row.actor_type, id=person.id, name=person.display_name, email=person.email)
+            own = {"id": person.id, "name": person.display_name, "email": person.email, "picture": _face(person)}
+            return Sender(type=row.actor_type, **own)
         return Sender(type=row.actor_type, name=post.HUB.name)
 
     return [

@@ -116,6 +116,11 @@ async def hint_message(session: AsyncSession, place: Group | Chat, message_id: U
         await send_hint(session, HintType.MESSAGE, id=message_id, agent_id=place.agent.public_id, users=[place.user_id])
 
 
+def by(user: User | None) -> dict[str, str | None]:
+    """Who did it, for an event: the name of then for everybody, the id for the page's picture of now."""
+    return {"by": user.display_name, "by_id": str(user.id)} if user else {"by": None}
+
+
 async def announce(session: AsyncSession, group: Group, members: Mapping[UUID, Agent], event: dict[str, Any]) -> Message:
     """A system message to the whole group. `members`: locked, exactly the active ones; none: a line for the page alone."""
     return await post(

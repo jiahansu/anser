@@ -19,6 +19,7 @@ import type {
   GroupOut,
   HelpOut,
   InviteOut,
+  Leaving,
   List,
   MeOut,
   MessageOut,
@@ -81,6 +82,9 @@ export const api = {
   logout: () => http.post('/auth/logout'),
   me: () => http.get<MeOut>('/me'),
   updateMe: (display_name: string) => http.patch('/me', { display_name }),
+  /** By the person's click: then the page goes where the answer says. */
+  askForPicture: (way: SignInWay) => http.post<Leaving>('/me/picture', { way }),
+  dropPicture: () => http.delete('/me/picture'),
 
   users: (before?: string | null) => http.get<List<UserOut>>('/admin/users', { before }),
   addUser: (body: { email: string; display_name?: string; is_admin?: boolean }) => http.post('/admin/users', body),

@@ -1,5 +1,18 @@
 {
   "profile": {
+    "picture": {
+      "heading": "Picture",
+      "microsoft": "Microsoft 365",
+      "use": "Use the picture from {way}",
+      "drop": "Show none",
+      "kept": "The picture is kept on this platform and in its backups. “Show none” deletes it at once; it leaves the older backups when those are replaced.",
+      "done": "Your new picture is in place.",
+      "gone": "The picture is deleted. The first letter of your name stands there now.",
+      "refused": "You did not allow the platform to read the picture, so nothing was changed.",
+      "none": "Your {way} account has no picture.",
+      "other": "You chose another {way} account. Please use the one you sign in with here.",
+      "failed": "The picture cannot be had from {way} right now. Please try again later."
+    },
     "name": {
       "label": "Display name, shown to other users and to agents",
       "invalid": "Enter a display name."

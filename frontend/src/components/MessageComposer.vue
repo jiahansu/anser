@@ -15,6 +15,7 @@ import { useOutbox, type Refused } from '../stores/outbox.ts'
 import { useThreads, type ThreadKey } from '../stores/threads.ts'
 import AppIcon from './AppIcon.vue'
 import AttachmentTray from './AttachmentTray.vue'
+import FaceText from './FaceText.vue'
 import IconButton from './IconButton.vue'
 
 const props = defineProps<{
@@ -227,7 +228,7 @@ async function send(): Promise<void> {
     <p v-if="draft.lost?.length" class="small wrap" role="status">{{ t('composer.files.lost', { names: named(draft.lost) }) }}</p>
     <p v-if="length.text" class="small" :class="length.over ? 'error' : 'muted'" role="status">{{ length.text }}</p>
     <div v-if="draft.reply" class="reply">
-      <p :id="replyId" class="clip grow"><I18nT keypath="common.labelled" scope="global"><template #label><strong>{{ t('composer.reply.to', { name: senderName(draft.reply) }) }}</strong></template><template #value><span>{{ lineOf(draft.reply) }}</span></template></I18nT></p>
+      <p :id="replyId" class="clip grow"><I18nT keypath="common.labelled" scope="global"><template #label><strong><FaceText :say="(faces) => t('composer.reply.to', { name: senderName(draft.reply!, faces) })" :size="20" /></strong></template><template #value><span>{{ lineOf(draft.reply) }}</span></template></I18nT></p>
       <IconButton class="plain" :disabled="sending" icon="close" :size="20" :label="t('composer.reply.cancel')" @mousedown.prevent @click="cancelReply" />
     </div>
     <AttachmentTray v-if="parcel.items.length" :thread-key="threadKey" @emptied="box?.focus()" />

@@ -2,6 +2,9 @@
 
 The addresses are the documented ones of the v2.0 endpoints. Certificate credential:
 learn.microsoft.com/entra/identity-platform/certificate-credentials
+
+A person's picture needs `User.Read`, on a visit of its own: an organization can forbid its people to agree to it, and asked for
+with the sign-in, Microsoft's page would then keep them out.
 """
 
 import uuid
@@ -15,13 +18,14 @@ from joserfc.jwk import RSAKey
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock
-from app.api.openid import SCOPE, Provider, SignInFailed, b64
-from app.models import User
+from app.api.openid import Provider, SignInFailed, Visitor, b64
+from app.models import User, UserIdentity
 from app.services import users
 from app.services.users import MicrosoftClaims
 from app.settings import Settings
 
 AUTHORITY = "https://login.microsoftonline.com"
+GRAPH = "https://graph.microsoft.com"
 
 
 class Microsoft(Provider):
@@ -29,7 +33,9 @@ class Microsoft(Provider):
     title = "Microsoft"
     essential = ("tid", "oid")
     asks: ClassVar = {"response_mode": "query"}
-    sends: ClassVar = {"scope": SCOPE}
+    scope_again = True
+    # `profile`: without it the ID token does not say whose it is (`oid`).
+    picture_scope = f"openid profile {GRAPH}/User.Read"
 
     def __init__(self, settings: Settings) -> None:
         super().__init__(settings)
@@ -100,6 +106,18 @@ class Microsoft(Provider):
             guest=self._is_guest(claims),
         )
         return await users.sign_in_microsoft(session, found)
+
+    def known_as(self, identity: UserIdentity) -> str | None:
+        return identity.upn or identity.email
+
+    def visitor(self, claims: jwt.Claims, access_token: str = "") -> Visitor:
+        return Visitor(str(claims["tid"]), str(claims["oid"]), access_token)
+
+    async def picture(self, visitor: Visitor) -> bytes | None:
+        """learn.microsoft.com/graph/api/profilephoto-get. The second address: a picture that only the directory has comes in no
+        size of our choice."""
+        addresses = (f"{GRAPH}/v1.0/me/photos/240x240/$value", f"{GRAPH}/v1.0/me/photo/$value")
+        return await self._download(addresses, {"Authorization": f"Bearer {visitor.lead}"})
 
     def _is_guest(self, claims: jwt.Claims) -> bool:
         """Whether somebody else than this tenant made the account (an invited personal account, another organization).

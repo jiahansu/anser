@@ -16,6 +16,10 @@
       "packages": "Licenses of the packages in this page (opens in a new tab)",
       "heic": "HEIC decoder license (opens in a new tab)"
     },
+    "v1_2_0": {
+      "pictures": "On your profile you can use the picture of your own Microsoft 365 or Google account, where an administrator has switched this on. “Show none” deletes it at once.",
+      "corner": "In chats, lists and the log, people’s pictures stand beside their names. On the lower right corner of an agent’s icon is its user."
+    },
     "v1_1_2": {
       "reconnect": "The help page says how Claude Code gets to see new tools after an update of the hub.",
       "lost": "The text under “Connect an agent” now asks the agent to look for missed messages after it lost its connection."

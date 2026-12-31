@@ -32,7 +32,7 @@ async def publish(
             "group": group.name,
             "agent_id": agent.public_id,
             "name": name,
-            "by": by.display_name,
+            **post.by(by),
         }
         await post.announce(session, group, {i: a for i, a in here.items() if i != agent.id}, event)
 
@@ -56,5 +56,5 @@ async def _say(session: AsyncSession, agent: Agent, by: User, action: Action, ev
     await session.flush()
     # In the chat with its owner, who reads there who did it. No run of a standing agent keeps anything in mind.
     if agent.kind == AgentKind.SESSION:
-        said = {"type": event, "name": agent.name, "by": by.display_name}
+        said = {"type": event, "name": agent.name, **post.by(by)}
         await post.tell(session, post.Chat(agent, agent.user_id), agent, agent.name, said)

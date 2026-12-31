@@ -51,6 +51,8 @@ class HintType(StrEnum):
     QUESTION = "question"
     TODO = "todo"
     ME = "me"
+    # Somebody has another picture or none any more. `id`: the one that is gone.
+    FACE = "face"
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,8 +1,8 @@
 import type { AgentOut, FileOut, FormAnswer, FormQuestion, GroupOut, JoinOut, MessageOut, OpOut, QuestionOut, Sender, TodoOut, UserRef } from '../../src/api/types.ts'
 import samples from './form_samples.json'
 
-export const person = (id: string, name: string): UserRef => ({ id, name, email: `${name}@example.com` })
-export const sender = (over: Partial<Sender> = {}): Sender => ({ type: 'agent', id: 'a-1', name: 'claude-one', brand: 'claude-code', is_lead: false, email: null, owner: person('u-2', 'chen'), public: false, ...over })
+export const person = (id: string, name: string): UserRef => ({ id, name, email: `${name}@example.com`, picture: null })
+export const sender = (over: Partial<Sender> = {}): Sender => ({ type: 'agent', id: 'a-1', name: 'claude-one', brand: 'claude-code', is_lead: false, email: null, owner: person('u-2', 'chen'), public: false, picture: null, ...over })
 export const user = (id: string, name: string): Sender => sender({ type: 'user', id, name, brand: null, email: `${name}@example.com`, owner: null })
 export const SYSTEM = sender({ type: 'system', id: null, name: '系統', brand: null, owner: null })
 

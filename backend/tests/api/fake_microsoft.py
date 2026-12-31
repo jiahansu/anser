@@ -1,9 +1,10 @@
 """An OpenID provider that behaves like one Microsoft Entra tenant, with the checks Microsoft makes.
 
 Mounted instead of the network: the client under test keeps its real addresses. Change `account` for who signs in, `claims` for
-what the ID token says instead (None leaves a claim out), and the other fields for faults.
+what the ID token says instead (None leaves a claim out), and the other fields for faults. Its Graph holds one picture, `photo`.
 """
 
+import asyncio
 import base64
 import hashlib
 import secrets
@@ -34,6 +35,8 @@ OTHER_TENANT = "99999999-8888-7777-6666-555555555555"
 CLIENT_ID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
 SECRET = "client-secret-for-tests"
 HOST = "https://login.microsoftonline.com"
+SIGN_IN = {"openid", "profile", "email"}
+PICTURE = {"openid", "profile", "https://graph.microsoft.com/User.Read"}
 
 
 @cache
@@ -93,9 +96,22 @@ class FakeMicrosoft:
     session: bool = True
     silent_error: str = "login_required"
     prompts: list[str] = field(default_factory=list)
+    # Whether the hub may read the profile: None until the person is asked on Microsoft's page, where `answer` is what they say.
+    agreed: bool | None = None
+    answer: bool = True
+    photo: bytes | None = None
+    # A picture only the directory has: no sizes to choose from.
+    photo_sizes: bool = True
+    photo_status: int = 200
+    photo_seconds: float = 0
+    token_seconds: float = 0
+    # What Graph was asked for, and the hints that came with the visits for it.
+    photo_requests: list[str] = field(default_factory=list)
+    hints: list[str | None] = field(default_factory=list)
     key_requests: int = 0
     token_requests: int = 0
     _codes: dict[str, dict[str, str]] = field(default_factory=dict)
+    _tokens: set[str] = field(default_factory=set)
 
     def client(self) -> httpx2.AsyncClient:
         return httpx2.AsyncClient(transport=httpx2.ASGITransport(self.app))
@@ -108,6 +124,8 @@ class FakeMicrosoft:
                 Route(f"{base}/oauth2/v2.0/authorize", self._authorize),
                 Route(f"{base}/oauth2/v2.0/token", self._token, methods=["POST"]),
                 Route(f"{base}/discovery/v2.0/keys", self._keys),
+                Route("/v1.0/me/photos/240x240/$value", self._photo),
+                Route("/v1.0/me/photo/$value", self._photo),
             ]
         )
 
@@ -116,17 +134,32 @@ class FakeMicrosoft:
         query = dict(request.query_params)
         assert request.path_params["tenant"] == TENANT and query["client_id"] == CLIENT_ID
         assert (query["response_type"], query["code_challenge_method"]) == ("code", "S256")
-        assert set(query["scope"].split()) == {"openid", "profile", "email"} and query["nonce"] and query["state"]
+        scope = set(query["scope"].split())
+        assert scope in (SIGN_IN, PICTURE) and query["nonce"] and query["state"]
+        silent = query.get("prompt") == "none"
         self.prompts.append(query.get("prompt", ""))
-        if query.get("prompt") == "none" and not self.session:
-            # Microsoft shows no page and says why it would have to.
-            why = {"error": self.silent_error, "error_description": "AADSTS50058: no session for ann@example.com."}
+
+        def refuse(error: str, number: int) -> Response:
+            why = {"error": error, "error_description": f"AADSTS{number}: ann@example.com did not get there."}
             return RedirectResponse(f"{query['redirect_uri']}?{urlencode({**why, 'state': query['state']})}", 302)
+
+        if silent and not self.session:
+            # Microsoft shows no page and says why it would have to.
+            return refuse(self.silent_error, 50058)
+        if scope == PICTURE:
+            self.hints.append(query.get("login_hint"))
+            if not self.agreed:
+                if silent:
+                    return refuse("interaction_required", 65001)
+                self.agreed = self.answer
+                if not self.agreed:
+                    return refuse("access_denied", 65004)
         code = secrets.token_urlsafe(24)
         self._codes[code] = query
         return RedirectResponse(f"{query['redirect_uri']}?{urlencode({'code': code, 'state': query['state']})}", 302)
 
     async def _token(self, request: Request) -> Response:
+        await asyncio.sleep(self.token_seconds)
         self.token_requests += 1
         if self.down:
             return PlainTextResponse("Service unavailable", 503)
@@ -141,15 +174,24 @@ class FakeMicrosoft:
             return _refuse(400, "invalid_grant", 500112, "The reply address does not match.")
         if b64(hashlib.sha256(form["code_verifier"].encode()).digest()) != asked["code_challenge"]:
             return _refuse(400, "invalid_grant", 501481, "The code_verifier does not match the code_challenge.")
-        return JSONResponse(
-            {
-                "token_type": "Bearer",
-                "scope": "openid",
-                "expires_in": 3600,
-                "access_token": "x",
-                "id_token": self._id_token(asked),
-            }
-        )
+        assert set(form.get("scope", asked["scope"]).split()) == set(asked["scope"].split())
+        token = "graph-token-" + secrets.token_urlsafe(24)
+        if set(asked["scope"].split()) == PICTURE:
+            self._tokens.add(token)
+        body = {"token_type": "Bearer", "scope": "openid", "expires_in": 3600, "access_token": token}
+        return JSONResponse(body | {"id_token": self._id_token(asked)})
+
+    async def _photo(self, request: Request) -> Response:
+        self.photo_requests.append(request.url.path)
+        assert request.url.hostname == "graph.microsoft.com"
+        await asyncio.sleep(self.photo_seconds)
+        if request.headers.get("authorization", "").removeprefix("Bearer ") not in self._tokens:
+            return JSONResponse({"error": {"code": "InvalidAuthenticationToken"}}, 401)
+        if self.photo_status != 200:
+            return JSONResponse({"error": {"code": "Refused", "message": "ann@example.com"}}, self.photo_status)
+        if self.photo is None or ("240x240" in request.url.path and not self.photo_sizes):
+            return JSONResponse({"error": {"code": "ImageNotFound"}}, 404)
+        return Response(self.photo, media_type="image/jpeg")
 
     def _check_client(self, form: dict[str, str], token_url: str) -> Response | None:
         if self.certificate is None:

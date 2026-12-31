@@ -102,7 +102,7 @@ const sentFiles = ({ world, me, body }: Call, target: { group?: string; agent?: 
   new Created({ items: world.sendFiles(me.id, target, body.file_ids as string[], text(body.text), answered(body)).map((message) => world.messageOut(message, me.id)), next: null })
 
 const ROUTES: [method: string, path: RegExp, run: Handler][] = [
-  ['GET', /^\/admin\/users$/, admin(({ world, query }) => page([...world.users], query, 100))],
+  ['GET', /^\/admin\/users$/, admin(({ world, query }) => page(world.users.map(world.userOut), query, 100))],
   [
     'POST',
     /^\/admin\/users$/,
@@ -235,7 +235,7 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
       filters(world, me.id, query)
       const is = (key: string, ...values: (string | null | undefined)[]) => !query.get(key) || values.includes(query.get(key))
       const found = world.ops.filter((op) => world.readsLog(op, me.id) && is('group', op.group?.id) && is('agent', op.agent?.id, op.actor.id) && is('user', op.user?.id, op.actor.id) && is('action', op.action))
-      return page(found.sort((a, b) => (a.id < b.id ? 1 : -1)), query)
+      return page(found.sort((a, b) => (a.id < b.id ? 1 : -1)).map(world.opOut), query)
     },
   ],
   ['GET', /^\/help$/, ({ world }) => world.help()],
@@ -338,6 +338,11 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
 
     const me = world.users.find((user) => user.id === world.sessions.get(jar.anser_session ?? ''))
     if (!me) throw new Refusal(401, 'AUTH_REQUIRED', 'Sign in first.')
+    if (path === '/me/picture' && method === 'POST') return reply(200, { to: world.visitForPicture(me, (await readBody(request)).way) })
+    if (path === '/me/picture' && method === 'DELETE') {
+      world.dropPicture(me)
+      return reply(204)
+    }
     if (path === '/events') {
       const open = [...world.streams].filter((stream) => stream.user === me.id).length
       const limit = me.status === 'active' ? 5 : 1
@@ -377,9 +382,10 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       return reply(204)
     }
     const picture = method === 'GET' ? /^\/groups\/([^/]+)\/pictures\/([^/]+)$/.exec(path) : null
-    if (picture) {
-      const image = world.picture(me.id, decodeURIComponent(picture[1]!), picture[2]!)
-      const headers = { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-cache', ETag: `"${picture[2]}"` }
+    const face = method === 'GET' ? /^\/pictures\/([^/]+)$/.exec(path) : null
+    if (picture || face) {
+      const image = picture ? world.picture(me.id, decodeURIComponent(picture[1]!), picture[2]!) : world.faceNamed(face![1]!)
+      const headers = { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-cache', ETag: `"${picture?.[2] ?? face![1]}"` }
       if (request.headers['if-none-match']?.includes(headers.ETag)) return void response.writeHead(304, headers).end()
       response.writeHead(200, { 'Content-Type': pictureType(image)!, ...headers })
       response.end(image)

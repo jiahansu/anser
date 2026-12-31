@@ -7,6 +7,7 @@ import type { GroupDetail, GroupOut, InviteOut, JoinOut, QuestionOut, UserOut } 
 import ActionRow from '../components/ActionRow.ts'
 import AppAvatar from '../components/AppAvatar.vue'
 import AppIcon from '../components/AppIcon.vue'
+import FaceText from '../components/FaceText.vue'
 import FailedNote from '../components/FailedNote.vue'
 import InviteCard from '../components/InviteCard.vue'
 import KickDialog, { type KickTarget } from '../components/KickDialog.vue'
@@ -18,6 +19,7 @@ import RemoveDialog, { type RemoveTarget } from '../components/RemoveDialog.vue'
 import { list, t, tCode, type MessageKey } from '../i18n/index.ts'
 import { brandLook } from '../lib/brand.ts'
 import { useNow } from '../lib/clock.ts'
+import { faceOf } from '../lib/faces.ts'
 import { agentNote, dateTime, duration, joinTarget, listTime, pauseReason, warningText } from '../lib/format.ts'
 import { onLost } from '../lib/lost.ts'
 import { useChats } from '../stores/chats.ts'
@@ -435,7 +437,7 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
           <h3 id="t-users" tabindex="-1">{{ t('todo.users.title') }}</h3>
           <div v-for="user in todo.users ?? []" :id="`item-${user.id}`" :key="user.id" class="stack item">
             <div class="row">
-              <AppAvatar :user="user.display_name || user.email" />
+              <AppAvatar :user="faceOf(user)" />
               <div class="grow wrap">
                 <strong>{{ user.display_name || user.email }}</strong>
                 <div class="small muted">{{ t('todo.users.asked', { email: user.email, time: dateTime(user.created_at) }) }}</div>
@@ -465,7 +467,7 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
                 <div class="grow wrap">
                   <strong>{{ chats.label(group) }}</strong>
                   <div class="small">
-                    {{ pauseReason(group) }}
+                    <FaceText :say="(faces) => pauseReason(group, faces)" />
                     <time v-if="group.paused_at" class="muted" :datetime="group.paused_at">{{ listTime(group.paused_at, now) }}</time>
                   </div>
                   <div class="small muted">{{ t('todo.groups.pausedHint') }}</div>

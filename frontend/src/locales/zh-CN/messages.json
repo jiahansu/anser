@@ -17,7 +17,7 @@
     },
     "asks": {
       "owner": "问它的用户",
-      "you": "问你",
+      "you": "问{face}你",
       "other": "问 {name}"
     },
     "copyWhat": "消息",
@@ -27,7 +27,7 @@
       "select": "选择文字"
     },
     "onlyTo": "只发给 {name}",
-    "onlyToYou": "只发给你",
+    "onlyToYou": "只发给{face}你",
     "answerTo": "回答：{question}",
     "replyTo": "回复的消息：",
     "inGroup": "在“{group}”",

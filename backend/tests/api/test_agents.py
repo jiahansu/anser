@@ -40,7 +40,10 @@ async def test_finding_agents(browser: OpenBrowser, world: World) -> None:
 
     one = await ann.get(f"/agents/{tester.public_id}")
     assert (one["brand"], one["kind"], one["presence"], one["ended"]) == ("claude-code", "session", "offline", False)
-    assert one["owner"] == {"id": str(bob_user.id), "name": "Bob", "email": "bob@example.com"} and one["last_seen_at"]
+    assert (
+        one["owner"] == {"id": str(bob_user.id), "name": "Bob", "email": "bob@example.com", "picture": None}
+        and one["last_seen_at"]
+    )
     assert one["groups"] == [{"id": group.public_id, "name": "Alpha", "called": "tester"}]
     public = await ann.get(f"/agents/{waiting.public_id}")
     assert (public["kind"], public["public"], public["presence"], public["ended"]) == ("standing", True, "listening", False)
@@ -161,7 +164,7 @@ async def test_a_private_chat(browser: OpenBrowser, world: World) -> None:
     chat = (await ann.get("/chats"))["directs"]
     assert [(c["agent"]["id"], c["last_message"]["text"], c["unread"]) for c in chat] == [(agent.public_id, "hi", 1)]
     reply = chat[0]["last_message"]
-    assert reply["to"] == {"id": str(user.id), "name": "Ann", "email": "ann@example.com"} and not reply["mine"]
+    assert reply["to"] == {"id": str(user.id), "name": "Ann", "email": "ann@example.com", "picture": None} and not reply["mine"]
     # Nobody but the person is to receive it.
     assert reply["sender"]["owner"] == reply["to"] and set(reply["receipt"].values()) == {0}
     older = await ann.get(path, before=(await ann.get(path))["items"][0]["id"])

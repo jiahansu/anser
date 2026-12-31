@@ -123,7 +123,7 @@ describe('messages in English', () => {
   })
 
   it('previews a system message in English from its event, and as it came without one', () => {
-    const event = { type: 'resumed' as const, group: 'Group', agent: null, old_name: null, lead: null, person: null, by: 'lin', reason: null, limit: null, days: null, inviter: null, names: null }
+    const event = { type: 'resumed' as const, group: 'Group', agent: null, old_name: null, lead: null, person: null, by: 'lin', reason: null, limit: null, days: null, inviter: null, names: null, by_picture: null, person_picture: null }
     expect(f.preview(message({ kind: 'system', text: 'stored sentence', event }))).toBe('lin resumed the group. Agents can message each other again.')
     expect(f.preview(message({ kind: 'system', text: 'stored\n sentence' }))).toBe('stored sentence')
   })
@@ -218,7 +218,7 @@ describe('questions and to-do in English', () => {
       list.warnings = [{ kind, at: null }]
       expect(f.todoPreview(list)).toBe(said)
     }
-    list.users = [{ id: 'u-3', email: 'wang@example.com', display_name: 'wang', status: 'pending', is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false }]
+    list.users = [{ id: 'u-3', email: 'wang@example.com', display_name: 'wang', status: 'pending', is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, picture: null }]
     expect(f.todoPreview(list)).toBe('1 account is waiting for approval')
     list.users.push({ ...list.users[0]!, id: 'u-4', email: 'lee@example.com' })
     expect(f.todoPreview(list)).toBe('2 accounts are waiting for approval')
@@ -271,7 +271,7 @@ describe('the left column in English', () => {
     const chats = useChats()
     await chats.load()
     // Newest first, then by name: Latin before Chinese in English, the other way round in Chinese.
-    expect(chats.entries.map(({ name, last }) => [name, last])).toEqual([
+    expect(chats.entries.map(({ name, last }) => [name, last()])).toEqual([
       ['前端', 'claude-one: done'],
       ['alpha', 'No messages yet'],
       ['Zeta', 'No agents yet'],
@@ -279,7 +279,7 @@ describe('the left column in English', () => {
     ])
     expect([chats.label({ id: 'g-000000001111', name: '前端' }), chats.label({ id: 'g-000000003333', name: 'alpha' })]).toEqual(['前端 (…1111)', 'alpha'])
     await setLocale('zh-TW')
-    expect(chats.entries.map(({ name, last }) => [name, last])).toEqual([
+    expect(chats.entries.map(({ name, last }) => [name, last()])).toEqual([
       ['前端', 'claude-one：done'],
       ['前端', '還沒有訊息'],
       ['alpha', '還沒有訊息'],

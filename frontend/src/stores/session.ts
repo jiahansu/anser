@@ -49,6 +49,8 @@ export const useSession = defineStore('session', () => {
   const byHand = ref(false)
   /** On the way there and back; the page says so instead of standing empty. */
   const renewing = ref<SignInWay | null>(null)
+  /** The page leaves, or is about to, and comes right back, signed in: what was being typed comes along. */
+  const visiting = ref(false)
   const active = computed(() => me.value?.status === 'active')
 
   const load = coalesce(async () => {
@@ -85,6 +87,17 @@ export const useSession = defineStore('session', () => {
     await load()
   }
 
+  async function fetchPicture(way: SignInWay): Promise<void> {
+    const { to } = await api.askForPicture(way)
+    visiting.value = true
+    browser.go(to)
+  }
+
+  async function dropPicture(): Promise<void> {
+    await api.dropPicture()
+    await load()
+  }
+
   /**
    * Section 9: a session ends after a day and comes back without a click, by the way it was made, while that account is alive.
    * True: the page is leaving for it. False: show the sign-in page.
@@ -105,7 +118,7 @@ export const useSession = defineStore('session', () => {
 
   const pressed = (way: SignInWay) => void stored('sessionStorage', PRESSED, way)
 
-  return { me, known, unreachable, byHand, renewing, active, load, logout, pressed, rename, renew, signedOut }
+  return { me, known, unreachable, byHand, renewing, visiting, active, dropPicture, fetchPicture, load, logout, pressed, rename, renew, signedOut }
 })
 
 /** Only a path of this app; anything else could send the user to another site after sign-in. */

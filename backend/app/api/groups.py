@@ -6,9 +6,9 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Request, Response
 from starlette.requests import ClientDisconnect
 
-from app import file_routes, pictures
+from app import pictures
 from app.api import shapes
-from app.api.http import AgentId, Body, GroupId, Me, Page, Route, Session, agent_ref, no_such_address
+from app.api.http import AgentId, Body, GroupId, Me, Page, Route, Session, agent_ref, picture_answer
 from app.api.shapes import GroupDetail, GroupOut, Listing, MessageOut, MessagePage, UserRef
 from app.models import User
 from app.services import (
@@ -141,9 +141,6 @@ async def delete(me: Me, gid: GroupId, session: Session) -> None:
 
 # --- its own picture ---
 
-# Asked anew each time: whoever is out of the group gets it no more, not from the browser's cache either. Its address holds a
-# name made from its bytes, which also is its `ETag`.
-PICTURE_HEADERS = file_routes.SAFE_HEADERS | {"Cache-Control": "private, no-cache"}
 # The bytes come from nginx, which has them all by then.
 ARRIVE_SECONDS = 30
 
@@ -181,13 +178,7 @@ async def set_picture(request: Request, me: Me, gid: GroupId, session: Session) 
 @router.get("/groups/{gid}/pictures/{name}")
 async def picture(request: Request, me: Me, gid: GroupId, name: str, session: Session) -> Response:
     """Not at `/picture/`: what a browser got there it keeps for a year."""
-    image = await groups.picture(session, me.id, gid, name)
-    if image is None:
-        raise no_such_address()
-    headers = PICTURE_HEADERS | {"ETag": f'"{name}"'}
-    if headers["ETag"] in request.headers.get("if-none-match", ""):
-        return Response(status_code=304, headers=headers)
-    return Response(image, media_type=pictures.MEDIA_TYPE, headers=headers)
+    return picture_answer(request, name, await groups.picture(session, me.id, gid, name))
 
 
 # --- messages ---

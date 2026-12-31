@@ -11,7 +11,7 @@ import { fakeFetch, Reply } from './samples.ts'
 const HALF_HOUR = 1800
 const GET = 'GET /connect/code'
 const POST = 'POST /connect/code'
-const me = (over: Partial<MeOut> = {}): MeOut => ({ id: 'u-1', email: 'lin@example.com', display_name: 'lin', status: 'active', is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, admins: null, ...over })
+const me = (over: Partial<MeOut> = {}): MeOut => ({ id: 'u-1', email: 'lin@example.com', display_name: 'lin', status: 'active', is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, picture: null, picture_from: null, picture_ways: [], admins: null, ...over })
 const answer = (n: number, renew_after = HALF_HOUR): ConnectCodeOut => ({ connect_code: `cc_k7q4m2x9bx6ttn7de3n${n}`, public_connect_code: `cc_k7q4m2x9pub1jcw2kr3${n}`, expires_at: `2026-01-01T0${n}:00:00Z`, renew_after })
 const down = () => new Reply(503, { error: { code: 'UNAVAILABLE', message: 'Restarting.' } })
 /** Answered when the test says so. */
