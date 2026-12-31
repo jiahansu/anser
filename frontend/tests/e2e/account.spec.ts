@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { announced, API, choose, composer, dialog, expect, list, main, type Mock, more, test } from './app.ts'
+import { announced, API, choose, composer, dialog, expect, list, main, type Mock, more, stopClock, test } from './app.ts'
 
 const uid = async (mock: Mock, name: string) => (await mock.do<'userByEmail', { id: string }>('userByEmail', `${name}@example.com`)).id
 
@@ -58,6 +58,7 @@ test.describe('signed out', () => {
 
   test('an unreachable server at the start can be retried', async ({ page, mock }) => {
     await mock.set({ down: true })
+    await stopClock(page)
     await page.goto('/todo')
     await expect(page.getByRole('alert')).toContainText('連不上伺服器')
     await mock.set({ down: false })

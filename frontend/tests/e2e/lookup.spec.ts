@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import type { ConnectCodeOut } from '../../src/api/types.ts'
-import { announced, API, bubble, composer, dialog, expect, info, list, main, opened, openInfo, test } from './app.ts'
+import { announced, API, bubble, composer, dialog, expect, info, list, main, opened, openInfo, stopClock, test } from './app.ts'
 import { endedAgent } from './screens/shared.ts'
 
 test('agents: filters and the whole history of one', async ({ page, narrow }) => {
@@ -602,6 +602,7 @@ test('a connect page left open shows the next code by itself, and a dead one is 
 
 test('without a connect code the text is there to read, not to copy, with the reason and a way to try again', async ({ page, mock }) => {
   await mock.set({ codeDown: true })
+  await stopClock(page)
   await page.goto('/me/connect')
   await fold(page, '自己動手設定').click()
   const why = '無法取得你的連接碼，現在還不能複製。服務暫時無法使用，請稍後再試。'
@@ -629,6 +630,7 @@ test('without a connect code the text is there to read, not to copy, with the re
   await expect(universal(page).getByRole('heading', { name: '最快的方法：讓 agent 自己設定' })).toBeFocused()
   await expect(codeRow(page)).toContainText((await codeOf(page)).connect_code)
   await expect(main(page)).not.toContainText('無法取得你的連接碼')
+  await page.clock.resume()
 
   // Refused while replacing: said in the dialog, and the page asks which code counts now.
   await page.route('**/api/connect/code', (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE', message: '' } } }) : route.fallback()))

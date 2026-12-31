@@ -442,9 +442,12 @@ test('enlarged it takes the whole width of a phone; a whole page is as wide as i
   await expect(close).toBeInViewport({ ratio: 1 })
   // Nothing of it shows above the buttons.
   const above = () => dialog(page).locator('.dialog-head').evaluate((el) => el.getBoundingClientRect().top - el.closest('.dialog-body')!.getBoundingClientRect().top)
-  // By the keyboard, too.
-  await page.keyboard.press('End')
-  await expect.poll(async () => (await dialog(page).getByRole('img', { name: 'page.png' }).boundingBox())!.y).toBeLessThan(-window.height / 2)
+  // By the keyboard, too: once the dialog has the focus, a moment after it is seen. A slow browser may miss a key of that moment: pressed again.
+  await expect(dialog(page).getByRole('heading', { name: 'page.png' })).toBeFocused()
+  await expect(async () => {
+    await page.keyboard.press('End')
+    await expect.poll(async () => (await dialog(page).getByRole('img', { name: 'page.png' }).boundingBox())!.y, { timeout: 2000 }).toBeLessThan(-window.height / 2)
+  }).toPass({ timeout: 15_000 })
   expect(Math.abs(await above())).toBeLessThan(1)
   await expect(close).toBeInViewport({ ratio: 1 })
 })
@@ -496,16 +499,25 @@ test('a preview that did not come is there when the network is back, without a j
   const { id } = await mock.do<'shareBytes', { id: string }>('shareBytes', 'agy-前端', { group: 'API v2 遷移' }, 'first.png', png().toString('base64'))
   await expect.poll(() => colour(preview(page, 'first.png').locator('canvas'))).toEqual(BLUE)
   let asked = 0
-  await page.route(`**/api/files/${id}/picture`, (route) => (asked++, asked === 1 ? route.fulfill({ status: 503 }) : route.abort()))
+  let refuse = () => {}
+  const held = new Promise<void>((resolve) => (refuse = resolve))
+  await page.route(`**/api/files/${id}/picture`, async (route) => {
+    if (++asked === 1) return route.fulfill({ status: 503 })
+    await held
+    await route.abort()
+  })
   await page.reload()
   await expect.poll(() => asked).toBe(1)
   const height = (await card(page, 'first.png').boundingBox())!.height
-  await page.evaluate(() => dispatchEvent(new Event('online')))
-  await expect.poll(() => asked).toBe(2)
+  // Said until it is heard: asked is not yet refused, and only then the page listens. While it is asking it does not: one more, no matter how often.
+  const back = () => page.evaluate(() => dispatchEvent(new Event('online')))
+  await expect.poll(async () => (await back(), asked)).toBe(2)
+  const lost = page.waitForEvent('requestfailed', (request) => request.url().endsWith(`/api/files/${id}/picture`))
+  refuse()
+  await lost
   await expect(preview(page, 'first.png')).toBeVisible()
   await page.unroute(`**/api/files/${id}/picture`)
-  await page.evaluate(() => dispatchEvent(new Event('online')))
-  await expect.poll(() => colour(preview(page, 'first.png').locator('canvas'))).toEqual(BLUE)
+  await expect.poll(async () => (await back(), colour(preview(page, 'first.png').locator('canvas')))).toEqual(BLUE)
   expect((await card(page, 'first.png').boundingBox())!.height).toBe(height)
 })
 

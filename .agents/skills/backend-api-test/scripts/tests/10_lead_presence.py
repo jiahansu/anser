@@ -325,10 +325,15 @@ def t10_8() -> str:
     return "to-do: own offline agents listed, others counted, an offline lead flagged while it stays the lead"
 
 
+def unheard(agent: Agent, period: str) -> None:
+    """Not heard of for that long (time travel)."""
+    hub.shift(f"UPDATE agents SET last_seen_at = now() - interval '{period}', listen_until = NULL WHERE public_id = '{agent.id}'")
+
+
 def silent(agent: Agent, period: str) -> None:
     """Not heard of for that long, and in its groups since before (time travel): where its user brings it in meanwhile, the time
     counts from then."""
-    hub.shift(f"UPDATE agents SET last_seen_at = now() - interval '{period}', listen_until = NULL WHERE public_id = '{agent.id}'")
+    unheard(agent, period)
     hub.shift(
         f"UPDATE memberships SET joined_at = least(joined_at, now() - interval '{period}') "
         f"WHERE agent_id = (SELECT id FROM agents WHERE public_id = '{agent.id}')"
@@ -353,12 +358,15 @@ def t10_9() -> str:
     silent(chief, "167 hours")
     time.sleep(7)
     eq(ann().get(f"/groups/{gid}")["lead"]["id"], chief.id, "an hour less than a week away: still the lead (and a to-do)")
+    # Over a week as its lead, not yet as a member: the sweeper, wherever it is just now, can only take the role.
     hub.shift(f"UPDATE groups SET lead_set_at = now() - interval '169 hours' WHERE public_id = '{gid}'")
-    silent(chief, "169 hours")
+    unheard(chief, "169 hours")
     hub.wait_for(lambda: ann().get(f"/groups/{gid}")["lead"] is None, "the sweeper clears a lead that stayed away for a week", 20)
     expect(gid in [g["id"] for g in bob().get("/todo")["leaderless_groups"]], "the group has no lead now: a to-do for every user")
     told = crew.ok("check_messages")
     expect(any("offline too long" in text for text in told.texts), f"the members are told why: {told.texts}")
+    expect(chief.id in [m["id"] for m in ann().get(f"/groups/{gid}")["members"]], "a week as a member is not over: it is still one")
+    silent(chief, "169 hours")
     hub.wait_for(lambda: chief.id not in [m["id"] for m in ann().get(f"/groups/{gid}")["members"]], "its session ends with that week", 20)
     eq(len(told["messages"]), 1, "which the group is told once")
     crew.ok("check_messages", last_seen=told.last_no)

@@ -1,4 +1,4 @@
-import { announced, API, bubble, choose, colleague, composer, dialog, expect, info, list, main, offered, openInfo, test, updated } from './app.ts'
+import { announced, API, atRest, bubble, choose, colleague, composer, deaf, dialog, expect, info, list, main, offered, openInfo, test, updated } from './app.ts'
 
 const text = (page: Parameters<typeof composer>[0]) => composer(page).getByLabel('訊息內容')
 const tabIcons = (page: Parameters<typeof composer>[0]) => page.locator('link[rel=icon]').evaluateAll((links) => links.map((link) => link.getAttribute('href')))
@@ -684,11 +684,13 @@ test('a dialog without a field opens with the focus on its title', async ({ page
 })
 
 test('the chat list says when it cannot be read, and offers another try', async ({ page, phone }) => {
+  await deaf(page)
   let broken = true
   await page.route(/\/api\/(chats|todo)$/, (route) => (broken ? route.fulfill({ status: 500, json: { error: { code: 'INTERNAL', message: '伺服器暫時無法處理，請稍後再試一次。' } } }) : route.fallback()))
   await page.goto('/chats')
   await expect(list(page).getByRole('alert')).toHaveText('對話列表讀不到：伺服器發生錯誤，請稍後再試一次。')
   await expect(list(page)).not.toContainText('讀取中')
+  await atRest(page)
   broken = false
   await list(page).getByRole('button', { name: '再試一次' }).click()
   await expect(list(page).getByRole('link', { name: /^API v2 遷移/ })).toBeVisible()

@@ -2,7 +2,7 @@
     always-on agents and their keys, accounts, approved domains, the profile. The wording is quoted: this is where the English is read. */
 import type { Page } from '@playwright/test'
 import type { ConnectCodeOut } from '../../../src/api/types.ts'
-import { announced, API, choose, chooseLanguage, dialog, expect, main, more, opened, test } from '../app.ts'
+import { announced, API, choose, chooseLanguage, dialog, expect, main, more, opened, stopClock, test } from '../app.ts'
 
 const URL = 'https://anser.example.com/mcp'
 const copied = (page: Page) => page.evaluate(() => navigator.clipboard.readText())
@@ -133,6 +133,7 @@ test.describe('connecting an agent', () => {
     await expect(main(page)).not.toContainText(first)
 
     await mock.set({ codeDown: true })
+    await stopClock(page)
     await page.reload()
     await main(page).getByLabel('Group to join').selectOption({ label: 'API v2 遷移' })
     const card = main(page).getByRole('region', { name: 'The quickest way: let the agent set itself up' })
@@ -142,6 +143,7 @@ test.describe('connecting an agent', () => {
     await mock.set({ codeDown: false })
     await card.getByRole('button', { name: 'Try again' }).click()
     await expect(copyOf(page, 'the whole text')).toBeEnabled()
+    await page.clock.resume()
     await page.goto('/log?action=connect_code_replaced')
     await expect(main(page).getByRole('listitem')).toHaveText([/lin replaced their connect code/])
   })

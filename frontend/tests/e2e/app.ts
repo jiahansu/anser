@@ -261,6 +261,14 @@ export const deaf = (page: Page) => page.route('**/api/events*', (route) => rout
 /** Has read all that it asks for by itself at the start, some of it twice: a deaf page then stays as it is, on a slow machine too. */
 export const atRest = (page: Page) => page.waitForLoadState('networkidle')
 
+/** The page's own clock stands from here on, also when it is loaded again: what a page tries again by itself after some seconds it
+    tries when the test moves `page.clock`, and never, on a slow machine, before the test has pressed the button for it. */
+export async function stopClock(page: Page): Promise<void> {
+  await page.clock.install()
+  // Ahead by more than a slow machine needs to get here: a clock does not go back.
+  await page.clock.pauseAt(Date.now() + 60_000)
+}
+
 /** The button that opens the list of the languages, whatever language the page is in. */
 export const languageButton = (page: Page) => main(page).locator('.language > [aria-haspopup=menu]')
 export async function chooseLanguage(page: Page, name: string): Promise<void> {

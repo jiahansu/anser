@@ -46,8 +46,10 @@ export const colour = (canvas: Locator) =>
   canvas.evaluate((el: HTMLCanvasElement) => (el.width < 2 ? null : [...el.getContext('2d')!.getImageData(Math.floor(el.width / 2), Math.floor(el.height / 4), 1, 1).data.slice(0, 3)]))
 export const BLUE = [29, 78, 216]
 
-/** Files dragged from outside: `over` holds them above `target`, `drop` lets go. The answer: the page kept the browser from opening them. */
+/** Files dragged from outside: `over` holds them above `target`, `drop` lets go. The answer: the page kept the browser from opening them.
+    A person sees the paper clip first: before it nothing listens, and an event comes once. */
 export async function drag(page: Page, step: 'dragover' | 'drop' | 'dragleave', target: Locator, files: Given[]): Promise<boolean> {
+  await page.locator('.attach').first().waitFor()
   const data = await page.evaluateHandle(
     (list) => {
       const transfer = new DataTransfer()

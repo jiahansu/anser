@@ -470,6 +470,7 @@ test('a picture that does not come once is asked for again: after a while, later
   const each = async () => {
     const before = asked
     return async (what: string, more: boolean) => {
+      if (more) await expect.poll(() => asked > before, what).toBe(true)
       await page.waitForTimeout(200)
       expect(asked > before, what).toBe(more)
       await expect(mark.locator('img')).toHaveCount(0)

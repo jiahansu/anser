@@ -2,7 +2,7 @@
     about refusals, system messages, dates and counts. The English texts are quoted: this spec is the proof of them, as
     the zh-TW specs are of theirs. Names of groups and agents stay as the scene has them. */
 import type { Page } from '@playwright/test'
-import { announced, API, chooseLanguage, expect, list, main, test } from '../app.ts'
+import { announced, API, chooseLanguage, expect, list, main, stopClock, test } from '../app.ts'
 
 const rail = (page: Page) => page.getByRole('navigation', { name: 'Main menu' })
 
@@ -16,6 +16,7 @@ test.describe('nobody is signed in', () => {
       await route.fallback()
     })
     await mock.set({ down: true })
+    await stopClock(page)
     await page.goto('/todo')
     await expect(page.getByRole('heading', { name: 'Anser' })).toBeVisible()
     await expect(page.getByRole('status')).toHaveText('Connecting…')
