@@ -3320,6 +3320,8 @@ END
   old=; schema=$(printf '%s\n' "$ROOT"/backend/migrations/versions/[0-9]*.py | tail -n 1); schema=${schema##*/}; schema=${schema%%_*}
   if git -C "$ROOT" cat-file -e "$OPEN^{commit}" 2>/dev/null; then
     mkdir "$WORK/images-old"; git -C "$ROOT" archive "$OPEN" backend | tar -xf - -C "$WORK/images-old"; renamed "$WORK/images-old"
+    # Its mode is in letters: Docker before 28.1 would drop every x.
+    perl -pi -e 's/--chmod=\S+/--chmod=755/' "$WORK/images-old/backend/Dockerfile"
     out=$(there up -d --wait db); ran "a database" 0 $? "$out"
     docker build -q -t $p-old:1 "$WORK/images-old/backend" > /dev/null
     out=$(docker run --rm --network ${p}_app -e ANSER_DATABASE_URL="postgresql+asyncpg://anser:$(sed -n s/^POSTGRES_PASSWORD=//p "$at/.env")@db:5432/anser" --env-file "$at/.env" $p-old:1 migrate 2>&1); ran "as $OPEN made it" 0 $? "$out"
