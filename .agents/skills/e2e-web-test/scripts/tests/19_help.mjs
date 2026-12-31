@@ -177,7 +177,6 @@ export default {
         await signInAs(page, ana, `/g/${group.id}`);
         const details = info(page).getByRole("heading", { level: 2, name: "群組資料" });
         const icon = main(page).getByRole("link", { name: "查看群組資料" });
-        equal(await icon.locator("path").getAttribute("d"), shown, "the icon in the sentence is the one of the button");
         await expect(details).toBeVisible();
         const [left, right] = [await main(page).boundingBox(), await info(page).boundingBox()];
         assert(right.x >= left.x + left.width - 1, `the group details stand to the right of the chat: ${Math.round(right.x)} after ${Math.round(left.x + left.width)}`);
@@ -186,6 +185,7 @@ export default {
           await page.setViewportSize({ width: 1000, height: 800 });
           await expect(details).toBeHidden();
           await expect(icon).toBeVisible();
+          equal(await icon.locator("path").getAttribute("d"), shown, "the icon in the sentence is the one of the button");
           const box = await icon.boundingBox();
           assert(box.x + box.width > 940 && box.y < 80, `the icon stands at the top right of the chat: it ends at ${Math.round(box.x + box.width)} of 1000, ${Math.round(box.y)} px from the top`);
           await icon.click();

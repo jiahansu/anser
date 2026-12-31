@@ -429,7 +429,7 @@ export default {
           await expect(card.getByText("送出前，檢查你的答案")).toBeVisible();
           equal(
             (await rows(card)).map((lines) => lines.slice(1)),
-            [["staging", "修改"], [`QA、${long}`, "下班前就要說", "客服也要", "修改"], ["不同意", "先留到一月底", "修改"], ["沒有回答", "修改"]],
+            [["staging"], [`QA、${long}`, "下班前就要說", "客服也要"], ["不同意", "先留到一月底"], ["沒有回答"]],
             "the review",
           );
           await smallest("the review");

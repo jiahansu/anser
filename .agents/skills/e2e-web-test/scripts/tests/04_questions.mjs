@@ -444,9 +444,12 @@ export default {
         await expect(title).toBeFocused();
         equal(
           await rows(card),
-          [["1. 用哪個資料庫？", "SQLite", "先用就好", "修改"], ["2. 先跑哪些檢查？", "還沒回答", "回覆"], ["3. 今晚部署嗎？", "還沒回答", "回覆"], ["4. 用哪個 port？", "沒有回答", "修改"]],
+          [["1. 用哪個資料庫？", "SQLite", "先用就好"], ["2. 先跑哪些檢查？", "還沒回答"], ["3. 今晚部署嗎？", "還沒回答"], ["4. 用哪個 port？", "沒有回答"]],
           "the review",
         );
+        for (const name of ["修改第 1 題：用哪個資料庫？", "回覆第 2 題：先跑哪些檢查？", "回覆第 3 題：今晚部署嗎？", "修改第 4 題：用哪個 port？"]) {
+          await expect(button(card, name)).toHaveAttribute("title", name);
+        }
         await expect(card).toContainText("還沒送出：在你按「送出答案」之前，答案只留在這個分頁。");
 
         await button(card, "送出答案").click();
@@ -613,7 +616,7 @@ export default {
         await button(item, "下一題").click();
         await words(item).fill("8443");
         await button(item, "檢查答案").click();
-        equal((await rows(item)).map((lines) => lines.slice(1, -1)), [["SQLite", "先用就好"], ["瀏覽器測試"], ["否"], ["8443"]], "the review, with what was entered before the reload");
+        equal((await rows(item)).map((lines) => lines.slice(1)), [["SQLite", "先用就好"], ["瀏覽器測試"], ["否"], ["8443"]], "the review, with what was entered before the reload");
         await button(item, "送出答案").click();
         await expect(inTodo(page).locator('p[role="status"]')).toHaveText(`已回覆 ${asker.name}。`);
         await expect(item).toHaveCount(0);

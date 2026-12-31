@@ -287,11 +287,11 @@ export default {
       async fn(page) {
         await open(page, ana, "/me/profile");
         const menu = page.getByRole("region", { name: "Account menu" });
-        await expect(menu.getByRole("listitem")).toHaveText(["Profile", "Connect an agent", "Help"]);
+        await expect(menu.getByRole("listitem")).toHaveText(["Profile", "Connect an agent", "Help", "About"]);
         await expect(main(page).getByRole("heading", { level: 2, name: "Profile" })).toBeVisible();
         await expect(main(page).getByLabel("Display name, shown to other users and to agents")).toHaveValue(ana.name);
         await expect(main(page)).toContainText("Email, the address an agent gives when it asks to join");
-        await tabs(rail(page), ["Chats", "To-do", "Agents", "Log", "Help", "Account"]);
+        await tabs(rail(page), ["Chats", "To-do", "Agents", "Log", "Help", "About", "Account"]);
         await titled(page, "Profile");
         await expect(languages(page)).toBeVisible();
         await noChinese(page, OTHERS);
@@ -1069,7 +1069,7 @@ export default {
 
         await expect(card.getByText("Check your answers before you send them")).toBeVisible();
         await expect(card).toContainText("Not sent yet: until you choose “Send answers”, your answers stay in this tab only.");
-        equal((await rows(card)).map((lines) => lines.slice(1)), [["Yes", "but not before six", "Change"], ["Not answered yet", "Answer"], ["Agree", "Change"]], "the review");
+        equal((await rows(card)).map((lines) => lines.slice(1)), [["Yes", "but not before six"], ["Not answered yet"], ["Agree"]], "the review");
         await expect(button(card, "Change question 1: Book the train tonight?")).toBeVisible();
         await button(card, "Send answers").click();
         await expect(card.getByRole("alert")).toHaveText("1 question still needs an answer: question 2.");
