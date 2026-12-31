@@ -1010,10 +1010,12 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
   Code: `/reload-plugins`; other CLIs: a new session) and stop; (3) join the group with the user's address and connect code, print the
   approval code on a line of its own before it waits, wait for messages, run the hub's command that saves its id and key when the hub says
   so (the prompt says all that this command may do, and that it is not run if it does more), write the key nowhere else, and from then on
-  understand the trigger words (section 7). Pasted again after the reload it continues at (1), so the same text serves before and after,
+  understand the trigger words (section 7). It also asks for one `check_messages` when the CLI says that it cannot follow the wait: Claude
+  Code says so 5 minutes after it lost the hub, and does nothing about it unasked. That is asked in the user's own text, never in the hub's.
+  Pasted again after the reload it continues at (1), so the same text serves before and after,
   while its connect code lasts. It holds no key. It carries the connect code, the one secret in it: the page says to paste it to one's own
   agents only. Its copy button stands right under the choice of the group, the text itself behind a line that opens it, whole and byte for byte what is copied; the page says that `/reload-plugins` reports plugin servers only. The wording is
-  version 19, the one that the trials with real Claude Code and real Antigravity ended with; in zh-CN the same steps in its own words (`cli_trials.md`: what
+  version 20, the one that the trials with real Claude Code ended with (Antigravity: version 19); in zh-CN the same steps in its own words (`cli_trials.md`: what
   passed, what did not, what no run has shown). Its head says what joining does and who approves it, not that the text comes from the user; step 3d names the computer's name and that every user sees it, and puts the key file into the project. Codex has not followed it yet (decisions, Open). As a trigger word the English texts of the page name `anser` alone, the Chinese ones both words, 「雁書」 or “雁书” first; the page's part on approval shows
   a person how to speak to the agent afterwards, and says where the agent keeps its key, who may have that file and that it may be
   deleted. After the first approval of an agent, and after "recognise again", the to-do says that its CLI may now ask once whether it may

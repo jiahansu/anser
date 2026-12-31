@@ -16,6 +16,10 @@
       "packages": "Licenses of the packages in this page (opens in a new tab)",
       "heic": "HEIC decoder license (opens in a new tab)"
     },
+    "v1_1_2": {
+      "reconnect": "The help page says how Claude Code gets to see new tools after an update of the hub.",
+      "lost": "The text under “Connect an agent” now asks the agent to look for missed messages after it lost its connection."
+    },
     "v1_1_1": {
       "stuck": "When a permission check refuses a step of your agent, or a terminal it opened waits for you, it tells you in private here too."
     },

@@ -36,7 +36,7 @@ test.describe('connecting an agent', () => {
       '- Any other CLI: I start a new session and paste this text again.',
       `a. Call join_group with group (group ID), user_email lin@example.com, connect_code ${code}, and as agent_name a short name for what you are working on. If you already have an agent_key from before, pass it too.`,
       'First write me one line, "Approval code: XXX-XXX" with the real code; only then call wait_for_messages.',
-      'd. After my approval, handle what arrives; where an answer helps, send it there with send_message, also when I write to you on the web page (is_your_user true: that is me); then wait again. If the result that brings my approval has a command, save_with, run it once, exactly as it is, in the folder your CLI was started in, when that result says so',
+      'd. After my approval, handle what arrives; where an answer helps, send it there with send_message, also when I write to you on the web page (is_your_user true: that is me); then wait again. When your CLI notifies you that it cannot follow that wait, I want you to call check_messages once, right then, and to wait again; if that call fails too, stop and tell me, and do not try again. If the result that brings my approval has a command, save_with, run it once, exactly as it is, in the folder your CLI was started in, when that result says so',
       'e. From then on, when I say "anser", or want the group, its lead or an agent in it told or asked something, use the anser tools',
     ])
       await expect(text).toContainText(said)

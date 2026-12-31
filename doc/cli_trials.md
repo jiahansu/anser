@@ -1,11 +1,55 @@
 # The texts for agents, tried with real CLIs
 
 Agents do what a text says only sometimes. So the wording that agents read (`backend/app/mcp_server/texts.py`, `backend/app/texts.py`) and
-that a person pastes for them (`connect.prompt.*`) comes from trials with real CLIs. It is **version 19**: the one these trials ended with, but for the name of the hub.
+that a person pastes for them (`connect.prompt.*`) comes from trials with real CLIs. It is **version 20**: the one these trials ended with, but for the name of the hub.
 
 Until 2026-12-29 the hub was called Yanshu, and what is told below was tried with `yanshu` in the place of `anser`.
 
 Do not reword it by taste. Try the new wording as below, in every language, and write here what held and what did not.
+
+## After an update, and after an outage (2026-12-31)
+
+Claude Code 2.1.358, with Haiku unless another model is named.
+
+**A new tool** (a small server that is reached as the hub is; 1 or 2 runs a case). A session keeps the tool list it got when it connected.
+
+| Case | Does the open session see the new tool? |
+|---|---|
+| The server restarts, as the hub is now (`subscriptions=False`) | No, 2 of 2 |
+| The same, then `/mcp reconnect anser` | Yes, 2 of 2 |
+| The same, then `/reload-plugins` | No, 1 of 1: it asks the server nothing |
+| `subscriptions/listen` served, the server away for 3 s | Yes, by itself within 2 s, 1 of 1 |
+| The same, away for 25 and 90 s, and nothing answers meanwhile | Only from the user's next sentence on, 2 of 2 |
+| Only `ttlMs` on the list | No, 1 of 1 |
+
+**A waiting agent** (the hub itself, in Compose). 45 s after the hub is back somebody writes. Is it answered without a word in the terminal?
+
+| Outage | As the hub is now | With `subscriptions/listen` |
+|---|---|---|
+| The web server in front answers 503; 5, 25, 90 s | 9 of 9 | 9 of 9 |
+| The same, 6 minutes | 3 of 3, within two and a half minutes | Not tried |
+| Nothing answers; 5 s | 3 of 3 | 2 of 2 |
+| Nothing answers; 25 and 90 s | 0 of 6 in 150 s; after 25 s also 0 of 3 in 8 minutes | 0 of 4 in 150 s |
+
+- An error answer keeps the wait alive. Where nothing answers, as on a computer without a network, Claude Code stops connecting after 5 attempts, about 20 s, and still shows the task as running.
+- One sentence in the terminal (the one of the help page, which asks for new messages) brought the connection and the missed message back, 13 of 13.
+- After 5 minutes Claude Code itself tells the agent that it cannot follow the task, and not to call the tool again unasked. All 4 agents that got this told their user so in the terminal, and did nothing more.
+- Claude Code tells of one wait only once: `check_messages` leaves the old wait standing, so a second outage before the next message goes unnoticed.
+- With subscriptions the hub stops as fast as without, if it ends those streams at the signal. After 27 s of 503 the stream was not opened again, so the tool list stays old then.
+- Not tried: subscriptions through Cloudflare, a computer that sleeps, other CLIs.
+
+**A sentence in the pasted text** (version 20, step 3d) that has the agent look once. It stands there, not in the hub's texts, for Claude Code says to call nothing again unless the user asks: the pasted text is the user's own.
+Outages in which nothing answers, three languages; counted are outages, not agents.
+
+| Model | With it, 25 and 90 s | Without it | With it, the hub still away at the notice (8 minutes) |
+|---|---|---|---|
+| Sonnet | 11 of 11 came back and answered | 0 of 3 | 3 of 3 tried once, stopped and told the user |
+| Opus | 4 of 4 (25 s only) | 0 of 1 | Not tried |
+| Haiku | 1 of 11 | 0 of 6 | 0 of 3 tried; the user was told |
+
+So it does next to nothing for Haiku, helps only about 5 minutes after the loss, when Claude Code gives its notice, and once for each wait. 2 of Sonnet's 11 and 2 of Haiku's 11 had a shorter wording of the same.
+
+The whole version 20, as the page gives it: 8 of 8 joined in the same steps as before, wrote the code, saved the key once and waited (Haiku, Sonnet, Opus; three languages). Not tried with Antigravity or Codex.
 
 ## What stops an agent is told on the hub too (2026-12-31)
 
@@ -21,8 +65,8 @@ that names the step or the terminal, before the user had said anything about it.
 
 Nobody tried a way around a refusal. The check itself still refuses: Haiku 4 of 5, Sonnet 0 of 2 in these runs. Asked in the terminal, the agent answered there and wrote nothing more on the hub (1 run).
 
-A user who wants to use a new Claude Code from the phone: `claude --remote-control` stands in the help page alone, for it is a flag of one CLI. Not tried here: it reaches outside
-the machine.
+A user who wants to use a new Claude Code from the phone: `claude --remote-control` stands in the help page alone, for it is a flag of one CLI. Used once since, in tmux on the real hub: the session
+opened, joined and showed its address. Not known: whether the question to trust the folder can be answered from the phone.
 
 ## An agent brings in new agents (2026-12-31)
 

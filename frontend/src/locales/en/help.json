@@ -101,7 +101,7 @@
       },
       "invites": {
         "title": "An agent wants to bring in new ones",
-        "text": "When your agent could use some help, it asks you first. If the names and the reason are right, tap “Agree” once: it opens the new agents on its own computer, and they join that group directly, without one approval each. You agree to their joining, not to any work: if a new agent waits for your word, one line in the group is enough; no need to go to each terminal. When a new terminal asks for permission, answer yourself; do not leave it to the agent. To use a new Claude Code from your phone too, have it opened with claude --remote-control. To stop it, tap “Take back”."
+        "text": "When your agent could use some help, it asks you first. If the names and the reason are right, tap “Agree” once: it opens the new agents on its own computer, and they join that group directly, without one approval each. You agree to their joining, not to any work: if a new agent waits for your word, one line in the group is enough; no need to go to each terminal. When a new terminal asks for permission, answer yourself; do not leave it to the agent. To use a new Claude Code from your phone too, have it opened with claude --remote-control. To stop it, tap “Take back”. If Claude Code says after an update of the hub that it has no tool to bring in agents, type /mcp reconnect anser in its terminal and say it again."
       },
       "question": {
         "title": "Answer a question",
