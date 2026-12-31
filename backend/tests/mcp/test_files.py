@@ -370,7 +370,7 @@ async def test_what_only_people_see_among_the_messages(
     assert found["type"] == kind and "picture" not in found["next"]
     # What a model reads before it shares one.
     described = texts.DESCRIPTIONS["share_file"]
-    assert all(word in described for word in ("any kind", "people see pictures", "play video and sound", "MP4", "MP3"))
+    assert all(word in described for word in ("any file", "web page shows pictures", "H.264 MP4 and MP3", "every browser"))
 
 
 async def test_a_public_agent_gets_a_file_from_a_person(world: World, url: str, http: httpx2.AsyncClient, ann: User) -> None:

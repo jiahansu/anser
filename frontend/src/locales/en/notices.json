@@ -6,6 +6,7 @@
         "create": "{agent} wants to create and join “{name}”",
         "recognise": "{agent} wants to be recognized again"
       },
+      "invite": "{agent} wants to bring {n} new agent into “{name}” | {agent} wants to bring {n} new agents into “{name}”",
       "question": "{agent} asks: {text}",
       "users": "{n} account is waiting for approval | {n} accounts are waiting for approval",
       "backup_old": "The backup has not succeeded for too long",

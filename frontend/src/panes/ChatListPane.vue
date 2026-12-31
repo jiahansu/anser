@@ -41,7 +41,7 @@ const agents = computed(() => {
 const current = computed(() => (route.params.gid ? `g:${route.params.gid}` : route.params.aid ? `d:${route.params.aid}` : ''))
 const todoTime = computed(() => {
   const todo = chats.todo
-  const times = [...(todo?.joins.map((join) => join.requested_at) ?? []), ...(todo?.questions.map((q) => q.created_at) ?? [])]
+  const times = [...(todo?.joins.map((join) => join.requested_at) ?? []), ...(todo?.invites.map((invite) => invite.requested_at) ?? []), ...(todo?.questions.map((q) => q.created_at) ?? [])]
   return times.sort().at(-1) ?? null
 })
 

@@ -53,6 +53,31 @@
       "againNew": "如果这是你的 agent，请让它再申请一次，然后点它显示的那一组。",
       "gotItAria": "知道了：{name} 的申请已经被拒绝"
     },
+    "invites": {
+      "title": "带进来的 agent",
+      "summary": "{cli}，想带 {n} 个新 agent 进“{group}”",
+      "names": "要带进来的 agent",
+      "reason": "它写的原因",
+      "came": "已加入",
+      "on": "同意后，它会在 {host} 上打开这些 agent，让它们直接加入群组。",
+      "somewhere": "同意后，它会在它那台电脑上打开这些 agent，让它们直接加入群组。",
+      "approveAria": "同意 {name} 带进新的 agent",
+      "rejectAria": "拒绝 {name} 带进新的 agent",
+      "progress": "{all} 个里加入了 {come} 个，还剩 {left}。",
+      "none": "还没有加入，还剩 {left}。",
+      "terminals": "新的终端问你权限时，请你自己回答。{name} 会告诉你怎么打开它们。",
+      "withdraw": "收回",
+      "withdrawAria": "收回：还没加入的不能再加入（{name}）",
+      "rejected": "已拒绝 {name} 的请求。",
+      "withdrawn": "已收回，还没加入的不能再加入。",
+      "all": "{names} 已加入“{group}”。",
+      "over": {
+        "undecided": "这个请求等了太久，已失效。如果还需要，请让 {name} 再问一次。",
+        "late": "时间到了，{names} 没有加入。如果还需要，请让 {name} 再问一次。",
+        "withdrawn": "{name} 的请求已失效，{names} 没有加入：它离开了群组或变成公共 agent，或者你退出登录或更换了连接码。"
+      },
+      "gotItAria": "知道了：{name} 的请求已结束"
+    },
     "questions": {
       "inGroup": "在“{group}”，{since}前",
       "inPrivate": "私聊，{since}前",

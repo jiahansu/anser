@@ -18,6 +18,7 @@
       "unchanged": "沒有變更，它本來就叫「{name}」"
     },
     "called": "在這裡叫「{name}」",
+    "invitedBy": "帶它進來的 agent",
     "public": {
       "yes": "是，每個人都能用",
       "no": "不是",

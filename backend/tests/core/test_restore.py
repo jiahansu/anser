@@ -14,7 +14,7 @@ from sqlalchemy import func, select, update
 
 from app.errors import Code
 from app.models import Agent, Group, KeyLink, OpsStatus, User, WebSession
-from app.services import calls, connect_codes, groups, key_file, oplog, standing, users, web_sessions
+from app.services import calls, connect_codes, groups, invites, key_file, oplog, standing, users, web_sessions
 from app.services.identity import Credentials
 from tests.support import World, refused
 
@@ -98,6 +98,22 @@ async def test_a_replaced_connect_code_does_not_come_back(world: World, dump: Ca
     assert len(set(codes)) == 5
     account = await world.reload(ann)
     assert [connect_codes.wish(account, code) for code in codes] == [None, None, None, None, False]
+
+
+async def test_an_invitation_does_not_come_back(world: World, dump: Callable[[], Awaitable[Load]]) -> None:
+    """Used, or taken back, after the dump was made: the dump knows nothing of that."""
+    ann = await world.user()
+    group = await world.group(ann)
+    agent = await world.agent(ann, group)
+    view = await world.do(invites.ask, agent.id, group.public_id, ["tests"], "to test")
+    await world.do(invites.approve, ann.id, view.request.id)
+    [told] = await world.drain(agent)
+    [code] = re.findall(r"ic_\w{20}", told.fields["new_agents"][0]["paste"])
+    load = await dump()
+    await world.do(invites.withdraw, ann.id, view.request.id)
+    await load()
+    async with refused(Code.INVALID_CONNECT_CODE):
+        await world.do(invites.join, Credentials(), email=ann.email, code=code, group_ref=group.public_id)
 
 
 async def test_browsers_sign_in_again_and_agents_go_on(world: World, dump: Callable[[], Awaitable[Load]]) -> None:

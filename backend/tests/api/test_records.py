@@ -9,7 +9,7 @@ from sqlalchemy import event, select
 
 from app import clock
 from app.models import Group, MessageKind, User, UserStatus
-from app.services import files, members, oplog, questions
+from app.services import files, invites, members, oplog, questions
 from app.settings import Settings
 from tests.api.conftest import OpenBrowser
 from tests.api.support import Browser
@@ -50,15 +50,16 @@ async def test_todo(browser: OpenBrowser, world: World) -> None:
     await world.do(questions.ask, lead.id, "Which one?")
     await world.do(members.leave, lead.id, group.public_id)
     await world.go_offline(gone)
+    await world.do(invites.ask, gone.id, group.public_id, ["tests", "docs"], "to test")
     todo = await ann.get("/todo")
-    lists = ["joins", "questions", "offline_agents", "lead_offline_groups", "leaderless_groups", "paused_groups"]
+    lists = ["joins", "invites", "questions", "offline_agents", "lead_offline_groups", "leaderless_groups", "paused_groups"]
     assert set(todo) == {*lists, "unattended_groups", "others_offline_count", "users", "warnings"}
     # A question in the private chat stays open when the agent leaves a group: its user can still answer it.
-    assert [len(todo[part]) for part in lists] == [1, 1, 1, 0, 1, 1]
+    assert [len(todo[part]) for part in lists] == [1, 1, 1, 1, 0, 1, 1]
     # Not an administrator: no accounts to approve and no warnings, which is not the same as none.
     assert (todo["others_offline_count"], todo["unattended_groups"], todo["users"], todo["warnings"]) == (0, [], None, None)
     assert todo["offline_agents"][0]["name"] == "gone" and todo["paused_groups"][0]["paused"]
-    assert (await ann.get("/chats"))["todo_count"] == 5
+    assert (await ann.get("/chats"))["todo_count"] == 6
     of_boss = await boss.get("/todo")
     assert [u["email"] for u in of_boss["users"]] == ["pat@example.com"] and of_boss["joins"] == []
     assert of_boss["warnings"] == [] and of_boss["offline_agents"] == []
@@ -287,6 +288,7 @@ async def fill(world: World, ann: User, boss: User, browser: Browser, round: int
     await browser.patch(f"/groups/{group.public_id}", {"lead_agent_id": agent.public_id, "paused": round % 2 == 0})
     await world.do(questions.ask, agent.id, f"Question {round}?", group_ref=group.public_id)
     await world.request(ann, group, "waiting")
+    await world.do(invites.ask, agent.id, group.public_id, ["tests", "docs"], "to test")
     await browser.post(f"/groups/{group.public_id}/messages", {"text": "to one", "to_agent_id": agent.public_id})
     await browser.post(f"/agents/{agent.public_id}/direct", {"text": "in private"})
     await world.send(agent, group, "to my user", to="user")
@@ -333,4 +335,4 @@ async def test_lists_take_a_fixed_number_of_queries(browser: OpenBrowser, world:
             await world.do(files.delete_by_user, boss if where else ann, gone.public_id)
     assert len((await client.get("/chats"))["groups"]) == 5 and len((await client.get("/todo"))["joins"]) == 5
     assert await queries() == few
-    assert max(few.values()) <= 32, few
+    assert max(few.values()) <= 34, few

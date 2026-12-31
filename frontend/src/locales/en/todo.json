@@ -53,6 +53,31 @@
       "againNew": "If this is your agent, have it ask again, then tap the code its screen shows.",
       "gotItAria": "Got it: {name}’s request was rejected"
     },
+    "invites": {
+      "title": "Agents being brought in",
+      "summary": "{cli}, wants to bring {n} new agent into “{group}” | {cli}, wants to bring {n} new agents into “{group}”",
+      "names": "Agents to bring in",
+      "reason": "Its reason",
+      "came": "Joined",
+      "on": "If you agree, it opens these agents on {host}, and they join the group directly.",
+      "somewhere": "If you agree, it opens these agents on its computer, and they join the group directly.",
+      "approveAria": "Agree that {name} brings in new agents",
+      "rejectAria": "Reject the request of {name} to bring in new agents",
+      "progress": "{come} of {all} have joined, {left} left.",
+      "none": "None has joined yet, {left} left.",
+      "terminals": "When a new terminal asks for a permission, answer it yourself. {name} tells you how to open them.",
+      "withdraw": "Take back",
+      "withdrawAria": "Take back: whoever has not joined no longer can ({name})",
+      "rejected": "You rejected what {name} asked for.",
+      "withdrawn": "Taken back. Whoever has not joined no longer can.",
+      "all": "{names} joined “{group}”.",
+      "over": {
+        "undecided": "This request waited too long and has expired. Still needed? Have {name} ask again.",
+        "late": "The time is over. {names} did not join. Still needed? Have {name} ask again.",
+        "withdrawn": "What {name} asked for has ended. {names} did not join: it left the group or was made public, or you signed out or replaced your connect code."
+      },
+      "gotItAria": "Got it: what {name} asked for has ended"
+    },
     "questions": {
       "inGroup": "In “{group}”, {since} ago",
       "inPrivate": "Private chat, {since} ago",

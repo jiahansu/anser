@@ -62,6 +62,8 @@ def stand_ins(scene: Scene, secret: Secret, me: User) -> tuple[dict[str, str], d
         "look": secret.picture,
         "join": str(secret.join_id),
         "invitation": str(secret.invitation_id),
+        "bringing": str(secret.bringing_id),
+        "agreed": str(secret.agreed_id),
         "message": str(secret.message_id),
         "person": str(scene.ann.id),
     }
@@ -76,6 +78,8 @@ def stand_ins(scene: Scene, secret: Secret, me: User) -> tuple[dict[str, str], d
         "look": "0" * 32,
         "join": str(uuid4()),
         "invitation": str(uuid4()),
+        "bringing": str(uuid4()),
+        "agreed": str(uuid4()),
         "message": str(uuid4()),
         "person": str(uuid4()),
     }

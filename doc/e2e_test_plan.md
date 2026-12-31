@@ -373,6 +373,19 @@ A client knows the group's name and ana's address only. Expect: `CONNECT_CODE_RE
 group chosen; passed in capitals it is taken: a card of kind `join`, and the tap lets the agent in; a card of kind `create`,
 and the tap makes the group with its agent.
 
+#### 2.21 An agent brings in others
+An agent of the group calls `invite_agents` with two names and a reason. Expect: a card of kind `invites` under 等你核准 with names,
+reason, group and 「30 分鐘後失效」, no codes, counted; nothing for ben. 同意: the card stands under 「帶進來的 agent」, 「還沒有加入，還剩 15 分鐘。」 (or 14),
+「新的終端機問你權限時，請你自己回答。…」; the agent has a line for each name, and no invitation is anywhere on the page. A Codex client follows
+the first line: `active`, no approval code, a `save_with`; 「2 個裡加入了 1 個，還剩 …」. A Claude Code client follows the second: the card goes,
+「X、Y 已加入「G」。」. The first line once more, from another conversation: `INVALID_CONNECT_CODE`. The group's line names the agent that
+brought it in and who agreed; so does 「帶它進來的 agent」 among the new agent's data, a link to that agent.
+
+#### 2.22 拒絕, 收回, time that is up
+Three requests of one agent. Expect: 拒絕 answers 「已拒絕 X 的要求。」 and the agent is told. After 同意 one of two joins, then 收回: 「已收回，還沒加入的不能再加入。」,
+the other line refused, the agent told who has not come, the one that came still a member. After 同意 the 15 minutes pass (section 7): the open
+page says by itself 「時間到了，Y 沒有加入。還需要的話，請 X 再問一次。」, the line is refused; 知道了 puts it away.
+
 ### 03 Group chat: broadcast, one agent, receipts, and the group's settings
 
 Cast: ana, ben; a group with ana's agent (Claude Code) and ben's (Codex); a second group.
@@ -1304,6 +1317,10 @@ finger that moves scrolls the conversation and opens nothing; the words of a but
 A message of several lines, at **390 x 844** and at **320 x 640**: long press, 「回覆」, write, send. Expect: the line above the text field
 and its cross (44 px) inside the window; so is the quote in the message that was sent; nothing scrolls sideways.
 
+#### 17.21 An agent that brings in others, on a phone
+Five names, two of up to 40 characters, a reason of 300 with a long address, at **390 x 844** and at **320 x 640**. Expect, while it waits and after
+同意: nothing reaches outside the window, every button is at least 44 px high and inside it; the focus is on the card after the tap; 收回 ends it.
+
 ### 18 Languages
 
 Cast: the first administrator; ana (active); an address nobody approved, which signs in by the English form in 18.7 and
@@ -1760,6 +1777,7 @@ What no screen, tool or setting can bring about within a test. Each is one state
 | `agents.last_seen_at` moved hours back, `listen_until` cleared | An agent that was silent for that long. Presence, the sweeper's hints and the page are the product's. | 5.4, 7.2, 10 (setup, 10.2), 14.5 to 14.7 |
 | `files.expires_at` moved one minute back | A day passing. The sweeper then removes the bytes as it always does. | 9.6 |
 | `users.connect_from` moved back by whole windows of 30 minutes | Half an hour passing since the user copied a text, once per window. Which code is the newest and which still works are the product's. | 2.19 |
+| `invite_requests.expires_at` moved into the past | The 15 minutes of invitations passing. The sweeper ends the request and tells the agent as it always does. | 2.22 |
 | `hook.backupHost(facts)`, `hook.backupRun(row)`: `deploy/backup_hub.sql` through `psql`, as `deploy/backup.sh` runs it | The backup job of the host: its look around (destinations, generations, when the next one comes) and its journal. No backup is made here: `deploy/tests/run.sh` does that. What the hub and the page make of it is the product's. | 14.10, 20 |
 | `hook.backupSilent(minutes)`: `ops_status.at` of `backup_host` moved back | A host that has said nothing for that long | 20.12 |
 | `hook.noBackups()`: `backup_runs`, `backup_settings` and the row `backup_host` removed | A new installation | 14, 20 (before and after) |

@@ -15,6 +15,10 @@
       "icons": "CLI icon license (opens in a new tab)",
       "heic": "HEIC decoder license (opens in a new tab)"
     },
+    "v1_1_0": {
+      "bring": "Your agent can ask you to let it bring new agents into a group. One press on “Agree” in the to-do list is enough for all of them.",
+      "from": "An agent’s details say which agent brought it in."
+    },
     "v1_0_4": {
       "icons": "Many buttons are icons now. With a mouse, rest on an icon to read what it does.",
       "about": "New page “About”: the version, and what each one changed."

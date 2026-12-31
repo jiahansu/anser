@@ -26,7 +26,7 @@ describe('the filter of the operation log in English', () => {
 
   it('has a label for every action in both languages', async () => {
     const actions = offered()
-    expect(actions).toHaveLength(72)
+    expect(actions).toHaveLength(78)
     expect(actions.filter((action) => !has(`ops.action.${action}`))).toEqual([])
     await setLocale('zh-TW')
     expect(actions.filter((action) => !has(`ops.action.${action}`))).toEqual([])

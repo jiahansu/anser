@@ -18,6 +18,7 @@
       "unchanged": "Nothing changed. It is called “{name}” anyway"
     },
     "called": "Called “{name}” here",
+    "invitedBy": "Brought in by",
     "public": {
       "yes": "Yes, everybody can use it",
       "no": "No",

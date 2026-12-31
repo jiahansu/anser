@@ -1,6 +1,6 @@
 /** Screens of the door and the to-do: sign-in, account states, requests, questions, agent data. Walked by `../screens.spec.ts`. */
 import type { Page } from '@playwright/test'
-import { API, expect, info, main, opened, tr } from '../app.ts'
+import { API, expect, info, main, opened, tr, type Mock } from '../app.ts'
 import { agentPath, endedAgent, whereItRuns, type Screen } from './shared.ts'
 
 /** The agent whose row in the to-do opens the kick and the remove dialog. */
@@ -10,6 +10,12 @@ const wrongCode = (page: Page) => main(page).getByRole('button', { name: 'R4W-9X
 
 const alias = (agent: string, name: string): Screen['before'] => async (mock) => mock.do('setAlias', (await mock.user('lin@example.com')).id, (await mock.agent(agent)).id, name)
 
+/** An agent wants to bring in others, one of a long name. */
+const wanted = (mock: Mock) => mock.do('askToInvite', 'codex-測試', 'API v2 遷移', ['測試', '說明文件-給前端和後端都看得懂的那一份', 'docs-review'], '補測試、改說明文件和看一次文件可以同時做，分給三個新的 agent，今天就能完成。')
+const agreed = async (mock: Mock) => {
+  await mock.do('decideInvite', (await mock.user('lin@example.com')).id, await wanted(mock), 'approve')
+  await mock.do('comeInvited', '測試')
+}
 const numbered = (joined: boolean): Screen['before'] => async (mock, page) => {
   const lin = (await mock.user('lin@example.com')).id
   await alias('claude-後端', '後端')!(mock, page)
@@ -61,6 +67,14 @@ export const screens: Screen[] = [
     await mock.do('requestJoin', 'codex-效能-2', 'codex', 'lin@example.com', 'API v2 遷移', '', 'R4T-9WX', false)
     await mock.do('requestRecognise', 'codex-測試', 'M3N-7QP')
   }, after: (page) => page.locator('.item[data-kind=recognise]').scrollIntoViewIfNeeded() },
+  { name: 'todo-invites', path: '/todo', before: async (mock) => void (await wanted(mock)), after: (page) => page.locator('.item[data-kind=invites]').scrollIntoViewIfNeeded() },
+  { name: 'todo-invites-agreed', path: '/todo', before: agreed, after: (page) => page.locator('.item[data-kind=invites]').scrollIntoViewIfNeeded() },
+  { name: 'todo-invites-over', path: '/todo', before: agreed, after: async (page, mock) => {
+    await expect(page.locator('.item[data-kind=invites]')).toBeVisible()
+    await mock.do('stopInvites', 'codex-測試', 'expired')
+    await main(page).getByRole('button', { name: tr('todo.invites.gotItAria', { name: 'codex-測試' }) }).scrollIntoViewIfNeeded()
+  } },
+  { name: 'agent-info-invited', path: async (mock) => (await agreed(mock), `/agents/${(await mock.agent('測試')).id}/info`) },
   { name: 'todo-join-wrong-code', path: '/todo', after: async (page) => {
     await wrongCode(page).click()
     await expect(main(page).getByRole('alert')).toContainText(tr('todo.wrongCode.strong'))

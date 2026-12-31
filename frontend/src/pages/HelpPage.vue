@@ -66,6 +66,7 @@ const SAY: { say: MessageKey; then: MessageKey; details?: true }[] = [
 ]
 const TODO: Item[] = [
   { title: 'help.todo.join.title', text: 'help.todo.join.text' },
+  { title: 'help.todo.invites.title', text: 'help.todo.invites.text' },
   { title: 'help.todo.question.title', text: 'help.todo.question.text' },
   { title: 'help.todo.paused.title', text: 'help.todo.paused.text' },
   { title: 'help.todo.lead.title', text: 'help.todo.lead.text' },

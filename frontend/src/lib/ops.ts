@@ -19,7 +19,7 @@ const heading = (label: () => string, actions: readonly string[]) => ({
 export const ACTION_GROUPS: { label: string; actions: Record<string, string> }[] = [
   heading(
     () => t('ops.group.joins'),
-    ['join_requested', 'join_approved', 'join_rejected', 'join_expired', 'join_withdrawn', 'recognised', 'member_left', 'member_lapsed', 'member_kicked', 'agent_removed', 'alias_set', 'alias_removed', 'member_added', 'member_removed', 'made_public', 'made_private'],
+    ['join_requested', 'join_approved', 'join_rejected', 'join_expired', 'join_withdrawn', 'invites_requested', 'invites_approved', 'invites_rejected', 'invites_expired', 'invites_withdrawn', 'member_invited', 'recognised', 'member_left', 'member_lapsed', 'member_kicked', 'agent_removed', 'alias_set', 'alias_removed', 'member_added', 'member_removed', 'made_public', 'made_private'],
   ),
   heading(
     () => t('ops.group.groups'),
@@ -85,6 +85,18 @@ export function describeOp(op: OpOut): string {
     case 'join_rejected':
       if (text('reason') === 'out') return t('ops.text.join_rejected.out', { agent, group })
       return request(text('reason') === 'wrong_code' ? 'join_wrong_code' : 'join_rejected')
+    case 'invites_requested':
+      return t('ops.text.invites_requested', { agent, group, names: text('names') })
+    case 'invites_approved':
+      return t('ops.text.invites_approved', { who, agent, group, names: text('names') })
+    case 'invites_rejected':
+      return t('ops.text.invites_rejected', { who, agent, group, names: text('names') })
+    case 'invites_expired':
+      return t('ops.text.invites_expired', { agent, group, names: text('names') })
+    case 'invites_withdrawn':
+      return op.actor.type === 'system' ? t('ops.text.invites_withdrawn.other', { agent, group, names: text('names') }) : t('ops.text.invites_withdrawn.user', { who, group, names: text('names') })
+    case 'member_invited':
+      return t('ops.text.member_invited', { who, agent, group })
     // Who shared the file stands in `agent` or, for a person, in `user`; whoever did something with it is the actor.
     case 'file_shared':
       if (op.group) return t('ops.text.file_shared.group', { agent: sharer, file, group })

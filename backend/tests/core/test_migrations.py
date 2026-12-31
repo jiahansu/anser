@@ -39,6 +39,7 @@ INSTALLED: dict[str, str] = {
     "0010_group_people.py": "a77f30d3ff6ff4774d1bb2a93f3ee31c9a807b92e7826f63b40cd2833c974543",
     "0011_reply_to.py": "0cdd10fe4819b9e210a364aae7202ff0b9768d34a753f5fe8350731cdb047735",
     "0012_second_identity.py": "94f46a4cd547dbd467ec4faf10c93e20761a80f6ecbcb8f5f8fc2e82f78f5cf8",
+    "0013_agent_invites.py": "dbf5c2ab9e45ca5ddc191ba668620fcd065d5eb16ab5ae4784ceba47b8d1e2d6",
 }
 
 type Migrate = Callable[..., subprocess.CompletedProcess[str]]
@@ -404,7 +405,7 @@ def test_the_people_of_groups_come_and_go_without_a_trace(migrate: tuple[str, Mi
 
 def test_replies_come_and_go_without_a_trace(migrate: tuple[str, Migrate]) -> None:
     """0011 on a database in use: one empty column, beside which the release before goes on writing."""
-    url, run = migrate
+    url, _ = migrate
     _alembic(url, "upgrade", "0003")
     asyncio.run(_with_hermes(url))
     _alembic(url, "upgrade", "0010")
@@ -416,8 +417,7 @@ def test_replies_come_and_go_without_a_trace(migrate: tuple[str, Migrate]) -> No
     before = asyncio.run(_everything(url))
     assert len(before["messages"]) == 2
     for _ in range(2):
-        done = run()
-        assert done.returncode == 0, done.stderr
+        _alembic(url, "upgrade", "0011")
         after = asyncio.run(_everything(url))
         same = before.keys() - {"messages", "alembic_version"}
         assert after.keys() == before.keys() and {t: after[t] for t in same} == {t: before[t] for t in same}
@@ -432,7 +432,7 @@ def test_replies_come_and_go_without_a_trace(migrate: tuple[str, Migrate]) -> No
 
 def test_a_second_way_to_sign_in_comes_and_goes(migrate: tuple[str, Migrate]) -> None:
     """0012: no row changes; back, the ways by Google go and the accounts stay."""
-    url, run = migrate
+    url, _ = migrate
     _alembic(url, "upgrade", "0011")
     person = (
         "INSERT INTO users (email, display_name, status, is_admin, connect_tag) "
@@ -444,8 +444,7 @@ def test_a_second_way_to_sign_in_comes_and_goes(migrate: tuple[str, Migrate]) ->
     asyncio.run(_run(url, way.format("ann", "tenant", "a")))
     before = asyncio.run(_everything(url))
     for _ in range(2):
-        done = run()
-        assert done.returncode == 0, done.stderr
+        _alembic(url, "upgrade", "0012")
         after = asyncio.run(_everything(url))
         assert {**after, "alembic_version": None} == {**before, "alembic_version": None}
         for name, number in (("ann", "1"), ("bob", "2")):
@@ -456,6 +455,45 @@ def test_a_second_way_to_sign_in_comes_and_goes(migrate: tuple[str, Migrate]) ->
         assert asyncio.run(_everything(url)) == before
         with pytest.raises(asyncpg.UniqueViolationError):
             asyncio.run(_run(url, way.format("ann", "accounts.google.com", "1")))
+
+
+def test_invitations_come_and_go_without_a_trace(migrate: tuple[str, Migrate]) -> None:
+    """0013 on a database in use: two empty tables, and a count that no statement of this release names any more."""
+    url, _ = migrate
+    _alembic(url, "upgrade", "0003")
+    asyncio.run(_with_hermes(url))
+    _alembic(url, "upgrade", "0012")
+    before = asyncio.run(_everything(url))
+    for _ in range(2):
+        _alembic(url, "upgrade", "0013")
+        after = asyncio.run(_everything(url))
+        assert after.keys() - before.keys() == {"invite_requests", "agent_invites"}
+        same = before.keys() - {"alembic_version"}
+        assert {table: after[table] for table in same} == {table: before[table] for table in same}
+        # What an agent asked for, and one that came by it, hold nothing back.
+        asyncio.run(
+            _run(
+                url,
+                "INSERT INTO invite_requests (membership_id, user_id, reason, status, expires_at) "
+                "SELECT m.id, u.id, 'help', 'pending', now() FROM memberships m, users u LIMIT 1; "
+                "INSERT INTO agent_invites (request_id, name, tag, agent_id, used_at) "
+                "SELECT r.id, 'tests', 'abcdefgh', a.id, now() FROM invite_requests r, agents a LIMIT 1; "
+                "INSERT INTO groups (public_id, name) VALUES ('g-2', 'By this release'); "
+                "DELETE FROM groups WHERE public_id = 'g-2'",
+            )
+        )
+        with pytest.raises(asyncpg.UniqueViolationError):
+            asyncio.run(
+                _run(
+                    url,
+                    "INSERT INTO invite_requests (membership_id, user_id, reason, status, expires_at, connect_epoch) "
+                    "SELECT membership_id, user_id, reason, 'approved', now(), 1 FROM invite_requests",
+                )
+            )
+        _down(url, "0012")
+        assert asyncio.run(_everything(url)) == before
+        with pytest.raises(asyncpg.NotNullViolationError):
+            asyncio.run(_run(url, "INSERT INTO groups (public_id, name) VALUES ('g-2', 'By this release')"))
 
 
 async def test_backup_settings_hold_only_what_the_host_can_read(db: Database) -> None:

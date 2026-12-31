@@ -17,6 +17,12 @@ class Action(StrEnum):
     JOIN_REJECTED = "join_rejected"
     JOIN_EXPIRED = "join_expired"
     JOIN_WITHDRAWN = "join_withdrawn"
+    INVITES_REQUESTED = "invites_requested"  # an agent asks to bring in new ones
+    INVITES_APPROVED = "invites_approved"
+    INVITES_REJECTED = "invites_rejected"
+    INVITES_EXPIRED = "invites_expired"
+    INVITES_WITHDRAWN = "invites_withdrawn"
+    MEMBER_INVITED = "member_invited"  # one of these came; by the agent that asked
     MEMBER_LEFT = "member_left"
     MEMBER_KICKED = "member_kicked"
     MEMBER_ADDED = "member_added"
@@ -164,6 +170,12 @@ LOG_READERS: dict[Action, LogReaders] = {
 # Always with a group.
 OF_GROUPS = frozenset(
     {
+        Action.INVITES_REQUESTED,
+        Action.INVITES_APPROVED,
+        Action.INVITES_REJECTED,
+        Action.INVITES_EXPIRED,
+        Action.INVITES_WITHDRAWN,
+        Action.MEMBER_INVITED,
         Action.MEMBER_LEFT,
         Action.MEMBER_KICKED,
         Action.MEMBER_ADDED,
@@ -199,6 +211,7 @@ OF_GROUPS = frozenset(
 DETAIL_KEYS = frozenset(
     {
         "name",
+        "names",
         "old_name",
         "group_name",
         "email",

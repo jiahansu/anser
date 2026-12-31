@@ -21,6 +21,7 @@
 - `src/panes/` — left and right columns
 - `src/pages/` — main column; `AccountPage` (waiting, rejected, disabled), `BackupPage` (the host's backups, for administrators), `HelpPage`, `HomePage` (nothing chosen), `StandingPage` (agents without a session), `TodoPage` (join cards with the three codes)
 - `src/components/ProductLogo.vue` — the product's mark beside its name; `OperatorLogo.vue`, the installation's, stands above it
+- `src/components/InviteCard.vue` — an agent wants to bring in others: waiting, agreed to, over
 - `src/components/QuestionCard.vue` — agent question: states, who asks, answer to a plain one, lost race, lost reply
 - `src/components/QuestionForm.vue` — steps and review of a question form; `FormAnswers.vue` its questions with their answers, or choices
 - `src/components/FilmPlayer.vue` — video of the help page: still, then YouTube's frame

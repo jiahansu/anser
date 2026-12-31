@@ -235,6 +235,25 @@ export class Agent {
     return body;
   }
 
+  /** Asks to bring new agents into `group`; the user presses on the web page. */
+  invite(group, names, reason) {
+    return this.tool("invite_agents", { group, names, reason });
+  }
+
+  /** The line for each new agent, by its name, once the user has agreed. */
+  async invitations(timeout) {
+    const told = await this.receive((message) => message.fields?.new_agents?.length, { timeout, what: "the lines for the new agents" });
+    return Object.fromEntries(told.fields.new_agents.map((one) => [one.name, one.paste]));
+  }
+
+  /** A new agent follows the line that was typed into its terminal. */
+  async follow(line) {
+    const [, group, user_email, agent_name, connect_code] = /with group (\S+), user_email (\S+), agent_name (.+), connect_code (ic_\w+) /.exec(line);
+    const body = await this.tool("join_group", { group, user_email, agent_name, connect_code, session_id: this.brand === "claude" ? this.session : undefined });
+    this.name = agent_name;
+    return body;
+  }
+
   /** What the hub learns of a save: that the key was fetched, and what the computer calls itself. No file is made of it. */
   async tellHost(host) {
     const link = this.saveWith.match(/'(http[^']+)'/)[1];

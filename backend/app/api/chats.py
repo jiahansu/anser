@@ -9,10 +9,10 @@ from pydantic import Field
 from app import ids
 from app.api import shapes
 from app.api.http import Body, Me, Route, Session, client_ip
-from app.api.shapes import ChatsOut, DirectChat, JoinOut, Listing, QuestionOut, TodoOut
+from app.api.shapes import ChatsOut, DirectChat, InviteOut, JoinOut, Listing, QuestionOut, TodoOut
 from app.errors import Code, DomainError
 from app.models import QuestionStatus
-from app.services import directory, forms, joins, questions, todo
+from app.services import directory, forms, invites, joins, questions, todo
 from app.services.access import Person
 
 router = APIRouter(route_class=Route)
@@ -62,6 +62,7 @@ async def todo_list(request: Request, me: Me, session: Session) -> TodoOut:
     activity = await shapes.activity(session, me)
     return TodoOut(
         joins=[shapes.join(view) for view in found.joins],
+        invites=[shapes.invite(view) for view in found.invites],
         questions=[shapes.question(view, me, me) for view in found.questions],
         offline_agents=[shapes.agent(view) for view in found.offline_agents],
         others_offline_count=await shapes.others_offline(session, me.id, found),
@@ -88,6 +89,28 @@ async def approve_join(me: Me, join_id: UUID, body: Tapped, session: Session) ->
 @router.post("/joins/{join_id}/reject", status_code=204)
 async def reject_join(me: Me, join_id: UUID, session: Session) -> None:
     await joins.reject(session, me.id, join_id)
+
+
+@router.get("/invites/{invite_id}")
+async def one_invite(me: Me, invite_id: UUID, session: Session) -> InviteOut:
+    """An agent's request to the caller to bring in new ones, in whatever state: how one ended that the page still shows."""
+    return shapes.invite(await invites.one(session, me.id, invite_id))
+
+
+@router.post("/invites/{invite_id}/approve", status_code=204)
+async def approve_invite(me: Me, invite_id: UUID, session: Session) -> None:
+    await invites.approve(session, me.id, invite_id)
+
+
+@router.post("/invites/{invite_id}/reject", status_code=204)
+async def reject_invite(me: Me, invite_id: UUID, session: Session) -> None:
+    await invites.reject(session, me.id, invite_id)
+
+
+@router.post("/invites/{invite_id}/withdraw", status_code=204)
+async def withdraw_invite(me: Me, invite_id: UUID, session: Session) -> None:
+    """After the approval, while some have not come."""
+    await invites.withdraw(session, me.id, invite_id)
 
 
 @router.get("/questions")

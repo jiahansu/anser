@@ -84,7 +84,7 @@ def asserted(code: str) -> None:
 
 
 # `SystemEvent` of frontend/src/api/types.ts: every field is always there, null where the type has nothing to say.
-EVENT_FIELDS = ("type", "group", "agent", "old_name", "lead", "person", "by", "reason", "limit", "days")
+EVENT_FIELDS = ("type", "group", "agent", "old_name", "lead", "person", "by", "reason", "limit", "days", "inviter", "names")
 # What the page's sentence for an event names (frontend/src/i18n/events.ts), by type and reason: without one of them
 # the page falls back to the stored English text.
 EVENT_NEEDS: dict[tuple[str, str | None], tuple[str, ...]] = {
@@ -93,6 +93,11 @@ EVENT_NEEDS: dict[tuple[str, str | None], tuple[str, ...]] = {
     ("join_rejected", "wrong_code"): ("group",),
     ("join_rejected", "out"): (),  # its reader is not in that group: no name
     ("join_expired", None): ("group",),
+    ("invites_approved", None): ("names", "group", "by"),
+    ("invites_rejected", None): ("names", "group"),
+    ("invites_ended", "undecided"): ("names", "group"),
+    ("invites_ended", "late"): ("names", "group"),
+    ("invites_ended", "withdrawn"): ("names", "group"),
     ("recognised", None): (),
     ("left", None): ("agent", "group"),
     ("kicked", "kicked"): ("agent", "by", "group"),
@@ -143,7 +148,7 @@ def held_event(message: dict[str, Any], kind: str, reason: str | None = None, **
         expect(event[name] is not None, f"the event `{kind}` ({reason}) carries `{name}`, which its sentence names: {event}")
     for name, value in facts.items():
         eq(event[name], value, f"`{name}` of the event `{kind}`")
-    for name in ("group", "agent", "old_name", "lead", "person", "by"):
+    for name in ("group", "agent", "old_name", "lead", "person", "by", "inviter"):
         expect(event[name] is None or len(event[name]) <= 80, f"`{name}` is a name, not a sentence: {event[name]!r}")
     eq((message["kind"], message["sender"]["type"], message["sender"]["name"]), ("system", "system", "Anser"), "the hub is its sender")
     if kind in ("join_rejected", "join_expired") and event["group"] is None:
@@ -748,7 +753,7 @@ def sign_ins() -> int:
 CONNECT_CODE = re.compile(r"cc_[2-9a-hjkmnp-z]{20}")
 # Enough of one to be a leak, in any case. Prose such as `cc_...` does not fit, nor the inside of a random key; the letter before it
 # may be the end of an escape, of JSON or of a URL.
-_CONNECT_PART = re.compile(r"(?:(?<![A-Za-z0-9_-])|(?<=\\[bfnrt])|(?<=%[0-9A-F]{2}))cc_[2-9a-hjkmnp-z]{8}", re.IGNORECASE)
+_CONNECT_PART = re.compile(r"(?:(?<![A-Za-z0-9_-])|(?<=\\[bfnrt])|(?<=%[0-9A-F]{2}))[ci]c_[2-9a-hjkmnp-z]{8}", re.IGNORECASE)
 
 
 def code_for(email: Any) -> str | None:
@@ -779,7 +784,7 @@ def connect_code(web: Web) -> dict[str, Any]:
 
 
 def no_connect_code(value: Any, what: str) -> None:
-    """No connect code, whole or cut, in any spelling the hub takes."""
+    """No connect code and no invitation (`ic_`), whole or cut, in any spelling the hub takes."""
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
     expect(not _CONNECT_PART.search(unicodedata.normalize("NFKC", text)), f"no connect code in {what}")
 

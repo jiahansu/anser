@@ -6,10 +6,11 @@ from dataclasses import dataclass, field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import User, UserStatus
-from app.services import access, directory, joins, ops, questions
+from app.models import InviteStatus, User, UserStatus
+from app.services import access, directory, invites, joins, ops, questions
 from app.services.access import Person
 from app.services.directory import AgentView, GroupView
+from app.services.invite_facts import InviteView
 from app.services.joins import JoinView
 from app.services.ops import Warning
 from app.services.questions import QuestionView
@@ -18,6 +19,7 @@ from app.services.questions import QuestionView
 @dataclass(frozen=True, slots=True)
 class Todo:
     joins: list[JoinView]
+    invites: list[InviteView]  # those agreed to stand there too while they work, and are not counted
     questions: list[QuestionView]  # to this user, oldest first
     offline_agents: list[AgentView]  # the user's own, members of some group
     others_offline_count: int  # other people's: a number, not a list to tidy up
@@ -35,6 +37,7 @@ class Todo:
             len(part)
             for part in (
                 self.joins,
+                [one for one in self.invites if one.status == InviteStatus.PENDING],
                 self.questions,
                 self.offline_agents,
                 self.lead_offline_groups,
@@ -54,6 +57,7 @@ async def collect(session: AsyncSession, user: User, browser_ip: str | None = No
     own_offline, others = await directory.offline_members(session, user.id)
     return Todo(
         joins=await joins.pending_for(session, user.id, browser_ip),
+        invites=await invites.for_user(session, user.id),
         questions=await questions.asked(session, user.id),
         offline_agents=own_offline,
         others_offline_count=others,

@@ -18,6 +18,7 @@ import type {
   GroupIcon,
   GroupOut,
   HelpOut,
+  InviteOut,
   List,
   MeOut,
   MessageOut,
@@ -106,6 +107,12 @@ export const api = {
   /** `code`: the one of the card's three that the user tapped. Another one than the agent's: 409 `WRONG_CODE`, and the request is rejected. */
   approveJoin: (id: string, code: string) => http.post(`/joins/${enc(id)}/approve`, { code }),
   rejectJoin: (id: string) => http.post(`/joins/${enc(id)}/reject`),
+  /** An agent's request to bring in new ones, whatever became of it. 409 `JOIN_CLOSED` below: it is over. */
+  inviteRequest: (id: string) => http.get<InviteOut>(`/invites/${enc(id)}`),
+  approveInvite: (id: string) => http.post(`/invites/${enc(id)}/approve`),
+  rejectInvite: (id: string) => http.post(`/invites/${enc(id)}/reject`),
+  /** After the approval: whoever has not come cannot any more. */
+  withdrawInvite: (id: string) => http.post(`/invites/${enc(id)}/withdraw`),
   /** One the caller was asked, whatever became of it: it left the to-do when it ended. */
   question: (id: string) => http.get<QuestionOut>(`/questions/${enc(id)}`),
   answerQuestion: (id: string, text: string) => http.post(`/questions/${enc(id)}/answer`, { text }),

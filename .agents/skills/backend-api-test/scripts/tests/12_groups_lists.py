@@ -271,7 +271,7 @@ def t12_6() -> str:
         f"a group with its last message and counts: {mine['last_message']['text']}",
     )
     todo = ann().get("/todo")
-    eq(set(todo), {"joins", "questions", "offline_agents", "others_offline_count", "lead_offline_groups", "leaderless_groups",
+    eq(set(todo), {"joins", "invites", "questions", "offline_agents", "others_offline_count", "lead_offline_groups", "leaderless_groups",
                    "paused_groups", "unattended_groups", "users", "warnings"}, "GET /todo")  # fmt: skip
     eq((todo["users"], todo["warnings"]), (None, None), "`users` and `warnings` are null for callers who are not administrators")
     writer, _ = pair()

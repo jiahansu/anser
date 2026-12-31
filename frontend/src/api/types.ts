@@ -252,6 +252,9 @@ export const SYSTEM_EVENTS = [
   'joined',
   'join_rejected',
   'join_expired',
+  'invites_approved',
+  'invites_rejected',
+  'invites_ended',
   'recognised',
   'left',
   'kicked',
@@ -282,6 +285,7 @@ export const SYSTEM_EVENTS = [
     `group_made_private` also come without one. `out`: a person is not in the group (any more). The page has a text for each (`events.<type>.<reason>`); the backend holds the same table (`texts.REASONS`). */
 export const EVENT_REASONS = {
   join_rejected: ['wrong_code', 'out'],
+  invites_ended: ['undecided', 'late', 'withdrawn'],
   kicked: ['kicked', 'removed', 'owner_disabled', 'out'],
   removed: ['taken_out', 'disabled'],
   aliased: ['set', 'removed'],
@@ -308,6 +312,11 @@ export interface SystemEvent {
   lead: string | null
   /** `person_joined`, `person_left`, `owner_set`: display name of the person it is about. Null for every other type. */
   person: string | null
+  /** `joined`: the agent that brought it in, which its user had agreed to. Null: it asked for itself. */
+  inviter: string | null
+  /** `invites_…`: whom that agent asked to bring in, in one text; of an ended one only who did not come. Null for every other
+      type. */
+  names: string | null
   /** Display name of the user who did it. Null: nobody did (a limit, a disabled account, the sweeper). */
   by: string | null
   /** One of `EVENT_REASONS` for its type; null for a type without reasons, and where there was none to tell. */
@@ -563,6 +572,8 @@ export interface AgentDetail extends AgentOut {
   connection: Connection | null
   /** It is the lead of a group whose owner is the caller: the two may write to each other in private. */
   leads_for_you: boolean
+  /** The agent that brought it in. Null: none did, or the caller does not see that one. */
+  invited_by: AgentRef | null
 }
 
 export interface MemberOut extends AgentOut {
@@ -668,8 +679,29 @@ export interface AdminWarning {
   at: string | null
 }
 
+/** An agent asks its user to bring new ones into a group that it is in. `GET /invites/{id}`: also once it left the to-do. */
+export interface InviteOut {
+  id: string
+  /** That asks. */
+  agent: AgentRef
+  /** What its computer calls itself: a claim. The new ones will run there, too. */
+  host_name: string | null
+  group: GroupRef
+  /** Its own words, one line. */
+  reason: string
+  /** As they were named, or as they are called in the group since they came. */
+  invited: { name: string; agent_id: string | null }[]
+  /** `approved`: the invitations work. `done`: all came. `withdrawn`: by the user, or by what ends them. */
+  status: 'pending' | 'approved' | 'done' | 'rejected' | 'expired' | 'withdrawn'
+  requested_at: string
+  /** While `pending`: until when the user can decide. From then on: until when the invitations work. */
+  expires_at: string
+}
+
 export interface TodoOut {
   joins: JoinOut[]
+  /** `pending` and `approved` ones. The latter wait for nothing and do not count. */
+  invites: InviteOut[]
   /** Open questions asked of the caller, oldest first. */
   questions: QuestionOut[]
   /** The caller's own agents that are `offline` and still in a group. */

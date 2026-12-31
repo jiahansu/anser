@@ -67,6 +67,12 @@ class Settings(BaseSettings):
     joins_per_ip: int = Field(60, ge=1)
     # Per hour, user and client address: new requests of agents that were never approved.
     joins_per_email: int = Field(30, ge=1)
+    # An agent brings in new ones: how long the invitations work once its user agreed; requests that wait for one user; per hour
+    # and agent in one group; per hour and user.
+    agent_invite_minutes: int = Field(15, ge=1)
+    agent_invites_pending: int = Field(5, ge=1)
+    agent_invites_per_agent: int = Field(5, ge=1)
+    agent_invites_per_hour: int = Field(20, ge=1)
     recognitions_per_agent: int = Field(5, ge=1)  # per hour
     invitations_per_hour: int = Field(60, ge=1)  # per user
     groups_per_agent: int = Field(10, ge=1)  # per hour

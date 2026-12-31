@@ -110,6 +110,7 @@ def test_the_lists_both_sides_share() -> None:
         shown.setdefault(kind, set()).update(
             {"agent": "name"}.get(fact, fact) for fact in needed if fact not in ("limit", "days")
         )
+    shown["joined"].add("inviter")  # only of one that an agent brought in
     assert {kind: names for kind, names in shown.items() if names} == {str(k): set(v) for k, v in texts.SHOWN_NAMES.items()}
     for (kind, reason), needed in EVENT_FACTS.items():
         assert problems("SystemEvent", page_event(kind, reason=reason)) == [], (kind, reason)
@@ -254,6 +255,7 @@ ELSEWHERE = {
     # The address of a player: `playUrl` (tests/api/test_attachments.py).
     ("GET", "/files/f-22222222/play"),
 }
+UUID = "01900000-0000-7000-8000-000000000000"
 IDS = {
     "gid": "g-222222222222",
     "aid": "a-22222222",
@@ -261,8 +263,8 @@ IDS = {
     "fid": "f-22222222",
     "name": "0" * 32,
     "decision": "approve",
+    **dict.fromkeys(("user_id", "join_id", "domain_id", "uid", "invitation_id", "invite_id"), UUID),
 }
-UUID = "01900000-0000-7000-8000-000000000000"
 
 
 def api_routes(app: FastAPI) -> set[tuple[str, str]]:
@@ -274,7 +276,7 @@ def api_routes(app: FastAPI) -> set[tuple[str, str]]:
             if inner := getattr(route, "original_router", None):
                 walk(inner.routes)
             elif "{path:path}" not in route.path and "{token}" not in route.path:
-                path = route.path.format(**IDS, user_id=UUID, join_id=UUID, domain_id=UUID, uid=UUID, invitation_id=UUID)
+                path = route.path.format(**IDS)
                 found.update((method, path) for method in route.methods if method not in ("HEAD", "OPTIONS"))
 
     walk(app.router.routes)

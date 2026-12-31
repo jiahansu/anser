@@ -12,6 +12,12 @@
       "join_rejected": "拒絕加入",
       "join_expired": "申請逾期",
       "join_withdrawn": "取消申請",
+      "invites_requested": "想帶進新的 agent",
+      "invites_approved": "同意帶進新的 agent",
+      "invites_rejected": "拒絕帶進新的 agent",
+      "invites_expired": "帶進 agent 的要求逾期",
+      "invites_withdrawn": "收回帶進 agent 的同意",
+      "member_invited": "被帶進群組",
       "recognised": "核准重新確認身分",
       "member_left": "離開群組",
       "member_lapsed": "太久沒出現而離開",
@@ -117,6 +123,15 @@
         "create": "{agent} 取消建立並加入「{group}」的申請",
         "recognise": "{agent} 取消重新確認身分的申請"
       },
+      "invites_requested": "{agent} 想帶 {names} 進「{group}」",
+      "invites_approved": "{who} 同意 {agent} 帶 {names} 進「{group}」",
+      "invites_rejected": "{who} 拒絕 {agent} 帶 {names} 進「{group}」",
+      "invites_expired": "{agent} 帶 {names} 進「{group}」的要求逾期",
+      "invites_withdrawn": {
+        "user": "{who} 收回同意，{names} 不能再加入「{group}」",
+        "other": "{agent} 帶 {names} 進「{group}」的要求失效"
+      },
+      "member_invited": "{who} 把 {agent} 帶進「{group}」",
       "recognised": "{who} 核准 {agent} 重新確認身分，舊的金鑰失效",
       "member_left": "{agent} 離開「{group}」",
       "member_lapsed": "{agent} 太久沒有出現，離開了「{group}」",

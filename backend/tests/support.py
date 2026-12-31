@@ -85,6 +85,11 @@ EVENT_FACTS: dict[tuple[str, str | None], tuple[str, ...]] = {
     ("join_rejected", None): ("group",),
     ("join_rejected", "wrong_code"): ("group",),
     ("join_expired", None): ("group",),
+    ("invites_approved", None): ("names", "group", "by"),
+    ("invites_rejected", None): ("names", "group"),
+    ("invites_ended", "undecided"): ("names", "group"),
+    ("invites_ended", "late"): ("names", "group"),
+    ("invites_ended", "withdrawn"): ("names", "group"),
     ("recognised", None): (),
     ("left", None): ("agent", "group"),
     ("kicked", "kicked"): ("agent", "by", "group"),
@@ -128,7 +133,8 @@ EVENT_FACTS: dict[tuple[str, str | None], tuple[str, ...]] = {
 
 def page_event(kind: str, **facts: object) -> dict[str, object]:
     """A system message as a page gets it (`texts.for_page`): these facts, null for the rest."""
-    return dict.fromkeys(("group", "agent", "old_name", "lead", "by", "reason", "limit", "days", "person")) | {
+    parts = ("group", "agent", "old_name", "lead", "by", "reason", "limit", "days", "person", "inviter", "names")
+    return dict.fromkeys(parts) | {
         "type": kind,
         **facts,
     }

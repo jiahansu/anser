@@ -249,7 +249,7 @@ describe('what the mock says as the backend does', () => {
     world.decideUser(lin.id, chen.id, 'disable')
     expect(world.questions.find((item) => item.id === id)!.status).toBe('closed')
     const told = world.messages.filter((message) => message.event?.type === 'question_closed')
-    expect(told.map((message) => message.event)).toEqual([{ type: 'question_closed', group: null, agent: null, old_name: null, lead: null, person: null, by: null, reason: null, limit: null, days: null }])
+    expect(told.map((message) => message.event)).toEqual([{ type: 'question_closed', group: null, agent: null, old_name: null, lead: null, person: null, by: null, reason: null, limit: null, days: null, inviter: null, names: null }])
   })
 
   it('an agent that ended still has its key until it is removed', () => {

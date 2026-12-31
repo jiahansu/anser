@@ -148,6 +148,7 @@ export const useChats = defineStore('chats', () => {
     if (!list) return
     for (const item of list.offline_agents) item.groups = item.groups.filter(({ id }) => id !== gid)
     list.joins = list.joins.filter(({ group }) => group?.id !== gid)
+    list.invites = list.invites.filter(({ group }) => group.id !== gid)
     list.questions = list.questions.filter(({ group }) => group?.id !== gid)
     for (const key of ['paused_groups', 'leaderless_groups', 'lead_offline_groups'] as const) list[key] = list[key].filter(({ id }) => id !== gid) as never
   }

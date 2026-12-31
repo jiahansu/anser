@@ -33,6 +33,7 @@ import type {
   HelpOut,
   Hint,
   HintType,
+  InviteOut,
   JoinOut,
   MeOut,
   MemberOut,
@@ -175,6 +176,20 @@ interface Join {
   sameNetwork: boolean | null
   /** Asked for with the code of the ticked box. */
   public: boolean
+}
+/** An agent asks to bring in new ones. */
+interface Invite {
+  id: string
+  agent: string
+  group: string
+  user: string
+  reason: string
+  names: string[]
+  /** Who came, by the name that was asked for. */
+  came: Map<string, string>
+  status: InviteOut['status']
+  requested_at: string
+  expires_at: string
 }
 interface Message {
   id: string
@@ -389,6 +404,7 @@ export class World {
   agents: Agent[] = []
   members: Member[] = []
   joins: Join[] = []
+  invites: Invite[] = []
   /** Requests that are over, by id: what became of each. */
   settled = new Map<string, 'active' | 'rejected' | 'left'>()
   messages: Message[] = []
@@ -543,7 +559,7 @@ export class World {
   agentDetail(agent: Agent, me: string): AgentDetail {
     const sees = agent.owner === me || this.user(me).is_admin
     const connection = sees ? { session_id: agent.session, session_linked: agent.linked, last_source: agent.lastSource } : null
-    return { ...this.agentOut(agent, me), host_name: agent.host, connection, leads_for_you: this.leadsFor(agent.id, me) }
+    return { ...this.agentOut(agent, me), host_name: agent.host, connection, leads_for_you: this.leadsFor(agent.id, me), invited_by: this.#inviterOf(agent.id, me) }
   }
   #active = (id: string | null) => !!id && this.user(id).status === 'active'
   /** Section 5: a person whose account is active. */
@@ -795,6 +811,49 @@ export class World {
     this.hint('chats', {}, [me])
   }
 
+  #open = (invite: Invite) => invite.status === 'pending' || invite.status === 'approved'
+  #inviterOf(aid: string, me: string): AgentRef | null {
+    const by = this.invites.find((invite) => [...invite.came.values()].includes(aid))?.agent
+    return by && this.seesAgent(this.agent(by), me) ? this.agentRef(by) : null
+  }
+  #inviteOut = (invite: Invite): InviteOut => ({
+    id: invite.id,
+    agent: this.agentRef(invite.agent),
+    host_name: this.agent(invite.agent).host,
+    group: this.groupRef(invite.group),
+    reason: invite.reason,
+    invited: invite.names.map((name) => ({ name, agent_id: invite.came.get(name) ?? null })),
+    status: invite.status,
+    requested_at: invite.requested_at,
+    expires_at: invite.expires_at,
+  })
+  inviteFor(me: string, id: string): InviteOut {
+    const invite = this.invites.find((item) => item.id === id && item.user === me)
+    if (!invite) throw new Refusal(404, 'JOIN_NOT_FOUND', 'There is no such request for you.')
+    return this.#inviteOut(invite)
+  }
+  decideInvite(me: string, id: string, what: string): void {
+    const { status } = this.inviteFor(me, id)
+    const invite = this.invites.find((item) => item.id === id)!
+    if (status !== (what === 'withdraw' ? 'approved' : 'pending')) throw new Refusal(409, 'JOIN_CLOSED', `This request is already ${status}.`, { status })
+    if (what !== 'approve') return this.#endInvite(invite, what === 'reject' ? 'rejected' : 'withdrawn', this.byUser(me))
+    Object.assign(invite, { status: 'approved', expires_at: new Date(Date.now() + 15 * MINUTE).toISOString() })
+    this.#inviteDone(invite, 'invites_approved', this.byUser(me), { by: this.user(me).display_name })
+  }
+  #endInvite(invite: Invite, status: 'rejected' | 'expired' | 'withdrawn', actor: Sender = World.SYSTEM): void {
+    const reason = status === 'withdrawn' ? 'withdrawn' : invite.status === 'pending' ? 'undecided' : 'late'
+    invite.status = status
+    this.#inviteDone(invite, status === 'rejected' ? 'invites_rejected' : 'invites_ended', actor, status === 'rejected' ? {} : { reason })
+  }
+  /** In the log, and in the chat of the agent that asked. */
+  #inviteDone(invite: Invite, type: SystemEvent['type'], actor: Sender, facts: Partial<SystemEvent>): void {
+    const names = invite.names.filter((name) => !invite.came.has(name)).join(', ')
+    this.op(actor, `invites_${invite.status}`, { agent: invite.agent, group: invite.group }, { names })
+    const event: SystemEvent = { type, group: this.groupRef(invite.group).name, agent: this.agent(invite.agent).name, old_name: null, lead: null, by: null, reason: null, limit: null, days: null, person: null, inviter: null, names, ...facts }
+    this.post({ chat: invite.agent, with: invite.user, kind: 'system', sender: { type: 'system', id: null, name: World.HUB }, to: { type: 'agent', id: invite.agent }, text: World.said(event), event })
+    this.hint('todo', {}, [invite.user])
+  }
+
   #target = (join: Join) => (join.kind === 'recognise' ? `a:${join.agent}` : (join.group ?? `n:${join.newName}`))
   joinOut = (join: Join): JoinOut => ({
     id: join.id,
@@ -895,6 +954,7 @@ export class World {
     const admin = this.user(me).is_admin
     return {
       joins: this.joins.filter((join) => join.user === me && (!join.group || this.sees(this.group(join.group), me))).map(this.joinOut),
+      invites: this.invites.filter((invite) => invite.user === me && this.#open(invite)).map(this.#inviteOut),
       questions: this.questions.filter((question) => question.status === 'open' && this.#askedMe(question, me)).map((question) => this.questionOut(question, me)),
       offline_agents: offline.filter((agent) => agent.kind === 'session' && agent.owner === me).map((agent) => this.agentOut(agent, me)),
       others_offline_count: offline.filter((agent) => agent.owner !== me).length,
@@ -1004,20 +1064,23 @@ export class World {
   /** `facts`: what this type of event has to say, the group's name apart. The page words the event; `text` is the
       English sentence the agents got, here a short one of the same meaning. */
   system(gid: string, type: SystemEvent['type'], facts: Partial<SystemEvent>, at?: string): void {
-    const event: SystemEvent = { type, group: this.groupRef(gid).name, agent: null, old_name: null, lead: null, by: null, reason: null, limit: null, days: null, person: null, ...facts }
+    const event: SystemEvent = { type, group: this.groupRef(gid).name, agent: null, old_name: null, lead: null, by: null, reason: null, limit: null, days: null, person: null, inviter: null, names: null, ...facts }
     this.post({ group: gid, kind: 'system', sender: { type: 'system', id: null, name: World.HUB }, text: World.said(event), event }, at)
   }
   /** In the agent's chat with its own user: who made it public, or private again. */
   #tellOwner(agent: Agent, type: 'made_public' | 'made_private', by: string): void {
-    const event: SystemEvent = { type, group: null, agent: agent.name, old_name: null, lead: null, by, reason: null, limit: null, days: null, person: null }
+    const event: SystemEvent = { type, group: null, agent: agent.name, old_name: null, lead: null, by, reason: null, limit: null, days: null, person: null, inviter: null, names: null }
     this.post({ chat: agent.id, with: agent.owner, kind: 'system', sender: { type: 'system', id: null, name: World.HUB }, to: { type: 'agent', id: agent.id }, text: World.said(event), event })
   }
-  static said({ type, group, agent, old_name, lead, by, reason, limit, person }: SystemEvent): string {
+  static said({ type, group, agent, old_name, lead, by, reason, limit, person, inviter, names }: SystemEvent): string {
     const aliased: Record<string, string> = { set: `has this name in "${group}" now: ${by} gave it this alias; it was called "${old_name}"`, removed: `has no alias in "${group}" any more: ${by} removed "${old_name}"` }
     const lost: Record<string, string> = { kicked: 'was removed from the group', left: 'left the group', lapsed: 'was silent for too long and is no longer a member', offline: 'has been offline too long' }
     const kicked: Record<string, string> = { kicked: `was removed from "${group}" by ${by}`, removed: `was removed from the hub by ${by} and is no longer in "${group}"`, owner_disabled: `is no longer in "${group}": its user's account was disabled`, out: `is no longer in "${group}": its user is not in this group` }
     const texts: Partial<Record<SystemEvent['type'], string>> = {
-      joined: `Agent "${agent}" joined group "${group}", approved by ${by}.`,
+      joined: inviter ? `Agent "${agent}" joined group "${group}": "${inviter}" brought it in, ${by} agreed.` : `Agent "${agent}" joined group "${group}", approved by ${by}.`,
+      invites_approved: `Your user agreed: you may bring ${names} into "${group}".`,
+      invites_rejected: `Your user does not want you to bring ${names} into "${group}".`,
+      invites_ended: `The invitations into "${group}" work no more, and these have not come: ${names}.`,
       kicked: `Agent "${agent}" ${kicked[reason ?? 'kicked']}.`,
       added: `Agent "${agent}" was brought into group "${group}" by a user.`,
       removed: `Agent "${agent}" ${reason === 'disabled' ? `was disabled by an administrator and is not in group "${group}" any more` : `was taken out of group "${group}" by ${by}`}.`,
@@ -1274,7 +1337,7 @@ export class World {
     if (agent.public || agent.owner === uid || this.leadsFor(agent.id, uid)) return
     for (const question of this.questions.filter((item) => item.agent === agent.id && item.user === uid && !item.group && item.status === 'open')) {
       this.#close(question)
-      const event: SystemEvent = { type: 'question_closed', group: null, agent: null, old_name: null, lead: null, by: null, reason: 'out', limit: null, days: null, person: null }
+      const event: SystemEvent = { type: 'question_closed', group: null, agent: null, old_name: null, lead: null, by: null, reason: 'out', limit: null, days: null, person: null, inviter: null, names: null }
       this.post({ chat: agent.id, with: uid, kind: 'system', sender: { type: 'system', id: null, name: World.HUB }, to: { type: 'agent', id: agent.id }, text: World.said(event), event })
     }
   }
@@ -2149,6 +2212,32 @@ export class World {
       agent.owner = user
     }
     return this.#request({ kind: group ? 'join' : 'create', user, code, codes: this.#three(code, codes), agent: agent.id, group: group ? this.groupNamed(group).id : null, newName, sameNetwork, public: isPublic && !agent.public })
+  }
+  /** An agent asks its user whether it may bring in new ones. */
+  askToInvite(name: string, group: string, names: string[], reason: string): string {
+    const agent = this.named(name)
+    const invite: Invite = { id: uuid(), agent: agent.id, group: this.groupNamed(group).id, user: agent.owner, reason, names, came: new Map(), status: 'pending', requested_at: ago(1), expires_at: new Date(Date.now() + 29 * MINUTE).toISOString() }
+    this.invites.push(invite)
+    this.op(this.byAgent(agent.id), 'invites_requested', { agent: agent.id, group: invite.group }, { names: names.join(', ') })
+    this.hint('todo', {}, [invite.user])
+    return invite.id
+  }
+  /** One of them joins with its invitation. */
+  comeInvited(name: string, brand: Brand = 'claude-code'): void {
+    const invite = this.invites.find((item) => item.status === 'approved' && item.names.includes(name) && !item.came.has(name))!
+    const agent = this.addAgent(name, brand, this.user(invite.user).email)
+    agent.approved = true
+    this.members.push({ group: invite.group, agent: agent.id, by: invite.user, joined_at: new Date().toISOString() })
+    invite.came.set(name, agent.id)
+    if (invite.came.size === invite.names.length) invite.status = 'done'
+    this.op(this.byAgent(invite.agent), 'member_invited', { agent: agent.id, group: invite.group })
+    this.system(invite.group, 'joined', { agent: agent.name, by: this.user(invite.user).display_name, inviter: this.agent(invite.agent).name })
+    this.#agentHint(agent.id)
+    this.#groupHint(invite.group)
+  }
+  /** What the sweeper does when the time is over, and what a sign-out or a new connect code does. */
+  stopInvites(name: string, status: 'expired' | 'withdrawn'): void {
+    for (const invite of this.invites.filter((item) => item.agent === this.named(name).id && this.#open(item))) this.#endInvite(invite, status)
   }
   /** An agent that lost its key asks, with its user's connect code, to be recognised again. */
   requestRecognise(name: string, code = newCode(), sameNetwork: boolean | null = true, codes?: string[]): Join {

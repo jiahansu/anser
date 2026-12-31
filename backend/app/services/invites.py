@@ -1,0 +1,472 @@
+"""An agent brings new agents into a group that it is in (section 3): it asks, its user decides once on all of them, and each new
+agent joins with an invitation of its own, without a request. The hub starts no program: the agent that asked opens them.
+
+Whether an invitation works is asked when it is used (`invite_facts.state`). So what ends a place, an account or its connect
+codes ends the invitations too and has to know nothing of them; the sweeper only writes down what is over and tells the agent
+that asked."""
+
+import hmac
+from collections.abc import Sequence
+from datetime import timedelta
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import Row, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import clock, ids
+from app.db import active_agent_ids, advisory_lock, lock_agent, lock_group, lock_group_with_members
+from app.errors import Code, DomainError
+from app.events import HintType, send_hint
+from app.models import (
+    Agent,
+    AgentInvite,
+    Group,
+    InviteRequest,
+    InviteStatus,
+    Membership,
+    MemberStatus,
+    User,
+)
+from app.services import access, checks, groups, identity, invite_facts, joins, limits, names, oplog, people, post
+from app.services.access import AsAgent
+from app.services.identity import Credentials
+from app.services.invite_facts import OPEN, Found, Invited, InviteView
+from app.services.joins import JoinResult
+from app.services.oplog import Action
+from app.services.post import Chat
+from app.settings import get_settings
+from app.texts import Event
+
+MAX_AGENTS = 5
+MAX_REASON = 300
+_HOUR = timedelta(hours=1)
+# For a code whose tag nobody has: the same hash is made. No account has epoch 0.
+_NOBODY = ("22222222", 0)
+
+
+# --- asking ---
+
+
+async def ask(session: AsyncSession, agent_id: UUID, group_ref: str, wanted: Any, reason: str) -> InviteView:
+    """Asking for the same agents again returns the same request, unchanged."""
+    called = _names(wanted)
+    reason = _reason(reason)
+    agent = await session.get_one(Agent, agent_id)
+    identity.refuse_standing(agent)
+    viewer = AsAgent(agent_id)
+    found = await access.find_group(session, viewer, group_ref)
+    await advisory_lock(session, f"joins:{agent.user_id}")
+    group = await access.lock_group(session, viewer, found.id)
+    agent = await lock_agent(session, agent_id)
+    member = await groups.require_member(session, group.id, agent_id)
+    # Strangers write to it, and what it brings in would work with its user's rights.
+    groups.refuse_public(agent, "bring new agents into")
+    user = await session.get_one(User, agent.user_id, populate_existing=True)
+    if earlier := await _open_of(session, member.id):
+        if invite_facts.state(earlier) in OPEN:
+            view = await invite_facts.view_of(session, earlier)
+            if {checks.look(one.invite.name) for one in view.invited} == {checks.look(name) for name in called}:
+                return view
+            raise _one_at_a_time(view)
+        await _finish(session, earlier)
+        await session.flush()
+    settings = get_settings()
+    waiting = select(func.count()).select_from(
+        invite_facts.requests().where(InviteRequest.user_id == user.id, invite_facts.waits()).subquery()
+    )
+    if (await session.scalar(waiting) or 0) >= settings.agent_invites_pending:
+        raise DomainError(
+            Code.TOO_MANY_PENDING,
+            "Too many requests to bring in agents wait for your user. Ask your user to decide on them on the web page first.",
+        )
+    await limits.hit(session, f"invite:{agent.id}:{group.id}", settings.agent_invites_per_agent, _HOUR, locked=True)
+    await limits.hit(session, f"invite-user:{user.id}", settings.agent_invites_per_hour, _HOUR, locked=True)
+    await joins.names_no_code(session, user, *called, reason)
+    request = InviteRequest(
+        membership_id=member.id,
+        user_id=user.id,
+        reason=reason,
+        expires_at=clock.now() + timedelta(minutes=settings.join_ttl_minutes),
+    )
+    session.add(request)
+    await session.flush()
+    for name in called:
+        session.add(AgentInvite(request_id=request.id, name=name))
+        # One by one: their ids keep the order in which they were named.
+        await session.flush()
+    view = await invite_facts.view_of(session, (request, member, agent, user, group))
+    _log(session, oplog.by_agent(agent.id), Action.INVITES_REQUESTED, view)
+    await _hint(session, request)
+    return view
+
+
+def _names(wanted: Any) -> list[str]:
+    """Whatever a model made of a list of names."""
+    given = [wanted] if isinstance(wanted, str) else wanted
+    if not isinstance(given, list) or not all(isinstance(one, str) for one in given):
+        raise DomainError(Code.INVALID_INPUT, 'names is a list of texts: ["tests", "docs"].', field="names")
+    if not 1 <= len(given) <= MAX_AGENTS:
+        raise DomainError(Code.INVALID_INPUT, f"Name 1 to {MAX_AGENTS} new agents at a time.", field="names", limit=MAX_AGENTS)
+    called = [checks.agent_name(one, "names") for one in given]
+    if len({checks.look(one) for one in called}) < len(called):
+        raise DomainError(Code.INVALID_INPUT, "Two of the names look the same. Give each new agent another one.", field="names")
+    return called
+
+
+def _reason(value: str) -> str:
+    """One line without what nobody sees: the card shows all of it."""
+    return checks.short(" ".join(checks.visible(checks.repair(value)).split()), "reason", MAX_REASON)
+
+
+def _one_at_a_time(view: InviteView) -> DomainError:
+    until = f"{view.request.expires_at:%H:%M} UTC"
+    asked = ", ".join(one.invite.name for one in view.invited)
+    if view.status == InviteStatus.PENDING:
+        message = f"You asked for other agents here already ({asked}), and your user has not decided yet. Wait for that first."
+    else:
+        message = (
+            f"Your user let you bring in {asked} until {until}, and not all of them have come. Bring those in first, or ask "
+            "again after that time."
+        )
+    return DomainError(Code.TOO_MANY_PENDING, message)
+
+
+# --- deciding, on the web page ---
+
+
+async def for_user(session: AsyncSession, user_id: UUID) -> list[InviteView]:
+    """What waits for this user's decision, and what the user agreed to and still works. Oldest first."""
+    open_ones = InviteRequest.status.in_(OPEN)
+    query = invite_facts.requests().where(
+        InviteRequest.user_id == user_id, open_ones, InviteRequest.expires_at > clock.now(), invite_facts.alive()
+    )
+    return await invite_facts.views(session, (await session.execute(query.order_by(InviteRequest.id))).all())
+
+
+async def one(session: AsyncSession, user_id: UUID, request_id: UUID) -> InviteView:
+    """In whatever state."""
+    row = (
+        await session.execute(invite_facts.requests().where(InviteRequest.id == request_id, InviteRequest.user_id == user_id))
+    ).one_or_none()
+    if row is None:
+        raise _not_found()
+    return await invite_facts.view_of(session, row)
+
+
+async def approve(session: AsyncSession, user_id: UUID, request_id: UUID) -> None:
+    row = await _locked(session, user_id, request_id, InviteStatus.PENDING)
+    request, _, agent, user, group = row
+    now = clock.now()
+    request.status, request.decided_at = InviteStatus.APPROVED, now
+    request.expires_at = now + timedelta(minutes=get_settings().agent_invite_minutes)
+    request.connect_epoch = user.connect_epoch
+    await session.flush()
+    view = await invite_facts.view_of(session, row)
+    _log(session, oplog.by_user(user_id), Action.INVITES_APPROVED, view)
+    # The codes are not in it: `lines` makes them for that agent when it reads this.
+    facts = {"request_id": str(request.id), "until": f"{request.expires_at:%H:%M}", "by": user.display_name}
+    await _tell(session, view, agent, group, Event.INVITES_APPROVED, **facts)
+    await _hint(session, request)
+
+
+async def reject(session: AsyncSession, user_id: UUID, request_id: UUID) -> None:
+    row = await _locked(session, user_id, request_id, InviteStatus.PENDING)
+    await _close(session, row, InviteStatus.REJECTED, Action.INVITES_REJECTED, by=user_id)
+
+
+async def withdraw(session: AsyncSession, user_id: UUID, request_id: UUID) -> None:
+    """What nobody has used yet works no more. Who came stays."""
+    row = await _locked(session, user_id, request_id, InviteStatus.APPROVED)
+    await _close(session, row, InviteStatus.WITHDRAWN, Action.INVITES_WITHDRAWN, "withdrawn", by=user_id)
+
+
+async def _locked(session: AsyncSession, user_id: UUID, request_id: UUID, wanted: InviteStatus) -> Row[*Found]:
+    found = await one(session, user_id, request_id)
+    row = await _lock(session, found.request)
+    status = invite_facts.state(row)
+    if status != wanted:
+        raise DomainError(Code.JOIN_CLOSED, f"This request is already {status}.", status=status)
+    return row
+
+
+def _not_found() -> DomainError:
+    return DomainError(Code.JOIN_NOT_FOUND, "There is no such request for you.")
+
+
+# --- what is over: for the sweeper ---
+
+
+async def overdue(session: AsyncSession) -> list[UUID]:
+    query = invite_facts.requests().where(
+        InviteRequest.status.in_(OPEN), or_(InviteRequest.expires_at <= clock.now(), ~invite_facts.alive())
+    )
+    return [row[0].id for row in await session.execute(query.order_by(InviteRequest.id))]
+
+
+async def finish(session: AsyncSession, request_id: UUID) -> bool:
+    row = await _lock(session, await session.get_one(InviteRequest, request_id))
+    if row[0].status not in OPEN or invite_facts.state(row) in OPEN:
+        return False
+    await _finish(session, row)
+    return True
+
+
+async def _finish(session: AsyncSession, row: Row[*Found]) -> None:
+    """The group and the agent that asked must be locked."""
+    if invite_facts.state(row) == InviteStatus.WITHDRAWN:
+        await _close(session, row, InviteStatus.WITHDRAWN, Action.INVITES_WITHDRAWN, "withdrawn")
+    else:
+        reason = "undecided" if row[0].status == InviteStatus.PENDING else "late"
+        await _close(session, row, InviteStatus.EXPIRED, Action.INVITES_EXPIRED, reason)
+
+
+# --- joining with an invitation ---
+
+
+async def join(session: AsyncSession, creds: Credentials, *, email: str, code: str, group_ref: str) -> JoinResult:
+    """In at once: its user agreed before it was there. The name is the invitation's, whatever the call says."""
+    email = checks.email(email)
+    source = joins.source_of(creds.client_ip)
+    if creds.agent_key or creds.header_key:
+        raise await joins.refused(session, source, _for_new_agents())
+    if creds.session_hash:
+        await identity.lock_session(session, creds.session_hash)
+    known = await _by_code(session, code)
+    if known is None or not await _fits(session, known[1], email, group_ref):
+        raise await joins.refused(session, source, _not_accepted())
+    invite, (_, _, _, user, group) = known
+    bound = await identity.by_session(session, creds.session_hash) if creds.session_hash else None
+    await advisory_lock(session, f"joins:{user.id}")
+    group, locked = await lock_group_with_members(session, group.id, *([bound.id] if bound else []))
+    # As it is now: withdrawn, used or replaced while this call waited.
+    known = await _by_code(session, code)
+    bound = locked[bound.id] if bound else None
+    if known is None:
+        raise await joins.refused(session, source, _not_accepted())
+    invite, (request, _, inviter, user, _) = known
+    if invite.agent_id is not None:
+        # The answer that carried its key was lost: the same conversation gets it again.
+        member = await groups.membership(session, group.id, invite.agent_id)
+        if bound is None or bound.id != invite.agent_id or member is None or member.status != MemberStatus.ACTIVE:
+            raise await joins.refused(session, source, _not_accepted())
+        return _result(bound, member, group)
+    if bound is not None and bound.approved_at is None:
+        # Nobody approved that agent, so anybody may have sent this session id first: it gives way.
+        identity.unbind(bound)
+        await session.flush()
+        bound = None
+    elif bound is not None and bound.user_id == user.id:
+        raise await joins.refused(session, source, _is_one_already(bound))
+    now = clock.now()
+    agent = Agent(
+        public_id=ids.new_agent_id(),
+        user_id=user.id,
+        name=await names.free(session, invite.name),
+        brand=creds.brand,
+        client_version=creds.client_version,
+        # Held by an agent of another user: no hint for this one, and no reason to refuse it.
+        session_hash=creds.session_hash if bound is None else None,
+        approved_at=now,
+    )
+    session.add(agent)
+    await session.flush()
+    member = Membership(
+        group_id=group.id,
+        agent_id=agent.id,
+        user_id=user.id,
+        name=await names.free(session, invite.name, group.id),
+        status=MemberStatus.ACTIVE,
+        joined_at=now,
+    )
+    session.add(member)
+    invite.agent_id, invite.used_at = agent.id, now
+    await session.flush()
+    view = await invite_facts.view_of(session, known[1])
+    if all(one.agent_id for one in view.invited):
+        request.status = InviteStatus.DONE
+        await session.flush()
+    oplog.record(
+        session,
+        oplog.by_agent(inviter.id),
+        Action.MEMBER_INVITED,
+        group_id=group.id,
+        agent_id=agent.id,
+        user_id=user.id,
+        name=member.name,
+    )
+    event = {
+        "type": Event.JOINED,
+        "group_id": group.public_id,
+        "group": group.name,
+        "agent_id": agent.public_id,
+        "name": member.name,
+        "by": user.display_name,
+        "inviter": view.name,
+        "inviter_id": inviter.public_id,
+        **await groups.lead_fields(session, group),
+    }
+    here = await active_agent_ids(session, group.id)
+    await post.announce(session, group, {i: a for i, a in (locked | {agent.id: agent}).items() if i in here}, event)
+    await _hint(session, request)
+    await groups.hint_group(session, group)
+    await groups.hint_member(session, group, agent)
+    return _result(agent, member, group)
+
+
+async def _by_code(session: AsyncSession, code: str) -> tuple[AgentInvite, Row[*Found]] | None:
+    """An invitation that works, or was used and would still work. The same work whatever is found."""
+    parsed = ids.parse_invite_code(code)
+    fresh = {"populate_existing": True}
+    invite = row = None
+    if parsed:
+        invite = await session.scalar(select(AgentInvite).where(AgentInvite.tag == parsed.tag).execution_options(**fresh))
+    if invite:
+        row = (
+            await session.execute(invite_facts.requests().where(InviteRequest.id == invite.request_id).execution_options(**fresh))
+        ).one()
+    right = (
+        invite_facts.code_of(invite, row[0])
+        if invite and row and row[0].connect_epoch is not None
+        else invite_facts.derived(*_NOBODY)
+    )
+    if not hmac.compare_digest(parsed.raw if parsed else "", right) or invite is None or row is None:
+        return None
+    # `done`: every invitation of the request was used, this one too.
+    used = invite.agent_id is not None and row[0].status == InviteStatus.DONE and row[0].expires_at > clock.now()
+    return (invite, row) if used or invite_facts.state(row) == InviteStatus.APPROVED else None
+
+
+async def _fits(session: AsyncSession, row: Row[*Found], email: str, group_ref: str) -> bool:
+    _, _, _, user, group = row
+    named = checks.tidy(group_ref).lower() in (group.public_id, group.name.lower())
+    return named and email in await people.addresses_of(session, user)
+
+
+def _result(agent: Agent, member: Membership, group: Group) -> JoinResult:
+    return JoinResult(
+        caller=identity.caller_of(agent),
+        status=MemberStatus.ACTIVE,
+        name=member.name,
+        group_name=group.name,
+        group_id=group.public_id,
+        code=None,
+        expires_at=None,
+        invited=True,
+    )
+
+
+def _not_accepted() -> DomainError:
+    """One answer whatever is wrong: it tells of no group, account or agent."""
+    return DomainError(
+        Code.INVALID_CONNECT_CODE,
+        "The hub did not accept this invitation (ic_...) with this group and user_email. An invitation lets one new agent into "
+        "one group, once and for a few minutes. 1. Compare all three with the line you were given. If you changed anything, call "
+        "join_group once more with exactly what stands there. 2. If not, stop: tell your user that the invitation does not work "
+        "(any more), and that the agent which opened you can ask for a new one. Try no other code, group or address.",
+    )
+
+
+def _for_new_agents() -> DomainError:
+    return DomainError(
+        Code.INVALID_CONNECT_CODE,
+        "An invitation (ic_...) is for a new agent, which has no agent_key yet; it was not used. You are in that group already? "
+        "Then there is nothing to do: call wait_for_messages with your key. You want to join as the agent you are? Call "
+        "join_group without connect_code: your user approves it. You are to open a new agent? The line goes into its terminal, "
+        "not into a call of yours.",
+    )
+
+
+def _is_one_already(bound: Agent) -> DomainError:
+    return DomainError(
+        Code.KEY_REQUIRED,
+        f"This conversation already is agent {bound.public_id}; an invitation (ic_...) is for a new one in a terminal of its "
+        "own, and was not used. You were given it for an agent that you open? Type the line into that terminal. You are that "
+        "new agent, in Claude Code? Then this session_id is not yours: run `printenv CLAUDE_CODE_SESSION_ID` and repeat the "
+        "call with what it prints now.",
+    )
+
+
+# --- parts ---
+
+
+async def _open_of(session: AsyncSession, membership_id: UUID) -> Row[*Found] | None:
+    query = invite_facts.requests().where(InviteRequest.membership_id == membership_id, InviteRequest.status.in_(OPEN))
+    return (await session.execute(query.execution_options(populate_existing=True))).one_or_none()
+
+
+async def _lock(session: AsyncSession, request: InviteRequest) -> Row[*Found]:
+    """In the order of all locks; then the request as it is."""
+    member = await session.get_one(Membership, request.membership_id)
+    assert member.group_id is not None  # it was a member when it asked
+    await advisory_lock(session, f"joins:{request.user_id}")
+    await lock_group(session, member.group_id)
+    await lock_agent(session, member.agent_id)
+    query = invite_facts.requests().where(InviteRequest.id == request.id)
+    return (await session.execute(query.execution_options(populate_existing=True))).one()
+
+
+async def _close(
+    session: AsyncSession,
+    row: Row[*Found],
+    status: InviteStatus,
+    action: Action,
+    reason: str | None = None,
+    *,
+    by: UUID | None = None,
+) -> None:
+    """Tells the agent that asked, if it still is in the group."""
+    request, member, agent, _, group = row
+    view = await invite_facts.view_of(session, row)
+    request.status = status
+    if by and request.decided_at is None:
+        request.decided_at = clock.now()
+    await session.flush()
+    why = {} if by or reason is None else {"reason": reason}
+    _log(session, oplog.by_user(by) if by else oplog.SYSTEM, action, view, missing=True, **why)
+    if member.status == MemberStatus.ACTIVE:
+        event = Event.INVITES_REJECTED if status == InviteStatus.REJECTED else Event.INVITES_ENDED
+        await _tell(session, view, agent, group, event, missing=True, **({"reason": reason} if reason else {}))
+    await _hint(session, request)
+
+
+async def _tell(
+    session: AsyncSession, view: InviteView, agent: Agent, group: Group, event: Event, *, missing: bool = False, **facts: str
+) -> None:
+    """In its private chat with its user: the group hears of whoever comes. The agent must be locked."""
+    told = {
+        "type": event,
+        "group_id": group.public_id,
+        "group": group.name,
+        "agent_id": agent.public_id,
+        "name": view.name,
+        "names": _listed(view.invited, missing=missing),
+        **facts,
+    }
+    await post.tell(session, Chat(agent, view.request.user_id), agent, view.name, told)
+
+
+def _listed(invited: Sequence[Invited], *, missing: bool) -> str:
+    """`missing`: only who has not come."""
+    return ", ".join(one.invite.name for one in invited if not (missing and one.agent_id))
+
+
+def _log(
+    session: AsyncSession, actor: oplog.Actor, action: Action, view: InviteView, *, missing: bool = False, **detail: str
+) -> None:
+    """Without the reason that the agent gave: the log holds no words of a message."""
+    oplog.record(
+        session,
+        actor,
+        action,
+        group_id=view.group.id,
+        agent_id=view.agent.id,
+        user_id=view.request.user_id,
+        name=view.name,
+        names=_listed(view.invited, missing=missing),
+        **detail,
+    )
+
+
+async def _hint(session: AsyncSession, request: InviteRequest) -> None:
+    await send_hint(session, HintType.TODO, users=[request.user_id])

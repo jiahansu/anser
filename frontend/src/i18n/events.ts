@@ -3,14 +3,14 @@
 import type { MessageOut, SystemEvent } from '../api/types.ts'
 import { t, type MessageKey } from './index.ts'
 
-type Fact = 'group' | 'agent' | 'old_name' | 'lead' | 'person' | 'by' | 'limit' | 'days'
+type Fact = 'group' | 'agent' | 'old_name' | 'lead' | 'person' | 'inviter' | 'names' | 'by' | 'limit' | 'days'
 /** The text of an event and the facts it names. Null: a type or reason this version has no text for. A reason is
     matched by name, never by "anything else": a reason of a later version must not be told as another one. `apart`: in a
     private chat. */
-function chosen({ type, reason, group }: SystemEvent, apart: boolean): [MessageKey, ...Fact[]] | null {
+function chosen({ type, reason, group, inviter }: SystemEvent, apart: boolean): [MessageKey, ...Fact[]] | null {
   switch (type) {
     case 'joined':
-      return ['events.joined', 'agent', 'group', 'by']
+      return inviter ? ['events.joined.invited', 'agent', 'group', 'inviter', 'by'] : ['events.joined.other', 'agent', 'group', 'by']
     case 'join_rejected':
       if (reason === 'out') return ['events.join_rejected.out']
       // Not said to whoever does not see the group (any more).
@@ -18,6 +18,14 @@ function chosen({ type, reason, group }: SystemEvent, apart: boolean): [MessageK
       return [reason === 'wrong_code' ? 'events.join_rejected.wrong_code' : 'events.join_rejected.other', 'group']
     case 'join_expired':
       return group === null ? ['events.join_expired.hidden'] : ['events.join_expired.other', 'group']
+    case 'invites_approved':
+      return group === null ? ['events.invites_approved.hidden', 'by', 'names'] : ['events.invites_approved.other', 'by', 'names', 'group']
+    case 'invites_rejected':
+      return ['events.invites_rejected', 'names']
+    case 'invites_ended':
+      if (reason === 'undecided') return ['events.invites_ended.undecided', 'names']
+      if (reason === 'late') return ['events.invites_ended.late', 'names']
+      return reason === 'withdrawn' ? ['events.invites_ended.withdrawn', 'names'] : null
     case 'recognised':
       return ['events.recognised']
     case 'left':

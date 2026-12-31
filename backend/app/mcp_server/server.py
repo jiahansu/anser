@@ -28,6 +28,7 @@ KINDS = {
     "group_info": _READS,
     # Ends nothing: every earlier version stays, and can be set again.
     "set_announcement": _REPEATABLE,
+    "invite_agents": _REPEATABLE,
     "send_message": _ADDS,
     "ask_user": _REPEATABLE,
     "resolve_question": _REPEATABLE,

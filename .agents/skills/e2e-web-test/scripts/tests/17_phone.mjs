@@ -670,5 +670,35 @@ export default {
         }
       },
     },
+    {
+      id: "17.21",
+      name: "An agent that wants to bring in others, at 390 and 320 px: names of 40 characters, a long reason and the buttons inside the window",
+      async fn(page) {
+        const names = [`The one that writes the tests ${s.tag}`, `文件和使用說明都交給它來寫${s.tag}`, "docs", "ui", "review"].map((name) => name.slice(0, 40));
+        await agent.invite(group.id, names, `${"Five parts of the release can be done side by side. ".repeat(5)}See https://example.com/${"plan-".repeat(8)}`.slice(0, 300));
+        await signInAs(page, ana, "/todo");
+        const one = card(page, agent.name);
+        const fits = async (what) => {
+          equal(await sideways(page), [], `what reaches outside the window: ${what}`);
+          for (const button of await one.locator("button").all()) {
+            const box = await button.boundingBox();
+            assert(box.height >= 44 && box.x >= 0 && box.x + box.width <= page.viewportSize().width, `a button: ${what}`);
+          }
+        };
+        for (const [width, height] of [[320, 640], [390, 844]]) {
+          await page.setViewportSize({ width, height });
+          await expect(one).toBeVisible();
+          await fits(`waiting, ${width} px`);
+        }
+        await one.getByRole("button", { name: `同意 ${agent.name} 帶進新的 agent` }).tap();
+        await expect(main(page).locator('section[aria-labelledby="t-invites"] .item')).toBeFocused();
+        for (const [width, height] of [[320, 640], [390, 844]]) {
+          await page.setViewportSize({ width, height });
+          await fits(`agreed to, ${width} px`);
+        }
+        await one.getByRole("button", { name: `收回：還沒加入的不能再加入（${agent.name}）` }).tap();
+        await expect(one).toHaveCount(0);
+      },
+    },
   ],
 };

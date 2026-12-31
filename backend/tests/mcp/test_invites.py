@@ -1,0 +1,193 @@
+"""`invite_agents`, and a new agent that joins with the line it was given: the tools as real clients call them."""
+
+import asyncio
+import re
+from typing import Any
+
+import httpx2
+import pytest
+
+from app import texts as core_texts
+from app.mcp_server import dump, texts
+from app.models import Group, User
+from app.services import invites, todo
+from tests.mcp import clients
+from tests.mcp.clients import Cli, conversation
+from tests.support import TestAgent, World
+
+CODE = re.compile(r"ic_[2-9a-hjkmnp-z]{20}")
+ASK: dict[str, Any] = {"group": "Alpha", "names": ["tests", "docs"], "reason": "Two things that can be done at once."}
+
+
+def read(paste: str) -> dict[str, str]:
+    """What a new agent takes from the line."""
+    told = re.search(r"with group (\S+), user_email (\S+), agent_name (.+?), connect_code (\S+) ", paste)
+    assert told
+    return dict(zip(("group", "user_email", "agent_name", "connect_code"), told.groups(), strict=True))
+
+
+async def press(world: World, user: User) -> None:
+    [view] = (await world.do(todo.collect, user)).invites
+    await world.do(invites.approve, user.id, view.request.id)
+
+
+NEW: dict[str, Any] = {
+    "claude": lambda url, http: clients.claude(url, http, tasks=False),
+    "codex": lambda url, http: clients.codex(url, http, "codex-new"),
+    "antigravity": lambda url, http: clients.antigravity(url, http, "agy-new"),
+}
+
+
+@pytest.mark.parametrize("make", NEW.values(), ids=NEW)
+async def test_ask_press_join(
+    world: World, url: str, http: httpx2.AsyncClient, ann: User, group: Group, agent: TestAgent, make: Any
+) -> None:
+    cli = clients.claude(url, http, tasks=False)
+    asked = await cli.call("invite_agents", agent_key=agent.key, **ASK)
+    assert (asked["status"], asked["requested"]) == ("pending", ["tests", "docs"]) and "expires_at" in asked.body
+    assert "press Agree (同意) once" in asked["next"] and "do not ask again" in asked["next"]
+    # Nothing to type yet, however it is asked.
+    assert "new_agents" not in str((await cli.call("check_messages", agent_key=agent.key)).raw)
+
+    wait = asyncio.create_task(cli.call("wait_for_messages", agent_key=agent.key))
+    await asyncio.sleep(0.3)
+    assert not wait.done()
+    await press(world, ann)
+    [approval] = (await asyncio.wait_for(wait, 5))["messages"]
+    assert approval["from"]["type"] == "system" and "group" not in approval
+    lines = {one["name"]: one["paste"] for one in approval["fields"]["new_agents"]}
+    assert list(lines) == ["tests", "docs"]
+    again = await cli.call("invite_agents", agent_key=agent.key, **ASK)
+    assert again["status"] == "approved" and not CODE.search(str(again.raw)) and "has a line for each" in again["next"]
+
+    new: Cli = make(url, http)
+    given = read(lines["tests"])
+    assert given["group"] == group.public_id and given["user_email"] == ann.email
+    typed = {"session_id": conversation("new")} if new.name.startswith("claude") else {}
+    joined = await new.call("join_group", **given, **typed)
+    assert joined["status"] == "active" and joined["group"]["name"] == "Alpha" and joined["next"] == texts.INVITED
+    assert "approval_code" not in joined.body and "tell_your_user" not in joined.body and not CODE.search(str(joined.raw))
+    if new.name.startswith("codex") or typed:
+        assert "save_with" in joined.body and joined["save_note"] == texts.save_note(60)
+    hello = await new.call("check_messages", agent_key=joined["agent_key"], last_seen=0)
+    assert '"worker"' in hello.texts[0] and "brought it in" in hello.texts[0] and "全群" in hello.texts[0]
+    # The one that asked hears of it, and the line is gone from what it reads again.
+    told = await cli.call("check_messages", agent_key=agent.key)
+    [kept] = [m for m in told["messages"] if "new_agents" in m.get("fields", {})]
+    assert [one["name"] for one in kept["fields"]["new_agents"]] == ["docs"]
+    assert any("joined" in text and "tests" in text for text in told.texts)
+    # The answer was lost: the same call from the same conversation brings the same agent.
+    if typed or new.name.startswith("codex"):
+        assert (await new.call("join_group", **given, **typed))["agent_key"] == joined["agent_key"]
+    else:
+        await clients.claude(url, http).refused("INVALID_CONNECT_CODE", "join_group", **given)
+
+
+async def test_where_no_agent_reads_an_invitation(
+    world: World, url: str, http: httpx2.AsyncClient, ann: User, agent: TestAgent, peer: TestAgent
+) -> None:
+    cli = clients.claude(url, http, tasks=False)
+    await cli.call("invite_agents", agent_key=agent.key, **ASK)
+    await press(world, ann)
+    got = await cli.call("check_messages", agent_key=agent.key)
+    codes = CODE.findall(str(got.raw))
+    assert len(set(codes)) == 2
+    for key in (agent.key, peer.key):
+        for tool, more in (
+            ("whoami", {}),
+            ("list_groups", {}),
+            ("group_info", {"group": "Alpha"}),
+            ("read_history", {"group": "Alpha"}),
+            ("read_history", {"with": "user"}),
+        ):
+            shown = str((await cli.call(tool, agent_key=key, **more)).raw)
+            assert not CODE.search(shown) and codes[0][-12:] not in shown, tool
+    # Nor may one pass it on by the hub.
+    for tool, more in (
+        ("send_message", {"group": "Alpha", "to": "all", "text": f"use {codes[0]}"}),
+        ("send_message", {"to": "user", "text": f"use {codes[0]}"}),
+        ("ask_user", {"text": f"may I use {codes[0]}?"}),
+        ("share_file", {"group": "Alpha", "to": "all", "name": f"{codes[0]}.txt", "size": 5}),
+    ):
+        refused = await cli.refused("SECRET_IN_MESSAGE", tool, agent_key=agent.key, **more)
+        assert codes[0] not in str(refused.raw)
+    # The dump that finds out what clients send.
+    line = got["messages"][0]["fields"]["new_agents"][0]["paste"]
+    assert "ic_[removed]" in dump.clean(line) and not CODE.search(dump.clean(line.upper().lower()))
+
+
+async def test_an_invitation_opens_nothing_else(
+    world: World, url: str, http: httpx2.AsyncClient, ann: User, group: Group, agent: TestAgent
+) -> None:
+    cli = clients.claude(url, http, tasks=False)
+    await cli.call("invite_agents", agent_key=agent.key, **ASK)
+    await press(world, ann)
+    [approval] = [m for m in (await cli.call("check_messages", agent_key=agent.key))["messages"] if "fields" in m]
+    given = read(approval["fields"]["new_agents"][0]["paste"])
+    fresh = clients.codex(url, http, "fresh")
+    code = given["connect_code"]
+    await fresh.refused(
+        "INVALID_CONNECT_CODE", "create_group", group_name="Mine", user_email=ann.email, agent_name="x", connect_code=code
+    )
+    await clients.codex(url, http, "unknown").refused("INVALID_CONNECT_CODE", "whoami", connect_code=code)
+    # Typed by the agent that asked, into a call of its own.
+    kept = await cli.refused("INVALID_CONNECT_CODE", "join_group", **given, agent_key=agent.key)
+    assert "it was not used" in kept["message"]
+    await fresh.refused("INVALID_CONNECT_CODE", "join_group", **given | {"user_email": "nobody@example.com"})
+    assert (await fresh.call("join_group", **given))["status"] == "active"
+
+
+async def test_what_the_tool_refuses(world: World, url: str, http: httpx2.AsyncClient, ann: User, agent: TestAgent) -> None:
+    cli = clients.claude(url, http)
+    for more in ({"names": []}, {"names": ["a"] * 2}, {"names": [f"n{n}" for n in range(6)]}, {"reason": ""}, {"names": 5}):
+        await cli.refused("INVALID_INPUT", "invite_agents", agent_key=agent.key, **ASK | more)
+    await cli.refused("GROUP_NOT_FOUND", "invite_agents", agent_key=agent.key, **ASK | {"group": "Nowhere"})
+    # One name as a text, as some models write a list of one.
+    assert (await cli.call("invite_agents", agent_key=agent.key, **ASK | {"names": "tests"}))["requested"] == ["tests"]
+    await cli.refused("TOO_MANY_PENDING", "invite_agents", agent_key=agent.key, **ASK)
+
+
+def test_what_an_approval_says() -> None:
+    """What the user alone may answer, and what to do where something is in the way, stands where the terminals are opened."""
+    event = {
+        "type": core_texts.Event.INVITES_APPROVED, "group": "Alpha", "group_id": "g-1", "names": "tests, docs", "until": "10:15",
+        "name": "dev", "agent_id": "a-1", "by": "Ann",
+    }  # fmt: skip
+    told = core_texts.for_agents(event)
+    for words in (
+        "a line works once, until 10:15 UTC",
+        "a tmux session of its own",
+        "no option that skips permissions",
+        "before every key that you send",
+        "Only your user answers that: press nothing there, not even Enter",
+        "tmux attach -t",
+        "in no message and no file",
+        "agreed to its joining, not to that work",
+        "ask your user to write one line in the group",
+        "A step is refused, or there is no tmux? Tell your user and try no way around it",
+    ):
+        assert words in told, words
+    line = core_texts.invitation("g-222222222222", "ann@example.com", "tests", "ic_" + "2" * 20, "10:15")
+    for words in (
+        "MCP server anser",
+        "your user agreed to it on the web page",
+        "needs no approval code",
+        "run save_with once, it keeps your key",
+        "Only if you have no tool join_group, or it refuses: stop and tell your user here",
+        "then change no settings, install nothing, do not guess",
+    ):
+        assert words in line, words
+    # Typed with `tmux send-keys -l` out of a shell: nothing in it means anything there, between single quotes or double ones.
+    assert not set("'\"`$\\!\n") & set(line) and len(line) < 700
+
+
+async def test_the_words_of_a_full_batch_fit(
+    world: World, url: str, http: httpx2.AsyncClient, ann: User, agent: TestAgent
+) -> None:
+    """A held call keeps to the size that every CLI shows its model whole."""
+    cli = clients.claude(url, http, tasks=False)
+    names = [f"{'雁' * 38}-{n}" for n in range(5)]
+    await cli.call("invite_agents", agent_key=agent.key, **ASK | {"names": names, "reason": "因" * 300})
+    await press(world, ann)
+    got = await cli.call("check_messages", agent_key=agent.key)
+    assert len(got["messages"][0]["fields"]["new_agents"]) == 5 and got.size < 10_000

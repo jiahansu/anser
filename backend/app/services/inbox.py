@@ -35,7 +35,7 @@ from app.models import (
     Question,
     User,
 )
-from app.services import access, announcements, directory, file_facts, forms, leads, receipts, replies
+from app.services import access, announcements, directory, file_facts, forms, invite_facts, leads, receipts, replies
 from app.services.access import LOUD_OFFERS
 from app.services.announcements import Announcement
 from app.services.origin import Origin, origin_of, target_of
@@ -431,7 +431,11 @@ async def reread(session: AsyncSession, agent_id: UUID, numbers: Sequence[int], 
     items = [_replying(agent, row, item, answered) for row, item in zip(rows, items, strict=True)]
     if len(items) > 1 and sum(cost(item) for item in items) > MAX_BYTES:
         # What is told about the group is as of now, and can have grown.
-        items = [_replying(agent, row, _item(agent, row, shown=1), answered) for row in rows]
+        kept = [await invite_facts.lines(session, agent, row[1].event) for row in rows]
+        items = [
+            _replying(agent, row, _item(agent, row, shown=1, facts=facts), answered)
+            for row, facts in zip(rows, kept, strict=True)
+        ]
     conversation = None
     if agent.kind == AgentKind.STANDING and rows:
         spoken = next((row for row in rows if row[1].kind != MessageKind.SYSTEM), rows[0])
@@ -585,8 +589,11 @@ def _items_query(agent: Agent) -> Select[*_Found]:
 
 
 async def _facts(session: AsyncSession, agent: Agent, row: Row[*_Found]) -> dict[str, Any] | None:
-    """The group as an agent finds it that has just come into it: for itself alone, and as it is when it reads this."""
+    """The group as an agent finds it that has just come into it: for itself alone, and as it is when it reads this. Or what it
+    needs to bring in new ones."""
     message, group = row[1], row[2]
+    if (given := await invite_facts.lines(session, agent, message.event)) is not None:
+        return given
     if group is None or not texts.joins(message.event, agent.public_id):
         return None
     members = await directory.members(session, group.id)

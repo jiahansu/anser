@@ -4,6 +4,7 @@
 """
 
 import json
+import re
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -12,7 +13,8 @@ from sqlalchemy import select
 
 from app import pictures
 from app.models import File, Group, GroupInvitation, Membership, User
-from app.services import aliases, attachments, group_people, groups, messages, questions, sharing
+from app.services import aliases, attachments, group_people, groups, invites, messages, questions, sharing
+from app.services.identity import Credentials
 from tests.pictures import plain
 from tests.support import TestAgent, World
 
@@ -35,6 +37,8 @@ class Secret:
     picture_file: str
     join_id: UUID
     invitation_id: UUID
+    bringing_id: UUID  # chief asks to bring in others
+    agreed_id: UUID  # worker may
     message_id: UUID
     picture: str
 
@@ -104,6 +108,12 @@ class Scene:
         question = await world.do(questions.ask, chief.id, f"{MARK}: which?", group_ref=gid, options=["A", "B"])
         answered = await world.do(questions.ask, worker.id, f"{MARK}: and here?", group_ref=gid)
         await world.do(questions.answer_on_web, cat.id, answered.public_id, f"{MARK}: this one")
+        bringing = await world.do(invites.ask, chief.id, gid, [f"{MARK}-tests"], f"{MARK}: to test")
+        agreed = await world.do(invites.ask, worker.id, gid, [f"{MARK}-docs", f"{MARK}-more"], f"{MARK}: to write")
+        await world.do(invites.approve, cat.id, agreed.request.id)
+        [approval] = [item for item in await world.drain(worker) if "new_agents" in (item.fields or {})]
+        [code] = re.findall(r"ic_\w{20}", approval.fields["new_agents"][0]["paste"])
+        await world.do(invites.join, Credentials(), email=cat.email, code=code, group_ref=gid)
         file = await world.file(chief, group, MARK.encode(), name=f"{MARK}.txt")
         [sent] = await world.do(
             attachments.send_to_group, cat, gid, [await world.hold(cat, plain(), f"{MARK}.png")], f"{MARK}: a picture"
@@ -133,6 +143,8 @@ class Scene:
             picture_file=drawn,
             join_id=join_id,
             invitation_id=invitation,
+            bringing_id=bringing.request.id,
+            agreed_id=agreed.request.id,
             message_id=said.id,
             picture=row.picture,
         )

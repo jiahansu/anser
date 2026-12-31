@@ -29,6 +29,7 @@ SIGNATURES: dict[str, tuple[list[str], list[str]]] = {
     "list_groups": ([], []),
     "group_info": (["group"], []),
     "set_announcement": (["group", "text"], ["replaces"]),
+    "invite_agents": (["group", "names", "reason"], []),
     "send_message": (["text", "to"], ["group", "kind", "client_msg_id"]),
     "ask_user": (["text"], ["group", "template", "options", "questions", "to"]),
     "resolve_question": (["question_id"], ["answer", "answers", "withdrawn"]),
@@ -72,6 +73,8 @@ async def test_discovery_on_both_protocols(url: str, http: httpx2.AsyncClient) -
         assert len(json.dumps(schema, ensure_ascii=False, separators=(",", ":")).encode()) < 2400, name
         assert tool["description"] == texts.DESCRIPTIONS[name]
         assert (tool.get("_meta") == {"anthropic/alwaysLoad": True, "antigravity/alwaysLoad": True}) == (name in ALWAYS_LOADED)
+    names = tools["invite_agents"]["inputSchema"]["properties"]["names"]
+    assert {name: names[name] for name in ("type", "items")} == {"type": "array", "items": {"type": "string"}}
     assert CORE == ALWAYS_LOADED
     # Honest, except that waiting and checking must not ask for permission each time.
     read_only = {name for name, tool in tools.items() if tool["annotations"]["readOnlyHint"]}
@@ -137,7 +140,7 @@ def test_instructions_fit_and_start_complete() -> None:
 
 
 def test_what_a_trial_put_back_into_the_instructions() -> None:
-    """Both also stand in a tool that is always loaded, and were not enough there (doc/cli_trials.md).
+    """The first two also stand in a tool that is always loaded, and were not enough there (doc/cli_trials.md).
     Without the first, 3 of 10 conversations that had lost their key opened the key folder themselves, where the keys of others
     lie; without the second, an agent that had joined without its session id was a second one after its context was cut."""
     lines = texts.INSTRUCTIONS.splitlines()
@@ -147,6 +150,9 @@ def test_what_a_trial_put_back_into_the_instructions() -> None:
     )
     assert lost in lines
     assert "Claude Code: pass session_id to join_group." in lines
+    # A CLI may show no more of a tool than its name: without this, one agent opened new ones on its own, with its user's
+    # connect code, and answered for its user what they asked.
+    assert "- New agents needed: invite_agents first." in lines
     # Told not to look for the file, 3 of 5 refused read_with too, and said nothing more to anybody.
     assert "do not look" not in texts.INSTRUCTIONS
 
@@ -226,6 +232,8 @@ def test_no_rule_lives_in_the_instructions_alone() -> None:
             tuple(told[name] for name in ("create_group", "delete_group", "leave_group", "set_announcement")),
         ),
         "an announcement is no message": ("It wakes nobody", (told["set_announcement"],)),
+        # Said again where it applies: in the approval (`test_what_an_approval_says`).
+        "what a new terminal asks is the user's": ("about permissions, only your user answers", (told["invite_agents"],)),
     }
     for rule, (words, places) in everywhere.items():
         for place in places:

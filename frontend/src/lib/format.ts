@@ -1,6 +1,6 @@
 /** Texts derived from API data, in the language in use: every sentence, date and count comes from the catalogues
     (`time`, `status`, `notices`). Pure but for that language: `now` is always an argument. */
-import type { AdminWarning, AgentOut, DirectChat, FileOut, FileState, FormAnswer, FormQuestion, GroupDetail, GroupOut, JoinOut, MemberOut, MessageOut, Presence, QuestionOut, QuotedOut, Receipt, Sender, TodoOut, UserRef } from '../api/types.ts'
+import type { AdminWarning, AgentOut, DirectChat, FileOut, FileState, FormAnswer, FormQuestion, GroupDetail, GroupOut, InviteOut, JoinOut, MemberOut, MessageOut, Presence, QuestionOut, QuotedOut, Receipt, Sender, TodoOut, UserRef } from '../api/types.ts'
 import { eventText } from '../i18n/events.ts'
 import { byName, list, t, tCode, type MessageKey } from '../i18n/index.ts'
 import { visible } from './announcement.ts'
@@ -371,10 +371,15 @@ export function warningText(warning: AdminWarning, now: Date): string {
   return warning.at ? t('status.warning.backup_old.since', { duration: duration(now.getTime() - Date.parse(warning.at)), at: dateTime(warning.at) }) : t('status.warning.backup_old.never')
 }
 
+/** Those that wait for a decision; the others only stand there. */
+const asking = (todo: TodoOut) => todo.invites.filter((invite) => invite.status === 'pending')
+const inviteLine = (invite: InviteOut) => t('notices.preview.invite', { agent: invite.agent.name, name: invite.group.name, n: invite.invited.length })
+
 /** Equals `todo_count` of /chats: every listed entry. Other people's offline agents are a number only and do not count. */
 export function todoCount(todo: TodoOut): number {
   return (
     todo.joins.length +
+    asking(todo).length +
     todo.questions.length +
     todo.offline_agents.length +
     todo.lead_offline_groups.length +
@@ -396,6 +401,8 @@ const WARNED = {
 export function todoPreview(todo: TodoOut): string {
   const join = todo.joins[0]
   if (join) return joinLine(join)
+  const invite = asking(todo)[0]
+  if (invite) return inviteLine(invite)
   const question = todo.questions[0]
   if (question) return t('notices.preview.question', { agent: question.agent.name, text: questionLine(question) })
   if (todo.users?.length) return t('notices.preview.users', { n: todo.users.length })
@@ -412,6 +419,7 @@ export function noticeItems(todo: TodoOut): Map<string, { title: string; body: s
   const items = new Map<string, { title: string; body: string; group?: string }>()
   // Without a code: which of the card's three is the agent's is for the user to see on the agent's screen.
   for (const join of todo.joins) items.set(`join:${join.id}`, { title: t('notices.raise.join'), body: joinLine(join), group: join.group?.id })
+  for (const invite of asking(todo)) items.set(`invite:${invite.id}`, { title: t('notices.raise.join'), body: inviteLine(invite), group: invite.group.id })
   for (const question of todo.questions) items.set(`question:${question.id}`, { title: t('notices.raise.question', { agent: question.agent.name }), body: askedLine(inShort(question.text).slice(0, 200), question.form), group: question.group?.id })
   for (const group of todo.paused_groups)
     items.set(`paused:${group.id}:${group.paused_at}`, { title: t('notices.raise.paused', { name: group.name }), body: t('common.sentences', { first: pauseReason(group), second: t('notices.raise.needsConfirm') }), group: group.id })

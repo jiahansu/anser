@@ -580,7 +580,7 @@ async def test_only_who_sees_the_group_keeps_it_going_in_private(
             row = await session.get_one(Group, group.id)
             said = select(func.count()).select_from(Message).where(Message.group_id == group.id)
             logged = select(func.count()).select_from(OpLog).where(OpLog.group_id == group.id)
-            columns = tuple(getattr(row, column.key) for column in Group.__table__.columns)
+            columns = tuple(getattr(row, column.key) for column in Group.__mapper__.column_attrs)
             return *columns, await session.scalar(said), await session.scalar(logged)
 
     async def after(user_id: UUID) -> bool:
@@ -697,7 +697,9 @@ async def test_system_messages_read_well_and_carry_their_facts(world: World, fak
     await world.sweep()
     events = list(await world.do(lambda s: s.scalars(select(Message.event).where(Message.kind == "system"))))
     of_standing_agents = {texts.Event.ADDED, texts.Event.REMOVED, texts.Event.RENAMED, texts.Event.KEY_RENEWED}
-    assert {e["type"] for e in events} == set(texts.Event) - of_standing_agents  # test_standing.py
+    of_invitations = {texts.Event.INVITES_APPROVED, texts.Event.INVITES_REJECTED, texts.Event.INVITES_ENDED}
+    # The others: test_standing.py, test_invites.py.
+    assert {e["type"] for e in events} == set(texts.Event) - of_standing_agents - of_invitations
     for event in events:
         english = texts.for_agents(event)
         assert english.isascii() and "None" not in english

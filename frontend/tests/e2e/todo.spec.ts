@@ -245,6 +245,115 @@ test('a wrong code on a "recognise again" request changes nothing', async ({ pag
   await expect(main(page)).toContainText('lin 按了不是 claude-後端 畫面上的確認碼，重新確認身分的申請因此被拒絕')
 })
 
+test.describe('an agent that wants to bring in others', () => {
+  const WHY = '補測試和改說明文件可以同時做。'
+  const ask = (mock: Mock, names = ['測試', '說明文件']) => mock.do('askToInvite', 'codex-測試', 'API v2 遷移', names, WHY)
+  const invites = (page: Page) => card(page, '等你核准').locator('.item[data-kind=invites]')
+  /** Agreed to, or over: nothing there waits for the user. */
+  const coming = (page: Page) => card(page, '帶進來的 agent')
+
+  test('one press agrees to all of them; the card then says who came, and goes with the last one', async ({ page, mock }) => {
+    await page.goto('/todo')
+    await expect(main(page)).toContainText('7 件事等你處理')
+    await ask(mock)
+    await expect(main(page)).toContainText('8 件事等你處理')
+    const item = invites(page)
+    await expect(item).toContainText('Codex，想帶 2 個新 agent 進「API v2 遷移」')
+    await expect(item.getByRole('list', { name: '要帶進來的 agent' }).getByRole('listitem')).toHaveText(['測試', '說明文件'])
+    await expect(item).toContainText(WHY)
+    await expect(item.getByRole('list', { name: '系統知道的事' })).toContainText(/1 分鐘前提出，2\d 分鐘後失效。/)
+    await expect(item).toContainText(/同意後，它會在 .+ 上開這些 agent，讓它們直接加入群組。/)
+
+    // Decided for: words, no signs. It no longer counts and says what is left to do.
+    await expect(item.getByRole('button')).toHaveText(['拒絕', '同意'])
+    await item.getByRole('button', { name: '同意 codex-測試 帶進新的 agent' }).click()
+    await expect(item).toHaveCount(0)
+    const agreed = coming(page).locator('.item')
+    await expect(agreed).toBeFocused()
+    await expect(agreed).toContainText('還沒有加入，還剩 15 分鐘。')
+    await expect(agreed).toContainText('新的終端機問你權限時，請你自己回答。codex-測試 會告訴你怎麼打開它們。')
+    await expect(agreed).not.toContainText(WHY)
+    await expect(agreed.getByRole('button')).toHaveText(['收回'])
+    await expect(main(page)).toContainText('7 件事等你處理')
+
+    await mock.do('comeInvited', '測試')
+    await expect(agreed).toContainText('2 個裡加入了 1 個，還剩 15 分鐘。')
+    await expect(agreed.getByRole('listitem')).toHaveText(['測試已加入', '說明文件'])
+    await mock.do('comeInvited', '說明文件')
+    await expect(agreed).toHaveCount(0)
+    await expect(coming(page).getByRole('status')).toHaveText('測試、說明文件 已加入「API v2 遷移」。')
+  })
+
+  test('refused, or taken back while one has come: the rest cannot come', async ({ page, mock }) => {
+    await ask(mock)
+    await page.goto('/todo')
+    const status = card(page, '等你核准').getByRole('status')
+    await invites(page).getByRole('button', { name: '拒絕 codex-測試 帶進新的 agent' }).click()
+    await expect(invites(page)).toHaveCount(0)
+    await expect(status).toHaveText('已拒絕 codex-測試 的要求。')
+
+    await ask(mock)
+    await invites(page).getByRole('button', { name: '同意 codex-測試 帶進新的 agent' }).click()
+    await expect(status).toHaveCount(0)
+    await mock.do('comeInvited', '測試')
+    await coming(page).getByRole('button', { name: '收回：還沒加入的不能再加入（codex-測試）' }).click()
+    await expect(coming(page).locator('.item')).toHaveCount(0)
+    await expect(coming(page).getByRole('status')).toHaveText('已收回，還沒加入的不能再加入。')
+    // Both are in the log.
+    await page.goto('/log')
+    await expect(main(page)).toContainText('lin 收回同意，說明文件 不能再加入「API v2 遷移」')
+    await expect(main(page)).toContainText('lin 拒絕 codex-測試 帶 測試, 說明文件 進「API v2 遷移」')
+  })
+
+  test('one that ends while the page shows it says why, until it is read', async ({ page, mock }) => {
+    await ask(mock)
+    await page.goto('/todo')
+    await expect(invites(page)).toHaveCount(1)
+    await mock.do('stopInvites', 'codex-測試', 'expired')
+    const said = coming(page).getByRole('alert')
+    await expect(said).toContainText('這個要求放太久，已失效。還需要的話，請 codex-測試 再問一次。')
+    await said.getByRole('button', { name: '知道了：codex-測試 的要求已結束' }).click()
+    await expect(said).toHaveCount(0)
+    await expect(coming(page)).toHaveCount(0)
+    await expect(main(page).getByRole('heading', { name: '待辦' })).toBeFocused()
+
+    await ask(mock)
+    await invites(page).getByRole('button', { name: /^同意/ }).click()
+    await expect(coming(page)).toContainText('還沒有加入')
+    await mock.do('comeInvited', '測試')
+    await expect(coming(page)).toContainText('2 個裡加入了 1 個')
+    await mock.do('stopInvites', 'codex-測試', 'expired')
+    await expect(said).toContainText('時間到了，說明文件 沒有加入。')
+    await page.reload()
+    await expect(codes(page, 'codex-效能')).toBeVisible()
+    await expect(said).toHaveCount(0)
+  })
+
+  test('ended elsewhere before the press: the page says so', async ({ page, mock }) => {
+    const id = await ask(mock)
+    await deaf(page)
+    await page.goto('/todo')
+    await expect(invites(page)).toHaveCount(1)
+    await atRest(page)
+    await mock.do('decideInvite', (await mock.user('lin@example.com')).id, id, 'reject')
+    await invites(page).getByRole('button', { name: /^同意/ }).click()
+    await expect(invites(page)).toHaveCount(0)
+    await expect(card(page, '等你核准').getByRole('status')).toHaveText('這個申請已經拒絕過了。')
+  })
+
+  test('the group and the details of the new agent say who brought it in', async ({ page, mock }) => {
+    const id = await ask(mock, ['測試'])
+    await mock.do('decideInvite', (await mock.user('lin@example.com')).id, id, 'approve')
+    await mock.do('comeInvited', '測試')
+    await page.goto(`/g/${(await mock.group('API v2 遷移')).id}`)
+    await expect(main(page)).toContainText('codex-測試 把 測試 帶進「API v2 遷移」（lin 同意）。')
+    await page.goto(`/agents/${(await mock.agent('測試')).id}/info`)
+    await expect(info(page)).toContainText('帶它進來的 agent')
+    await info(page).getByRole('link', { name: 'codex-測試', exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`/agents/${(await mock.agent('codex-測試')).id}`))
+  })
+})
+
 test('a join somebody else settled first is explained', async ({ page, mock }) => {
   await deaf(page)
   await page.goto('/todo')

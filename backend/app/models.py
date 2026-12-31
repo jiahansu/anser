@@ -9,9 +9,11 @@ from sqlalchemy import (
     ARRAY,
     BigInteger,
     CheckConstraint,
+    Column,
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     LargeBinary,
     MetaData,
     Text,
@@ -57,6 +59,17 @@ class RequestKind(StrEnum):
     JOIN = "join"
     CREATE = "create"  # create the group and join it
     RECOGNISE = "recognise"  # the agent lost its key
+
+
+class InviteStatus(StrEnum):
+    """Of a request to bring in new agents (services/invites.py)."""
+
+    PENDING = "pending"
+    APPROVED = "approved"  # its invitations work
+    DONE = "done"  # every agent came
+    REJECTED = "rejected"
+    EXPIRED = "expired"
+    WITHDRAWN = "withdrawn"  # taken back by the user, or by what ends it (`invites.alive`)
 
 
 class MessageKind(StrEnum):
@@ -270,15 +283,16 @@ class Group(Uuid7Mixin, CreatedMixin, Base):
     paused_by_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     # The hourly count starts over here: the last resume, or later a user who dealt with the agents (`groups.reaches_limit`).
     counted_since: Mapped[datetime | None]
-    # Both unused; the next migration takes them away. Not the release that stopped using them: the one before still serves while
-    # `migrate` runs, and a `rollback` over a migration loads the dump.
-    unattended_count: Mapped[int] = mapped_column(default=0)
-    unattended_dismissed_at: Mapped[datetime | None]
-
     lead_agent_id: Mapped[UUID | None] = mapped_column(ForeignKey("agents.id"), index=True)
     lead_set_at: Mapped[datetime | None]
     # Set when the lead was lost, not when a user cleared it: this is the "pick a new one" to-do.
     lead_lost_at: Mapped[datetime | None]
+
+
+# Unused; the next migration takes them away. In the table and not in the class: so the release that serves while that one runs
+# names them in no statement.
+Group.metadata.tables["groups"].append_column(Column("unattended_count", Integer, server_default=text("0"), nullable=False))
+Group.metadata.tables["groups"].append_column(Column("unattended_dismissed_at", DateTime(timezone=True)))
 
 
 class GroupPerson(CreatedMixin, Base):
@@ -463,6 +477,48 @@ class Membership(Uuid7Mixin, CreatedMixin, Base):
     key_epoch: Mapped[int | None]
     joined_at: Mapped[datetime | None]
     ended_at: Mapped[datetime | None]
+
+
+class InviteRequest(Uuid7Mixin, CreatedMixin, Base):
+    """An agent asks its user whether it may bring new agents into a group that it is in. One press decides on all of them."""
+
+    __tablename__ = "invite_requests"
+    __table_args__ = (
+        one_of("status", InviteStatus),
+        CheckConstraint("status <> 'approved' OR connect_epoch IS NOT NULL", name="approved_has_epoch"),
+        Index(
+            "uq_invite_requests_open",
+            "membership_id",
+            unique=True,
+            postgresql_where=text("status IN ('pending', 'approved')"),
+        ),
+        Index("ix_invite_requests_open_user", "user_id", postgresql_where=text("status IN ('pending', 'approved')")),
+    )
+
+    # The place of the agent that asks: with it the request and its invitations end.
+    membership_id: Mapped[UUID] = mapped_column(ForeignKey("memberships.id"), index=True)
+    # That agent's user, who decides and whose the new agents are.
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    reason: Mapped[str]
+    status: Mapped[str] = mapped_column(default=InviteStatus.PENDING)
+    # Of the wait for a decision; from the approval on: of the invitations.
+    expires_at: Mapped[datetime]
+    decided_at: Mapped[datetime | None]
+    # `users.connect_epoch` at the approval: what ends the user's connect codes ends the invitations.
+    connect_epoch: Mapped[int | None]
+
+
+class AgentInvite(Uuid7Mixin, Base):
+    """One new agent of such a request, and who came. Its code follows from the tag and the epoch; it is stored nowhere."""
+
+    __tablename__ = "agent_invites"
+    __table_args__ = (CheckConstraint("(agent_id IS NULL) = (used_at IS NULL)", name="used"),)
+
+    request_id: Mapped[UUID] = mapped_column(ForeignKey("invite_requests.id"), index=True)
+    name: Mapped[str]
+    tag: Mapped[str] = mapped_column(default=ids.new_connect_tag, unique=True)
+    agent_id: Mapped[UUID | None] = mapped_column(ForeignKey("agents.id"), unique=True)
+    used_at: Mapped[datetime | None]
 
 
 class Message(Uuid7Mixin, CreatedMixin, Base):

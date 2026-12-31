@@ -127,6 +127,10 @@ const settle = () => nextTick(() => heading.value?.focus())
           {{ agent.owner.name }}{{ mine ? t('common.youSuffix') : '' }}
           <span class="small muted wrap">{{ agent.owner.email }}</span>
         </div>
+        <div v-if="agent.invited_by" class="wrap">
+          <div class="tiny muted">{{ t('agentInfo.invitedBy') }}</div>
+          <RouterLink :to="`/agents/${agent.invited_by.id}`" class="link-btn wrap">{{ agent.invited_by.name }}</RouterLink>
+        </div>
         <!-- One that is over is nobody's to bring in. -->
         <div v-if="!agent.ended" class="has-acts">
           <div class="wrap">

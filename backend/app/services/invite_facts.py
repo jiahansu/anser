@@ -1,0 +1,163 @@
+"""What a request to bring in new agents is now, and what its invitations are (services/invites.py): read only. Apart from that
+module, because an inbox gives the invitations out (`lines`) and joins depend on the inbox."""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any, NamedTuple
+from uuid import UUID
+
+from sqlalchemy import ColumnElement, Row, Select, and_, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
+
+from app import clock, ids, texts
+from app.models import Agent, AgentInvite, Group, InviteRequest, InviteStatus, Membership, MemberStatus, User, UserStatus
+from app.services import access, people
+from app.services.access import Person
+from app.settings import get_settings
+from app.texts import Event
+
+OPEN = (InviteStatus.PENDING, InviteStatus.APPROVED)
+Found = tuple[InviteRequest, Membership, Agent, User, Group]
+
+
+class Invited(NamedTuple):
+    invite: AgentInvite
+    agent_id: str | None  # public id of the one that came
+    name: str  # which it has, or was asked for
+
+
+@dataclass(frozen=True, slots=True)
+class InviteView:
+    request: InviteRequest
+    status: InviteStatus  # now, whether the sweeper came by or not
+    agent: Agent  # that asks
+    name: str  # of it in the group
+    group: Group
+    invited: list[Invited]
+
+
+def requests() -> Select[*Found]:
+    return (
+        select(InviteRequest, Membership, Agent, User, Group)
+        .join(Membership, Membership.id == InviteRequest.membership_id)
+        .join(Agent, Agent.id == Membership.agent_id)
+        .join(User, User.id == InviteRequest.user_id)
+        .join(Group, Group.id == Membership.group_id)
+    )
+
+
+def alive() -> ColumnElement[bool]:
+    """Of an open request in `requests`: nothing has ended it but, perhaps, the time. `ended` in SQL."""
+    epoch = or_(InviteRequest.status == InviteStatus.PENDING, InviteRequest.connect_epoch == User.connect_epoch)
+    return and_(Membership.status == MemberStatus.ACTIVE, ~Agent.public, User.status == UserStatus.ACTIVE, epoch)
+
+
+def waits() -> ColumnElement[bool]:
+    return and_(InviteRequest.status == InviteStatus.PENDING, InviteRequest.expires_at > clock.now(), alive())
+
+
+def ended(row: Row[*Found]) -> bool:
+    """The agent that asked is out of the group or answers strangers now, its user is not active, or has ended the connect
+    codes: signed out, or replaced them."""
+    request, member, agent, user, _ = row
+    epoch = request.status == InviteStatus.PENDING or request.connect_epoch == user.connect_epoch
+    return not (member.status == MemberStatus.ACTIVE and not agent.public and user.status == UserStatus.ACTIVE and epoch)
+
+
+def state(row: Row[*Found]) -> InviteStatus:
+    """What the request is now, whether the sweeper came by or not."""
+    request = row[0]
+    if request.status not in OPEN:
+        return InviteStatus(request.status)
+    if ended(row):
+        return InviteStatus.WITHDRAWN
+    return InviteStatus.EXPIRED if request.expires_at <= clock.now() else InviteStatus(request.status)
+
+
+async def views(session: AsyncSession, rows: Sequence[Row[*Found] | Found]) -> list[InviteView]:
+    """One query for all of them."""
+    asker = aliased(Membership)
+    there = (
+        select(Membership.name)
+        .where(Membership.agent_id == Agent.id, Membership.group_id == asker.group_id)
+        .order_by(Membership.id)
+        .limit(1)
+        .correlate(Agent, asker)
+    )
+    query = (
+        select(AgentInvite, Agent.public_id, there.scalar_subquery())
+        .join(InviteRequest, InviteRequest.id == AgentInvite.request_id)
+        .join(asker, asker.id == InviteRequest.membership_id)
+        .outerjoin(Agent, Agent.id == AgentInvite.agent_id)
+        .where(AgentInvite.request_id.in_([row[0].id for row in rows]))
+        .order_by(AgentInvite.id)
+    )
+    invited: dict[UUID, list[Invited]] = {row[0].id: [] for row in rows}
+    if rows:
+        for invite, public_id, name in await session.execute(query):
+            invited[invite.request_id].append(Invited(invite, public_id, name or invite.name))
+    return [
+        InviteView(request, state(row), agent, member.name, group, invited[request.id])  # type: ignore[arg-type]
+        for row in rows
+        for request, member, agent, _, group in (row,)
+    ]
+
+
+async def view_of(session: AsyncSession, row: Row[*Found] | Found) -> InviteView:
+    return (await views(session, [row]))[0]
+
+
+# --- their codes ---
+
+
+def derived(tag: str, epoch: int) -> str:
+    return ids.make_invite_code(get_settings().key_secret.get_secret_value(), tag, epoch)
+
+
+def code_of(invite: AgentInvite, request: InviteRequest) -> str:
+    assert request.connect_epoch is not None
+    return derived(invite.tag, request.connect_epoch)
+
+
+# --- what the agent that asked types into each new terminal ---
+
+
+async def lines(session: AsyncSession, agent: Agent, event: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Beside the approval, for the agent that asked alone, made anew whenever it is given out. No message, log or history has
+    them. Without those that were used; none once they work no more."""
+    if not event or event["type"] != Event.INVITES_APPROVED:
+        return None
+    query = requests().where(InviteRequest.id == UUID(event["request_id"]), Membership.agent_id == agent.id)
+    row = (await session.execute(query.execution_options(populate_existing=True))).one_or_none()
+    if row is None or state(row) != InviteStatus.APPROVED:
+        return {"new_agents": []}
+    request, _, _, user, group = row
+    address = (await people.addresses_of(session, user))[0]
+    until = f"{request.expires_at:%H:%M}"
+    return {
+        "new_agents": [
+            {
+                "name": one.invite.name,
+                "paste": texts.invitation(group.public_id, address, one.invite.name, code_of(one.invite, request), until),
+            }
+            for one in (await view_of(session, row)).invited
+            if one.agent_id is None
+        ]
+    }
+
+
+# --- who brought it in ---
+
+
+async def inviter_of(session: AsyncSession, viewer: Person, agent_id: UUID) -> tuple[Agent, str] | None:
+    """The agent that brought this one in, and its name there, if the viewer sees it."""
+    query = (
+        select(Agent, Membership.name)
+        .join(Membership, Membership.agent_id == Agent.id)
+        .join(InviteRequest, InviteRequest.membership_id == Membership.id)
+        .join(AgentInvite, AgentInvite.request_id == InviteRequest.id)
+        .where(AgentInvite.agent_id == agent_id, access.sees_agent(viewer))
+    )
+    row = (await session.execute(query)).one_or_none()
+    return (row[0], row[1]) if row else None

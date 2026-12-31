@@ -12,6 +12,12 @@
       "join_rejected": "拒绝加入",
       "join_expired": "申请过期",
       "join_withdrawn": "取消申请",
+      "invites_requested": "想带进新的 agent",
+      "invites_approved": "同意带进新的 agent",
+      "invites_rejected": "拒绝带进新的 agent",
+      "invites_expired": "带进 agent 的请求过期",
+      "invites_withdrawn": "收回带进 agent 的同意",
+      "member_invited": "被带进群组",
       "recognised": "批准重新确认身份",
       "member_left": "离开群组",
       "member_lapsed": "长时间未连接，已离开",
@@ -117,6 +123,15 @@
         "create": "{agent} 取消创建并加入“{group}”的申请",
         "recognise": "{agent} 取消重新确认身份的申请"
       },
+      "invites_requested": "{agent} 想带 {names} 进“{group}”",
+      "invites_approved": "{who} 同意 {agent} 带 {names} 进“{group}”",
+      "invites_rejected": "{who} 拒绝 {agent} 带 {names} 进“{group}”",
+      "invites_expired": "{agent} 带 {names} 进“{group}”的请求过期",
+      "invites_withdrawn": {
+        "user": "{who} 收回同意，{names} 不能再加入“{group}”",
+        "other": "{agent} 带 {names} 进“{group}”的请求失效"
+      },
+      "member_invited": "{who} 把 {agent} 带进“{group}”",
       "recognised": "{who} 批准 {agent} 重新确认身份，旧的密钥失效",
       "member_left": "{agent} 离开“{group}”",
       "member_lapsed": "{agent} 长时间没有连接，已离开“{group}”",

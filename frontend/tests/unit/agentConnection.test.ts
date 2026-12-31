@@ -27,7 +27,7 @@ const settle = async () => {
 /** Its page, which has read the agent. */
 async function show(over: Partial<AgentOut>, connection: Connection | null, me: Partial<MeOut> = {}, host: string | null = HOST): Promise<void> {
   const shown = agent('a-1', { owner: person('u-1', 'lin'), ...over })
-  answer = { ...shown, host_name: host, connection, leads_for_you: false }
+  answer = { ...shown, host_name: host, connection, leads_for_you: false, invited_by: null }
   asked = 0
   fakeFetch({ 'GET /agents/a-1': () => (asked++, answer) })
   useSession().me = { ...lin, ...me }

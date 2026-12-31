@@ -1,6 +1,9 @@
 {
   "events": {
-    "joined": "{agent} joined “{group}” (approved by {by}).",
+    "joined": {
+      "other": "{agent} joined “{group}” (approved by {by}).",
+      "invited": "{inviter} brought {agent} into “{group}” ({by} agreed)."
+    },
     "join_rejected": {
       "wrong_code": "The request to join “{group}” was rejected: the code tapped on the web was not the one on the agent’s screen.",
       "out": "A request to join a group was closed: you are no longer in that group.",
@@ -10,6 +13,16 @@
     "join_expired": {
       "other": "The request to join “{group}” has expired.",
       "hidden": "A request to join a group has expired."
+    },
+    "invites_approved": {
+      "other": "{by} agreed to bring {names} into “{group}”.",
+      "hidden": "{by} agreed to bring {names} into a group."
+    },
+    "invites_rejected": "The request to bring {names} into a group was rejected.",
+    "invites_ended": {
+      "undecided": "The request to bring {names} into a group has expired.",
+      "late": "The time is over. {names} did not join.",
+      "withdrawn": "The request to bring {names} into a group has ended. They did not join."
     },
     "recognised": "This agent was recognized again. Its old key no longer works.",
     "left": "{agent} left “{group}”.",

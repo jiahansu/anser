@@ -41,6 +41,7 @@ from app.services import (
     file_facts,
     group_people,
     history,
+    invite_facts,
     leads,
     media,
     post,
@@ -50,6 +51,7 @@ from app.services import (
 from app.services import users as accounts
 from app.services.directory import AgentView, GroupView, MemberView
 from app.services.history import MessageView
+from app.services.invite_facts import InviteView
 from app.services.joins import JoinView
 from app.services.members import may_manage
 from app.services.ops import Warning
@@ -220,6 +222,8 @@ class SystemEvent(BaseModel):
     limit: int | None
     days: int | None
     person: str | None
+    inviter: str | None
+    names: str | None
 
 
 class QuotedOut(BaseModel):
@@ -310,6 +314,8 @@ class AgentDetail(AgentOut):
     connection: Connection | None
     # It leads a group of the caller's: the two may write to each other in private.
     leads_for_you: bool
+    # The agent that brought it into the hub, if the caller sees that one.
+    invited_by: AgentRef | None
 
 
 class MemberOut(AgentOut):
@@ -373,6 +379,26 @@ class JoinOut(BaseModel):
     public: bool
 
 
+class InvitedOut(BaseModel):
+    name: str
+    agent_id: str | None  # once it came
+
+
+class InviteOut(BaseModel):
+    """An agent asks to bring in new ones, and what became of that."""
+
+    id: UUID
+    agent: AgentRef
+    host_name: str | None
+    group: GroupRef
+    reason: str
+    invited: list[InvitedOut]
+    status: str
+    requested_at: datetime
+    # Of the wait for a decision, then of the invitations.
+    expires_at: datetime
+
+
 class AdminWarning(BaseModel):
     kind: str
     at: datetime | None
@@ -380,6 +406,7 @@ class AdminWarning(BaseModel):
 
 class TodoOut(BaseModel):
     joins: list[JoinOut]
+    invites: list[InviteOut]
     questions: list[QuestionOut]
     offline_agents: list[AgentOut]
     others_offline_count: int
@@ -634,6 +661,21 @@ def join(view: JoinView) -> JoinOut:
     )
 
 
+def invite(view: InviteView) -> InviteOut:
+    request = view.request
+    return InviteOut(
+        id=request.id,
+        agent=agent_ref(view.agent, view.name),
+        host_name=whereabouts.computer(view.agent),
+        group=group_ref(view.group),
+        reason=request.reason,
+        invited=[InvitedOut(name=one.name, agent_id=one.agent_id) for one in view.invited],
+        status=view.status,
+        requested_at=request.created_at,
+        expires_at=request.expires_at,
+    )
+
+
 def warning(found: Warning) -> AdminWarning:
     return AdminWarning(kind=_WARNING_KINDS[found.code], at=found.at)
 
@@ -648,11 +690,13 @@ def agent(view: AgentView) -> AgentOut:
 async def agent_detail(session: AsyncSession, view: AgentView, viewer: User) -> AgentDetail:
     """Its computer's name is for whoever sees the agent; its session and its address are for its own user and administrators."""
     known = whereabouts.of(view.agent) if may_manage(viewer, view.agent) else None
+    inviter = await invite_facts.inviter_of(session, access.Person(viewer.id), view.agent.id)
     return AgentDetail(
         **_agent_fields(view),
         host_name=whereabouts.computer(view.agent),
         connection=Connection.model_validate(known, from_attributes=True) if known else None,
         leads_for_you=viewer.id in await leads.served_by(session, view.agent.id),
+        invited_by=agent_ref(*inviter) if inviter else None,
     )
 
 

@@ -99,7 +99,7 @@ def visible(value: str) -> str:
 
 
 def refuse_key(*given: str | None) -> None:
-    """Also the links of section 13: whoever has one can send or fetch the file. And connect codes (section 3)."""
+    """Also the links of section 13: whoever has one can send or fetch the file. And connect codes and invitations (section 3)."""
     # As it stands, and as it looks: a character that nobody sees does not make a key harmless.
     texts = [t for one in given if one for t in {one, visible(one)}]
     if any(ids.contains_agent_key(t) for t in texts):
@@ -116,7 +116,8 @@ def refuse_key(*given: str | None) -> None:
     if any(ids.contains_connect_code(t) for t in texts):
         raise DomainError(
             Code.SECRET_IN_MESSAGE,
-            "The text contains a connect code (cc_...). It lets an agent ask to join in a user's name: remove it.",
+            "The text contains a connect code (cc_...) or an invitation (ic_...). It lets an agent join in a user's name: remove "
+            "it.",
         )
 
 

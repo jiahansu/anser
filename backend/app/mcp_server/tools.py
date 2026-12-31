@@ -16,12 +16,12 @@ from pydantic import Field
 from pydantic.json_schema import SkipJsonSchema
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import clock
+from app import clock, ids
 from app.errors import Code, DomainError
 from app.mcp_server import results, texts
 from app.mcp_server.caller import credentials, url_wait, waits_in_background
 from app.mcp_server.results import Body
-from app.models import ActorType, Agent, Audience, Group, MemberStatus, Message, MessageKind, User
+from app.models import ActorType, Agent, Audience, Group, InviteStatus, MemberStatus, Message, MessageKind, User
 from app.runtime import Runtime
 from app.services import (
     access,
@@ -35,6 +35,7 @@ from app.services import (
     history,
     identity,
     inbox,
+    invites,
     joins,
     key_file,
     leads,
@@ -175,21 +176,29 @@ class Tools:
 
     async def _request(self, creds: Credentials, last_seen: int | None, **what: Any) -> CallToolResult:
         async def run() -> CallToolResult:
+            code = what.get("connect_code")
             async with self.db.transaction() as session:
-                joined = await joins.request(session, creds, **what)
+                if "group_ref" in what and ids.is_invite_code(code):
+                    joined = await invites.join(session, creds, email=what["email"], code=code, group_ref=what["group_ref"])
+                else:
+                    joined = await joins.request(session, creds, **what)
             # The agent exists now, so this call counts like any other.
             known = replace(creds, agent_key=joined.caller.agent_key, header_key=None)
             own: Sequence[directory.OwnGroup] = []
             unread = None
+            saving: Body = {}
             try:
                 async with self.db.transaction() as session:
                     caller = await calls.begin(session, known, last_seen)
                     own = await directory.own_groups(session, caller.agent_id)
+                    if joined.invited:
+                        # Any other agent gets this with its approval.
+                        saving = self._saving(await key_file.offer(session, caller, creds.session_hash))
                     unread = await _unread(session, caller)
             except DomainError:
                 # The request stands and its key and code must reach the agent: without them it would join once more.
                 pass
-            return results.success(self._joined(creds, joined, own), unread)
+            return results.success(self._joined(creds, joined, own) | saving, unread)
 
         return await guarded(run())
 
@@ -209,6 +218,8 @@ class Tools:
             body["lead"] = results.own_group(mine)["lead"] if mine else None
         body |= _identity(caller)
         body["next"] = texts.join_next(joined.code) if joined.status == MemberStatus.PENDING else texts.JOINED
+        if joined.invited:
+            body["next"] = texts.INVITED
         if joined.not_public:
             body["next"] = f"{texts.NOT_PUBLIC} {body['next']}"
         if creds.brand == "claude-code" and not creds.session_id:
@@ -344,6 +355,28 @@ class Tools:
             if done.paused_group:
                 return body | {"group_paused": True, "next": texts.paused_now(public=done.paused_group.public)}
             return body | {"note": texts.ANNOUNCED if done.changed else texts.UNCHANGED}
+
+        return await self._act(credentials(ctx.request_context, agent_key), last_seen, work)
+
+    async def invite_agents(
+        self,
+        ctx: Context,
+        group: GroupRef,
+        names: Annotated[Any, _about("invite_names", type="array", items=_TEXT)],
+        reason: Annotated[str, _about("invite_reason")],
+        agent_key: AgentKey = None,
+        last_seen: LastSeen = None,
+    ) -> CallToolResult:
+        """The invitations themselves come with the message that its user agreed (`invite_facts.lines`), never here."""
+
+        async def work(session: AsyncSession, caller: Caller) -> Body:
+            view = await invites.ask(session, caller.agent_id, group, names, reason)
+            called = [one.invite.name for one in view.invited]
+            until = view.request.expires_at
+            body: Body = {"status": view.status, "requested": called, "expires_at": until}
+            if view.status == InviteStatus.APPROVED:
+                return body | {"next": texts.invites_agreed(f"{until:%H:%M}")}
+            return body | {"next": texts.invites_next(called, self.settings.public_url)}
 
         return await self._act(credentials(ctx.request_context, agent_key), last_seen, work)
 

@@ -1,4 +1,4 @@
-"""Public ids, approval codes, connect codes, agent keys, names of key files, links and hashes."""
+"""Public ids, approval codes, connect codes, invitation codes, agent keys, names of key files, links and hashes."""
 
 import base64
 import hashlib
@@ -29,8 +29,10 @@ KEY_LINK_PATH = "/files/key/"
 _LINK_IN_TEXT = re.compile(r"/files/(?:up|dl|key)/[A-Za-z0-9_-]{16,}")
 # The tag inside says whose connect code it is: nobody is looked up by an address that a stranger names (section 3).
 _CONNECT = re.compile(rf"cc_(?P<tag>[{_ID_ALPHABET}]{{8}})(?P<mac>[{_ID_ALPHABET}]{{12}})")
-# Also when it was cut. Sixteen in a row without i l o 0 1 or an underscore: `cc_measurements` passes.
-_CONNECT_IN_TEXT = re.compile(rf"(?<![a-z0-9_-])cc_[{_ID_ALPHABET}]{{16,}}")
+# Of an invitation, which lets one new agent into one group without a request (section 3).
+_INVITE = re.compile(rf"ic_(?P<tag>[{_ID_ALPHABET}]{{8}})(?P<mac>[{_ID_ALPHABET}]{{12}})")
+# Either, also when it was cut. Sixteen in a row without i l o 0 1 or an underscore: `cc_measurements` passes.
+_CONNECT_IN_TEXT = re.compile(rf"(?<![a-z0-9_-])[ci]c_[{_ID_ALPHABET}]{{16,}}")
 # What a sentence leaves around a value.
 _AROUND = " \t\r\n\"'`“”‘’«»「」『』()[]{}<>【】《》〈〉.,;:!?。、"
 # A code with marks around it is far shorter; normalizing an endless argument would hold up the event loop.
@@ -106,6 +108,16 @@ def keyed_hash(secret: str, purpose: str, *parts: str) -> bytes:
     return hmac.digest(secret.encode(), "\x1f".join((purpose, *parts)).encode(), "sha256")
 
 
+def _twelve(digest: bytes) -> str:
+    """As many letters of the alphabet for ids, about 59 bits of it."""
+    value = int.from_bytes(digest)
+    letters = []
+    for _ in range(12):
+        value, index = divmod(value, len(_ID_ALPHABET))
+        letters.append(_ID_ALPHABET[index])
+    return "".join(letters)
+
+
 def _b64(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
 
@@ -148,12 +160,7 @@ def contains_file_link(text: str) -> bool:
 
 def key_file_name(secret: str, session_hash: bytes) -> str:
     """Twelve characters that name a conversation's key file: safe in a shell, whatever its client sent as an id."""
-    value = int.from_bytes(keyed_hash(secret, "key-file", session_hash.hex()))
-    name = []
-    for _ in range(12):
-        value, index = divmod(value, len(_ID_ALPHABET))
-        name.append(_ID_ALPHABET[index])
-    return "".join(name)
+    return _twelve(keyed_hash(secret, "key-file", session_hash.hex()))
 
 
 # --- connect codes ---
@@ -167,12 +174,7 @@ def make_connect_code(secret: str, tag: str, epoch: int, minutes: int, window: i
     """`minutes`: the length of a window. Without it another setting would bring codes of days ago back to life. `public`: the
     one that asks for a public agent; it looks like the other."""
     purpose = "connect-code-public" if public else "connect-code"
-    value = int.from_bytes(keyed_hash(secret, purpose, tag, str(epoch), str(minutes), str(window)))
-    mac = []
-    for _ in range(12):
-        value, index = divmod(value, len(_ID_ALPHABET))
-        mac.append(_ID_ALPHABET[index])
-    return f"cc_{tag}{''.join(mac)}"
+    return f"cc_{tag}{_twelve(keyed_hash(secret, purpose, tag, str(epoch), str(minutes), str(window)))}"
 
 
 def _plain(text: str) -> str:
@@ -185,13 +187,35 @@ class ParsedConnectCode(NamedTuple):
     raw: str  # as the hub writes it
 
 
-def parse_connect_code(text: str) -> ParsedConnectCode | None:
-    """As a sentence passes it on: with blanks, quotes or brackets around it, in capitals or full width."""
+def _parse(form: re.Pattern[str], text: str) -> ParsedConnectCode | None:
     if len(text) > _MAX_GIVEN:
         return None
-    match = _CONNECT.fullmatch(_plain(text).strip(_AROUND))
+    match = form.fullmatch(_plain(text).strip(_AROUND))
     return ParsedConnectCode(match["tag"], match[0]) if match else None
 
 
+def parse_connect_code(text: str) -> ParsedConnectCode | None:
+    """As a sentence passes it on: with blanks, quotes or brackets around it, in capitals or full width."""
+    return _parse(_CONNECT, text)
+
+
 def contains_connect_code(text: str) -> bool:
+    """Or that of an invitation."""
     return _CONNECT_IN_TEXT.search(_plain(text)) is not None
+
+
+# --- invitations of new agents ---
+
+
+def make_invite_code(secret: str, tag: str, epoch: int) -> str:
+    """`epoch`: of the user's connect codes, at the approval."""
+    return f"ic_{tag}{_twelve(keyed_hash(secret, 'agent-invite', tag, str(epoch)))}"
+
+
+def parse_invite_code(text: str) -> ParsedConnectCode | None:
+    return _parse(_INVITE, text)
+
+
+def is_invite_code(text: str | None) -> bool:
+    """Meant as one, whole or not."""
+    return text is not None and len(text) <= _MAX_GIVEN and _plain(text).strip(_AROUND).startswith("ic_")

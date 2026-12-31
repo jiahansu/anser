@@ -1,6 +1,9 @@
 {
   "events": {
-    "joined": "{agent} 已加入「{group}」（{by} 核准）。",
+    "joined": {
+      "other": "{agent} 已加入「{group}」（{by} 核准）。",
+      "invited": "{inviter} 把 {agent} 帶進「{group}」（{by} 同意）。"
+    },
     "join_rejected": {
       "wrong_code": "加入「{group}」的申請已拒絕：在網頁上按下的確認碼不是 agent 畫面上的那一組。",
       "out": "已關閉一個加入群組的申請：你不在那個群組裡了。",
@@ -10,6 +13,16 @@
     "join_expired": {
       "other": "加入「{group}」的申請已逾期。",
       "hidden": "一個加入群組的申請已逾期。"
+    },
+    "invites_approved": {
+      "other": "{by} 同意帶 {names} 進「{group}」。",
+      "hidden": "{by} 同意帶 {names} 進群組。"
+    },
+    "invites_rejected": "已拒絕帶 {names} 進群組。",
+    "invites_ended": {
+      "undecided": "帶 {names} 進群組的要求放太久，已失效。",
+      "late": "時間到了，{names} 沒有加入。",
+      "withdrawn": "帶 {names} 進群組的要求已失效，它們沒有加入。"
     },
     "recognised": "已重新確認這個 agent，舊的金鑰已失效。",
     "left": "{agent} 已離開「{group}」。",

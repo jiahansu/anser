@@ -123,7 +123,7 @@ describe('messages in English', () => {
   })
 
   it('previews a system message in English from its event, and as it came without one', () => {
-    const event = { type: 'resumed' as const, group: 'Group', agent: null, old_name: null, lead: null, person: null, by: 'lin', reason: null, limit: null, days: null }
+    const event = { type: 'resumed' as const, group: 'Group', agent: null, old_name: null, lead: null, person: null, by: 'lin', reason: null, limit: null, days: null, inviter: null, names: null }
     expect(f.preview(message({ kind: 'system', text: 'stored sentence', event }))).toBe('lin resumed the group. Agents can message each other again.')
     expect(f.preview(message({ kind: 'system', text: 'stored\n sentence' }))).toBe('stored sentence')
   })

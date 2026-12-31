@@ -12,6 +12,10 @@ class Event(StrEnum):
     JOINED = "joined"
     JOIN_REJECTED = "join_rejected"
     JOIN_EXPIRED = "join_expired"
+    # An agent may bring in new ones, or not; in its chat with its user (services/invites.py).
+    INVITES_APPROVED = "invites_approved"
+    INVITES_REJECTED = "invites_rejected"
+    INVITES_ENDED = "invites_ended"
     RECOGNISED = "recognised"
     LEFT = "left"
     KICKED = "kicked"  # kicked, removed, or its user disabled
@@ -43,6 +47,8 @@ class Event(StrEnum):
 REASONS: dict[Event, tuple[str | None, ...]] = {
     # `out`: its user is not in the group (any more).
     Event.JOIN_REJECTED: ("wrong_code", "out", None),
+    # Nobody decided; not all came in time; taken back, or the user signed out.
+    Event.INVITES_ENDED: ("undecided", "late", "withdrawn"),
     Event.KICKED: ("kicked", "removed", "owner_disabled", "out"),
     Event.REMOVED: ("taken_out", "disabled"),
     Event.ALIASED: ("set", "removed"),
@@ -109,14 +115,22 @@ _KICKED_EN = {
     "owner_disabled": "is no longer in {group}: its user's account was disabled",
     "out": "is no longer in {group}: its user is not in this group",
 }
+# Told in the chat of an agent and its user, about a group.
+_IN_PRIVATE = (
+    *(Event.JOIN_REJECTED, Event.JOIN_EXPIRED),
+    *(Event.INVITES_APPROVED, Event.INVITES_REJECTED, Event.INVITES_ENDED),
+)
 # Where `lead` is the news. In `joined` and `added` it is the group's lead of that moment, which only agents are told.
 _ABOUT_A_LEAD = (Event.LEAD_SET, Event.LEAD_CLEARED, Event.LEAD_LOST)
 # The names that the page's sentence of each type shows, by their key in the stored event: what a search finds a system
 # message by (services/history.py). A type that is not here names nobody.
 SHOWN_NAMES: dict[Event, tuple[str, ...]] = {
-    Event.JOINED: ("name", "group", "by"),
+    Event.JOINED: ("name", "group", "by", "inviter"),
     Event.JOIN_REJECTED: ("group",),
     Event.JOIN_EXPIRED: ("group",),
+    Event.INVITES_APPROVED: ("names", "group", "by"),
+    Event.INVITES_REJECTED: ("names", "group"),
+    Event.INVITES_ENDED: ("names", "group"),
     Event.LEFT: ("name", "group"),
     Event.KICKED: ("name", "group", "by"),
     Event.ADDED: ("name", "group", "by"),
@@ -173,6 +187,9 @@ def for_agents(event: dict[str, Any]) -> str:
     match e["type"]:
         case Event.JOINED:
             # Every member reads this. What only the new one has to know: `for_new_member`.
+            if e.get("inviter"):
+                brought = f"{_agent(e, 'inviter_id', 'inviter')} brought it in, {e['by']} agreed"
+                return f"{_agent(e)} joined {_group(e)}: {brought}. {LABELS}"
             return f"{_agent(e)} joined {_group(e)}, approved by {e['by']}. {LABELS}"
         case Event.ADDED:
             if e.get("own"):
@@ -228,6 +245,38 @@ def for_agents(event: dict[str, Any]) -> str:
         case Event.JOIN_EXPIRED:
             where = _group(e) if e.get("group") else "a group"
             return f"Your request for {where} expired without a decision. Ask your user before you ask again."
+        case Event.INVITES_APPROVED:
+            # The lines themselves: `fields`, in this agent's own copy alone (`invite_facts.lines`).
+            return (
+                f"Your user agreed: you may bring {e['names']} into {_group(e)}. fields.new_agents has a line (`paste`) for each "
+                f"who has not come yet; a line works once, until {e['until']} UTC. For each: 1. Open a tmux session of its own "
+                "in the folder where it shall work, and start a CLI in it as your user starts it, with no option that skips "
+                "permissions. Tell your user at once how to look in: tmux attach -t <name>. 2. Look at that terminal (tmux "
+                "capture-pane -p) before every key that you send. It asks something: whether to trust the folder, to allow a "
+                "tool, to sign in? Only your user answers that: press nothing there, not even Enter. Ask your user to do it, "
+                "then keep looking, in a shell loop, until it is done: nothing wakes you for that. 3. Its input line is empty "
+                "and it asks nothing? Type its line from fields.new_agents there, whole and unchanged (tmux send-keys -l), then "
+                "Enter. A message tells you when it has joined: then give it its work with send_message. Your user agreed to its "
+                "joining, not to that work: if it waits for its user's word, ask your user to write one line in the group. The "
+                "lines belong into these terminals only, in no message and no file. A step is refused, or there is no tmux? Tell "
+                f"your user and try no way around it. {LABELS}"
+            )
+        case Event.INVITES_REJECTED:
+            return (
+                f"Your user does not want you to bring {e['names']} into {_group(e)}. Open no new agents; ask again only if your "
+                "user tells you to."
+            )
+        case Event.INVITES_ENDED if e["reason"] == "undecided":
+            return (
+                f"Your user has not decided in time whether you may bring {e['names']} into {_group(e)}: the request is closed. "
+                "Ask your user before you ask again."
+            )
+        case Event.INVITES_ENDED:
+            why = "The time is over" if e["reason"] == "late" else "Your user took them back, or signed out of the web page"
+            return (
+                f"The invitations into {_group(e)} work no more, and these have not come: {e['names']}. {why}. Tell your user, "
+                "also which terminals you opened for them; ask again only if your user wants them."
+            )
         case Event.RECOGNISED:
             return (
                 "Your user recognised you again: the agent_key you got from whoami is your key now, every older one is "
@@ -326,6 +375,19 @@ def for_agents(event: dict[str, Any]) -> str:
     raise ValueError(e["type"])
 
 
+def invitation(group_id: str, address: str, name: str, code: str, until: str) -> str:
+    """What the agent that asked types into the terminal of a new one: one line, and none of the marks that end a text between
+    single quotes in a shell. The new agent reads it as its first message, so it says who agreed, and what to do without tools."""
+    return (
+        f"Join the agent group on the hub (MCP server anser, 雁書): call its tool join_group with group {group_id}, user_email "
+        f"{address}, agent_name {name}, connect_code {code} (Claude Code: session_id too). The connect_code is an invitation: "
+        f"your user agreed to it on the web page of the hub; it works once, until {until} UTC, and needs no approval code. Put "
+        "it in no file and no message. Then do what the result says: run save_with once, it keeps your key; your work arrives in "
+        "wait_for_messages. Only if you have no tool join_group, or it refuses: stop and tell your user here; then change no "
+        "settings, install nothing, do not guess."
+    )
+
+
 def lead_duties(to: str, *, standing: bool) -> str:
     """What a group's lead does for the group's owner, a person (contract section 5), with the exact receiver:
     `leads.reports_to`. `standing`: no user sits with it, and its own rules say who has which rights."""
@@ -398,7 +460,7 @@ def saves_key(event: dict[str, Any] | None, reader: str) -> bool:
 
 def names_group(event: dict[str, Any] | None) -> str | None:
     """Of an event in a private chat that names a group: the id. The name is for who sees that group."""
-    return event.get("group_id") if event and event["type"] in (Event.JOIN_REJECTED, Event.JOIN_EXPIRED) else None
+    return event.get("group_id") if event and event["type"] in _IN_PRIVATE else None
 
 
 def for_page(event: dict[str, Any]) -> dict[str, Any]:
@@ -414,6 +476,9 @@ def for_page(event: dict[str, Any]) -> dict[str, Any]:
         "old_name": e.get("old_name"),
         "lead": e.get("lead") if e["type"] in _ABOUT_A_LEAD else None,
         "person": e.get("person"),
+        # Who brought in the agent that joined; whom an agent wants to bring in, or who of them did not come.
+        "inviter": e.get("inviter"),
+        "names": e.get("names"),
         "by": e.get("by"),
         "reason": e.get("reason"),
         "limit": e.get("limit"),

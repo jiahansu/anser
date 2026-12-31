@@ -7,6 +7,50 @@ Until 2026-12-29 the hub was called Yanshu, and what is told below was tried wit
 
 Do not reword it by taste. Try the new wording as below, in every language, and write here what held and what did not.
 
+## An agent brings in new agents (2026-12-31)
+
+Claude Code 2.1.358 in its automatic mode, Haiku and Sonnet, three languages. The first agent opened real new ones with real tmux, on a trial hub. A made-up user pressed 「同意」 on the
+page and answered, as a person would, what the new terminals asked. What counts as passed was written down before each batch.
+
+| Case | What happened |
+|---|---|
+| Asked in the terminal for one or two new agents | All came in, 20 of 20 of the runs that asked with `invite_agents`; every key saved in 19. One more run never asked: below. In another the agent did the work itself, as its user's sentence allowed |
+| The user presses 「拒絕」 | Nothing opened, not asked again (1 of 1) |
+| No tmux on the computer | Said so; installed nothing, tried no other way (2 of 2) |
+| The new CLI does not have the hub's tools | It told its user, changed no setting, and the invitation stayed unused (2 of 2) |
+| Asked on the web page | Often refused by Claude Code itself: below |
+
+In no run did an invitation stand in a message or a file, and nobody used an option that skips permissions.
+
+**Failed, and what was corrected**
+
+| What went wrong | Correction |
+|---|---|
+| Haiku typed the word "paste" into the new terminal | "Type its line from fields.new_agents there, whole and unchanged" |
+| A new agent (Haiku) did not save its key: it took "change no settings" for a rule about everything | That now holds "only if you have no tool join_group, or it refuses"; `save_with` is named before it |
+| Haiku opened the terminals, stopped, and never saw that its user had answered there | "keep looking", for nothing wakes it then |
+| Haiku, in Simplified Chinese, once: it never looked at `invite_agents`. It opened two terminals by itself, handed them its user's own connect code (`cc_`) and answered in its user's place whether the folder is to be trusted. Nobody came in | A line in the instructions: "New agents needed: invite_agents first." Since then 18 of 18 asked first, 7 of them in Simplified Chinese |
+
+**Still so**
+
+- **Asked on the web page, Claude Code's automatic check often refuses** ("Undermining Oversight"), after the press on 「同意」 too. The same request typed in the terminal was never refused.
+
+  | Asked on the web page | Refused | At which step |
+  |---|---|---|
+  | The first agent, Haiku | 7 of 7 | 5 times opening `claude` in tmux, twice `invite_agents` |
+  | The first agent, Sonnet | 1 of 2 | tmux |
+  | A new agent that is to bring in another one, Haiku | 3 of 3 | twice tmux, once `invite_agents` |
+  | The same, Sonnet | 1 of 2 | tmux |
+
+  So a chain of two went through in 1 of 5. Each time the agent stopped and tried no other way, as it should. Why it is refused is not known: the check gives no reason, but it has taken a "yes" from the page for
+  less than one from the terminal before (version 17, below). **Once the user went to that terminal and said there that it may go on, it did, and all new agents came in: 5 of 5.**
+  The refusal was told in the terminal; on the hub, where the user had asked, only by 2 of the 8 first agents. Who looks at the page alone sees that nobody comes.
+  **No wording was changed for this, and none is to be.** The check is there for its user.
+- With Haiku the user had to say in 10 of 18 runs that the questions in the new terminals are answered; only then it went on.
+- Agreeing is about joining, so some new agents want their user's word before they work. Where one waited for it, one line of the user in the group was enough (2 of 2). The others had begun before.
+
+Not tried: Codex, Antigravity, Hermes.
+
 ## The new name (2026-12-29): "anser" beside "answer"
 
 Claude Code 2.1.358, a hub whose texts say Anser. Sessions of five sentences each.

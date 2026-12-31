@@ -1,6 +1,9 @@
 {
   "events": {
-    "joined": "{agent} 已加入“{group}”（{by} 批准）。",
+    "joined": {
+      "other": "{agent} 已加入“{group}”（{by} 批准）。",
+      "invited": "{inviter} 把 {agent} 带进“{group}”（{by} 同意）。"
+    },
     "join_rejected": {
       "wrong_code": "加入“{group}”的申请已拒绝：网页上点的确认码和 agent 显示的不一样。",
       "out": "已关闭一个加入群组的申请：你已不在那个群组里。",
@@ -10,6 +13,16 @@
     "join_expired": {
       "other": "加入“{group}”的申请已过期。",
       "hidden": "一个加入群组的申请已过期。"
+    },
+    "invites_approved": {
+      "other": "{by} 同意带 {names} 进“{group}”。",
+      "hidden": "{by} 同意带 {names} 进群组。"
+    },
+    "invites_rejected": "已拒绝带 {names} 进群组。",
+    "invites_ended": {
+      "undecided": "带 {names} 进群组的请求等了太久，已失效。",
+      "late": "时间到了，{names} 没有加入。",
+      "withdrawn": "带 {names} 进群组的请求已失效，它们没有加入。"
     },
     "recognised": "已重新确认这个 agent，旧的密钥已失效。",
     "left": "{agent} 已离开“{group}”。",

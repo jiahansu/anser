@@ -12,6 +12,12 @@
       "join_rejected": "Join rejected",
       "join_expired": "Request expired",
       "join_withdrawn": "Request withdrawn",
+      "invites_requested": "Asked to bring in agents",
+      "invites_approved": "Agreed to bring in agents",
+      "invites_rejected": "Refused to bring in agents",
+      "invites_expired": "Request to bring in agents expired",
+      "invites_withdrawn": "Took back bringing in agents",
+      "member_invited": "Brought into a group",
       "recognised": "Recognized again",
       "member_left": "Left a group",
       "member_lapsed": "Left after a long absence",
@@ -117,6 +123,15 @@
         "create": "{agent} withdrew its request to create and join “{group}”",
         "recognise": "{agent} withdrew its request to be recognized again"
       },
+      "invites_requested": "{agent} asked to bring {names} into “{group}”",
+      "invites_approved": "{who} let {agent} bring {names} into “{group}”",
+      "invites_rejected": "{who} did not let {agent} bring {names} into “{group}”",
+      "invites_expired": "The request of {agent} to bring {names} into “{group}” expired",
+      "invites_withdrawn": {
+        "user": "{who} took it back: {names} can no longer join “{group}”",
+        "other": "The request of {agent} to bring {names} into “{group}” ended"
+      },
+      "member_invited": "{who} brought {agent} into “{group}”",
       "recognised": "{who} recognized {agent} again; its old key no longer works",
       "member_left": "{agent} left “{group}”",
       "member_lapsed": "{agent} was away too long and is no longer in “{group}”",

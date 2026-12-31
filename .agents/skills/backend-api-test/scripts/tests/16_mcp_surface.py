@@ -24,6 +24,7 @@ SIGNATURES = {
     "list_groups": ([], []),
     "group_info": (["group"], []),
     "set_announcement": (["group", "text"], ["replaces"]),
+    "invite_agents": (["group", "names", "reason"], []),
     "send_message": (["text", "to"], ["group", "kind", "client_msg_id"]),
     "ask_user": (["text"], ["group", "template", "options", "questions", "to"]),
     "resolve_question": (["question_id"], ["answer", "answers", "withdrawn"]),
@@ -78,7 +79,7 @@ def t16_1() -> str:
             f"initialize on {version}: the same instructions",
         )
         eq(hello.result["serverInfo"]["name"], "anser", "its name")
-        eq(len(old.rpc("tools/list").result["tools"]), 16, f"tools/list on {version} without a handshake")
+        eq(len(old.rpc("tools/list").result["tools"]), 17, f"tools/list on {version} without a handshake")
     return f"server/discover on 2026-07-28, initialize on the older ones; instructions of {len(text)} characters"
 
 
@@ -93,7 +94,7 @@ def t16_2() -> str:
         "both eras list the same tools, word for word",
     )
     tools = lists[MODERN]
-    eq(list(tools), list(SIGNATURES), "the 16 tools of section 7, in its order")
+    eq(list(tools), list(SIGNATURES), "the 17 tools of section 7, in its order")
     total, largest = 0, 0
     for name, tool in tools.items():
         required, optional = SIGNATURES[name]
@@ -217,6 +218,7 @@ def t16_2() -> str:
             "pass user_email, connect_code and agent_name too",
             "as after join_group: write the code line",
         ),
+        "invite_agents": ("Ask your user to let you", "One press on the web page decides", "only your user answers"),
         "delete_group": ("Only when your user told you to.",),
         "leave_group": ("Only when your user told you to.",),
         "set_announcement": ("Only when your user told you to.", "replaces the whole text", "It wakes nobody."),
@@ -227,7 +229,7 @@ def t16_2() -> str:
         for words in phrases:
             expect(words in tools[name]["description"], f"{name}: the rule stands in its description: {words}")
     return (
-        f"16 tools, identical on both eras; descriptions of {total} characters in all, the largest input schema {largest} bytes"
+        f"17 tools, identical on both eras; descriptions of {total} characters in all, the largest input schema {largest} bytes"
     )
 
 
@@ -281,6 +283,7 @@ def scenario(era: str) -> dict[str, mcp.Told]:
     )
     seen["create_group"] = agent.call("create_group", group_name=hub.name(f"m16-made-{tag}"))
     seen["delete_group"] = agent.call("delete_group", group=seen["create_group"]["group"]["id"])
+    seen["invite_agents"] = agent.call("invite_agents", group=gid, names=["tests", "docs"], reason=f"16 two things at once on {era}")
     seen["leave_group"] = agent.call("leave_group", group=gid)
     eq(set(seen), set(SIGNATURES), "every tool was called")
     for name, result in seen.items():
@@ -307,7 +310,7 @@ def older() -> dict[str, mcp.Told]:
 
 def t16_3() -> str:
     seen = modern()
-    return f"all 16 tools answered on {MODERN}; largest result {max(r.size for r in seen.values())} bytes"
+    return f"all 17 tools answered on {MODERN}; largest result {max(r.size for r in seen.values())} bytes"
 
 
 def _fields(result: mcp.Told) -> list[str]:
@@ -324,7 +327,7 @@ def t16_4() -> str:
         {},
         "2025-11-25 answers like 2025-06-18",
     )
-    return f"all 16 tools answered on {OLDER} and on 2025-11-25; largest result {max(r.size for r in seen.values())} bytes"
+    return f"all 17 tools answered on {OLDER} and on 2025-11-25; largest result {max(r.size for r in seen.values())} bytes"
 
 
 def t16_5() -> str:
@@ -461,7 +464,7 @@ def t16_10() -> str:
 
 STEPS = [
     ("16.1", "server/discover and initialize; the server instructions", t16_1),
-    ("16.2", "tools/list: the 16 tools of section 7, the same on both eras", t16_2),
+    ("16.2", "tools/list: the 17 tools of section 7, the same on both eras", t16_2),
     ("16.3", "Every tool on protocol 2026-07-28", t16_3),
     ("16.4", "Every tool on protocol 2025-06-18 and 2025-11-25", t16_4),
     ("16.5", "Both eras answer with the same fields", t16_5),

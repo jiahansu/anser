@@ -13,6 +13,7 @@ from app.services import (
     files,
     group_people,
     groups,
+    invites,
     joins,
     key_file,
     limits,
@@ -45,6 +46,11 @@ async def run_all(db: Database) -> None:
     for join_id in overdue:
         async with db.transaction() as session:
             await joins.expire(session, join_id)
+    async with db.transaction() as session:
+        over = await invites.overdue(session)
+    for request_id in over:
+        async with db.transaction() as session:
+            await invites.finish(session, request_id)
     async with db.transaction() as session:
         unanswered = await questions.overdue(session)
     for question_id in unanswered:

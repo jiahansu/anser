@@ -1,7 +1,7 @@
 """`ANSER_DUMP_MCP=1`: one log line per MCP message, to find out what a client really sends. Off by default.
 
-Agent keys, connect codes, approval codes, session ids, the tokens of file links and the values of `_meta` never appear;
-long texts are cut. The URL and its query string are not logged at all.
+Agent keys, connect codes, invitations, approval codes, session ids, the tokens of file links and the values of `_meta` never
+appear; long texts are cut. The URL and its query string are not logged at all.
 """
 
 import logging
@@ -20,7 +20,7 @@ log = logging.getLogger(__name__)
 
 _KEY = re.compile(r"ak_[A-Za-z0-9_-]+")
 # Also when it was cut, and in capitals: the hub takes those (`ids.parse_connect_code`).
-_CONNECT = re.compile(r"cc_[2-9a-hjkmnp-z]{8,}", re.IGNORECASE)
+_CONNECT = re.compile(r"([ci]c)_[2-9a-hjkmnp-z]{8,}", re.IGNORECASE)
 # An approval code lets whoever reads the log talk a user into a click.
 _CODE = re.compile(r"\b[2-9A-HJKMNP-Z]{3}-[2-9A-HJKMNP-Z]{3}\b")
 # Whoever has the link has the file, or the key.
@@ -48,7 +48,7 @@ def redact(value: Any, name: str = "") -> Any:
 def clean(text: str) -> str:
     plain = unicodedata.normalize("NFKC", text)
     if _CONNECT.search(plain):  # only then: the dump shows what a client really sent
-        text = _CONNECT.sub("cc_[removed]", plain)
+        text = _CONNECT.sub(lambda found: f"{found[1].lower()}_[removed]", plain)
     text = _SESSION.sub(r"\1[removed]", _LINK.sub(r"\1[removed]", _KEY.sub("ak_[removed]", text)))
     return _CODE.sub("[code]", text)
 

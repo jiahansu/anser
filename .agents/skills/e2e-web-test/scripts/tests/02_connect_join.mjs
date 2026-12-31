@@ -1,8 +1,8 @@
 // Major item 02 of doc/e2e_test_plan.md: the connect page with its universal prompt and the user's connect code (the box
-// for a public agent: 8.14; an agent without a session: 8.13), the join card with its three codes, and what each tap does.
+// for a public agent: 8.14; an agent without a session: 8.13), the join card with its three codes, and what each tap does; agents that an agent brings in.
 "use strict";
 
-import { Agent, BASE_URL, clockOf, codeRow, CONNECT_CODE, dialog, equal, eventually, expect, field, heard, hook, list, main, newestCode, rail, scenario, signInAs, unfold, assert } from "../lib/harness.mjs";
+import { Agent, BASE_URL, clockOf, codeRow, CONNECT_CODE, dialog, equal, eventually, expect, fact, field, heard, hook, list, main, newestCode, rail, scenario, signInAs, unfold, assert } from "../lib/harness.mjs";
 import { factsIn, KEY_FILE, prompt, SAVE_BEGINS, SPEAK, thenSave } from "../lib/prompt.mjs";
 
 const s = scenario("02");
@@ -726,6 +726,93 @@ export default {
         await other.getByRole("button", { name: founder.code, exact: true }).click();
         await expect(said(page)).toHaveText(thenSave("zh-TW", `已建立「${wanted}」，${founderName} 已加入。`));
         equal((await founder.tool("whoami", {})).groups.map((one) => one.name), [wanted], "the founder's groups");
+      },
+    },
+    {
+      id: "2.21",
+      name: "An agent asks to bring in two others: one 同意 for both, each joins with its own line, and the page says who came and by whom",
+      async fn(page) {
+        const asker = await s.member(ana, group, "Foreman", "claude");
+        await asker.drain();
+        await toTodo(page);
+        const names = [s.label("Tests"), s.label("Handbook")];
+        const reason = "Tests and handbook can be done at the same time.";
+        equal((await asker.invite(group.id, names, reason)).status, "pending", "the answer to the agent");
+        const one = card(page, asker.name);
+        await expect(one).toHaveAttribute("data-kind", "invites");
+        for (const text of [...names, reason, `想帶 2 個新 agent 進「${group.name}」`, "30 分鐘後失效"]) await expect(one).toContainText(text);
+        equal(await one.locator("button.code").count(), 0, "codes to choose from");
+        await expect(rail(page).locator(".badge.count")).toContainText(String((await ana.web.get("/chats")).todo_count));
+        equal((await ben.web.get("/todo")).invites, [], "what a colleague sees of it");
+        await one.getByRole("button", { name: `同意 ${asker.name} 帶進新的 agent` }).click();
+
+        const agreed = main(page).locator('section[aria-labelledby="t-invites"]');
+        await expect(agreed.getByRole("heading", { level: 3 })).toHaveText("帶進來的 agent");
+        await expect(agreed.locator(".item")).toContainText(/還沒有加入，還剩 1[45] 分鐘。/);
+        await expect(agreed.locator(".item")).toContainText("新的終端機問你權限時，請你自己回答。");
+        const lines = await asker.invitations();
+        equal(Object.keys(lines), names, "a line for each");
+        const text = await page.evaluate(() => document.documentElement.outerHTML);
+        equal(/ic_[2-9a-hjkmnp-z]{8}/.test(text), false, "an invitation on the page");
+
+        const [first, last] = [s.agent("codex"), s.agent("claude")];
+        const body = await first.follow(lines[names[0]]);
+        equal([body.status, body.approval_code ?? null, typeof body.save_with], ["active", null, "string"], "in at once, without a code, with its key to save");
+        await expect(agreed.locator(".item")).toContainText(/2 個裡加入了 1 個，還剩 1[45] 分鐘。/);
+        await last.follow(lines[names[1]]);
+        await expect(agreed.locator(".item")).toHaveCount(0);
+        await expect(agreed.locator(".said")).toHaveText(`${names[0]}、${names[1]} 已加入「${group.name}」。`);
+        await s.agent("codex").refused("join_group", { group: group.id, user_email: ana.email, agent_name: names[0], connect_code: /ic_\w+/.exec(lines[names[0]])[0] }, "INVALID_CONNECT_CODE");
+
+        await signInAs(page, ana, `/g/${group.id}`);
+        await expect(main(page).getByText(`${asker.name} 把 ${names[0]} 帶進「${group.name}」（${ana.name} 同意）。`)).toBeVisible();
+        await signInAs(page, ana, `/agents/${first.id}`);
+        await fact(page, "帶它進來的 agent").getByRole("link", { name: asker.name }).click();
+        await expect(page).toHaveURL(new RegExp(`/agents/${asker.id}$`));
+      },
+    },
+    {
+      id: "2.22",
+      name: "拒絕, 收回, and time that is up: the agent is told each time, nobody comes in any more, and the page says what became of it",
+      async fn(page) {
+        const asker = await s.member(ana, group, "Recruiter", "claude");
+        await asker.drain();
+        await toTodo(page);
+        const agreed = main(page).locator('section[aria-labelledby="t-invites"]');
+        const ask = async (...names) => {
+          await asker.invite(group.id, names, "One more pair of hands.");
+          await expect(card(page, asker.name)).toBeVisible();
+        };
+        const late = (line) => s.agent("codex").refused("join_group", { group: group.id, user_email: ana.email, agent_name: "late", connect_code: /ic_\w+/.exec(line)[0] }, "INVALID_CONNECT_CODE");
+
+        await ask(s.label("Unwanted"));
+        await card(page, asker.name).getByRole("button", { name: `拒絕 ${asker.name} 帶進新的 agent` }).click();
+        await expect(said(page)).toHaveText(`已拒絕 ${asker.name} 的要求。`);
+        await asker.receive((message) => /does not want/.test(message.text), { what: "that it was rejected" });
+
+        const [came, missed] = [s.label("Came"), s.label("Missed")];
+        await ask(came, missed);
+        await card(page, asker.name).getByRole("button", { name: `同意 ${asker.name} 帶進新的 agent` }).click();
+        let lines = await asker.invitations();
+        const helper = s.agent("codex");
+        await helper.follow(lines[came]);
+        await agreed.getByRole("button", { name: `收回：還沒加入的不能再加入（${asker.name}）` }).click();
+        await expect(agreed.locator(".said")).toHaveText("已收回，還沒加入的不能再加入。");
+        await expect(agreed.locator(".item")).toHaveCount(0);
+        await late(lines[missed]);
+        await asker.receive((message) => message.text.includes(missed) && /have not come/.test(message.text), { what: "who has not come" });
+        equal((await ana.web.get(`/groups/${group.id}`)).members.some((member) => member.id === helper.id), true, "who came stays");
+
+        const slow = s.label("Slow");
+        await ask(slow);
+        await card(page, asker.name).getByRole("button", { name: `同意 ${asker.name} 帶進新的 agent` }).click();
+        lines = await asker.invitations();
+        const [open] = (await ana.web.get("/todo")).invites;
+        await hook.inviteTimeUp(open.id);
+        await expect(agreed.locator(".item")).toContainText(`時間到了，${slow} 沒有加入。還需要的話，請 ${asker.name} 再問一次。`);
+        await late(lines[slow]);
+        await agreed.getByRole("button", { name: `知道了：${asker.name} 的要求已結束` }).click();
+        await expect(agreed).toHaveCount(0);
       },
     },
   ],

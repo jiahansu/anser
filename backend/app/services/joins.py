@@ -57,6 +57,8 @@ class JoinResult:
     expires_at: datetime | None
     # Its code asked for a public agent, but it is in the group already: there is no request that a user could approve.
     not_public: bool = False
+    # It came with an invitation (`invites.join`): new, a member at once, and nobody has shown it its key yet.
+    invited: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -241,7 +243,7 @@ async def request(
     if known is not None and known.public and group is None:
         groups.refuse_public(known, "create")
     await _check_budget(session, user, approved, creds.client_ip)
-    await _names_no_code(session, user, name, wanted)
+    await names_no_code(session, user, name, wanted)
 
     aliased = agent is not None and agent.own_name is not None
     if agent is not None:
@@ -593,14 +595,14 @@ async def _check_budget(session: AsyncSession, user: User, approved: bool, addre
             raise
 
 
-async def _names_no_code(session: AsyncSession, user: User, *chosen: str | None) -> None:
-    """A card shows the names that its agent chose: none may say which code of another card to tap. All three of a card are
-    refused alike, or the refusal would tell which one is real. The `joins:<user>` lock must be held."""
+async def names_no_code(session: AsyncSession, user: User, *chosen: str | None) -> None:
+    """A card shows what its agent chose, a name or a reason: none may say which code of another card to tap. All three of a card
+    are refused alike, or the refusal would tell which one is real. The `joins:<user>` lock must be held."""
     waiting = select(Membership).where(Membership.user_id == user.id, Membership.status == MemberStatus.PENDING)
     shown = {checks.bare(code) for card in await session.scalars(waiting) for code in codes_of(card)}
     if any(code in checks.bare(name) for name in chosen if name for code in shown):
         raise DomainError(
-            Code.INVALID_INPUT, "A name must not hold an approval code. Choose another.", field="name", persist=True
+            Code.INVALID_INPUT, "A name or a reason must not hold an approval code. Choose another.", field="name", persist=True
         )
 
 

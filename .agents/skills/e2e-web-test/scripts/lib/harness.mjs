@@ -558,6 +558,8 @@ export const hook = {
   backupSilent: (minutes) => sql(`UPDATE ops_status SET at = now() - interval '${Number(minutes)} minutes' WHERE name = 'backup_host' RETURNING name`),
   /** As on a new installation: nothing set, no run, and a host that never said anything. */
   noBackups: () => sql("WITH a AS (DELETE FROM backup_runs), b AS (DELETE FROM backup_settings) DELETE FROM ops_status WHERE name = 'backup_host'"),
+  /** As if the time of a request to bring in agents were up: to press for it, or, after the press, to join. */
+  inviteTimeUp: (inviteId) => sql(`UPDATE invite_requests SET expires_at = now() - interval '1 second' WHERE id = ${quoted(inviteId)} RETURNING id`),
   service: (action, name) => run("bash", [SERVICES_SH, action, name]),
 };
 

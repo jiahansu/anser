@@ -3,11 +3,12 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { I18nT } from 'vue-i18n'
 import { ApiError, errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
-import type { GroupDetail, GroupOut, JoinOut, QuestionOut, UserOut } from '../api/types.ts'
+import type { GroupDetail, GroupOut, InviteOut, JoinOut, QuestionOut, UserOut } from '../api/types.ts'
 import ActionRow from '../components/ActionRow.ts'
 import AppAvatar from '../components/AppAvatar.vue'
 import AppIcon from '../components/AppIcon.vue'
 import FailedNote from '../components/FailedNote.vue'
+import InviteCard from '../components/InviteCard.vue'
 import KickDialog, { type KickTarget } from '../components/KickDialog.vue'
 import OnlineStatus from '../components/OnlineStatus.vue'
 import PaneHeader from '../components/PaneHeader.vue'
@@ -30,7 +31,7 @@ const now = useNow()
 const todo = computed(() => chats.todo)
 const loadError = ref('')
 /** Result line per section, kept after its item is gone. */
-const said = reactive({ joins: '', questions: '', users: '', groups: '', offline: '' })
+const said = reactive({ joins: '', invites: '', questions: '', users: '', groups: '', offline: '' })
 /** The group that a result line names: the line goes with it. */
 const told = new Map<keyof typeof said, string | undefined>()
 /** The result line is about a rejected new agent, which only a holder of the connect code can have sent. */
@@ -112,15 +113,59 @@ function reject(join: JoinOut): Promise<void> {
     return t('todo.joins.rejected', { name: join.agent.name })
   })
 }
-async function understood(id: string): Promise<void> {
+async function understood(id: string, of: 'joins' | 'invites' = 'joins'): Promise<void> {
   rejected.delete(id)
+  over.delete(id)
   await nextTick()
-  ;(document.getElementById('t-joins') ?? document.querySelector<HTMLElement>('.main .pane-head h2'))?.focus()
+  ;(document.getElementById(`t-${of}`) ?? document.querySelector<HTMLElement>('.main .pane-head h2'))?.focus()
 }
 /** How long ago it was asked, and how long it still waits. */
 const times = (join: JoinOut) => t('todo.joins.times', { since: duration(now.value.getTime() - Date.parse(join.requested_at)), left: duration(Date.parse(join.expires_at) - now.value.getTime()) })
 /** Another network than the browser's is a warning; an unknown one is not. */
 const elsewhere = (join: JoinOut) => join.same_network === false
+
+/* --- an agent that wants to bring in others --- */
+
+/** Those that ended while this page showed them: each stays until the user has read what became of it. */
+const over = reactive(new Map<string, { invite: InviteOut; how: 'undecided' | 'late' | 'withdrawn' }>())
+/** Ended by a press here: the result line says so. */
+const settled = new Set<string>()
+const asking = computed(() => todo.value?.invites.filter((invite) => invite.status === 'pending') ?? [])
+/** The user agreed, and not all have come. */
+const coming = computed(() => todo.value?.invites.filter((invite) => invite.status !== 'pending') ?? [])
+/** The card itself says what comes now, so it gets the focus instead of a result line. */
+async function approveInvite(invite: InviteOut): Promise<void> {
+  // Of an earlier request: it would stand there as if it were said of this one.
+  said.invites = ''
+  await act('joins', invite.id, () => api.approveInvite(invite.id), '', invite.group.id)
+  if (!failed.has(invite.id)) document.getElementById(`item-${invite.id}`)?.focus()
+}
+function endInvite(section: 'joins' | 'invites', invite: InviteOut, run: (id: string) => Promise<unknown>, done: string): Promise<void> {
+  return act(section, invite.id, async () => {
+    settled.add(invite.id)
+    await run(invite.id).catch((reason: unknown) => {
+      settled.delete(invite.id)
+      throw reason
+    })
+  }, done, invite.group.id)
+}
+watch(
+  () => todo.value?.invites,
+  async (now, before) => {
+    for (const was of before ?? []) {
+      if (settled.has(was.id) || now?.some((invite) => invite.id === was.id) || gone(was.group.id)) continue
+      const invite = await api.inviteRequest(was.id).catch(() => null)
+      if (!invite || invite.status === 'pending' || invite.status === 'approved' || gone(was.group.id)) continue
+      // Decided on another page: that one said it.
+      if (invite.status === 'rejected') continue
+      if (invite.status !== 'done') over.set(was.id, { invite, how: invite.status === 'withdrawn' ? 'withdrawn' : was.status === 'pending' ? 'undecided' : 'late' })
+      else {
+        said.invites = t('todo.invites.all', { names: list(invite.invited.map((one) => one.name)), group: invite.group.name })
+        told.set('invites', invite.group.id)
+      }
+    }
+  },
+)
 
 function decideUser(user: UserOut, approve: boolean): Promise<void> {
   return act(
@@ -185,8 +230,10 @@ function keepFocus(name = 'questions'): void {
 onLost((gid) => {
   keepFocus()
   keepFocus('joins')
+  keepFocus('invites')
   keepFocus('groups')
   for (const [id, { join }] of rejected) if (join.group?.id === gid) rejected.delete(id)
+  for (const [id, { invite }] of over) if (invite.group.id === gid) over.delete(id)
   for (const [section, named] of told) if (named === gid) said[section] = ''
 })
 const questions = computed(() => {
@@ -244,7 +291,7 @@ async function settle(done: string): Promise<void> {
 }
 
 const groupItems = computed(() => (todo.value ? todo.value.paused_groups.length + leadItems.value.length : 0))
-const nothing = computed(() => todo.value && !chats.count && !kept.size && !rejected.size && !Object.values(said).some(Boolean))
+const nothing = computed(() => todo.value && !chats.count && !todo.value.invites.length && !over.size && !kept.size && !rejected.size && !Object.values(said).some(Boolean))
 </script>
 
 <template>
@@ -257,7 +304,7 @@ const nothing = computed(() => todo.value && !chats.count && !kept.size && !reje
       <template v-if="todo">
         <p v-if="nothing" class="card">{{ t('todo.nothing') }}</p>
 
-        <section v-if="todo.joins.length || rejected.size || said.joins" class="card" aria-labelledby="t-joins">
+        <section v-if="todo.joins.length || asking.length || rejected.size || said.joins" class="card" aria-labelledby="t-joins">
           <h3 id="t-joins" tabindex="-1">{{ t('todo.joins.title') }}</h3>
           <div v-for="[id, { join, code }] in rejected" :id="`rejected-${id}`" :key="`r:${id}`" class="stack item" tabindex="-1" role="alert">
             <div class="row">
@@ -332,10 +379,40 @@ const nothing = computed(() => todo.value && !chats.count && !kept.size && !reje
             </div>
             <p v-if="failed.get(join.id)" class="error small" role="alert">{{ failed.get(join.id) }}</p>
           </div>
+          <InviteCard
+            v-for="invite in asking"
+            :id="`item-${invite.id}`"
+            :key="invite.id"
+            class="item"
+            data-kind="invites"
+            :invite="invite"
+            :busy="busy.has(invite.id)"
+            :error="failed.get(invite.id)"
+            @approve="approveInvite(invite)"
+            @reject="endInvite('joins', invite, api.rejectInvite, t('todo.invites.rejected', { name: invite.agent.name }))"
+          />
           <p role="status" class="muted said">{{ said.joins }}</p>
           <I18nT v-if="said.joins && strangerRejected" keypath="todo.joins.stranger" tag="p" class="small" scope="global">
             <template #link><RouterLink :to="TO_CODE" class="link-btn inline">{{ t('todo.joins.strangerLink') }}</RouterLink></template>
           </I18nT>
+        </section>
+
+        <section v-if="coming.length || over.size || said.invites" class="card" aria-labelledby="t-invites">
+          <h3 id="t-invites" tabindex="-1">{{ t('todo.invites.title') }}</h3>
+          <InviteCard v-for="[id, { invite, how }] in over" :id="`over-${id}`" :key="`o:${id}`" class="item" :invite="invite" :over="how" role="alert" @understood="understood(id, 'invites')" />
+          <InviteCard
+            v-for="invite in coming"
+            :id="`item-${invite.id}`"
+            :key="invite.id"
+            class="item"
+            tabindex="-1"
+            data-kind="invites"
+            :invite="invite"
+            :busy="busy.has(invite.id)"
+            :error="failed.get(invite.id)"
+            @withdraw="endInvite('invites', invite, api.withdrawInvite, t('todo.invites.withdrawn'))"
+          />
+          <p role="status" class="muted said">{{ said.invites }}</p>
         </section>
 
         <section v-if="questions.length || said.questions" class="card" aria-labelledby="t-questions">

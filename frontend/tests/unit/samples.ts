@@ -136,6 +136,7 @@ export function join(over: Partial<JoinOut> = {}): JoinOut {
 }
 export const todo = (over: Partial<TodoOut> = {}): TodoOut => ({
   joins: [],
+  invites: [],
   questions: [],
   offline_agents: [],
   others_offline_count: 0,

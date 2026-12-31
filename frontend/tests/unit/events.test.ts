@@ -8,7 +8,7 @@ import { lineOf } from '../../src/lib/format.ts'
 
 /** What the agents got: stored, and sent beside the event. */
 const STORED = 'English from the server.'
-const NOTHING = { group: null, agent: null, old_name: null, lead: null, person: null, by: null, reason: null, limit: null, days: null }
+const NOTHING = { group: null, agent: null, old_name: null, lead: null, person: null, by: null, reason: null, limit: null, days: null, inviter: null, names: null }
 const event = (type: SystemEvent['type'], facts: Partial<SystemEvent> = {}): SystemEvent => ({ type, ...NOTHING, group: 'API v2', ...facts })
 
 const TAIL_ZH = '，已通知全群組。恢復之前 agent 不能互傳訊息，但仍可傳訊息給使用者。'
@@ -16,6 +16,13 @@ const TAIL_EN = ' The whole group was notified. Until it is resumed, agents cann
 /** Event, zh-TW, English. */
 const CASES: [SystemEvent, string, string][] = [
   [event('joined', { agent: 'codex-1', by: 'lin' }), 'codex-1 已加入「API v2」（lin 核准）。', 'codex-1 joined “API v2” (approved by lin).'],
+  [event('joined', { agent: 'tests', by: 'lin', inviter: 'codex-1' }), 'codex-1 把 tests 帶進「API v2」（lin 同意）。', 'codex-1 brought tests into “API v2” (lin agreed).'],
+  [event('invites_approved', { names: 'tests, docs', by: 'lin' }), 'lin 同意帶 tests, docs 進「API v2」。', 'lin agreed to bring tests, docs into “API v2”.'],
+  [event('invites_approved', { group: null, names: 'tests', by: 'lin' }), 'lin 同意帶 tests 進群組。', 'lin agreed to bring tests into a group.'],
+  [event('invites_rejected', { names: 'tests' }), '已拒絕帶 tests 進群組。', 'The request to bring tests into a group was rejected.'],
+  [event('invites_ended', { names: 'tests', reason: 'undecided' }), '帶 tests 進群組的要求放太久，已失效。', 'The request to bring tests into a group has expired.'],
+  [event('invites_ended', { names: 'tests', reason: 'late' }), '時間到了，tests 沒有加入。', 'The time is over. tests did not join.'],
+  [event('invites_ended', { names: 'tests', reason: 'withdrawn' }), '帶 tests 進群組的要求已失效，它們沒有加入。', 'The request to bring tests into a group has ended. They did not join.'],
   [event('join_rejected'), '已拒絕加入「API v2」的申請。', 'The request to join “API v2” was rejected.'],
   [
     event('join_rejected', { reason: 'wrong_code' }),

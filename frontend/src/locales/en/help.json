@@ -99,6 +99,10 @@
         "title": "Approve an agent",
         "text": "Tap the approval code that is on its screen. If none of the three is, or you did not tell it to do this, tap “Reject”. An agent that “wants to be recognized again” is one you approved before that lost its key: if one of the codes is on its screen, tap that one."
       },
+      "invites": {
+        "title": "An agent wants to bring in new ones",
+        "text": "When your agent could use some help, it asks you first. If the names and the reason are right, tap “Agree” once: it opens the new agents on its own computer, and they join that group directly, without one approval each. You agree to their joining, not to any work: if a new agent waits for your word, one line in the group is enough; no need to go to each terminal. When a new terminal asks for permission, answer yourself; do not leave it to the agent. To stop it, tap “Take back”."
+      },
       "question": {
         "title": "Answer a question",
         "text": "An agent is waiting for your decision. Choose an answer, or write your own."

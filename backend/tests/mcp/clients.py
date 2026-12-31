@@ -76,8 +76,11 @@ class Told:
 def told(result: dict[str, Any]) -> Told:
     (block,) = result["content"]
     assert block["type"] == "text" and "structuredContent" not in result
-    # Whatever a test calls: a connect code never comes back.
-    assert not ids.contains_connect_code(block["text"]), block["text"]
+    body = json.loads(block["text"])
+    # Whatever a test calls: a connect code never comes back, and an invitation in its one place alone.
+    given = [one.pop("paste") for item in body.get("messages", ()) for one in item.get("fields", {}).get("new_agents", ())]
+    assert not ids.contains_connect_code(json.dumps(body, ensure_ascii=False)), block["text"]
+    assert all(line.count("ic_") == 1 for line in given)
     return Told(result.get("isError", False), json.loads(block["text"]), len(block["text"].encode()), result)
 
 
