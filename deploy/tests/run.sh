@@ -849,6 +849,8 @@ generations() { h 'ls anser/backups/here' | grep '^0' | xargs; }
 # A host with the stub's site on it, and in its database what a backup needs.
 site() { # group, third number of its network [options of docker run]
   local g=$1 net=$2 said; shift 2
+  # Another project of this machine may have these addresses: 130 further on, which no group asks for.
+  if grep -qF "10.213.$net." <<< "$(docker network ls -q | xargs docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' 2>/dev/null)"; then net=$((net + 130)); fi
   linux_host "$g" cron docker-compose.yml:deploy/tests/compose.stub.yml "$WORK/$g-src" "$@" || return 1
   stub_source "$SRC" && remote setup http://anser.example.com admin@example.com > /dev/null || return 1
   henv "NET_PREFIX=10.213.$net" "COMPOSE_PROJECT_NAME=$P"
