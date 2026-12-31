@@ -76,6 +76,8 @@ jobs:
           # The number of an image is that of its settings, which name every layer: the same here, in the file and in the registry.
           tested() { for one in amd64 arm64; do tar -xzOf "$1-$one.tar.gz" manifest.json | jq -r '.[0].Config' | grep -oE '[0-9a-f]{64}'; done | sort; }
           there() { docker buildx imagetools inspect --raw "$1" | jq -r '.manifests[].digest' | while read -r one; do docker buildx imagetools inspect --raw "${1%:*}@$one" | jq -r '.config.digest' | cut -d: -f2; done | sort; }
+          # The registry may not know yet what it took a second ago ("blob unknown").
+          again() { for wait in 10 30 0; do "$@" && return; sleep $wait; done; return 1; }
           for part in backend web; do
             name=$images-$part; [ "$(tested $part | wc -l)" = 2 ]
             if said=$(docker buildx imagetools inspect --raw "$name:$version" 2>&1); then
@@ -84,13 +86,13 @@ jobs:
             elif ! grep -qiE 'not found|unknown|denied|403 forbidden' <<< "$said"; then echo "::error::the registry does not say whether $name:$version is there: $said"; exit 1
             else
               for one in amd64 arm64; do
-                docker load -q -i "$part-$one.tar.gz"; docker tag "$name:$version" "$name:$version-$one"; docker push -q "$name:$version-$one"
+                docker load -q -i "$part-$one.tar.gz"; docker tag "$name:$version" "$name:$version-$one"; again docker push -q "$name:$version-$one"
               done
-              docker buildx imagetools create -t "$name:$version" "$name:$version-amd64" "$name:$version-arm64"
+              again docker buildx imagetools create -t "$name:$version" "$name:$version-amd64" "$name:$version-arm64"
               [ "$(there "$name:$version")" = "$(tested $part)" ] || { echo "::error::$name:$version is not what was tested"; exit 1; }
             fi
             # A mended older version does not take the place of a newer one.
-            [ "$version" != "$newest" ] || docker buildx imagetools create -t "$name:latest" "$name:$version"
+            [ "$version" != "$newest" ] || again docker buildx imagetools create -t "$name:latest" "$name:$version"
           done
 
   publish:
