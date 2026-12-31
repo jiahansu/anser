@@ -130,6 +130,15 @@ test.describe('the owner of a public group', () => {
         await mock.do('addMember', chen, open, agent)
       }
       await comes()
+      let silent = false
+      const answers: Promise<unknown>[] = []
+      if (!shown)
+        await page.route(`**/api/groups/${open}`, (route) => {
+          if (route.request().method() !== 'GET') return route.fallback()
+          if (silent) return route.abort()
+          answers.push(route.request().response())
+          return route.fallback()
+        })
       await page.goto(`/g/${open}/info`)
       await people(page).getByRole('checkbox', { name: '公開群組' }).click()
       await opened(page, `把「${WEB}」改回私人？`)
@@ -139,9 +148,9 @@ test.describe('the owner of a public group', () => {
       await mock.do('removeMember', chen, open, agent)
       await expect(both).toHaveCount(0)
 
-      // The page asks, and has no answer yet when the button is pressed.
-      const group = `**/api/groups/${open}`
-      if (!shown) await page.route(group, (route) => (route.request().method() === 'GET' ? route.abort() : route.fallback()))
+      // The page asks, and has no answer yet when the button is pressed; what it asked before is answered before they come.
+      silent = true
+      await Promise.all(answers)
       await comes()
       if (shown) await expect(both).toHaveCount(2)
       const confirm = dialog(page).getByRole('button', { name: '改回私人' })
