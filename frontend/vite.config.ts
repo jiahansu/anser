@@ -5,6 +5,7 @@ import { readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 import { mockServer } from './mock/server.ts'
+import { packageLicenses } from './scripts/licenses.ts'
 
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 const decoder = process.env.HEIC_DECODER === '1'
@@ -17,6 +18,7 @@ export default defineConfig(({ mode }) => ({
     vue({ script: { fs: { fileExists: (file) => !!statSync(file, { throwIfNoEntry: false })?.isFile(), readFile: (file) => readFileSync(file, 'utf8') } } }),
     // The catalogues are compiled here, and the compiler stays out of the bundle: the CSP allows none in the browser.
     VueI18nPlugin({ include: [at('./src/locales/**/*.json')], dropMessageCompiler: true, fullInstall: false }),
+    packageLicenses(),
     ...(mode === 'mock' ? [mockServer()] : []),
   ],
   // With HEIC_DECODER=1 the files are there: the web image compiles them; here `npm run build:heic` does.

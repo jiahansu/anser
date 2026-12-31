@@ -28,6 +28,8 @@ The skill `.agents/skills/backend-api-test/` runs them; `deploy/remote.sh code` 
 
 `scripts/services.sh ensure` builds `docker-compose.yml` plus `scripts/compose.apitest.yml` as project
 `anser-dev-apitest`, always from an empty database, and removes it again with `cleanup`.
+With `API_TEST_IMAGES=<version>` it builds nothing and runs the images that `deploy/images.sh build <version>` made; it refuses them
+unless they were made of the commit whose files are here. A release does this with the images it then publishes.
 
 | Part | What it is |
 |---|---|
@@ -573,6 +575,7 @@ Named so that nobody takes silence for coverage. Each has an in-process test wit
 | A connect code replaced while a `whoami` with it waits; a key link thrown away while its fetch waits | The order of two transactions cannot be forced over HTTP | `backend/tests/core/test_key_file.py` |
 | A backup itself: that one is made, copied, checked, dropped, restored | The host does it, not the hub | `deploy/tests/run.sh` |
 | The update to private groups: the list before it, the first start on the data of the release before, one that fails, a restored dump, the refused rollback | The stack is new and has no release before it | `deploy/tests/run.sh private`; `backend/tests/core/test_first_people.py` |
+| What a release publishes: what is in the images, what is refused, the Compose file in an empty folder, an older database, the commands of README.md and of OPERATIONS.md, "From ready-made images" | The images are the ones under test here; their content is no answer of the API | `deploy/tests/run.sh images` |
 | What a trial restore says of a dump that does not load | The host does it, not the hub | `deploy/tests/run.sh parts` |
 | "Back up now" by several at the same moment; words of the host that are not in the right form | Cannot be forced over HTTP; the host's statements send none | `backend/tests/core/test_backup.py` |
 | The connection limit of `/api/events` in nginx; Cloudflare's own rules | 100 streams need 20 accounts; Cloudflare is not part of the stack | `deploy/tests/run.sh nginx`; `deploy/DEPLOY.md` step 7 |

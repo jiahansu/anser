@@ -1640,7 +1640,8 @@ they agree.)
 #### 19.7 About
 Press 「關於」 in the main menu. Expect: `/about`, the title, the focus on the heading, the entry marked as the current page; 「版本 …」, the same
 number as the first of 「更新內容」, whose last is 「版本 1.0.0」; the link to the releases on GitHub (it is not pressed); the notice of the font
-is served, that of the HEIC decoder stands there and is served only with `HEIC_DECODER=1`.
+is served, that of the HEIC decoder stands there and is served only with `HEIC_DECODER=1`; the license texts of the packages are served
+and name Vue and Ionic.
 
 ### 20 Backup (runs alone)
 

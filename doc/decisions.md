@@ -102,6 +102,8 @@ is taken back, gets a row here in the same change. Rn = the label that `architec
 | 2026-12-31 | An agent that was brought in may bring in others, by the same way; every request needs the user's press | | |
 | 2026-12-31 | A public agent cannot ask for that, and one that turns public ends its requests | It does what strangers ask, and what it brings in would work with its user's rights | |
 | 2026-12-31 | The unused columns of the reminder for unattended groups get a default now and are dropped with the migration after | The version before still names them while `migrate` runs | Dropped with the next migration |
+| 2026-12-31 | Every release brings ready-made images of backend and page in GitHub's registry, for both processors, and one Compose file that uses them. They hold the public defaults: no logo, no HEIC decoder | Trying Anser needed the repository and a build | Images only from a build of one's own; still the way of `remote.sh` |
+| 2026-12-31 | What is pushed is what was tested, looked into and compared by id; a published version never changes its content | A public image cannot be taken back, and a second build is another one | |
 
 Decided and not built yet:
 

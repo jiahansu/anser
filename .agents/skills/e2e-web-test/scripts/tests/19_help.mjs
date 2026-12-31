@@ -291,6 +291,9 @@ export default {
         await expect(part(page, "notes-title").getByRole("link", { name: "在 GitHub 看完整的更新說明" })).toHaveAttribute("href", "https://github.com/jiahansu/anser/releases");
         await expect(main(page).getByRole("link", { name: /Noto Sans 字型授權/ })).toHaveAttribute("href", "/licenses/noto-sans.txt");
         equal((await page.request.get(`${BASE_URL}/licenses/noto-sans.txt`)).status(), 200, "the licence text is served");
+        const packages = main(page).getByRole("link", { name: "網頁所含套件的授權（開新分頁）" });
+        const texts = await (await page.request.get(BASE_URL + (await packages.getAttribute("href")))).text();
+        for (const name of ["vue", "@ionic/vue"]) assert(texts.includes(name), `the license texts name ${name}`);
         // Of the decoder only where there is one.
         const decoder = main(page).getByRole("link", { name: /^HEIC 解碼器授權/ });
         await expect(decoder).toHaveCount(process.env.HEIC_DECODER === "1" ? 1 : 0);

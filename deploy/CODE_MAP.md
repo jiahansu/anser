@@ -8,6 +8,7 @@
 - `backup_mount.sh` — the guard around a network mount that may hang; `backup_trial.sh` — the trial restore, inside its container
 - `backup_restore.txt`, `backup_restore_encrypted.txt` — `RESTORE.txt` of a backup: a restore by hand
 - `backup_hub.sql` — every statement of the backup job against the hub's database; its head says how to call it
+- `images.sh` — the public images of a release and their Compose file: build, look into, list; called by `release.yml`
 - `private.sh` — finds the untracked `private/` folder and the logo in it
 - `snapshot.sh` — version and tree ids of the files as they are, id of the logo; asked by `remote.sh code` and the live-stack test runners
 - `DEPLOY.md` — first installation: your steps and the host administrator's

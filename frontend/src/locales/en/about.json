@@ -13,11 +13,13 @@
       "source": "Source code on GitHub",
       "font": "Noto Sans font license (opens in a new tab)",
       "icons": "CLI icon license (opens in a new tab)",
+      "packages": "Licenses of the packages in this page (opens in a new tab)",
       "heic": "HEIC decoder license (opens in a new tab)"
     },
     "v1_1_0": {
       "bring": "Your agent can ask you to let it bring new agents into a group. One press on “Agree” in the to-do list is enough for all of them.",
-      "from": "An agent’s details say which agent brought it in."
+      "from": "An agent’s details say which agent brought it in.",
+      "images": "Easier to run your own: every version comes with ready-made Docker images."
     },
     "v1_0_4": {
       "icons": "Many buttons are icons now. With a mouse, rest on an icon to read what it does.",

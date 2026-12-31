@@ -19,6 +19,7 @@
 #   run.sh real          the real images: build, an agent's join, a public agent, a file, pages and CSP in Chromium, restore, crash
 #   run.sh heic          the web image without and with the decoder for HEIC pictures (some minutes, the first time)
 #   run.sh platforms     our three images, built and started once for linux/amd64 and once for linux/arm64
+#   run.sh images        the images and the Compose file that a release publishes: what is in them, what is refused, an older database
 #   run.sh <group>...    any of them
 #   SHOW=1 run.sh ...    also the checks that passed
 #   TIMES=1 run.sh ...   also how long each remote.sh command took
@@ -108,7 +109,7 @@ backup_lint() { # what the scripts of the backup must never do, by their text
 }
 lint() {
   local out f d=$WORK/lint cache
-  out=$(docker run -q --rm -v "$ROOT/deploy:/mnt:ro" koalaman/shellcheck:v0.12.0 -x remote.sh host.sh snapshot.sh private.sh backup.sh backup_due.sh backup_mount.sh backup_stage.sh \
+  out=$(docker run -q --rm -v "$ROOT/deploy:/mnt:ro" koalaman/shellcheck:v0.12.0 -x remote.sh host.sh snapshot.sh private.sh images.sh backup.sh backup_due.sh backup_mount.sh backup_stage.sh \
     backup_target.sh backup_trial.sh tests/run.sh tests/host/start.sh tests/host/docker.sh 2>&1); is "shellcheck" "" "$out"
   out=$(docker run -q --rm -v "$ROOT/.agents/skills/deploy/scripts:/mnt:ro" koalaman/shellcheck:v0.12.0 preflight.sh settings.sh zone_rules.sh 2>&1); is "shellcheck of the deploy skill" "" "$out"
   # shellcheck disable=SC2046
@@ -3259,6 +3260,87 @@ skill() {
   for name in "Microsoft" "Google" "Zone rules" "Tunnel"; do has "DEPLOY.md has: $name" "^### $name\$" "$(cat "$ROOT/deploy/DEPLOY.md")"; done
   for name in "A shared host" "Versions" "Renewing the Microsoft credential" "The first administrator's address was wrong" "When something is wrong"; do has "OPERATIONS.md has: $name" "^## $name\$" "$(cat "$ROOT/deploy/OPERATIONS.md")"; done
   while read -r _ name; do has "remote.sh has: $name" "^#   $name( |\$)" "$(cat "$ROOT/deploy/remote.sh")"; done < <(grep -ohE 'deploy/remote\.sh [a-z]+' "$s/SKILL.md" | sort -u)
+}
+
+# What a release publishes: the two images and the Compose file for a host without this repository.
+images() {
+  local p=$NAMES-images src=$WORK/images-src at=$WORK/images-host url=http://localhost:18193 me=admin@example.com out schema old
+  export ANSER_IMAGES=$p
+  clean $p; clean $p-bad; trap 'clean '$p'; clean '$p-bad EXIT
+  P=$p SRC=$src
+  whole_files; cp -R "$ROOT/LICENSE" "$ROOT/NOTICE" "$ROOT/.githooks" "$ROOT/.gitleaks.toml" "$src/"
+  has "nothing without a commit" 'not a git repository|not the top folder|no commit' "$("$src/deploy/images.sh" build 9.9.9 2>&1)"
+  commit "$src" > /dev/null
+  # Beside the files of the commit, as on the machine of somebody who runs a hub: what git ignores, and a logo of their own.
+  own_logo "$src"; echo ANSER_KEY_SECRET=beside > "$src/frontend/.env"; mkdir -p "$src/backend/.venv"; echo x > "$src/backend/.venv/x"
+  has "a version is three numbers" 'no version like' "$("$src/deploy/images.sh" build v9 2>&1)"
+  out=$("$src/deploy/images.sh" build 9.9.9 2>&1); ran "both images are built" 0 $? "$out"
+  out=$("$src/deploy/images.sh" check 9.9.9 2>&1); ran "nothing in them that must not be public" 0 $? "$out"
+  has "the logo was looked for" "^ok +both: this installation's logo" "$out"
+  echo x >> "$src/frontend/index.html"; has "files that are no commit are not built" 'not those of the commit' "$("$src/deploy/images.sh" build 9.9.9 2>&1)"; git -C "$src" checkout -q frontend/index.html
+
+  # The same with something in it that must not be: each is found.
+  mkdir "$WORK/bad"; cp "$src/private/brand/logo.png" "$WORK/bad/a.png"; echo '{"name": "Example Ltd.", "logo": "a.png", "width": 192}' > "$WORK/bad/brand.json"
+  { echo '-----BEGIN EC PRIVATE KEY-----'; openssl rand -base64 120; echo '-----END EC PRIVATE KEY-----'; } > "$WORK/bad/k.txt"
+  docker build -q -t $p-bad-web:9.9.9 -f - "$WORK/bad" > /dev/null <<END
+FROM $p-web:9.9.9
+USER root
+COPY a.png brand.json /usr/share/nginx/html/brand/
+COPY k.txt /usr/share/nginx/html/assets/k-12345678.js
+RUN echo x > /usr/share/nginx/html/assets/libheif-1.wasm; rm /usr/share/licenses/anser/NOTICE; echo x > /etc/nginx/.env
+LABEL org.opencontainers.image.revision=0 com.example.host=x
+END
+  docker build -q -t $p-bad-backend:9.9.9 -f - "$WORK/bad" > /dev/null <<END
+FROM $p-backend:9.9.9
+USER root
+ARG TOKEN=x
+ENV ANSER_KEY_SECRET=x
+RUN echo >> app/main.py; echo x > app/notes.txt; rm /opt/venv/lib/python3.13/site-packages/mcp-*.dist-info/licenses/LICENSE
+USER 10001
+END
+  out=$(ANSER_IMAGES=$p-bad "$src/deploy/images.sh" check 9.9.9 2>&1); is "with these it is refused" 1 $?
+  for old in 'backend: settings, all of them known' 'backend: a build argument in its history' 'backend: the files of the commit' 'backend: a license text of every package' "web: labels, all of them known" 'web: made of this commit' 'web: not for root' \
+    "web: the product's license and notice" "web: keys, settings, tools' folders" "web: the page's own files" 'web: brand/brand.json is another one' 'web: a logo' 'web: a decoder for HEIC' "both: this installation's logo" 'web: secrets'; do has "found: $old" "^FAIL $old" "$out"; done
+
+  # A folder with two files, and nothing of the repository: the commands of README.md as they stand there, but for the address the file comes
+  # from, the port and the name. In the environment stands what this machine needs for a second one beside others.
+  export COMPOSE_PROJECT_NAME=$p WEB_PORT=18193 NET_PREFIX=10.213.193
+  mkdir "$at"; "$src/deploy/images.sh" compose 9.9.9 > "$WORK/compose.yaml"; is "the Compose file is made" 0 $?
+  told() { python3 -c 'import re, sys; print(re.findall(r"^```sh\n(.*?)^```", open(sys.argv[1]).read().split("\n## " + sys.argv[2] + "\n")[1], re.M | re.S)[int(sys.argv[3])], end="")' "$ROOT/$1" "$2" "$3" |
+    sed -E "s|^curl .*/compose\.yaml\$|cp '$WORK/compose.yaml' .|; s|localhost:18100|localhost:18193|; s|^mkdir anser \&\& cd anser\$|cd '$at'|"; }
+  out=$(told README.md 'Without this repository' 0); is "README.md: the first commands" "1 1 1" "$(grep -c '^cp ' <<< "$out") $(grep -c "^cd '" <<< "$out") $(grep -c 'docker compose up -d --wait$' <<< "$out")"
+  (set -e; cd "$at"; eval "${out// && docker compose up -d --wait/}"); is "write the settings" "600 5" "$(stat -c %a "$at/.env" 2>/dev/null || stat -f %Lp "$at/.env") $(grep -c = "$at/.env")"
+  there() { (cd "$at" && docker compose "$@" 2>&1); }
+  has "it asks for no image of this machine's making" "^$p-backend:9.9.9 $p-web:9.9.9\$" "$(there config --images | grep "$p" | sort | xargs)"
+  is "all but its images, the port and the logo is docker-compose.yml" "" "$(diff <(there config --format json | jq -S 'del(.services[].image, .services.web.ports, .services.web.volumes, .volumes.brand)') \
+    <(cd "$at" && docker compose --project-directory "$at" -f "$src/docker-compose.yml" config --format json 2>/dev/null | jq -S 'del(.services[].image, .services[].build, .services.web.volumes)'))"
+  # The database of the oldest version that this repository still knows; the new images find it.
+  old=; schema=$(printf '%s\n' "$ROOT"/backend/migrations/versions/[0-9]*.py | tail -n 1); schema=${schema##*/}; schema=${schema%%_*}
+  if git -C "$ROOT" cat-file -e "$OPEN^{commit}" 2>/dev/null; then
+    mkdir "$WORK/images-old"; git -C "$ROOT" archive "$OPEN" backend | tar -xf - -C "$WORK/images-old"; renamed "$WORK/images-old"
+    out=$(there up -d --wait db); ran "a database" 0 $? "$out"
+    docker build -q -t $p-old:1 "$WORK/images-old/backend" > /dev/null
+    out=$(docker run --rm --network ${p}_app -e ANSER_DATABASE_URL="postgresql+asyncpg://anser:$(sed -n s/^POSTGRES_PASSWORD=//p "$at/.env")@db:5432/anser" --env-file "$at/.env" $p-old:1 migrate 2>&1); ran "as $OPEN made it" 0 $? "$out"
+    old=$(db 'select version_num from alembic_version'); is "which is an older form than today's" yes "$([ -n "$old" ] && [ "$old" != "$schema" ] && echo yes || echo "$old")"
+    db "insert into users (email, display_name, status, is_admin, connect_tag) values ('early@example.com', 'Early', 'active', false, 'early')"; is "with somebody in it" 1 "$(db "select count(*) from users where email = 'early@example.com'")"
+  else echo "skip the upgrade of an older database: this copy of the repository does not have $OPEN"; fi
+  out=$( (eval "$(told README.md 'Without this repository' 0 | sed -n "/^cd /p; \$p")") 2>&1); ran "and start it" 0 $? "$out"
+  is "the database has today's form" "$schema" "$(db 'select version_num from alembic_version')"
+  [ -z "$old" ] || is "and who was in it" 1 "$(db "select count(*) from users where email = 'early@example.com'")"
+  has "the page" '<div id="app"' "$(curl -s -m 10 $url/)"; is "without a logo" '{}' "$(curl -s -m 10 $url/brand/brand.json)"
+  is "somebody signs in" 204 "$(curl -s -m 10 -o /dev/null -w '%{http_code}' -H 'X-Anser: 1' -H 'Content-Type: application/json' -d '{"email":"'$me'"}' $url/api/auth/dev)"
+  is "only this machine reaches it" 127.0.0.1 "$(docker inspect -f '{{(index (index .NetworkSettings.Ports "8080/tcp") 0).HostIp}}' "$(cid web)")"
+  # A logo of their own: a folder, named in .env.
+  cp -R "$src/private/brand" "$at/logo"; echo BRAND_DIR=./logo >> "$at/.env"
+  out=$(there up -d --wait); ran "with a logo" 0 $? "$out"; has "it is shown" 'Example Ltd' "$(curl -s -m 10 $url/brand/brand.json)"
+  # The commands for an update, here to the same version, and those that load the backup: with what came after it gone.
+  out=$( (set -e; cd "$at"; eval "$(told README.md 'Without this repository' 1)") 2>&1); ran "README.md: the backup and the update" 0 $? "$out"
+  mv "$at/before.dump" "$at/anser.dump"; is "the page's logo stayed" 1 "$(curl -s -m 10 $url/brand/brand.json | grep -c 'Example Ltd')"
+  db "update users set display_name = 'Later' where email = '$me'"
+  out=$( (set -e -o pipefail; cd "$at"; eval "$(told deploy/OPERATIONS.md 'From ready-made images' 0 | sed "s|^curl [^|]*||; s|^ *. sed -n|sed -n|; s|/p\" . sed|/p\" '$ROOT/deploy/host.sh' \| sed|")") 2>&1); ran "OPERATIONS.md: the backup is loaded" 0 $? "$out"
+  is "what came after it is gone, nobody is signed in" "0 0" "$(db "select count(*) from users where display_name = 'Later'") $(db 'select count(*) from web_sessions')"
+  is "and no key is given out twice" 1 "$(db "select count(*) from users where email = '$me' and connect_epoch > extract(epoch from now()) - 600")"
+  there --profile '*' down -v > /dev/null
 }
 
 # The host builds for its own processor, whichever of the two it has: here each image once for both.

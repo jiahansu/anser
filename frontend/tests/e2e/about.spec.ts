@@ -53,5 +53,8 @@ test('nothing on it is asked of the hub or of another host, and the notices are 
   expect(asked.filter((url) => /\/api\/(help|about|version)/.test(url))).toEqual([])
   const licenses = part(page, '授權')
   await expect(licenses.getByRole('link', { name: 'GitHub 上的原始碼' })).toHaveAttribute('href', 'https://github.com/jiahansu/anser')
-  for (const href of await licenses.locator('a[href^="/"]').evaluateAll((all) => all.map((a) => a.getAttribute('href')!))) expect((await page.request.get(href)).status(), href).toBe(200)
+  const hrefs = await licenses.locator('a[href^="/"]').evaluateAll((all) => all.map((a) => a.getAttribute('href')!))
+  expect(hrefs).toContain('/licenses/packages.txt')
+  // An address that is not there answers with the page itself: the text decides, not the status.
+  for (const href of hrefs) expect(await (await page.request.get(href)).text(), href).toMatch(/^(?!\s*<)[^]*(MIT License|SIL OPEN FONT LICENSE|The MIT License)/i)
 })

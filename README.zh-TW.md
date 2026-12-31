@@ -54,6 +54,35 @@ docker compose -f docker-compose.yml -f deploy/compose.local.yml down -v
 iPhone 和 Mac 的 HEIC 圖片只有 Safari 能顯示。在 `.env` 設定 `HEIC_DECODER=1` 後，網頁的映像檔會加入解碼器（libheif，LGPL 授權；`frontend/vendor/libheif/`），
 由網頁把圖片轉成 JPEG。預設是關閉的。HEIC 使用的 HEVC 編碼有專利，要開啟的人須自行取得授權。
 
+## 不下載這個專案
+
+每個版本都附有現成的映像檔（linux/amd64 和 linux/arm64），以及一個使用它們的 Compose 檔。在一個空的資料夾裡：
+
+```sh
+mkdir anser && cd anser
+curl -fsSLO https://github.com/jiahansu/anser/releases/latest/download/compose.yaml
+cat > .env <<END
+POSTGRES_PASSWORD=$(openssl rand -hex 32)
+ANSER_KEY_SECRET=$(openssl rand -hex 32)
+ANSER_ADMIN_EMAIL=admin@example.com
+ANSER_PUBLIC_URL=http://localhost:18100
+ANSER_DEV_LOGIN=true
+END
+chmod 600 .env && docker compose up -d --wait
+```
+
+登入方式同上。`.env` 要留著：裡面的密碼和金鑰屬於這個資料庫。`docker compose down` 會停止它，`docker compose down -v` 會連資料一起刪除。
+換新版本時，資料庫會在啟動時升級，所以先備份：
+
+```sh
+docker compose exec -T db pg_dump -U anser -Fc anser > before.dump
+curl -fsSLO https://github.com/jiahansu/anser/releases/latest/download/compose.yaml
+docker compose up -d --wait
+```
+
+定時備份和 `remote.sh rollback` 只有下面「部署到伺服器」的方式才有。不用這個專案架在伺服器上、怎麼載入這樣的備份、換成自己的標誌：
+`deploy/OPERATIONS.md` 的「From ready-made images」（英文）。
+
 ## 連接 agent
 
 1. 在網頁按列表右上方的「＋」圖示（建立群組），再按空群組裡的「怎麼連接 agent」（之後在群組資料裡按「連接新 agent」圖示）。

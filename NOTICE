@@ -20,4 +20,5 @@ Material of others that a build adds:
 - The image of the web page holds the fonts Noto Sans TC and Noto Sans SC, SIL Open Font License 1.1. Text: frontend/public/licenses/noto-sans.txt.
 - Only with HEIC_DECODER=1: libheif and libde265, GNU Lesser General Public License 3.0. Whose they are, where the source is and how to put a build of
   your own in their place: frontend/vendor/libheif/NOTICE.txt; the licences: LICENSES.txt beside it.
-- Packages of npm and PyPI under licences of their own, named in frontend/package-lock.json and backend/uv.lock.
+- Packages of npm and PyPI under licences of their own, named in frontend/package-lock.json and backend/uv.lock. Their texts: licenses/packages.txt of
+  the built page (frontend/scripts/licenses.ts), and the folder of each Python package in the image of the backend.

@@ -732,6 +732,33 @@ In both cases, at the end: the wrong account is on **disabled** on the page "Use
 | `Pool overlaps with other one` | Another Docker network has our addresses: set `NET_PREFIX` in `.env`. `check` and `up` find this before anything is started |
 | `ANSER_DEV_LOGIN and TUNNEL_TOKEN are both set` | The developer sign-in was left in `.env`. Remove that line |
 
+## From ready-made images
+
+A release on GitHub has a `compose.yaml` that runs its two images from GitHub's registry, without this repository (README.md, "Without this
+repository"). It is `docker-compose.yml` with four differences: the images have fixed names, the page has a port on `127.0.0.1` (`WEB_PORT`, 18100),
+a hub without a logo needs no folder for one, and the tool that encrypts backups is not in it. `remote.sh`, its gate, its scheduled backups and its
+rollback do not work with it, and the page `/me/backup` has no effect.
+
+- **On a server:** the settings of `.env.example` of the same version go into `.env`, without `ANSER_DEV_LOGIN`. The tunnel, the sign-in and the rules
+  at Cloudflare: DEPLOY.md. With `TUNNEL_TOKEN` in `.env` start it with `docker compose --profile tunnel up -d --wait`.
+- **A certificate or client secret of a sign-in** lies in `secrets/` beside `compose.yaml`: `mkdir -m 750 secrets` before the first start, the files in it
+  with mode 640, and `ANSER_HOST_GID=<number that "id -g" prints>` in `.env`.
+- **A logo of your own:** a folder as in "A logo of your own", readable for everybody, and `BRAND_DIR=./<folder>` in `.env`.
+- **Which version:** `latest` in the registry is the newest release. `compose.yaml` names its version in full, so nothing changes until you put a new file there.
+- **Backup:** `docker compose exec -T db pg_dump -U anser -Fc anser > anser.dump`. Keep `.env` with it, never only beside it on the same disk.
+- **Going back, or loading a backup.** An older version does not run on an upgraded database: put its `compose.yaml` back and load the dump made with it. Everything
+  since that dump is lost, and access that was taken away since is back ("A restore"). The last statements end every browser session, keep keys and codes
+  from being given out twice and make public groups private; they are in this repository, so fetch the file first:
+
+```sh
+curl -fsSL https://github.com/jiahansu/anser/raw/main/deploy/host.sh | sed -n "/^unrepeat_sql()/,/^SQL\$/p" | sed '1,2d;$d' > after.sql
+docker compose stop web backend
+docker compose exec -T db sh -c 'dropdb -U anser --force anser && createdb -U anser -T template0 anser'
+docker compose exec -T db pg_restore -U anser -d anser --no-owner --exit-on-error --single-transaction < anser.dump
+docker compose exec -T db psql -qtAX -v ON_ERROR_STOP=1 -U anser -d anser < after.sql
+docker compose up -d --wait
+```
+
 ## Local run
 
 For development on your own machine, without the tunnel and Microsoft. `deploy/compose.local.yml` adds the one host port, which

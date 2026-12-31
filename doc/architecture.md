@@ -1162,6 +1162,14 @@ are logged without parameters.
   returns to them and restores the dump made by that `up`, and says how old both are before it asks. Images are built only with
   10 GB free where Docker keeps its data, else nothing is changed. An `up` of the version that already ran which does not become
   healthy points to `.env` and the host, not to `rollback`. `status` prints the version.
+- **Public images (decision):** a tag `v<version>` publishes the backend's and the page's image for linux/amd64 and linux/arm64 in GitHub's registry
+  under `<version>` and `latest`, and with the release a `compose.yaml` that runs them without this repository. `deploy/images.sh` builds them from the
+  files of the commit alone, with the unchanged Dockerfiles and the public defaults: no logo, no HEIC decoder. It then reads the finished
+  images and refuses every setting, label, build argument or file that is not on its list, and any key or name of an installation. The backend
+  API test runs on these images, for each processor on a machine of that kind; what is pushed are the tested ones, compared by their ids, never built again. The job that runs the
+  project's code cannot write; the one that pushes runs none of it. A version that is in the registry is never replaced by another content; `latest` moves
+  with the highest version only. `compose.yaml` is made out of `docker-compose.yml` at the release, never kept as a file. `remote.sh` has no part in this: a
+  host that it serves builds its own images.
 - **The update to private groups.** The migration makes empty tables; the first start of the new release fills them before it
   answers, once, whole or not at all (section 2). Before it, `remote.sh people` builds the new image and has it ask the running
   database the same question, `READ ONLY`: names of groups, names and addresses of people go into a file on the host that only the
@@ -1469,4 +1477,5 @@ holds: above 150,000 a warning, above 220,000 no start. A whole run holds a lock
 - **`/about`** beside it in the menus: the version that runs, every version with its day and what people at the page notice of it, the license,
   the source and the notices of others' work. All of it ships with the page; nothing is asked of the hub or of GitHub. The list is
   `frontend/src/lib/versions.ts`, its texts are in the catalogues. A version gets its entry in the commit that is released; the release job
-  refuses a tag that is not the number of the first entry.
+  refuses a tag that is not the number of the first entry. The build writes the license text of every npm package whose code is in the page
+  into `licenses/packages.txt`, and stops when one has none.

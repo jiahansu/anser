@@ -1,6 +1,7 @@
-# A release: an annotated tag on a commit of main that ci.yml has passed; its text is the text of the release's page. Runs the backend
-# API test on it and puts the result there. Started by hand it only runs the test. "remote.sh code" takes that folder like one of its own: it compares files, not machines (deploy/OPERATIONS.md, "Another
-# checkout deploys than the one that tested"). The job that runs the project's code cannot write; the one that can runs none of it.
+# A release: an annotated tag on a commit of main that ci.yml has passed; its text is the text of the release's page. Builds the two images
+# for both processors, looks into them, runs the backend API test on them, and publishes those very images, a Compose file for them and the
+# test's evidence. Started by hand it publishes nothing. "remote.sh code" takes the evidence like its own: it compares files, not machines (deploy/OPERATIONS.md, "Another
+# checkout deploys than the one that tested"). The job that runs the project's code cannot write; the two that can run none of it, and each writes in one place.
 name: release
 on:
   push:
@@ -12,8 +13,9 @@ concurrency:
 
 jobs:
   test:
-    name: Backend API test
-    runs-on: ubuntu-24.04
+    name: Images and backend API test, ${{ matrix.processor }}
+    strategy: { matrix: { include: [{ processor: amd64, on: ubuntu-24.04 }, { processor: arm64, on: ubuntu-24.04-arm }] } }
+    runs-on: ${{ matrix.on }}
     timeout-minutes: 40
     permissions: { contents: read, actions: read }
     steps:
@@ -29,15 +31,70 @@ jobs:
           page=$(grep -om1 "version: '[0-9.]*'" frontend/src/lib/versions.ts | tr -dc 0-9.)
           [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" = "v$page" ] || { echo "::error::the page \"About\" says $page"; exit 1; }
           [ "$passed" -gt 0 ] || { echo "::error::ci.yml has not passed on this commit: wait for it, then run this job again"; exit 1; }
-      - run: python3 .agents/skills/backend-api-test/scripts/run_api_tests.py
+          echo "VERSION=$page" >> "$GITHUB_ENV"
+          echo "ANSER_IMAGES=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - name: gitleaks 8.30.1
+        env: { X64: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb, ARM64: e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080 }
+        run: |
+          kind=$([ "$(uname -m)" = x86_64 ] && echo x64 || echo arm64); sum=$([ "$kind" = x64 ] && echo "$X64" || echo "$ARM64")
+          curl -fsSL -o /tmp/gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_$kind.tar.gz"
+          echo "$sum  /tmp/gitleaks.tar.gz" | sha256sum -c
+          sudo tar -xzf /tmp/gitleaks.tar.gz -C /usr/local/bin gitleaks
+      - run: deploy/images.sh build "$VERSION"
+      - run: deploy/images.sh check "$VERSION"
+      - run: API_TEST_IMAGES=$VERSION python3 .agents/skills/backend-api-test/scripts/run_api_tests.py
       - run: tar -czf api_test.tar.gz api_test
         if: always() && hashFiles('api_test/**') != '' # nothing there: the test never began
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && hashFiles('api_test.tar.gz') != ''
-        with: { name: api_test, path: api_test.tar.gz, if-no-files-found: error }
+        with: { name: "api_test${{ matrix.processor != 'amd64' && format('_{0}', matrix.processor) || '' }}", path: api_test.tar.gz, if-no-files-found: error }
+      - name: What was tested, for the job that pushes it
+        run: |
+          mkdir images
+          for part in backend web; do docker save "$ANSER_IMAGES-$part:$VERSION" | gzip -1 > "images/$part-${{ matrix.processor }}.tar.gz"; done
+          [ ${{ matrix.processor }} != amd64 ] || deploy/images.sh compose "$VERSION" > images/compose.yaml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "images-${{ matrix.processor }}", path: images, if-no-files-found: error, retention-days: 7, compression-level: 0 }
+
+  push:
+    name: Push the tested images
+    needs: test
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: { contents: read, packages: write }
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: images-*, merge-multiple: true }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: One name for both processors; a version that is there stays as it is
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          images=ghcr.io/${GITHUB_REPOSITORY,,} version=${GITHUB_REF_NAME#v}
+          newest=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref' | sed -n 's|^refs/tags/v\([0-9.]*\)$|\1|p' | sort -V | tail -n 1)
+          # The number of an image is that of its settings, which name every layer: the same here, in the file and in the registry.
+          tested() { for one in amd64 arm64; do tar -xzOf "$1-$one.tar.gz" manifest.json | jq -r '.[0].Config' | grep -oE '[0-9a-f]{64}'; done | sort; }
+          there() { docker buildx imagetools inspect --raw "$1" | jq -r '.manifests[].digest' | while read -r one; do docker buildx imagetools inspect --raw "${1%:*}@$one" | jq -r '.config.digest' | cut -d: -f2; done | sort; }
+          for part in backend web; do
+            name=$images-$part; [ "$(tested $part | wc -l)" = 2 ]
+            if said=$(docker buildx imagetools inspect --raw "$name:$version" 2>&1); then
+              [ "$(there "$name:$version")" = "$(tested $part)" ] || { echo "::error::$name:$version is there already, and is another one"; exit 1; }
+            # So the registry answers for a name it does not know. Any other trouble does not mean that the version is free.
+            elif ! grep -qiE 'not found|unknown|denied|403 forbidden' <<< "$said"; then echo "::error::the registry does not say whether $name:$version is there: $said"; exit 1
+            else
+              for one in amd64 arm64; do
+                docker load -q -i "$part-$one.tar.gz"; docker tag "$name:$version" "$name:$version-$one"; docker push -q "$name:$version-$one"
+              done
+              docker buildx imagetools create -t "$name:$version" "$name:$version-amd64" "$name:$version-arm64"
+              [ "$(there "$name:$version")" = "$(tested $part)" ] || { echo "::error::$name:$version is not what was tested"; exit 1; }
+            fi
+            # A mended older version does not take the place of a newer one.
+            [ "$version" != "$newest" ] || docker buildx imagetools create -t "$name:latest" "$name:$version"
+          done
 
   publish:
-    needs: test
+    needs: [test, push]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -45,8 +102,10 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: api_test }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: images-amd64 }
       - name: The release's page
         env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", TAG: "${{ github.ref_name }}" }
         run: |
           text=$(gh api "repos/$GH_REPO/git/tags/$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" --jq .message)
-          gh release create "$TAG" api_test.tar.gz --verify-tag --title "$TAG" --notes "$text"
+          gh release create "$TAG" api_test.tar.gz compose.yaml --verify-tag --title "$TAG" --notes "$text"

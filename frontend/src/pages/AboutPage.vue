@@ -50,6 +50,9 @@ const [current] = VERSIONS
           <li>
             <a href="/licenses/lobe-icons.txt" target="_blank" class="link-btn">{{ t('about.licenses.icons') }}</a>
           </li>
+          <li>
+            <a href="/licenses/packages.txt" target="_blank" class="link-btn">{{ t('about.licenses.packages') }}</a>
+          </li>
           <li v-if="decoder">
             <a :href="decoder.notice" target="_blank" class="link-btn">{{ t('about.licenses.heic') }}</a>
           </li>

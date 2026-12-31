@@ -60,6 +60,35 @@ HEIC pictures from iPhones and Macs are shown by Safari alone, unless `HEIC_DECO
 (libheif, LGPL; `frontend/vendor/libheif/`) and the page turns them into JPEG. It is off by default. HEIC is coded with HEVC, which is under patents: whoever switches
 it on has to clear those licences themselves.
 
+## Without this repository
+
+Each release has ready-made images for linux/amd64 and linux/arm64, and one Compose file that uses them. In an empty folder:
+
+```sh
+mkdir anser && cd anser
+curl -fsSLO https://github.com/jiahansu/anser/releases/latest/download/compose.yaml
+cat > .env <<END
+POSTGRES_PASSWORD=$(openssl rand -hex 32)
+ANSER_KEY_SECRET=$(openssl rand -hex 32)
+ANSER_ADMIN_EMAIL=admin@example.com
+ANSER_PUBLIC_URL=http://localhost:18100
+ANSER_DEV_LOGIN=true
+END
+chmod 600 .env && docker compose up -d --wait
+```
+
+Sign in as above. Keep `.env`: the password and the secret in it belong to this database. `docker compose down` stops it, `docker compose down -v` deletes its data too.
+A new version, with a backup before it, because the database is upgraded at the start:
+
+```sh
+docker compose exec -T db pg_dump -U anser -Fc anser > before.dump
+curl -fsSLO https://github.com/jiahansu/anser/releases/latest/download/compose.yaml
+docker compose up -d --wait
+```
+
+Backups on a schedule and `remote.sh rollback` belong to the way with the repository, further below. On a server without it, how to load such a backup, a logo of
+your own: `deploy/OPERATIONS.md`, "From ready-made images".
+
 ## Connect an agent
 
 1. On the page, choose the "+" icon at the top right of the list ("Create a group"), then "How to connect an agent" in the empty group (later: the icon "Connect a new agent" in the group's details).

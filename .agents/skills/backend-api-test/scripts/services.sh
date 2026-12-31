@@ -10,6 +10,8 @@
 #
 # API_TEST_PROJECT (anser-dev-apitest), API_TEST_PORT (18491), API_TEST_EDGE_PORT (18492), API_TEST_NET_PREFIX
 # (10.213.91), API_TEST_STATE (a folder under $TMPDIR: the generated settings lie there, never in the repository).
+# API_TEST_IMAGES=<version>: the images that "deploy/images.sh build <version>" made of these files, instead of building:
+# what a release publishes is what was tested.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../../../.." && pwd)
@@ -92,6 +94,19 @@ remove() {
   [ -z "$found" ] || echo "$found" | xargs docker rmi -f >/dev/null 2>&1 || true
 }
 
+ready_made() { # version and snapshot of the files: only images of this very commit, or the report would speak of others
+  local part image names
+  [ "$2" = "$("$ROOT/deploy/snapshot.sh" head)" ] || die "API_TEST_IMAGES: the files here are not those of a commit"
+  names=$("$ROOT/deploy/images.sh" names "$API_TEST_IMAGES") || die "API_TEST_IMAGES: $API_TEST_IMAGES"
+  for image in $names; do
+    part=${image%:*}; part=${part##*-}
+    [ "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image" 2>/dev/null)" = "$(git -C "$ROOT" rev-parse HEAD)" ] ||
+      die "$image is not here, or not of this commit: deploy/images.sh build $API_TEST_IMAGES"
+    docker tag "$image" "$P-$part:$1"
+  done
+  echo "-- $P runs $(xargs <<< "$names")" >&2
+}
+
 ensure() {
   local version snapshot brand port i
   [ -x "$ROOT/deploy/snapshot.sh" ] || die "deploy/snapshot.sh is missing"
@@ -105,8 +120,11 @@ ensure() {
     if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then die "port $port is taken: set API_TEST_PORT / API_TEST_EDGE_PORT"; fi
   done
   write_env "$version"
-  echo "-- building $P from $version (snapshot $snapshot)" >&2
-  compose build --quiet backend web >&2 || die "the images do not build"
+  if [ -n "${API_TEST_IMAGES:-}" ]; then ready_made "$version" "$snapshot"
+  else
+    echo "-- building $P from $version (snapshot $snapshot)" >&2
+    compose build --quiet backend web >&2 || die "the images do not build"
+  fi
   # Marked before the start, so that "cleanup" also removes a stack that never became healthy.
   printf 'project=%s\nversion=%s\nsnapshot=%s\nbrand=%s\nbase=http://127.0.0.1:%s\nedge=http://127.0.0.1:%s\nadmin=%s\nstarted=%s\n' \
     "$P" "$version" "$snapshot" "$brand" "$PORT" "$EDGE_PORT" "$ADMIN" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$FACTS"
