@@ -13,6 +13,7 @@ const tabs: { id: Tab; to: string; label: MessageKey; icon: IconName }[] = [
   { id: 'agents', to: '/agents', label: 'common.page.agents', icon: 'agents' },
   { id: 'log', to: '/log', label: 'shell.nav.log', icon: 'log' },
   { id: 'help', to: '/help', label: 'common.page.help', icon: 'question' },
+  { id: 'about', to: '/about', label: 'common.page.about', icon: 'info' },
   { id: 'me', to: '/me', label: 'common.page.account', icon: 'me' },
 ]
 </script>
@@ -97,8 +98,8 @@ const tabs: { id: Tab; to: string; label: MessageKey; icon: IconName }[] = [
     flex: 1 0 auto;
     min-width: 3.5rem;
   }
-  /* Five have room in one row at 320 px; a phone has this one in the account menu. */
-  .tab.help {
+  /* Five have room in one row at 320 px; a phone has these two in the account menu. */
+  .tab:is(.help, .about) {
     display: none;
   }
   .tab[aria-current] {

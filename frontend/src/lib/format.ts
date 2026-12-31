@@ -64,6 +64,9 @@ export function dayLabel(iso: string, now: Date): string {
 
 export const dayKey = (iso: string) => String(startOfDay(new Date(iso)))
 
+/** A day as numbers, always with its year. `day`: `YYYY-MM-DD`, the same day everywhere. */
+export const date = (day: string): string => t('time.list.otherYear', parts(new Date(`${day}T00:00`)))
+
 export function dateTime(iso: string): string {
   return t('time.dateTime', { ...parts(new Date(iso)), time: clock(iso) })
 }

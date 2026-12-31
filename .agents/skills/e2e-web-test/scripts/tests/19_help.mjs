@@ -4,7 +4,7 @@
 // YouTube's player is answered by the test (filmStandIn); the browser itself finds no other host (launchBrowser).
 "use strict";
 
-import { admin, assert, codeRow, equal, eventually, expect, fetchInPage, filmAsked, filmStandIn, info, main, rail, scenario, signInAs, signOut, DESKTOP } from "../lib/harness.mjs";
+import { admin, assert, codeRow, equal, eventually, expect, fetchInPage, filmAsked, filmStandIn, info, main, rail, scenario, signInAs, signOut, BASE_URL, DESKTOP } from "../lib/harness.mjs";
 
 const s = scenario("19");
 let ana;
@@ -34,7 +34,7 @@ async function leads(page, name) {
 
 export default {
   id: "19",
-  name: "Help page: the way in, the video, the links to the real pages, contents and addresses",
+  name: "Help page and About: the way in, the video, the links to the real pages, contents and addresses",
   video: "19_help.mp4",
 
   async setup() {
@@ -56,7 +56,7 @@ export default {
       name: "使用說明 in the main menu opens the page: eleven parts, what this is word for word, nothing asked of another host",
       async fn(page) {
         await signInAs(page, ana, "/chats");
-        equal(await rail(page).getByRole("link").allInnerTexts().then((texts) => texts.map((text) => text.trim().split("\n")[0])), ["對話", "待辦", "Agents", "紀錄", "使用說明", "帳號"], "the main menu");
+        equal(await rail(page).getByRole("link").allInnerTexts().then((texts) => texts.map((text) => text.trim().split("\n")[0])), ["對話", "待辦", "Agents", "紀錄", "使用說明", "關於", "帳號"], "the main menu");
         await rail(page).getByRole("link", { name: "使用說明" }).click();
         await expect(page).toHaveURL(/\/help$/);
         await expect(page).toHaveTitle(/^(\(\d+\) )?使用說明 \| 雁書$/);
@@ -274,6 +274,27 @@ export default {
         await expect(part(page, "groups").getByText("一個檔案最大 50 MB，最多保留 1 天，之後自動清除。", { exact: true })).toBeVisible();
         await expect(part(page, "ask").locator("p").first()).toHaveText("先問帶你來用的同事。帳號和網站本身的問題，請找管理員。");
         await expect(part(page, "ask").locator("p").last()).toHaveText("告訴對方是哪個群組、哪個 agent、大約什麼時候。不要附上連接碼或金鑰。");
+      },
+    },
+    {
+      id: "19.7",
+      name: "關於 in the main menu: the version that runs, what each version changed, the notices of others' work",
+      async fn(page) {
+        await signInAs(page, ana, "/chats");
+        await rail(page).getByRole("link", { name: "關於", exact: true }).click();
+        await expect(page).toHaveURL(/\/about$/);
+        await expect(page).toHaveTitle(/^(\(\d+\) )?關於 \| 雁書$/);
+        await expect(main(page).getByRole("heading", { level: 1, name: "關於" })).toBeFocused();
+        await expect(rail(page).locator("[aria-current]")).toHaveText(["關於"]);
+        const versions = await part(page, "notes-title").getByRole("heading", { level: 3 }).allInnerTexts();
+        equal([versions[0], versions.at(-1)], [await main(page).locator("#version-title").innerText(), "版本 1.0.0"], "the newest is the one that runs, the first one is the last");
+        await expect(part(page, "notes-title").getByRole("link", { name: "在 GitHub 看完整的更新說明" })).toHaveAttribute("href", "https://github.com/jiahansu/anser/releases");
+        await expect(main(page).getByRole("link", { name: /Noto Sans 字型授權/ })).toHaveAttribute("href", "/licenses/noto-sans.txt");
+        equal((await page.request.get(`${BASE_URL}/licenses/noto-sans.txt`)).status(), 200, "the licence text is served");
+        // Of the decoder only where there is one.
+        const decoder = main(page).getByRole("link", { name: /^HEIC 解碼器授權/ });
+        await expect(decoder).toHaveCount(process.env.HEIC_DECODER === "1" ? 1 : 0);
+        if (await decoder.count()) assert(/GNU LESSER GENERAL PUBLIC LICENSE/.test(await (await page.request.get(BASE_URL + (await decoder.getAttribute("href")))).text()), "the decoder's license");
       },
     },
   ],

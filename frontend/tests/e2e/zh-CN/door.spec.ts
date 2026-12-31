@@ -52,7 +52,7 @@ test('the main menu, the account menu and the titles', async ({ page, phone }) =
   await page.goto('/me')
   await expect(page).toHaveTitle('(7) 账号 | 雁书')
   const menu = page.getByRole('region', { name: '账号菜单' })
-  await expect(menu.getByRole('listitem')).toHaveText(['个人资料', '连接 agent', '使用说明', '用户管理', '常驻 agent', '备份'])
+  await expect(menu.getByRole('listitem')).toHaveText(['个人资料', '连接 agent', '使用说明', '关于', '用户管理', '常驻 agent', '备份'])
   if (!phone) await expect(main(page)).toHaveText('从菜单选一项。')
   await expect(menu.getByRole('button', { name: '退出登录' })).toBeVisible()
 })

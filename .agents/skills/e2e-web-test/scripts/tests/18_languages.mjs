@@ -303,10 +303,10 @@ export default {
         await choose(page, "en", "繁體中文");
         await expect(html(page)).toHaveAttribute("lang", "zh-Hant-TW");
         await heard(page, "介面語言已改成繁體中文。");
-        await expect(page.getByRole("region", { name: "帳號選單" }).getByRole("listitem")).toHaveText(["個人資料", "連接 agent", "使用說明"]);
+        await expect(page.getByRole("region", { name: "帳號選單" }).getByRole("listitem")).toHaveText(["個人資料", "連接 agent", "使用說明", "關於"]);
         await expect(main(page).getByRole("heading", { level: 2, name: "個人資料" })).toBeVisible();
         await expect(main(page).getByLabel("顯示名稱，其他使用者和 agent 會看到")).toHaveValue(ana.name);
-        await tabs(page.getByRole("navigation", { name: "主選單" }), ["對話", "待辦", "Agents", "紀錄", "使用說明", "帳號"]);
+        await tabs(page.getByRole("navigation", { name: "主選單" }), ["對話", "待辦", "Agents", "紀錄", "使用說明", "關於", "帳號"]);
         await titled(page, "個人資料");
         page.off("request", note);
         // Other people's doings make the page fetch lists meanwhile: none of that carries the choice.

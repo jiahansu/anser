@@ -49,6 +49,7 @@
 - `src/lib/format.ts` — wording of API data; who may change a group, kick or remove
 - `src/lib/drop.ts` — files dragged onto a conversation
 - `src/lib/release.ts` — has the server a newer page than this tab
+- `src/lib/versions.ts` — the versions and their notes on the page "About"; the release job reads the first number
 - `src/lib/again.ts` — a picture that did not come is asked for again
 - `src/lib/pictures.ts` — which files get a preview, and its bytes
 - `src/lib/heic.ts` — HEIC to JPEG: by the browser itself or by the decoder, in `src/workers/heic.worker.ts`; `wrapped.ts` pixels with their colour profile as a PNG

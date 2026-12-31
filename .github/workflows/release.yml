@@ -26,6 +26,8 @@ jobs:
           passed=$(gh run list --workflow ci.yml --branch main --commit "$(git rev-parse HEAD)" --status success --json databaseId --jq length)
           [ "$GITHUB_REF_TYPE" != tag ] || [ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq .object.type)" = tag ] ||
             { echo "::error::this tag has no text: git tag -a"; exit 1; }
+          page=$(grep -om1 "version: '[0-9.]*'" frontend/src/lib/versions.ts | tr -dc 0-9.)
+          [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" = "v$page" ] || { echo "::error::the page \"About\" says $page"; exit 1; }
           [ "$passed" -gt 0 ] || { echo "::error::ci.yml has not passed on this commit: wait for it, then run this job again"; exit 1; }
       - run: python3 .agents/skills/backend-api-test/scripts/run_api_tests.py
       - run: tar -czf api_test.tar.gz api_test

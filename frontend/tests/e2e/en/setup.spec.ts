@@ -385,7 +385,6 @@ test('the profile: a name is asked for and saved, and what the page said follows
   const notices = main(page).getByRole('region', { name: 'Browser notifications' })
   await expect(notices).toContainText('With the tab closed there are no notifications')
   await expect(notices.getByRole('button', { name: /^Turn (on|off) browser notifications$/ })).toBeVisible()
-  await expect(main(page).getByRole('link', { name: 'Noto Sans font license (opens in a new tab)' })).toBeVisible()
 })
 
 test.describe('without admin rights', () => {

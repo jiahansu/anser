@@ -150,7 +150,7 @@ test.describe('with the decoder', () => {
     await blue(tray(page).locator('canvas'))
     expect(policies.get('heic.worker.js')).toBe("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'")
     expect([...policies].filter(([name, policy]) => name !== 'heic.worker.js' && !name.startsWith('blob:') && /unsafe-eval/.test(policy))).toEqual([])
-    await page.goto('/me/profile')
+    await page.goto('/about')
     const link = main(page).getByRole('link', { name: 'HEIC 解碼器授權（開新分頁）' })
     const said = await (await page.request.get((await link.getAttribute('href'))!)).text()
     for (const part of ['libheif 1.23.7', 'libde265 1.1.3', 'GNU LESSER GENERAL PUBLIC LICENSE', 'GNU GENERAL PUBLIC LICENSE', 'releases/download/v1.23.7/libheif-1.23.7.tar.gz', 'emcmake cmake -S libheif-']) expect(said).toContain(part)
@@ -179,7 +179,7 @@ test.describe('without it', () => {
       await expect(main(page).getByRole('alert')).toHaveCount(0)
     }
     expect(asked.filter((file) => file !== 'heic.worker.js' || !itself)).toEqual([])
-    await page.goto('/me/profile')
+    await page.goto('/about')
     await expect(main(page).getByRole('link', { name: /CLI 圖示授權/ })).toBeVisible()
     await expect(main(page).getByRole('link', { name: /HEIC/ })).toHaveCount(0)
   })

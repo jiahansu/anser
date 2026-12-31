@@ -1053,7 +1053,7 @@ Expect: address and role; an empty name refused; a new one saved (204) and shown
 agent under the new name and the old address.
 
 #### 13.2 瀏覽器通知
-Expect: 沒有開啟 → 已開啟 with the browser's permission, remembered after a reload, off again; the licence link is served, that of the HEIC decoder only with `HEIC_DECODER=1`.
+Expect: 沒有開啟 → 已開啟 with the browser's permission, remembered after a reload, off again; kept on this device alone.
 
 #### 13.3 For administrators only
 Expect: ana gets a closed page and 403; the administrator's list marks 「（你）」, 管理員, the state and the last sign-in.
@@ -1275,8 +1275,8 @@ window, no text is wider than its place, every choice and button is at least 44 
 the answers as picked, the item is gone.
 
 #### 17.15 The help page on a phone
-Expect: the same five tabs across the bottom, no sixth; the account menu 「個人資料」, 「連接 agent」, 「使用說明」. A tap on the last
-opens the page alone, without the tabs, the focus on its heading; after a jump to 「不順利的時候」 the arrow (返回上一頁) still
+Expect: the same five tabs across the bottom, no sixth; the account menu 「個人資料」, 「連接 agent」, 「使用說明」, 「關於」. A tap on
+「使用說明」 opens the page alone, without the tabs, the focus on its heading; after a jump to 「不順利的時候」 the arrow (返回上一頁) still
 leads out of the page, to the account menu with the focus on the entry; opened by its address the arrow is 返回帳號選單. At
 **390 x 844** and at **320 x 640**: nothing is asked of YouTube before 「播放影片」, then the one frame of 19.2, at least 200 px
 wide and 200 px high and inside the window; nothing reaches outside the window, before and after the tap.
@@ -1561,7 +1561,7 @@ Cast: ana; a group of hers; two public agents, one of them disabled. The page is
 answered by the test (section 7): what YouTube plays is not tested here.
 
 #### 19.1 From the menu
-The main menu is 對話, 待辦, Agents, 紀錄, 使用說明, 帳號. Press 「使用說明」. Expect: `/help`, the title `使用說明 | 雁書`
+The main menu is 對話, 待辦, Agents, 紀錄, 使用說明, 關於, 帳號. Press 「使用說明」. Expect: `/help`, the title `使用說明 | 雁書`
 (with the to-do count in front), the focus on the heading, the entry the one marked as the current page; the eleven headings
 「這是什麼」, 「這一頁有什麼」, 「看影片」, 「第一次使用」, 「怎麼跟你的 agent 說」, 「待辦會請你做什麼」, 「Agent 問你問題時」, 「群組、群主、暫停和檔案」,
 「公用 agent」, 「不順利的時候」, 「還有問題，問誰」. Under the first, word for word, three paragraphs:
@@ -1619,6 +1619,11 @@ its disabled one not; 「在訊息欄按「附加檔案」，選圖片或檔案�
 「先問帶你來用的同事。帳號和網站本身的問題，請找管理員。」 and 「告訴對方是哪個群組、哪個 agent、大約什麼時候。不要附上連接碼或金鑰。」: no
 administrator is named, on the page or in `GET /help`. (Other items make public agents meanwhile: page and API are read together until
 they agree.)
+
+#### 19.7 About
+Press 「關於」 in the main menu. Expect: `/about`, the title, the focus on the heading, the entry marked as the current page; 「版本 …」, the same
+number as the first of 「更新內容」, whose last is 「版本 1.0.0」; the link to the releases on GitHub (it is not pressed); the notice of the font
+is served, that of the HEIC decoder stands there and is served only with `HEIC_DECODER=1`.
 
 ### 20 Backup (runs alone)
 

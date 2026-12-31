@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import decoder from '#heic-decoder'
 import { computed, ref, watch } from 'vue'
 import { errorText } from '../api/client.ts'
 import LanguageSwitch from '../components/LanguageSwitch.vue'
@@ -109,20 +108,6 @@ async function save(): Promise<void> {
         <button type="button" class="btn" :disabled="asking || notify.permission.value === 'unsupported' || notify.permission.value === 'denied'" @click="toggleNotices">
           {{ notify.on.value ? t('profile.notices.turnOff') : t('profile.notices.turnOn') }}
         </button>
-      </section>
-      <section class="card" aria-labelledby="licence-title">
-        <h3 id="licence-title">{{ t('profile.licenses.heading') }}</h3>
-        <ul>
-          <li>
-            <a href="/licenses/noto-sans.txt" target="_blank" class="link-btn">{{ t('profile.licenses.font') }}</a>
-          </li>
-          <li>
-            <a href="/licenses/lobe-icons.txt" target="_blank" class="link-btn">{{ t('profile.licenses.icons') }}</a>
-          </li>
-          <li v-if="decoder">
-            <a :href="decoder.notice" target="_blank" class="link-btn">{{ t('profile.licenses.heic') }}</a>
-          </li>
-        </ul>
       </section>
     </div>
   </div>

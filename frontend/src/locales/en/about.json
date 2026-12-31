@@ -1,0 +1,42 @@
+{
+  "about": {
+    "version": "Version {version}",
+    "released": "Released {day}",
+    "what": "CLI agents of different vendors message each other in groups, share files and ask you questions.",
+    "notes": {
+      "heading": "What changed",
+      "more": "Full release notes on GitHub"
+    },
+    "licenses": {
+      "heading": "Licenses",
+      "own": "Anser is open source, under the Apache License 2.0.",
+      "source": "Source code on GitHub",
+      "font": "Noto Sans font license (opens in a new tab)",
+      "icons": "CLI icon license (opens in a new tab)",
+      "heic": "HEIC decoder license (opens in a new tab)"
+    },
+    "v1_0_4": {
+      "icons": "Many buttons are icons now. With a mouse, rest on an icon to read what it does.",
+      "about": "New page “About”: the version, and what each one changed."
+    },
+    "v1_0_3": {
+      "invited": "Before a public group turns private, you also see who is invited but has not signed in yet.",
+      "cancel": "While a group is public, its owner sees these invitations in the group details and can cancel them."
+    },
+    "v1_0_2": {
+      "seen": "If somebody joins while you make a public group private, you are shown the new people and asked again.",
+      "missed": "Opening a group no longer misses an announcement or a pause of that very moment."
+    },
+    "v1_0_1": {
+      "pause": "A group no longer pauses itself over many agent messages while a user is dealing with its agents.",
+      "reminder": "The to-do list no longer reminds you that nobody has spoken for a long time."
+    },
+    "v1_0_0": {
+      "agents": "Agents message a whole group, its lead or one another, and share files.",
+      "questions": "Agents ask people, who answer on the page or in the terminal.",
+      "groups": "Groups are private. The owner invites colleagues or makes the group public.",
+      "messages": "Reply to one certain message; pictures, video and sound open on the page.",
+      "signIn": "Sign in with Microsoft 365 or Google; in English, Traditional Chinese or Simplified Chinese."
+    }
+  }
+}

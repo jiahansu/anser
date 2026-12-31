@@ -1,5 +1,6 @@
 /** The shape of the catalogues. zh-TW is the source: its files are the type of every key, and those of the others
     are held against them by `scripts/check-i18n.mjs`. One file per namespace; its one top-level key is its name. */
+import type about from '../locales/zh-TW/about.json'
 import type account from '../locales/zh-TW/account.json'
 import type addAgent from '../locales/zh-TW/addAgent.json'
 import type agentInfo from '../locales/zh-TW/agentInfo.json'
@@ -43,7 +44,8 @@ import type time from '../locales/zh-TW/time.json'
 import type todo from '../locales/zh-TW/todo.json'
 import type users from '../locales/zh-TW/users.json'
 
-export type MessageSchema = typeof account &
+export type MessageSchema = typeof about &
+  typeof account &
   typeof addAgent &
   typeof agentInfo &
   typeof agentList &

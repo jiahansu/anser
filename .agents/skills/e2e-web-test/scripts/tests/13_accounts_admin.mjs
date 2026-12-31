@@ -119,12 +119,6 @@ export default {
         await card.getByRole("button", { name: "關閉瀏覽器通知" }).click();
         await expect(card.getByRole("status")).toHaveText("沒有開啟。");
         equal(await page.evaluate(() => localStorage.getItem("anser.notify")), null, "this device's choice afterwards");
-        await expect(main(page).getByRole("link", { name: /Noto Sans 字型授權/ })).toHaveAttribute("href", "/licenses/noto-sans.txt");
-        equal((await page.request.get(`${BASE_URL}/licenses/noto-sans.txt`)).status(), 200, "the licence text is served");
-        // Of the decoder only where there is one.
-        const decoder = main(page).getByRole("link", { name: /^HEIC 解碼器授權/ });
-        await expect(decoder).toHaveCount(process.env.HEIC_DECODER === "1" ? 1 : 0);
-        if (await decoder.count()) assert(/GNU LESSER GENERAL PUBLIC LICENSE/.test(await (await page.request.get(BASE_URL + (await decoder.getAttribute("href")))).text()), "the decoder's license");
       },
     },
     {

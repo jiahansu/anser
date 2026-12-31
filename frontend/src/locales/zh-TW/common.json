@@ -65,7 +65,8 @@
       "users": "使用者管理",
       "standing": "常駐 agent",
       "backup": "備份",
-      "help": "使用說明"
+      "help": "使用說明",
+      "about": "關於"
     },
     "back": {
       "chats": "返回對話列表",

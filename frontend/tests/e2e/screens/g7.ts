@@ -1,4 +1,4 @@
-/** Screens of the help page: every state of its video, and a link to one part. Walked by `../screens.spec.ts`. */
+/** Screens of the help page (every state of its video, a link to one part) and of the page "About". Walked by `../screens.spec.ts`. */
 import type { Page } from '@playwright/test'
 import { expect, main, tr, type Mock } from '../app.ts'
 import type { Screen } from './shared.ts'
@@ -22,4 +22,5 @@ export const screens: Screen[] = [
   { name: 'help-no-film', path: '/help', before: (mock) => mock.set({ filmZh: null, filmEn: null }), after: (page) => expect(main(page).getByText(tr('help.film.none'))).toBeVisible() },
   { name: 'help-failed', path: '/help', before: (mock) => mock.set({ helpDown: true }), after: (page) => expect(main(page).getByRole('alert')).toHaveText(tr('help.film.failed')) },
   { name: 'help-part', path: '/help#trouble' },
+  { name: 'about', path: '/about' },
 ]

@@ -21,7 +21,7 @@ const SCREENS = [...shell, ...records, ...door, ...conversations, ...administrat
 const SIMPLIFIED = new Set([
   ...['login', 'login-failed', 'account-pending', 'chats', 'group', 'group-start', 'group-info', 'group-written', 'group-paused', 'group-message-menu', 'group-reply', 'group-replied', 'group-attached', 'group-file-picture', 'group-video', 'group-announcement-open', 'direct-public', 'direct-lead', 'agents', 'agent-info', 'agent-info-open', 'agent-info-unknown', 'agent-info-forgotten', 'agent-info-colleague', 'agent-info-public'],
   ...['todo', 'todo-joins', 'todo-join-wrong-code', 'todo-warnings', 'dialog-create-group', 'dialog-kick', 'dialog-group-icon', 'dialog-picture', 'dialog-announcement-by-agent', 'dialog-announcement-overtaken', 'search-results', 'log'],
-  ...['profile', 'connect', 'connect-prompt', 'connect-code', 'connect-notes', 'connect-hermes', 'connect-approve', 'connect-by-hand', 'connect-public', 'standing', 'standing-steps', 'users', 'help', 'help-playing'],
+  ...['profile', 'connect', 'connect-prompt', 'connect-code', 'connect-notes', 'connect-hermes', 'connect-approve', 'connect-by-hand', 'connect-public', 'standing', 'standing-steps', 'users', 'help', 'help-playing', 'about'],
   ...['people-many', 'group-public-owner', 'dialog-invite-email', 'dialog-invite-done', 'dialog-hand-over', 'dialog-remove-person-public', 'dialog-make-private', 'dialog-leave', 'group-paused-others', 'group-people-events', 'group-missing-unsent'],
   ...['backup', 'backup-settings', 'backup-failed', 'backup-targets', 'dialog-backup-off', 'dialog-backup-fewer', 'todo-backup', 'log-backup'],
 ])

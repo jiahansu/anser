@@ -18,6 +18,7 @@ const entries = computed(() => {
     { name: 'profile', to: '/me/profile', label: 'common.page.profile', icon: 'me' },
     { name: 'connect', to: '/me/connect', label: 'common.page.connect', icon: 'plug' },
     { name: 'help', to: '/help', label: 'common.page.help', icon: 'question' },
+    { name: 'about', to: '/about', label: 'common.page.about', icon: 'info' },
   ]
   if (session.me?.is_admin)
     list.push(

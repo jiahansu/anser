@@ -65,7 +65,8 @@
       "users": "Users",
       "standing": "Always-on agents",
       "backup": "Backup",
-      "help": "Help"
+      "help": "Help",
+      "about": "About"
     },
     "back": {
       "chats": "Back to chats",

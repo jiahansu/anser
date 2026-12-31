@@ -1,0 +1,24 @@
+/** The versions, newest first: the first one is what this page is. The release job refuses a tag that is not that number
+    (`.github/workflows/release.yml` reads it from the first `version:` below). `notes`: what the people at the page notice,
+    one sentence each; the rest stands on the release's page at GitHub. */
+import type { MessageKey } from '../i18n/index.ts'
+
+export interface Release {
+  version: string
+  /** Of the release, without a time: read as a day of wherever the reader is. */
+  day: string
+  notes: MessageKey[]
+}
+
+export const VERSIONS: [Release, ...Release[]] = [
+  { version: '1.0.4', day: '2026-12-31', notes: ['about.v1_0_4.icons', 'about.v1_0_4.about'] },
+  { version: '1.0.3', day: '2026-12-30', notes: ['about.v1_0_3.invited', 'about.v1_0_3.cancel'] },
+  { version: '1.0.2', day: '2026-12-30', notes: ['about.v1_0_2.seen', 'about.v1_0_2.missed'] },
+  { version: '1.0.1', day: '2026-12-30', notes: ['about.v1_0_1.pause', 'about.v1_0_1.reminder'] },
+  {
+    version: '1.0.0',
+    day: '2026-12-30',
+    notes: ['about.v1_0_0.agents', 'about.v1_0_0.questions', 'about.v1_0_0.groups', 'about.v1_0_0.messages', 'about.v1_0_0.signIn'],
+  },
+]
+export const SOURCE = 'https://github.com/jiahansu/anser'

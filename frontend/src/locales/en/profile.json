@@ -21,12 +21,6 @@
       "off": "Not turned on.",
       "turnOn": "Turn on browser notifications",
       "turnOff": "Turn off browser notifications"
-    },
-    "licenses": {
-      "heading": "Third-party material",
-      "font": "Noto Sans font license (opens in a new tab)",
-      "icons": "CLI icon license (opens in a new tab)",
-      "heic": "HEIC decoder license (opens in a new tab)"
     }
   }
 }

@@ -1401,7 +1401,7 @@ holds: above 150,000 a warning, above 220,000 no start. A whole run holds a lock
   item "Languages" in the web end-to-end plan; in the API plan, sub-items for answers that do not depend on `Accept-Language`, for the
   events of system messages and for the facts of refusals.
 
-## 16 Help page (decision)
+## 16 Help page (decision) and About
 
 - `/help` explains the hub to its users: for signed-in people with an active account, linked in the main menu (on a phone in the
   account menu) and not on the sign-in page. All of it is text of the catalogues (section 15). Its parts have addresses
@@ -1423,3 +1423,7 @@ holds: above 150,000 a warning, above 220,000 no start. A whole run holds a lock
   `ANSER_HELP_VIDEO_EN`: a link or an id; null while there is none), the size limit and the lifetime of a shared file. No
   administrator is named on the page (decision). The page stands without the answer. The ids are given to nobody who is not signed in; on YouTube itself
   whoever has a link can watch.
+- **`/about`** beside it in the menus: the version that runs, every version with its day and what people at the page notice of it, the license,
+  the source and the notices of others' work. All of it ships with the page; nothing is asked of the hub or of GitHub. The list is
+  `frontend/src/lib/versions.ts`, its texts are in the catalogues. A version gets its entry in the commit that is released; the release job
+  refuses a tag that is not the number of the first entry.

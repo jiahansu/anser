@@ -36,7 +36,7 @@ test('the menus lead to it: the main menu where there is room, the account menu 
     await expect(rail(page)).toBeHidden()
   } else {
     const names = await rail(page).getByRole('link').allInnerTexts()
-    expect(names.slice(-2)).toEqual(['使用說明', '帳號'])
+    expect(names.slice(-3)).toEqual(['使用說明', '關於', '帳號'])
     await rail(page).getByRole('link', { name: '使用說明', exact: true }).click()
     await expect(rail(page).locator('[aria-current=page]')).toHaveText('使用說明')
     await expect(list(page)).toHaveCount(0)

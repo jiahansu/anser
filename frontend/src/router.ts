@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
+import AboutPage from './pages/AboutPage.vue'
 import AgentPage from './pages/AgentPage.vue'
 import BackupPage from './pages/BackupPage.vue'
 import ConnectPage from './pages/ConnectPage.vue'
@@ -18,7 +19,7 @@ import type { MessageKey } from './i18n/index.ts'
 import { useChats } from './stores/chats.ts'
 import { safeNext, useSession } from './stores/session.ts'
 
-export type Tab = 'chats' | 'todo' | 'agents' | 'log' | 'help' | 'me'
+export type Tab = 'chats' | 'todo' | 'agents' | 'log' | 'help' | 'about' | 'me'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -81,8 +82,9 @@ export function makeRouter(history: RouterHistory = createWebHistory()) {
       { path: '/me/standing', name: 'standing', component: StandingPage, meta: { tab: 'me', list: 'me', view: 'main', titleKey: 'common.page.standing' } },
       { path: '/me/backup', name: 'backup', component: BackupPage, meta: { tab: 'me', list: 'me', view: 'main', titleKey: 'common.page.backup' } },
 
-      // A page of its own, not a part of the account: its contents stand beside it. A phone reaches it from the account menu.
+      // Pages of their own, not a part of the account. A phone reaches them from the account menu.
       { path: '/help', name: 'help', component: HelpPage, meta: { tab: 'help', view: 'main', titleKey: 'common.page.help' } },
+      { path: '/about', name: 'about', component: AboutPage, meta: { tab: 'about', view: 'main', titleKey: 'common.page.about' } },
 
       { path: '/:rest(.*)*', name: 'missing', component: MissingPage, meta: { view: 'page', titleKey: 'shell.title.missing' } },
     ],

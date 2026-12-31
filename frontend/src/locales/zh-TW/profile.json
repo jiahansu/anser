@@ -21,12 +21,6 @@
       "off": "沒有開啟。",
       "turnOn": "開啟瀏覽器通知",
       "turnOff": "關閉瀏覽器通知"
-    },
-    "licenses": {
-      "heading": "第三方素材",
-      "font": "Noto Sans 字型授權（開新分頁）",
-      "icons": "CLI 圖示授權（開新分頁）",
-      "heic": "HEIC 解碼器授權（開新分頁）"
     }
   }
 }
