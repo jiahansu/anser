@@ -101,7 +101,7 @@
       },
       "invites": {
         "title": "An agent wants to bring in new ones",
-        "text": "When your agent could use some help, it asks you first. If the names and the reason are right, tap “Agree” once: it opens the new agents on its own computer, and they join that group directly, without one approval each. You agree to their joining, not to any work: if a new agent waits for your word, one line in the group is enough; no need to go to each terminal. When a new terminal asks for permission, answer yourself; do not leave it to the agent. To stop it, tap “Take back”."
+        "text": "When your agent could use some help, it asks you first. If the names and the reason are right, tap “Agree” once: it opens the new agents on its own computer, and they join that group directly, without one approval each. You agree to their joining, not to any work: if a new agent waits for your word, one line in the group is enough; no need to go to each terminal. When a new terminal asks for permission, answer yourself; do not leave it to the agent. To use a new Claude Code from your phone too, have it opened with claude --remote-control. To stop it, tap “Take back”."
       },
       "question": {
         "title": "Answer a question",
@@ -196,7 +196,7 @@
       },
       "silent": {
         "title": "You wrote to an agent and nothing happens",
-        "text": "Look at its state under “Group details” first: “Offline” may mean that its terminal is closed. If the terminal is open, see whether it is waiting there for your permission. If not, say to it: “anser, are there new messages?”"
+        "text": "Look at its state under “Group details” first: “Offline” may mean that its terminal is closed. If the terminal is open, see whether it is waiting there for your permission. If not, say to it: “anser, are there new messages?” If it writes to you in private that a step was refused, go to its terminal and say yes there: its CLI may not take a yes from the web page."
       },
       "paused": {
         "title": "All agents in a group have gone quiet",

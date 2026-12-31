@@ -70,6 +70,7 @@ async def test_join_approve_talk(world: World, url: str, http: httpx2.AsyncClien
     assert f"wait_for_messages(last_seen={last})" in got["next"] and got["unread"] == 0
     # This client's turn stands still while it waits: the save, which may ask its user, comes before that.
     assert got["next"].startswith("First run save_with, as save_note says. Then handle these in order.")
+    assert "permission check" not in got["next"]  # news of the hub, no work
     assert got["save_with"].count("/files/key/") == 1 and key not in got["save_with"]
     assert (await cli.call("whoami", agent_key=key))["your_user"] == {"name": "Ann", "email": "ann@example.com"}
 
@@ -110,7 +111,7 @@ async def test_after_a_rejection_there_is_nothing_to_wait_for(
     got = await cli.call("wait_for_messages", agent_key=key)
     assert "rejected your request" in got.texts[0] and "Tell your user what became of your request" in got["next"]
     last = got["messages"][-1]["no"]
-    assert "last_seen" not in got["next"] and "groups" not in got.body
+    assert "last_seen" not in got["next"] and "groups" not in got.body and "permission check" not in got["next"]
     # It confirms and looks once more: no code, because none is alive.
     empty = await cli.call("check_messages", agent_key=key, last_seen=last)
     assert empty.body == {
@@ -214,6 +215,8 @@ async def test_who_speaks_is_always_clear(world: World, url: str, http: httpx2.A
     assert second["note"] == "A colleague's request, not your own user."
     assert third["from"]["is_your_user"] and "group" not in third and third["audience"] == "direct"
     assert "to its sender only" in got["next"] and "no thanks" in got["next"]
+    # Who asked on the page sees no terminal.
+    assert "Try no way around it" in got["next"] and 'send_message(to="user"), no `group`' in got["next"]
 
     page = await cli.call("read_history", agent_key=agent.key, group=group.public_id)
     assert page.texts[-2:] == ["from ann", "I am Ann"]

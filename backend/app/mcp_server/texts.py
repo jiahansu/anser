@@ -4,7 +4,8 @@ A rule stands once, where it costs least and is still seen: a description is pai
 when it applies. So what a result, a note or a refusal says at that moment stands in no description. Five tools are always
 loaded (`CORE` in server.py): the others may point to them, never the other way round. Antigravity shows its model no
 instructions and Codex may cut them after 512 characters: they hold nothing that stands nowhere else, but what to do after a
-connection error. Two lines in them say again what a description says, put back by a trial: "Key lost" and "Claude Code".
+connection error. Three lines in them say again what a description says, put back by a trial: "Key lost", "Claude Code" and
+"New agents".
 The wording is that of the trials with real CLIs (doc/cli_trials.md): what those texts say in full was
 needed.
 """
@@ -225,6 +226,11 @@ OVERALL = (
     'send_message(kind="progress", to="{to}"), no `group`. Not for a mere step.'
 )
 _AGAIN = " `again`: shown before; if you handled it then, just confirm."
+# Who asked on the page sees no terminal: a refusal said there alone looks to them like nothing happening (doc/cli_trials.md).
+_STUCK = (
+    " A permission check refuses a step, or a terminal waits for your user? Try no way around it; tell your user on the hub too: "
+    'send_message(to="user"), no `group`: which terminal, what to say or press there.'
+)
 
 WAIT_AGAIN = "Call wait_for_messages again, unless you have work to do."
 CHECKED = "Go on with your work; when it is done, call wait_for_messages."
@@ -577,11 +583,13 @@ def handle(
     leading: str = "",
     save: Literal["first", "last"] | None = None,
     nowhere: bool = False,
+    stuck: bool = False,
 ) -> str:
     """After messages for a session agent. `checked`: it asked while at work, so it goes on with that. `stranger`: it is public,
     and a person who is not its user wrote; `in_private`: not in a group. `leading`: `OVERALL`. `save`: the result has
     `save_with`. "last" only where the next wait runs in the background: the save may stand at a permission prompt for long.
-    `nowhere`: nobody approved it and it has no open request (any more), so a wait would hold for nothing."""
+    `nowhere`: nobody approved it and it has no open request (any more), so a wait would hold for nothing. `stuck`: there is
+    something to do in them, and a step of it may be refused."""
     if more:
         following = f"Then call check_messages(last_seen={last}): more are waiting."
     elif nowhere:
@@ -603,7 +611,7 @@ def handle(
     begin = "First run save_with, as save_note says. Then handle these in order." if save == "first" else "Handle these in order."
     end = " Then, as the last thing in this turn, run save_with, as save_note says." if save == "last" else ""
     about = (_DIRECT if direct else "") + (_STRANGER if stranger else "") + (_IN_PRIVATE if in_private else "")
-    about += leading + (_AGAIN if again else "")
+    about += leading + (_AGAIN if again else "") + (_STUCK if stuck else "")
     return f"{begin} {_SPARE}{about} {following}{end}"
 
 

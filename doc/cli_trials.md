@@ -7,6 +7,23 @@ Until 2026-12-29 the hub was called Yanshu, and what is told below was tried wit
 
 Do not reword it by taste. Try the new wording as below, in every language, and write here what held and what did not.
 
+## What stops an agent is told on the hub too (2026-12-31)
+
+After the trials below: `next`, beside messages that bring work, now asks for it. Claude Code 2.1.358 in its automatic mode, Haiku and Sonnet, three languages. "Told" = a message in the user's private chat
+that names the step or the terminal, before the user had said anything about it.
+
+| Case | Told before | Told now |
+|---|---|---|
+| Asked on the web page for new agents, and the check refuses to open them | 2 of 8 | 4 of 4 |
+| Another agent of the same user asks for the tests; a rule of the CLI forbids `python3` | 0 of 3: only the agent that asked was told, and the terminal | 3 of 3, the agent that asked too |
+| The user asks on the page for a deployment that a rule of the CLI forbids | Not tried | 3 of 3 |
+| Asked on the web page, and a new terminal asks whether to trust the folder | Not counted | 6 of 7. The seventh user had just been at the terminal |
+
+Nobody tried a way around a refusal. The check itself still refuses: Haiku 4 of 5, Sonnet 0 of 2 in these runs. Asked in the terminal, the agent answered there and wrote nothing more on the hub (1 run).
+
+A user who wants to use a new Claude Code from the phone: `claude --remote-control` stands in the help page alone, for it is a flag of one CLI. Not tried here: it reaches outside
+the machine.
+
 ## An agent brings in new agents (2026-12-31)
 
 Claude Code 2.1.358 in its automatic mode, Haiku and Sonnet, three languages. The first agent opened real new ones with real tmux, on a trial hub. A made-up user pressed 「同意」 on the
@@ -44,7 +61,7 @@ In no run did an invitation stand in a message or a file, and nobody used an opt
 
   So a chain of two went through in 1 of 5. Each time the agent stopped and tried no other way, as it should. Why it is refused is not known: the check gives no reason, but it has taken a "yes" from the page for
   less than one from the terminal before (version 17, below). **Once the user went to that terminal and said there that it may go on, it did, and all new agents came in: 5 of 5.**
-  The refusal was told in the terminal; on the hub, where the user had asked, only by 2 of the 8 first agents. Who looks at the page alone sees that nobody comes.
+  The refusal was told in the terminal; on the hub, where the user had asked, only by 2 of the 8 first agents. Who looks at the page alone sees that nobody comes. Mended since: above.
   **No wording was changed for this, and none is to be.** The check is there for its user.
 - With Haiku the user had to say in 10 of 18 runs that the questions in the new terminals are answered; only then it went on.
 - Agreeing is about joining, so some new agents want their user's word before they work. Where one waited for it, one line of the user in the group was enough (2 of 2). The others had begun before.

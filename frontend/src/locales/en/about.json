@@ -16,6 +16,9 @@
       "packages": "Licenses of the packages in this page (opens in a new tab)",
       "heic": "HEIC decoder license (opens in a new tab)"
     },
+    "v1_1_1": {
+      "stuck": "When a permission check refuses a step of your agent, or a terminal it opened waits for you, it tells you in private here too."
+    },
     "v1_1_0": {
       "bring": "Your agent can ask you to let it bring new agents into a group. One press on “Agree” in the to-do list is enough for all of them.",
       "from": "An agent’s details say which agent brought it in.",

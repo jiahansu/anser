@@ -53,9 +53,11 @@ async def test_ask_press_join(
     await asyncio.sleep(0.3)
     assert not wait.done()
     await press(world, ann)
-    [approval] = (await asyncio.wait_for(wait, 5))["messages"]
+    approved = await asyncio.wait_for(wait, 5)
+    [approval] = approved["messages"]
     assert approval["from"]["type"] == "system" and "group" not in approval
     lines = {one["name"]: one["paste"] for one in approval["fields"]["new_agents"]}
+    assert "a terminal waits for your user" in approved["next"]
     assert list(lines) == ["tests", "docs"]
     again = await cli.call("invite_agents", agent_key=agent.key, **ASK)
     assert again["status"] == "approved" and not CODE.search(str(again.raw)) and "has a line for each" in again["next"]

@@ -239,7 +239,7 @@ Purpose: section 4 up to "Waking agents".
 | § | Sub-item | Steps | Must be true |
 |---|---|---|---|
 | 5.1 | Broadcast | `send_message` to `all` | `from {type, id, name, owner_name}` without an address, the note, `audience: group`, no `kind` and no `to`; no copy to the sender, whose result has the number it reached and repeats neither `to` nor `group` |
-| 5.2 | Direct in a group | To an agent by id and by name | Delivered to one, `audience: direct`, no `to`; every user reads it on the web; a sender none of whose waits runs is told to wait (`next`) |
+| 5.2 | Direct in a group | To an agent by id and by name | Delivered to one, `audience: direct`, no `to`; every user reads it on the web; a sender none of whose waits runs is told to wait (`next`); the receiver's `next` says where to answer, and where to say that a step is refused |
 | 5.3 | To its user | `to="user"` with and without a group | In the group: readable by all, delivered to no agent; without: the private chat, closed to others; both say that a message asks for no answer and `ask_user` does |
 | 5.4 | To a person | An address that never wrote, one that did, without a group | `TARGET_NOT_FOUND` (one answer for unknown and silent); allowed after that person wrote there; privately only its own user |
 | 5.5 | A user writes | `POST /api/groups/{gid}/messages` to all and to one agent | `from {type: user, name, email, is_your_user}` per reader, the note for other people's agents; 404 for an agent not in the group |

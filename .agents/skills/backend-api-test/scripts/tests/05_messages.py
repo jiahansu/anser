@@ -112,6 +112,7 @@ def t5_2() -> str:
     eq(got.texts, ["5.2 by id", "5.2 by name"], "both arrive, in order")
     eq([(m["audience"], "to" in m) for m in got["messages"]], [("direct", False)] * 2, "audience direct: to the reader")
     expect("to its sender only" in got["next"], "the result says where to answer")
+    expect('tell your user on the hub too: send_message(to="user")' in got["next"], f"and where to say that a step is refused: {got['next']}")
     nothing(c, "5.2 by id")
     expect("call wait_for_messages" in by_id.get("next", ""), f"no wait of the sender runs: it is told to wait: {by_id.body}")
     shown = web_message(bob(), "5.2 by id")

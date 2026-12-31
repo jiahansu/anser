@@ -582,6 +582,10 @@ the host, or reaches the backups, can read the database.
 - **What `next` of `send_message` says to a session agent:** after a message to its own user, that a message gives nothing to answer with
   and `ask_user` does; when no wait of the agent runs, "before you end your turn, call wait_for_messages". Models ended their turn with the
   answer and could not be woken (`cli_trials.md`).
+- **What stops an agent is told on the hub too (decision, 2026-12-31).** Beside messages that bring work, `next` says: when a permission check
+  refuses a step, or a terminal waits for the user, try no way around it, and tell the user in the private chat which terminal it is and what
+  to say or press there. Who asked on the page sees no terminal (`cli_trials.md`). News of the hub alone does not carry it, but for an
+  approval with invitations. It informs; what the CLI refuses stays refused until its user allows it there.
 - Receipts in the UI: `已讀` = acked, `已送達` = offered, `等待中` = pending, in a private chat `沒有收到` = none of them. Written to
   one agent without a session that still looks for messages, `等待中` says that it will be seen within about a minute, for 5 minutes.
 - A repeated call whose sender is out of the private group meanwhile is answered "sent before", without a name or a count.

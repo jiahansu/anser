@@ -625,6 +625,8 @@ class Tools:
             leading=leading if batch.size + results.size(leading) <= inbox.MAX_BYTES else "",
             save=save,
             nowhere=nowhere,
+            # News of the hub is no work, but for the invitations that it is to use.
+            stuck=bool(spoken) or any("new_agents" in (item.fields or {}) for item in batch.items),
         )
         return (
             {"status": "messages", "messages": [results.inbox_message(item, caller) for item in batch.items]}
