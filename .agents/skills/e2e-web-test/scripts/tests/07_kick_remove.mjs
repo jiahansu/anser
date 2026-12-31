@@ -1,7 +1,7 @@
 // Major item 07 of doc/e2e_test_plan.md: who may kick an agent from a group and when, and removal for good.
 "use strict";
 
-import { assert, dialog, equal, eventually, expect, hook, info, list, main, scenario, signInAs, toast } from "../lib/harness.mjs";
+import { assert, choose, dialog, equal, eventually, expect, hook, info, list, main, offered, scenario, signInAs, toast } from "../lib/harness.mjs";
 
 const s = scenario("07");
 let ana;
@@ -58,9 +58,10 @@ export default {
         await openGroup(page);
         await expect(member(page, theirs)).toBeVisible();
         await expect(member(page, theirs)).not.toContainText("離線");
-        await expect(member(page, theirs).getByRole("button", { name: `把 ${theirs.name} 踢出` })).toHaveCount(0);
-        // Its own agent has the button, online or not.
-        await expect(member(page, mine).getByRole("button", { name: `把 ${mine.name} 踢出` })).toBeVisible();
+        equal(await offered(member(page, theirs)), [`在群組裡傳訊息給 ${theirs.name}`], "what can be done with it");
+        await expect(member(page, theirs).getByRole("link", { name: /^私訊/ })).toHaveCount(0);
+        // Its own agent can be kicked, online or not.
+        assert((await offered(member(page, mine))).includes(`把 ${mine.name} 踢出`), "its own agent can be kicked");
         const refusal = await ana.web.refused("POST", `/groups/${group.id}/members/${theirs.id}/kick`);
         equal([refusal.status, refusal.code], [409, "AGENT_ONLINE"], "the kick through the API");
         equal((await members()).includes(theirs.id), true, "it is still a member");
@@ -68,17 +69,15 @@ export default {
     },
     {
       id: "7.2",
-      name: "Once an agent is offline anybody may kick it: the button appears by itself, the dialog says what follows",
+      name: "Once an agent is offline anybody may kick it: its menu says so by itself, the dialog says what follows",
       async fn(page) {
         await openGroup(page);
-        await expect(member(page, sleeper).getByRole("button", { name: `把 ${sleeper.name} 踢出` })).toHaveCount(0);
+        assert(!(await offered(member(page, sleeper))).includes(`把 ${sleeper.name} 踢出`), "it cannot be kicked yet");
         await hook.silent(sleeper.id, 5); // as after five silent hours
         await expect(member(page, sleeper)).toContainText(/離線 [45] 小時/); // the page's clock moves once a minute
-        const kick = member(page, sleeper).getByRole("button", { name: `把 ${sleeper.name} 踢出` });
-        await expect(kick).toBeVisible();
         // Nothing can be written to an agent that is not there.
-        await expect(member(page, sleeper).getByRole("button", { name: `傳訊息給 ${sleeper.name}` })).toHaveCount(0);
-        await kick.click();
+        await expect.poll(() => offered(member(page, sleeper))).toEqual([`把 ${sleeper.name} 踢出`]);
+        await choose(member(page, sleeper), sleeper.name, `把 ${sleeper.name} 踢出`);
         const box = dialog(page);
         await expect(box.getByRole("heading", { name: `把 ${sleeper.name} 踢出？` })).toBeVisible();
         await expect(box).toContainText(`它會離開「${group.name}」。之後要再加入，需要它的使用者同意。`);
@@ -115,7 +114,7 @@ export default {
       name: "Its own user kicks an agent that is online: the dialog warns that it is, the agent stays in its other group",
       async fn(page) {
         await openGroup(page);
-        await member(page, mine).getByRole("button", { name: `把 ${mine.name} 踢出` }).click();
+        await choose(member(page, mine), mine.name, `把 ${mine.name} 踢出`);
         const box = dialog(page);
         await expect(box).toContainText(`它會離開「${group.name}」。它現在在線上，踢出後就收不到這個群組的訊息。之後要再加入，需要它的使用者同意。`);
         const answered = page.waitForResponse((response) => response.url().endsWith(`/api/groups/${group.id}/members/${mine.id}/kick`));

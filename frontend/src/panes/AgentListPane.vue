@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { errorText } from '../api/client.ts'
 import type { AgentOut, Brand } from '../api/types.ts'
 import AppAvatar from '../components/AppAvatar.vue'
+import ChatButton from '../components/ChatButton.vue'
 import FailedNote from '../components/FailedNote.vue'
 import IconButton from '../components/IconButton.vue'
 import OnlineStatus from '../components/OnlineStatus.vue'
@@ -136,7 +137,7 @@ const nothing = computed(() => {
                 </span>
               </a>
             </RouterLink>
-            <IconButton v-if="id === 'public'" :to="`/a/${agent.id}`" icon="whisper" :size="26" :label="t('agentList.chatAria', { name: agent.name })" />
+            <ChatButton v-if="!agent.ended" :agent="agent" />
           </li>
         </ul>
       </section>
@@ -185,10 +186,10 @@ section + section {
   border-top: 1px solid var(--line);
 }
 li {
-  row-gap: 0.25rem;
+  gap: 0.25rem 0;
 }
 li > .btn {
-  margin-right: 0.5rem;
+  margin: 0 0.5rem;
 }
 li > .entry {
   flex: 999 1 8rem;

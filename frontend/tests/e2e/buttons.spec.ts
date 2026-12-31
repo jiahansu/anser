@@ -1,6 +1,7 @@
 /** The rules for buttons on whole screens: `checkScreen`, in `screens.spec.ts`. Here: each rule once on a fault that is made
     here, or a later change could blind it unnoticed; and what a picture of a screen at rest does not show. */
 import type { Page } from '@playwright/test'
+import type { AgentOut } from '../../src/api/types.ts'
 import { announced, API, expect, info, main, settled, test } from './app.ts'
 import { uneven } from './buttons.ts'
 
@@ -35,8 +36,9 @@ test.describe('the measure', () => {
     // What stands without a word.
     ['an icon at the left of its sentence', `/g/${API}/info`, '.foot .told { direction: rtl }', /words at the right of "暫停群組"/],
     ['an icon that stops before the edge', `/g/${API}/info`, '.people .told > .icon-only { margin-right: 2rem }', /"邀請同事" beside a value, 32 px from the right edge/],
-    ['icons of two rows that end at two places', `/g/${API}/info`, '.members li:first-child > .actions { margin-right: 1.5rem }', /not one column: .*"把 claude-後端 踢出"/],
-    ['icons alone at the left', `/g/${API}/info`, '.members .has-acts > .actions { grid-column: 1 / -1; justify-content: flex-start }', /"把 claude-後端 踢出" alone on the line, \d+ px from the left and [1-9]\d+ px from the right/],
+    ['buttons of two rows that end at two places', `/g/${API}/info`, '.members li:first-child > .btn { margin-right: 1.5rem }', /not one column: .*"私訊"/],
+    ['a button of a row that is not at the edge', `/g/${API}/info`, '.members .row > .btn { margin-right: 1.5rem }', /"私訊" beside a value, 24 px from the right edge/],
+    ['an icon alone at the left', `/g/${API}/info`, '.members .row { display: flex !important; flex-wrap: wrap } .members .row > .who { flex-basis: 100% } .members .row > .more { margin-top: 0 !important } .members .row > .btn { display: none }', /"更多動作：claude-後端" alone on the line, 0 px from the left and [1-9]\d+ px from the right/],
     ['an icon too small for a finger', `/g/${API}/info`, '.people .told > .icon-only { width: 1.75rem }', /an icon of 28 × 44 px: "邀請同事"/],
     ['a button whose picture is gone', `/g/${API}/info`, '.people .told .icon { display: none }', /an empty button: "邀請同事"/],
     ['a button across the window', `/g/g-nosuchgroup0`, '.column { max-width: none } .main .card .btn { width: 70rem }', /wider than any card/],
@@ -90,12 +92,47 @@ test.describe('the measure', () => {
   })
 
   test('sees a dangerous action that is not the last', async ({ page }) => {
-    await page.goto(`/g/${API}/info`)
+    await page.goto('/todo')
     await settled(page)
-    await info(page).locator('.has-acts .actions').first().evaluate((row) => row.prepend(row.querySelector('.danger')!))
-    expect((await page.evaluate(uneven)).join('\n')).toMatch(/the dangerous one is not the last: "把 claude-後端 踢出"/)
+    await main(page).locator('.actions:has(> .danger)').first().evaluate((row) => row.querySelector('.danger')!.nextElementSibling!.classList.remove('danger'))
+    expect((await page.evaluate(uneven)).join('\n')).toMatch(/the dangerous one is not the last: "踢出"/)
   })
 })
+
+for (const locale of ['zh-TW', 'zh-CN', 'en-US'])
+  test.describe(() => {
+    test.use({ locale })
+    test(`the name of an agent takes one line beside the buttons of its row, in ${locale}`, async ({ page, mock, viewport }) => {
+      await mock.do('join', API, await mock.do<'addAgent', AgentOut>('addAgent', 'claude-backend', 'claude-code', 'lin@example.com', 'listening'))
+      await page.goto(`/g/${API}/info`)
+      await expect(info(page).locator('.members')).toContainText('claude-backend')
+      for (const width of viewport!.width === 1440 ? [1440, 1280] : [viewport!.width]) {
+        await page.setViewportSize({ width, height: viewport!.height })
+        await settled(page)
+        const rows = await info(page)
+          .locator('.members li')
+          .evaluateAll((all) =>
+            all.map((row) => {
+              const [name, line, state] = ['.name > strong', '.line', '.presence'].map((part) => row.querySelector(part)!.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect]
+              const middle = (rect?: DOMRect) => rect && Math.round(rect.top + rect.height / 2)
+              const [more, chat] = ['.more > .btn', ':scope > .btn'].map((part) => row.querySelector(part)?.getBoundingClientRect())
+              const lines = (rect: DOMRect, part: string) => Math.round(rect.height / parseFloat(getComputedStyle(row.querySelector(part)!).lineHeight))
+              return {
+                name: row.querySelector('strong')!.textContent,
+                lines: [lines(name, '.name > strong'), lines(line, '.line')],
+                level: [!more || Math.abs(middle(more)! - middle(name)!) <= 1, !chat || Math.abs(middle(chat)! - middle(state)!) <= 1],
+                chat: !!chat,
+                // Of the words alone, but for the edge above and below.
+                spare: Math.round(row.getBoundingClientRect().height - (state.bottom - row.querySelector('.name')!.getBoundingClientRect().top) - 20),
+              }
+            }),
+          )
+        expect(rows.map((row) => row.name)).toEqual(expect.arrayContaining(['claude-後端', 'claude-backend']))
+        expect([width, rows.filter((row) => row.lines.some((n) => n !== 1) || row.level.includes(false) || (!row.chat && row.spare > 1))]).toEqual([width, []])
+        expect(new Set(rows.map((row) => row.chat))).toEqual(new Set([true, false]))
+      }
+    })
+  })
 
 test('without room the action comes first, for the eye, the keyboard and a screen reader, and the focus stays where it was', async ({ page }) => {
   // At both widths the info pane has the screen for itself.

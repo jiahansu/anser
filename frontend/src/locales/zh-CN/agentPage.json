@@ -1,7 +1,6 @@
 {
   "agentPage": {
     "back": "返回 Agent 列表",
-    "chat": "和 {name} 私聊",
     "messages": {
       "named": "{name} 的所有消息",
       "unnamed": "Agent 的所有消息"

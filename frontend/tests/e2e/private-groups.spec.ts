@@ -1,6 +1,6 @@
 /** Who sees a group: its people, invitations, what only its owner may do, and a group that is lost while it is open. */
 import type { Browser, Page } from '@playwright/test'
-import { announced, API, bubble, checkScreen, composer, dialog, expect, info, list, main, type Mock, more, opened, openInfo, settled, test } from './app.ts'
+import { announced, API, bubble, checkScreen, choose, composer, dialog, expect, info, list, main, type Mock, more, offered, opened, openInfo, settled, test } from './app.ts'
 import { announceIn } from './screens/shared.ts'
 import { colleagues, hideFromChen, inviting, outsider, people } from './screens/people.ts'
 
@@ -78,7 +78,8 @@ test('handing the group over is asked first, and then the buttons are gone', asy
   await expect(row(page, 'chen')).toContainText('擁有者')
   await expect(people(page).getByRole('heading')).toBeFocused()
   await expect(announced(page)).toHaveText('擁有者現在是 chen')
-  for (const gone of [/^邀請同事/, /^暫停群組/, /^刪除群組/, /^更多動作/, /改名/]) await expect(info(page).getByRole('button', { name: gone })).toHaveCount(0)
+  for (const gone of [/^邀請同事/, /^暫停群組/, /^刪除群組/, /改名/]) await expect(info(page).getByRole('button', { name: gone })).toHaveCount(0)
+  await expect(people(page).getByRole('button', { name: /^更多動作/ })).toHaveCount(0)
   await expect(people(page).getByRole('button', { name: '離開群組' })).toBeVisible()
   if (narrow) await info(page).getByRole('button', { name: /^返回/ }).click()
   await expect(main(page).locator('.system').last()).toHaveText(/lin 把群組交給 chen：擁有者現在是 chen。/)
@@ -123,7 +124,7 @@ test('a group lost under an open dialog leaves nothing over the page', async ({ 
   await opened(theirs, `離開「${GROUP}」？`)
   await dialog(theirs).getByRole('button', { name: '取消' }).click()
   await openInfo(theirs, false)
-  await info(theirs).getByRole('button', { name: '把 agy-前端 踢出' }).click()
+  await choose(theirs, 'agy-前端', '把 agy-前端 踢出')
   await opened(theirs)
   await mock.do('removePerson', await id(mock, 'lin'), API, await id(mock, 'chen'))
   await expect(dialog(theirs)).toHaveCount(0)
@@ -157,11 +158,11 @@ test.describe('as somebody in a group of a colleague', () => {
     await expect(pane).toContainText('群主，代表擁有者協調')
     await expect(pane.getByRole('combobox')).toHaveCount(0)
     await expect(pane.getByRole('checkbox')).toHaveCount(0)
-    // All the buttons there are: to copy, to leave, to add one's own agents, to write to agents, to kick one's own.
-    await expect(pane.getByRole('button').filter({ visible: true })).toHaveCount(await pane.getByRole('button', { name: /^(返回|複製|離開群組|加入現有 agent|傳訊息給|把 agy-前端 踢出)/ }).filter({ visible: true }).count())
-    await expect(pane.getByRole('button', { name: '把 agy-前端 踢出' })).toBeVisible()
-    // Neither an offline agent of somebody else.
-    await expect(pane.getByRole('button', { name: '把 claude-文件 踢出' })).toHaveCount(0)
+    // All the buttons there are: to copy, to leave, to add one's own agents, and what can be done with an agent.
+    await expect(pane.getByRole('button').filter({ visible: true })).toHaveCount(await pane.getByRole('button', { name: /^(返回|複製|離開群組|加入現有 agent|更多動作：(claude-後端|codex-測試|agy-前端)$)/ }).filter({ visible: true }).count())
+    expect(await offered(page, 'agy-前端')).toContain('把 agy-前端 踢出')
+    // Nothing with an offline agent of somebody else.
+    expect(await offered(page, 'claude-文件')).toEqual([])
     await expect(pane.getByRole('link', { name: '連接新 agent' })).toBeVisible()
     await expect(pane.locator('.foot')).toHaveCount(0)
 
@@ -178,7 +179,7 @@ test.describe('as somebody in a group of a colleague', () => {
     await expect(dialog(page).getByRole('region', { name: '你的 agent' }).getByRole('listitem').filter({ hasText: 'opencode-重構' })).toHaveCount(1)
     await expect(dialog(page)).not.toContainText('公用助理')
     await dialog(page).getByRole('button', { name: /opencode-重構/ }).click()
-    await expect(info(page).getByRole('link', { name: /opencode-重構/ })).toBeVisible()
+    await expect(info(page).locator('.who', { hasText: 'opencode-重構' })).toBeVisible()
   })
 
   test('a paused group says whom to ask, and is no to-do of somebody who cannot settle it', async ({ page, mock }) => {
@@ -365,7 +366,7 @@ test('made private again, a public agent of somebody outside stays, and it is sa
   await expect(dialog(page).getByRole('listitem')).toHaveText([/^lin（你）/, /^codex-翻譯（tsai） tsai@example\.com$/, /^報表助理（hsu） hsu@example\.com$/])
   await dialog(page).getByRole('button', { name: '改回私人' }).click()
   await expect(box).not.toBeChecked()
-  await expect(info(page).getByRole('link', { name: /codex-翻譯/ })).toBeVisible()
+  await expect(info(page).locator('.who', { hasText: 'codex-翻譯' })).toBeVisible()
   await expect(info(page).getByRole('link', { name: /agy-前端/ })).toHaveCount(0)
   await expect(people(page).getByRole('heading')).toHaveText('1 個人')
 })

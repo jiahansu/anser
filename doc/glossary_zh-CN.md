@@ -33,6 +33,7 @@ A row says "same" where only the characters differ. `npm run check:i18n` refuses
 | 廣播 | same: 广播 | broadcast |
 | 傳給 / 傳送 | 发给 / 发送 | to / send |
 | 私下對話 | 私聊 | private chat |
+| 私訊 (button) | 私聊 | Chat |
 | 進度回報 | 进度汇报 | progress report |
 | 公告, 以我的名義發布 | 公告, 以我的名义发布 | announcement, Publish in my name |
 | 先前的版本, 用我的取代, 只當參考 | 历史版本, 用我的替换, 只作参考 | earlier versions, Replace it with mine, is information |

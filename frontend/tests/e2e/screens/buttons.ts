@@ -84,7 +84,7 @@ export const screens: Screen[] = [
     await expect(info(page).getByRole('button', { name: tr('groupInfo.lead.publishAria') })).toBeVisible()
   } },
   { name: 'dialog-take-out', path: groupPath('前端改版', '/info'), after: async (page) => {
-    await info(page).getByRole('button', { name: tr('groupInfo.takeOut.aria', { name: HELPER }) }).click()
+    await choose(page, HELPER, tr('groupInfo.takeOut.aria', { name: HELPER }))
     await opened(page, tr('groupInfo.takeOut.title', { name: HELPER }))
   } },
   { name: 'dialog-disable-user', path: '/me/users', after: async (page) => {

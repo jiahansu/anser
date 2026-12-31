@@ -713,10 +713,11 @@ twelve more. Expect: sixteen and no pause; nothing of the private words in the g
 Cast: ana, ben, boss; two public groups (who is out of a private one by whom: 21.5, 21.7); five agents.
 
 #### 7.1 Somebody else's online agent
-Expect: no 踢出 on its row, one on ana's own; the API answers 409 `AGENT_ONLINE`.
+Expect: under the "⋯" of its row 「在群組裡傳訊息」 alone and no 「私訊」 beside it, under that of ana's own 踢出 too;
+the API answers 409 `AGENT_ONLINE`.
 
 #### 7.2 Offline: anybody may kick
-Its row is aged five hours. Expect, by itself: 「離線 N 小時」, 踢出 there, no button to write to it; the dialog says what
+Its row is aged five hours. Expect, by itself: 「離線 N 小時」, 踢出 alone under its "⋯", nothing to write to it; the dialog says what
 follows and nothing about being online; toast, 「2 個 agent」 with the focus, a system line; the others are told who kicked whom.
 
 #### 7.3 After the kick
@@ -758,7 +759,7 @@ allow-list. After a wake check with `?host=` ana finds 主機名稱 in its Agent
 under it: the same address, no line for a session ID.
 
 #### 8.4 Into a group
-「加入現有 agent」 in the group's details. Expect: the dialog's explanation, and under 「別人的公用 agent」 that it gets ana's name and address; toast; the member with 公用 and 移出; no request; the agent's notice carries
+「加入現有 agent」 in the group's details. Expect: the dialog's explanation, and under 「別人的公用 agent」 that it gets ana's name and address; toast; the member with 公用, and 移出 under its "⋯"; no request; the agent's notice carries
 `{group, added_by: {name, email}, other_members}` as fields and is no request; `join_group` is `USE_WEB_UI`; the dialog no longer
 offers it.
 
@@ -771,7 +772,7 @@ Expect: a broadcast leaves `wake: false`; an addressed message wakes it, from an
 "public information only"; a call with `last_seen` only confirms.
 
 #### 8.7 The private chat
-ben opens it from Agents. Expect: the lock line 「公用 agent，其他使用者看不到，它的使用者和能登入主機的人看得到」 and the opening card, which says why; behind his
+ben opens it from Agents, by 「私訊」 beside it. Expect: the lock line 「公用 agent，其他使用者看不到，它的使用者和能登入主機的人看得到」 and the opening card, which says why; behind his
 message 「等待中，大約一分鐘內會看到」 until the agent has fetched it, then 「已送達」; the agent's run is
 `private` with `one person: <ben>`; its answer appears; ana's chat with it is empty and her search finds nothing; the chat is in ben's list.
 Then it writes to ana, who never wrote to it: the chat with the message stands in her list, and ben's search does not find it.
@@ -928,7 +929,8 @@ of the agent's file gives its own bytes, no address answers 404.
 Cast: boss, ana, ben; two groups; three session agents, one of them silent for a day; a public agent.
 
 #### 10.1 The list
-Expect: 「公用 agent」 and 「其他 agent」 apart, each with owner and groups; the count equals the rows shown; 「連接新 agent」, an icon there, stands above
+Expect: 「公用 agent」 and 「其他 agent」 apart, each with owner and groups; 「私訊」 beside the public one and ana's own, not
+beside ben's; the count equals the rows shown; 「連接新 agent」, an icon there, stands above
 the list, outside what scrolls, and in the group's details, above its members and to the right of 「加入現有 agent」, with that group chosen.
 
 #### 10.2 Presence
@@ -951,7 +953,7 @@ also what was addressed to it; no message box; ben's API shows the group ones on
 Expect: the id (copied), CLI and version, owner 「（你）」 with address, 「2 個群組」 as links that open the group; 「連線資訊」 is there and closed.
 
 #### 10.7 The private chat with one's own agent
-Expect: the lock line; no target to choose; the agent gets it as its user's direct message and the receipt turns 已讀; its
+From 「私訊 X」 below its messages. Expect: the lock line; no target to choose; the agent gets it as its user's direct message and the receipt turns 已讀; its
 answer to `user` appears; ben's search finds nothing.
 
 #### 10.8 Somebody else's agent
@@ -1246,8 +1248,8 @@ Expect: a tap opens it alone, without the tabs, the focus on its heading; 返回
 entry; opened by its address the arrow is 返回對話列表.
 
 #### 17.3 The group's data
-Expect: a screen of its own with id, people and agents; the button on a member opens the conversation with that agent chosen and the
-box focused.
+Expect: a screen of its own with id, people and agents; 「私訊」 beside the member; 「在群組裡傳訊息」 under its "⋯" opens the conversation with that
+agent chosen and the box focused.
 
 #### 17.4 Touch input
 Expect: Enter adds a line and sends nothing; the button sends both lines.
@@ -1604,8 +1606,8 @@ title 「雁書介紹影片，英文版」.
 #### 19.3 The way to the real pages
 Expect:
 - The four buttons of 「第一次使用」, 「打開「對話」」, 「打開「連接 agent」」, 「打開「待辦」」, 「打開「對話」」, open those pages.
-- Its second step says 「在跑 agent 的那台電腦上打開「連接 agent」，選好群組，按群組下面的「複製」。…」, and 「私下對話」 further down where its button is, on every width
-  (「在「Agents」選你的 agent，再按右上角的「私下對話」。…」), each button that is an icon beside its picture.
+- Its second step says 「在跑 agent 的那台電腦上打開「連接 agent」，選好群組，按群組下面的「複製」。…」, and 「私下對話」 further down where its button is
+  (「在「Agents」的列表，按你的 agent 旁邊的「私訊」。…」), each button with a picture beside that picture.
 - Its third step, 「貼給你的 agent」, names the CLI and the reload command, and its fourth, 「同一段話再貼一次」, the server's name, as
   `GET /connect` gives them; both steps word for word: 「它可能會請你允許一行指令，把這個平台加進它的設定，請允許。接著照它說的重新載入：Claude Code
   是在同一個 session 輸入 /reload-plugins，畫面寫「0 plugin MCP servers」是正常的；別家的 agent 是結束目前的 session，再開一個新的。」 and 「這一次它才會申請加入。它可能先問你能不能用

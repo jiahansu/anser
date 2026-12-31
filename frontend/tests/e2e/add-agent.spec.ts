@@ -1,6 +1,6 @@
 /** Agents that are connected already join at once: from the group's details, and one's own from its own details. */
 import type { Page } from '@playwright/test'
-import { API, colleague, dialog, expect, info, main, opened, openInfo, test } from './app.ts'
+import { API, colleague, dialog, expect, info, main, offered, opened, openInfo, test } from './app.ts'
 import { agentPath, endedAgent } from './screens/shared.ts'
 
 const TITLE = '加入現有 agent'
@@ -35,7 +35,8 @@ test.describe('from the group', () => {
     await expect(dialog(page)).toHaveCount(0)
     const row = pane.getByRole('listitem').filter({ hasText: 'opencode-重構' })
     // Its own user let it in: it is kicked like every agent of theirs, not taken out.
-    await expect(row.getByRole('button', { name: '把 opencode-重構 踢出' })).toBeVisible()
+    await expect(row).toBeVisible()
+    expect(await offered(page, 'opencode-重構')).toContain('把 opencode-重構 踢出')
     await expect(row.locator('.tag', { hasText: '公用' })).toHaveCount(0)
     await adding(page)
     await expect(mine(page)).toBeVisible()
@@ -90,7 +91,7 @@ test('with offline ones alone the list is open, also a session that is in no gro
   await expect(mine(page).getByText('離線的，2 個')).toBeVisible()
   await expect(mine(page).getByRole('listitem')).toHaveText([/agy-抽檢.*資料標註/s, /codex-舊版.*已離開所有群組/s])
   await mine(page).getByRole('button', { name: '加入 codex-舊版' }).click()
-  await expect(info(page).getByRole('link', { name: /codex-舊版/ })).toBeVisible()
+  await expect(info(page).locator('.who', { hasText: 'codex-舊版' })).toBeVisible()
 })
 
 test('nothing to add: that is said, and where to begin', async ({ page, mock }) => {

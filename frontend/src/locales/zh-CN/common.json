@@ -31,6 +31,8 @@
       "enable": "启用",
       "confirmResume": "确认继续",
       "signOut": "退出登录",
+      "chat": "私聊",
+      "chatWith": "私聊 {name}",
       "viewAgent": "查看 agent 资料",
       "close": "关闭",
       "inviteColleague": "邀请同事"

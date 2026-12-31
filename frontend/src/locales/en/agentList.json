@@ -17,7 +17,6 @@
       "ended": "No agent has left.",
       "none": "No agent has joined yet."
     },
-    "chatAria": "Private chat: {name}",
     "connect": "Connect a new agent"
   }
 }

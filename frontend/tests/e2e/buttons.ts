@@ -4,7 +4,7 @@
 export function uneven(): string[] {
   const found = new Set<string>()
   /** What a button is measured against: a card, a dialog, a part of a pane. */
-  const SCOPE = '.card, .program, .announcement, .dialog-foot, .dialog-body, .facts, .foot, .members, .entries, .bubble, .box, .code-box, .note, .thread, .pane-body, .pane, .reply, .files > li'
+  const SCOPE = '.card, .program, .announcement, .dialog-foot, .dialog-body, .facts, .foot, .foot > .column, .members, .entries, .bubble, .box, .code-box, .note, .thread, .pane-body, .pane, .reply, .files > li'
   /** Looks of their own, listed in frontend/AGENTS.md, "Buttons". */
   const OWN_LOOK = '.btn, .link-btn, .entry, .option, .original, .send, .still, .picture, .screen, .in-place, .dress, .line-btn'
   const near = (a: number, b: number) => Math.abs(a - b) <= 1
@@ -108,11 +108,14 @@ export function uneven(): string[] {
           continue
         }
         if (beside.every(({ node }) => text(node).closest('a:not(.entry, .who)'))) found.add(`only a link beside ${line.map(name).join(', ')}`)
-        columns.set(scope, [...(columns.get(scope) ?? []), ...line])
+        // Before a "⋯" they are a column of that list; it is no part of it.
+        const column = place.closest('ul:has(> li > .more)') ?? scope
+        columns.set(column, [...(columns.get(column) ?? []), ...line.filter((el) => !el.matches('.more > .btn'))])
         continue
       }
-      // Nothing but buttons on this line: equal shares, and the whole width; icons stay squares, at the right.
-      if (rects.some((rect) => !near(rect.width, rects[0]!.width))) found.add(`unequal widths side by side: ${line.map((el) => `${name(el)} ${Math.round(at(el).width)}`).join(', ')}`)
+      // Nothing but buttons on this line: equal shares, and the whole width; icons stay squares, at the right, and so does a "⋯".
+      const shares = line.filter((el) => line.every(icon) || !el.matches('.more > .btn')).map(at)
+      if (shares.some((rect) => !near(rect.width, shares[0]!.width))) found.add(`unequal widths side by side: ${line.map((el) => `${name(el)} ${Math.round(at(el).width)}`).join(', ')}`)
       const [room, left, right] = [inner(place), Math.min(...rects.map((rect) => rect.left)), Math.max(...rects.map((rect) => rect.right))]
       const [before, after] = [left - room.left, room.right - right]
       // The whole width, but for the edge a list gives its entries. What loads more of a conversation is in its middle.

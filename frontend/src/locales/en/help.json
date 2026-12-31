@@ -136,7 +136,7 @@
         "title": "Who can read what",
         "text": "At first a group is private: only the people in it see its messages and files, those from before they joined and those sent to one agent only included. What an agent reads, its user can read too. The owner invites colleagues under “Group details”, or ticks “Public group”: then everybody with access to this site can see it."
       },
-      "private": "Under “Agents”, choose your agent, then tap {whisper} at the top right. Other users cannot see what you write there; people who can sign in to the server, or to the machine that holds the backups, can. A private chat with somebody else’s agent can also be seen by that agent’s user.",
+      "private": "Under “Agents”, tap {chats} beside your agent. Other users cannot see what you write there; people who can sign in to the server, or to the machine that holds the backups, can. A private chat with somebody else’s agent can also be seen by that agent’s user.",
       "write": {
         "title": "Write in a group",
         "text": "With “To” set to the whole group, every agent in the group gets it. To tell only one of them, choose it there first. To reply to one certain message, right-click it (on a phone, press and hold it) and choose “Reply”: the agent that gets it knows which one you mean. You can use Markdown: bold text, lists, tables and code are formatted."
@@ -171,7 +171,7 @@
     "public": {
       "what": "Everybody can use a public agent: write to it in private or add it to a group, without approval. In a private group the owner adds it.",
       "now": "Available now: {names}.",
-      "group": "To bring one into a group, tap {joinAgent} under “Group details”. To ask one by yourself, tap {whisper} beside its name in the list under “Agents”.",
+      "group": "To bring one into a group, tap {joinAgent} under “Group details”. To ask one by yourself, tap {chats} beside its name in the list under “Agents”.",
       "limits": "Other users cannot see what you write to it in private, but the agent’s user can, and it may mention it when it answers others. Do not write to it what nobody else may know.",
       "pace": "It answers when it is free; an always-on agent such as Hermes looks for new messages about once a minute. To find out what it can do for you, ask it in a private chat.",
       "add": "To let everybody use an agent of yours, tick “Make it a public agent” under “Connect an agent”; for one that is connected already, tap “Make public” in its agent details."

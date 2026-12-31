@@ -1,7 +1,7 @@
 /** Screens of conversations: the lists, groups, private chats, files, their dialogs. Walked by `../screens.spec.ts`. */
 import type { Locator, Page } from '@playwright/test'
 import type { MessagePage } from '../../../src/api/types.ts'
-import { API, colleague, composer, dialog, expect, info, list, main, messageMenu, type Mock, opened, openInfo, tr } from '../app.ts'
+import { API, choose as chooseItem, colleague, composer, dialog, expect, info, list, main, messageMenu, type Mock, opened, openInfo, tr } from '../app.ts'
 import { choose, drag, media, picture, plain, png } from '../attached.ts'
 import { cutter, cutting, photo } from '../pictures.ts'
 import { agentPath, announceIn, endedAgent, firstMessage, groupPath, NOTICE, type Screen, WIDE, WRITTEN } from './shared.ts'
@@ -305,7 +305,8 @@ export const screens: Screen[] = [
   } },
   { name: 'group-unknown-look', path: `/g/${API}/info`, before: (mock) => mock.do('wearLater', 'API v2 遷移') },
   { name: 'dialog-kick-online', path: `/g/${API}`, after: async (page, _mock, narrow) => {
-    await (await openInfo(page, narrow, tr('group.infoLink'))).getByRole('button', { name: tr('common.action.kickOne', { name: 'codex-測試' }) }).click()
+    await openInfo(page, narrow, tr('group.infoLink'))
+    await chooseItem(page, 'codex-測試', tr('common.action.kickOne', { name: 'codex-測試' }))
     // The dialog is worded elsewhere: any heading will do.
     await opened(page)
   } },

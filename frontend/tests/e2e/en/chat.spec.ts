@@ -2,7 +2,7 @@
     zh-TW specs quote theirs; what other parts of the app word (receipts, presence, times, the hub's own lines) is not read
     here. Names of groups and agents are the seed's: data stays as it was written. */
 import type { Page } from '@playwright/test'
-import { announced, API, bubble, composer, dialog, expect, info, list, main, opened, test } from '../app.ts'
+import { announced, API, bubble, choose as chooseFrom, composer, dialog, expect, info, list, main, offered, opened, test } from '../app.ts'
 
 const writing = (page: Page) => composer(page, 'Send a message')
 const text = (page: Page) => writing(page).getByRole('textbox', { name: 'Message' })
@@ -159,8 +159,8 @@ test('the info pane of a group: its lead, a pause and the way back', async ({ pa
   await expect(details(page).getByRole('button', { name: 'Rename API v2 遷移', exact: true })).toHaveText('API v2 遷移')
   await expect(details(page).getByRole('button', { name: 'Change icon' })).toBeVisible()
   await expect(details(page).getByRole('button', { name: 'Copy group ID' })).toBeVisible()
-  await expect(details(page).getByRole('button', { name: 'Message claude-後端' })).toBeVisible()
-  await expect(details(page).getByRole('button', { name: 'Kick codex-測試' })).toHaveAttribute('title', 'Kick codex-測試')
+  await expect(details(page).getByRole('link', { name: 'Chat privately with claude-後端' })).toHaveText('Chat')
+  expect(await offered(page, 'codex-測試')).toEqual(['Message in the group: codex-測試', 'Kick codex-測試'])
 
   const lead = details(page).getByRole('combobox', { name: /^Lead: coordinates for the owner/ })
   const confirm = details(page).getByRole('button', { name: 'Publish the lead' })
@@ -212,9 +212,7 @@ test('a public agent is added at once and taken out again', async ({ page }) => 
   await dialog(page).getByRole('button', { name: 'Close' }).click()
   await expect(dialog(page)).toHaveCount(0)
 
-  const out = details(page).getByRole('button', { name: 'Take out 公用助理' })
-  await expect(out).toHaveAttribute('title', 'Take out 公用助理')
-  await out.click()
+  await chooseFrom(page, '公用助理', 'Take out 公用助理')
   await opened(page, 'Take out 公用助理?')
   await expect(dialog(page)).toContainText('It leaves “API v2 遷移” right away, even while it is online.')
   await dialog(page).getByRole('button', { name: 'Take out', exact: true }).click()
@@ -289,7 +287,7 @@ test('the agent list: its parts, its counts and the agents that left', async ({ 
   await expect(agents.getByRole('status')).toHaveText('12 agents')
   await expect(agents.getByRole('heading', { name: 'Public agents' })).toBeVisible()
   await expect(agents.getByRole('heading', { name: 'Other agents' })).toBeVisible()
-  await expect(agents.getByRole('link', { name: 'Private chat: 公用助理' })).toHaveAttribute('title', 'Private chat: 公用助理')
+  await expect(agents.getByRole('link', { name: 'Chat privately with 公用助理' })).toHaveText('Chat')
   await expect(agents.getByRole('link', { name: 'Connect a new agent' })).toBeVisible()
   await expect(agents.locator('a.entry').filter({ hasText: 'claude-後端' })).toContainText('lin: API v2 遷移, 每週發版')
 
@@ -344,8 +342,9 @@ test.describe('somebody without admin rights', () => {
     // The question of the seed asks lin: for chen it is somebody else's.
     await expect(main(page).locator('article').filter({ hasText: 'Asks lin' }).first()).toBeAttached()
     if (narrow) await main(page).getByRole('link', { name: 'View group details' }).click()
-    await expect(info(page).getByRole('button', { name: 'Kick agy-前端' })).toBeVisible()
-    await expect(info(page).getByRole('button', { name: 'Kick codex-測試' })).toHaveCount(0)
+    await expect(info(page).locator('.members .who').first()).toBeVisible()
+    expect(await offered(page, 'agy-前端')).toContain('Kick agy-前端')
+    expect(await offered(page, 'codex-測試')).toEqual(['Message in the group: codex-測試'])
   })
 })
 

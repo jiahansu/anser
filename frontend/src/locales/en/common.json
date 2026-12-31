@@ -31,6 +31,8 @@
       "enable": "Enable",
       "confirmResume": "Confirm and resume",
       "signOut": "Sign out",
+      "chat": "Chat",
+      "chatWith": "Chat privately with {name}",
       "viewAgent": "View agent details",
       "close": "Close",
       "inviteColleague": "Invite colleagues"

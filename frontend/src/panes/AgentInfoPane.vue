@@ -20,7 +20,7 @@ import { api } from '../api/index.ts'
 import { list, quoted, t } from '../i18n/index.ts'
 import { brandLook } from '../lib/brand.ts'
 import { faced } from '../lib/faces.ts'
-import { canBringIn, canChat, canKick, canPublish, canRemove, mayChange } from '../lib/format.ts'
+import { canBringIn, canKick, canPublish, canRemove, mayChange } from '../lib/format.ts'
 import { toast } from '../lib/toast.ts'
 import { useChats } from '../stores/chats.ts'
 import { useDirectory } from '../stores/directory.ts'
@@ -33,7 +33,6 @@ const chats = useChats()
 const session = useSession()
 const agent = computed(() => directory.agent(props.aid))
 const missing = computed(() => directory.failures.has(`a:${props.aid}`))
-const chat = computed(() => !!agent.value && canChat(agent.value, session.me?.id))
 const mine = computed(() => agent.value?.owner.id === session.me?.id)
 const switching = ref(false)
 /** Also of a session that is in no group any more: its key still works. */
@@ -88,9 +87,7 @@ const settle = () => nextTick(() => heading.value?.focus())
 
 <template>
   <aside class="pane info" :aria-label="t('agentInfo.title')">
-    <PaneHeader :title="t('agentInfo.title')" :back="{ to: direct ? `/a/${aid}` : `/agents/${aid}`, label: t('agentInfo.back') }">
-      <IconButton v-if="agent && chat && !direct" :to="`/a/${aid}`" class="plain" icon="whisper" :size="28" :label="t('common.label.privateChat')" />
-    </PaneHeader>
+    <PaneHeader :title="t('agentInfo.title')" :back="{ to: direct ? `/a/${aid}` : `/agents/${aid}`, label: t('agentInfo.back') }" />
     <template v-if="agent">
       <!-- One column of actions for the facts and the groups. -->
       <div class="about rows">

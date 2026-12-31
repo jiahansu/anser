@@ -25,6 +25,7 @@
 - `src/components/QuestionCard.vue` — agent question: states, who asks, answer to a plain one, lost race, lost reply
 - `src/components/QuestionForm.vue` — steps and review of a question form; `FormAnswers.vue` its questions with their answers, or choices
 - `src/components/AppAvatar.vue` — the mark of an agent, a group or a person; `FaceText.vue` faces inside a sentence (`src/lib/faces.ts`)
+- `src/components/ChatButton.vue` — the one way into a private chat
 - `src/components/FilmPlayer.vue` — video of the help page: still, then YouTube's frame
 - `src/components/FileCard.vue` — shared file in a message: states, preview, player, download link, delete with confirm
 - `src/components/StillPicture.vue` — the one way a sent picture is drawn; `PictureDialog.vue` it large

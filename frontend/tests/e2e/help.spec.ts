@@ -135,32 +135,26 @@ test('the troubles about the connect code lead to its row, and "group details" t
   await expect(info(page).getByRole('heading', { name: '群組資料' })).toBeVisible()
 })
 
-test('what it says of the private chat holds on every width: with a public agent and with an own one', async ({ page, narrow }) => {
+test('what it says of the private chat holds on every width: with a public agent and with an own one', async ({ page }) => {
   await page.goto('/help')
   const part = (title: string) => main(page).getByRole('region', { name: title, exact: true })
-  await expect(part('公用 agent')).toContainText('想單獨問它，在「Agents」的列表，按它名字旁邊的「私下對話」。')
+  await expect(part('公用 agent')).toContainText('想單獨問它，在「Agents」的列表，按它名字旁邊的「私訊」。')
   const item = part('群組、群主、暫停和檔案').getByRole('listitem').filter({ has: page.getByRole('heading', { name: '私下對話', exact: true }) })
-  await expect(item).toContainText('在「Agents」選你的 agent，再按右上角的「私下對話」。其他使用者看不到；能登入主機或備份那台機器的人看得到。和別人的 agent 私下對話，它的使用者也看得到。')
+  await expect(item).toContainText('在「Agents」的列表，按你的 agent 旁邊的「私訊」。其他使用者看不到；能登入主機或備份那台機器的人看得到。和別人的 agent 私下對話，它的使用者也看得到。')
   await expect(part('公用 agent')).toContainText('你私下寫給它的，其他使用者看不到，但它的使用者看得到，它回答別人時也可能提到。不想讓別人知道的，不要寫給它。')
   const shown = await picture(item)
   expect(await picture(part('公用 agent').locator('p').filter({ hasText: '想單獨問它' }).locator('.icon').last())).toBe(shown)
   await item.getByRole('link', { name: '打開「Agents」' }).click()
-  const beside = list(page).getByRole('listitem').filter({ hasText: '公用助理' }).getByRole('link', { name: '私下對話：公用助理' })
+  const beside = list(page).getByRole('listitem').filter({ hasText: '公用助理' }).getByRole('link', { name: '私訊 公用助理' })
   expect(await picture(beside)).toBe(shown)
   await beside.click()
   await expect(main(page).locator('.pane-head')).toContainText('公用助理')
   await expect(page).toHaveURL(/\/a\/a-/)
 
   await page.goto('/agents')
-  await list(page).getByRole('link').filter({ hasText: 'claude-後端' }).click()
-  // At the upper right: of the page, and where the details stand beside it, of those too.
-  const width = page.viewportSize()!.width
-  const icons = [main(page).locator('.pane-head').getByRole('link', { name: '和 claude-後端 私下對話' }), ...(narrow ? [] : [info(page).locator('.pane-head').getByRole('link', { name: '私下對話', exact: true })])]
-  for (const icon of icons) {
-    expect((await icon.boundingBox())!.x).toBeGreaterThan(width / 2)
-    expect(await picture(icon)).toBe(shown)
-  }
-  await icons.at(-1)!.click()
+  const own = list(page).getByRole('link', { name: '私訊 claude-後端' })
+  expect(await picture(own)).toBe(shown)
+  await own.click()
   await expect(main(page).locator('.pane-head')).toContainText('只有你和能登入主機的人看得到')
 })
 

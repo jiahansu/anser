@@ -216,7 +216,7 @@ test.describe('the owner of a public group', () => {
     await expect(toast(page)).toContainText('lin 已不在群組裡')
     await expect(rows).toHaveCount(2)
     await expect(card.getByRole('heading')).toBeFocused()
-    await expect(info(page).getByRole('link', { name: /claude-後端/ })).toBeVisible()
+    await expect(info(page).locator('.who', { hasText: 'claude-後端' })).toBeVisible()
 
     // Back by writing there, as the question said.
     await writes('lin')

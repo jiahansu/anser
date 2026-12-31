@@ -144,7 +144,7 @@ test('a session that ran out is renewed through Microsoft without a click', asyn
   await mock.do('endSessions')
   await renewed
   // Back on the same page with a new session, and the sign-in page was never shown.
-  await list(page).getByRole('link', { name: /claude-後端/ }).click()
+  await list(page).locator('.entry', { hasText: 'claude-後端' }).click()
   await expect(main(page).getByRole('heading', { name: 'claude-後端' })).toBeVisible()
   await expect(page).toHaveURL(`/agents/${id}`)
   expect(visited).toContain('/agents')
@@ -181,7 +181,7 @@ test('when Microsoft wants a click, the sign-in page says that the session ran o
   const { id } = await mock.agent('claude-後端')
   // IT disabled the Microsoft account, or the user signed out there.
   await mock.set({ microsoft: { who: 'lin@example.com', error: '', alive: false } })
-  await list(page).getByRole('link', { name: /claude-後端/ }).click()
+  await list(page).locator('.entry', { hasText: 'claude-後端' }).click()
   await expect(main(page).getByRole('heading', { name: 'claude-後端' })).toBeVisible()
   await mock.do('endSessions')
   await expect(page).toHaveURL(`/login?error=LOGIN_REQUIRED&by=microsoft&next=%2Fagents%2F${id}`)

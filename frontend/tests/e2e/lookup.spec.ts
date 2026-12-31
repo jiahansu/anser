@@ -39,7 +39,13 @@ test('agents: filters and the whole history of one', async ({ page, narrow }) =>
   // One's own agent: out of a group or gone for good, also while it runs.
   await expect(pane.getByRole('button', { name: '踢出群組' })).toBeEnabled()
   await expect(pane.getByRole('button', { name: '移除這個 agent' })).toBeVisible()
-  await pane.getByRole('link', { name: '私下對話' }).click()
+  await expect(pane.getByRole('link', { name: /私訊/ })).toHaveCount(0)
+  // Below its messages, where one writes in a chat, and as wide.
+  if (narrow) await pane.getByRole('button', { name: /^返回/ }).click()
+  const write = main(page).getByRole('link', { name: '私訊 codex-測試', exact: true })
+  const [button, foot] = [(await write.boundingBox())!, (await main(page).boundingBox())!]
+  expect([Math.round(button.width), button.y > foot.y + foot.height / 2]).toEqual([Math.round(foot.width) - 32, true])
+  await write.click()
   await expect(page).toHaveURL(/\/a\/a-/)
 })
 

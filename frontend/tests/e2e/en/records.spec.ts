@@ -144,9 +144,8 @@ test('an agent\'s history in English: who it is, the links beside its name, the 
   // Shown or not at this width, each control has its English name. The page was opened by its address: back is the list.
   await expect(head.locator('.back')).toHaveAttribute('aria-label', 'Back to agents')
   await expect(head.locator('a.to-info')).toHaveAttribute('aria-label', 'View agent details')
-  await expect(head.getByRole('link', { name: 'Chat privately with codex-測試' })).toBeVisible()
   await expect(main(page).getByRole('region', { name: /All of codex-測試’s messages/ })).toBeVisible()
-  await head.getByRole('link', { name: 'Chat privately with codex-測試' }).click()
+  await main(page).locator('.foot').getByRole('link', { name: 'Chat privately with codex-測試' }).click()
   await expect(page).toHaveURL(new RegExp(`/a/${id}$`))
 })
 

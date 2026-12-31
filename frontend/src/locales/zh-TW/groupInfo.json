@@ -28,7 +28,8 @@
       "history": "看 {name} 的所有訊息",
       "line": "{brand}，{owner}",
       "lineMine": "{brand}，{owner}（你）",
-      "write": "傳訊息給 {name}"
+      "write": "在群組裡傳訊息",
+      "writeAria": "在群組裡傳訊息給 {name}"
     },
     "takeOut": {
       "action": "移出",

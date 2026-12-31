@@ -17,7 +17,6 @@
       "ended": "沒有已離開的 agent。",
       "none": "還沒有 agent 加入。"
     },
-    "chatAria": "私下對話：{name}",
     "connect": "連接新 agent"
   }
 }

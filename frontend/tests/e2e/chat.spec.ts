@@ -1,4 +1,4 @@
-import { announced, API, bubble, colleague, composer, dialog, expect, info, list, main, openInfo, test, updated } from './app.ts'
+import { announced, API, bubble, choose, colleague, composer, dialog, expect, info, list, main, offered, openInfo, test, updated } from './app.ts'
 
 const text = (page: Parameters<typeof composer>[0]) => composer(page).getByLabel('訊息內容')
 const tabIcons = (page: Parameters<typeof composer>[0]) => page.locator('link[rel=icon]').evaluateAll((links) => links.map((link) => link.getAttribute('href')))
@@ -458,7 +458,7 @@ test('group info: id, lead, kick, pause and resume', async ({ page, context, nar
   await expect(pane.locator('.tag.gold')).toHaveCount(0)
   await expect(confirm).toHaveCount(0)
 
-  await pane.getByRole('button', { name: '把 claude-文件 踢出' }).click()
+  await choose(page, 'claude-文件', '把 claude-文件 踢出')
   await dialog(page).getByRole('button', { name: '踢出' }).click()
   const members = pane.getByRole('heading', { name: '3 個 agent' })
   await expect(members).toBeVisible()
@@ -478,7 +478,10 @@ test('group info: id, lead, kick, pause and resume', async ({ page, context, nar
 
 test('writing to a member from the group info', async ({ page, narrow }) => {
   await page.goto(`/g/${API}`)
-  await (await openInfo(page, narrow)).getByRole('button', { name: '傳訊息給 codex-測試' }).click()
+  await openInfo(page, narrow)
+  // In words, beside the button of the private chat; one that is offline reads nothing now.
+  expect(await offered(page, 'claude-文件')).toEqual(['把 claude-文件 踢出'])
+  await choose(page, 'codex-測試', '在群組裡傳訊息給 codex-測試')
   await expect(text(page)).toBeFocused()
   await expect(composer(page).getByLabel('傳給')).toHaveValue(/^a-/)
   await expect(composer(page)).toContainText('只有 codex-測試 會收到')
@@ -492,13 +495,13 @@ test.describe('as somebody who is no admin', () => {
     await page.goto(`/g/${API}`)
     const pane = await openInfo(page, narrow)
     const row = (name: string) => pane.getByRole('listitem').filter({ hasText: name })
-    // lin's agents: only the offline one can be kicked by chen.
-    await expect(row('claude-後端').getByRole('button', { name: /踢出/ })).toHaveCount(0)
-    await expect(row('codex-測試').getByRole('button', { name: /踢出/ })).toHaveCount(0)
-    await expect(row('claude-文件').getByRole('button', { name: /踢出/ })).toBeVisible()
+    // lin's agents: only the offline one can be kicked by chen, and none written to in private.
+    await expect.poll(() => Promise.all(['claude-後端', 'codex-測試', 'claude-文件'].map((name) => offered(page, name)))).toEqual([['在群組裡傳訊息給 claude-後端'], ['在群組裡傳訊息給 codex-測試'], ['把 claude-文件 踢出']])
+    await expect(pane.getByRole('link', { name: /^私訊/ })).toHaveText(['私訊'])
+    await expect(row('agy-前端').getByRole('link', { name: '私訊 agy-前端' })).toBeVisible()
     // chen's own agent, wrongly approved into this group and still running.
     await mock.do('setPresence', 'agy-前端', 'listening')
-    await row('agy-前端').getByRole('button', { name: '把 agy-前端 踢出' }).click()
+    await choose(page, 'agy-前端', '把 agy-前端 踢出')
     await expect(dialog(page)).toContainText('它現在在線上，踢出後就收不到這個群組的訊息。')
     await dialog(page).getByRole('button', { name: '踢出' }).click()
     await expect(pane.getByRole('heading', { name: '3 個 agent' })).toBeVisible()
@@ -535,7 +538,7 @@ test.describe('as somebody who is no admin', () => {
 test('an admin takes an agent of somebody else out while it is online', async ({ page, mock, narrow }) => {
   await page.goto(`/g/${(await mock.group('前端改版')).id}`)
   const pane = await openInfo(page, narrow)
-  await pane.getByRole('button', { name: '把 opencode-重構 踢出' }).click()
+  await choose(page, 'opencode-重構', '把 opencode-重構 踢出')
   await expect(dialog(page)).toContainText('它現在在線上')
   await dialog(page).getByRole('button', { name: '踢出' }).click()
   await expect(pane.getByRole('listitem').filter({ hasText: 'opencode-重構' })).toHaveCount(0)
@@ -629,7 +632,7 @@ test('phones: focus follows the panes, there and back', async ({ page, phone }) 
   await page.goto(`/g/${API}/info`)
   // Opened directly, there is no way back but the fixed one.
   await expect(info(page).getByRole('button', { name: '返回對話' })).toBeVisible()
-  await info(page).getByRole('link', { name: /codex-測試/ }).click()
+  await info(page).locator('.who', { hasText: 'codex-測試' }).click()
   await expect(main(page).getByRole('heading', { name: 'codex-測試' })).toBeFocused()
   await main(page).getByRole('button', { name: /^返回/ }).click()
   await expect(page).toHaveURL(`/g/${API}/info`)

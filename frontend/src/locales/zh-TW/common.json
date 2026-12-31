@@ -31,6 +31,8 @@
       "enable": "恢復",
       "confirmResume": "確認繼續",
       "signOut": "登出",
+      "chat": "私訊",
+      "chatWith": "私訊 {name}",
       "viewAgent": "查看 agent 資料",
       "close": "關閉",
       "inviteColleague": "邀請同事"

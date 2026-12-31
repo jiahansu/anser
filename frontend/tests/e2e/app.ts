@@ -43,6 +43,9 @@ export function trIn(lang: Lang, key: MessageKey, named: Record<string, unknown>
 export const tr = (key: MessageKey, named: Record<string, unknown> = {}): string => trIn(language, key, named)
 /** The "⋯" of one entry of a list. */
 export const more = (page: Page, entry: string) => page.getByRole('button', { name: tr('common.action.more', { name: entry }), exact: true })
+/** What it holds, open or not. */
+export const offered = (page: Page, entry: string) =>
+  page.locator('.more').filter({ has: more(page, entry) }).locator('[role=menuitem]').evaluateAll((items) => items.map((item) => item.ariaLabel))
 /** Chooses from it: `item` is the whole name, with the entry in it. */
 export async function choose(page: Page, entry: string, item: string): Promise<void> {
   await more(page, entry).click()

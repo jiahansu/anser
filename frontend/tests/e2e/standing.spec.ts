@@ -1,7 +1,7 @@
 /** Public agents, which everybody uses: the box, the switch, bringing in, writing. And agents without a session, which
     admins manage. */
 import type { Page } from '@playwright/test'
-import { API, bubble, choose, colleague, composer, dialog, expect, info, list, main, more, opened, openInfo, test } from './app.ts'
+import { API, bubble, choose, colleague, composer, dialog, expect, info, list, main, more, offered, opened, openInfo, test } from './app.ts'
 
 const HELPER = '公用助理'
 
@@ -17,7 +17,7 @@ test('any user brings one into a public group at once and takes it out again', a
   await expect(pane.getByRole('heading', { name: '5 個 agent' })).toBeVisible()
   const row = pane.getByRole('listitem').filter({ hasText: HELPER })
   await expect(row.locator('.tag', { hasText: '公用' })).toBeVisible()
-  await expect(row.getByRole('button', { name: '踢出' })).toHaveCount(0)
+  expect(await offered(page, HELPER)).toEqual([`在群組裡傳訊息給 ${HELPER}`, `把 ${HELPER} 移出`])
 
   await pane.getByRole('button', { name: '加入現有 agent' }).click()
   await expect(dialog(page).getByRole('region', { name: '你的 agent' })).toBeVisible()
@@ -26,7 +26,7 @@ test('any user brings one into a public group at once and takes it out again', a
 
   // Online, and still removable: nobody would have to stop it first.
   await expect(row).toContainText('待命中')
-  await row.getByRole('button', { name: `把 ${HELPER} 移出` }).click()
+  await choose(page, HELPER, `把 ${HELPER} 移出`)
   await dialog(page).getByRole('button', { name: '移出' }).click()
   await expect(pane.getByRole('heading', { name: '4 個 agent' })).toBeVisible()
   if (narrow) await pane.getByRole('button', { name: /^返回/ }).click()
@@ -43,7 +43,7 @@ test('the agents page has a section for them with a private chat', async ({ page
   await owner.selectOption({ label: 'chen（你）' })
   await expect(section).toHaveCount(0)
   await owner.selectOption({ label: '全部' })
-  await section.getByRole('link', { name: `私下對話：${HELPER}` }).click()
+  await section.getByRole('link', { name: `私訊 ${HELPER}`, exact: true }).click()
   await expect(page).toHaveURL(`/a/${(await mock.agent(HELPER)).id}`)
   await expect(composer(page).getByLabel('訊息內容')).toBeVisible()
 })
@@ -71,9 +71,9 @@ test('offline it is nobody\'s to-do row and nobody is asked to kick it; the agen
   await main(page).getByRole('link', { name: '到 Agents 看離線的' }).click()
   await expect(list(page).getByRole('region', { name: '公用 agent', exact: true }).getByRole('listitem')).toHaveText([/公用助理.*離線 1 小時/s])
   await page.goto(`/g/${(await mock.group('前端改版')).id}`)
-  const row = (await openInfo(page, narrow)).getByRole('listitem').filter({ hasText: HELPER })
-  await expect(row.getByRole('button', { name: /踢出/ })).toHaveCount(0)
-  await expect(row.getByRole('button', { name: `把 ${HELPER} 移出` })).toBeVisible()
+  await openInfo(page, narrow)
+  await expect(more(page, HELPER)).toBeVisible()
+  expect(await offered(page, HELPER)).toEqual([`在群組裡傳訊息給 ${HELPER}`, `把 ${HELPER} 移出`])
 })
 
 test('everybody has a private chat with it that no other user sees, and is told who can', async ({ page, mock, context }) => {
@@ -85,7 +85,7 @@ test('everybody has a private chat with it that no other user sees, and is told 
   await mock.do('decideUser', (await mock.user('lin@example.com')).id, wang.id, 'approve')
   await mock.signIn('wang@example.com', context)
   await page.goto(`/agents/${id}`)
-  await main(page).getByRole('link', { name: `和 ${HELPER} 私下對話` }).click()
+  await main(page).getByRole('link', { name: `私訊 ${HELPER}`, exact: true }).click()
   await expect(page).toHaveURL(`/a/${id}`)
   await expect(main(page)).toContainText('公用 agent，其他使用者看不到，它的使用者和能登入主機的人看得到')
   await expect(main(page).getByRole('article')).toHaveCount(0)
@@ -360,9 +360,9 @@ test('a public session is taken out by anybody where somebody else brought it in
   }
   const own = await row(API)
   await expect(own.locator('.tag', { hasText: '公用' })).toBeVisible()
-  await expect(own.getByRole('button', { name: /移出|踢出/ })).toHaveCount(0)
+  expect(await offered(page, 'claude-後端')).toEqual(['在群組裡傳訊息給 claude-後端'])
   const brought = await row(web.id)
-  await brought.getByRole('button', { name: '把 claude-後端 移出' }).click()
+  await choose(page, 'claude-後端', '把 claude-後端 移出')
   await dialog(page).getByRole('button', { name: '移出' }).click()
   await expect(brought).toHaveCount(0)
 })

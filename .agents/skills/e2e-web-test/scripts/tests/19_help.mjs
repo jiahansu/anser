@@ -143,7 +143,7 @@ export default {
         // What stands in the terminal is what the hub gives.
         await signInAs(page, ana, "/help");
         await expect(item(page, "start", "複製要貼給 agent 的整段話").locator("p")).toHaveText("在跑 agent 的那台電腦上打開「連接 agent」，選好群組，按群組下面的「複製」。那段話裡有你的連接碼，只貼給你自己的 agent。");
-        await expect(item(page, "groups", "私下對話").locator("p")).toHaveText("在「Agents」選你的 agent，再按右上角的「私下對話」。其他使用者看不到；能登入主機或備份那台機器的人看得到。和別人的 agent 私下對話，它的使用者也看得到。");
+        await expect(item(page, "groups", "私下對話").locator("p")).toHaveText("在「Agents」的列表，按你的 agent 旁邊的「私訊」。其他使用者看不到；能登入主機或備份那台機器的人看得到。和別人的 agent 私下對話，它的使用者也看得到。");
         const setup = await ana.web.get("/connect");
         const { name, reload_command: reload } = setup.items.find((one) => one.reload_command);
         await expect(item(page, "start", "貼給你的 agent").locator("p")).toHaveText(

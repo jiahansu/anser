@@ -28,7 +28,8 @@
       "history": "See all of {name}’s messages",
       "line": "{brand}, {owner}",
       "lineMine": "{brand}, {owner} (you)",
-      "write": "Message {name}"
+      "write": "Message in the group",
+      "writeAria": "Message in the group: {name}"
     },
     "takeOut": {
       "action": "Take out",

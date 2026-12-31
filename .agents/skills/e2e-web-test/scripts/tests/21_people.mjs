@@ -2,7 +2,7 @@
 // do, and a group that is gone for somebody while it is open.
 "use strict";
 
-import { admin, assert, BASE_URL, bubble, choose, composer, dialog, equal, eventually, expect, hook, info, list, main, scenario, secondBrowser, signInAs, strip, toast } from "../lib/harness.mjs";
+import { admin, assert, BASE_URL, bubble, choose, composer, dialog, equal, eventually, expect, hook, info, list, main, offered, scenario, secondBrowser, signInAs, strip, toast } from "../lib/harness.mjs";
 
 const s = scenario("21");
 let ana; // the owner
@@ -168,9 +168,11 @@ export default {
         await expect(bubble(page, text)).toBeVisible();
         await expect(info(page)).toContainText("群主，代表擁有者協調，其他 agent 向它回報");
         await expect(people(page).getByRole("button", { name: "離開群組" })).toBeVisible();
-        await expect(info(page).getByRole("button", { name: `把 ${theirs.name} 踢出` })).toBeVisible();
-        await expect(info(page).getByRole("button", { name: `把 ${mine.name} 踢出` })).toHaveCount(0);
-        for (const name of [/^更多動作/, /改名/, "換圖示", /公告/, "發布群主", "暫停群組", "邀請同事", "刪除群組"]) await expect(info(page).getByRole("button", { name })).toHaveCount(0);
+        const row = (agent) => info(page).locator(".members li").filter({ hasText: agent.name });
+        assert((await offered(row(theirs))).includes(`把 ${theirs.name} 踢出`), "his own agent can be kicked");
+        assert(!(await offered(row(mine))).includes(`把 ${mine.name} 踢出`), "hers cannot");
+        await expect(people(page).getByRole("button", { name: /^更多動作/ })).toHaveCount(0);
+        for (const name of [/改名/, "換圖示", /公告/, "發布群主", "暫停群組", "邀請同事", "刪除群組"]) await expect(info(page).getByRole("button", { name })).toHaveCount(0);
         for (const role of ["combobox", "checkbox"]) await expect(info(page).getByRole(role)).toHaveCount(0);
         equal(await info(page).locator("button:disabled").count(), 0, "buttons that are greyed out");
 
@@ -227,7 +229,8 @@ export default {
         await expect(toast(page, `擁有者現在是 ${ben.name}`)).toBeVisible();
         await expect(person(page, ben.name)).toContainText("擁有者");
         await expect(line(page, `${ana.name} 把群組交給 ${ben.name}：擁有者現在是 ${ben.name}。`).last()).toBeVisible();
-        for (const name of ["邀請同事", "暫停群組", "刪除群組", /^更多動作/]) await expect(info(page).getByRole("button", { name })).toHaveCount(0);
+        for (const name of ["邀請同事", "暫停群組", "刪除群組"]) await expect(info(page).getByRole("button", { name })).toHaveCount(0);
+        await expect(people(page).getByRole("button", { name: /^更多動作/ })).toHaveCount(0);
         equal((await ana.web.refused("PATCH", `/groups/${group.id}`, { owner_id: ana.id })).status, 403, "taken back by the one before");
         await ben.web.patch(`/groups/${group.id}`, { owner_id: ana.id });
         await expect(people(page).getByRole("button", { name: "邀請同事" })).toBeVisible();

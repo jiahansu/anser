@@ -1334,7 +1334,7 @@ describe('the pane with an agent\'s data', () => {
     // How it connects: folded, the last of the facts (tests/unit/agentConnection.test.ts).
     expect([find<HTMLDetailsElement>(root, '.facts > details:last-child').open, text(find(root, '.facts summary'))]).toEqual([false, 'Connection'])
     expect(text(find(root, 'h3'))).toBe('2 groups')
-    expect([says(find(root, '.pane-head a.btn')), ...[...root.querySelectorAll('.foot .btn')].map(says)]).toEqual(['Private chat', 'Kick from group', 'Remove this agent'])
+    expect([...root.querySelectorAll('.foot .btn')].map(says)).toEqual(['Kick from group', 'Remove this agent'])
     expect(hints(root)).toEqual([
       'It leaves only the groups you choose and can join again later.',
       'It leaves every group and its key stops working at once. Use this when it was approved by mistake or is out of control.',

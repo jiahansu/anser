@@ -267,12 +267,20 @@ describe('the info pane of a group in English', () => {
   it('gives every button a name that holds the word it shows', () => {
     const root = pane([mine, theirs, helper])
     const named = [...root.querySelectorAll('button[aria-label]')].map((button) => [words(button), button.getAttribute('aria-label')!]).filter(([seen]) => seen)
-    expect(named).toEqual([['Release', 'Rename Release']])
+    expect(named).toEqual([
+      ['Release', 'Rename Release'],
+      ['Message in the group', 'Message in the group: claude-docs'],
+      ['Kick', 'Kick claude-docs'],
+      ['Message in the group', 'Message in the group: Helper'],
+      ['Take out', 'Take out Helper'],
+      ['Kick', 'Kick codex-test'],
+    ])
+    expect([names(root, '.members a.btn'), all(root, '.members a.btn')]).toEqual([['Chat privately with claude-docs', 'Chat privately with Helper'], ['Chat', 'Chat']])
     // An icon alone says it by its name, and to the eye by its tooltip.
     const icons = [...root.querySelectorAll('.icon-only')].map((button) => [words(button), button.getAttribute('aria-label'), button.getAttribute('title')])
     expect(icons.filter(([seen, name, tip]) => seen || !name || name !== tip)).toEqual([])
     expect([...root.querySelectorAll('.facts .dress, .facts .icon-only')].map((button) => button.getAttribute('aria-label'))).toEqual(['Change icon', 'Copy group ID'])
-    expect(names(root, '.members .icon-only')).toEqual(['Message claude-docs', 'Kick claude-docs', 'Message Helper', 'Take out Helper', 'Kick codex-test'])
+    expect(names(root, '.members .icon-only')).toEqual(['More actions for claude-docs', 'More actions for Helper', 'More actions for codex-test'])
     expect(names(root, '.bring .icon-only')).toEqual(['Add an existing agent', 'Connect a new agent'])
   })
 
@@ -393,7 +401,7 @@ describe('the agent list in English', () => {
     expect(words(root.querySelector('[role=status]'))).toBe('3 agents')
     expect(all(root, 'h2')).toEqual(['Public agents', 'Other agents'])
     expect(all(root, '.entry .tiny')).toEqual(['wang: Group', 'lin: Release, Night run', 'chen: No group that you can see'])
-    expect(names(root, 'li a.btn')).toEqual(['Private chat: Helper'])
+    expect(names(root, 'li a.btn')).toEqual(['Chat privately with Helper', 'Chat privately with claude-docs'])
     expect(root.querySelector('.head a.btn')!.getAttribute('aria-label')).toBe('Connect a new agent')
   })
 
@@ -421,7 +429,8 @@ describe('the texts of conversations', () => {
     ['common.action.kick', 'common.action.kickOne'],
     // Named by the help page: an icon of the same name.
     ['file.download.action', 'file.download.aria'],
-    ['common.label.privateChat', 'agentList.chatAria'],
+    ['common.action.chat', 'common.action.chatWith'],
+    ['groupInfo.member.write', 'groupInfo.member.writeAria'],
   ]
 
   it.each(LOCALES)('name every such button by its visible word in %s', async (language) => {

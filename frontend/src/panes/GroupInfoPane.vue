@@ -4,11 +4,11 @@ import { useRouter } from 'vue-router'
 import { errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
 import type { MemberOut } from '../api/types.ts'
-import ActionRow from '../components/ActionRow.ts'
 import AddAgentDialog from '../components/AddAgentDialog.vue'
 import AnnouncementDialog from '../components/AnnouncementDialog.vue'
 import AppAvatar from '../components/AppAvatar.vue'
 import AppIcon from '../components/AppIcon.vue'
+import ChatButton from '../components/ChatButton.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import CopyButton from '../components/CopyButton.vue'
 import FaceText from '../components/FaceText.vue'
@@ -17,6 +17,7 @@ import GroupPeople from '../components/GroupPeople.vue'
 import IconButton from '../components/IconButton.vue'
 import KickDialog, { type KickTarget } from '../components/KickDialog.vue'
 import LeadBadge from '../components/LeadBadge.vue'
+import MoreMenu from '../components/MoreMenu.vue'
 import NameInPlace from '../components/NameInPlace.vue'
 import OnlineStatus from '../components/OnlineStatus.vue'
 import OwnName from '../components/OwnName.vue'
@@ -53,6 +54,15 @@ const members = computed(() =>
 
 const goes = (member: MemberOut) => canTakeOut(member, group.value!, session.me)
 const kickable = (member: MemberOut) => canKick(member, group.value!, session.me)
+/** In words: a bubble for the group would be taken for the private chat. */
+const actions = (member: MemberOut) => [
+  ...(member.presence !== 'offline' || member.kind === 'standing' ? [{ label: t('groupInfo.member.write'), name: t('groupInfo.member.writeAria', { name: member.name }), run: () => write(member) }] : []),
+  ...(goes(member)
+    ? [{ label: t('groupInfo.takeOut.action'), name: t('groupInfo.takeOut.aria', { name: member.name }), danger: true, run: () => (removing.value = out.value = member) }]
+    : kickable(member)
+      ? [{ label: t('common.action.kick'), name: t('common.action.kickOne', { name: member.name }), danger: true, run: () => kick(member) }]
+      : []),
+]
 
 /** Under a member's name: its CLI, and whose it is. */
 function about(member: MemberOut): string {
@@ -154,6 +164,9 @@ async function takeOut(): Promise<void> {
 }
 
 const kicking = ref<KickTarget | null>(null)
+function kick({ id, name, presence }: MemberOut): void {
+  kicking.value = { id, name, groups: [{ id: props.gid, name: group.value!.name }], online: presence !== 'offline' }
+}
 const deleting = ref(false)
 async function remove(): Promise<void> {
   await api.deleteGroup(props.gid)
@@ -262,8 +275,8 @@ async function wentOut(): Promise<void> {
             <IconButton :to="{ path: '/me/connect', query: { group: gid } }" icon="newAgent" :size="26" :label="t('agentList.connect')" />
           </div>
           <ul class="pane-body members rows">
-            <li v-for="member in members" :key="member.id" class="has-acts">
-              <RouterLink :to="`/agents/${member.id}`" class="who" :title="t('groupInfo.member.history', { name: member.name })">
+            <li v-for="member in members" :key="member.id" class="row">
+              <RouterLink :to="`/agents/${member.id}`" class="who grow" :title="t('groupInfo.member.history', { name: member.name })">
                 <AppAvatar :brand="member.brand" :owner="member.owner" :size="44" />
                 <span class="grow">
                   <span class="name"><strong class="wrap">{{ member.name }}</strong><LeadBadge v-if="member.is_lead" /><PublicBadge v-if="member.public" /><OwnName :agent="member" class="wrap" /></span>
@@ -271,18 +284,8 @@ async function wentOut(): Promise<void> {
                   <OnlineStatus :agent="member" class="muted" />
                 </span>
               </RouterLink>
-              <ActionRow>
-                <IconButton v-if="member.presence !== 'offline' || member.kind === 'standing'" icon="chats" :size="20" :label="t('groupInfo.member.write', { name: member.name })" @click="write(member)" />
-                <IconButton v-if="goes(member)" icon="outAgent" :size="26" :label="t('groupInfo.takeOut.aria', { name: member.name })" @click="removing = out = member" />
-                <IconButton
-                  v-else-if="kickable(member)"
-                  class="danger"
-                  icon="outAgent"
-                  :size="26"
-                  :label="t('common.action.kickOne', { name: member.name })"
-                  @click="kicking = { id: member.id, name: member.name, groups: [{ id: group.id, name: group.name }], online: member.presence !== 'offline' }"
-                />
-              </ActionRow>
+              <MoreMenu v-if="actions(member).length" :label="t('common.action.more', { name: member.name })" :items="actions(member)" />
+              <ChatButton :agent="member" />
             </li>
             <li v-if="!members.length" class="muted">{{ t('groupInfo.members.empty') }}</li>
           </ul>
@@ -363,6 +366,68 @@ h3 {
 }
 .members li {
   padding: 0.625rem 0;
+}
+.members .row {
+  column-gap: 0.5rem;
+}
+/* The words first: beside the name the "⋯", beside the state the button with its word. Each line is as long as its own button lets it. */
+@container pane (width >= 15rem) {
+  .members .row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    row-gap: 0;
+  }
+  .members .who {
+    display: grid;
+    grid-area: 1 / 1 / span 3 / -1;
+    grid-template: subgrid / subgrid;
+    gap: 0 0.5rem;
+  }
+  .members .who > :first-child {
+    grid-area: 1 / 1 / span 3;
+    margin-right: 0.25rem;
+  }
+  .members .who > .grow {
+    display: grid;
+    grid-area: 1 / 2 / span 3 / -1;
+    grid-template: subgrid / subgrid;
+  }
+  .members .who > .grow > * {
+    grid-column: 1 / -1;
+  }
+  .members .row:has(> .more) :is(.name, .line) {
+    grid-column-end: -2;
+  }
+  .members .row:has(> .btn) .presence {
+    grid-column-end: 2;
+  }
+  .members .presence {
+    align-self: center;
+    justify-self: start;
+  }
+  /* 2.75rem high in the middle of the first line, without making the row higher. */
+  .members .row > .more {
+    grid-area: 1 / 4 / span 2;
+    align-self: start;
+    margin-top: -0.65rem;
+  }
+  .members .row > .btn {
+    grid-area: 3 / 3 / auto / -1;
+    margin-block: -0.3125rem;
+  }
+}
+/* Large text: the buttons under the agent, the one with words as wide as what is left. */
+@container pane (width < 15rem) {
+  .members .row > .who {
+    order: 0;
+  }
+  .members .row > .btn {
+    flex: 1;
+  }
+  .members .row > .more {
+    order: 1;
+    margin-left: auto;
+  }
 }
 .who {
   min-width: 0;

@@ -1,7 +1,6 @@
 {
   "agentPage": {
     "back": "Back to agents",
-    "chat": "Chat privately with {name}",
     "messages": {
       "named": "All of {name}’s messages",
       "unnamed": "All of this agent’s messages"

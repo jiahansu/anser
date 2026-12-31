@@ -70,7 +70,10 @@ export default {
         const publicOnes = list(page).getByRole("region", { name: "公用 agent" });
         const owned = list(page).getByRole("region", { name: "其他 agent" });
         await expect(publicOnes.locator(`a[href="/agents/${oracle.id}"]`)).toContainText(oracle.name);
-        await expect(publicOnes.getByRole("link", { name: `私下對話：${oracle.name}` })).toBeVisible();
+        // Beside every one that ana may write to in private, and beside no other.
+        await expect(publicOnes.getByRole("link", { name: `私訊 ${oracle.name}`, exact: true })).toHaveText("私訊");
+        await expect(owned.getByRole("link", { name: `私訊 ${alpha.name}`, exact: true })).toHaveAttribute("href", `/a/${alpha.id}`);
+        await expect(owned.getByRole("link", { name: `私訊 ${beta.name}`, exact: true })).toHaveCount(0);
         await expect(owned.locator(`a[href="/agents/${alpha.id}"]`)).toContainText(`${ana.name}，`);
         for (const group of [one, two]) await expect(line(page, alpha)).toContainText(group.name);
         await expect(owned.locator(`a[href="/agents/${beta.id}"]`)).toContainText(`${ben.name}，${one.name}`);
@@ -209,7 +212,8 @@ export default {
       async fn(page) {
         await signInAs(page, ana, `/agents/${alpha.id}`);
         await alpha.drain();
-        await main(page).getByRole("link", { name: `和 ${alpha.name} 私下對話` }).click();
+        // Below its messages, where one writes in a chat.
+        await main(page).locator(".foot").getByRole("link", { name: `私訊 ${alpha.name}`, exact: true }).click();
         await expect(page).toHaveURL(new RegExp(`/a/${alpha.id}$`));
         await expect(main(page).locator(".pane-head")).toContainText("只有你和能登入主機的人看得到");
         await expect(main(page).locator(".pane-head .lock")).toBeVisible();

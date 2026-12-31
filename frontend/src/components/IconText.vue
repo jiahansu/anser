@@ -5,6 +5,7 @@ import type { IconName } from './AppIcon.vue'
 /** What the button with this icon says of itself where the sentences lead (held against the components by
     `tests/unit/help.test.ts`). */
 export const BUTTONS = {
+  chats: 'common.action.chat',
   clip: 'composer.files.attach',
   download: 'file.download.action',
   info: 'common.action.viewAgent',
@@ -15,7 +16,6 @@ export const BUTTONS = {
   pause: 'groupInfo.pause.action',
   people: 'group.infoLink',
   trash: 'agentInfo.remove.action',
-  whisper: 'common.label.privateChat',
 } as const satisfies Partial<Record<IconName, MessageKey>>
 </script>
 

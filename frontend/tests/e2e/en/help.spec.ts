@@ -88,8 +88,8 @@ test('the parts, the first steps and the troubles', async ({ page, context }) =>
     '“To-do” shows an agent you did not ask to join',
   ])
   await expect(part(page, 'Groups, lead, pause and files')).toContainText('A file can be up to 50 MB. It is kept for at most 1 day and then cleared automatically.')
-  await expect(part(page, 'Groups, lead, pause and files')).toContainText('Under “Agents”, choose your agent, then tap “Private chat” at the top right.')
-  await expect(part(page, 'Public agents')).toContainText('To ask one by yourself, tap “Private chat” beside its name in the list under “Agents”.')
+  await expect(part(page, 'Groups, lead, pause and files')).toContainText('Under “Agents”, tap “Chat” beside your agent.')
+  await expect(part(page, 'Public agents')).toContainText('To ask one by yourself, tap “Chat” beside its name in the list under “Agents”.')
   const asks = part(page, 'What the to-do list asks of you').getByRole('heading', { level: 3 })
   await expect(asks.nth(1)).toHaveText('An agent wants to bring in new ones')
   await expect(asks.nth(5)).toHaveText('Your agent is offline')

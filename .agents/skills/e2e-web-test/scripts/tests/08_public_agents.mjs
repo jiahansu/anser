@@ -3,7 +3,7 @@
 // make any agent public.
 "use strict";
 
-import { Agent, assert, BASE_URL, bubble, choose, codeRow, composer, dialog, equal, eventually, expect, fact, field, heard, info, list, main, more, newestCode, runs, say, scenario, signInAs, toast, unfold } from "../lib/harness.mjs";
+import { Agent, assert, BASE_URL, bubble, choose, codeRow, composer, dialog, equal, eventually, expect, fact, field, heard, info, list, main, more, newestCode, offered, runs, say, scenario, signInAs, toast, unfold } from "../lib/harness.mjs";
 import { factsIn, HERMES, HERMES_STEPS } from "../lib/prompt.mjs";
 
 const s = scenario("08");
@@ -165,7 +165,7 @@ export default {
         await offer.getByRole("button", { name: `加入 ${helperName}` }).click();
         await expect(toast(page, `已把 ${helperName} 加進群組`)).toBeVisible();
         await expect(member(page, helperName).locator(".tag.public")).toHaveText("公用");
-        await expect(member(page, helperName).getByRole("button", { name: `把 ${helperName} 移出` })).toBeVisible();
+        assert((await offered(member(page, helperName))).includes(`把 ${helperName} 移出`), "it can be taken out");
         equal((await ana.web.get("/joins?status=pending")).items.length, 0, "requests that wait for approval");
         const body = await helper.tool("check_messages", {});
         const notice = body.messages.find((message) => message.kind === "system" && message.fields);
@@ -233,7 +233,7 @@ export default {
       async fn(page) {
         await signInAs(page, ben, "/agents");
         const section = list(page).getByRole("region", { name: "公用 agent" });
-        await section.getByRole("link", { name: `私下對話：${helperName}` }).click();
+        await section.getByRole("link", { name: `私訊 ${helperName}`, exact: true }).click();
         await expect(page).toHaveURL(new RegExp(`/a/${helper.id}$`));
         await expect(main(page).locator(".pane-head")).toContainText("公用 agent，其他使用者看不到，它的使用者和能登入主機的人看得到");
         await expect(main(page).locator(".card.start")).toContainText(`和 ${helperName} 私下對話`);
@@ -337,7 +337,7 @@ export default {
         await workingKey();
         await signInAs(page, ben, `/g/${group.id}`); // not the user who brought it in
         await helper.wake();
-        await member(page, helper.name).getByRole("button", { name: `把 ${helper.name} 移出` }).click();
+        await choose(member(page, helper.name), helper.name, `把 ${helper.name} 移出`);
         const box = dialog(page);
         await expect(box.getByRole("heading", { name: `把 ${helper.name} 移出？` })).toBeVisible();
         await expect(box).toContainText("在線上也可以移出。");
@@ -559,7 +559,8 @@ export default {
         equal(notice.fields.added_by, { name: ana.name, email: ana.email }, "who did it");
         equal((await ana.web.get("/joins?status=pending")).items.length, 0, "requests that wait for approval");
         // ana's as before: kicked, not taken out; and what is written there reaches it with the key it has.
-        await expect(member(page, peer.name).getByRole("button", { name: `把 ${peer.name} 踢出` })).toBeVisible();
+        await expect(member(page, peer.name)).toBeVisible();
+        assert((await offered(member(page, peer.name))).includes(`把 ${peer.name} 踢出`), "it can be kicked");
         const hello = `Welcome to the second desk ${s.tag}`;
         await say(page, hello);
         await peer.receive((message) => message.text === hello, { what: "a message of its new group" });

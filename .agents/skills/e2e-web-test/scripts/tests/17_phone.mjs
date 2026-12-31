@@ -3,7 +3,7 @@
 "use strict";
 
 import { answersTo, asking, begins, button, cardOf, choice, placed, rows, words } from "../lib/forms.mjs";
-import { PHONE, admin, assert, bubble, codeRow, composer, CONNECT_CODE, dialog, equal, eventually, expect, expectLogos, fact, filmAsked, filmStandIn, heard, info, list, main, messageMenu, rail, runs, scenario, sideways, signInAs, strip, toast, unfold } from "../lib/harness.mjs";
+import { admin, assert, bubble, codeRow, composer, CONNECT_CODE, dialog, equal, eventually, expect, expectLogos, fact, filmAsked, filmStandIn, heard, info, list, main, messageMenu, more, PHONE, rail, runs, scenario, sideways, signInAs, strip, toast, unfold } from "../lib/harness.mjs";
 import { thenSave } from "../lib/prompt.mjs";
 
 const s = scenario("17");
@@ -106,7 +106,10 @@ export default {
         equal(await sideways(page), [], "what reaches outside the window");
         await expect(info(page).getByRole("heading", { level: 3, name: / 個人$/ })).toHaveText("1 個人");
         // From a member to the box that writes to it alone.
-        await info(page).getByRole("button", { name: `傳訊息給 ${agent.name}` }).tap();
+        const row = info(page).locator(".members li").filter({ hasText: agent.name });
+        await expect(row.getByRole("link", { name: `私訊 ${agent.name}`, exact: true })).toHaveText("私訊");
+        await more(row, agent.name).tap();
+        await row.getByRole("menuitem", { name: `在群組裡傳訊息給 ${agent.name}` }).tap();
         await expect(page).toHaveURL(new RegExp(`/g/${group.id}$`));
         await expect(composer(page).getByLabel("傳給")).toHaveValue(agent.id);
         await expect(composer(page).getByRole("textbox")).toBeFocused();

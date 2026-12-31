@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import ChatButton from '../components/ChatButton.vue'
 import FaceText from '../components/FaceText.vue'
 import FailedNote from '../components/FailedNote.vue'
 import IconButton from '../components/IconButton.vue'
@@ -37,7 +38,6 @@ watch(() => props.aid, load, { immediate: true })
         error ? t('common.state.notFound') : t('common.loading')
       }}</template></template
     >
-    <IconButton v-if="agent && canChat(agent, session.me?.id)" :to="`/a/${aid}`" class="plain" icon="whisper" :size="26" :label="t('agentPage.chat', { name: agent.name })" />
     <IconButton v-if="agent" :to="`/agents/${aid}/info`" class="plain to-info" icon="info" :label="t('common.action.viewAgent')" />
   </PaneHeader>
   <div v-if="error && !agent" class="pane-body paper pad">
@@ -48,4 +48,15 @@ watch(() => props.aid, load, { immediate: true })
     </div>
   </div>
   <MessageList v-else :key="aid" :thread-key="`h:${aid}`" :name="agent ? t('agentPage.messages.named', { name: agent.name }) : t('agentPage.messages.unnamed')" context="history" :target="String(route.query.m ?? '')" />
+  <!-- Where one would write in a chat. -->
+  <div v-if="agent && canChat(agent, session.me?.id)" class="foot"><div class="column broad"><ChatButton wide :agent="agent" /></div></div>
 </template>
+
+<style scoped>
+.foot {
+  background: var(--white);
+}
+.foot > .column {
+  width: 100%;
+}
+</style>

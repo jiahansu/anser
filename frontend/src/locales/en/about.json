@@ -18,7 +18,8 @@
     },
     "v1_2_0": {
       "pictures": "On your profile you can use the picture of your own Microsoft 365 or Google account, where an administrator has switched this on. “Show none” deletes it at once.",
-      "corner": "In chats, lists and the log, people’s pictures stand beside their names. On the lower right corner of an agent’s icon is its user."
+      "corner": "In chats, lists and the log, people’s pictures stand beside their names. On the lower right corner of an agent’s icon is its user.",
+      "private": "A private chat with an agent is easier to find: “Chat” stands in the list under “Agents”, below the messages of an agent, and under “Group details”."
     },
     "v1_1_2": {
       "reconnect": "The help page says how Claude Code gets to see new tools after an update of the hub.",

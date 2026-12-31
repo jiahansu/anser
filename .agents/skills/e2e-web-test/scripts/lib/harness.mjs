@@ -400,6 +400,8 @@ export async function unfold(page, label) {
 
 /** The "⋯" of one row, and what is chosen from it by its whole name. */
 export const more = (row, entry) => row.getByRole("button", { name: `更多動作：${entry}`, exact: true });
+/** What it holds, open or not. */
+export const offered = (row) => row.locator("[role=menuitem]").evaluateAll((items) => items.map((item) => item.ariaLabel));
 export async function choose(row, entry, name) {
   await more(row, entry).click();
   await row.getByRole("menuitem", { name, exact: true }).click();
