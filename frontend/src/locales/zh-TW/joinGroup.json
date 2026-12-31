@@ -2,7 +2,6 @@
   "joinGroup": {
     "action": "加入群組",
     "title": "把 {name} 加進群組",
-    "join": "加入",
     "aria": "加入 {group}",
     "done": "已把 {name} 加進「{group}」",
     "allInside": "它已經在你看得到的每個群組裡。",

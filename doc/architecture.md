@@ -1196,6 +1196,9 @@ are logged without parameters.
   opens at the first line of a form that is taller than the window, and does not scroll while somebody answers in it. A hit of the
   search stands in the middle, or at its first line where it is taller. What comes late (a badge, the message box, an announcement)
   does not move that place, until the reader scrolls, taps or types.
+- Buttons (decision): one whose picture says what it does is an icon alone. Its name in full is its accessible name and its tooltip, its
+  place at least 44 px at every text size, beside what it belongs to. Decisions, and what no picture says, stay in words. A picture means
+  one thing everywhere. A text that sends somebody to an icon shows it beside its name.
 - Wording: 線上 states as in section 6, 金鑰, one plural form (`N 個 agent`). Groups with the same name show the last four
   characters of their id; the create and rename dialogs warn about an existing name.
 - Notices outside the page: with the user's permission the open tab raises browser notifications for own questions, join requests,

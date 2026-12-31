@@ -73,7 +73,7 @@ async function add(agent: AgentOut): Promise<void> {
 </script>
 
 <template>
-  <AppDialog v-model:open="open" :title="t('addAgent.title')" @closed="emit('closed')">
+  <AppDialog v-model:open="open" cross :title="t('addAgent.title')" @closed="emit('closed')">
     <p v-if="free.length">{{ t('addAgent.intro') }}</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <section v-if="mine.length" :aria-label="t('addAgent.mine')">
@@ -90,7 +90,6 @@ async function add(agent: AgentOut): Promise<void> {
     </section>
     <p v-if="!places" class="muted" role="status">{{ t('common.loading') }}</p>
     <p v-else-if="directory.everyone && !free.length" class="muted">{{ known.length ? t('addAgent.allInside') : t('addAgent.none') }}</p>
-    <button type="button" class="btn" @click="open = false">{{ t('common.action.close') }}</button>
   </AppDialog>
 </template>
 

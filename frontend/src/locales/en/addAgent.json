@@ -9,7 +9,6 @@
     "line": "{brand}, {places}",
     "outsider": "{name} is not in the group. Once the agent is added, {name} can read the messages of this group too, earlier ones included.",
     "add": {
-      "action": "Add",
       "aria": "Add {name}",
       "done": "Added {name} to the group"
     },

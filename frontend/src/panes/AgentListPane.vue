@@ -4,7 +4,8 @@ import { useRoute } from 'vue-router'
 import { errorText } from '../api/client.ts'
 import type { AgentOut, Brand } from '../api/types.ts'
 import AppAvatar from '../components/AppAvatar.vue'
-import AppIcon from '../components/AppIcon.vue'
+import FailedNote from '../components/FailedNote.vue'
+import IconButton from '../components/IconButton.vue'
 import OnlineStatus from '../components/OnlineStatus.vue'
 import OwnName from '../components/OwnName.vue'
 import { list, t } from '../i18n/index.ts'
@@ -85,7 +86,7 @@ const nothing = computed(() => {
     <header class="head">
       <div class="title">
         <h1 tabindex="-1">{{ t('common.page.agents') }}</h1>
-        <RouterLink to="/me/connect" class="btn icon-only" :aria-label="t('agentList.connect')" :title="t('agentList.connect')"><AppIcon name="newAgent" :size="26" /></RouterLink>
+        <IconButton to="/me/connect" icon="newAgent" :size="26" :label="t('agentList.connect')" />
       </div>
       <label>
         <span class="sr-only">{{ t('agentList.search') }}</span>
@@ -118,8 +119,7 @@ const nothing = computed(() => {
     </header>
     <div class="pane-body entries">
       <div v-if="error" class="stack pad">
-        <p class="error" role="alert">{{ error }}</p>
-        <button type="button" class="btn" @click="load">{{ t('common.action.retry') }}</button>
+        <FailedNote :text="error" @retry="load" />
       </div>
       <section v-for="{ id, title, agents } in ready ? sections : []" :key="id" :aria-labelledby="`agents-${id}`">
         <h2 :id="`agents-${id}`">{{ title }}</h2>
@@ -136,7 +136,7 @@ const nothing = computed(() => {
                 </span>
               </a>
             </RouterLink>
-            <RouterLink v-if="id === 'public'" :to="`/a/${agent.id}`" class="btn" :aria-label="t('agentList.chatAria', { name: agent.name })"><AppIcon name="chats" :size="20" />{{ t('common.label.privateChat') }}</RouterLink>
+            <IconButton v-if="id === 'public'" :to="`/a/${agent.id}`" icon="whisper" :size="26" :label="t('agentList.chatAria', { name: agent.name })" />
           </li>
         </ul>
       </section>
@@ -188,18 +188,12 @@ li {
   row-gap: 0.25rem;
 }
 li > .btn {
-  margin-inline: 0.5rem;
+  margin-right: 0.5rem;
 }
 li > .entry {
   flex: 999 1 8rem;
   width: auto;
   min-width: 0;
-}
-/* Words before decoration, or the name is cut. */
-@container pane (width < 21rem) {
-  li > .btn .icon {
-    display: none;
-  }
 }
 .lines {
   flex: 1;

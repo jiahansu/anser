@@ -12,7 +12,7 @@ test.describe('the measure', () => {
   for (const [fault, path, rule, seen] of [
     ['a short button alone at the left', '/me/profile', '.card .btn { align-self: flex-start; width: auto }', /alone on the line, 0 px from the left/],
     ['a short button in the middle', '/me/profile', '.card .btn { align-self: center; width: auto }', /alone on the line, (\d+) px from the left and \1 px/],
-    ['buttons beside values, each as wide as its label', '/me/users', '.has-acts > .btn { justify-self: end }', /not one column/],
+    ['buttons beside values, each as wide as its label', '/todo', '.has-acts > .btn { justify-self: end }', /not one column/],
     ['a row that shares unequally', '/todo', '.actions { grid-auto-columns: auto }', /unequal widths side by side/],
     ['actions of a list that share unequally', '/me/users', '.has-acts > .actions { grid-template-columns: 2fr 1fr }', /unequal widths in a row/],
     ['two beside each other and one below', '/todo', '.actions { display: flex; flex-wrap: wrap } .actions > * { flex: 1 1 45% }', /some side by side, some under each other/],
@@ -32,6 +32,13 @@ test.describe('the measure', () => {
     ['an icon away from what it copies', `/g/${API}/info`, '.value { justify-content: space-between }', /"複製群組 ID" \d+ px behind its value/],
     ['a "⋯" that is not at the edge of its row', '/me/users', '.more { margin-right: 1rem }', /"更多動作：chen@example.com" opens the rest of its row, 16 px from the edge/],
     ['a column in the middle of the card', '/me/users', '.rows { grid-template-columns: minmax(0, 18rem) auto 1fr !important }', /px from the right edge/],
+    // What stands without a word.
+    ['an icon at the left of its sentence', `/g/${API}/info`, '.foot .told { direction: rtl }', /words at the right of "暫停群組"/],
+    ['an icon that stops before the edge', `/g/${API}/info`, '.people .told > .icon-only { margin-right: 2rem }', /"邀請同事" beside a value, 32 px from the right edge/],
+    ['icons of two rows that end at two places', `/g/${API}/info`, '.members li:first-child > .actions { margin-right: 1.5rem }', /not one column: .*"把 claude-後端 踢出"/],
+    ['icons alone at the left', `/g/${API}/info`, '.members .has-acts > .actions { grid-column: 1 / -1; justify-content: flex-start }', /"把 claude-後端 踢出" alone on the line, \d+ px from the left and [1-9]\d+ px from the right/],
+    ['an icon too small for a finger', `/g/${API}/info`, '.people .told > .icon-only { width: 1.75rem }', /an icon of 28 × 44 px: "邀請同事"/],
+    ['a button whose picture is gone', `/g/${API}/info`, '.people .told .icon { display: none }', /an empty button: "邀請同事"/],
     ['a button across the window', `/g/g-nosuchgroup0`, '.column { max-width: none } .main .card .btn { width: 70rem }', /wider than any card/],
   ] as const)
     test(`sees ${fault}`, async ({ page }) => {
@@ -72,11 +79,21 @@ test.describe('the measure', () => {
       for (const one of seen) expect(found).toMatch(one)
     })
 
+  test('sees an icon without a tooltip, and one whose tooltip says something else', async ({ page }) => {
+    await page.goto(`/g/${API}/info`)
+    await settled(page)
+    await info(page).getByRole('button', { name: '邀請同事' }).evaluate((button) => button.removeAttribute('title'))
+    await info(page).getByRole('button', { name: '暫停群組' }).evaluate((button: HTMLElement) => (button.title = '暫停'))
+    const found = (await page.evaluate(uneven)).join('\n')
+    expect(found).toMatch(/an icon named "邀請同事" with the tooltip ""/)
+    expect(found).toMatch(/an icon named "暫停群組" with the tooltip "暫停"/)
+  })
+
   test('sees a dangerous action that is not the last', async ({ page }) => {
     await page.goto(`/g/${API}/info`)
     await settled(page)
     await info(page).locator('.has-acts .actions').first().evaluate((row) => row.prepend(row.querySelector('.danger')!))
-    expect((await page.evaluate(uneven)).join('\n')).toMatch(/the dangerous one is not the last: "踢出"/)
+    expect((await page.evaluate(uneven)).join('\n')).toMatch(/the dangerous one is not the last: "把 claude-後端 踢出"/)
   })
 })
 
@@ -118,12 +135,12 @@ test('a pressed copy button says so without moving anything', async ({ page, con
   const before = await widths()
   expect(before.length).toBeGreaterThan(1)
   await all.first().click()
-  await expect(all.first()).toHaveText('已複製')
+  await expect(all.first()).toHaveAccessibleName(/^已複製：/)
   expect(await widths()).toEqual(before)
   // Nor when the browser refuses.
   await refuse(page)
   await all.first().click()
-  await expect(all.first()).toHaveText('未複製')
+  await expect(all.first()).toHaveAccessibleName(/^未複製：/)
   expect(await widths()).toEqual(before)
 })
 

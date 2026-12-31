@@ -4,7 +4,7 @@ import { t } from '../i18n/index.ts'
 import { announce } from '../lib/a11y.ts'
 import { copyText } from '../lib/clipboard.ts'
 import { toast } from '../lib/toast.ts'
-import AppIcon from './AppIcon.vue'
+import IconButton from './IconButton.vue'
 
 /** `what`: what is copied, as it follows the verb in the language in use (in Chinese with its own space or colon,
     in English a noun phrase without one). `small`: an icon right behind the value, where copying is not what the page is for. */
@@ -29,9 +29,7 @@ onScopeDispose(() => clearTimeout(timer))
 </script>
 
 <template>
-  <button v-if="small" type="button" class="btn plain icon-only" :class="state" :aria-label="t(NAMED[state], { what })" :title="t(NAMED[state], { what })" @click="copy">
-    <AppIcon :name="ICON[state]" :size="20" />
-  </button>
+  <IconButton v-if="small" class="plain" :class="state" :icon="ICON[state]" :size="20" :label="t(NAMED[state], { what })" @click="copy" />
   <button v-else type="button" class="btn word" :data-done="t('components.copy.done')" :aria-label="t(NAMED[state], { what })" @click="copy">{{ t(LABEL[state]) }}</button>
 </template>
 

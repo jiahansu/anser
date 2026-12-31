@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { t } from '../i18n/index.ts'
-import AppIcon from './AppIcon.vue'
+import IconButton from './IconButton.vue'
 
 const props = defineProps<{ title: string; subtitle?: string; back?: { to: string; label: string }; /** No list beside it: this is the page's first heading. */ top?: boolean }>()
 const router = useRouter()
@@ -21,7 +21,7 @@ function goBack(): void {
 
 <template>
   <header class="pane-head">
-    <button v-if="back" type="button" class="btn plain icon-only back" :aria-label="cameFrom ? t('components.back') : back.label" @click="goBack"><AppIcon name="back" /></button>
+    <IconButton v-if="back" class="plain back" icon="back" :label="cameFrom ? t('components.back') : back.label" @click="goBack" />
     <span v-if="$slots.mark" class="mark"><slot name="mark" /></span>
     <div class="grow">
       <component :is="top ? 'h1' : 'h2'" tabindex="-1">{{ title }}</component>

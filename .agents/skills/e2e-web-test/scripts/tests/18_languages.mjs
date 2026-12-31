@@ -1182,7 +1182,7 @@ export default {
           "You cannot find a group",
           "“To-do” shows an agent you did not ask to join",
         ]);
-        await expect(part("groups").getByText("Tap the paper clip in the message box and choose pictures or files;")).toBeVisible();
+        await expect(part("groups").getByText("Tap “Attach files” in the message box and choose pictures or files;")).toBeVisible();
         await expect(part("groups").getByText("A file can be up to 50 MB. It is kept for at most 1 day and then cleared automatically.", { exact: true })).toBeVisible();
         // The whole text: no administrator is named.
         await expect(part("ask").locator("p")).toHaveText([

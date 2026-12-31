@@ -7,6 +7,8 @@ import { api, fileUrl } from '../api/index.ts'
 import type { MessageOut } from '../api/types.ts'
 import AppAvatar from '../components/AppAvatar.vue'
 import AppIcon from '../components/AppIcon.vue'
+import FailedNote from '../components/FailedNote.vue'
+import IconButton from '../components/IconButton.vue'
 import PaneHeader from '../components/PaneHeader.vue'
 import PublicBadge from '../components/PublicBadge.vue'
 import { eventText } from '../i18n/events.ts'
@@ -124,7 +126,7 @@ const whole = reactive(new Set<string>())
       <form class="card" role="search" :aria-label="t('common.label.messages')" novalidate @submit.prevent="submit">
         <div class="beside">
           <label class="field grow">{{ t('search.field.text') }}<input v-model="form.q" class="input" type="search" enterkeyhint="search" autocomplete="off" /></label>
-          <button type="submit" class="btn primary">{{ t('search.submit') }}</button>
+          <IconButton type="submit" class="primary" icon="search" :label="t('search.submit')" />
         </div>
         <div class="filters">
           <label class="field"
@@ -155,8 +157,7 @@ const whole = reactive(new Set<string>())
 
       <p v-if="empty" class="card muted">{{ t('search.hint') }}</p>
       <div v-if="error" class="card">
-        <p class="error" role="alert">{{ error }}</p>
-        <button type="button" class="btn" @click="results.reload()">{{ t('common.action.retry') }}</button>
+        <FailedNote :text="error" @retry="results.reload()" />
       </div>
       <p v-if="!empty && loading && !items.length" class="card muted" role="status">{{ t('search.searching') }}</p>
       <p v-if="!empty && loaded && !loading && !items.length && !next" class="card">{{ t('search.empty') }}</p>

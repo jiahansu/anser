@@ -7,6 +7,7 @@ import type { AuthOptions } from '../api/types.ts'
 import { t, tCode } from '../i18n/index.ts'
 import { wayName, wayOf } from '../lib/ways.ts'
 import { safeNext, useSession } from '../stores/session.ts'
+import FailedNote from '../components/FailedNote.vue'
 import OperatorLogo from '../components/OperatorLogo.vue'
 import LanguageSwitch from '../components/LanguageSwitch.vue'
 import ProductLogo from '../components/ProductLogo.vue'
@@ -113,10 +114,7 @@ async function devLogin(): Promise<void> {
 
       <p v-if="options && !options.microsoft && !options.google && !options.dev" class="note">{{ t('login.notConfigured') }}</p>
       <p v-if="!options && !error" role="status" class="muted">{{ t('common.loading') }}</p>
-      <template v-if="error">
-        <p class="error" role="alert">{{ error }}</p>
-        <button type="button" class="btn" @click="load">{{ t('common.action.retry') }}</button>
-      </template>
+      <FailedNote v-if="error" :text="error" @retry="load" />
       <LanguageSwitch />
     </div>
   </main>

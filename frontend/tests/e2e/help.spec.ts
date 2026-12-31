@@ -1,6 +1,6 @@
 /** The help page (doc/architecture.md section 16): the two ways to it, its video, its parts and their addresses, what it
     takes from the hub. The player is answered by the stand-in of `app.ts`, which also reads the header YouTube asks for. */
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { announced, expect, info, list, main, openInfo, PLAYER, settled, test } from './app.ts'
 import { onlyOther } from './screens/g7.ts'
 
@@ -11,6 +11,8 @@ const part = (page: Page, name: string) => main(page).getByRole('region', { name
 const film = (page: Page) => part(page, '看影片')
 const frame = (page: Page) => page.locator('iframe')
 const button = (page: Page, name: string) => film(page).getByRole('button', { name, exact: true })
+/** What the first icon in it draws. */
+const picture = (place: Locator) => place.evaluate((el) => (el.matches('svg') ? el : el.querySelector('svg.icon')!).querySelector('path')!.getAttribute('d'))
 /** How far a heading stands below the upper edge of the pane that scrolls. */
 const below = (page: Page, id: string) => page.evaluate((id) => Math.round(document.getElementById(id)!.getBoundingClientRect().top - document.querySelector('main .pane-body')!.getBoundingClientRect().top), id)
 /** A link led to this part: seen at the upper edge, and the focus is there. */
@@ -123,10 +125,12 @@ test('the troubles about the connect code lead to its row, and "group details" t
     await link.click()
     await led(page, 'groups')
   }
-  // As that part says: at the right, or behind the icon of two people.
-  await expect(part(page, '群組、群主、暫停和檔案')).toContainText('「群組資料」在對話的右邊；視窗比較窄或用手機時，按對話右上角的兩個人圖示。')
+  // As that part says: at the right, or behind the icon that the sentence shows.
+  await expect(part(page, '群組、群主、暫停和檔案')).toContainText('「群組資料」在對話的右邊；視窗比較窄或用手機時，按對話右上角的「查看群組資料」。')
+  const shown = await picture(part(page, '群組、群主、暫停和檔案').locator('p').filter({ hasText: '「群組資料」在對話的右邊' }))
   await page.goto('/g/g-7qk2m9xd4tfa')
   await expect(info(page)).toBeVisible({ visible: !narrow })
+  if (narrow) expect(await picture(main(page).getByRole('link', { name: '查看群組資料' }))).toBe(shown)
   await openInfo(page, narrow)
   await expect(info(page).getByRole('heading', { name: '群組資料' })).toBeVisible()
 })
@@ -136,23 +140,27 @@ test('what it says of the private chat holds on every width: with a public agent
   const part = (title: string) => main(page).getByRole('region', { name: title, exact: true })
   await expect(part('公用 agent')).toContainText('想單獨問它，在「Agents」的列表，按它名字旁邊的「私下對話」。')
   const item = part('群組、群主、暫停和檔案').getByRole('listitem').filter({ has: page.getByRole('heading', { name: '私下對話', exact: true }) })
-  await expect(item).toContainText('在「Agents」選你的 agent，再按「私下對話」；視窗比較窄或用手機時，按右上角的對話框圖示。其他使用者看不到；能登入主機或備份那台機器的人看得到。和別人的 agent 私下對話，它的使用者也看得到。')
+  await expect(item).toContainText('在「Agents」選你的 agent，再按右上角的「私下對話」。其他使用者看不到；能登入主機或備份那台機器的人看得到。和別人的 agent 私下對話，它的使用者也看得到。')
   await expect(part('公用 agent')).toContainText('你私下寫給它的，其他使用者看不到，但它的使用者看得到，它回答別人時也可能提到。不想讓別人知道的，不要寫給它。')
+  const shown = await picture(item)
+  expect(await picture(part('公用 agent').locator('p').filter({ hasText: '想單獨問它' }).locator('.icon').last())).toBe(shown)
   await item.getByRole('link', { name: '打開「Agents」' }).click()
-  await list(page).getByRole('listitem').filter({ hasText: '公用助理' }).getByText('私下對話', { exact: true }).click()
+  const beside = list(page).getByRole('listitem').filter({ hasText: '公用助理' }).getByRole('link', { name: '私下對話：公用助理' })
+  expect(await picture(beside)).toBe(shown)
+  await beside.click()
   await expect(main(page).locator('.pane-head')).toContainText('公用助理')
   await expect(page).toHaveURL(/\/a\/a-/)
 
   await page.goto('/agents')
   await list(page).getByRole('link').filter({ hasText: 'claude-後端' }).click()
-  if (narrow) {
-    // No words on the page: the picture at the upper right.
-    await expect(main(page).getByRole('link', { name: '私下對話', exact: true })).toHaveCount(0)
-    const icon = main(page).locator('.pane-head').getByRole('link', { name: '和 claude-後端 私下對話' })
-    const [box, width] = [(await icon.boundingBox())!, page.viewportSize()!.width]
-    expect(box.x).toBeGreaterThan(width / 2)
-    await icon.click()
-  } else await info(page).getByRole('link', { name: '私下對話', exact: true }).click()
+  // At the upper right: of the page, and where the details stand beside it, of those too.
+  const width = page.viewportSize()!.width
+  const icons = [main(page).locator('.pane-head').getByRole('link', { name: '和 claude-後端 私下對話' }), ...(narrow ? [] : [info(page).locator('.pane-head').getByRole('link', { name: '私下對話', exact: true })])]
+  for (const icon of icons) {
+    expect((await icon.boundingBox())!.x).toBeGreaterThan(width / 2)
+    expect(await picture(icon)).toBe(shown)
+  }
+  await icons.at(-1)!.click()
   await expect(main(page).locator('.pane-head')).toContainText('只有你和能登入主機的人看得到')
 })
 

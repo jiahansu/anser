@@ -399,13 +399,14 @@ test('a picture opens large, and its look is no download', async ({ page, mock }
   const large = dialog(page).getByRole('img', { name: 'checkout.png' })
   await expect.poll(() => colour(large)).toEqual(BLUE)
   await expect(dialog(page).getByRole('link', { name: '下載 checkout.png' })).toBeVisible()
-  // A cross at the top right closes it, no button in the foot.
+  // A cross at the top right closes it; no button stands below the picture.
   const cross = dialog(page).getByRole('button', { name: '關閉' })
   const [at, around] = await Promise.all([cross.boundingBox(), dialog(page).locator('.dialog-body').boundingBox()])
   expect(around!.x + around!.width - (at!.x + at!.width)).toBeLessThan(16)
   expect(at!.y - around!.y).toBeLessThan(16)
   expect(Math.min(at!.width, at!.height)).toBeGreaterThanOrEqual(44)
-  await expect(dialog(page).locator('.dialog-foot')).not.toContainText('關閉')
+  const lowest = await dialog(page).locator('.btn').evaluateAll((all) => Math.max(...all.map((el) => el.getBoundingClientRect().bottom)))
+  expect(lowest).toBeLessThanOrEqual((await large.boundingBox())!.y)
   await cross.click()
   await expect(dialog(page)).toHaveCount(0)
   await expect(preview(page, 'checkout.png')).toBeFocused()
@@ -439,12 +440,12 @@ test('enlarged it takes the whole width of a phone; a whole page is as wide as i
   expect(whole.width).toBeGreaterThan(Math.min(700, window.width - 80))
   expect(whole.height).toBeGreaterThan(2 * window.height)
   await expect(close).toBeInViewport({ ratio: 1 })
-  // Nothing of it shows below the buttons.
-  const under = await dialog(page).locator('.dialog-foot').evaluate((el) => el.closest('.dialog-body')!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom)
-  expect(Math.abs(under)).toBeLessThan(1)
+  // Nothing of it shows above the buttons.
+  const above = () => dialog(page).locator('.dialog-head').evaluate((el) => el.getBoundingClientRect().top - el.closest('.dialog-body')!.getBoundingClientRect().top)
   // By the keyboard, too.
   await page.keyboard.press('End')
   await expect.poll(async () => (await dialog(page).getByRole('img', { name: 'page.png' }).boundingBox())!.y).toBeLessThan(-window.height / 2)
+  expect(Math.abs(await above())).toBeLessThan(1)
   await expect(close).toBeInViewport({ ratio: 1 })
 })
 

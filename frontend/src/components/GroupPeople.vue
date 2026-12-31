@@ -14,6 +14,7 @@ import { useSession } from '../stores/session.ts'
 import { useThreads } from '../stores/threads.ts'
 import ConfirmDialog from './ConfirmDialog.vue'
 import FoldBox from './FoldBox.vue'
+import IconButton from './IconButton.vue'
 import InviteDialog from './InviteDialog.vue'
 import MoreMenu from './MoreMenu.vue'
 
@@ -173,8 +174,10 @@ async function uninvite(one: InvitationOut): Promise<void> {
 
 <template>
   <section class="people" :aria-label="t('people.aria')">
-    <h3 ref="heading" tabindex="-1">{{ group.public ? t('people.everybody') : t('people.count', { n: stay.length }) }}</h3>
-    <button v-if="mine && !group.public" type="button" class="btn" @click="inviting = true">{{ t('common.action.inviteColleague') }}</button>
+    <div class="beside told">
+      <h3 ref="heading" class="grow" tabindex="-1">{{ group.public ? t('people.everybody') : t('people.count', { n: stay.length }) }}</h3>
+      <IconButton v-if="mine && !group.public" icon="newPerson" :size="24" :label="t('common.action.inviteColleague')" @click="inviting = true" />
+    </div>
     <p v-if="group.public && stay.length > 1" class="small muted">{{ t('people.inside', { n: stay.length }) }}</p>
     <component :is="k ? FoldBox : 'div'" v-for="(part, k) in parts" :key="k" v-bind="k ? { label: t('people.others', { n: part.length }), open: unfolded, 'onUpdate:open': (now: boolean) => (unfolded = now) } : {}">
       <ul>

@@ -10,6 +10,7 @@ import { usePress } from '../lib/press.ts'
 import { useThreads, type ThreadKey } from '../stores/threads.ts'
 import ActionRow from './ActionRow.ts'
 import AppIcon from './AppIcon.vue'
+import FailedNote from './FailedNote.vue'
 import MessageBubble from './MessageBubble.vue'
 import MessageMenu from './MessageMenu.vue'
 
@@ -33,6 +34,8 @@ const content = ref<HTMLElement>()
 const topMark = ref<HTMLElement>()
 const atEnd = ref(true)
 const missed = ref(0)
+/** What the button to the newest message says; it shows the number alone. */
+const below = computed(() => (missed.value ? t('messages.missed', { n: missed.value }) : t('messages.latest')))
 const olderError = ref('')
 const newerError = ref('')
 const seeking = ref('')
@@ -383,8 +386,7 @@ defineExpose({ toEnd })
           <p v-if="olderError" class="error" role="alert">{{ olderError }}</p>
         </div>
         <div v-if="state.error" class="card">
-          <p class="error" role="alert">{{ state.error }}</p>
-          <button type="button" class="btn" @click="load">{{ t('common.action.retry') }}</button>
+          <FailedNote :text="state.error" @retry="load" />
         </div>
         <p v-else-if="!state.loaded" class="chip" role="status">{{ t('common.loading') }}</p>
         <slot v-else-if="!state.items.length" name="empty"><p class="chip">{{ t('common.empty.messages') }}</p></slot>
@@ -409,8 +411,8 @@ defineExpose({ toEnd })
       </div>
     </div>
     <MessageMenu ref="menu" :writable="writable" @reply="emit('reply', $event)" @select="select" />
-    <button v-if="!atEnd && !windowed && !(held && !missed)" type="button" class="btn jump" @click="toEnd">
-      <AppIcon name="down" :size="18" />{{ missed ? t('messages.missed', { n: missed }) : t('messages.latest') }}
+    <button v-if="!atEnd && !windowed && !(held && !missed)" type="button" class="btn jump" :class="{ 'icon-only': !missed }" :aria-label="below" :title="below" @click="toEnd">
+      <AppIcon name="down" :size="20" />{{ missed || '' }}
     </button>
   </div>
 </template>
@@ -470,8 +472,10 @@ defineExpose({ toEnd })
   position: absolute;
   right: 1rem;
   bottom: 0.75rem;
-  padding-inline: 1rem;
   border-radius: 1.375rem;
   box-shadow: 0 2px 8px rgb(19 41 75 / 0.25);
+}
+.jump:not(.icon-only) {
+  padding-inline: 0.875rem;
 }
 </style>

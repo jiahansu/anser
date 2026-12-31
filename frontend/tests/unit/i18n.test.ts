@@ -225,7 +225,7 @@ const literal = (node: ts.Node): string | null =>
 /** Attributes whose value is never a text a person reads or hears. Every other attribute, and so every prop of a
     component of ours, is taken for text: one that is none is added here. */
 const NOT_TEXT = new Set(
-  'accept allow class decoding draggable id step style type name rel role tag is key ref keypath scope to href target context value autocomplete autocapitalize inputmode enterkeyhint spellcheck thread-key controlslist preload d fill stroke stroke-linecap stroke-linejoin aria-hidden aria-live aria-current aria-disabled aria-invalid aria-describedby aria-labelledby as translate lang aria-haspopup popover popovertarget'.split(
+  'accept allow class decoding draggable icon id step style type name rel role tag is key ref keypath scope to href target context value autocomplete autocapitalize inputmode enterkeyhint spellcheck thread-key controlslist preload d fill stroke stroke-linecap stroke-linejoin aria-hidden aria-live aria-current aria-disabled aria-invalid aria-describedby aria-labelledby as translate lang aria-haspopup popover popovertarget'.split(
     ' ',
   ),
 )
@@ -563,8 +563,6 @@ describe('the keys', () => {
   /** The same words for two different things: each stays a key of its own. Everything else that reads the same in both
       languages is one key, in `common` when two parts of the app say it. */
   const APART = [
-    // An agent is added (添加), a group is joined (加入): two verbs in Simplified Chinese.
-    ['addAgent.add.action', 'joinGroup.join'],
     // The tab with its menu; a card of the profile page.
     ['common.label.account', 'common.page.account'],
     // An icon of a group; a block of code in a message.

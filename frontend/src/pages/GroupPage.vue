@@ -10,6 +10,8 @@ import AnnouncementDialog from '../components/AnnouncementDialog.vue'
 import AppAvatar from '../components/AppAvatar.vue'
 import AppIcon from '../components/AppIcon.vue'
 import CopyButton from '../components/CopyButton.vue'
+import FailedNote from '../components/FailedNote.vue'
+import IconButton from '../components/IconButton.vue'
 import InviteDialog from '../components/InviteDialog.vue'
 import MessageComposer from '../components/MessageComposer.vue'
 import MessageList from '../components/MessageList.vue'
@@ -120,21 +122,21 @@ watch(
   <PaneHeader :title="name" :subtitle="subtitle" :back="{ to: '/chats', label: t('common.back.chats') }">
     <template v-if="known" #mark><AppAvatar :group="known" :size="36" /></template>
     <span v-if="known?.public" class="tag public">{{ t('status.openGroup') }}</span>
-    <RouterLink v-if="group" :to="`/g/${gid}/info`" class="btn plain icon-only to-info" :aria-label="t('group.infoLink')"
-      ><AppIcon name="people"
-    /></RouterLink>
+    <IconButton v-if="group" :to="`/g/${gid}/info`" class="plain to-info" icon="people" :label="t('group.infoLink')" />
   </PaneHeader>
   <div v-if="missing || (error && !group)" class="pane-body paper pad">
     <div class="column">
       <div class="card">
-        <p class="error" role="alert">{{ missing ? t('errors.GROUP_NOT_FOUND') : error }}</p>
-        <template v-if="unsent">
-          <p>{{ t('group.unsent') }}</p>
-          <pre class="code unsent">{{ unsent }}</pre>
-          <CopyButton :text="unsent" :what="t('group.unsentWhat')" />
+        <FailedNote v-if="!missing" :text="error" @retry="load" />
+        <template v-else>
+          <p class="error" role="alert">{{ t('errors.GROUP_NOT_FOUND') }}</p>
+          <template v-if="unsent">
+            <p>{{ t('group.unsent') }}</p>
+            <pre class="code unsent">{{ unsent }}</pre>
+            <CopyButton :text="unsent" :what="t('group.unsentWhat')" />
+          </template>
+          <RouterLink to="/chats" class="btn">{{ t('group.toChats') }}</RouterLink>
         </template>
-        <button v-if="!missing" type="button" class="btn" @click="load">{{ t('common.action.retry') }}</button>
-        <RouterLink v-else to="/chats" class="btn">{{ t('group.toChats') }}</RouterLink>
       </div>
     </div>
   </div>

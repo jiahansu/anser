@@ -58,6 +58,8 @@ vi.mock('../../src/lib/toast.ts', () => ({ toast: async (text: string) => void t
 const HAN = /[\u3400-\u9FFF\uF900-\uFAFF]/
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5))
 const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim()
+/** What a button says: its word, or the name of an icon alone. */
+const says = (el: Element | null | undefined) => text(el) || (el?.getAttribute('aria-label') ?? '')
 /** What a part says, the language switch aside: each language is named in its own words there. */
 function said(root: Element): string {
   const copy = root.cloneNode(true) as Element
@@ -254,7 +256,7 @@ describe('the sign-in page', () => {
     fakeFetch({})
     const down = await mount(LoginPage, {}, '/login')
     expect(text(find(down, '.error[role=alert]'))).toBe(errorText(new ApiError(0, 'NETWORK', find(down, '.error[role=alert]').textContent!)))
-    expect(text(find(down, '.error + button'))).toBe('Try again')
+    expect(says(find(down, '.error + button'))).toBe('Try again')
   })
 
   it('keeps what it says through a change of language: the failure, the missing address, a refusal', async () => {
@@ -559,7 +561,7 @@ describe('the card of a question', () => {
       await vi.advanceTimersByTimeAsync(ms)
       await nextTick()
     }
-    const button = (root: Element, label: string) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((el) => text(el) === label)!
+    const button = (root: Element, label: string) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((el) => says(el) === label)!
     /** Presses a button and waits until the next step takes clicks again. */
     const step = async (root: Element, label: string) => {
       button(root, label).click()
@@ -620,11 +622,11 @@ describe('the card of a question', () => {
       await step(root, 'Send answers')
       expect(sent).toEqual([])
       expect(text(find(root, '.error[role=alert]'))).toBe('1 question still needs an answer: question 3.')
-      expect([focused(), document.activeElement!.getAttribute('aria-label')]).toEqual(['Answer', 'Answer question 3: May I delete it?'])
-      await step(root, 'Answer')
+      expect([focused(), says(document.activeElement)]).toEqual(['', 'Answer question 3: May I delete it?'])
+      await step(root, 'Answer question 3: May I delete it?')
       await choose(root, 'Disagree')
       await step(root, 'Back to review')
-      expect(button(root, 'Change').getAttribute('aria-label')).toBe('Change question 1: Which environment?')
+      expect(button(root, 'Change question 1: Which environment?')).toBeTruthy()
       expect(root.querySelector('.error')).toBeNull()
       find(root, '.primary').focus()
       await step(root, 'Send answers')
@@ -1332,7 +1334,7 @@ describe('the pane with an agent\'s data', () => {
     // How it connects: folded, the last of the facts (tests/unit/agentConnection.test.ts).
     expect([find<HTMLDetailsElement>(root, '.facts > details:last-child').open, text(find(root, '.facts summary'))]).toEqual([false, 'Connection'])
     expect(text(find(root, 'h3'))).toBe('2 groups')
-    expect([...root.querySelectorAll('.foot .btn')].map(text)).toEqual(['Private chat', 'Kick from group', 'Remove this agent'])
+    expect([says(find(root, '.pane-head a.btn')), ...[...root.querySelectorAll('.foot .btn')].map(says)]).toEqual(['Private chat', 'Kick from group', 'Remove this agent'])
     expect(hints(root)).toEqual([
       'It leaves only the groups you choose and can join again later.',
       'It leaves every group and its key stops working at once. Use this when it was approved by mistake or is out of control.',
@@ -1416,7 +1418,7 @@ describe('the pane with an agent\'s data', () => {
 
     // One's own in no group: its key works until it is removed, and only then nothing is offered any more.
     const own = { owner: person('u-1', 'lin'), ended: true, groups: [] }
-    const offered = async (removed: boolean) => [...(await pane(agent('a-1', { ...own, removed }))).querySelectorAll('.foot button')].map(text)
+    const offered = async (removed: boolean) => [...(await pane(agent('a-1', { ...own, removed }))).querySelectorAll('.foot button')].map(says)
     expect([await offered(false), await offered(true)]).toEqual([['Remove this agent'], []])
 
     const nowhere = await pane(agent('a-1', { groups: [] }))

@@ -15,6 +15,7 @@ import { useOutbox, type Refused } from '../stores/outbox.ts'
 import { useThreads, type ThreadKey } from '../stores/threads.ts'
 import AppIcon from './AppIcon.vue'
 import AttachmentTray from './AttachmentTray.vue'
+import IconButton from './IconButton.vue'
 
 const props = defineProps<{
   threadKey: ThreadKey
@@ -227,13 +228,13 @@ async function send(): Promise<void> {
     <p v-if="length.text" class="small" :class="length.over ? 'error' : 'muted'" role="status">{{ length.text }}</p>
     <div v-if="draft.reply" class="reply">
       <p :id="replyId" class="clip grow"><I18nT keypath="common.labelled" scope="global"><template #label><strong>{{ t('composer.reply.to', { name: senderName(draft.reply) }) }}</strong></template><template #value><span>{{ lineOf(draft.reply) }}</span></template></I18nT></p>
-      <button type="button" class="btn plain icon-only" :disabled="sending" :aria-label="t('composer.reply.cancel')" :title="t('composer.reply.cancel')" @mousedown.prevent @click="cancelReply"><AppIcon name="close" :size="20" /></button>
+      <IconButton class="plain" :disabled="sending" icon="close" :size="20" :label="t('composer.reply.cancel')" @mousedown.prevent @click="cancelReply" />
     </div>
     <AttachmentTray v-if="parcel.items.length" :thread-key="threadKey" @emptied="box?.focus()" />
     <div class="line">
       <div class="grow text">
         <label :for="textId" class="sr-only">{{ t('composer.text') }}</label>
-        <button type="button" class="btn plain icon-only attach" :disabled="sending" :aria-label="t('composer.files.attach')" :title="t('composer.files.attach')" @click="pick"><AppIcon name="clip" /></button>
+        <IconButton class="plain attach" :disabled="sending" icon="clip" :label="t('composer.files.attach')" @click="pick" />
         <textarea
           :id="textId"
           ref="box"

@@ -17,6 +17,7 @@ import { useThreads } from '../stores/threads.ts'
 import ActionRow from './ActionRow.ts'
 import AppIcon from './AppIcon.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
+import IconButton from './IconButton.vue'
 import MediaPlayer from './MediaPlayer.vue'
 import PictureDialog from './PictureDialog.vue'
 import StillPicture from './StillPicture.vue'
@@ -102,10 +103,8 @@ async function remove(): Promise<void> {
         <span v-if="state === 'ready' && (unplayable || refusal)" class="small wrap" :class="{ error: refusal }" :role="failures ? 'alert' : undefined">{{ refusal ? errorText(refusal) : t('file.play.impossible') }}</span>
       </div>
       <ActionRow v-if="state === 'ready'" class="does">
-        <a class="btn" :href="fileUrl(file.id)" :download="file.name" :aria-label="t('file.download.aria', { name: file.name })"><AppIcon name="download" :size="18" />{{ t('file.download.action') }}</a>
-        <button v-if="file.can_delete" type="button" class="btn danger" :aria-label="t('file.delete.aria', { name: file.name })" @click="asked = asking = true">
-          {{ t('common.action.delete') }}
-        </button>
+        <IconButton :href="fileUrl(file.id)" :download="file.name" icon="download" :label="t('file.download.aria', { name: file.name })" />
+        <IconButton v-if="file.can_delete" class="danger" icon="trash" :label="t('file.delete.aria', { name: file.name })" @click="asked = asking = true" />
       </ActionRow>
     </div>
     <PictureDialog v-if="looked" v-model:open="looking" :file="file" />
@@ -183,13 +182,9 @@ async function remove(): Promise<void> {
 }
 @container (width >= 29rem) {
   .does {
-    flex: 0 1 auto;
+    flex: none;
+    grid-auto-columns: 2.75rem;
   }
-}
-/* Both on one line on a phone, in English too. */
-.does .btn {
-  gap: 0.25rem;
-  padding-inline: 0.375rem;
 }
 /* Gone: the name stays as a record, no longer as something to take. */
 .file:not([data-state='ready']) .box {
@@ -210,9 +205,6 @@ async function remove(): Promise<void> {
   }
   .about {
     flex-basis: 100%;
-  }
-  .does .btn {
-    padding: 0.25rem;
   }
 }
 </style>

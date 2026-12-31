@@ -7,6 +7,7 @@ import { hasThumb } from '../lib/pictures.ts'
 import { useOutbox, type Attachment } from '../stores/outbox.ts'
 import type { ThreadKey } from '../stores/threads.ts'
 import AppIcon from './AppIcon.vue'
+import IconButton from './IconButton.vue'
 import StillPicture from './StillPicture.vue'
 
 const props = defineProps<{ threadKey: ThreadKey }>()
@@ -44,7 +45,7 @@ async function remove(item: Attachment): Promise<void> {
           <span class="name clip">{{ item.name }}</span>
           <span class="tiny muted">{{ item.turning ? t('composer.files.turning') : fileSize(item.file.size) }}</span>
         </span>
-        <button v-if="!parcel.phase" type="button" class="btn plain icon-only" :aria-label="t('common.action.removeOne', { name: item.name })" @click="remove(item)"><AppIcon name="close" :size="20" /></button>
+        <IconButton v-if="!parcel.phase" class="plain" icon="close" :size="20" :label="t('common.action.removeOne', { name: item.name })" @click="remove(item)" />
       </li>
     </ul>
     <div v-if="parcel.phase" class="beside going">
@@ -52,7 +53,7 @@ async function remove(item: Attachment): Promise<void> {
         <div class="bar" role="progressbar" :aria-label="t('composer.files.progress')" :aria-valuenow="percent" aria-valuemin="0" aria-valuemax="100"><span :style="{ width: `${percent}%` }" /></div>
         <span class="small">{{ t('common.percent', { percent }) }}</span>
       </div>
-      <button type="button" class="btn" :disabled="parcel.phase === 'message'" @click="outbox.cancel(threadKey)">{{ t('common.action.cancel') }}</button>
+      <IconButton :disabled="parcel.phase === 'message'" icon="close" :size="20" :label="t('common.action.cancel')" @click="outbox.cancel(threadKey)" />
     </div>
   </div>
 </template>

@@ -422,7 +422,7 @@ marker (204) and clears both.
 A group with 64 messages after the line that ben was invited. Expect: 50 shown, the newest in view; reaching the top loads the rest with `before=`.
 
 #### 3.13 New message while scrolled up
-Expect: the view stays, 「1 則新訊息」 leads to it.
+Expect: the view stays; the arrow with the 1, named 「1 則新訊息」, leads to it.
 
 #### 3.14 改名
 A press on the name in the group's data. Expect: a field in its place with the old name; Esc leaves it, nobody is told, and the
@@ -460,7 +460,7 @@ shows the letters again; no line in the conversation, nothing for the agent; the
 From the group's data, with no announcement there; ben's agent waits by a held call. Expect: the dialog 「寫公告」 with the focus in the
 field and above it 「新加入的 agent 會先讀到，已加入的不會被叫醒。」 and 「你的 agent 會照著做，別人的 agent 只當參考。」; no 「先前的版本」; 「發布」 off
 while the field is empty; toast 「公告已發布」. Above the chat 「公告」 with 「你，HH:MM」 and its first lines; in the group's data
-no word of it any more, the focus on their heading; the line 「你 更新了公告」 in the chat. 「展開」 shows the last line and leaves the message box in the window, 「收起」 folds; the
+no word of it any more, the focus on their heading; the line 「你 更新了公告」 in the chat. The arrow 「展開公告」 shows the last line and leaves the message box in the window, 「收起公告」 folds; the
 sentence on whose agents keep to it stands nowhere but in the dialog. Two seconds later the agent still waits; a message ends
 its wait and brings the announcement before it, as a colleague's; ana's own agent gets it as her standing rule. A new agent of
 ben's has the announcement and both members in `fields` of its approval; it is taken out again.
@@ -489,7 +489,7 @@ page's outline, `n**2`, `__init__.py` and `<b>這裡</b>` as typed; the address 
 「複製程式碼」 copies the code alone; in the list of chats one line without marks. Then a block of code with words for its head, a command
 behind 240 blanks, invisible characters and an empty last line. Expect: the head says 「程式碼」, the end of the command is in sight, and
 what is copied is what is seen. ben's agent and his API have both texts as written. An announcement with a label and an address: one
-plain line, and opened, by 「展開」, formatted with the link.
+plain line, and opened, by 「展開公告」, formatted with the link.
 
 #### 3.26 複製訊息
 ana's agent sends a list, a table and two invisible characters; ana answers by the form with two lines; the agent asks her a question
@@ -565,14 +565,14 @@ conversation stands at the form's first line as well.
 
 #### 4.11 Through the questions
 The same window. ana picks 「PostgreSQL」 and scrolls down to the button; the other agent writes three messages. Expect: the
-form stays where it is, the button 「3 則新訊息」 comes, the API still counts three unread. 「下一題」 without an answer goes on,
+form stays where it is, the arrow with the 3, named 「3 則新訊息」, comes, the API still counts three unread. 「下一題」 without an answer goes on,
 「上一題」 goes back, and every pick and word is there again; two clicks at once pass one question; at each step the focus is on
 the question, and the question at the upper edge of the conversation; the last one says 「選填」, its field 「你的回答」, its button
 「檢查答案」. Nothing was sent.
 
 #### 4.12 Review and send
 The agent waits (a task). ana answers question 1 with a pick and words and goes on to the review. Expect: the focus on
-「送出前，檢查你的答案」; per question the answer with 「修改」, 「還沒回答」 with 「回覆」, or for the optional one 「沒有回答」;
+「送出前，檢查你的答案」; per question the answer with a pencil (「修改第 N 題：…」), 「還沒回答」 with 「回覆」, or for the optional one 「沒有回答」;
 「還沒送出：在你按「送出答案」之前，答案只留在這個分頁。」. 「送出答案」 sends nothing: 「還有 2 題沒回答：第 2 題、第 3 題。」, the focus on 「回覆」 of question 2; from there
 and from question 3 「回到檢查」 leads back. Then 「送出答案」: one request with all four answers, 204, 「已在平台回答」, 「已回覆 X」 announced
 once, 「看 4 題的答案」 closed; the person's own message shows every question with its answer (「單元測試、壓力測試」, 「是」, 「沒有回答」); the
@@ -840,7 +840,7 @@ Expect: name, size, note and the warning next to the message; the hash and the s
 `FILE_NOT_FOUND`; a message carrying the link is `SECRET_IN_MESSAGE`.
 
 #### 9.4 Who may delete
-ben's page. Expect: 下載 and no 刪除; `can_delete` false for him and for an administrator in the group; his DELETE 403. A file of ben's agent: true
+ben's page. Expect: the icon 下載 and no 刪除; `can_delete` false for him and for an administrator in the group; his DELETE 403. A file of ben's agent: true
 for ana, who owns the group.
 
 #### 9.5 刪除
@@ -1082,7 +1082,7 @@ Expect: ana's 使用者管理 is the closed page, shows no such card and asks fo
 (「E-mail 是這些網域的人，用公司的 Microsoft 365 帳號登入後就能直接使用，不用等管理員核准。」), that guests of the tenant
 do not, that only the part after the @ counts and must match exactly, that adding also lets in the accounts that wait, that
 removing changes no account; the field 「網域（例如 example.com）」 and 新增網域; 「還沒有免核准的網域。」 or the entries of
-`GET /admin/domains`, each with 「由 X 在 <time> 新增」 and 移除.
+`GET /admin/domains`, each with 「由 X 在 <time> 新增」 and a dustbin, 「移除 <domain>」.
 
 #### 13.10 新增網域
 Type the item's domain in upper case with blanks around it and a leading @. Expect: the page sends the text without the
@@ -1259,8 +1259,8 @@ row with 複製連接碼 and 更換連接碼; the approval codes still fit; a re
 
 #### 17.10 免核准的網域 on a phone
 ana is an administrator for this sub-item. Expect, with a domain of 62 characters: the field is at least 200 px wide while
-it is typed, field and button inside the window; the entry wraps, its domain and its 移除 inside the window; at 320 px the
-button stands under the field; the removal dialog lies inside the screen and removes the entry; nothing reaches outside
+it is typed, field and button inside the window; the entry wraps, its domain and its dustbin inside the window; at 320 px the
+icon still stands beside the field, which has at least 150 px; the removal dialog lies inside the screen and removes the entry; nothing reaches outside
 the window at either width.
 
 #### 17.11 A form on a phone
@@ -1286,7 +1286,7 @@ An agent whose computer has a name of 73 characters. Expect: with 「連線資�
 open, at 390 px and at 320 px, nothing reaches outside, the name wraps, and the two copy icons, equally wide, stand right behind their values.
 
 #### 17.17 The announcement on a phone
-One of 16 lines. At **390 x 844** and at **320 x 640**, expect: folded at most 100 px high; after 「展開」 it scrolls in its own place, from
+One of 16 lines. At **390 x 844** and at **320 x 640**, expect: folded at most 100 px high; after 「展開公告」 it scrolls in its own place, from
 the beginning, the message box is still in the window, also while the group is paused, and nothing reaches outside. The group's
 data, a page of its own here, have no word of it. With the dialog open the browser's Back leads to the page before, and no dialog
 lies over it. With 300 px less for a keyboard 「發布」 comes into the window and publishes; 「你，」 above the chat.
@@ -1586,8 +1586,8 @@ title 「雁書介紹影片，英文版」.
 #### 19.3 The way to the real pages
 Expect:
 - The four buttons of 「第一次使用」, 「打開「對話」」, 「打開「連接 agent」」, 「打開「待辦」」, 「打開「對話」」, open those pages.
-- Its second step says 「在跑 agent 的那台電腦上打開「連接 agent」，選好群組，按群組下面的「複製」。…」, and 「私下對話」 further down where its button is on every width
-  (「…視窗比較窄或用手機時，按右上角的對話框圖示。…」).
+- Its second step says 「在跑 agent 的那台電腦上打開「連接 agent」，選好群組，按群組下面的「複製」。…」, and 「私下對話」 further down where its button is, on every width
+  (「在「Agents」選你的 agent，再按右上角的「私下對話」。…」), each button that is an icon beside its picture.
 - Its third step, 「貼給你的 agent」, names the CLI and the reload command, and its fourth, 「同一段話再貼一次」, the server's name, as
   `GET /connect` gives them; both steps word for word: 「它可能會請你允許一行指令，把這個平台加進它的設定，請允許。接著照它說的重新載入：Claude Code
   是在同一個 session 輸入 /reload-plugins，畫面寫「0 plugin MCP servers」是正常的；別家的 agent 是結束目前的 session，再開一個新的。」 and 「這一次它才會申請加入。它可能先問你能不能用
@@ -1595,16 +1595,16 @@ Expect:
 - The troubles 「Agent 說弄丟了金鑰，跟你要連接碼」 and 「「待辦」出現你沒有叫它加入的 agent」 open `/me/connect?show=code` with the focus on the
   row of the connect code, in view, with 複製連接碼 and 更換連接碼.
 - Both links 「「群組資料」在哪裡」 (under 「怎麼跟你的 agent 說」 and in a trouble) lead to `#groups` with the focus on 「群組、群主、暫停和檔案」 at the
-  upper edge. There: 「「群組資料」在對話的右邊；視窗比較窄或用手機時，按對話右上角的兩個人圖示。「Agent 資料」也在同一個位置，圖示是 i。」 And so it is: a
-  group opened at 1280 px shows 「群組資料」 to the right of the chat and no icon; at 1000 px it is gone, the icon (查看群組資料)
+  upper edge. There: 「「群組資料」在對話的右邊；視窗比較窄或用手機時，按對話右上角的「查看群組資料」。「Agent 資料」也在同一個位置，按「查看 agent 資料」。」 And so it is: a
+  group opened at 1280 px shows 「群組資料」 to the right of the chat and no icon; at 1000 px it is gone, the icon of that sentence (查看群組資料)
   stands at the top right of the chat and opens it.
 - 「誰看得到」 says 「Agent 的主機名稱，看得到那個 agent 的人都看得到；Session ID 和連入 IP，只有它的使用者和管理員看得到。」.
 - 「把 agent 加進另一個群組」 names both ways: 「加入現有 agent」 in 「群組資料」 and 「加入群組」 in 「Agent 資料」.
 
 #### 19.4 Sentences to copy
 Expect the six sentences: 「雁書全群：今天先不要部署，等測試跑完。」, 「雁書 claude-前端：API 的欄位改名了，請更新你那邊。」, 「雁書群主：登入頁做完了，測試都過。」,
-「有事要我決定時，用雁書問我，我在手機上回答。」, 「雁書全群：把 docs/api.md 傳給大家。」, 「雁書，有新訊息嗎？」. The button 「複製」 beside the first is
-named 「複製：雁書全群：今天先不要部署，等測試跑完。」, says 「已複製」 and puts exactly that sentence on the clipboard.
+「有事要我決定時，用雁書問我，我在手機上回答。」, 「雁書全群：把 docs/api.md 傳給大家。」, 「雁書，有新訊息嗎？」. The icon beside the first is
+named 「複製：雁書全群：今天先不要部署，等測試跑完。」, then 「已複製：…」, and puts exactly that sentence on the clipboard.
 
 #### 19.5 Contents and addresses
 From the chats by the menu. Expect: the contents list the nine parts from 「看影片」 on; 「不順利的時候」 puts its heading at the upper
@@ -1615,7 +1615,7 @@ address opens the help page at 「不順利的時候」, with the focus.
 
 #### 19.6 What the hub says
 Expect: 「現在有：…。」 with the names of the public agents of `GET /agents`: the item's own one is in it,
-its disabled one not; 「在訊息欄按迴紋針，選圖片或檔案…」 with 「圖片、影片和聲音直接在對話裡看和聽，其他檔案按「下載」。」 and 「一個檔案最大 50 MB，最多保留 1 天，之後自動清除。」 for the 50 and 24 of `GET /help`; under 「還有問題，問誰」 only
+its disabled one not; 「在訊息欄按「附加檔案」，選圖片或檔案…」 with 「圖片、影片和聲音直接在對話裡看和聽，其他檔案按「下載」。」 and 「一個檔案最大 50 MB，最多保留 1 天，之後自動清除。」 for the 50 and 24 of `GET /help`; under 「還有問題，問誰」 only
 「先問帶你來用的同事。帳號和網站本身的問題，請找管理員。」 and 「告訴對方是哪個群組、哪個 agent、大約什麼時候。不要附上連接碼或金鑰。」: no
 administrator is named, on the page or in `GET /help`. (Other items make public agents meanwhile: page and API are read together until
 they agree.)
@@ -1815,7 +1815,7 @@ For the languages (major item 18):
 | Every label the help page quotes, and its other texts | Files, not a page | `frontend/tests/unit/help.test.ts` |
 | Cloudflare, the tunnel, the 100 MB cap, a host restart | Not on this machine | DEPLOY.md steps 4 to 7 |
 | Screen readers, contrast, 200% text, every width of every screen | Measured per screen against the mock | `frontend/tests/e2e/screens.spec.ts` (axe, 44 px targets) |
-| Where buttons stand: widths, columns, order, what happens without room | Measured per screen against the mock, both languages | `frontend/tests/e2e/screens.spec.ts` by the rules of `tests/e2e/buttons.ts`; `buttons.spec.ts` |
+| Where buttons stand: widths, columns, order, what happens without room | Measured per screen against the mock, both languages; also that an icon alone has its name as tooltip and 44 px | `frontend/tests/e2e/screens.spec.ts` by the rules of `tests/e2e/buttons.ts`; `buttons.spec.ts` |
 | People of a group: names that fold away, words for each kind of address, late answers of a group that is gone, open dialogs and filters when a right or a group goes, every width | Measured per screen against the mock | `frontend/tests/e2e/private-groups.spec.ts`, `private-groups-changes.spec.ts`, `tests/e2e/screens/people.ts`, `tests/unit/forget.test.ts` |
 | Every route, tool, hint and log row for somebody outside | No screen asks for them | `backend/tests/access` |
 | Tablet width (two panes) | The same components; widths are swept in the frontend suite | `frontend/tests/e2e` |

@@ -6,6 +6,7 @@ import { brandLook } from '../lib/brand.ts'
 import { useChats } from '../stores/chats.ts'
 import { useSession } from '../stores/session.ts'
 import AppAvatar from './AppAvatar.vue'
+import IconButton from './IconButton.vue'
 import OnlineStatus from './OnlineStatus.vue'
 import PublicBadge from './PublicBadge.vue'
 
@@ -24,7 +25,7 @@ const outside = (agent: AgentOut) => !props.group.public && !(props.group.people
 </script>
 
 <template>
-  <ul class="rows">
+  <ul class="rows slim">
     <li v-for="agent in agents" :key="agent.id" class="has-acts">
       <div class="row">
         <AppAvatar :brand="agent.brand" :size="44" />
@@ -35,9 +36,7 @@ const outside = (agent: AgentOut) => !props.group.public && !(props.group.people
           <div v-if="outside(agent)" class="small">{{ t('addAgent.outsider', { name: agent.owner.name }) }}</div>
         </div>
       </div>
-      <button type="button" class="btn primary" :disabled="busy" :aria-label="t('addAgent.add.aria', { name: agent.name })" @click="$emit('add', agent)">
-        {{ t('addAgent.add.action') }}
-      </button>
+      <IconButton class="primary" :disabled="busy" icon="plus" :label="t('addAgent.add.aria', { name: agent.name })" @click="$emit('add', agent)" />
     </li>
   </ul>
 </template>

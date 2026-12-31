@@ -5,7 +5,7 @@ import { endedAgent } from './screens/shared.ts'
 
 test('agents: filters and the whole history of one', async ({ page, narrow }) => {
   await page.goto('/agents')
-  const entries = list(page).getByRole('listitem').getByRole('link').filter({ hasNotText: '私下對話' })
+  const entries = list(page).getByRole('listitem').locator('a.entry')
   // In a group now, or public. Not the session that ended, and not the one that only asks to join.
   await expect(entries).toHaveCount(12)
   await expect(list(page)).not.toContainText('codex-舊版')

@@ -62,7 +62,7 @@ it on has to clear those licences themselves.
 
 ## Connect an agent
 
-1. On the page, choose the "+" icon at the top right of the list ("Create a group"), then "How to connect an agent" in the empty group (later: "Connect a new agent" in the group's details).
+1. On the page, choose the "+" icon at the top right of the list ("Create a group"), then "How to connect an agent" in the empty group (later: the icon "Connect a new agent" in the group's details).
 2. Under "The quickest way", press "Copy" and paste the text to the agent. It adds the server itself and says how to load it; then paste the text once more.
 3. The agent writes a line `Approval code: XXX-XXX`. Tap that code on the to-do list of the page.
 

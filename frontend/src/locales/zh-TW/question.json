@@ -49,7 +49,6 @@
       "review": "檢查答案",
       "toReview": "回到檢查",
       "reviewTitle": "送出前，檢查你的答案",
-      "change": "修改",
       "changeAria": "修改第 {no} 題：{question}",
       "answerAria": "回覆第 {no} 題：{question}",
       "missing": "還沒回答",

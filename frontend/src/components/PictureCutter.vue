@@ -4,7 +4,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { t, tCode } from '../i18n/index.ts'
 import { draw, enlarge, fromSlider, part, push, settle, SIDE, toSlider, type Source, type View } from '../lib/cutting.ts'
-import AppIcon from './AppIcon.vue'
+import IconButton from './IconButton.vue'
 
 const view = defineModel<View>({ required: true })
 const props = defineProps<{ source: Source }>()
@@ -168,9 +168,9 @@ const percent = computed(() => t('common.percent', { percent: Math.round(view.va
     </div>
     <p :id="`${id}-keys`" hidden>{{ t('groupIcon.picture.keys') }}</p>
     <div class="zoom">
-      <button type="button" class="btn icon-only" :aria-label="t('groupIcon.picture.smaller')" @click="near(1 / 1.25)"><AppIcon name="minus" /></button>
+      <IconButton icon="minus" :label="t('groupIcon.picture.smaller')" @click="near(1 / 1.25)" />
       <input v-model.number="slider" type="range" min="0" max="100" step="any" :aria-label="t('groupIcon.picture.zoom')" :aria-valuetext="percent" />
-      <button type="button" class="btn icon-only" :aria-label="t('groupIcon.picture.larger')" @click="near(1.25)"><AppIcon name="plus" /></button>
+      <IconButton icon="plus" :label="t('groupIcon.picture.larger')" @click="near(1.25)" />
     </div>
   </div>
 </template>

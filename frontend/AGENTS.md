@@ -20,7 +20,7 @@
 - Structure: `CODE_MAP.md`.
 - The logo above the product's belongs to the installation: the folder mounted over `public/brand/`, which names none (`lib/operator.ts`). Never import one, never a company's name in a text.
 - No request to another host: fonts and icons ship with the app. The CSP in `nginx.conf` is what the tests run under. One exception: the video's frame of `www.youtube-nocookie.com`, made by a press on play in `FilmPlayer.vue` and nowhere else; no script, picture or font of it, no second host. It keeps its `referrerpolicy`: without one YouTube plays nothing (error 153). The film's subtitles = a file on YouTube, never also in the picture: the player shows it unasked. No test reaches it: `film: true` in `tests/e2e/app.ts`.
-- Help page: what it tells people to do changed ⇒ its text in the same change, every language. A label it quotes, or a command (`IN_TERMINAL`) ⇒ `tests/unit/help.test.ts`. The ids in `PARTS` are addresses people pass on: never renamed.
+- Help page: what it tells people to do changed ⇒ its text in the same change, every language. A label it quotes, an icon it shows (`IconText.vue`) or a command (`IN_TERMINAL`) ⇒ `tests/unit/help.test.ts`. The ids in `PARTS` are addresses people pass on: never renamed.
 - Backups: a destination is a name here. No field, no request and no log line takes or shows where it leads, but the list for administrators; a destination is made on the host.
 - `/api/events` carries hints only. New data ⇒ a refetch in `src/stores/live.ts`, never content from the event.
 - `src/api/types.ts` = THE wire shapes (contract section 8 points here; the backend follows it). API change ⇒ `types.ts`, `src/api/index.ts` and `mock/` in the same change.
@@ -77,11 +77,17 @@
 
 Measured on every screen, zh-TW and en, 320 to 1920 px, 100% and 200% text: `tests/e2e/buttons.ts`.
 
-- First: does it need a button? A name, a tile ⇒ a press on it, a pencil says so (`NameInPlace.vue`, `.dress`); never a long press alone (a message has its menu by key and mouse, too). A value to copy ⇒ `<CopyButton small>` right behind it, in `.value`; with its word only where copying is what the page is for. Seldom added ⇒ `.line-btn`. A choice to confirm ⇒ its button comes with the change (a group's lead). What waits for a decision (approve, refuse, enable), kick, delete, pause ⇒ always a button with its word. Seldom done with an entry of a list ⇒ `MoreMenu.vue`, last in its `.row`, `.danger` last. Menus ⇒ `lib/menu.ts`, no other kind.
+- First: does it need a button? A name, a tile ⇒ a press on it, a pencil says so (`NameInPlace.vue`, `.dress`); never a long press alone (a message has its menu by key and mouse, too). Seldom added ⇒ `.line-btn`. A choice to confirm ⇒ its button comes with the change (a group's lead). Seldom done with an entry of a list ⇒ `MoreMenu.vue`, last in its `.row`, `.danger` last. Menus ⇒ `lib/menu.ts`, no other kind.
+- Icon or words? A clear picture ⇒ the icon alone, `<IconButton icon label>`: `label` = name and tooltip, in full (what, whom). Words ⇒ a decision (approve, refuse, publish, resume where it is asked for), save, cancel, done, reply, steps, what the page is for (copy the whole text), what no picture says (sign out, leave, make public).
+- One picture = one meaning, everywhere: plus = new, or into this list (beside a minus: zoom); arrow = brings in what exists; an agent out of a door = out of the group, dustbin = removed for good, bubble = write in the group, `whisper` = private, pencil = change, `refresh` = again. New meaning ⇒ new picture in `AppIcon.vue`, looked at in its real size.
+- An icon stands at the right of the heading, value, field or sentence it belongs to, a square at 100% and 200% text, never alone at the left: `.beside`; with a sentence or a heading `.told` too (stays on its line); in a list `.rows.slim`. Copies a value ⇒ `<CopyButton small>` right behind it, in `.value`. Off or with consequences ⇒ the sentence beside it says so, `aria-describedby`.
+- Could not be read ⇒ `<FailedNote>`: what happened, and the icon that tries again.
+- Dialog that only shows or adds ⇒ `cross` (`AppDialog.vue`), no "Close" at its foot. One that asks or saves ⇒ its words.
+- A text sends somebody to an icon ⇒ `<IconText>`: the picture beside the name; its table `BUTTONS`.
 - `.btn` and nothing of its own: one height, radius, weight. `.primary` = the ONE main action of a card, form, dialog or row; `.danger` = red edge, `.solid` only in the dialog that confirms. Chosen (`aria-pressed`) is not main.
-- Alone in a card, form, dialog, note or foot ⇒ full width: a direct child of the stack. Never short at the left or in the middle.
+- With words, alone in a card, form, dialog, note or foot ⇒ full width: a direct child of the stack. Never short at the left or in the middle.
 - With a hint of its own ⇒ both in `.act`, the hint under it.
-- Beside a value, a person, a row of a list ⇒ `.rows` around the list, `.has-acts` on the row, as LAST child the button or an `ActionRow`: one column at the right, all as wide as the widest label. One pane ⇒ one column. Two actions ⇒ `.two`, more ⇒ a menu; much to say in a row ⇒ `.many`.
+- Beside a value, a person, a row of a list ⇒ `.rows` around the list, `.has-acts` on the row, as LAST child the button or an `ActionRow`: one column at the right, all as wide as the widest label; icons share its right edge. One pane ⇒ one column. Two actions ⇒ `.two`, more ⇒ a menu; much to say in a row ⇒ `.many`.
 - Beside a field or a sentence, alone in its card ⇒ `.beside`.
 - Two or more of equal standing ⇒ `<ActionRow>`: equal shares, all under each other once one label lacks room. `decision` = back left, action right, action on top; without it (choices, actions of a row) the order stays, `.danger` last.
 - Foot of a pane ⇒ `.foot`. Of a dialog whose error stays with its buttons ⇒ `.dialog-foot` around both.
@@ -89,6 +95,5 @@ Measured on every screen, zh-TW and en, 320 to 1920 px, 100% and 200% text: `tes
 - Label changes after a press ⇒ never wider than before, or the room for it from the start (`CopyButton.vue`).
 - A press moves the rows of a list ⇒ `useRest()` (`lib/rest.ts`): the second tap of a double one hits somebody else.
 - Text link ⇒ on a line of its own, never beside a button.
-- Only an icon ⇒ `.icon-only`, with an `aria-label`; in a column as wide as the others.
 - No width, `align-self` or flex on a button in a component's style. A label that does not fit ⇒ a shorter label, every language.
 - Looks of their own, no others: `.send` (a blue pill), `.attach` (inside the text field), `.original` (the quote above a reply), `.still`, `.picture`, `.screen` (pictures to press), `.option` (a line of an opened menu), `.in-place`, `.dress`, `.line-btn`, `.microsoft` (Microsoft's rules), `.code` (taller), the icon buttons of `PaneHeader`, `.jump` and `.older` (over and in a conversation).

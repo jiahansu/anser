@@ -49,7 +49,6 @@
       "review": "Review answers",
       "toReview": "Back to review",
       "reviewTitle": "Check your answers before you send them",
-      "change": "Change",
       "changeAria": "Change question {no}: {question}",
       "answerAria": "Answer question {no}: {question}",
       "missing": "Not answered yet",

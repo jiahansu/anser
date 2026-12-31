@@ -143,7 +143,7 @@ export default {
         // What stands in the terminal is what the hub gives.
         await signInAs(page, ana, "/help");
         await expect(item(page, "start", "複製要貼給 agent 的整段話").locator("p")).toHaveText("在跑 agent 的那台電腦上打開「連接 agent」，選好群組，按群組下面的「複製」。那段話裡有你的連接碼，只貼給你自己的 agent。");
-        await expect(item(page, "groups", "私下對話").locator("p")).toHaveText("在「Agents」選你的 agent，再按「私下對話」；視窗比較窄或用手機時，按右上角的對話框圖示。其他使用者看不到；能登入主機或備份那台機器的人看得到。和別人的 agent 私下對話，它的使用者也看得到。");
+        await expect(item(page, "groups", "私下對話").locator("p")).toHaveText("在「Agents」選你的 agent，再按右上角的「私下對話」。其他使用者看不到；能登入主機或備份那台機器的人看得到。和別人的 agent 私下對話，它的使用者也看得到。");
         const setup = await ana.web.get("/connect");
         const { name, reload_command: reload } = setup.items.find((one) => one.reload_command);
         await expect(item(page, "start", "貼給你的 agent").locator("p")).toHaveText(
@@ -172,10 +172,12 @@ export default {
         }
         await expect(item(page, "groups", "誰看得到")).toContainText("Agent 的主機名稱，看得到那個 agent 的人都看得到；Session ID 和連入 IP，只有它的使用者和管理員看得到。");
         await expect(item(page, "groups", "把 agent 加進另一個群組")).toContainText("按「加入現有 agent」，或在它的「Agent 資料」按「加入群組」：你自己的 agent 會馬上加入，不用核准。");
-        await expect(part(page, "groups").locator("p").first()).toHaveText("「群組資料」在對話的右邊；視窗比較窄或用手機時，按對話右上角的兩個人圖示。「Agent 資料」也在同一個位置，圖示是 i。");
+        await expect(part(page, "groups").locator("p").first()).toHaveText("「群組資料」在對話的右邊；視窗比較窄或用手機時，按對話右上角的「查看群組資料」。「Agent 資料」也在同一個位置，按「查看 agent 資料」。");
+        const shown = await part(page, "groups").locator("p").first().locator("svg path").first().getAttribute("d");
         await signInAs(page, ana, `/g/${group.id}`);
         const details = info(page).getByRole("heading", { level: 2, name: "群組資料" });
         const icon = main(page).getByRole("link", { name: "查看群組資料" });
+        equal(await icon.locator("path").getAttribute("d"), shown, "the icon in the sentence is the one of the button");
         await expect(details).toBeVisible();
         const [left, right] = [await main(page).boundingBox(), await info(page).boundingBox()];
         assert(right.x >= left.x + left.width - 1, `the group details stand to the right of the chat: ${Math.round(right.x)} after ${Math.round(left.x + left.width)}`);
@@ -210,9 +212,8 @@ export default {
         await page.evaluate(() => navigator.clipboard.writeText("something else"));
         const button = speak.getByRole("listitem").first().getByRole("button");
         await expect(button).toHaveAccessibleName("複製：雁書全群：今天先不要部署，等測試跑完。");
-        await expect(button).toHaveText("複製");
         await button.click();
-        await expect(button).toHaveText("已複製");
+        await expect(button).toHaveAccessibleName("已複製：雁書全群：今天先不要部署，等測試跑完。");
         equal(await clipboard(page), "雁書全群：今天先不要部署，等測試跑完。", "the clipboard");
       },
     },
@@ -269,7 +270,7 @@ export default {
         await expect(page.getByRole("main")).not.toContainText(first);
         equal([there.includes(guide.name), there.includes(retired.name)], [true, false], "the public agents: the active one, not the disabled one");
         equal([facts.film_zh, facts.film_en, facts.file_max_mb, facts.file_ttl_hours], ["e2e-film-zh", "e2e-film-en", 50, 24], "the other facts of GET /help");
-        await expect(part(page, "groups").getByText("在訊息欄按迴紋針，選圖片或檔案")).toContainText("圖片、影片和聲音直接在對話裡看和聽，其他檔案按「下載」。");
+        await expect(part(page, "groups").getByText("在訊息欄按「附加檔案」，選圖片或檔案")).toContainText("圖片、影片和聲音直接在對話裡看和聽，其他檔案按「下載」。");
         await expect(part(page, "groups").getByText("一個檔案最大 50 MB，最多保留 1 天，之後自動清除。", { exact: true })).toBeVisible();
         await expect(part(page, "ask").locator("p").first()).toHaveText("先問帶你來用的同事。帳號和網站本身的問題，請找管理員。");
         await expect(part(page, "ask").locator("p").last()).toHaveText("告訴對方是哪個群組、哪個 agent、大約什麼時候。不要附上連接碼或金鑰。");

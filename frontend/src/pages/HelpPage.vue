@@ -7,6 +7,8 @@ import { api } from '../api/index.ts'
 import type { HelpOut } from '../api/types.ts'
 import CopyButton from '../components/CopyButton.vue'
 import FilmPlayer from '../components/FilmPlayer.vue'
+import IconButton from '../components/IconButton.vue'
+import IconText from '../components/IconText.vue'
 import PaneHeader from '../components/PaneHeader.vue'
 import { IN_TERMINAL } from '../i18n/connect.ts'
 import { list, t, type MessageKey } from '../i18n/index.ts'
@@ -181,10 +183,10 @@ watch(
 
       <section class="card" aria-labelledby="film">
         <h2 id="film" tabindex="-1">{{ t('help.film.heading') }}</h2>
-        <template v-if="failed">
-          <p role="alert">{{ t('help.film.failed') }}</p>
-          <button type="button" class="btn" @click="retry">{{ t('common.action.retry') }}</button>
-        </template>
+        <div v-if="failed" class="beside told">
+          <p class="grow" role="alert">{{ t('help.film.failed') }}</p>
+          <IconButton icon="refresh" :label="t('common.action.retry')" @click="retry" />
+        </div>
         <p v-else-if="!films" class="muted" role="status">{{ t('common.loading') }}</p>
         <p v-else-if="!anyFilm">{{ t('help.film.none') }}</p>
         <template v-else>
@@ -198,14 +200,14 @@ watch(
         <ol class="steps">
           <li v-for="step in STEPS" :key="step.title">
             <h3>{{ t(step.title) }}</h3>
-            <p>{{ t(step.text, IN_TERMINAL) }}</p>
+            <IconText :keypath="step.text" :values="IN_TERMINAL" />
             <p v-if="step.more">{{ t(step.more) }}</p>
             <RouterLink v-if="step.to" :to="PAGES[step.to].to" class="btn">{{ t('help.open', { page: t(PAGES[step.to].label) }) }}</RouterLink>
           </li>
         </ol>
         <p>{{ t('help.start.done') }}</p>
         <RouterLink :to="PAGES.chats.to" class="btn">{{ t('help.open', { page: t(PAGES.chats.label) }) }}</RouterLink>
-        <p class="note">{{ t('help.start.later') }}</p>
+        <IconText class="note" keypath="help.start.later" />
       </section>
 
       <section class="card" aria-labelledby="speak">
@@ -215,7 +217,7 @@ watch(
           <li v-for="item in SAY" :key="item.say" class="rows">
             <div class="has-acts">
               <p class="code">{{ t(item.say) }}</p>
-              <CopyButton :text="t(item.say)" :what="t('help.speak.copy', { text: t(item.say) })" />
+              <CopyButton small :text="t(item.say)" :what="t('help.speak.copy', { text: t(item.say) })" />
             </div>
             <p class="small muted">{{ t(item.then) }}</p>
             <RouterLink v-if="item.details" :to="{ hash: '#groups' }" replace class="link-btn" @click="show('groups')">{{ t('help.groups.link') }}</RouterLink>
@@ -229,7 +231,7 @@ watch(
         <ul class="items">
           <li v-for="item in TODO" :key="item.title">
             <h3>{{ t(item.title) }}</h3>
-            <p>{{ t(item.text) }}</p>
+            <IconText :keypath="item.text" />
           </li>
         </ul>
         <p class="note">{{ t('help.todo.notify') }}</p>
@@ -246,11 +248,11 @@ watch(
 
       <section class="card" aria-labelledby="groups">
         <h2 id="groups" tabindex="-1">{{ t('help.groups.heading') }}</h2>
-        <p>{{ t('help.groups.where') }}</p>
+        <IconText keypath="help.groups.where" />
         <ul class="items">
           <li v-for="item in GROUPS" :key="item.title">
             <h3>{{ t(item.title) }}</h3>
-            <p>{{ t(item.text) }}</p>
+            <IconText :keypath="item.text" />
             <p v-if="item.more">{{ t(item.more) }}</p>
             <p v-if="item.limits && limits">{{ limits }}</p>
             <RouterLink v-if="item.to" :to="PAGES[item.to].to" class="link-btn">{{ t('help.open', { page: t(PAGES[item.to].label) }) }}</RouterLink>
@@ -262,7 +264,7 @@ watch(
         <h2 id="public" tabindex="-1">{{ t('common.label.publicAgents') }}</h2>
         <p>{{ t('help.public.what') }}</p>
         <p v-if="helpers.length">{{ t('help.public.now', { names: list(helpers) }) }}</p>
-        <p>{{ t('help.public.group') }}</p>
+        <IconText keypath="help.public.group" />
         <p>{{ t('help.public.limits') }}</p>
         <p>{{ t('help.public.pace') }}</p>
         <p>{{ t('help.public.add') }}</p>
@@ -273,7 +275,7 @@ watch(
         <ul class="items">
           <li v-for="item in TROUBLE" :key="item.title">
             <h3>{{ t(item.title) }}</h3>
-            <p>{{ t(item.text, IN_TERMINAL) }}</p>
+            <IconText :keypath="item.text" :values="IN_TERMINAL" />
             <RouterLink v-if="item.to" :to="PAGES[item.to].to" class="link-btn">{{ t('help.open', { page: t(PAGES[item.to].label) }) }}</RouterLink>
             <RouterLink v-if="item.details" :to="{ hash: '#groups' }" replace class="link-btn" @click="show('groups')">{{ t('help.groups.link') }}</RouterLink>
           </li>

@@ -4,7 +4,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api/index.ts'
 import AppAvatar from '../components/AppAvatar.vue'
 import AppIcon from '../components/AppIcon.vue'
+import FailedNote from '../components/FailedNote.vue'
 import GroupIconPicker from '../components/GroupIconPicker.vue'
+import IconButton from '../components/IconButton.vue'
 import OperatorLogo from '../components/OperatorLogo.vue'
 import NameDialog from '../components/NameDialog.vue'
 import OnlineStatus from '../components/OnlineStatus.vue'
@@ -101,7 +103,7 @@ const openCreated = () => router.push(`/g/${created}`)
       <OperatorLogo />
       <div class="title">
         <h1 tabindex="-1"><ProductLogo /></h1>
-        <button type="button" class="btn icon-only" :aria-label="t('chatList.create.title')" :title="t('chatList.create.title')" @click="creating = true"><AppIcon name="newGroup" :size="26" /></button>
+        <IconButton icon="newGroup" :size="26" :label="t('chatList.create.title')" @click="creating = true" />
       </div>
       <form role="search" @submit.prevent="search">
         <label>
@@ -119,8 +121,7 @@ const openCreated = () => router.push(`/g/${created}`)
       </form>
     </header>
     <div v-if="chats.error && !chats.chats" class="pane-body stack failed">
-      <p class="error" role="alert">{{ t('chatList.failed', { error: chats.error }) }}</p>
-      <button type="button" class="btn" :disabled="retrying" @click="retry">{{ t('common.action.retry') }}</button>
+      <FailedNote :text="t('chatList.failed', { error: chats.error })" :disabled="retrying" @retry="retry" />
     </div>
     <ul v-else class="pane-body entries">
       <li v-if="needle">

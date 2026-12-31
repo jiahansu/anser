@@ -780,8 +780,23 @@ select.input:disabled {
   width: max-content;
   justify-self: start;
 }
+.actions.measured > .icon-only {
+  min-width: 2.75rem;
+}
 .actions > li {
   display: grid;
+}
+/* Icons alone beside a value: squares at the right. */
+:is(.has-acts, .announcement) > .actions:not(:has(> :not(.icon-only))) {
+  display: flex;
+  justify-content: flex-end;
+}
+:is(.has-acts, .announcement) > .actions > .icon-only {
+  flex: none;
+  width: 2.75rem;
+}
+.has-acts > .icon-only {
+  justify-self: end;
 }
 /* A field or a text with its one action: beside it, or without room under it and as wide. */
 .beside {
@@ -801,6 +816,23 @@ select.input:disabled {
   flex: 1 1 auto;
   min-width: min(4rem, 100%);
 }
+/* On a line of its own at the right, too. */
+.beside > .icon-only {
+  flex: none;
+  min-width: 0;
+  margin-left: auto;
+}
+.beside > .field:has(+ .icon-only) {
+  flex-basis: 8rem;
+}
+/* A sentence and its icon stay on one line. */
+.beside.told {
+  flex-wrap: nowrap;
+}
+.beside.told > .grow {
+  flex: 1 1 0;
+  min-width: 0;
+}
 /* Values or people under each other (`.has-acts`: one with actions): the actions stand in one column at the right, all as
    wide as the widest label of the list. `.two`: the most that one row has. Without room they go under their value, as wide
    as it: early with much to say to a row (`.many`). 4rem: two characters are no square. */
@@ -808,7 +840,7 @@ select.input:disabled {
   --acts: 2;
 }
 .rows {
-  --beside: minmax(0, 1fr) minmax(calc(var(--acts, 1) * 4rem), auto);
+  --beside: minmax(0, 1fr) minmax(calc(var(--acts, 1) * var(--act, 4rem)), auto);
   --from: 2;
   --shared: repeat(var(--acts, 1), minmax(0, 1fr));
   --flow: row;
@@ -834,6 +866,9 @@ select.input:disabled {
     --flow: column;
     --last: auto;
   }
+}
+.rows.slim {
+  --act: 2.75rem;
 }
 .rows > * {
   grid-column: 1 / -1;

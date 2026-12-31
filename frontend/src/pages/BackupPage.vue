@@ -8,6 +8,7 @@ import { api } from '../api/index.ts'
 import type { BackupOut, BackupRun, BackupTarget } from '../api/types.ts'
 import BackupForm from '../components/BackupForm.vue'
 import CopyButton from '../components/CopyButton.vue'
+import FailedNote from '../components/FailedNote.vue'
 import FoldBox from '../components/FoldBox.vue'
 import PaneHeader from '../components/PaneHeader.vue'
 import { t, type MessageKey } from '../i18n/index.ts'
@@ -151,10 +152,7 @@ watch(
     </div>
     <div v-else-if="!data" class="column">
       <section class="card">
-        <template v-if="failure">
-          <p class="error" role="alert">{{ errorText(failure) }}</p>
-          <button type="button" class="btn" @click="load">{{ t('common.action.retry') }}</button>
-        </template>
+        <FailedNote v-if="failure" :text="errorText(failure)" @retry="load" />
         <p v-else class="muted" role="status">{{ t('common.loading') }}</p>
       </section>
     </div>
@@ -220,9 +218,11 @@ watch(
           </li>
         </ul>
         <FoldBox v-if="used?.generations.length" :label="t('backup.kept.restore')">
-          <p>{{ t('backup.onHost') }}</p>
+          <div class="beside told">
+            <p class="grow">{{ t('backup.onHost') }}</p>
+            <CopyButton small :text="RESTORE" :what="t('backup.kept.restoreCopy')" />
+          </div>
           <pre class="code">{{ RESTORE }}</pre>
-          <CopyButton :text="RESTORE" :what="t('backup.kept.restoreCopy')" />
           <p v-if="!used.encrypted_to" class="small muted">{{ t('backup.kept.without') }}</p>
         </FoldBox>
       </section>
@@ -263,16 +263,20 @@ watch(
             <p v-if="item.mounted_from" class="small wrap">{{ t('backup.target.mounted', { from: item.mounted_from }) }}</p>
             <p class="small muted wrap">{{ facts(item) }}</p>
             <FoldBox v-if="item.key" :label="t('backup.target.publicKey')">
-              <p class="small muted">{{ t(item.key.limited ? 'backup.target.keyLimited' : 'backup.target.keyOpen') }}</p>
+              <div class="beside told">
+                <p class="grow small muted">{{ t(item.key.limited ? 'backup.target.keyLimited' : 'backup.target.keyOpen') }}</p>
+                <CopyButton small :text="item.key.public" :what="t('backup.target.publicKey')" />
+              </div>
               <pre class="code">{{ item.key.public }}</pre>
-              <CopyButton :text="item.key.public" :what="t('backup.target.publicKey')" />
             </FoldBox>
           </li>
         </ul>
         <FoldBox :label="t('backup.target.change')">
-          <p>{{ t('common.sentences', { first: t('backup.target.why'), second: t('backup.onHost') }) }}</p>
+          <div class="beside told">
+            <p class="grow">{{ t('common.sentences', { first: t('backup.target.why'), second: t('backup.onHost') }) }}</p>
+            <CopyButton small :text="TARGET" :what="t('backup.target.changeCopy')" />
+          </div>
           <pre class="code">{{ TARGET }}</pre>
-          <CopyButton :text="TARGET" :what="t('backup.target.changeCopy')" />
         </FoldBox>
       </section>
     </div>

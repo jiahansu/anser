@@ -88,7 +88,7 @@ test('the parts, the first steps and the troubles', async ({ page, context }) =>
     '“To-do” shows an agent you did not ask to join',
   ])
   await expect(part(page, 'Groups, lead, pause and files')).toContainText('A file can be up to 50 MB. It is kept for at most 1 day and then cleared automatically.')
-  await expect(part(page, 'Groups, lead, pause and files')).toContainText('Under “Agents”, choose your agent, then tap “Private chat”; in a narrower window or on a phone, tap the speech bubble at the top right.')
+  await expect(part(page, 'Groups, lead, pause and files')).toContainText('Under “Agents”, choose your agent, then tap “Private chat” at the top right.')
   await expect(part(page, 'Public agents')).toContainText('To ask one by yourself, tap “Private chat” beside its name in the list under “Agents”.')
   await expect(part(page, 'What the to-do list asks of you').getByRole('heading', { level: 3 }).nth(4)).toHaveText('Your agent is offline')
   await expect(part(page, 'Who to ask').locator('p')).toHaveCount(2)
@@ -104,5 +104,6 @@ test('without a video, and without an answer of the hub, the page says so', asyn
   await mock.set({ helpDown: true })
   await page.reload()
   await expect(film(page).getByRole('alert')).toHaveText('The video could not be loaded. Every step is written below.')
-  await expect(film(page).getByRole('button')).toHaveText(['Try again'])
+  await expect(film(page).getByRole('button')).toHaveCount(1)
+  await expect(film(page).getByRole('button', { name: 'Try again' })).toBeVisible()
 })

@@ -9,6 +9,7 @@ import { holdsMore, parse, plain } from '../lib/markdown.ts'
 import { useSession } from '../stores/session.ts'
 import ActionRow from './ActionRow.ts'
 import AppIcon from './AppIcon.vue'
+import IconButton from './IconButton.vue'
 import MessageText from './MessageText.vue'
 
 const props = defineProps<{ group: GroupDetail }>()
@@ -41,10 +42,8 @@ onBeforeUnmount(() => watcher.disconnect())
       <strong>{{ t('announcement.short') }}</strong> <span class="small muted">{{ announcedBy(held, session.me?.id, now) }}</span>
     </p>
     <ActionRow>
-      <button v-if="more || open" type="button" class="btn plain fold" :data-other="open ? t('announcement.openShort') : t('announcement.foldShort')" :aria-expanded="open" :aria-label="open ? t('announcement.fold') : t('announcement.open')" @click="open = !open">
-        {{ open ? t('announcement.foldShort') : t('announcement.openShort') }}
-      </button>
-      <button v-if="!group.deleted && mayChange(group, session.me?.id)" type="button" class="btn plain" :aria-label="t('announcement.edit')" @click="$emit('edit')">{{ t('announcement.editShort') }}</button>
+      <IconButton v-if="more || open" class="plain" :aria-expanded="open" :icon="open ? 'fold' : 'unfold'" :label="open ? t('announcement.fold') : t('announcement.open')" @click="open = !open" />
+      <IconButton v-if="!group.deleted && mayChange(group, session.me?.id)" class="plain" icon="pencil" :size="20" :label="t('announcement.edit')" @click="$emit('edit')" />
     </ActionRow>
     <div ref="box" class="text" :class="{ open, low: group.paused }" :tabindex="open ? 0 : undefined">
       <MessageText v-if="open" :text="held.text" />
@@ -69,17 +68,6 @@ onBeforeUnmount(() => watcher.disconnect())
 }
 .head strong {
   overflow-wrap: normal;
-}
-/* As wide as after the press from the start (CopyButton.vue). */
-.fold {
-  flex-direction: column;
-  gap: 0;
-}
-.fold::after {
-  content: attr(data-other);
-  height: 0;
-  overflow: hidden;
-  visibility: hidden;
 }
 .text {
   grid-column: 2 / -1;

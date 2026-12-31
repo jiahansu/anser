@@ -3,8 +3,8 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AgentConnection from '../components/AgentConnection.vue'
 import AppAvatar from '../components/AppAvatar.vue'
-import AppIcon from '../components/AppIcon.vue'
 import CopyButton from '../components/CopyButton.vue'
+import IconButton from '../components/IconButton.vue'
 import JoinGroupDialog from '../components/JoinGroupDialog.vue'
 import KickDialog, { type KickTarget } from '../components/KickDialog.vue'
 import NameInPlace from '../components/NameInPlace.vue'
@@ -86,7 +86,9 @@ const settle = () => nextTick(() => heading.value?.focus())
 
 <template>
   <aside class="pane info" :aria-label="t('agentInfo.title')">
-    <PaneHeader :title="t('agentInfo.title')" :back="{ to: direct ? `/a/${aid}` : `/agents/${aid}`, label: t('agentInfo.back') }" />
+    <PaneHeader :title="t('agentInfo.title')" :back="{ to: direct ? `/a/${aid}` : `/agents/${aid}`, label: t('agentInfo.back') }">
+      <IconButton v-if="agent && chat && !direct" :to="`/a/${aid}`" class="plain" icon="whisper" :size="28" :label="t('common.label.privateChat')" />
+    </PaneHeader>
     <template v-if="agent">
       <!-- One column of actions for the facts and the groups. -->
       <div class="about rows">
@@ -139,7 +141,7 @@ const settle = () => nextTick(() => heading.value?.focus())
       <div class="places rows"><div class="has-acts">
         <h3 ref="heading" tabindex="-1">{{ agent.ended ? t('common.state.leftAllGroups') : agent.groups.length ? t('agentInfo.groups', { n: agent.groups.length }) : t('common.state.inNoGroup') }}</h3>
         <!-- Above the groups, however many they are. -->
-        <button v-if="joins" type="button" class="btn" @click="joining = true">{{ t('joinGroup.action') }}</button>
+        <IconButton v-if="joins" icon="joinGroup" :size="26" :label="t('joinGroup.action')" @click="joining = true" />
       </div></div>
       </div>
       <ul class="pane-body groups">
@@ -154,24 +156,23 @@ const settle = () => nextTick(() => heading.value?.focus())
       </ul>
       <div class="foot">
         <RouterLink v-if="direct" :to="`/agents/${aid}`" class="btn">{{ t('agentInfo.allMessages') }}</RouterLink>
-        <RouterLink v-else-if="chat" :to="`/a/${aid}`" class="btn"><AppIcon name="chats" :size="20" />{{ t('common.label.privateChat') }}</RouterLink>
         <span v-if="agent.kind === 'standing' || (agent.public && !kickable.length)" v-show="elsewhere" class="tiny muted">{{ mine ? t('agentInfo.outHint') : t('agentInfo.publicHint') }}</span>
-        <div v-else-if="kickable.length || later" class="act">
-          <button
-            type="button"
-            class="btn danger"
-            :disabled="!kickable.length"
+        <div v-else-if="kickable.length || later" class="beside told">
+          <span id="kick-hint" class="tiny muted grow">{{ kickable.length ? t('agentInfo.kick.allowed') : t('agentInfo.kick.online') }}</span>
+          <IconButton
+            class="danger"
+            icon="outAgent"
+            :size="26"
+            :label="t('agentInfo.kick.action')"
             aria-describedby="kick-hint"
+            :disabled="!kickable.length"
             @click="kicking = { id: agent.id, name: agent.name, groups: kickable, online: agent.presence !== 'offline' }"
-          >
-            {{ t('agentInfo.kick.action') }}
-          </button>
-          <span id="kick-hint" class="tiny muted">{{ kickable.length ? t('agentInfo.kick.allowed') : t('agentInfo.kick.online') }}</span>
+          />
         </div>
         <!-- Also in no group: its key works until then. -->
-        <div v-if="manages" class="act">
-          <button type="button" class="btn danger" aria-describedby="remove-hint" @click="removing = { id: agent.id, name: agent.name, groups: agent.groups }">{{ t('agentInfo.remove.action') }}</button>
-          <span id="remove-hint" class="tiny muted">{{ t('agentInfo.remove.hint') }}</span>
+        <div v-if="manages" class="beside told">
+          <span id="remove-hint" class="tiny muted grow">{{ t('agentInfo.remove.hint') }}</span>
+          <IconButton class="danger" aria-describedby="remove-hint" icon="trash" :label="t('agentInfo.remove.action')" @click="removing = { id: agent.id, name: agent.name, groups: agent.groups }" />
         </div>
       </div>
       <KickDialog v-model:target="kicking" @done="settle" />

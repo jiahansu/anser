@@ -9,7 +9,6 @@
     "line": "{brand}，{places}",
     "outsider": "{name} 不在群組裡。加入後，{name} 也看得到這個群組的訊息，包括以前的。",
     "add": {
-      "action": "加入",
       "aria": "加入 {name}",
       "done": "已把 {name} 加進群組"
     },

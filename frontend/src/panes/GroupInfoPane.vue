@@ -13,6 +13,7 @@ import ConfirmDialog from '../components/ConfirmDialog.vue'
 import CopyButton from '../components/CopyButton.vue'
 import GroupIconDialog from '../components/GroupIconDialog.vue'
 import GroupPeople from '../components/GroupPeople.vue'
+import IconButton from '../components/IconButton.vue'
 import KickDialog, { type KickTarget } from '../components/KickDialog.vue'
 import LeadBadge from '../components/LeadBadge.vue'
 import NameInPlace from '../components/NameInPlace.vue'
@@ -50,8 +51,6 @@ const members = computed(() =>
 
 const goes = (member: MemberOut) => canTakeOut(member, group.value!, session.me)
 const kickable = (member: MemberOut) => canKick(member, group.value!, session.me)
-/** Somebody here can be kicked or taken out: a second column of actions. */
-const anyOut = computed(() => members.value.some((member) => goes(member) || kickable(member)))
 
 /** Under a member's name: its CLI, and whose it is. */
 function about(member: MemberOut): string {
@@ -202,7 +201,7 @@ async function wentOut(): Promise<void> {
     <PaneHeader :title="t('groupInfo.title')" :back="{ to: `/g/${gid}`, label: t('groupInfo.back') }" />
     <template v-if="group">
       <!-- One column of actions for the facts and the members. -->
-      <div class="details rows" :class="{ both: anyOut }">
+      <div class="details rows slim">
         <div class="facts">
           <div class="row top">
             <div class="dressed">
@@ -254,13 +253,11 @@ async function wentOut(): Promise<void> {
         <GroupPeople v-if="!group.deleted" :group="group" :reload="reload" @leave="askQuit" />
         <p v-if="group.deleted" class="pane-body gone">{{ t('group.deleted') }}</p>
         <template v-else>
-          <div class="bring">
-            <h3 ref="membersHeading" tabindex="-1">{{ t('common.agents', { n: members.length }) }}</h3>
+          <div class="bring beside told">
+            <h3 ref="membersHeading" class="grow" tabindex="-1">{{ t('common.agents', { n: members.length }) }}</h3>
             <!-- Above the members, however many they are. -->
-            <ActionRow>
-              <button type="button" class="btn" @click="adding = true">{{ t('addAgent.title') }}</button>
-              <RouterLink :to="{ path: '/me/connect', query: { group: gid } }" class="btn">{{ t('agentList.connect') }}</RouterLink>
-            </ActionRow>
+            <IconButton icon="joinAgent" :size="26" :label="t('addAgent.title')" @click="adding = true" />
+            <IconButton :to="{ path: '/me/connect', query: { group: gid } }" icon="newAgent" :size="26" :label="t('agentList.connect')" />
           </div>
           <ul class="pane-body members rows">
             <li v-for="member in members" :key="member.id" class="has-acts">
@@ -273,21 +270,16 @@ async function wentOut(): Promise<void> {
                 </span>
               </RouterLink>
               <ActionRow>
-                <button v-if="member.presence !== 'offline' || member.kind === 'standing'" type="button" class="btn icon-only" :aria-label="t('groupInfo.member.write', { name: member.name })" @click="write(member)">
-                  <AppIcon name="chats" :size="20" />
-                </button>
-                <button v-if="goes(member)" type="button" class="btn" :aria-label="t('groupInfo.takeOut.aria', { name: member.name })" @click="removing = out = member">
-                  {{ t('groupInfo.takeOut.action') }}
-                </button>
-                <button
+                <IconButton v-if="member.presence !== 'offline' || member.kind === 'standing'" icon="chats" :size="20" :label="t('groupInfo.member.write', { name: member.name })" @click="write(member)" />
+                <IconButton v-if="goes(member)" icon="outAgent" :size="26" :label="t('groupInfo.takeOut.aria', { name: member.name })" @click="removing = out = member" />
+                <IconButton
                   v-else-if="kickable(member)"
-                  type="button"
-                  class="btn danger"
-                  :aria-label="t('common.action.kickOne', { name: member.name })"
+                  class="danger"
+                  icon="outAgent"
+                  :size="26"
+                  :label="t('common.action.kickOne', { name: member.name })"
                   @click="kicking = { id: member.id, name: member.name, groups: [{ id: group.id, name: group.name }], online: member.presence !== 'offline' }"
-                >
-                  {{ t('common.action.kick') }}
-                </button>
+                />
               </ActionRow>
             </li>
             <li v-if="!members.length" class="muted">{{ t('groupInfo.members.empty') }}</li>
@@ -296,16 +288,14 @@ async function wentOut(): Promise<void> {
       </div>
       <div v-if="may" class="foot">
         <p v-if="pauseError" class="error small" role="alert">{{ pauseError }}</p>
-        <div class="act">
+        <div class="beside told">
+          <span id="pause-hint" class="tiny muted grow">{{ group.paused ? t('groupInfo.pause.hintPaused') : t('groupInfo.pause.hint') }}</span>
           <!-- One button for both, so that the focus stays on it. -->
-          <button type="button" class="btn" aria-describedby="pause-hint" :disabled="pausing" @click="setPaused(!group.paused)">
-            {{ group.paused ? t('common.action.confirmResume') : t('groupInfo.pause.action') }}
-          </button>
-          <span id="pause-hint" class="tiny muted">{{ group.paused ? t('groupInfo.pause.hintPaused') : t('groupInfo.pause.hint') }}</span>
+          <IconButton aria-describedby="pause-hint" :icon="group.paused ? 'play' : 'pause'" :label="group.paused ? t('common.action.confirmResume') : t('groupInfo.pause.action')" :disabled="pausing" @click="setPaused(!group.paused)" />
         </div>
-        <div v-if="mine" class="act">
-          <button type="button" class="btn danger" :disabled="members.length > 0" aria-describedby="delete-hint" @click="deleting = true">{{ t('groupInfo.delete.action') }}</button>
-          <span id="delete-hint" class="tiny muted">{{ members.length ? t('groupInfo.delete.hintMembers') : t('groupInfo.delete.hint') }}</span>
+        <div v-if="mine" class="beside told">
+          <span id="delete-hint" class="tiny muted grow">{{ members.length ? t('groupInfo.delete.hintMembers') : t('groupInfo.delete.hint') }}</span>
+          <IconButton class="danger" :disabled="members.length > 0" aria-describedby="delete-hint" icon="trash" :label="t('groupInfo.delete.action')" @click="deleting = true" />
         </div>
       </div>
       <AnnouncementDialog v-if="!group.deleted" v-model:open="announcing" :group="group" @closed="announced" />
@@ -352,10 +342,6 @@ async function wentOut(): Promise<void> {
   padding: 0.875rem 1rem;
 }
 .bring {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
   padding: 0.875rem 1rem 0;
 }
 h3 {
@@ -372,25 +358,6 @@ h3 {
   overflow: visible;
   align-content: start;
   padding: 0.5rem 1rem;
-}
-/* A phone has room for the two beside each other: a column for the icons, square, and one for the labels. */
-@container pane (width >= 22rem) {
-  .details.both {
-    --beside: minmax(0, 1fr) auto minmax(4rem, auto);
-  }
-  .both .members .actions {
-    grid-column: 2 / -1;
-    grid-template-columns: subgrid;
-  }
-  .members .actions > .icon-only {
-    grid-column: 1;
-    width: 2.75rem;
-  }
-  /* Alone in its row: in the column of the labels, as wide as they are. */
-  .members .actions > .icon-only:only-child {
-    grid-column: -2;
-    width: auto;
-  }
 }
 .members li {
   padding: 0.625rem 0;

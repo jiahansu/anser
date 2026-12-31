@@ -19,7 +19,7 @@ function choose(run: () => unknown): void {
 
 <template>
   <div class="more">
-    <button ref="button" type="button" class="btn plain icon-only" :disabled="disabled" :popovertarget="id" :aria-label="label" aria-haspopup="menu" :aria-expanded="open" @keydown.down.prevent="show">
+    <button ref="button" type="button" class="btn plain icon-only" :disabled="disabled" :popovertarget="id" :aria-label="label" :title="label" aria-haspopup="menu" :aria-expanded="open" @keydown.down.prevent="show">
       <AppIcon name="more" :size="24" :weight="3.4" />
     </button>
     <div :id="id" ref="menu" class="pop-menu" popover role="menu" :aria-label="label" @beforetoggle="onBefore" @toggle="onToggle" @keydown="onKey">

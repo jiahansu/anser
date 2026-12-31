@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import AppIcon from '../components/AppIcon.vue'
+import FailedNote from '../components/FailedNote.vue'
+import IconButton from '../components/IconButton.vue'
 import MessageList from '../components/MessageList.vue'
 import PaneHeader from '../components/PaneHeader.vue'
 import { t } from '../i18n/index.ts'
@@ -30,16 +31,13 @@ watch(() => props.aid, load, { immediate: true })
     :subtitle="agent ? t('status.agent.line', { brand: brandLook(agent.brand).label, owner: agent.owner.name, presence: presence(agent, now) }) : error ? t('common.state.notFound') : t('common.loading')"
     :back="{ to: '/agents', label: t('agentPage.back') }"
   >
-    <RouterLink v-if="agent && canChat(agent, session.me?.id)" :to="`/a/${aid}`" class="btn plain icon-only" :aria-label="t('agentPage.chat', { name: agent.name })"
-      ><AppIcon name="chats"
-    /></RouterLink>
-    <RouterLink v-if="agent" :to="`/agents/${aid}/info`" class="btn plain icon-only to-info" :aria-label="t('common.action.viewAgent')"><AppIcon name="info" /></RouterLink>
+    <IconButton v-if="agent && canChat(agent, session.me?.id)" :to="`/a/${aid}`" class="plain" icon="whisper" :size="26" :label="t('agentPage.chat', { name: agent.name })" />
+    <IconButton v-if="agent" :to="`/agents/${aid}/info`" class="plain to-info" icon="info" :label="t('common.action.viewAgent')" />
   </PaneHeader>
   <div v-if="error && !agent" class="pane-body paper pad">
     <div class="column">
       <div class="card">
-        <p class="error" role="alert">{{ error }}</p>
-        <button type="button" class="btn" @click="load">{{ t('common.action.retry') }}</button>
+        <FailedNote :text="error" @retry="load" />
       </div>
     </div>
   </div>

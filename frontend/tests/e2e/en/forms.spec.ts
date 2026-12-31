@@ -54,7 +54,7 @@ test('a form from the first look to the answer', async ({ page, mock }) => {
   await press(page, 'Answer question 2: Which checks first?')
   for (const name of ['Browser', 'Unit']) await card(page).getByRole('checkbox', { name, exact: true }).check()
   await press(page, 'Back to review')
-  await expect(card(page).getByRole('button', { name: 'Change question 1: Which database?' })).toHaveText('Change')
+  await expect(card(page).getByRole('button', { name: 'Change question 1: Which database?' })).toHaveAttribute('title', 'Change question 1: Which database?')
   await press(page, 'Send answers')
   await expect(card(page)).toContainText('Answered on the web')
   await expect(announced(page)).toHaveText('Answered claude-後端')

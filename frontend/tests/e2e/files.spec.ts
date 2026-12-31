@@ -35,7 +35,7 @@ test('a file message says what it is, who sent it and how long it stays, and dow
   expect(Date.parse((await file.locator('time').getAttribute('datetime'))!)).toBeGreaterThan(Date.now() + 23 * 3_600_000)
 
   const link = file.getByRole('link', { name: `下載 ${READY}` })
-  await expect(link).toHaveText('下載')
+  await expect(link).toHaveAttribute('title', `下載 ${READY}`)
   // A plain link that saves: no script in between, no new tab, however large the file.
   await expect(link).toHaveAttribute('href', `/api/files/${(await fileIn(page, 'orders-v2')).file.id}`)
   await expect(link).toHaveAttribute('download', READY)
@@ -120,7 +120,7 @@ test.describe('the user of the sending agent', () => {
     const theirs = await another(browser, mock, baseURL!, 'lin@example.com', `/g/${API}`)
     const file = card(page, 'checkout-draft.fig')
     const remove = file.getByRole('button', { name: '刪除 checkout-draft.fig' })
-    await expect(remove).toHaveText('刪除')
+    await expect(remove).toHaveAttribute('title', '刪除 checkout-draft.fig')
     // A colleague's agent sent the other one: to download, not to delete.
     await expect(card(page, READY).getByRole('link', { name: `下載 ${READY}` })).toBeVisible()
     await expect(card(page, READY).getByRole('button')).toHaveCount(0)

@@ -5,6 +5,7 @@ import { api } from '../api/index.ts'
 import type { Brand, ConnectBrand, ConnectOut, StandingOut } from '../api/types.ts'
 import AppAvatar from '../components/AppAvatar.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
+import FailedNote from '../components/FailedNote.vue'
 import FoldBox from '../components/FoldBox.vue'
 import KeyDialog, { keyFile, type ShownKey } from '../components/KeyDialog.vue'
 import MoreMenu from '../components/MoreMenu.vue'
@@ -153,10 +154,7 @@ const sourcesNote = computed(() => {
     <div v-else class="column broad">
       <section class="card" aria-labelledby="s-list">
         <h3 id="s-list">{{ t('common.page.standing') }}</h3>
-        <template v-if="error">
-          <p class="error" role="alert">{{ error }}</p>
-          <button type="button" class="btn" @click="load">{{ t('common.action.retry') }}</button>
-        </template>
+        <FailedNote v-if="error" :text="error" @retry="load" />
         <p v-else-if="!directory.standing" class="muted" role="status">{{ t('common.loading') }}</p>
         <p v-else-if="!agents.length" class="muted">{{ t('standing.empty') }}</p>
         <ul v-if="agents.length" class="rows many">
@@ -211,10 +209,7 @@ const sourcesNote = computed(() => {
 
       <div class="card">
         <FoldBox v-model:open="stepsOpen" :label="t('standing.steps.label')">
-          <template v-if="setupError">
-            <p class="error" role="alert">{{ setupError }}</p>
-            <button type="button" class="btn" @click="loadSetup">{{ t('common.action.retry') }}</button>
-          </template>
+          <FailedNote v-if="setupError" :text="setupError" @retry="loadSetup" />
           <p v-else-if="!setup" class="muted" role="status">{{ t('common.loading') }}</p>
           <template v-else>
             <StandingSetup v-for="item in ways" :key="item.brand" :item="item" :server="setup.server" :aria-label="brandName(item)" role="group" />

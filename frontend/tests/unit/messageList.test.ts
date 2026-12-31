@@ -101,7 +101,8 @@ const arrive = async (...messages: MessageOut[]) => {
   await nextTick()
   await nextTick()
 }
-const jump = () => root.querySelector('.jump')?.textContent.trim() ?? null
+/** What the button to the newest message says; it shows an arrow, and a number once there are new ones. */
+const jump = () => root.querySelector('.jump')?.getAttribute('aria-label') ?? null
 /** How far the end is below the window. */
 const left = () => total() - scroller().scrollTop - room
 const form = (over = {}) => message({ kind: 'question', question: question({ form: [formQuestion({ options: ['a', 'b'] }), formQuestion()], ...over }) })

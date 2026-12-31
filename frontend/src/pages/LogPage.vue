@@ -3,6 +3,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api/index.ts'
 import type { OpOut } from '../api/types.ts'
+import FailedNote from '../components/FailedNote.vue'
+import IconButton from '../components/IconButton.vue'
 import PaneHeader from '../components/PaneHeader.vue'
 import { byName, t } from '../i18n/index.ts'
 import { clock, dayKey, dayLabel } from '../lib/format.ts'
@@ -78,7 +80,7 @@ const days = computed(() => {
               </optgroup>
             </select></label
           >
-          <button type="button" class="btn" :disabled="loading" @click="log.reload()">{{ t('log.refresh') }}</button>
+          <IconButton :disabled="loading" icon="refresh" :label="t('log.refresh')" @click="log.reload()" />
         </div>
         <div class="filters">
           <label class="field"
@@ -102,8 +104,7 @@ const days = computed(() => {
         </div>
       </form>
       <div v-if="error" class="card">
-        <p class="error" role="alert">{{ error }}</p>
-        <button type="button" class="btn" @click="log.reload()">{{ t('common.action.retry') }}</button>
+        <FailedNote :text="error" @retry="log.reload()" />
       </div>
       <p v-if="loading && !items.length" class="card muted" role="status">{{ t('common.loading') }}</p>
       <p v-if="loaded && !loading && !items.length && !next" class="card" role="status">{{ t('log.empty') }}</p>
@@ -126,6 +127,10 @@ const days = computed(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 0.625rem;
+}
+/* The longest name of an action whole, or the icon goes to a line of its own. */
+.card > .beside > .field {
+  flex-basis: 13rem;
 }
 /* Each line is filled, also by one that is left over. */
 .filters > .field {

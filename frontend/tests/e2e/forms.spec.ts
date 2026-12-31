@@ -216,7 +216,7 @@ test.describe('what comes late leaves a form where the conversation opened', () 
     // The covered conversation has it.
     await expect(page.locator('.thread').getByText('我先做別的，等你回覆。')).toHaveCount(1)
     await page.getByRole('button', { name: '返回上一頁' }).click()
-    await expect(main(page).locator('.jump')).toHaveText('1 則新訊息')
+    await expect(main(page).getByRole('button', { name: '1 則新訊息' })).toHaveText('1')
     expect(Math.abs((await place(page)).off)).toBeLessThan(2)
   })
 
@@ -295,7 +295,7 @@ test('the review shows what is missing and leads there; the whole is sent once, 
   expect(sent).toEqual([])
   const reply = card(page).getByRole('button', { name: '回覆第 2 題：部署前要先通知誰？', exact: true })
   await expect(reply).toBeFocused()
-  await expect(reply).toHaveText('回覆')
+  await expect(reply).toHaveAttribute('title', '回覆第 2 題：部署前要先通知誰？')
   await reply.click()
   await expect(legend(page)).toBeFocused()
   await enter(page, FILLED[1]!)
@@ -310,7 +310,7 @@ test('the review shows what is missing and leads there; the whole is sent once, 
   await card(page).getByRole('button', { name: '回覆第 3 題：可以順便刪掉舊的 orders_v1 表嗎？' }).click()
   await enter(page, FILLED[2]!)
   await onward(page).click()
-  await expect(card(page).getByRole('button', { name: '修改第 1 題：先部署到哪一個環境？' })).toHaveText('修改')
+  await expect(card(page).getByRole('button', { name: '修改第 1 題：先部署到哪一個環境？' })).toHaveAttribute('title', '修改第 1 題：先部署到哪一個環境？')
 
   const said = await spoken(page)
   await send(page).click()

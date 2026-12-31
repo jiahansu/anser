@@ -40,6 +40,7 @@
 - `src/components/AgentConnection.vue` — where an agent runs, in `AgentInfoPane`: its computer for whoever sees the agent, the rest folded; why a fact is not known
 - `src/components/OwnName.vue` — beside an alias: what the agent calls itself
 - `src/components/AppDialog.vue` — base of every dialog: focus on open, `closed`
+- `src/components/IconButton.vue` — a button that is an icon alone; `IconText.vue` a sentence that shows such icons, `FailedNote.vue` what could not be read, with the icon that tries again
 - `src/components/ActionRow.ts` — actions of equal standing: equal shares, or all under each other
 - `src/components/LanguageSwitch.vue` — the choice of language: sign-in, account state, profile
 - `src/lib/notify.ts` — browser notifications, mark on the tab icon

@@ -63,7 +63,7 @@ A row says "same" where only the characters differ. `npm run check:i18n` refuses
 | 解碼器, 授權 (of software), 轉成 | 解码器, 许可, 转换为 | decoder, license, convert to |
 | 附加檔案, 已附上, 沒有附上 | 添加附件, 已添加, 未添加 | attach files, attached, not attached |
 | 傳檔案, 沒有傳出去 | 发文件, 没有发出去 | send a file, not sent |
-| 訊息欄, 迴紋針, 聲音 | 输入框, 回形针, 音频 | message box, paper clip, sound |
+| 訊息欄, 聲音 | 输入框, 音频 | message box, sound |
 | 圖示, 推播 | 图标, 推送 | icon, notification |
 | 伺服器, 網路, 連結 | 服务器, 网络, 链接 | server, network, link |
 | 設定 | 设置; of an MCP client: 配置 | settings, configuration |

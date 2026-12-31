@@ -4,18 +4,28 @@
 export function uneven(): string[] {
   const found = new Set<string>()
   /** What a button is measured against: a card, a dialog, a part of a pane. */
-  const SCOPE = '.card, .program, .announcement, .dialog-foot, .dialog-body, .facts, .foot, .members, .entries, .bubble, .box, .code-box, .note, .thread, .pane-body, .pane'
+  const SCOPE = '.card, .program, .announcement, .dialog-foot, .dialog-body, .facts, .foot, .members, .entries, .bubble, .box, .code-box, .note, .thread, .pane-body, .pane, .reply, .files > li'
   /** Looks of their own, listed in frontend/AGENTS.md, "Buttons". */
   const OWN_LOOK = '.btn, .link-btn, .entry, .option, .original, .send, .still, .picture, .screen, .in-place, .dress, .line-btn'
   const near = (a: number, b: number) => Math.abs(a - b) <= 1
   // `checkVisibility`: what a closed fold holds still has a place.
   const shown = (el: Element) => el.checkVisibility() && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('.sr-only')
   const name = (el: Element) => `"${(el.textContent || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 40)}"`
+  const icon = (el: Element) => el.matches('.icon-only')
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
 
   for (const el of document.querySelectorAll('button')) if (shown(el) && !el.matches(OWN_LOOK)) found.add(`a button without the shared look: ${name(el)}`)
 
-  const buttons = [...document.querySelectorAll<HTMLElement>('.btn')].filter((el) => shown(el) && !el.closest('.pane-head, .title') && !el.matches('.jump, .attach'))
+  // Without a word: a picture, its name in full for the ear and for the eye, a place that a finger hits.
+  for (const el of document.querySelectorAll<HTMLElement>('.btn, .send')) {
+    if (!shown(el) || el.textContent!.trim()) continue
+    const { width, height } = el.getBoundingClientRect()
+    if (![...el.querySelectorAll('svg')].some(shown)) found.add(`an empty button: ${name(el)}`)
+    if (!el.ariaLabel || el.title !== el.ariaLabel) found.add(`an icon named ${name(el)} with the tooltip "${el.title}"`)
+    if (Math.min(width, height) < 43.5) found.add(`an icon of ${Math.round(width)} × ${Math.round(height)} px: ${name(el)}`)
+  }
+
+  const buttons = [...document.querySelectorAll<HTMLElement>('.btn')].filter((el) => shown(el) && !el.closest('.pane-head, .title, .dialog-head') && !el.matches('.jump, .attach'))
   /** Everything else that can be seen: words and controls. */
   const others: { node: Node; boxes: DOMRect[] }[] = []
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
@@ -81,7 +91,7 @@ export function uneven(): string[] {
         const end = Math.max(...rects.map((rect) => rect.right))
         const gap = inner(place.closest('.has-acts, .beside') ?? card).right - end
         if (beside.some(({ boxes }) => boxes.some((rect) => rect.left > end - 1))) found.add(`words at the right of ${line.map(name).join(', ')}`)
-        else if (!line.every((el) => el.matches('.icon-only')) && Math.abs(gap) > (place.closest('.entries') ? 0.5 * rem + 1 : 1)) found.add(`${line.map(name).join(', ')} beside a value, ${Math.round(gap)} px from the right edge`)
+        else if (!line.every((el) => el.matches('.more > .btn, .value > .icon-only')) && Math.abs(gap) > (place.closest('.entries') ? 0.5 * rem + 1 : 1)) found.add(`${line.map(name).join(', ')} beside a value, ${Math.round(gap)} px from the right edge`)
         // What opens the rest of a row's actions stands at the end of that row, and is not of the column either.
         if (line.every((el) => el.matches('.more > .btn'))) {
           const left = inner(line[0]!.closest('li')!).right - end
@@ -101,13 +111,14 @@ export function uneven(): string[] {
         columns.set(scope, [...(columns.get(scope) ?? []), ...line])
         continue
       }
-      // Nothing but buttons on this line: equal shares, and the whole width.
+      // Nothing but buttons on this line: equal shares, and the whole width; icons stay squares, at the right.
       if (rects.some((rect) => !near(rect.width, rects[0]!.width))) found.add(`unequal widths side by side: ${line.map((el) => `${name(el)} ${Math.round(at(el).width)}`).join(', ')}`)
       const [room, left, right] = [inner(place), Math.min(...rects.map((rect) => rect.left)), Math.max(...rects.map((rect) => rect.right))]
       const [before, after] = [left - room.left, room.right - right]
       // The whole width, but for the edge a list gives its entries. What loads more of a conversation is in its middle.
       const edge = place.closest('.entries') ? 0.5 * rem + 1 : 1
-      if (line[0]!.closest('.older') ? !near(before, after) : before > edge || after > edge || !near(before, after))
+      const squares = line.every(icon) && rects.every((rect) => near(rect.width, 2.75 * rem))
+      if (line[0]!.closest('.older') ? !near(before, after) : squares ? after > edge || before < -1 : before > edge || after > edge || !near(before, after))
         found.add(`${line.map(name).join(', ')} alone on the line, ${Math.round(before)} px from the left and ${Math.round(after)} px from the right`)
     }
   }
@@ -116,7 +127,8 @@ export function uneven(): string[] {
     for (const [n, a] of all.entries())
       for (const b of all.slice(n + 1)) {
         const [one, two] = [at(a), at(b)]
-        if (!level(one, two) && Math.min(one.right, two.right) - Math.max(one.left, two.left) > 1 && !(near(one.left, two.left) && near(one.right, two.right)))
+        // An icon is no wider than it needs: the same right edge.
+        if (!level(one, two) && Math.min(one.right, two.right) - Math.max(one.left, two.left) > 1 && !(near(one.right, two.right) && (icon(a) || icon(b) || near(one.left, two.left))))
           found.add(`not one column: ${name(a)} ${Math.round(one.left)} to ${Math.round(one.right)}, ${name(b)} ${Math.round(two.left)} to ${Math.round(two.right)}`)
       }
 

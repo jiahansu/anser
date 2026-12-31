@@ -352,9 +352,9 @@ test('on a narrow screen a long domain wraps and its button stays in reach', asy
   expect(box.x + box.width).toBeLessThanOrEqual(viewport!.width)
   expect(button.x + button.width).toBeLessThanOrEqual(viewport!.width)
   expect(Math.min(button.width, button.height)).toBeGreaterThanOrEqual(44)
-  // The field and its button: side by side where there is room, one above the other on a phone, never cut.
+  // The field and its button: side by side, the field with most of the room, never cut.
   const [input, submit] = [(await field(page).boundingBox())!, (await add(page).boundingBox())!]
-  expect(input.width).toBeGreaterThanOrEqual(viewport!.width < 400 ? 200 : 220)
+  expect(input.width).toBeGreaterThanOrEqual(Math.min(220, viewport!.width * 0.6))
   expect(Math.max(input.x + input.width, submit.x + submit.width)).toBeLessThanOrEqual(viewport!.width)
   expect(Math.min(input.height, submit.height)).toBeGreaterThanOrEqual(44)
 })

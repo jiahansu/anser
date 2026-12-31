@@ -7,6 +7,7 @@ import type { GroupDetail, GroupOut, JoinOut, QuestionOut, UserOut } from '../ap
 import ActionRow from '../components/ActionRow.ts'
 import AppAvatar from '../components/AppAvatar.vue'
 import AppIcon from '../components/AppIcon.vue'
+import FailedNote from '../components/FailedNote.vue'
 import KickDialog, { type KickTarget } from '../components/KickDialog.vue'
 import OnlineStatus from '../components/OnlineStatus.vue'
 import PaneHeader from '../components/PaneHeader.vue'
@@ -251,8 +252,7 @@ const nothing = computed(() => todo.value && !chats.count && !kept.size && !reje
   <div class="pane-body paper scroller" tabindex="0" role="region" :aria-label="t('todo.region')">
     <div class="column">
       <div v-if="loadError && !todo" class="card">
-        <p class="error" role="alert">{{ loadError }}</p>
-        <button type="button" class="btn" @click="load">{{ t('common.action.retry') }}</button>
+        <FailedNote :text="loadError" @retry="load" />
       </div>
       <template v-if="todo">
         <p v-if="nothing" class="card">{{ t('todo.nothing') }}</p>

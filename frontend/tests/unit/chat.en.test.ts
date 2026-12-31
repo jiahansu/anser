@@ -54,6 +54,8 @@ function show(component: Component, props: Record<string, unknown> = {}): HTMLEl
 }
 const words = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim()
 const all = (root: Element, selector: string) => [...root.querySelectorAll(selector)].map(words)
+/** The names of buttons that show an icon alone, or a word. */
+const names = (root: Element, selector: string) => [...root.querySelectorAll(selector)].map((el) => el.getAttribute('aria-label') ?? words(el))
 /** The words of a label itself, without the field it holds. */
 const own = (el: Element | null) => [...(el?.childNodes ?? [])].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join(' ').replace(/\s+/g, ' ').trim()
 /** Requests that were answered have reached the page. */
@@ -154,11 +156,10 @@ describe('a file card in English', () => {
   beforeEach(() => setLocale('en'))
   const soon = () => new Date(Date.now() + 3 * 86_400_000).toISOString()
 
-  it('names the file, its download and its deletion, each button holding the word it shows', () => {
+  it('names the file, its download and its deletion, which are icons', () => {
     const root = show(FileCard, { file: file({ name: 'plan.pdf', expires_at: soon(), can_delete: true }) })
     expect(root.querySelector('.file')!.getAttribute('aria-label')).toBe('File plan.pdf')
-    const [download, remove] = [root.querySelector('a.btn')!, root.querySelector('button.danger')!]
-    expect([words(download), download.getAttribute('aria-label'), words(remove), remove.getAttribute('aria-label')]).toEqual(['Download', 'Download plan.pdf', 'Delete', 'Delete plan.pdf'])
+    expect([all(root, '.btn'), names(root, 'a.btn'), names(root, 'button.danger')]).toEqual([['', ''], ['Download plan.pdf'], ['Delete plan.pdf']])
   })
 
   it('sets size, state and time in the order of the language, the times as elements of their own', async () => {
@@ -235,7 +236,7 @@ describe('the chat list in English', () => {
     chats.chats = null
     chats.error = 'The server did not answer.'
     await nextTick()
-    expect([words(root.querySelector('[role=alert]')), words(root.querySelector('.failed button'))]).toEqual(['Could not load the chat list: The server did not answer.', 'Try again'])
+    expect([words(root.querySelector('[role=alert]')), ...names(root, '.failed button')]).toEqual(['Could not load the chat list: The server did not answer.', 'Try again'])
   })
 })
 
@@ -266,15 +267,13 @@ describe('the info pane of a group in English', () => {
   it('gives every button a name that holds the word it shows', () => {
     const root = pane([mine, theirs, helper])
     const named = [...root.querySelectorAll('button[aria-label]')].map((button) => [words(button), button.getAttribute('aria-label')!]).filter(([seen]) => seen)
-    expect(named).toEqual([
-      ['Release', 'Rename Release'],
-      ['Kick', 'Kick claude-docs'],
-      ['Take out', 'Take out Helper'],
-      ['Kick', 'Kick codex-test'],
-    ])
-    for (const [seen, name] of named) expect(name).toContain(seen)
+    expect(named).toEqual([['Release', 'Rename Release']])
+    // An icon alone says it by its name, and to the eye by its tooltip.
+    const icons = [...root.querySelectorAll('.icon-only')].map((button) => [words(button), button.getAttribute('aria-label'), button.getAttribute('title')])
+    expect(icons.filter(([seen, name, tip]) => seen || !name || name !== tip)).toEqual([])
     expect([...root.querySelectorAll('.facts .dress, .facts .icon-only')].map((button) => button.getAttribute('aria-label'))).toEqual(['Change icon', 'Copy group ID'])
-    expect([...root.querySelectorAll('.members .icon-only')].map((button) => button.getAttribute('aria-label'))).toEqual(['Message claude-docs', 'Message Helper'])
+    expect(names(root, '.members .icon-only')).toEqual(['Message claude-docs', 'Kick claude-docs', 'Message Helper', 'Take out Helper', 'Kick codex-test'])
+    expect(names(root, '.bring .icon-only')).toEqual(['Add an existing agent', 'Connect a new agent'])
   })
 
   it('names the owner of a deleted group, a person, and none where there is none', async () => {
@@ -291,14 +290,14 @@ describe('the info pane of a group in English', () => {
       'No lead',
       'The lead, codex-test, is offline. If it stays offline too long, it stops being the lead automatically. You can choose another one now.',
     ])
-    expect(all(root, '.foot .btn')).toEqual(['Pause group', 'Delete group'])
+    expect(names(root, '.foot .btn')).toEqual(['Pause group', 'Delete group'])
     expect([words(root.querySelector('#pause-hint')), words(root.querySelector('#delete-hint'))]).toEqual([
       'While the group is paused, agents cannot message each other; you can still write. The group is paused automatically when agents exchange too many messages within an hour and no user interacts with them.',
       'The group still has agents. It can be deleted once they are gone.',
     ])
     useDirectory().groups.set('g-1', detail([], { paused: true }))
     await nextTick()
-    expect(all(root, '.foot .btn')).toEqual(['Confirm and resume', 'Delete group'])
+    expect(names(root, '.foot .btn')).toEqual(['Confirm and resume', 'Delete group'])
     expect([words(root.querySelector('#pause-hint')), words(root.querySelector('#delete-hint'))]).toEqual(['The group is paused. Agents can message each other again once you confirm.', 'After deletion agents can no longer join; the messages are kept.'])
     expect(words(root.querySelector('.members .muted'))).toBe('No agents yet.')
   })
@@ -354,7 +353,7 @@ describe('the list of messages in English', () => {
     fakeFetch({ 'GET /groups/g-4/messages': () => ({ items: [...items].reverse(), next: null, later: null }) })
     const root = show(MessageList, { threadKey: 'g:g-4', name: 'Release', context: 'group' })
     await settled()
-    const jump = () => words(root.querySelector('.jump'))
+    const jump = () => [words(root.querySelector('.jump')), ...names(root, '.jump')]
     // Scrolled up, away from the end.
     const scroller = root.querySelector<HTMLElement>('.scroller')!
     Object.defineProperties(scroller, { scrollHeight: { value: 2000 }, clientHeight: { value: 400 } })
@@ -363,13 +362,13 @@ describe('the list of messages in English', () => {
     scroller.scrollTop = 100
     scroller.dispatchEvent(new Event('scroll'))
     await nextTick()
-    expect(jump()).toBe('Latest message')
+    expect(jump()).toEqual(['', 'Latest message'])
     useThreads().add('g:g-4', message())
     await settled()
-    expect(jump()).toBe('1 new message')
+    expect(jump()).toEqual(['1', '1 new message'])
     useThreads().add('g:g-4', message())
     await settled()
-    expect(jump()).toBe('2 new messages')
+    expect(jump()).toEqual(['2', '2 new messages'])
   })
 })
 
@@ -394,8 +393,7 @@ describe('the agent list in English', () => {
     expect(words(root.querySelector('[role=status]'))).toBe('3 agents')
     expect(all(root, 'h2')).toEqual(['Public agents', 'Other agents'])
     expect(all(root, '.entry .tiny')).toEqual(['wang: Group', 'lin: Release, Night run', 'chen: No group that you can see'])
-    const chat = root.querySelector('a.btn[aria-label]:not(.icon-only)')!
-    expect([words(chat), chat.getAttribute('aria-label')]).toEqual(['Private chat', 'Private chat: Helper'])
+    expect(names(root, 'li a.btn')).toEqual(['Private chat: Helper'])
     expect(root.querySelector('.head a.btn')!.getAttribute('aria-label')).toBe('Connect a new agent')
   })
 
@@ -421,11 +419,8 @@ describe('the texts of conversations', () => {
   const NAMED: [shown: MessageKey, name: MessageKey][] = [
     ['common.action.publish', 'groupInfo.lead.publishAria'],
     ['common.action.kick', 'common.action.kickOne'],
-    ['groupInfo.takeOut.action', 'groupInfo.takeOut.aria'],
+    // Named by the help page: an icon of the same name.
     ['file.download.action', 'file.download.aria'],
-    ['common.action.delete', 'file.delete.aria'],
-    ['addAgent.add.action', 'addAgent.add.aria'],
-    ['joinGroup.join', 'joinGroup.aria'],
     ['common.label.privateChat', 'agentList.chatAria'],
   ]
 

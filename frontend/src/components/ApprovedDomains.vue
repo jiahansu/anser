@@ -11,6 +11,8 @@ import { dateTime, domainInput, waitingAt } from '../lib/format.ts'
 import { useOffered } from '../lib/ways.ts'
 import { useChats } from '../stores/chats.ts'
 import ConfirmDialog from './ConfirmDialog.vue'
+import FailedNote from './FailedNote.vue'
+import IconButton from './IconButton.vue'
 
 /** A domain went in, and with it the accounts of that domain that waited: the account list is out of date. */
 const emit = defineEmits<{ added: [] }>()
@@ -100,9 +102,9 @@ const settle = () => nextTick(() => void (domains.value?.some((item) => item.id 
       <p>{{ t('domains.about.removing') }}</p>
     </div>
 
-    <form class="rows" :aria-label="t('domains.add.form')" novalidate @submit.prevent="submit">
-      <div class="has-acts add">
-        <label class="field"
+    <form :aria-label="t('domains.add.form')" novalidate @submit.prevent="submit">
+      <div class="beside">
+        <label class="field grow"
           >{{ t('domains.add.label')
           }}<input
             v-model="typed"
@@ -115,19 +117,16 @@ const settle = () => nextTick(() => void (domains.value?.some((item) => item.id 
             :aria-invalid="addError ? 'true' : undefined"
             aria-describedby="domain-error"
         /></label>
-        <button type="submit" class="btn primary" :disabled="adding">{{ t('domains.add.action') }}</button>
+        <IconButton type="submit" class="primary" :disabled="adding" icon="plus" :label="t('domains.add.action')" />
       </div>
       <p id="domain-error" class="error small" role="alert">{{ addError }}</p>
       <p role="status" class="muted wrap">{{ added }}</p>
     </form>
 
-    <template v-if="loadError">
-      <p class="error" role="alert">{{ loadError }}</p>
-      <button type="button" class="btn" @click="load">{{ t('common.action.retry') }}</button>
-    </template>
+    <FailedNote v-if="loadError" :text="loadError" @retry="load" />
     <p v-else-if="!domains" class="muted" role="status">{{ t('common.loading') }}</p>
     <p v-else-if="!domains.length" class="muted">{{ t('domains.empty') }}</p>
-    <ul v-if="domains?.length" class="rows">
+    <ul v-if="domains?.length" class="rows slim">
       <li v-for="item in domains" :key="item.id" class="has-acts">
         <div class="wrap">
           <strong>{{ item.domain }}</strong>
@@ -138,7 +137,7 @@ const settle = () => nextTick(() => void (domains.value?.some((item) => item.id 
             >
           </I18nT>
         </div>
-        <button type="button" class="btn danger" :aria-label="t('domains.remove.aria', { domain: item.domain })" @click="subject = removing = item">{{ t('common.action.remove') }}</button>
+        <IconButton class="danger" icon="trash" :label="t('domains.remove.aria', { domain: item.domain })" @click="subject = removing = item" />
       </li>
     </ul>
 
@@ -163,12 +162,6 @@ const settle = () => nextTick(() => void (domains.value?.some((item) => item.id 
 /* Both stay in the page while empty, to be read out when their text comes. */
 form > p:not(:empty) {
   margin-top: 0.5rem;
-}
-/* A whole domain stays readable while it is typed: below this the button goes to its own line. */
-@container pane (width < 28rem) {
-  .rows > .add {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 li {
   padding: 0.75rem 0;

@@ -3,7 +3,6 @@
     "title": "邀請同事加入「{group}」",
     "reads": "受邀的人看得到這個群組的所有訊息和檔案，包括以前的。",
     "field": "名稱或 e-mail",
-    "action": "邀請",
     "aria": "邀請 {name}",
     "inside": "{name} 已經在群組裡。",
     "you": "你已經在群組裡。",

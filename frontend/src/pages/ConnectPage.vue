@@ -9,7 +9,10 @@ import ActionRow from '../components/ActionRow.ts'
 import CliPicker from '../components/CliPicker.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import CopyButton from '../components/CopyButton.vue'
+import FailedNote from '../components/FailedNote.vue'
 import FoldBox from '../components/FoldBox.vue'
+import IconButton from '../components/IconButton.vue'
+import IconText from '../components/IconText.vue'
 import PaneHeader from '../components/PaneHeader.vue'
 import PublicBox from '../components/PublicBox.vue'
 import SetupStep from '../components/SetupStep.vue'
@@ -155,8 +158,7 @@ function settle(): void {
   <div class="pane-body paper pad" tabindex="0" role="region" :aria-label="t('connect.content')">
     <div class="column">
       <div v-if="error" class="card">
-        <p class="error" role="alert">{{ error }}</p>
-        <button type="button" class="btn" @click="load">{{ t('common.action.retry') }}</button>
+        <FailedNote :text="error" @retry="load" />
       </div>
       <p v-else-if="!setup" class="card muted" role="status">{{ t('common.loading') }}</p>
       <template v-else>
@@ -174,9 +176,11 @@ function settle(): void {
           <!-- Right under the choices: whoever has chosen the group finds the button in the window. -->
           <div class="act">
             <CopyButton class="primary" :text="universal" :what="t('connect.setup.copy')" :disabled="!!hint" :aria-describedby="hint ? 'c0-hint' : undefined" @click="replaced = false" />
-            <p v-if="hint" id="c0-hint" class="small muted">{{ hint }}</p>
+            <div v-if="hint" class="beside told">
+              <p id="c0-hint" class="grow small muted">{{ hint }}</p>
+              <IconButton v-if="group && failing" icon="refresh" :label="t('common.action.retry')" @click="retry" />
+            </div>
           </div>
-          <button v-if="group && failing" type="button" class="btn" @click="retry">{{ t('common.action.retry') }}</button>
           <FoldBox v-model:open="textOpen" :label="t('connect.setup.show')">
             <pre class="code">{{ universal }}</pre>
           </FoldBox>
@@ -207,7 +211,7 @@ function settle(): void {
                   <div class="tiny muted">{{ t('connect.add.url') }}</div>
                   <strong>{{ setup.mcp_url }}</strong>
                 </div>
-                <CopyButton :text="setup.mcp_url" :what="t('connect.add.url')" />
+                <CopyButton small :text="setup.mcp_url" :what="t('connect.add.url')" />
               </div>
               <CliPicker v-model="brand" :items="setup.items" :legend="t('connect.add.which')" />
               <div v-if="chosen" class="rows" :aria-label="brandName(chosen)" role="group">
@@ -227,7 +231,7 @@ function settle(): void {
               <p>{{ t('connect.approve.codes') }}</p>
               <p>{{ t('connect.approve.wrong') }}</p>
               <p>{{ t('connect.approve.facts') }}</p>
-              <p>{{ t('connect.approve.fixed') }}</p>
+              <IconText keypath="connect.approve.fixed" />
               <p>{{ t('connect.approve.idle') }}</p>
               <p>{{ t('connect.approve.keyFile') }}</p>
               <p>{{ t('connect.approve.speak') }}</p>
@@ -235,11 +239,13 @@ function settle(): void {
             <!-- For an agent that lost its key, for a request in one's own words, and when somebody else saw the text. -->
             <section id="connect-code" ref="codeRow" class="stack part code-row" tabindex="-1" aria-labelledby="c4">
               <h3 id="c4" tabindex="-1">{{ isPublic ? t('connect.code.publicLabel') : t('connect.code.label') }}</h3>
-              <div class="wrap">
-                <strong>{{ code || t('connect.code.placeholder') }}</strong>
-                <p id="c4-until" class="small muted">{{ codeHint || t('connect.code.until', { time: clock(until) }) }}</p>
+              <div class="beside told">
+                <div class="grow wrap">
+                  <strong>{{ code || t('connect.code.placeholder') }}</strong>
+                  <p id="c4-until" class="small muted">{{ codeHint || t('connect.code.until', { time: clock(until) }) }}</p>
+                </div>
+                <IconButton v-if="failing" icon="refresh" :label="t('common.action.retry')" @click="retry" />
               </div>
-              <button v-if="failing" type="button" class="btn" @click="retry">{{ t('common.action.retry') }}</button>
               <ActionRow>
                 <CopyButton :text="code" :what="t('connect.code.copy')" :disabled="!code" aria-describedby="c4-until" @click="replaced = false" />
                 <button ref="replaceButton" type="button" class="btn" :aria-label="t('connect.code.replaceCode')" @click="asking = true">{{ t('connect.code.replace') }}</button>

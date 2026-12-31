@@ -47,7 +47,8 @@ test('the owner invites by two characters or by a whole address, and takes an in
   // An account that waits, a disabled one and an address nobody has: the same words.
   for (const address of ['wang@example.com', 'former@example.com', 'new@example.com']) {
     await field.fill(address)
-    await expect(dialog(page).getByRole('listitem')).toHaveText(new RegExp(`^${address}\\s*還沒開始使用雁書\\s*邀請$`))
+    await expect(dialog(page).getByRole('listitem')).toHaveText(new RegExp(`^${address}\\s*還沒開始使用雁書$`))
+    await expect(dialog(page).getByRole('listitem').getByRole('button')).toHaveAccessibleName(`邀請 ${address}`)
   }
   await dialog(page).getByRole('button', { name: '邀請 new@example.com' }).click()
   await dialog(page).getByRole('button', { name: '完成' }).click()

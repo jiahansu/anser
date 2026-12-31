@@ -5,9 +5,8 @@ import { fileUrl } from '../api/index.ts'
 import type { FileOut } from '../api/types.ts'
 import { t } from '../i18n/index.ts'
 import { pictureOf } from '../lib/pictures.ts'
-import ActionRow from './ActionRow.ts'
 import AppDialog from './AppDialog.vue'
-import AppIcon from './AppIcon.vue'
+import IconButton from './IconButton.vue'
 import StillPicture from './StillPicture.vue'
 
 const open = defineModel<boolean>('open', { required: true })
@@ -45,14 +44,12 @@ async function turn(event?: MouseEvent): Promise<void> {
 
 <template>
   <AppDialog v-model:open="open" :title="file.name" wide>
+    <template #acts>
+      <IconButton class="plain" :href="fileUrl(file.id)" :download="file.name" icon="download" :label="t('file.download.aria', { name: file.name })" />
+      <IconButton v-if="larger || actual" class="plain" :icon="actual ? 'smaller' : 'larger'" :label="actual ? t('file.picture.fit') : t('file.picture.actual')" @click="turn()" />
+    </template>
     <div ref="frame" class="frame" :class="{ actual, larger }" :role="actual ? 'group' : undefined" :aria-label="actual ? file.name : undefined" :tabindex="actual ? 0 : undefined">
       <StillPicture class="full" :load="() => pictureOf(file)" :side="4000" :label="file.name" :class="{ tall }" @click="turn" @drawn="onDrawn" @failed="open = false" />
-    </div>
-    <div class="dialog-foot">
-      <ActionRow>
-        <a class="btn" :href="fileUrl(file.id)" :download="file.name" :aria-label="t('file.download.aria', { name: file.name })"><AppIcon name="download" :size="18" />{{ t('file.download.action') }}</a>
-        <button v-if="larger || actual" type="button" class="btn" @click="turn()">{{ actual ? t('file.picture.fit') : t('file.picture.actual') }}</button>
-      </ActionRow>
     </div>
   </AppDialog>
 </template>
@@ -87,19 +84,10 @@ async function turn(event?: MouseEvent): Promise<void> {
   border-radius: 0;
   cursor: zoom-out;
 }
-/* In view while the dialog scrolls. */
-.dialog-foot {
-  position: sticky;
-  bottom: 0;
-  margin: -0.625rem -1.25rem 0;
-  /* The buttons not across the whole of a wide window. */
-  padding: 0.625rem max(1.25rem, (100% - 36.25rem) / 2) 1.25rem;
-  background: var(--white);
-}
 /* A phone: from edge to edge. */
 @container dialog (width < 40rem) {
   .frame {
-    margin-inline: -1.25rem;
+    margin: 0 -1.25rem -1.25rem;
   }
   .full {
     max-height: none;

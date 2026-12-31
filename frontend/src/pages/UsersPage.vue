@@ -7,6 +7,7 @@ import ActionRow from '../components/ActionRow.ts'
 import AppAvatar from '../components/AppAvatar.vue'
 import ApprovedDomains from '../components/ApprovedDomains.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
+import FailedNote from '../components/FailedNote.vue'
 import MoreMenu from '../components/MoreMenu.vue'
 import PaneHeader from '../components/PaneHeader.vue'
 import { byName, list as inARow, t, type MessageKey } from '../i18n/index.ts'
@@ -146,10 +147,7 @@ const refresh = () => Promise.allSettled([list.reload(), chats.loadTodo()])
       <section class="card" aria-labelledby="u-list">
         <h3 id="u-list" ref="heading" tabindex="-1">{{ t('common.label.accounts') }}</h3>
         <p v-if="both" class="small muted">{{ t('users.bothWays') }}</p>
-        <template v-if="error">
-          <p class="error" role="alert">{{ error }}</p>
-          <button type="button" class="btn" @click="list.reload()">{{ t('common.action.retry') }}</button>
-        </template>
+        <FailedNote v-if="error" :text="error" @retry="list.reload()" />
         <p v-if="loading && !loaded" class="muted" role="status">{{ t('common.loading') }}</p>
         <ul class="rows many two" :class="{ resting }">
           <li v-for="user in users" :id="`user-${user.id}`" :key="user.id" :class="{ 'has-acts': user.status !== 'active' }" tabindex="-1">

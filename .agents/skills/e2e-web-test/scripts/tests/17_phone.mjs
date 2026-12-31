@@ -303,8 +303,8 @@ export default {
           await inside(entry.locator("strong"), "the domain of the entry at 320 px");
           await inside(remove, "its 移除 button at 320 px");
           const narrow = await inside(box, "the field at 320 px");
-          const below = await inside(add, "the button at 320 px");
-          assert(below.y >= narrow.y + narrow.height - 1, "at 320 px the button stands under the field, which keeps the width");
+          const beside = await inside(add, "the button at 320 px");
+          assert(beside.x >= narrow.x + narrow.width && Math.abs(beside.y - narrow.y) <= 2 && narrow.width >= 150, `at 320 px the icon stands beside the field, which keeps ${Math.round(narrow.width)} px`);
           equal(await sideways(page), [], "what reaches outside the window at 320 px");
           await remove.tap();
           const asks = dialog(page).locator(".dialog-body");

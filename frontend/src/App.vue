@@ -2,6 +2,7 @@
 import { IonApp } from '@ionic/vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import IconButton from './components/IconButton.vue'
 import NavRail from './components/NavRail.vue'
 import { t } from './i18n/index.ts'
 import { announce, announcement, isVisible } from './lib/a11y.ts'
@@ -223,7 +224,7 @@ const toMain = () => root.value?.querySelector<HTMLElement>('main :is(h1, h2)')?
         <div v-else-if="live.newer" class="broken" role="status">
           <div class="newer beside">
             <span>{{ t('shell.live.newer') }}</span>
-            <button type="button" class="btn" @click="reload">{{ t('shell.live.reload') }}</button>
+            <IconButton icon="refresh" :label="t('shell.live.reload')" @click="reload" />
           </div>
         </div>
         <div class="grid" :data-cols="columns" :data-view="route.meta.view">

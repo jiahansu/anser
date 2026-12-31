@@ -10,6 +10,8 @@ import { useSession } from '../stores/session.ts'
 import ActionRow from './ActionRow.ts'
 import AppDialog from './AppDialog.vue'
 import CopyButton from './CopyButton.vue'
+import FailedNote from './FailedNote.vue'
+import IconButton from './IconButton.vue'
 
 /** The hub looks from this many characters on. */
 const LEAST = 2
@@ -99,7 +101,7 @@ async function another(): Promise<void> {
 </script>
 
 <template>
-  <AppDialog v-model:open="open" :title="done ? t('invite.done.title', { name: done }) : t('invite.title', { group: group.name })">
+  <AppDialog v-model:open="open" cross :title="done ? t('invite.done.title', { name: done }) : t('invite.title', { group: group.name })">
     <div v-if="done" ref="box" class="stack">
       <p>{{ t('invite.done.tell') }}</p>
       <div class="value"><strong class="wrap">{{ link }}</strong><CopyButton small :text="link" :what="t('invite.done.what')" /></div>
@@ -111,24 +113,22 @@ async function another(): Promise<void> {
     <template v-else>
       <p>{{ t('invite.reads') }}</p>
       <label class="field">{{ t('invite.field') }}<input ref="field" v-model="typed" class="input" type="text" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
-      <div v-if="error" class="stack">
-        <p class="error" role="alert">{{ error }}</p>
-        <button v-if="again" type="button" class="btn" @click="retry">{{ t('common.action.retry') }}</button>
-      </div>
-      <ul v-if="free.length || stranger" class="rows found">
+      <FailedNote v-if="error && again" :text="error" @retry="retry" />
+      <p v-else-if="error" class="error" role="alert">{{ error }}</p>
+      <ul v-if="free.length || stranger" class="rows slim found">
         <li v-for="user in free" :key="user.id" class="has-acts">
           <div class="wrap">
             <strong>{{ user.name }}</strong>
             <div class="small muted">{{ user.email }}</div>
           </div>
-          <button type="button" class="btn primary" :disabled="!!busy" :aria-label="t('invite.aria', { name: user.name })" @click="invite(user.email, user.name)">{{ t('invite.action') }}</button>
+          <IconButton class="primary" :disabled="!!busy" icon="newPerson" :size="24" :label="t('invite.aria', { name: user.name })" @click="invite(user.email, user.name)" />
         </li>
         <li v-if="stranger" class="has-acts">
           <div class="wrap">
             <strong>{{ needle }}</strong>
             <div class="small muted">{{ t('common.state.notUsing') }}</div>
           </div>
-          <button type="button" class="btn primary" :disabled="!!busy" :aria-label="t('invite.aria', { name: needle })" @click="invite(needle, needle)">{{ t('invite.action') }}</button>
+          <IconButton class="primary" :disabled="!!busy" icon="newPerson" :size="24" :label="t('invite.aria', { name: needle })" @click="invite(needle, needle)" />
         </li>
       </ul>
       <div class="muted" role="status">
@@ -137,7 +137,6 @@ async function another(): Promise<void> {
         <p v-else-if="waiting">{{ t('invite.waiting', { name: needle }) }}</p>
         <p v-else-if="settled && !found.users.length && !stranger">{{ t('invite.none') }}</p>
       </div>
-      <button type="button" class="btn" @click="open = false">{{ t('common.action.close') }}</button>
     </template>
   </AppDialog>
 </template>

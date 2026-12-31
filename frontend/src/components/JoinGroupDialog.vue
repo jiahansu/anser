@@ -10,6 +10,7 @@ import { useChats } from '../stores/chats.ts'
 import { useDirectory } from '../stores/directory.ts'
 import AppAvatar from './AppAvatar.vue'
 import AppDialog from './AppDialog.vue'
+import IconButton from './IconButton.vue'
 
 const open = defineModel<boolean>('open', { required: true })
 const props = defineProps<{ agent: Pick<AgentOut, 'id' | 'name' | 'groups'> }>()
@@ -45,10 +46,10 @@ async function join(group: GroupOut): Promise<void> {
 </script>
 
 <template>
-  <AppDialog v-model:open="open" :title="t('joinGroup.title', { name: agent.name })" @closed="emit('closed')">
+  <AppDialog v-model:open="open" cross :title="t('joinGroup.title', { name: agent.name })" @closed="emit('closed')">
     <p v-if="free.length">{{ t('addAgent.intro') }}</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <ul v-if="free.length" class="rows">
+    <ul v-if="free.length" class="rows slim">
       <li v-for="group in free" :key="group.id" class="has-acts">
         <div class="row">
           <AppAvatar :group="group" :size="44" />
@@ -57,12 +58,11 @@ async function join(group: GroupOut): Promise<void> {
             <div class="tiny muted">{{ t('common.agents', { n: group.member_count }) }}</div>
           </div>
         </div>
-        <button type="button" class="btn primary" :disabled="busy" :aria-label="t('joinGroup.aria', { group: chats.label(group) })" @click="join(group)">{{ t('joinGroup.join') }}</button>
+        <IconButton class="primary" :disabled="busy" icon="plus" :label="t('joinGroup.aria', { group: chats.label(group) })" @click="join(group)" />
       </li>
     </ul>
     <p v-else-if="chats.chats" class="muted">{{ chats.chats.groups.length ? t('joinGroup.allInside') : t('joinGroup.none') }}</p>
     <p v-else-if="!error" class="muted" role="status">{{ t('common.loading') }}</p>
-    <button type="button" class="btn" @click="open = false">{{ t('common.action.close') }}</button>
   </AppDialog>
 </template>
 

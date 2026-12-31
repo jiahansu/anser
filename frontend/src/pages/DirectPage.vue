@@ -4,6 +4,8 @@ import { useRoute } from 'vue-router'
 import { api } from '../api/index.ts'
 import type { MessageOut } from '../api/types.ts'
 import AppIcon from '../components/AppIcon.vue'
+import FailedNote from '../components/FailedNote.vue'
+import IconButton from '../components/IconButton.vue'
 import MessageComposer from '../components/MessageComposer.vue'
 import MessageList from '../components/MessageList.vue'
 import PaneHeader from '../components/PaneHeader.vue'
@@ -58,13 +60,12 @@ watch(() => props.aid, () => (marked = ''))
 <template>
   <PaneHeader :title="agent?.name ?? t('common.label.agent')" :back="{ to: '/chats', label: t('common.back.chats') }">
     <template #subtitle><AppIcon v-if="agent && (allowed || closed)" name="lock" :size="15" class="lock" />{{ subtitle }}</template>
-    <RouterLink v-if="agent && !hidden" :to="`/a/${aid}/info`" class="btn plain icon-only to-info" :aria-label="t('common.action.viewAgent')"><AppIcon name="info" /></RouterLink>
+    <IconButton v-if="agent && !hidden" :to="`/a/${aid}/info`" class="plain to-info" icon="info" :label="t('common.action.viewAgent')" />
   </PaneHeader>
   <div v-if="error && (!agent || unread)" class="pane-body paper pad">
     <div class="column">
       <div class="card">
-        <p class="error" role="alert">{{ error }}</p>
-        <button type="button" class="btn" @click="load">{{ t('common.action.retry') }}</button>
+        <FailedNote :text="error" @retry="load" />
       </div>
     </div>
   </div>

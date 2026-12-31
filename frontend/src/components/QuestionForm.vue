@@ -12,6 +12,7 @@ import { useRest } from '../lib/rest.ts'
 import { useDrafts } from '../stores/drafts.ts'
 import ActionRow from './ActionRow.ts'
 import FormAnswers from './FormAnswers.vue'
+import IconButton from './IconButton.vue'
 import MessageText from './MessageText.vue'
 
 const props = defineProps<{ question: QuestionOut; sending: boolean; error: string }>()
@@ -149,16 +150,7 @@ async function primary(): Promise<void> {
       <p :id="`${id}-r`" ref="head" class="ready" tabindex="-1">{{ t('question.form.reviewTitle') }}</p>
       <FormAnswers :form="form" :answers="toAnswers(form, draft)" checking>
         <template #action="{ no, ask, needed }">
-          <button
-            type="button"
-            class="btn"
-            :data-no="no"
-            :disabled="sending"
-            :aria-label="needed ? t('question.form.answerAria', { no, question: ask }) : t('question.form.changeAria', { no, question: ask })"
-            @click="go(no - 1)"
-          >
-            {{ needed ? t('question.answer') : t('question.form.change') }}
-          </button>
+          <IconButton :data-no="no" :disabled="sending" icon="pencil" :size="20" :label="needed ? t('question.form.answerAria', { no, question: ask }) : t('question.form.changeAria', { no, question: ask })" @click="go(no - 1)" />
         </template>
       </FormAnswers>
     </div>
