@@ -171,7 +171,10 @@ test('a sixth tab of one account is told why it does not update', async ({ page,
   // Five streams per user: the server refuses one more, and "reconnecting" would never come true.
   const tabs = await Promise.all(Array.from({ length: 5 }, () => context.newPage()))
   for (const tab of tabs) {
+    // Its stream first: the question below takes a place too, and a tab that finds none waits longer each time.
+    const stream = tab.waitForResponse((response) => response.url().endsWith('/api/events') && response.ok())
     await tab.goto('/me/profile')
+    await stream
     await expect(tab.locator('main')).toContainText('顯示名稱')
   }
   await expect.poll(async () => (await page.request.get('/api/events', { timeout: 2000 }).catch(() => null))?.status()).toBe(429)
