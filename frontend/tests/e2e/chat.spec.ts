@@ -501,6 +501,8 @@ test.describe('as somebody who is no admin', () => {
     await expect(row('agy-前端').getByRole('link', { name: '私訊 agy-前端' })).toBeVisible()
     // chen's own agent, wrongly approved into this group and still running.
     await mock.do('setPresence', 'agy-前端', 'listening')
+    // It moves up in the list, and the browser closes a menu that is moved.
+    await expect(row('agy-前端')).toContainText('待命中')
     await choose(page, 'agy-前端', '把 agy-前端 踢出')
     await expect(dialog(page)).toContainText('它現在在線上，踢出後就收不到這個群組的訊息。')
     await dialog(page).getByRole('button', { name: '踢出' }).click()
