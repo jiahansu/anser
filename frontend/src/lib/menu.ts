@@ -2,7 +2,7 @@
     close. Under the button, or above it where there is more room; arrows, Home and End go through it, Tab goes on from the
     button. The menu of a message (`MessageMenu.vue`) stands at a spot instead. Looks: `.pop-menu` and `.option` in
     `theme/app.css`. */
-import { onBeforeUnmount, ref, type Ref } from 'vue'
+import { onBeforeUnmount, onUpdated, ref, type Ref } from 'vue'
 
 interface Options {
   /** How many entries there are, one line each. */
@@ -52,6 +52,8 @@ export function useMenu(button: Ref<HTMLElement | undefined>, menu: Ref<HTMLElem
     follow(open.value)
     if (open.value) entries()[at()]?.focus()
   }
+  // The entry with the focus is gone: what can be done changed meanwhile.
+  onUpdated(() => void (open.value && document.activeElement === document.body && entries()[0]?.focus()))
   function onKey(event: KeyboardEvent): void {
     const all = entries()
     const now = all.indexOf(document.activeElement as HTMLElement)

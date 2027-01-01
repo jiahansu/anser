@@ -571,7 +571,8 @@ the host, or reaches the backups, can read the database.
   public agents and the lead of a group that is theirs).
 - **The ways into a private chat (decision):** a button with its word beside every agent the person may write to, in the list of agents and in a
   group's details, and one across the page below an agent's messages, where one writes in a chat. In a group's details, what writes in the group
-  stands in words behind "⋯", so that nobody takes the one for the other. An agent nobody wrote to yet stands in no list of chats.
+  stands in words behind "⋯", so that nobody takes the one for the other; while such a menu is open the list keeps its order, and is
+  sorted again half a second after it is closed: a finger may close it before its tap arrives. An agent nobody wrote to yet stands in no list of chats.
 - **Inbox:** one `deliveries` row per recipient agent with `inbox_no`, a counter per agent taken under a row lock on that agent
   (agents locked in id order), so numbers are gapless in commit order. States `pending -> offered -> acked`.
 - **Ack is explicit:** the agent passes `last_seen=N` on any call; offered rows with `inbox_no <= N` become `acked`. Never ack

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUpdate, onUpdated, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
@@ -27,6 +27,7 @@ import { brandLook } from '../lib/brand.ts'
 import { list, t } from '../i18n/index.ts'
 import { faced } from '../lib/faces.ts'
 import { agentNote, agentsOf, byPresence, canKick, canTakeOut, isOwner, mayChange } from '../lib/format.ts'
+import { useHeld } from '../lib/held.ts'
 import { toast } from '../lib/toast.ts'
 import { useChats } from '../stores/chats.ts'
 import { useDirectory } from '../stores/directory.ts'
@@ -46,11 +47,19 @@ const failed = computed(() => directory.failures.has(`g:${props.gid}`) || direct
 const mine = computed(() => !!group.value && isOwner(group.value, session.me?.id))
 /** Who may not, sees the facts without the buttons that change them. */
 const may = computed(() => !!group.value && !group.value.deleted && mayChange(group.value, session.me?.id))
-const members = computed(() =>
-  [...(group.value?.members ?? [])].sort(
-    (a, b) => Number(b.is_lead) - Number(a.is_lead) || byPresence(a, b),
-  ),
-)
+/** Who comes meanwhile stands last. */
+const { held, hold } = useHeld()
+const members = computed<MemberOut[]>((before) => {
+  const now = [...(group.value?.members ?? [])].sort((a, b) => Number(b.is_lead) - Number(a.is_lead) || byPresence(a, b))
+  if (!held.value || !before) return now
+  const at = new Map(before.map(({ id }, n) => [id, n]))
+  return now.sort((a, b) => (at.get(a.id) ?? at.size) - (at.get(b.id) ?? at.size))
+})
+/** The browser takes the focus from a row that is moved. */
+const rows = ref<HTMLElement>()
+let focused: HTMLElement | undefined
+onBeforeUpdate(() => void (focused = rows.value?.contains(document.activeElement) ? (document.activeElement as HTMLElement) : undefined))
+onUpdated(() => void (focused?.isConnected && document.activeElement === document.body && focused.focus({ preventScroll: true })))
 
 const goes = (member: MemberOut) => canTakeOut(member, group.value!, session.me)
 const kickable = (member: MemberOut) => canKick(member, group.value!, session.me)
@@ -274,7 +283,7 @@ async function wentOut(): Promise<void> {
             <IconButton icon="joinAgent" :size="26" :label="t('addAgent.title')" @click="adding = true" />
             <IconButton :to="{ path: '/me/connect', query: { group: gid } }" icon="newAgent" :size="26" :label="t('agentList.connect')" />
           </div>
-          <ul class="pane-body members rows">
+          <ul ref="rows" class="pane-body members rows">
             <li v-for="member in members" :key="member.id" class="row">
               <RouterLink :to="`/agents/${member.id}`" class="who grow" :title="t('groupInfo.member.history', { name: member.name })">
                 <AppAvatar :brand="member.brand" :owner="member.owner" :size="44" />
@@ -284,7 +293,7 @@ async function wentOut(): Promise<void> {
                   <OnlineStatus :agent="member" class="muted" />
                 </span>
               </RouterLink>
-              <MoreMenu v-if="actions(member).length" :label="t('common.action.more', { name: member.name })" :items="actions(member)" />
+              <MoreMenu v-if="actions(member).length" :label="t('common.action.more', { name: member.name })" :items="actions(member)" @hold="hold(member.id, $event)" />
               <ChatButton :agent="member" />
             </li>
             <li v-if="!members.length" class="muted">{{ t('groupInfo.members.empty') }}</li>

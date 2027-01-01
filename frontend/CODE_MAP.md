@@ -50,6 +50,7 @@
 - `src/lib/forms.ts` — rules of a question form, without a text; the mock shares them
 - `src/lib/markdown.ts` — what counts as a mark in a message, as a tree; drawn by `src/components/MessageText.vue`
 - `src/lib/format.ts` — wording of API data; who may change a group, kick or remove
+- `src/lib/held.ts` — the order of a list while a menu in one of its rows is open
 - `src/lib/drop.ts` — files dragged onto a conversation
 - `src/lib/release.ts` — has the server a newer page than this tab
 - `src/lib/versions.ts` — the versions and their notes on the page "About"; the release job reads the first number

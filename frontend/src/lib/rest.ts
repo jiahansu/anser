@@ -1,7 +1,7 @@
 /** After something has moved under the finger, the second tap of a double one must not reach what stands there now. */
 import { onBeforeUnmount, ref } from 'vue'
 
-const REST_MS = 500
+export const REST_MS = 500
 
 export function useRest() {
   const resting = ref(false)
