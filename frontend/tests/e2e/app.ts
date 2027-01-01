@@ -180,8 +180,9 @@ export const test = base.extend<Fixtures>({
       problems.push(String(error.stack ?? error))
     })
     page.on('console', (message) => {
-      // Failed requests are part of some tests; everything else (Vue warnings, the CSP) is a defect.
-      if (['error', 'warning'].includes(message.type()) && !message.text().startsWith('Failed to load resource')) problems.push(message.text())
+      // Failed requests are part of some tests; WebKit does not know a word of the viewport that it can do without;
+      // everything else (Vue warnings, the CSP) is a defect.
+      if (['error', 'warning'].includes(message.type()) && !/^(Failed to load resource|Viewport argument key "interactive-widget" not recognized)/.test(message.text())) problems.push(message.text())
     })
     page.on('request', (request) => {
       if (film && request.url().startsWith(PLAYER)) return
