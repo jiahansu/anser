@@ -1572,7 +1572,7 @@ holds: above 150,000 a warning, above 220,000 no start. A whole run holds a lock
 ## 16 Help page (decision) and About
 
 - `/help` explains the hub to its users: for signed-in people with an active account, linked in the main menu (on a phone in the
-  account menu) and not on the sign-in page. All of it is text of the catalogues (section 15). Its parts have addresses
+  account menu, as the log and "About") and not on the sign-in page. All of it is text of the catalogues (section 15). Its parts have addresses
   (`/help#trouble`) that do not change. A label of the app that it quotes is held against the catalogues by a test.
 - **Video (decision):** one with a Chinese and one with an English voice, unlisted on YouTube, played in YouTube's own player; the
   page shows the one of its language and offers the other. In `zh-CN` it is the Chinese one, with Simplified subtitles asked for. Until a person presses play a still picture of the app stands there and nothing is asked of YouTube.

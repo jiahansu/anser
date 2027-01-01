@@ -14,8 +14,8 @@
 - `src/stores/session.ts` — who is signed in; silent renewal
 - `src/stores/outbox.ts` — files attached in the message box: announce, upload, send at once, what is left after a failure
 - `src/stores/drafts.ts` — unsent text and half-filled forms; what the tab's own storage carries over
-- `src/stores/threads.ts` — message lists: `g:` group, `d:` private chat, `h:` agent history; windows around a search hit
-- `src/stores/directory.ts` — groups, agents (ended ones on demand), those without a session
+- `src/stores/threads.ts` — message lists: `g:` group, `d:` private chat with an agent, `p:` with a person, `h:` agent history; windows around a search hit
+- `src/stores/directory.ts` — groups, agents (ended ones on demand), those without a session, people
 - `src/stores/chats.ts` — left column and to-do
 - `src/stores/forget.ts` — a group that this user does not see any more leaves every store; `src/lib/lost.ts` keeps late answers from bringing it back, and says when others come into sight or go
 - `src/panes/` — left and right columns
@@ -25,7 +25,8 @@
 - `src/components/QuestionCard.vue` — agent question: states, who asks, answer to a plain one, lost race, lost reply
 - `src/components/QuestionForm.vue` — steps and review of a question form; `FormAnswers.vue` its questions with their answers, or choices
 - `src/components/AppAvatar.vue` — the mark of an agent, a group or a person; `FaceText.vue` faces inside a sentence (`src/lib/faces.ts`)
-- `src/components/ChatButton.vue` — the one way into a private chat
+- `src/components/ChatButton.vue` — the one way into a private chat, with an agent or a person
+- `src/components/NewsDialog.vue` — what an update brought, said once; `ReleaseNotes.vue` the versions, here and on `AboutPage`
 - `src/components/FilmPlayer.vue` — video of the help page: still, then YouTube's frame
 - `src/components/FileCard.vue` — shared file in a message: states, preview, player, download link, delete with confirm
 - `src/components/StillPicture.vue` — the one way a sent picture is drawn; `PictureDialog.vue` it large
@@ -42,7 +43,7 @@
 - `src/components/GroupIconPicker.vue` — icon, colour, own picture: in the creation dialog and in `GroupIconDialog.vue`; `PictureCutter.vue` the frame
 - `src/components/AgentConnection.vue` — where an agent runs, in `AgentInfoPane`: its computer for whoever sees the agent, the rest folded; why a fact is not known
 - `src/components/OwnName.vue` — beside an alias: what the agent calls itself
-- `src/components/AppDialog.vue` — base of every dialog: focus on open, `closed`
+- `src/components/AppDialog.vue` — base of every dialog: focus on open, `closed`; `firm`: no press beside it closes it
 - `src/components/IconButton.vue` — a button that is an icon alone; `IconText.vue` a sentence that shows such icons, `FailedNote.vue` what could not be read, with the icon that tries again
 - `src/components/ActionRow.ts` — actions of equal standing: equal shares, or all under each other
 - `src/components/LanguageSwitch.vue` — the choice of language: sign-in, account state, profile
@@ -54,6 +55,8 @@
 - `src/lib/drop.ts` — files dragged onto a conversation
 - `src/lib/release.ts` — has the server a newer page than this tab
 - `src/lib/versions.ts` — the versions and their notes on the page "About"; the release job reads the first number
+- `src/lib/people.ts` — whom somebody can write to, by what is typed: the directory's list, or the hub's answer when that is cut
+- `src/lib/dialogs.ts` — is a dialog open: what lies below it is not read
 - `src/lib/again.ts` — a picture that did not come is asked for again
 - `src/lib/pictures.ts` — which files get a preview, and its bytes
 - `src/lib/heic.ts` — HEIC to JPEG: by the browser itself or by the decoder, in `src/workers/heic.worker.ts`; `wrapped.ts` pixels with their colour profile as a PNG
