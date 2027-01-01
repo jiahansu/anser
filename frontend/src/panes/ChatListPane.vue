@@ -21,6 +21,7 @@ import { useNow } from '../lib/clock.ts'
 import type { Cut } from '../lib/cutting.ts'
 import { isCalled, listTime, todoPreview } from '../lib/format.ts'
 import { OWN, wearing } from '../lib/groupLook.ts'
+import { useKeptFocus } from '../lib/held.ts'
 import { toast } from '../lib/toast.ts'
 import { useChats } from '../stores/chats.ts'
 import { useDirectory } from '../stores/directory.ts'
@@ -39,6 +40,8 @@ const agents = computed(() => {
   const shown = new Set(entries.value.map((entry) => entry.key))
   return (directory.agents ?? []).filter((agent) => isCalled(agent, needle.value) && !shown.has(`d:${agent.id}`))
 })
+const rows = ref<HTMLElement>()
+useKeptFocus(rows)
 const current = computed(() => (route.params.gid ? `g:${route.params.gid}` : route.params.aid ? `d:${route.params.aid}` : ''))
 const todoTime = computed(() => {
   const todo = chats.todo
@@ -124,7 +127,7 @@ const openCreated = () => router.push(`/g/${created}`)
     <div v-if="chats.error && !chats.chats" class="pane-body stack failed">
       <FailedNote :text="t('chatList.failed', { error: chats.error })" :disabled="retrying" @retry="retry" />
     </div>
-    <ul v-else class="pane-body entries">
+    <ul v-else ref="rows" class="pane-body entries">
       <li v-if="needle">
         <button type="button" class="entry" @click="search">
           <span class="avatar search-mark"><AppIcon name="search" /></span>

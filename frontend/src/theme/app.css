@@ -952,6 +952,10 @@ select.input:disabled {
 .resting {
   pointer-events: none;
 }
+/* A menu that is open in it lies above what moved. */
+.resting .pop-menu {
+  pointer-events: auto;
+}
 
 @media (prefers-reduced-motion: reduce) {
   *,

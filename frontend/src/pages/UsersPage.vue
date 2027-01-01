@@ -14,6 +14,7 @@ import { byName, list as inARow, t, type MessageKey } from '../i18n/index.ts'
 import { announce } from '../lib/a11y.ts'
 import { faceOf } from '../lib/faces.ts'
 import { dateTime, ruleDomain } from '../lib/format.ts'
+import { stay, useHeld, useKeptFocus } from '../lib/held.ts'
 import { usePaged } from '../lib/paged.ts'
 import { useRest } from '../lib/rest.ts'
 import { useOffered, wayName } from '../lib/ways.ts'
@@ -30,9 +31,13 @@ const live = useLive()
 const { google, both } = useOffered()
 const list = usePaged<UserOut>((before) => api.users(before))
 const { items, next, loading, loaded, error } = list
-const users = computed(() =>
-  [...items.value].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || byName(a.email, b.email)),
-)
+const { held, hold } = useHeld()
+const users = computed<UserOut[]>((before) => {
+  const now = [...items.value].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || byName(a.email, b.email))
+  return held.value && before ? stay(now, before) : now
+})
+const rows = ref<HTMLElement>()
+useKeptFocus(rows)
 // The to-do changes when somebody new signs in or another admin decides.
 watch(() => chats.todo?.users?.map((user) => user.id).join(), () => void list.reload(), { immediate: true })
 // It does not when an approved domain lets somebody in at once: nothing waits, yet the list has one more.
@@ -150,7 +155,7 @@ const refresh = () => Promise.allSettled([list.reload(), chats.loadTodo()])
         <p v-if="both" class="small muted">{{ t('users.bothWays') }}</p>
         <FailedNote v-if="error" :text="error" @retry="list.reload()" />
         <p v-if="loading && !loaded" class="muted" role="status">{{ t('common.loading') }}</p>
-        <ul class="rows many two" :class="{ resting }">
+        <ul ref="rows" class="rows many two" :class="{ resting }">
           <li v-for="user in users" :id="`user-${user.id}`" :key="user.id" :class="{ 'has-acts': user.status !== 'active' }" tabindex="-1">
             <div class="row">
               <AppAvatar :user="faceOf(user)" />
@@ -165,7 +170,7 @@ const refresh = () => Promise.allSettled([list.reload(), chats.loadTodo()])
                 </div>
                 <p v-if="user.unconfirmed && user.status !== 'active'" class="small">{{ t('users.unconfirmed') }}</p>
               </div>
-              <MoreMenu v-if="more(user).length" :label="t('common.action.more', { name: user.email })" :disabled="busy.has(user.id)" :items="more(user)" />
+              <MoreMenu v-if="more(user).length" :label="t('common.action.more', { name: user.email })" :disabled="busy.has(user.id)" :items="more(user)" @hold="hold(user.id, $event)" />
             </div>
             <ActionRow v-if="user.status !== 'active'" :decision="user.status === 'pending'">
               <button v-if="user.status === 'pending'" type="button" class="btn" :disabled="busy.has(user.id)" :aria-label="t('users.reject.aria', { email: user.email })" @click="decide(user, 'reject')">

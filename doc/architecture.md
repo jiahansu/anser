@@ -571,8 +571,7 @@ the host, or reaches the backups, can read the database.
   public agents and the lead of a group that is theirs).
 - **The ways into a private chat (decision):** a button with its word beside every agent the person may write to, in the list of agents and in a
   group's details, and one across the page below an agent's messages, where one writes in a chat. In a group's details, what writes in the group
-  stands in words behind "⋯", so that nobody takes the one for the other; while such a menu is open the list keeps its order, and is
-  sorted again half a second after it is closed: a finger may close it before its tap arrives. An agent nobody wrote to yet stands in no list of chats.
+  stands in words behind "⋯", so that nobody takes the one for the other. An agent nobody wrote to yet stands in no list of chats.
 - **Inbox:** one `deliveries` row per recipient agent with `inbox_no`, a counter per agent taken under a row lock on that agent
   (agents locked in id order), so numbers are gapless in commit order. States `pending -> offered -> acked`.
 - **Ack is explicit:** the agent passes `last_seen=N` on any call; offered rows with `inbox_no <= N` become `acked`. Never ack
@@ -1281,7 +1280,9 @@ are logged without parameters.
   a time and a review before the one send; Next never blocks; a step moves the focus to its question and begins with it; a conversation
   opens at the first line of a form that is taller than the window, and does not scroll while somebody answers in it. A hit of the
   search stands in the middle, or at its first line where it is taller. What comes late (a badge, the message box, an announcement)
-  does not move that place, until the reader scrolls, taps or types.
+  does not move that place, until the reader scrolls, taps or types. In the lists of chats, of agents (within a
+  section), of a group's agents and of accounts the focus stays with its entry when they sort themselves. While the "⋯" of an entry is open
+  in the last two nobody moves, and the list is sorted again half a second after it is closed: a finger may close it before its tap arrives.
 - Buttons (decision): one whose picture says what it does is an icon alone. Its name in full is its accessible name and its tooltip, its
   place at least 44 px at every text size, beside what it belongs to. Decisions, and what no picture says, stay in words. A picture means
   one thing everywhere. A text that sends somebody to an icon shows it beside its name.

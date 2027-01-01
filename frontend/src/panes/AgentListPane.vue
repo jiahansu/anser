@@ -12,6 +12,7 @@ import OwnName from '../components/OwnName.vue'
 import { list, t } from '../i18n/index.ts'
 import { BRANDS } from '../lib/brand.ts'
 import { byPresence, isCalled, PRESENCE, PRESENCES } from '../lib/format.ts'
+import { useKeptFocus } from '../lib/held.ts'
 import { useChats } from '../stores/chats.ts'
 import { useDirectory } from '../stores/directory.ts'
 import { useSession } from '../stores/session.ts'
@@ -71,6 +72,8 @@ const sections = computed(() =>
       ]
   ).filter((section) => section.agents.length),
 )
+const rows = ref<HTMLElement>()
+useKeptFocus(rows)
 const count = computed(() => sections.value.reduce((sum, section) => sum + section.agents.length, 0))
 const places = (agent: AgentOut) => list(agent.groups.map((group) => chats.label(group))) || (agent.ended ? t('common.state.leftAllGroups') : t('common.state.inNoGroup'))
 /** Under an agent's name: whose it is, and where. */
@@ -118,7 +121,7 @@ const nothing = computed(() => {
       </div>
       <p class="tiny muted" role="status">{{ ready ? t('common.agents', { n: count }) : error ? '' : t('common.loading') }}</p>
     </header>
-    <div class="pane-body entries">
+    <div ref="rows" class="pane-body entries">
       <div v-if="error" class="stack pad">
         <FailedNote :text="error" @retry="load" />
       </div>
