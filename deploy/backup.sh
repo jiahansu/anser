@@ -918,15 +918,19 @@ bring() { # generation | newest | stage [name of the destination]: into restore/
 }
 manifest() { sed -n "s/^$1=\\([A-Za-z0-9:._-]*\\)\$/\\1/p" "$RESTORE/MANIFEST" 2>/dev/null | head -n 1; }
 sealed_by_us() { # is the seal over the sums the one that ANSER_KEY_SECRET of this host makes?
-  local sums=$RESTORE/SHA256SUMS name
+  local sums=$RESTORE/SHA256SUMS name made
   [ ! -s "$RESTORE/SHA256SUMS.sealed" ] || sums=$RESTORE/SHA256SUMS.sealed # opened with the private key: the seal is over the encrypted files
-  if [ -z "$DB" ] || ! in_db true < /dev/null > /dev/null 2>&1; then # a database that does not start any more
-    # shellcheck disable=SC2329
-    in_db() { docker run --rm -i --network none --label "com.docker.compose.project=$P" --label "com.docker.compose.project.working_dir=$RELEASE" --entrypoint "$1" "$(db_image)" "${@:2}"; }
-  fi
   [ -s "$RESTORE/SEAL" ] || return 1
   # yanshu: made before the hub had this name.
-  for name in anser yanshu; do [ "$(proof "$sums" "$name")" != "$(cat "$RESTORE/SEAL")" ] || return 0; done
+  for name in anser yanshu; do
+    # A database that is down, or starts again and again, may be gone at any moment: without a whole answer a container of its own is asked.
+    { [ -n "$DB" ] && made=$(proof "$sums" "$name" 2> /dev/null) && [[ $made =~ ^[0-9a-f]{64}$ ]]; } || made=$(
+      # shellcheck disable=SC2329
+      in_db() { docker run --rm -i --network none --label "com.docker.compose.project=$P" --label "com.docker.compose.project.working_dir=$RELEASE" --entrypoint "$1" "$(db_image)" "${@:2}"; }
+      proof "$sums" "$name"
+    )
+    [ "$made" != "$(cat "$RESTORE/SEAL")" ] || return 0
+  done
   return 1
 }
 fetch() { # generation | newest | stage | opened (it was sent here) [name of the destination]: into restore/, and says what it is

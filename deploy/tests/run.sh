@@ -1305,6 +1305,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends rsync procps ag
   counted() { local bad; bad=$(grep -c '^FAIL' <<< "$1"); FAILS=$((FAILS + bad)); echo "$1"; has "$2: it ran to its end" "$3" "$(grep -c '^ok' <<< "$1") "; }
   out=$(docker run --rm --init -v "$ROOT/deploy:/deploy:ro" --entrypoint bash "$LINUX:cron-$SUITE" /deploy/tests/backup/due.sh 2>&1 | each due); counted "$out" "when a run is due" '^2[0-9] '
   out=$(docker run --rm --init -v "$ROOT/deploy:/deploy:ro" --entrypoint bash "$LINUX:cron-$SUITE" /deploy/tests/backup/guard.sh 2>&1 | each guard); counted "$out" "the guard of a mount" '^1[0-9] '
+  out=$(docker run --rm --init --network none -v "$ROOT/deploy:/deploy:ro" --entrypoint bash "$db" /deploy/tests/backup/seal.sh 2>&1 | each 'the seal'); counted "$out" "whether a seal is ours" '^24 '
   out=$(docker run --rm --init -v "$ROOT/deploy:/deploy:ro" --entrypoint sh "$LINUX:cron-$SUITE" -c 'cp /deploy/backup_target.sh /tmp; sh /deploy/tests/backup/target.sh /tmp/backup_target.sh' 2>&1 | each 'target, GNU'); counted "$out" "the destination with GNU tools and dash" '^4[0-9] '
   out=$(docker run --rm --init -v "$ROOT/deploy:/deploy:ro" "$LINUX:nas-$SUITE" sh -c 'cp /deploy/backup_target.sh /tmp; sh /deploy/tests/backup/target.sh /tmp/backup_target.sh' 2>&1 | each 'target, BusyBox'); counted "$out" "the destination with BusyBox" '^4[0-9] '
   # The stage, beside a database. --init: a killed run leaves orphans, and as process 1 PostgreSQL would restart for each.
@@ -2671,7 +2672,7 @@ private() {
   has "it names the dump and its time" '^The data goes back to anser_update_[0-9_]+\.dump, made 20[0-9-]+ [0-9:]+\.$' "$out"
   is "the old version serves again" "$old 0009 running healthy" "$(state)"; rows private.after
   is "every group, membership, message and delivery is there" "$was - groups filled: no" "$(counted_rows) $(runbook 'count(*)' | xargs) $(marker)"
-  alike "back after the first start that failed" private.before private.after 'agents: key_issued of [0-9]+|key_links: [0-9]+ gone|users: connect_epoch of [0-9]+, connect_from of [0-9]+|web_sessions: [0-9]+ gone'
+  alike "back after the first start that failed" private.before private.after 'agents: key_issued of [0-9]+|key_links: [0-9]+ gone|users: connect_epoch of [0-9]+, connect_from of [0-9]+|web_sessions: [0-9]+ gone|ops_status: 1 more'; no_picture_by_itself
   sign_in > /dev/null; is "for everybody, as before" "Harbour Lantern|MARKER of Bob" "$(sees cat)|$(as cat "$url/api/groups/$gid/messages?limit=50" | json '[m["text"] for m in d["items"] if "Bob" in (m["text"] or "")][0]')"
   has "an agent goes on with its key" 'MARKER 1' "$(gets Builder)"
   db "update agents set inbox_seq = inbox_seq + 1 where name = 'Caller'"
@@ -2860,6 +2861,7 @@ alike() { # what, rows before, rows after, the only lines that may differ
   local out; out=$(python3 "$TESTS_DIR/together/rows.py" compare "$WORK/$2" "$WORK/$3" 2>&1)
   is "$1: every row as before" "" "$(grep -vE "^(the same: .*|ops_status: at of [0-9]+|$4)\$" <<< "$out")"; has "" '^the same: [0-9]{3,} rows' "$out"
 }
+no_picture_by_itself() { is "the row more keeps everybody's picture from coming by itself" 1 "$(db "select count(*) from ops_status where name = 'pictures_refused'")"; }
 at_page() { node "$TESTS_DIR/together/page.mjs" "$url" "$me" "$@" 2>&1; }
 ago() { root "date -d '$1 days ago' +%F"; }
 # What a loaded dump gives out no second time ("unrepeat" in host.sh): keys to fetch, connect codes, browsers that are signed in.
@@ -2886,7 +2888,7 @@ together() {
   out=$(remote code && remote up); ran "the update" 0 $? "$out"; rows rows.new
   alike "the update" rows.old rows.new 'alembic_version: 1 (gone|more)|agents: approved_at of 1, user_id of 1|ops_status: 1 more|web_sessions: [0-9]+ gone' # a public agent has a user since 0004; the groups have their people, and everybody signs in again
   out=$(remote rollback --yes --open-all-groups); has "rollback" "ok +$before" "$out"; rows rows.back
-  alike "back" rows.old rows.back "$ONCE|ops_status: 1 more" # that nobody's picture comes by itself
+  alike "back" rows.old rows.back "$ONCE|ops_status: 1 more"; no_picture_by_itself
   echo "# again" >> "$SRC/.gitignore"; commit "$SRC" >/dev/null; tested "$SRC"
   out=$(remote code && remote up); ran "over again" 0 $? "$out"
   is "groups with pictures, an announcement, a file" "" "$(life dress)"
