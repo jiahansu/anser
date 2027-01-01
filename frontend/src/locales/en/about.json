@@ -16,6 +16,11 @@
       "packages": "Licenses of the packages in this page (opens in a new tab)",
       "heic": "HEIC decoder license (opens in a new tab)"
     },
+    "v1_2_2": {
+      "pictures": "When you sign in, the picture of your Microsoft 365 or Google account is used, where an administrator has switched this on. To have none, press “Show none” on your profile.",
+      "keys": "With the keyboard you keep your place in a list that sorts itself anew.",
+      "accounts": "The accounts under “Users” keep their order while a menu is open there."
+    },
     "v1_2_1": {
       "returns": "A Claude Code, Codex or Antigravity agent that you removed can ask to join again from the same session. Once you approve it, it is back in its earlier private chat, with all its messages.",
       "menu": "A menu in the list of a group’s agents stays open when the state of an agent changes.",
