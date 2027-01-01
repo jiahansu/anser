@@ -2,7 +2,7 @@
 // an update brought.
 "use strict";
 
-import { admin, assert, bubble, composer, dialog, equal, eventually, expect, info, list, main, messageMenu, quarters, quartersOf, rail, scenario, secondBrowser, signInAs } from "../lib/harness.mjs";
+import { admin, assert, bubble, composer, dialog, equal, eventually, expect, info, list, main, messageMenu, quarters, quartersOf, rail, scenario, secondBrowser, signInAs, Web } from "../lib/harness.mjs";
 
 const s = scenario("22");
 let ana;
@@ -164,6 +164,8 @@ export default {
         } finally {
           await boss.post(`/admin/users/${ben.id}/enable`);
         }
+        // A disabled account is signed out everywhere.
+        ben.web = await Web.signIn(ben.email);
         await expect(text(page)).toBeVisible();
       },
     },
