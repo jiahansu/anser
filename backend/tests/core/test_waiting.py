@@ -398,6 +398,35 @@ async def test_removal_ends_the_wait(world: World, hub: EventHub) -> None:
         await hold(world.db, hub, opened_by, 1)
 
 
+async def test_removed_while_mail_is_handed_over(
+    world: World, hub: EventHub, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A burst is being collected, or a poll waits for the lock: the word of the removal all the same, no "replaced", no text."""
+    monkeypatch.setattr(settings, "coalesce_seconds", 0.5)
+    ann = await world.user()
+    group = await world.group(ann)
+    a, b, c = [await world.agent(ann, group, name=name) for name in "abc"]
+    for one in (b, c):
+        await world.drain(one)
+    task = await waiting(world, hub, b)
+    await world.send(a, group, "said before the removal")
+    await asyncio.sleep(0.1)
+    await world.do(members.remove_agent, ann.id, b.public_id)
+    async with refused(Code.AGENT_REMOVED):
+        await asyncio.wait_for(task, 3)
+
+    opened = await open_task(world, await caller(world, c))
+    await world.send(a, group, "and this one")
+    await asyncio.sleep(0.6)
+    async with world.db.transaction() as session:
+        await members.remove_agent(session, ann.id, c.public_id)
+        poll = asyncio.create_task(world.do(waits.poll_task, opened.task_id))
+        await asyncio.sleep(0.3)
+        assert not poll.done()
+    async with refused(Code.AGENT_REMOVED):
+        await asyncio.wait_for(poll, 3)
+
+
 async def test_a_task_hears_of_the_removal(world: World, fake_clock: FakeClock, settings: Settings) -> None:
     """Its client polls on, and is told at the next poll, also days later."""
     ann = await world.user()
@@ -414,7 +443,7 @@ async def test_a_task_hears_of_the_removal(world: World, fake_clock: FakeClock, 
     for task in (first, second, second):
         async with refused(Code.AGENT_REMOVED) as told:
             await world.do(waits.poll_task, task.task_id)
-        assert "Join again only if your user asks" in told.error.message
+        assert "join again only if your user asks" in told.error.message and told.error.data == {"agent_id": b.public_id}
     assert await presence(world, b) == Presence.OFFLINE
     fake_clock.advance(days=settings.task_ttl_days, minutes=-1)
     await world.do(waits.sweep_tasks)

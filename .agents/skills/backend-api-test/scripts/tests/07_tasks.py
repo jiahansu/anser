@@ -221,6 +221,7 @@ def t7_8() -> str:
         ended = agent.poll(task["taskId"])
         got = result_of(ended)
         eq((ended["status"], got.error, got.code), ("completed", True, "AGENT_REMOVED"), f"its next poll says why: {got.body}")
+        eq((next(iter(got.body)), got["agent_id"]), ("agent_id", agent.id), "first of all whose wait it was")
         expect("7.8 mail" not in str(ended) and agent.key not in str(ended), "and nothing else: no text, no key")
     asserted("AGENT_REMOVED")
     agent.refused("INVALID_KEY", "wait_for_messages")

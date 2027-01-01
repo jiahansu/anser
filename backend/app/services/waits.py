@@ -299,11 +299,27 @@ async def _find_task(session: AsyncSession, task_id: str) -> tuple[WaitTask, Age
     return found[0], found[1], found[2]
 
 
+def _ensure_usable(task: WaitTask, agent: Agent, owner: User | None) -> None:
+    """The result of a task may land in another conversation of that terminal: a removal says whose it was."""
+    try:
+        identity.ensure_usable(agent, owner, epoch=task.key_epoch)
+    except DomainError as error:
+        if error.code != Code.AGENT_REMOVED:
+            raise
+        raise DomainError(
+            Code.AGENT_REMOVED,
+            "Your user or an administrator removed the agent with this agent_id; the key of this wait is dead. Your own is "
+            "another one, or you have asked to join again since? Ignore this result. Else stop; join again only if your user "
+            "asks.",
+            agent_id=agent.public_id,
+        ) from None
+
+
 async def poll_task(session: AsyncSession, task_id: str, source: str | None = None) -> TaskView:
     """The task id is the credential. Completes the task when there is mail; later polls return the same result, until
     the agent confirmed it or an hour has passed. `source`: where the poll came from."""
     task, agent, owner = await _find_task(session, task_id)
-    identity.ensure_usable(agent, owner, epoch=task.key_epoch)
+    _ensure_usable(task, agent, owner)
     now = clock.now()
     if task.key_epoch != agent.key_epoch:
         request = await identity.key_waits_for(session, agent)
@@ -328,6 +344,8 @@ async def poll_task(session: AsyncSession, task_id: str, source: str | None = No
         if seen.again or settled or task.expires_at <= now:
             await lock_agent(session, agent.id)
             await session.refresh(task)
+            # Removed while this poll waited for the lock.
+            _ensure_usable(task, agent, owner)
             if task.status == TaskStatus.WORKING:
                 batch = await _complete(session, task)
     elif task.status == TaskStatus.COMPLETED and not await _empty(session, task) and task.inbox_nos:

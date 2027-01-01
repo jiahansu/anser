@@ -294,7 +294,7 @@ Purpose: the Tasks extension (`io.modelcontextprotocol/tasks`) on protocol 2026-
 | 7.5 | Cancel, update | `tasks/update`, `tasks/cancel` twice; a message afterwards | `{resultType: complete}`; status cancelled; the message is not lost |
 | 7.6 | Unknown task | Unknown and malformed ids on the three methods | JSON-RPC -32602 (`UNKNOWN_TASK` inside the hub) |
 | 7.7 | Declaration | The same agent without the declaration, on an older protocol, with `?wait=` | A held call without `for_agent`; -32021; -32601; `?wait=` changes nothing for tasks |
-| 7.8 | Removal | Remove the agent with a live and a finished task; poll both, the live one twice | Each completed with the refusal `AGENT_REMOVED`, without text or key; the key `INVALID_KEY` |
+| 7.8 | Removal | Remove the agent with a live and a finished task; poll both, the live one twice | Each completed with the refusal `AGENT_REMOVED`, its `agent_id` first, without text or key; the key `INVALID_KEY` |
 | 7.9 | New key | A task held with the key of a "recognise again" request (asked for with the connect code); the tap; the same again and a rejection, polled twice; once more and `tasks/cancel` | Working and silent until approved, then completes with the new key and `save_with`, which `next` puts after the next wait; the old key's task is gone; after the rejection completed with the refusal `INVALID_KEY`: the user did not approve, and not to ask again unless told; cancelled stays `cancelled` |
 | 7.10 | Lifetimes | Time travel: a task's 7 days; an hour after it finished | Ends empty with the key; later `already_delivered`; the message is still in the inbox |
 | 7.11 | Never confirmed | Three tasks without `last_seen` | The second completes with `again`; the third waits for new mail |

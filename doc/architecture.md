@@ -791,8 +791,9 @@ the host, or reaches the backups, can read the database.
 - Send real `notifications/progress` every 20 s when the client gave a progress token; SSE comments keep Cloudflare (125 s) open.
 - **Tasks:** ids are stored as SHA-256, with the key epoch. `pollIntervalMs` 2000. They survive restarts; `tasks/cancel` ends them.
   A finished task is emptied when its batch is confirmed, or one hour after it finished: later polls answer "already delivered"
-  without texts or key. A new key cancels an agent's tasks (`UNKNOWN_TASK`). After a removal every poll answers what a held wait gets,
-  `AGENT_REMOVED`, and no texts, until the agent is back or the task has run its days. TTL 7 days: then a task that still waits ends
+  without texts or key. A new key cancels an agent's tasks (`UNKNOWN_TASK`). After a removal every poll answers
+  `AGENT_REMOVED` and no texts, with the `agent_id` first and in words that hold for another conversation too (a client may hand the result to
+  one that began after `/clear`), or for one that has asked to join again since, until the agent is back or the task has run its days. TTL 7 days: then a task that still waits ends
   empty, and an hour later it is gone. A task that waits to be recognised again ends, when the user rejects or the request runs out, with
   the refusal a held wait gets: "your user did not approve", and not to ask again unless the user says so.
 - **One live wait per agent.** When the open task was polled within the last three intervals, a new `wait_for_messages` creates

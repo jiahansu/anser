@@ -172,6 +172,9 @@ async def test_a_finished_task_is_emptied(
         ended = await cli.poll(task["taskId"])
         result = told(ended["result"])
         assert ended["status"] == "completed" and result.error and result["code"] == "AGENT_REMOVED"
+        # It may land in another conversation of that terminal: whose it is comes first.
+        assert next(iter(result.body)) == "agent_id" and result["agent_id"] == agent.public_id
+        assert "Your own is another one, or you have asked to join again since? Ignore this result" in result["message"]
         assert agent.key not in json.dumps(ended) and "secret plan" not in json.dumps(ended)
     await cli.refused("INVALID_KEY", "wait_for_messages", agent_key=agent.key)
 

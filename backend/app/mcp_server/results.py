@@ -58,7 +58,9 @@ def success(body: Body, unread: int | None) -> CallToolResult:
 
 
 def failure(code: str, message: str, data: Body | None = None, unread: int | None = None) -> CallToolResult:
-    result = success({"code": code, "message": message} | (data or {}), unread)
+    # Whom it concerns is read first.
+    whose = {"agent_id": data["agent_id"]} if data and "agent_id" in data else {}
+    result = success(whose | {"code": code, "message": message} | (data or {}), unread)
     result.is_error = True
     return result
 

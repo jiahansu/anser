@@ -94,7 +94,7 @@ async def hold(
                         async with db.transaction() as session:
                             batch = await waits.collect(session, caller.agent_id, ticket)
                         if batch is None:
-                            return Waited(Ended.REPLACED)
+                            continue  # the look says why: a newer wait, or the agent was removed
                         if batch.items:
                             await _finish(db, caller, ticket)
                             return Waited(Ended.MESSAGES, batch)
