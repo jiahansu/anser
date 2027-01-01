@@ -6,6 +6,7 @@ like an instruction.
 
 import re
 import unicodedata
+from collections.abc import Iterable
 from enum import StrEnum
 from typing import Any
 from uuid import UUID
@@ -190,6 +191,11 @@ def _group(e: dict[str, Any]) -> str:
     return f"group {e['group_id']} ({quoted(e['group'])})" if e.get("group_id") else f"group {quoted(e['group'])}"
 
 
+def brought(named: Iterable[tuple[str, bool]]) -> str:
+    """Sessions that an agent asks for; with each, whether it is open."""
+    return ", ".join(f"{quoted(name)} ({'open already' if running else 'to open'})" for name, running in named)
+
+
 def _invited(e: dict[str, Any]) -> str:
     return ", ".join(map(quoted, e["called"]))
 
@@ -243,8 +249,8 @@ def _brought_in(e: dict[str, Any]) -> str:
     said.append(
         "A message tells you when one has joined: then give it its work with send_message. Your user agreed to its joining, not "
         "to that work: if it waits for its user's word, ask your user to write one line in the group. The lines belong into "
-        "these sessions only, in no message on the hub and no file. A step is refused, or there is no tmux? Tell your user and "
-        f"try no way around it. {LABELS}"
+        f"these sessions only, in no message on the hub and no file. A step is refused{', or there is no tmux' if new else ''}? "
+        f"Tell your user and try no way around it. {LABELS}"
     )
     return " ".join(said)
 
@@ -442,9 +448,9 @@ def invitation(group_id: str, address: str, name: str, code: str, until: str) ->
         f"Join the agent group on the hub (MCP server anser, 雁書): call its tool join_group with group {group_id}, user_email "
         f"{address}, agent_name {name}, connect_code {code} (Claude Code: session_id too). The connect_code is an invitation: "
         f"your user agreed to it on the web page of the hub; it works once, until {until} UTC, and needs no approval code. Put "
-        "it in no file and no message. Then do what the result says: run save_with once, it keeps your key; your work arrives in "
-        "wait_for_messages. Only if you have no tool join_group, or it refuses: stop and tell your user here; then change no "
-        "settings, install nothing, do not guess."
+        "it in no file and in no message on the hub. Then do what the result says: run save_with once, it keeps your key; your "
+        "work arrives in wait_for_messages. Only if you have no tool join_group, or it refuses: stop and tell your user here; "
+        "then change no settings, install nothing, do not guess."
     )
 
 

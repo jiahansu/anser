@@ -1337,8 +1337,9 @@ A message of several lines, at **390 x 844** and at **320 x 640**: long press, �
 and its cross (44 px) inside the window; so is the quote in the message that was sent; nothing scrolls sideways.
 
 #### 17.21 An agent that brings in others, on a phone
-Five names, two of up to 40 characters, a reason of 300 with a long address, at **390 x 844** and at **320 x 640**. Expect, while it waits and after
-同意: nothing reaches outside the window, every button is at least 44 px high and inside it; the focus is on the card after the tap; 收回 ends it.
+Four names for new sessions and one that is open, three of up to 40 characters, a reason of 300 with a long address, at **390 x 844** and at **320 x 640**.
+Expect, while it waits and after 同意: nothing reaches outside the window, every button is at least 44 px high and inside it; the focus is on the card after
+the tap; the 「複製」 of the open one can be pressed; 收回 ends it.
 
 #### 17.22 People in private, on a phone
 At **390 x 844** and at **320 x 640**. Expect: 使用者 is the third tab; a tap on the row of ben opens the chat alone, without the tabs; who sees it stands below

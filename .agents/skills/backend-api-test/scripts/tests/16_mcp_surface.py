@@ -12,7 +12,7 @@ ITEM = "16 MCP surface on both protocol eras"
 
 LIMIT = 9 * 1024
 # Paid for by every session of every CLI: lower them with the texts, never raise them. Characters; the schema in bytes.
-INSTRUCTIONS, DESCRIPTION, DESCRIPTIONS = 1049, 1050, 6045
+INSTRUCTIONS, DESCRIPTION, DESCRIPTIONS = 1049, 1050, 6042
 SCHEMA_LIMIT = 2400
 TEMPLATES = ["yes_no", "agree_disagree", "pick_one", "pick_several", "short_answer"]
 # Section 7: one signature each, (required, optional); every tool also takes agent_key and last_seen.
@@ -218,7 +218,7 @@ def t16_2() -> str:
             "pass user_email, connect_code and agent_name too",
             "as after join_group: write the code line",
         ),
-        "invite_agents": ("Ask your user to let you", "open sessions, else new ones", "One press on the web page decides", "only your user answers"),
+        "invite_agents": ("Ask your user to let you", "open sessions, or new ones", "One press on the web page decides", "only your user answers"),
         "delete_group": ("Only when your user told you to.",),
         "leave_group": ("Only when your user told you to.",),
         "set_announcement": ("Only when your user told you to.", "replaces the whole text", "It wakes nobody."),

@@ -379,7 +379,9 @@ class Tools:
             until = view.request.expires_at
             body: Body = {"status": view.status, "requested": called, "expires_at": until}
             if view.status == InviteStatus.APPROVED:
-                return body | {"next": texts.invites_agreed(f"{until:%H:%M}")}
+                missing = [one.invite for one in view.invited if not one.agent_id]
+                open_ones, others = ([one.name for one in missing if one.running is state] for state in (True, False))
+                return body | {"next": texts.invites_agreed(open_ones, others, f"{until:%H:%M}")}
             return body | {"next": texts.invites_next(running, called[len(running) :], self.settings.public_url)}
 
         return await self._act(credentials(ctx.request_context, agent_key), last_seen, work)

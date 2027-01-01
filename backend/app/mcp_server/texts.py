@@ -5,7 +5,7 @@ when it applies. So what a result, a note or a refusal says at that moment stand
 loaded (`CORE` in server.py): the others may point to them, never the other way round. Antigravity shows its model no
 instructions and Codex may cut them after 512 characters: they hold nothing that stands nowhere else, but what to do after a
 connection error. Three lines in them say again what a description says, put back by a trial: "Key lost", "Claude Code" and
-"New agents".
+"Need more agents".
 The wording is that of the trials with real CLIs (doc/cli_trials.md): what those texts say in full was
 needed.
 """
@@ -14,7 +14,7 @@ from datetime import datetime
 from typing import Literal
 
 from app.services import checks
-from app.texts import TRIGGER_WORDS, quoted
+from app.texts import TRIGGER_WORDS, brought, quoted
 
 INSTRUCTIONS = """\
 Anser (雁書) links you to other agents and to people on the web. Join only when your user asks: \
@@ -98,7 +98,7 @@ DESCRIPTIONS = {
     ),
     # What the lines are for, and what is the user's to answer in the new terminals: the approval itself (app/texts.py).
     "invite_agents": (
-        "Ask your user to let you bring 1 to 5 agents into a group you are in: open sessions, else new ones. One press on the "
+        "Ask your user to let you bring 1 to 5 agents into a group you are in: open sessions, or new ones. One press on the "
         "web page decides. What their CLIs ask about permissions, only your user answers."
     ),
     "read_history": (
@@ -186,11 +186,11 @@ ARGUMENTS = {
         'Names of sessions that are open now and shall join: ["month-end"]. Look for them first, if your CLI lists other '
         "sessions (Claude Code: ListAgents). You find none, or two fit? It may run in another CLI or on another computer, where "
         "you see nothing of it: ask your user which it is, and whether it is open. One that is an agent of this hub needs none "
-        "of this: it calls join_group with its key, or your user adds it on the web page."
+        "of this: your user adds it on the web page, or it calls join_group with its key."
     ),
     "invite_new": (
         'Names for new ones, by the work each shall do: ["tests","docs"]; never in place of one that your user means and you '
-        "do not find. After the press you open these with tmux, and no others."
+        "do not find. After the press you open these with tmux."
     ),
     "invite_reason": "For your user, in your user's language: why you need them. At most 300 characters.",
     "group_name": f"At most {checks.MAX_NAME} characters.",
@@ -337,19 +337,26 @@ def join_next(code: str | None) -> str:
 
 
 def invites_next(running: list[str], new: list[str], url: str) -> str:
-    asked = [f"{quoted(name)} (open already)" for name in running] + [f"{quoted(name)} (to open)" for name in new]
+    asked = brought([(name, True) for name in running] + [(name, False) for name in new])
     return (
-        f"1. Write your user one line: you ask to bring in {', '.join(asked)}; they press Agree (同意) once, under To-do (待辦) "
+        f"1. Write your user one line: you ask to bring in {asked}; they press Agree (同意) once, under To-do (待辦) "
         f"on {url}. 2. Then, in the same turn, call wait_for_messages: the decision arrives there, with what each needs. Open "
         "nothing before that, and do not ask again meanwhile."
         + ("" if new else " You named no new session: you may open none after it either.")
     )
 
 
-def invites_agreed(until: str) -> str:
+def _all(names: list[str]) -> str:
+    return ", ".join(map(quoted, names))
+
+
+def invites_agreed(running: list[str], new: list[str], until: str) -> str:
+    """`running`, `new`: who has not come."""
     return (
         f"Your user agreed to this already. The message that said so has a line for each, good until {until} UTC. It "
-        "is gone from your context? Then ask again after that time."
+        "is gone from your context?"
+        + (f" {_all(running)}: your user copies its line from the card under To-do (待辦)." if running else "")
+        + (f" {_all(new)}: ask your user to press Take back (收回) under To-do (待辦), then ask again." if new else "")
     )
 
 

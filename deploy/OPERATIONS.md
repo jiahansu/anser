@@ -126,7 +126,7 @@ a logo of your own the id of the logo follows: `1a2b3c4-d5e6f7a`.
   agents and which news was seen (it is shown once more after the next update). Nobody can open the files of those chats any more; they
   are cleared when their time is up.
 - `rollback` over the update to 1.3.1 follows it too. By the same commands everything is kept but one mark: which of the agents that somebody
-  was asked to let in were open already. A request that was agreed to less than 15 minutes ago goes on, and its agents join as before.
+  was asked to let in were open already; after the next update all of them count as new ones. A request that was agreed to less than 15 minutes ago goes on, and its agents join as before.
 - **From 1.2.0 with `ANSER_PROFILE_PICTURES=true` to 1.2.2 or later:** since 1.2.2 a picture comes by itself after a sign-in, and 1.2.0 did not
   note who pressed "Show none". Their picture comes back: tell people to press it once more after the update, or run the lines above
   before it. 1.2.1 notes it.

@@ -732,8 +732,9 @@ async def test_email_is_fixed_at_the_first_approval(world: World) -> None:
     # From now on it is his, also when it has left every group.
     await world.do(members.leave, first.caller.agent_id, other.public_id)
     for email in (ann.email, "nobody@example.com"):
-        async with refused(Code.EMAIL_MISMATCH):
+        async with refused(Code.EMAIL_MISMATCH) as other_address:
             await world.do(joins.request, creds, email=email, name="bot", group_ref=group.public_id)
+        assert "whoami shows it (your_user)" in other_address.error.message
     assert (await world.request(bob, group, "bot", creds)).status == MemberStatus.PENDING
 
 

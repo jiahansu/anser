@@ -69,6 +69,13 @@ export const screens: Screen[] = [
   }, after: (page) => page.locator('.item[data-kind=recognise]').scrollIntoViewIfNeeded() },
   { name: 'todo-invites', path: '/todo', before: async (mock) => void (await wanted(mock)), after: (page) => page.locator('.item[data-kind=invites]').scrollIntoViewIfNeeded() },
   { name: 'todo-invites-agreed', path: '/todo', before: agreed, after: (page) => page.locator('.item[data-kind=invites]').scrollIntoViewIfNeeded() },
+  { name: 'todo-invites-unread', path: '/todo', before: async (mock, page) => {
+    await agreed(mock)
+    await page.route('**/lines/*', (route) => route.abort())
+  }, after: async (page) => {
+    await expect(page.locator('.item[data-kind=invites]').getByRole('alert').first()).toBeVisible()
+    await page.locator('.item[data-kind=invites]').scrollIntoViewIfNeeded()
+  } },
   { name: 'todo-invites-over', path: '/todo', before: agreed, after: async (page, mock) => {
     await expect(page.locator('.item[data-kind=invites]')).toBeVisible()
     await mock.do('stopInvites', 'codex-測試', 'expired')

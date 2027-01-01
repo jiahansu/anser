@@ -37,13 +37,18 @@ from app.services.joins import JoinResult
 from app.services.oplog import Action
 from app.services.post import Chat
 from app.settings import get_settings
-from app.texts import Event, plain_address, quoted
+from app.texts import Event, brought, plain_address
 
 MAX_AGENTS = 5
 MAX_REASON = 300
 _HOUR = timedelta(hours=1)
 # For a code whose tag nobody has: the same hash is made. No account has epoch 0.
 _NOBODY = ("22222222", 0)
+# The way that always works first: with its key alone an agent finds no private group that it is not in.
+_AS_YOU_ARE = (
+    "Your user adds you on the web page, or you call join_group with your agent_key (a private group: your user's connect code "
+    "too)."
+)
 
 
 # --- asking ---
@@ -107,10 +112,13 @@ def _names(running: Any, new: Any) -> list[tuple[str, bool]]:
     """Whatever a model made of two lists of names; with each, whether it runs already."""
     called: list[tuple[str, bool]] = []
     for field, given in (("running_sessions", running), ("new_sessions", new)):
-        given = [] if given is None else [given] if isinstance(given, str) else given
+        given = [] if given in (None, "", [""]) else [given] if isinstance(given, str) else given
         if not isinstance(given, list) or not all(isinstance(one, str) for one in given):
             raise DomainError(Code.INVALID_INPUT, f'{field} is a list of texts: ["tests", "docs"].', field=field)
-        called += [(checks.agent_name(one, field), field == "running_sessions") for one in given]
+        if len(given) > MAX_AGENTS:
+            # Before a name is looked at: that takes time, and a call may hold very many.
+            raise _too_many()
+        called += [(_name(one, field), field == "running_sessions") for one in given]
     if not called:
         # Also what a client sends that knows the tool as it was, with `names`.
         raise DomainError(
@@ -122,12 +130,28 @@ def _names(running: Any, new: Any) -> list[tuple[str, bool]]:
             field="running_sessions",
         )
     if len(called) > MAX_AGENTS:
-        raise DomainError(Code.INVALID_INPUT, f"At most {MAX_AGENTS} agents at a time.", field="new_sessions", limit=MAX_AGENTS)
+        raise _too_many()
     if len({checks.look(name) for name, _ in called}) < len(called):
         raise DomainError(
             Code.INVALID_INPUT, "Two of the names look the same. Give each agent another one.", field="new_sessions"
         )
     return called
+
+
+def _too_many() -> DomainError:
+    return DomainError(Code.INVALID_INPUT, f"At most {MAX_AGENTS} agents at a time.", field="new_sessions", limit=MAX_AGENTS)
+
+
+def _name(value: str, field: str) -> str:
+    """Sessions have longer titles than agents may have names."""
+    if len(title := checks.repair(value).strip()) > checks.MAX_NAME:
+        raise DomainError(
+            Code.INVALID_INPUT,
+            f"A name in {field} has {len(title)} characters; the limit is {checks.MAX_NAME}: give a shorter one that your user "
+            "recognises.",
+            field=field,
+        )
+    return checks.agent_name(value, field)
 
 
 def _reason(value: str) -> str:
@@ -136,14 +160,16 @@ def _reason(value: str) -> str:
 
 
 def _one_at_a_time(view: InviteView) -> DomainError:
-    until = f"{view.request.expires_at:%H:%M} UTC"
-    asked = ", ".join(quoted(one.invite.name) for one in view.invited)
+    asked = brought((one.invite.name, one.invite.running) for one in view.invited)
     if view.status == InviteStatus.PENDING:
-        message = f"You asked for other agents here already ({asked}), and your user has not decided yet. Wait for that first."
+        message = (
+            f"Your user has not decided yet on what you asked for here: {asked}. Wait for that; to change it, ask them to press "
+            "Reject (拒絕) on that card, then ask again."
+        )
     else:
         message = (
-            f"Your user let you bring in {asked} until {until}, and not all of them have come. Bring those in first, or ask "
-            "again after that time."
+            f"Your user let you bring in {asked} until {view.request.expires_at:%H:%M} UTC, and not all have come. Bring those "
+            "in; to change it, ask them to press Take back (收回) on that card, then ask again."
         )
     return DomainError(Code.TOO_MANY_PENDING, message)
 
@@ -401,10 +427,10 @@ def _not_accepted() -> DomainError:
     """One answer whatever is wrong: it tells of no group, account or agent."""
     return DomainError(
         Code.INVALID_CONNECT_CODE,
-        "The hub did not accept this invitation (ic_...) with this group and user_email. An invitation lets one new agent into "
+        "The hub did not accept this invitation (ic_...) with this group and user_email. An invitation lets one session into "
         "one group, once and for a few minutes. 1. Compare all three with the line you were given. If you changed anything, call "
         "join_group once more with exactly what stands there. 2. If not, stop: tell your user that the invitation does not work "
-        "(any more), and that the agent which opened you can ask for a new one. Try no other code, group or address.",
+        "(any more), and that the agent that asked for you can ask again. Try no other code, group or address.",
     )
 
 
@@ -413,8 +439,7 @@ def _for_new_agents() -> DomainError:
         Code.INVALID_CONNECT_CODE,
         "An invitation (ic_...) is for a session that is no agent yet, without an agent_key; it was not used. You are in that "
         "group already? Then there is nothing to do: call wait_for_messages with your key. You shall join as the agent you "
-        "are? Call join_group without connect_code: your user approves it. You were given the line for another session? It "
-        "goes there, not into a call of yours.",
+        f"are? {_AS_YOU_ARE} You were given the line for another session? It goes there, not into a call of yours.",
     )
 
 
@@ -422,8 +447,8 @@ def _is_one_already(bound: Agent) -> DomainError:
     return DomainError(
         Code.KEY_REQUIRED,
         f"This conversation already is agent {bound.public_id}; an invitation (ic_...) is for a session that is none yet, and "
-        "was not used. You shall join as the agent you are? Call join_group with your agent_key, without connect_code: your "
-        "user approves it. You were given the line for another session? It goes there, not into a call of yours. You are that "
+        f"was not used. You shall join as the agent you are? {_AS_YOU_ARE} You were given the line for another session? It goes "
+        "there, not into a call of yours. You are that "
         "session, in Claude Code? Then this session_id is not yours: run `printenv CLAUDE_CODE_SESSION_ID` and repeat the "
         "call with what it prints now.",
     )

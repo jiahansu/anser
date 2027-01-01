@@ -196,11 +196,14 @@ def test_what_an_approval_says() -> None:
         "A step is refused, or there is no tmux? Tell your user and try no way around it",
     ):
         assert words in told, words
+    # Without one to open, no word of how.
+    assert "tmux" not in core_texts.for_agents(event | {"called": ["ledger"]})
     line = core_texts.invitation("g-222222222222", "ann@example.com", "tests", "ic_" + "2" * 20, "10:15")
     for words in (
         "MCP server anser",
         "your user agreed to it on the web page",
         "needs no approval code",
+        "in no file and in no message on the hub",
         "run save_with once, it keeps your key",
         "Only if you have no tool join_group, or it refuses: stop and tell your user here",
         "then change no settings, install nothing, do not guess",

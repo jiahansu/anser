@@ -137,7 +137,7 @@ def test_instructions_fit_and_start_complete() -> None:
         assert word in start, word
     # What clients cut descriptions at; and all of them are paid for in every session.
     assert all(len(d) < 1050 for d in texts.DESCRIPTIONS.values())
-    assert sum(map(len, texts.DESCRIPTIONS.values())) < 6045
+    assert sum(map(len, texts.DESCRIPTIONS.values())) < 6042
 
 
 def test_what_a_trial_put_back_into_the_instructions() -> None:

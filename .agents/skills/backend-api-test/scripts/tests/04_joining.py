@@ -1226,7 +1226,9 @@ def t4_34() -> str:
     mcp.drain(dev)
     card = wants(dev, user, gid, "new-one", running=("open-one",))
     eq(who(card), [("open-one", True, None), ("new-one", False, None)], "the card tells the two apart")
-    dev.refused("TOO_MANY_PENDING", "invite_agents", group=gid, reason=WHY, running_sessions=["new-one"], new_sessions=["open-one"])
+    turned = {"group": gid, "reason": WHY, "running_sessions": ["new-one"], "new_sessions": ["open-one"]}
+    told = dev.refused("TOO_MANY_PENDING", "invite_agents", **turned)["message"]
+    expect('"open-one" (open already), "new-one" (to open)' in told and "Reject (拒絕)" in told, f"how each stands, and the way to change it: {told}")
     runs, opens = (f"/invites/{card['id']}/lines/{one['id']}" for one in card["invited"])
 
     def none(caller: hub.Web, *paths: str) -> None:
@@ -1239,7 +1241,11 @@ def t4_34() -> str:
     given = {one["name"]: one for one in news["fields"]["new_agents"]}
     eq({name: one["session"] for name, one in given.items()}, {"open-one": "running", "new-one": "new"}, "which is which")
     expect("Open nothing for them" in news["text"] and "and no others" in news["text"], f"what to do with each: {news['text']}")
-    line = user.get(runs)["line"]
+    told = dev.refused("TOO_MANY_PENDING", "invite_agents", **turned)["message"]
+    expect("Take back (收回)" in told, f"the way to change it after the press: {told}")
+    answer = user.call("GET", runs)
+    eq((answer.status, answer.headers.get("cache-control")), (200, "no-store"), "its line, never cached")
+    line = answer.json()["line"]
     eq(line, given["open-one"]["paste"], "the user's copy button has the line that the agent has")
     none(user, opens)
     none(bob(), runs)

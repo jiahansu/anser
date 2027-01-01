@@ -154,6 +154,8 @@ function endInvite(section: 'joins' | 'invites', invite: InviteOut, run: (id: st
 watch(
   () => todo.value?.invites,
   async (now, before) => {
+    // All have come, or the time is over: with the card goes the button that had the focus.
+    if (before?.some((was) => was.status !== 'pending' && !settled.has(was.id) && !now?.some(({ id }) => id === was.id))) keepFocus('invites')
     for (const was of before ?? []) {
       if (settled.has(was.id) || now?.some((invite) => invite.id === was.id) || gone(was.group.id)) continue
       const invite = await api.inviteRequest(was.id).catch(() => null)

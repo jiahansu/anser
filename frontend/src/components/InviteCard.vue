@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** An agent asks to bring others into its group: one press decides on all of them. Then who came, and what became of the rest.
     Names and reason are the agent's own words: plain text, apart from what the hub says. */
-import { computed } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import type { InviteOut } from '../api/types.ts'
 import { list, t } from '../i18n/index.ts'
 import { brandLook } from '../lib/brand.ts'
@@ -37,10 +37,19 @@ const end = computed(() => {
   if (props.over === 'undecided') return t('todo.invites.over.undecided', facts)
   return props.over === 'late' ? t('todo.invites.over.late', facts) : t('todo.invites.over.withdrawn', facts)
 })
+
+/** The button that has the focus may go: its session has come, or its line after all. */
+const card = ref<HTMLElement>()
+async function keepFocus(): Promise<void> {
+  if (!card.value?.contains(document.activeElement)) return
+  await nextTick()
+  if (document.activeElement === document.body) card.value?.focus()
+}
+watch(() => props.invite, keepFocus)
 </script>
 
 <template>
-  <div class="stack">
+  <div ref="card" class="stack">
     <div class="row">
       <AppAvatar :brand="invite.agent.brand" :worn="directory.worn(invite.agent)" />
       <div class="grow wrap">
@@ -55,7 +64,7 @@ const end = computed(() => {
           <li v-for="one in all" :key="one.id" :class="{ 'has-acts': running && agreed && !over && !one.agent_id }">
             <strong class="wrap">{{ one.name }}</strong>
             <span v-if="agreed && one.agent_id" class="small came"><AppIcon name="check" :size="16" />{{ t('todo.invites.came') }}</span>
-            <InviteLine v-else-if="running && agreed && !over" :id="one.id" :invite="invite.id" :name="one.name" />
+            <InviteLine v-else-if="running && agreed && !over" :id="one.id" :invite="invite.id" :name="one.name" @had="keepFocus" />
           </li>
         </ul>
       </template>

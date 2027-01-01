@@ -359,10 +359,10 @@ async def test_only_for_a_new_agent(world: World, ann: User, group: Group, dev: 
     here = await world.agent(ann, await world.group(ann, "Other"), name="here", session_id="s-1")
     async with refused(Code.INVALID_CONNECT_CODE) as keyed:
         await world.do(invites.join, dev.creds, email=ann.email, code=codes["tests"], group_ref=group.public_id)
-    assert "it was not used" in keyed.error.message
+    assert "it was not used" in keyed.error.message and "a private group: your user's connect code too" in keyed.error.message
     async with refused(Code.KEY_REQUIRED) as known:
         await come(world, codes["tests"], group, session_id="s-1")
-    assert here.public_id in known.error.message and "without connect_code" in known.error.message
+    assert here.public_id in known.error.message and "Your user adds you on the web page" in known.error.message
     assert (await come(world, codes["tests"], group, session_id="s-2")).name == "tests"
 
 
@@ -443,7 +443,7 @@ async def test_a_line_that_is_over(
     view = await world.do(invites.ask, dev.id, group.public_id, None, WHY, running=["ledger"])
     await world.do(invites.approve, ann.id, view.request.id)
     [told] = (await world.take(dev)).items
-    assert "Your user agreed to no new session: open none." in told.text and "tmux attach" not in told.text
+    assert "Your user agreed to no new session: open none." in told.text and "tmux" not in told.text
     if how == "late":
         fake_clock.advance(minutes=16)
     else:
@@ -468,15 +468,47 @@ async def test_the_same_request_again(world: World, ann: User, group: Group, dev
     assert again.request.id == first.request.id and again.request.reason == WHY
     async with refused(Code.TOO_MANY_PENDING) as other:
         await ask(world, dev, group, "more")
-    assert "has not decided yet" in other.error.message
+    for words in (
+        'not decided yet on what you asked for here: "tests" (to open), "docs" (to open)',
+        "press Reject (拒絕) on that card",
+    ):
+        assert words in other.error.message
     # A session that runs in place of a new one is something else: the card under its user's finger does not change.
     async with refused(Code.TOO_MANY_PENDING):
         await world.do(invites.ask, dev.id, group.public_id, ["docs"], WHY, running=["tests"])
+    # As the refusal says: rejected, it can be asked for rightly at once. The same after the press.
+    await world.do(invites.reject, ann.id, first.request.id)
+    first = await world.do(invites.ask, dev.id, group.public_id, ["docs"], WHY, running=["tests"])
+    await world.do(invites.approve, ann.id, first.request.id)
+    async with refused(Code.TOO_MANY_PENDING) as other:
+        await ask(world, dev, group, "tests", "docs")
+    assert '"tests" (open already), "docs" (to open) until' in other.error.message
+    await world.do(invites.withdraw, ann.id, first.request.id)
+    first = await ask(world, dev, group, "tests", "docs")
     await world.do(invites.approve, ann.id, first.request.id)
     assert (await ask(world, dev, group, "tests", "docs")).status == InviteStatus.APPROVED
     async with refused(Code.TOO_MANY_PENDING) as other:
         await ask(world, dev, group, "more")
-    assert "Bring those in first" in other.error.message
+    assert "press Take back (收回) on that card, then ask again" in other.error.message
+
+
+async def test_what_a_model_makes_of_two_lists(
+    world: World, group: Group, dev: TestAgent, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The one that is not used may come empty; a title that is too long is said of the name, not of the list."""
+    for empty in ("", [], [""], None):
+        view = await world.do(invites.ask, dev.id, group.public_id, ["tests"], WHY, running=empty)
+        assert [(one.name, one.invite.running) for one in view.invited] == [("tests", False)]
+    for field, given in (("running_sessions", (None, "x" * 41)), ("new_sessions", ("x" * 41, None))):
+        new, running = given
+        async with refused(Code.INVALID_INPUT) as long:
+            await world.do(invites.ask, dev.id, group.public_id, new, WHY, running=running)
+        assert f"A name in {field} has 41 characters; the limit is 40" in long.error.message and long.error.data["field"] == field
+    # Counted before a name is looked at.
+    monkeypatch.setattr(invites, "_name", None)
+    async with refused(Code.INVALID_INPUT) as many:
+        await world.do(invites.ask, dev.id, group.public_id, ["a"] * 6, WHY)
+    assert "At most 5 agents" in many.error.message
 
 
 async def test_limits(world: World, settings: Settings, ann: User, group: Group, dev: TestAgent) -> None:

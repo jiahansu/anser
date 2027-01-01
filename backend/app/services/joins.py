@@ -85,7 +85,8 @@ class JoinView:
 def _mismatch() -> DomainError:
     return DomainError(
         Code.EMAIL_MISMATCH,
-        "This agent belongs to another e-mail address since its first approval. Use that address. For another user, that "
+        "This agent belongs to another e-mail address since its first approval. Use that address: "
+        "whoami shows it (your_user). For another user, that "
         "user has to start a new session.",
         persist=True,
     )
