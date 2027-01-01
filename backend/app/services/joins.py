@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import and_, delete, func, or_, select
+from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock, ids
@@ -726,7 +726,7 @@ async def pending_creation(session: AsyncSession, agent_id: UUID, group_name: st
             Membership.kind == RequestKind.CREATE,
             Membership.group_id.is_(None),
             Membership.status == MemberStatus.PENDING,
-            func.lower(Membership.new_group_name) == func.lower(group_name),
+            names.is_called(Membership.new_group_name, group_name),
         )
         .execution_options(populate_existing=True)
     )

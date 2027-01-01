@@ -129,6 +129,8 @@ export interface ErrorOut {
   /** For its own user and admins: what they can take away there so that the name is free, its `alias`, or (`remove`) only the
       agent. */
   way_out?: 'alias' | 'remove'
+  /** What is wrong with a name: `long`, `reserved` … (`checks.py` of the backend). */
+  why?: string
   /** `MORE_WOULD_STAY`: of whom the owner has not read yet; of an invitation the address. */
   names?: string[]
 }

@@ -4,15 +4,16 @@ import { api } from '../api/index.ts'
 import type { UserRef } from '../api/types.ts'
 import { byName } from '../i18n/index.ts'
 import { useDirectory } from '../stores/directory.ts'
+import { sought } from './sought.ts'
 
 /** As many as the hub gives at once. With fewer everybody is in the list, and nothing more is asked. */
 export const MOST = 200
 const PAUSE_MS = 200
 
-/** `needle`: lower-case. */
-const isNamed = ({ name, email }: UserRef, needle: string) => [name, email].some((text) => text.toLowerCase().includes(needle))
+/** `needle`: `sought`. */
+const isNamed = ({ name, email }: UserRef, needle: string) => [name, email].some((text) => sought(text).includes(needle))
 
-/** `needle`: lower-case; empty: all of them. The list is the directory's: whoever uses this has it read. */
+/** `needle`: `sought`; empty: all of them. The list is the directory's: whoever uses this has it read. */
 export function usePeople(needle: () => string): ComputedRef<UserRef[]> {
   const directory = useDirectory()
   const answer = shallowRef<{ asked: string; users: UserRef[] }>({ asked: '', users: [] })

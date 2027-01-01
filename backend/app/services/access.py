@@ -36,7 +36,7 @@ from app.models import (
     User,
     UserStatus,
 )
-from app.services import checks, identity
+from app.services import checks, identity, names
 from app.services.names import OPEN
 from app.services.oplog import LOG_READERS, LogReaders
 from app.texts import ENDS, Event
@@ -296,7 +296,7 @@ async def find_group(
         if not deleted_ok:
             query = query.where(Group.deleted_at.is_(None))
     else:
-        query = query.where(func.lower(Group.name) == func.lower(ref), Group.deleted_at.is_(None))
+        query = query.where(names.is_called(Group.name, ref), Group.deleted_at.is_(None))
     rows = (await session.execute(query)).all()
     mine = [group for group, is_own, _ in rows if is_own]
     if len(mine) > 1 and not all(opened for _, is_own, opened in rows if is_own):
@@ -322,7 +322,7 @@ async def _asked_for(session: AsyncSession, agent_id: UUID, ref: str) -> bool:
             Membership.agent_id == agent_id,
             Membership.status == MemberStatus.PENDING,
             Membership.kind == RequestKind.JOIN,
-            or_(Group.public_id == ref.lower(), func.lower(Group.name) == func.lower(ref)),
+            or_(Group.public_id == ref.lower(), names.is_called(Group.name, ref)),
             open_to(agent_id),
         )
     )

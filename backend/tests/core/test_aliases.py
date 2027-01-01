@@ -242,7 +242,6 @@ async def test_names_no_alias_may_be(world: World) -> None:
         "管理員",
         "a-7qk2m9xd",
         "x@example.com",
-        'a "b"',
         "a\u200bb",
         "x" * 41,
     ):

@@ -23,6 +23,7 @@ import { isCalled, listTime, todoPreview } from '../lib/format.ts'
 import { OWN, wearing } from '../lib/groupLook.ts'
 import { useKeptFocus } from '../lib/held.ts'
 import { usePeople } from '../lib/people.ts'
+import { sought } from '../lib/sought.ts'
 import { toast } from '../lib/toast.ts'
 import { useChats } from '../stores/chats.ts'
 import { useDirectory } from '../stores/directory.ts'
@@ -34,8 +35,8 @@ const directory = useDirectory()
 const now = useNow()
 
 const query = ref('')
-const needle = computed(() => query.value.trim().toLowerCase())
-const entries = computed(() => chats.entries.filter((entry) => entry.name.toLowerCase().includes(needle.value)))
+const needle = computed(() => sought(query.value))
+const entries = computed(() => chats.entries.filter((entry) => sought(entry.name).includes(needle.value)))
 const agents = computed(() => {
   if (!needle.value) return []
   const shown = new Set(entries.value.map((entry) => entry.key))

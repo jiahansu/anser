@@ -3,7 +3,7 @@
     "back": "Back",
     "name": {
       "missing": "{label} is required.",
-      "rule": "At most {n} character, with no quotation marks or line breaks. | At most {n} characters, with no quotation marks or line breaks."
+      "rule": "At most {n} character. | At most {n} characters."
     },
     "copy": {
       "idle": "Copy",

@@ -40,7 +40,8 @@ _OURS = re.compile(f"(?:anser|yanshu|[雁鴈][書书])+(?:hub|system|platform|su
 # They draw nothing, and are of categories that a name may have otherwise.
 _BLANK = set("\u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\uffa0")
 # They choose how the character before them is drawn (an emoji in color, a variant of a Han character), or do nothing.
-_SELECTORS = re.compile("[\u180b-\u180d\u180f\ufe00-\ufe0f\U000e0100-\U000e01ef]")
+# Or they join two of them (`_JOINED`).
+_SELECTORS = re.compile("[\u200c\u200d\u180b-\u180d\u180f\ufe00-\ufe0f\U000e0100-\U000e01ef]")
 # Greek, Cyrillic, Armenian and phonetic letters that are drawn like Latin ones: whoever reads a name in them reads the
 # Latin name.
 _ALIKE = str.maketrans(
@@ -66,7 +67,23 @@ _NEEDED = re.compile("[\ufe0e\ufe0f]?[\u200c\u200d]?")
 _BLACK_FLAG = "\U0001f3f4"
 _FLAG_TAGS = tuple("".join(chr(0xE0000 + ord(letter)) for letter in land) + "\U000e007f" for land in ("gbeng", "gbsct", "gbwls"))
 _EMPTY_LINES = re.compile(r"\n(?:[^\S\n]*\n){2,}")
-# A name stands between quotes in what agents read.
+# A sign of several, drawn as one: a flag of these lands, and pictures with a joiner between them.
+_FLAGS = re.compile(f"(?<={_BLACK_FLAG})(?:{'|'.join(_FLAG_TAGS)})")
+_PICTURE = (
+    "(?:[\u203c\u2049\u2122\u2139\u2190-\u21ff\u2300-\u27bf\u2900-\u297f\u2b00-\u2bff\u3030\u303d\u3297\u3299]"
+    "|[\U0001f000-\U0001faff])\ufe0f?"
+)
+_JOINED = re.compile(f"{_PICTURE}(?:\u200d{_PICTURE})+")
+# Drawn almost alike, and a phone types the curly ones by itself: in `look` they are one sign.
+_SINGLE = "`\u00b4\u02b9\u02bb\u02bc\u02bd\u02c8\u02ca\u02cb\u2018\u2019\u201a\u201b\u2032\u2035\uff07"
+_DOUBLE = "\u02ba\u201c\u201d\u201e\u201f\u2033\u2036\uff02"
+CURLY, STRAIGHT = _SINGLE + _DOUBLE, "'" * len(_SINGLE) + '"' * len(_DOUBLE)
+_MARKS = str.maketrans(CURLY, STRAIGHT)
+# What reads as an address in a name, whatever stands around it.
+_ADDRESS = re.compile(r"[^\s@]@(?:[\w-]+\.)+[^\W\d_]{2,}")
+# Signs around an id make no name of it.
+_AROUND = re.compile(r"^[\W_]+|[\W_]+$")
+# Of a person's name.
 _QUOTES = set("\"'`\u00ab\u00bb\u2018\u2019\u201a\u201b\u201c\u201d\u201e\u201f\u2039\u203a\u300c\u300d\u300e\u300f\uff02\uff07")
 
 
@@ -190,27 +207,63 @@ def ref(value: str) -> str:
     return unicodedata.normalize("NFKC", bounded(value)).strip().lower()
 
 
-def _name(value: str, what: str, *, apostrophe: bool = False) -> str:
-    value = short(tidy(value), what, MAX_NAME)
-    kinds = [unicodedata.category(c) for c in value]
-    unseen = _BLANK.intersection(value) or any(k in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp") for k in kinds)
-    if unseen or all(k[0] in "MZ" for k in kinds):  # marks alone stand on nothing
-        raise DomainError(Code.INVALID_INPUT, f"{what} contains invisible or control characters.", field=what)
-    if _QUOTES.intersection(value) - ({"'", "\u2019"} if apostrophe else set()):
-        raise DomainError(Code.INVALID_INPUT, f"{what} must not contain quotation marks.", field=what)
+def _bad_name(what: str, why: str, message: str) -> DomainError:
+    """`why`: the page says it in its own words."""
+    return DomainError(Code.INVALID_INPUT, message, field=what, why=why)
+
+
+def _name(value: str, what: str) -> str:
+    value = tidy(value)
+    if not value:
+        raise _bad_name(what, "empty", f"{what} is empty.")
+    if len(value) > MAX_NAME:
+        raise _bad_name(what, "long", f"{what} has {len(value)} characters; the limit is {MAX_NAME}.")
+    refuse_key(value)
     return value
+
+
+def _unseen(value: str) -> bool:
+    kinds = [unicodedata.category(c) for c in value]
+    hidden = _BLANK.intersection(value) or any(k in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp") for k in kinds)
+    return bool(hidden) or all(k[0] in "MZ" for k in kinds)  # marks alone stand on nothing
+
+
+def _hides(value: str) -> bool:
+    """`_unseen`, but for what a joined emoji or a flag needs."""
+    return _unseen(_JOINED.sub(lambda sign: sign[0].replace("\u200d", ""), _FLAGS.sub("", value)))
+
+
+def _label(value: str, what: str) -> str:
+    """The name of an agent or a group. Any sign that is seen: in a sentence for agents `texts.quoted` keeps it inside."""
+    value = _name(value, what)
+    if _hides(value):
+        raise _bad_name(what, "unseen", f"{what} contains invisible or control characters.")
+    return value
+
+
+def cut(name: str, room: int) -> str:
+    """The beginning of a name, without half of a joined sign."""
+    kept = name[:room].rstrip()
+    while kept and _hides(kept):
+        kept = kept[:-1].rstrip()
+    return kept
 
 
 def is_email(value: str) -> bool:
     return len(value) <= 254 and _EMAIL.fullmatch(value.strip().lower()) is not None
 
 
+def straight(name: str) -> str:
+    """As it is looked up: `names.spelled` is the same in the database."""
+    return name.translate(_MARKS)
+
+
 def look(name: str) -> str:
-    """Equal for two names that nobody can tell apart on a screen: capitals, full width and letters of another script that
-    are drawn alike make no other name of it."""
+    """Equal for two names that nobody can tell apart on a screen: capitals, full width, straight or curly marks, a joiner and
+    letters of another script that are drawn alike make no other name of it."""
     # Before and after: NFKC makes another letter of some of them, and one of them of some others.
-    plain = unicodedata.normalize("NFKC", name.translate(_ALIKE)).translate(_ALIKE)
-    return _SELECTORS.sub("", plain).lower()
+    plain = unicodedata.normalize("NFKC", name.translate(_MARKS).translate(_ALIKE)).translate(_MARKS).translate(_ALIKE)
+    return _SELECTORS.sub("", plain).replace("''", '"').lower()
 
 
 def bare(name: str) -> str:
@@ -226,22 +279,33 @@ def _is_ours(name: str) -> bool:
 
 
 def agent_name(value: str, what: str = "name") -> str:
-    value = _name(value, what)
-    if bare(value) in _RESERVED or _is_ours(value) or ids.AGENT_ID.fullmatch(value.lower()) or "@" in value:
-        raise DomainError(Code.INVALID_INPUT, f"This cannot be used as an agent name ({value}). Choose another.", field=what)
+    value = _label(value, what)
+    seen = look(value)
+    if bare(value) in _RESERVED or _is_ours(value):
+        raise _bad_name(what, "reserved", "This word cannot be used as an agent name. Choose another.")
+    if _ADDRESS.search(seen):
+        raise _bad_name(what, "address", "An agent name cannot hold an e-mail address. Choose another.")
+    if ids.AGENT_ID.fullmatch(_AROUND.sub("", seen)):
+        raise _bad_name(what, "id", "An agent name cannot look like an agent id. Choose another.")
     return value
 
 
 def group_name(value: str) -> str:
-    value = _name(value, "group name")
-    if ids.GROUP_ID.fullmatch(value.lower()):
-        raise DomainError(Code.INVALID_INPUT, "A group name cannot look like a group id. Choose another.", field="name")
+    value = _label(value, "group name")
+    if ids.GROUP_ID.fullmatch(_AROUND.sub("", look(value))):
+        raise _bad_name("group name", "id", "A group name cannot look like a group id. Choose another.")
     return value
 
 
 def display_name(value: str) -> str:
-    """Of a person: O'Brien keeps the apostrophe."""
-    return _name(value, "display name", apostrophe=True)
+    """Of a person: O'Brien keeps the apostrophe; no other mark, and no joiner."""
+    what = "display name"
+    value = _name(value, what)
+    if _unseen(value):
+        raise _bad_name(what, "unseen", f"{what} contains invisible or control characters.")
+    if _QUOTES.intersection(value) - {"'", "\u2019"}:
+        raise _bad_name(what, "quotes", f"{what} must not contain quotation marks.")
+    return value
 
 
 def email(value: str) -> str:

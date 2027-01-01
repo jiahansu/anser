@@ -8,6 +8,7 @@ import { FIXED_CHOICES, GROUP_COLORS, GROUP_ICONS } from '../src/api/types.ts'
 import { announcementText } from '../src/lib/announcement.ts'
 import { ruleDomain } from '../src/lib/domains.ts'
 import { isFixed, lettered, missing } from '../src/lib/forms.ts'
+import { sought } from '../src/lib/sought.ts'
 import { isLater, VERSIONS } from '../src/lib/versions.ts'
 import { backupOut, backupWarnings, generation, installed, period, refusedField, run, type Backup } from './backup.ts'
 import { HILLS, person as painted, png, QUARTERS } from './picture.ts'
@@ -311,7 +312,11 @@ const CODE_WINDOW = 30 * MINUTE
 /** `count` characters of the id alphabet, the same in every run. */
 const letters = (seed: string, count: number) => [...createHash('sha256').update(seed).digest().subarray(0, count)].map((byte) => ALPHABET[byte % ALPHABET.length]).join('')
 /** Also letters that draw nothing, and a name of marks alone. */
-const BAD_IN_NAME = /["'`\u2018\u2019\u201c\u201d\u300c\u300d\u300e\u300f]|\p{Cc}|\p{Cf}|[\u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\uffa0]|^[\p{M}\s]+$/u
+const UNSEEN = /\p{Cc}|\p{Cf}|[\u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\uffa0]|^[\p{M}\s]+$/u
+/** Emojis with a joiner between them, and the flags of England, Scotland and Wales. */
+const SIGNS = /(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\u2190-\u21ff]\ufe0f?\u200d)+(?=[\p{Extended_Pictographic}\u2190-\u21ff])|(?<=\u{1f3f4})\u{e0067}\u{e0062}(?:\u{e0065}\u{e006e}\u{e0067}|\u{e0073}\u{e0063}\u{e0074}|\u{e0077}\u{e006c}\u{e0073})\u{e007f}/gu
+/** Words that mean a receiver or the hub; the backend knows more of them. */
+const RESERVED = new Set(['all', 'everyone', 'lead', 'user', 'owner', 'system', 'me', 'you', 'anser', '雁書', '全群', '群主', '使用者', '我', '你', '平台', '管理員'])
 /** What a name comes to when somebody reads it: capitals, width, blanks and signs left out. Look-alike letters of other
     scripts: the backend only (`checks.bare`). */
 const bare = (name: string) => {
@@ -810,13 +815,17 @@ export class World {
     if (KEY_IN_TEXT.test(text)) throw new Refusal(422, 'SECRET_IN_MESSAGE', 'The text contains an agent_key (ak_...). Keys are secret: remove it.')
     if (CODE_IN_TEXT.test(text.normalize('NFKC').toLowerCase())) throw new Refusal(422, 'SECRET_IN_MESSAGE', "The text contains a connect code (cc_...). It lets an agent ask to join in a user's name: remove it.")
   }
-  #checkName(name: string, field = 'name'): string {
+  /** `of`: a group may be called as the hub. */
+  #checkName(name: string, of: 'agent' | 'group', field = 'name'): string {
     const tidy = name.trim().replace(/\s+/g, ' ')
-    // One refusal for the backend, whatever is wrong with the name.
-    const facts = { field, limit: MAX_NAME }
-    if (!tidy) throw new Refusal(422, 'INVALID_INPUT', 'name is empty.', facts)
-    if ([...tidy].length > MAX_NAME) throw new Refusal(422, 'INVALID_INPUT', `name has ${[...tidy].length} characters; the limit is ${MAX_NAME}.`, facts)
-    if (BAD_IN_NAME.test(tidy)) throw new Refusal(422, 'INVALID_INPUT', 'name must not contain quotation marks, line breaks or invisible characters.', facts)
+    const wrong = (why: string, message: string) => new Refusal(422, 'INVALID_INPUT', message, { field, limit: MAX_NAME, why })
+    if (!tidy) throw wrong('empty', 'name is empty.')
+    if ([...tidy].length > MAX_NAME) throw wrong('long', `name has ${[...tidy].length} characters; the limit is ${MAX_NAME}.`)
+    if (UNSEEN.test(tidy.replace(SIGNS, 'x'))) throw wrong('unseen', 'name contains invisible or control characters.')
+    const seen = tidy.normalize('NFKC').toLowerCase()
+    if (of === 'agent' && RESERVED.has(bare(tidy))) throw wrong('reserved', 'This word cannot be used as an agent name. Choose another.')
+    if (of === 'agent' && /[^\s@]@([\p{L}\p{N}_-]+\.)+\p{L}{2,}/u.test(seen)) throw wrong('address', 'An agent name cannot hold an e-mail address. Choose another.')
+    if ((of === 'agent' ? /^\W*a-[2-9a-hjkmnp-z]{8}\W*$/ : /^\W*g-[2-9a-hjkmnp-z]{12}\W*$/).test(seen)) throw wrong('id', `A name cannot look like the id of an ${of}. Choose another.`)
     return tidy
   }
 
@@ -899,7 +908,7 @@ export class World {
   }
   /** Another agent of the group with this name, as its name or as its own. */
   #holder(gid: string, but: Agent, wanted: string): Agent | undefined {
-    const look = (name: string | null) => name?.normalize('NFKC').toLowerCase()
+    const look = (name: string | null) => name && sought(name.normalize('NFKC'))
     return this.membersOf(gid).find((one) => one !== but && [one.name, one.ownName].some((name) => look(name) === look(wanted)))
   }
 
@@ -1235,7 +1244,7 @@ export class World {
 
   rename(me: string, gid: string, asked: string): void {
     const group = this.groupFor(me, gid, 'change')
-    const name = this.#checkName(asked)
+    const name = this.#checkName(asked, 'group')
     if (name === group.name) return
     this.op(this.byUser(me), 'group_renamed', { group: gid }, { old_name: group.name, name })
     const [by, old_name] = [this.user(me).display_name, group.name]
@@ -1317,7 +1326,7 @@ export class World {
     Object.assign(this.groupNamed(name), { icon: 'whale', color: 'ultraviolet' })
   }
   createGroup(me: string, name: string, look: { icon?: unknown; color?: unknown } = {}): Group {
-    const group = this.addGroup(this.#checkName(name), { ...this.#checkLook(look), owner: me })
+    const group = this.addGroup(this.#checkName(name, 'group'), { ...this.#checkLook(look), owner: me })
     this.op(this.byUser(me), 'group_created', { group: group.id }, { name: group.name })
     this.#groupHint(group.id)
     return group
@@ -1365,7 +1374,7 @@ export class World {
     if (agent.kind === 'standing') throw new Refusal(409, 'INVALID_TARGET', 'An agent without a session has one name everywhere: an administrator renames it.')
     if (agent.owner !== me && !this.user(me).is_admin) throw new Refusal(403, 'FORBIDDEN', "Only the agent's own user or an administrator can give it an alias.")
     const own = agent.ownName ?? agent.name
-    const typed = asked === null ? null : this.#checkName(asked, 'alias')
+    const typed = asked === null ? null : this.#checkName(asked, 'agent', 'alias')
     const wanted = typed === own ? null : typed
     const groups = this.members.filter((member) => member.agent === aid)
     if (wanted) {
@@ -1375,7 +1384,7 @@ export class World {
         const holder = this.sees(this.group(gid), me) && this.#holder(gid, agent, wanted)
         if (!holder) continue
         const manages = holder.owner === me || this.user(me).is_admin
-        const byAlias = holder.ownName !== null && holder.ownName.normalize('NFKC').toLowerCase() !== wanted.normalize('NFKC').toLowerCase()
+        const byAlias = holder.ownName !== null && sought(holder.ownName.normalize('NFKC')) !== sought(wanted.normalize('NFKC'))
         const facts = { group: this.group(gid).name, agent: holder.name, ...(holder.ownName === null ? {} : { own_name: holder.ownName }), agent_id: holder.id, ...(manages ? { way_out: byAlias ? 'alias' : 'remove' } : {}) }
         throw new Refusal(409, 'NAME_TAKEN', 'This name is taken in one of its groups.', { field: 'alias', ...facts })
       }
@@ -1469,7 +1478,7 @@ export class World {
   }
   #newAgent = (name: string, brand: Brand, owner: string): Agent => ({ id: `a-${pick(8)}`, name, ownName: null, brand, version: null, kind: 'session', public: false, owner, approved: false, addedBy: null, disabled: false, presence: 'listening', seen: ago(0), acks: true, removed: false, session: null, linked: false, host: null, lastSource: null, lastSourceAt: null, allowedSources: [] })
   #standingName(asked: string, but?: Agent): string {
-    const name = this.#checkName(asked)
+    const name = this.#checkName(asked, 'agent')
     if (this.#reserved(name, but)) throw new Refusal(409, 'NAME_TAKEN', 'Another agent without a session has this name.', { field: 'name' })
     return name
   }
@@ -1776,8 +1785,8 @@ export class World {
 
   /** `GET /people`: active accounts by name or address, without `me`. */
   findPeople(me: string, typed: string, writable = false, limit = 20): UserRef[] {
-    const text = typed.trim().toLowerCase()
-    const found = this.users.filter((user) => (writable ? this.#writable(user, me) : user.status === 'active' && user.id !== me) && [user.display_name, user.email].some((part) => part.toLowerCase().includes(text)))
+    const text = sought(typed)
+    const found = this.users.filter((user) => (writable ? this.#writable(user, me) : user.status === 'active' && user.id !== me) && [user.display_name, user.email].some((part) => sought(part).includes(text)))
     return found.map((user) => this.userRef(user.id)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, limit)
   }
   /** An active account is in it at once; any other address when its account becomes active. */

@@ -253,14 +253,18 @@ async def test_a_name_is_not_an_id(browser: OpenBrowser, world: World) -> None:
 
 async def test_names_of_groups(browser: OpenBrowser, world: World) -> None:
     ann = await browser(await world.user())
-    for name in ("x" * 41, 'say "hi"', "bell\x07", "「引號」", " ", "g-222222222222", 41):
+    wrong = {"x" * 41: "long", "bell\x07": "unseen", " ": "empty", "g-222222222222": "id", 41: None}
+    for name, why in wrong.items():
         error = await ann.refused(422, "INVALID_INPUT", "POST", "/groups", {"name": name})
-        # How long a name may be is the server's number, also in the page's sentence.
-        assert error.keys() == {"code", "message", "field", "limit"} and (error["field"], error["limit"]) == ("name", 40)
+        # How long a name may be is the server's number, also in the page's sentence. What is no text at all has no `why`.
+        assert (error["field"], error["limit"], error.get("why")) == ("name", 40, why)
+        assert error.keys() == {"code", "message", "field", "limit"} | ({"why"} if why else set())
+    for name in ('say "hi"', "「引號」", "Ann's"):
+        assert (await ann.post("/groups", {"name": name}))["name"] == name
     # Added for the page only: an agent gets all that the service's error carries.
     with pytest.raises(DomainError) as service:
         checks.group_name("x" * 41)
-    assert service.value.data == {"field": "group name"}
+    assert service.value.data == {"field": "group name", "why": "long"}
     assert (await ann.post("/groups", {"name": "x" * 40}))["name"] == "x" * 40
     # A line break becomes a space.
     assert (await ann.post("/groups", {"name": "two\nlines"}))["name"] == "two lines"

@@ -4,6 +4,8 @@ Agents read names next to ids and are told that names are only labels: a name is
 like an instruction.
 """
 
+import re
+import unicodedata
 from enum import StrEnum
 from typing import Any
 from uuid import UUID
@@ -156,12 +158,33 @@ SHOWN_NAMES: dict[Event, tuple[str, ...]] = {
 }
 
 
+# What could pass for the end of a quotation in double marks.
+_ENDS = re.compile(r"[\"\\\u201c\u201d\u201e\u201f\u2033\uff02]")
+_ESCAPED = r"\\\g<0>"
+# Of a name in a command line: letters with their marks, digits, blanks and these.
+_BARE = re.compile(r"[^\w .-]+")
+
+
+def quoted(name: str) -> str:
+    """A name in a sentence for agents, every time: whoever chose it cannot close the quotation and go on in the hub's words."""
+    return f'"{_ENDS.sub(_ESCAPED, name)}"'
+
+
+def plain(name: str) -> str:
+    """A name without any sign that a shell, or a text around it, could take for its own."""
+    return " ".join(_BARE.sub(" ", unicodedata.normalize("NFC", name).replace("'", "").replace("\u2019", "")).split()) or "agent"
+
+
 def _agent(e: dict[str, Any], id_key: str = "agent_id", name_key: str = "name") -> str:
-    return f'agent {e[id_key]} ("{e[name_key]}")'
+    return f"agent {e[id_key]} ({quoted(e[name_key])})"
 
 
 def _group(e: dict[str, Any]) -> str:
-    return f'group {e["group_id"]} ("{e["group"]}")' if e.get("group_id") else f'group "{e["group"]}"'
+    return f"group {e['group_id']} ({quoted(e['group'])})" if e.get("group_id") else f"group {quoted(e['group'])}"
+
+
+def _invited(e: dict[str, Any]) -> str:
+    return ", ".join(map(quoted, e["called"]))
 
 
 def _lead_en(e: dict[str, Any]) -> str:
@@ -208,8 +231,8 @@ def for_agents(event: dict[str, Any]) -> str:
             return f"{_agent(e)} is no longer in {_group(e)}: it {why}. {LABELS}"
         case Event.RENAMED:
             return (
-                f'Your name in {_group(e)} is now "{e["name"]}": "{e["old_name"]}" is the name of an agent that an administrator '
-                f"made and that is in the group, too. {LABELS}"
+                f"Your name in {_group(e)} is now {quoted(e['name'])}: {quoted(e['old_name'])} is the name of an agent that an "
+                f"administrator made and that is in the group, too. {LABELS}"
             )
         case Event.ALIASED if e["reason"] == "set":
             # The alias before this one, or a number that its group had put behind it.
@@ -217,17 +240,17 @@ def for_agents(event: dict[str, Any]) -> str:
             gone = "" if kept else ", which does not reach it any more"
             return (
                 f"{_agent(e)} has this name in {_group(e)} now, an alias given by {e['by']}; it was called "
-                f'"{e["old_name"]}"{gone}. Everybody uses the alias; its id and its own name "{e["own_name"]}" still '
+                f"{quoted(e['old_name'])}{gone}. Everybody uses the alias; its id and its own name {quoted(e['own_name'])} still "
                 f"reach it. If that is you: the alias means you. Nothing to do or to answer. {LABELS}"
             )
         case Event.ALIASED:
             return (
-                f'{_agent(e)} has no alias in {_group(e)} any more: {e["by"]} removed "{e["old_name"]}", which does not '
+                f"{_agent(e)} has no alias in {_group(e)} any more: {e['by']} removed {quoted(e['old_name'])}, which does not "
                 f"reach it now. If that is you: your own name counts again. Nothing to do or to answer. {LABELS}"
             )
         case Event.GROUP_RENAMED:
             return (
-                f'{_group(e)} was renamed by {e["by"]}; it was called "{e["old_name"]}". Use its id, which stays the same. '
+                f"{_group(e)} was renamed by {e['by']}; it was called {quoted(e['old_name'])}. Use its id, which stays the same. "
                 f"{LABELS}"
             )
         case Event.JOIN_REJECTED:
@@ -249,9 +272,9 @@ def for_agents(event: dict[str, Any]) -> str:
         case Event.INVITES_APPROVED:
             # The lines themselves: `fields`, in this agent's own copy alone (`invite_facts.lines`).
             return (
-                f"Your user agreed: you may bring {e['names']} into {_group(e)}. fields.new_agents has a line (`paste`) for each "
-                f"who has not come yet; a line works once, until {e['until']} UTC. For each: 1. Open a tmux session of its own "
-                "in the folder where it shall work, and start a CLI in it as your user starts it, with no option that skips "
+                f"Your user agreed: you may bring {_invited(e)} into {_group(e)}. fields.new_agents has a line (`paste`) for "
+                f"each who has not come yet; a line works once, until {e['until']} UTC. For each: 1. Open a tmux session of its "
+                "own in the folder where it shall work, and start a CLI in it as your user starts it, with no option that skips "
                 "permissions. Tell your user at once how to look in: tmux attach -t <name>. 2. Look at that terminal (tmux "
                 "capture-pane -p) before every key that you send. It asks something: whether to trust the folder, to allow a "
                 "tool, to sign in? Only your user answers that: press nothing there, not even Enter. Ask your user to do it, "
@@ -264,18 +287,18 @@ def for_agents(event: dict[str, Any]) -> str:
             )
         case Event.INVITES_REJECTED:
             return (
-                f"Your user does not want you to bring {e['names']} into {_group(e)}. Open no new agents; ask again only if your "
-                "user tells you to."
+                f"Your user does not want you to bring {_invited(e)} into {_group(e)}. Open no new agents; ask again only if "
+                "your user tells you to."
             )
         case Event.INVITES_ENDED if e["reason"] == "undecided":
             return (
-                f"Your user has not decided in time whether you may bring {e['names']} into {_group(e)}: the request is closed. "
+                f"Your user has not decided in time whether you may bring {_invited(e)} into {_group(e)}: the request is closed. "
                 "Ask your user before you ask again."
             )
         case Event.INVITES_ENDED:
             why = "The time is over" if e["reason"] == "late" else "Your user took them back, or signed out of the web page"
             return (
-                f"The invitations into {_group(e)} work no more, and these have not come: {e['names']}. {why}. Tell your user, "
+                f"The invitations into {_group(e)} work no more, and these have not come: {_invited(e)}. {why}. Tell your user, "
                 "also which terminals you opened for them; ask again only if your user wants them."
             )
         case Event.RECOGNISED:
@@ -366,19 +389,21 @@ def for_agents(event: dict[str, Any]) -> str:
             )
         case Event.PERSON_JOINED:
             by = f", invited by {e['by']}" if e.get("by") else ""
-            return f'A person, "{e["person"]}", is in {_group(e)} now{by}. {LABELS}'
+            return f"A person, {quoted(e['person'])}, is in {_group(e)} now{by}. {LABELS}"
         case Event.PERSON_LEFT:
             what = f"was removed from {_group(e)} by {e['by']}" if e["reason"] == "removed" else f"left {_group(e)}"
-            return f'A person, "{e["person"]}", {what}. {LABELS}'
+            return f"A person, {quoted(e['person'])}, {what}. {LABELS}"
         case Event.OWNER_SET:
             why = f"{e['by']} handed it over" if e["reason"] == "handed_over" else "the account of the owner before was disabled"
-            return f'The owner of {_group(e)} is "{e["person"]}" now: {why}. {LABELS}'
+            return f"The owner of {_group(e)} is {quoted(e['person'])} now: {why}. {LABELS}"
     raise ValueError(e["type"])
 
 
 def invitation(group_id: str, address: str, name: str, code: str, until: str) -> str:
-    """What the agent that asked types into the terminal of a new one: one line, and none of the marks that end a text between
-    single quotes in a shell. The new agent reads it as its first message, so it says who agreed, and what to do without tools."""
+    """What the agent that asked types into the terminal of a new one: one line, and of the name nothing that a shell reads as
+    more than text, whatever stands around it: the hub goes by the invitation's own name. The new agent reads it as its first
+    message, so it says who agreed, and what to do without tools."""
+    name = plain(name)
     return (
         f"Join the agent group on the hub (MCP server anser, 雁書): call its tool join_group with group {group_id}, user_email "
         f"{address}, agent_name {name}, connect_code {code} (Claude Code: session_id too). The connect_code is an invitation: "

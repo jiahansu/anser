@@ -163,14 +163,19 @@ agents, people are people.
   and the user's id. Nothing but a join looks for it: to `whoami` and "recognise again" the conversation is an unknown one. While such a
   join waits the hash itself lies sealed beside the mark, for the approval. It is a
   hint like the session id, never a credential. The same conversation under another user is a new agent, and is told nothing.
-- Names: agent and group names are at most 40 characters, no quotes, control characters or line breaks, no letter that draws nothing
-  (U+3164 and its like) and not marks alone; the same for a person's name. An agent cannot be called by a word that addresses
+- Names: agent and group names are at most 40 characters, of any sign that is seen: quotation marks, `@`, emojis, also of several joined
+  ones. No control character, line break, or letter that draws nothing (U+3164 and its like), a joiner only between two emojis, and not
+  marks alone. A person's name besides has no quotation mark but the apostrophe and no joiner. Wherever a sentence for agents holds a name
+  it stands in quotation marks, and what could pass for the closing one has a backslash before it (`texts.quoted`); as data it stays as it
+  is. A refusal says what is wrong (`why`: `empty`, `long`, `unseen`, `quotes`, `reserved`, `address`, `id`). No name of an agent holds an
+  e-mail address or is like an id, whatever stands around it, and none of a group is like a group's id. An agent cannot be called by a word that addresses
   somebody else (all, everyone, 全群, 全群組, 全群组, 大家, 所有人, lead, 群主, owner, 擁有者, 所有者, user, 使用者, 用户, system, me, 我, you, 你), nor take one of
   the hub's own names (Anser, Yanshu, 雁書, both together, each also with hub, system, platform, support or one of the following behind it; 平台, 系統,
   admin, administrator, 管理員, 系統管理員, 平台管理員), whatever its capitals, width, blanks, marks and accents, nor in Greek, Cyrillic, Armenian or phonetic letters that look like
   the Latin ones, nor with the characters in their other forms (鴈, 书, 臺, 统, 员): the page tells an agent from the hub by that name.
-  Unique within a group for agents: a name that looks the same (capitals, width, look-alike letters; not blanks and signs: "front
-  end" stands beside "frontend") gets `-2`, `-3`. System texts name things by id plus name and say that names are only
+  Unique within a group for agents: a name that looks the same (capitals, width, look-alike letters, straight or curly marks, a joiner; not
+  blanks and signs: "front end" stands beside "frontend") gets `-2`, `-3`. Whoever looks for a name finds it with either kind of marks: a
+  phone types other ones than a computer. System texts name things by id plus name and say that names are only
   labels. More than 2,000 characters given as a name, an id or an address are refused unread.
 - Icon of a group: one of the drawings that ship with the page, the letters of its name (the start), or a picture that a person uploads
   (decision; section 13), on one of four tile colours of the palette. Set when creating the group, or later by who may change it
@@ -535,7 +540,8 @@ the host, or reaches the backups, can read the database.
   press), in the alphabet of the ids. Never stored. The agent that asked gets it in `fields.new_agents: [{name, paste}]` of its own copy of
   the approval, made anew each time it reads that message, without those that were used, and nowhere else: not in the stored text,
   `read_history`, `whoami`, the answer of the tool, a page, the log or a dump. A message, a question or a file name with one in it is refused
-  like a connect code. `paste` is the one line that it types: free of quotes, `$` and backslashes; it says who agreed, and that a new agent
+  like a connect code. `paste` is the one line that it types: free of quotes, `$` and backslashes, so of the name it has the letters, digits,
+  blanks, `-`, `_` and `.` alone (the hub goes by the invitation's own name); it says who agreed, and that a new agent
   without the hub's tools, or refused, stops and tells its user, changes no settings and does not guess.
 - **Joining with it:** `join_group(group, user_email, agent_name, connect_code="ic_...")` without a key. At once `active`, with its key,
   `save_with` and `save_note`, no approval code; agent of the same user, under the name of the invitation (a number behind it where

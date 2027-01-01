@@ -436,8 +436,8 @@ export default {
         await box.getByRole("button", { name: "Create", exact: true }).click();
         const answer = await refused;
         const error = (await answer.json()).error;
-        equal([answer.status(), error.code, error.field, error.limit], [422, "INVALID_INPUT", "name", 40], "the answer for a name that looks like a group ID");
-        await expect(box.getByRole("alert")).toHaveText("This name cannot be used. At most 40 characters, not empty, no quotation marks, line breaks or invisible characters, and not a reserved word.");
+        equal([answer.status(), error.code, error.field, error.limit, error.why], [422, "INVALID_INPUT", "name", 40, "id"], "the answer for a name that looks like a group ID");
+        await expect(box.getByRole("alert")).toHaveText("A name cannot look like an ID.");
         assert(error.message !== (await box.getByRole("alert").innerText()), `the hub's own sentence is another one: ${error.message}`);
         await noChinese(page, OTHERS);
         await box.getByRole("button", { name: "Cancel" }).click();

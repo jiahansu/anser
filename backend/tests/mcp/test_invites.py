@@ -157,7 +157,8 @@ async def test_what_the_tool_refuses(world: World, url: str, http: httpx2.AsyncC
 def test_what_an_approval_says() -> None:
     """What the user alone may answer, and what to do where something is in the way, stands where the terminals are opened."""
     event = {
-        "type": core_texts.Event.INVITES_APPROVED, "group": "Alpha", "group_id": "g-1", "names": "tests, docs", "until": "10:15",
+        "type": core_texts.Event.INVITES_APPROVED, "group": "Alpha", "group_id": "g-1", "called": ["tests", "docs"],
+        "until": "10:15",
         "name": "dev", "agent_id": "a-1", "by": "Ann",
     }  # fmt: skip
     told = core_texts.for_agents(event)

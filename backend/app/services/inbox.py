@@ -35,7 +35,7 @@ from app.models import (
     Question,
     User,
 )
-from app.services import access, announcements, directory, file_facts, forms, invite_facts, leads, receipts, replies
+from app.services import access, announcements, checks, directory, file_facts, forms, invite_facts, leads, receipts, replies
 from app.services.access import LOUD_OFFERS
 from app.services.announcements import Announcement
 from app.services.origin import Origin, origin_of, target_of
@@ -244,7 +244,8 @@ async def had_name(session: AsyncSession, agent_id: UUID, group_id: UUID, name: 
         .order_by(Delivery.inbox_no)
     )
     lines = [event for event in await session.scalars(query) if event]
-    return list(dict.fromkeys(line["agent_id"] for line in lines if line["old_name"].lower() == name.lower()))
+    wanted = checks.look(name)
+    return list(dict.fromkeys(line["agent_id"] for line in lines if checks.look(line["old_name"]) == wanted))
 
 
 async def unread(session: AsyncSession, agent_id: UUID, *, but: Sequence[int] = ()) -> Unread:

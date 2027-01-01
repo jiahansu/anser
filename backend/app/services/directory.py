@@ -9,6 +9,7 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, and_, case, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from app.models import Agent, AgentKind, Group, Membership, MemberStatus, Message, OpLog, Presence, RequestKind, User, UserStatus
 from app.services import access, checks, groups, identity, names, presence
@@ -264,18 +265,22 @@ async def list_agents(
         query = query.where(Agent.disabled_at.is_(None))
         if not ended:
             query = query.where(_live())
-    if text := checks.repair(text).strip():
+    if text := checks.straight(checks.repair(text).strip()):
+
+        def holds(column: InstrumentedAttribute[str] | InstrumentedAttribute[str | None]) -> ColumnElement[bool]:
+            return names.spelled(column).icontains(text, autoescape=True)
+
         named = select(Membership.agent_id).where(
             Membership.group_id.in_(access.visible_groups(viewer)),
-            or_(Membership.name.icontains(text, autoescape=True), Membership.own_name.icontains(text, autoescape=True)),
+            or_(holds(Membership.name), holds(Membership.own_name)),
         )
         query = query.where(
             or_(
-                Agent.name.icontains(text, autoescape=True),
-                Agent.own_name.icontains(text, autoescape=True),
+                holds(Agent.name),
+                holds(Agent.own_name),
                 Agent.id.in_(named),
                 Agent.public_id == text.lower(),
-                User.display_name.icontains(text, autoescape=True),
+                holds(User.display_name),
                 User.email.icontains(text, autoescape=True),
             )
         )

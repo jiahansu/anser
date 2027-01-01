@@ -9,6 +9,7 @@ import type { Face } from '../lib/faces.ts'
 import { preview, todoCount } from '../lib/format.ts'
 import type { GroupLook } from '../lib/groupLook.ts'
 import { current, sightChanged } from '../lib/lost.ts'
+import { sought } from '../lib/sought.ts'
 import { useDirectory } from './directory.ts'
 import { useThreads } from './threads.ts'
 
@@ -93,7 +94,7 @@ export const useChats = defineStore('chats', () => {
 
   const count = computed(() => (todo.value ? todoCount(todo.value) : (chats.value?.todo_count ?? 0)))
 
-  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+  const same = (a: string, b: string) => sought(a) === sought(b)
   /** Duplicate names are allowed: the end of the id tells such groups apart. Empty when the name is the only one. */
   function twin(group: { id: string; name: string }): string {
     return chats.value?.groups.some((other) => other.id !== group.id && same(other.name, group.name)) ? group.id.slice(-4) : ''

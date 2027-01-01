@@ -75,8 +75,10 @@ def t12_1() -> str:
     eq((detail["name"], detail["members"]), (name, []), "GET /groups/{gid} with its members")
     twin = bob().do("POST", "/groups", {"name": name}, 201)
     expect(twin["id"] != made["id"], "two groups may have the same name: the id tells them apart")
-    for wrong in ("x" * 41, 'has "quotes"', "  ", "g-234567892345", "bell\x07"):
-        eq(ann().refused("POST", "/groups", {"name": wrong}, 422, "INVALID_INPUT").get("field"), "name", f"name {wrong!r}")
+    for wrong, why in (("x" * 41, "long"), ("  ", "empty"), ("「g-234567892345」", "id"), ("bell\x07", "unseen")):
+        refusal = ann().refused("POST", "/groups", {"name": wrong}, 422, "INVALID_INPUT")
+        eq((refusal.get("field"), refusal.get("why")), ("name", why), f"name {wrong!r}")
+    eq(ann().do("POST", "/groups", {"name": 'has "quotes"'}, 201)["name"], 'has "quotes"', "any sign that is seen")
     ann().refused("POST", "/groups", {"name": "x", "paused": True}, 422, "INVALID_INPUT")
     ann().refused("GET", "/groups/g-234567892345", None, 404, "GROUP_NOT_FOUND")
     ann().refused("GET", "/groups/not-an-id", None, 404, "GROUP_NOT_FOUND")
@@ -719,7 +721,7 @@ def t12_13() -> str:
         "an empty group; the agent's own groups unchanged",
     )
     eq(ann().get(f"/ops?group={gid}&action=group_created")["items"][0]["actor"]["id"], writer.id, "logged as the agent's doing")
-    writer.refused("INVALID_INPUT", "create_group", group_name='with "quotes"')
+    writer.refused("INVALID_INPUT", "create_group", group_name="bell\x07")
     writer.refused("INVALID_INPUT", "create_group", group_name="x" * 41)
     eq([ann().get(f"/groups/{gid}")[key] for key in ("public", "owner")], [False, ann().get(f"/groups/{group()['id']}")["owner"]], "private, and its user's")
     asking = Agent("claude", tasks=False).call("join_group", group=gid, user_email=ann().email, agent_name="asking")

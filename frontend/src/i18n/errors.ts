@@ -8,8 +8,8 @@ const count = (value: unknown): number | null => (typeof value === 'number' && N
 /** A number with its thousands apart, as the language in use writes it. */
 const grouped = (value: number) => new Intl.NumberFormat(LANGUAGES[locale.value].numbers).format(value)
 
-/** The fields that hold a name: their sentence states how long one may be. */
-const NAMES = { name: 'errors.INVALID_INPUT.name', display_name: 'errors.INVALID_INPUT.display_name', alias: 'errors.INVALID_INPUT.alias' } as const
+/** The fields that hold a name: `why` says what is wrong with it. */
+const NAMES = ['name', 'display_name', 'alias']
 
 /** The text of a code this version knows. Undefined: none, or the answer lacks a fact that its sentence names. */
 function worded(code: string, facts: Facts): string | undefined {
@@ -17,9 +17,11 @@ function worded(code: string, facts: Facts): string | undefined {
   switch (code) {
     case 'INVALID_INPUT': {
       const field = String(facts.field ?? '')
-      const limit = count(facts.limit)
-      // Only a name has a length to state: without the server's number, the general sentence.
-      if (Object.hasOwn(NAMES, field)) return limit === null ? t('errors.INVALID_INPUT.other') : t(NAMES[field as keyof typeof NAMES], { limit })
+      if (NAMES.includes(field)) {
+        const [why, limit] = [String(facts.why ?? ''), count(facts.limit)]
+        if (why === 'long') return limit === null ? t('errors.INVALID_INPUT.name.other') : t('errors.INVALID_INPUT.name.long', { limit })
+        return (/^[a-z_]+$/.test(why) && tCode('errors.INVALID_INPUT.name', why)) || t('errors.INVALID_INPUT.name.other')
+      }
       // A field as the request body names it: one word, or it is none the page knows.
       return (/^[a-z_]+$/.test(field) && tCode('errors.INVALID_INPUT', field)) || t('errors.INVALID_INPUT.other')
     }

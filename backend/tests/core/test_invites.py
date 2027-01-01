@@ -104,7 +104,7 @@ async def test_one_press_brings_them_all_in(world: World, ann: User, group: Grou
 
     await world.do(invites.approve, ann.id, view.request.id)
     [told] = (await world.take(dev)).items
-    assert told.kind == "system" and told.group_id is None and "tests, docs" in told.text and "tmux" in told.text
+    assert told.kind == "system" and told.group_id is None and '"tests", "docs"' in told.text and "tmux" in told.text
     assert "Only your user answers that" in told.text and not CODE.search(told.text)
     given = told.fields["new_agents"]
     assert [one["name"] for one in given] == ["tests", "docs"]
@@ -239,14 +239,14 @@ async def test_nobody_decided(world: World, fake_clock: FakeClock, ann: User, gr
     second = await ask(world, dev, group, "other")
     assert second.request.id != view.request.id and await status_of(world, view) == InviteStatus.EXPIRED
     [said] = await events_of(world, dev)
-    assert "has not decided in time" in said and "tests, docs" in said
+    assert "has not decided in time" in said and '"tests", "docs"' in said
 
 
 async def test_a_no(world: World, ann: User, group: Group, dev: TestAgent) -> None:
     view = await ask(world, dev, group)
     await world.do(invites.reject, ann.id, view.request.id)
     [said] = await events_of(world, dev)
-    assert "does not want you to bring tests, docs" in said and await lines_of(world, dev) == {}
+    assert 'does not want you to bring "tests", "docs"' in said and await lines_of(world, dev) == {}
     for act in (invites.approve, invites.reject, invites.withdraw):
         async with refused(Code.JOIN_CLOSED):
             await world.do(act, ann.id, view.request.id)

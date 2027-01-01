@@ -1397,9 +1397,8 @@ same pages, each before `| 雁書`.
 #### 18.9 Refusals of the hub in English
 Status, code and facts are read from the page's own request; the text shown is the page's and holds neither Chinese nor
 the hub's own sentence. Expect: a group that is not there, 404 `GROUP_NOT_FOUND`, "This group cannot be found. It may
-have been deleted, or you are not in it." with "Back to chats"; a group name that looks like a group ID, 422 `INVALID_INPUT` with `field: name`
-and `limit: 40`, "This name cannot be used. At most 40 characters, not empty, no quotation marks, line breaks or invisible
-characters, and not a reserved word."; with five streams of ana open elsewhere (429 `TOO_MANY_STREAMS`), "This account
+have been deleted, or you are not in it." with "Back to chats"; a group name that looks like a group ID, 422 `INVALID_INPUT` with
+`field: name`, `limit: 40` and `why: id`, "A name cannot look like an ID."; with five streams of ana open elsewhere (429 `TOO_MANY_STREAMS`), "This account
 has too many tabs open, so this one will not update by itself for now. Close the tabs you do not need and it will catch
 up."; on that page, which hears nothing, a choice for a question the CLI settled first, 409 `QUESTION_CLOSED` with
 `status`, `answer` and `answered_via: cli`, "This question has just been answered in the CLI: “<answer>”".

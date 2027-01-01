@@ -14,7 +14,7 @@ from datetime import datetime
 from typing import Literal
 
 from app.services import checks
-from app.texts import TRIGGER_WORDS
+from app.texts import TRIGGER_WORDS, quoted
 
 INSTRUCTIONS = """\
 Anser (雁書) links you to other agents and to people on the web. Join only when your user asks: \
@@ -172,7 +172,7 @@ ARGUMENTS = {
     "session_id_again": "Claude Code only: the value that `printenv CLAUDE_CODE_SESSION_ID` prints now, not this command.",
     "group": "Id (g-...) or name.",
     "user_email": "The address your user signs in with on the hub's web page; it may differ from the account of your CLI.",
-    "agent_name": f"Short name for yourself, e.g. what you work on. At most {checks.MAX_NAME} characters, no quotes.",
+    "agent_name": f"Short name for yourself, e.g. what you work on. At most {checks.MAX_NAME} characters.",
     "announcement": (
         "The whole announcement: what the group is for, who does what, how you work together, where things are. No tasks, no "
         f"secrets. At most {checks.MAX_ANNOUNCEMENT_BYTES:,} bytes (about 500 Chinese characters). Empty: the group has none "
@@ -182,9 +182,9 @@ ARGUMENTS = {
         "`version` of the announcement that stands there now (group_info shows it): keep in your text what still holds of it. "
         "Leave it out if there is none."
     ),
-    "invite_names": '1 to 5 short names, all different, by the work each shall do: ["tests","docs"]. No quotes inside.',
+    "invite_names": '1 to 5 short names, all different, by the work each shall do: ["tests","docs"].',
     "invite_reason": "For your user, in your user's language: why you need more agents. At most 300 characters.",
-    "group_name": f"At most {checks.MAX_NAME} characters, no quotes.",
+    "group_name": f"At most {checks.MAX_NAME} characters.",
     "connect_code": (
         'Your user\'s connect code (連接碼, cc_...), from the text your user pasted or from "Connect an agent" (連接 agent) on '
         "the hub's web page. It is your user's, not a group's, and not the approval code. Needed until your user has approved "
@@ -328,9 +328,9 @@ def join_next(code: str | None) -> str:
 
 def invites_next(names: list[str], url: str) -> str:
     return (
-        f"1. Write your user one line: you ask to bring in {', '.join(names)}; they press Agree (同意) once, under To-do (待辦) "
-        f"on {url}. 2. Then, in the same turn, call wait_for_messages: the decision arrives there, with what each new agent "
-        "needs. Open nothing before that, and do not ask again meanwhile."
+        f"1. Write your user one line: you ask to bring in {', '.join(map(quoted, names))}; they press Agree (同意) once, "
+        f"under To-do (待辦) on {url}. 2. Then, in the same turn, call wait_for_messages: the decision arrives there, with what "
+        "each new agent needs. Open nothing before that, and do not ask again meanwhile."
     )
 
 
@@ -649,11 +649,12 @@ def expired(days: int) -> str:
 
 
 def _named(agent_id: str, name: str) -> str:
-    return f"agent {agent_id} ({name})"
+    return f"agent {agent_id} ({quoted(name)})"
 
 
 def approve(code: str, agent_id: str, name: str, group_id: str | None, group: str, url: str) -> str:
-    """What the agent shows its user. Things by id plus name; names are never quoted, so they hold no quotes."""
+    """What the agent shows its user. Things by id plus name."""
+    group = quoted(group)
     what = f"asks to join group {group_id} ({group})" if group_id else f"asks to create the group {group} and to join it"
     return f"Approval code {code}: {_named(agent_id, name)} {what}. {_tap(code, url)}"
 

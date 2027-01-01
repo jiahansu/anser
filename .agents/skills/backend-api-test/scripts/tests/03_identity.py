@@ -421,9 +421,11 @@ def t3_10() -> str:
     gid, user = group()["id"], ann()
     for wrong in (
         "x" * 41,
-        'say "hi"',
-        "「name」",
         "bell\x07",
+        "a\u200db",
+        "'all'",
+        "「全群」",
+        "for someone@example.com",
         "all",
         "Lead",
         "user",
@@ -467,8 +469,14 @@ def t3_10() -> str:
     public = hub.name("m03-public")
     hub.admin().do("POST", "/admin/standing-agents", {"name": public, "brand": "hermes", "public": True}, 201)
     eq(mcp.member(user, gid, f"{public}.").name, f"{public}.-2", "a public agent's name with a dot behind it")
-    for fine in ("Δ team", "\U0001f6e0\ufe0f Build"):
-        eq(mcp.member(user, gid, fine).name, fine, "other letters and emojis are names like any other")
+    for fine in ("Δ team", "\U0001f6e0\ufe0f Build", "「name」", "a@b", "\U0001f468\u200d\U0001f4bb"):
+        eq(mcp.member(user, gid, fine).name, fine, "other letters, signs and emojis are names like any other")
+    anns = mcp.member(user, gid, "Ann's")
+    eq(mcp.member(user, gid, "Ann\u2019s").name, "Ann\u2019s-2", "the apostrophe of a phone makes no other name")
+    quoted = mcp.member(user, gid, 'say "hi"')
+    eq(quoted.ok("send_message", to="ann\u2019s", group=gid, text="with the other apostrophe")["to"]["id"], anns.id, "and finds it")
+    told = [m["text"] for m in anns.ok("check_messages")["messages"] if m["from"]["type"] == "system" and quoted.id in m["text"]]
+    expect(told and f'{quoted.id} ("say \\"hi\\"")' in told[0], f"in a sentence its own marks are marked: {told}")
     user.refused("POST", "/groups", {"name": "\u3164"}, 422, "INVALID_INPUT")
     spaced = mcp.member(user, gid, "  two   words \n")
     eq(spaced.name, "two words", "blanks and line breaks are tidied")

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import Code, DomainError
 from app.models import ActorType, Agent, AgentKind, Group, Message, User, UserIdentity, UserStatus
-from app.services import access, checks, leads
+from app.services import access, checks, leads, names
 
 
 def is_person(to: str) -> bool:
@@ -21,9 +21,11 @@ async def find(session: AsyncSession, user_id: UUID, text: str = "", *, writable
     query = select(User).where(User.status == UserStatus.ACTIVE, User.id != user_id)
     if writable:
         query = query.where(access.writes_to(access.Person(user_id)))
-    if text := checks.repair(text).strip():
+    if text := checks.straight(checks.repair(text).strip()):
         signs_in = select(UserIdentity.user_id).where(or_(UserIdentity.email == text.lower(), UserIdentity.upn == text.lower()))
-        named = or_(User.display_name.icontains(text, autoescape=True), User.email.icontains(text, autoescape=True))
+        named = or_(
+            names.spelled(User.display_name).icontains(text, autoescape=True), User.email.icontains(text, autoescape=True)
+        )
         query = query.where(or_(named, User.id.in_(signs_in)))
     return list(await session.scalars(query.order_by(func.lower(User.display_name), User.id).limit(limit)))
 

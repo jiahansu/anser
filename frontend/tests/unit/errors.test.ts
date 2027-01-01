@@ -15,8 +15,6 @@ import { fakeFetch, Reply } from './samples.ts'
 type Facts = Record<string, unknown>
 /** The server's own sentence: what a page must not show for a code it knows. */
 const SERVER = 'English from the server.'
-const NAME_ZH = '最多 40 個字，不能空白，不能有引號、換行或看不見的字元，也不能是保留字。'
-const NAME_EN = 'At most 40 characters, not empty, no quotation marks, line breaks or invisible characters, and not a reserved word.'
 
 /** Code, facts, zh-TW, English. Every code at least once; a code with several sentences once for each. */
 const CASES: [string, Facts, string, string][] = [
@@ -47,12 +45,24 @@ const CASES: [string, Facts, string, string][] = [
     '不能用這個目的地：可能已經在主機上移除了，或只供還原。',
     'This destination cannot be used. It may have been removed on the host, or it is for restoring only.',
   ],
-  ['INVALID_INPUT', { field: 'name', limit: 40 }, `這個名稱不能用。${NAME_ZH}`, `This name cannot be used. ${NAME_EN}`],
-  ['INVALID_INPUT', { field: 'display_name', limit: 40 }, `這個顯示名稱不能用。${NAME_ZH}`, `This display name cannot be used. ${NAME_EN}`],
-  ['INVALID_INPUT', { field: 'alias', limit: 40 }, `這個別名不能用。${NAME_ZH}`, `This alias cannot be used. ${NAME_EN}`],
-  // A field the page has no sentence for, a name without the server's number, and no field at all.
+  ['INVALID_INPUT', { field: 'name', limit: 40, why: 'empty' }, '請填名稱。', 'Enter a name.'],
+  ['INVALID_INPUT', { field: 'name', limit: 40, why: 'long' }, '名稱太長了，最多 40 個字。', 'This name is too long. The limit is 40 characters.'],
+  ['INVALID_INPUT', { field: 'alias', limit: 40, why: 'unseen' }, '名稱裡有看不見的字元，請整個重打一次。', 'This name has characters that cannot be seen. Type it again.'],
+  ['INVALID_INPUT', { field: 'display_name', limit: 40, why: 'quotes' }, '名稱不能有引號。', 'A name cannot have quotation marks.'],
+  [
+    'INVALID_INPUT',
+    { field: 'alias', limit: 40, why: 'reserved' },
+    '這個詞指的是平台或收件人，不能當作名稱。請換一個。',
+    'This word cannot be a name: it means the platform or a receiver. Choose another.',
+  ],
+  ['INVALID_INPUT', { field: 'name', limit: 40, why: 'address' }, '名稱裡不能有 e-mail 位址。', 'A name cannot have an email address in it.'],
+  ['INVALID_INPUT', { field: 'name', limit: 40, why: 'id' }, '名稱不能和 ID 長得一樣。', 'A name cannot look like an ID.'],
+  // A reason of a later version, and one without the server's number.
+  ['INVALID_INPUT', { field: 'name', limit: 40, why: 'later' }, '這個名稱不能用。', 'This name cannot be used.'],
+  ['INVALID_INPUT', { field: 'name', why: 'long' }, '這個名稱不能用。', 'This name cannot be used.'],
+  ['INVALID_INPUT', { field: 'name' }, '這個名稱不能用。', 'This name cannot be used.'],
+  // A field the page has no sentence for, and no field at all.
   ['INVALID_INPUT', { field: 'code' }, '這個內容不能用。', 'This value cannot be used.'],
-  ['INVALID_INPUT', { field: 'name' }, '這個內容不能用。', 'This value cannot be used.'],
   ['INVALID_INPUT', {}, '這個內容不能用。', 'This value cannot be used.'],
   ['INVALID_INPUT', { field: 'name.x' }, '這個內容不能用。', 'This value cannot be used.'],
   ['TOO_LONG', { limit: 7500 }, '內容太長了，最多 7,500 位元組（約 2,500 個中文字）。請分成幾則傳送。', 'This is too long. The limit is 7,500 bytes (a letter takes one byte; about 2,500 Chinese characters). Split it into several messages.'],

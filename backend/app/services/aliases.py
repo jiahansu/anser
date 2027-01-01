@@ -18,7 +18,7 @@ from app.models import Agent, AgentKind, Group, Membership, MemberStatus, User
 from app.services import access, checks, groups, joins, limits, members, names, oplog, post
 from app.services.oplog import Action
 from app.settings import get_settings
-from app.texts import Event
+from app.texts import Event, quoted
 
 _HOUR = timedelta(hours=1)
 
@@ -132,7 +132,7 @@ async def _taken(session: AsyncSession, user: User, group: str, holder: names.Ho
             facts["way_out"] = "alias" if holder.by_alias else "remove"
     return DomainError(
         Code.NAME_TAKEN,
-        f'In group "{group}" this name belongs to agent "{holder.name}". Choose another.',
+        f"In group {quoted(group)} this name belongs to agent {quoted(holder.name)}. Choose another.",
         field="alias",
         **facts,
     )

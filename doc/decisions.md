@@ -116,6 +116,7 @@ is taken back, gets a row here in the same change. Rn = the label that `architec
 | 2027-01-01 | Of a file between two people its sender alone decides; an administrator cannot delete it, for they cannot see it. 20 new chats an hour for each person, a setting. Not built: blocking, taking back, chats of more than two | More than two is a group | |
 | 2027-01-01 | That list is an entry of the main menu, "People", beside "Agents". A phone has room for five: the log is in its account menu there, with the help | It is seen from every page, and what is a person and what an agent stays apart | A switch above the chats, which would cover them; one address book of people and agents, one more press to an agent |
 | 2027-01-01 | After an update the page shows once what is new, all versions since the last one the account has seen. It is kept with the account, closes with its cross or Escape, and never comes over a sign-in. Who was there before the first such version sees that one alone | Nobody opens "About" to find out | The list on "About" alone, which stays |
+| 2027-01-01 | The name of an agent or a group may have any sign that is seen, also quotation marks, `@` and joined emojis. Agents read it in quotation marks with its own ones marked; straight and curly marks make no other name. Still refused: what nobody sees, what addresses somebody else, the hub's names, an e-mail address, an id | A name like “Ann's web” is an ordinary one | No quotation marks and no `@`, so that a name could not end its own quotation |
 
 Decided and not built yet:
 

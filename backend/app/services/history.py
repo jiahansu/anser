@@ -36,7 +36,7 @@ from app.models import (
     User,
     UserStatus,
 )
-from app.services import access, checks, file_facts, forms, groups, identity, inbox, leads, people, replies
+from app.services import access, checks, file_facts, forms, groups, identity, inbox, leads, names, people, replies
 from app.services.origin import Origin, origin_of, target_of
 
 MAX_PAGE = 200
@@ -249,8 +249,10 @@ def _names(text: str) -> ColumnElement[bool]:
     for event, keys in texts.SHOWN_NAMES.items():
         for key in keys:
             by_key.setdefault(key, []).append(str(event))
+    straight = checks.straight(text)
     held: list[ColumnElement[bool]] = [
-        and_(kind.in_(kinds), Message.event[key].astext.icontains(text, autoescape=True)) for key, kinds in by_key.items()
+        and_(kind.in_(kinds), names.spelled(Message.event[key].astext).icontains(straight, autoescape=True))
+        for key, kinds in by_key.items()
     ]
     return or_(*held)
 

@@ -7,6 +7,7 @@ import { api } from '../api/index.ts'
 import type { GroupDetail, UserRef } from '../api/types.ts'
 import { t } from '../i18n/index.ts'
 import { faced } from '../lib/faces.ts'
+import { sought } from '../lib/sought.ts'
 import { useSession } from '../stores/session.ts'
 import ActionRow from './ActionRow.ts'
 import AppAvatar from './AppAvatar.vue'
@@ -24,7 +25,7 @@ const props = defineProps<{ group: GroupDetail }>()
 const emit = defineEmits<{ invited: [] }>()
 const session = useSession()
 const typed = ref('')
-const needle = computed(() => typed.value.trim().toLowerCase())
+const needle = computed(() => sought(typed.value))
 /** What the hub found, and for which text: while somebody types, the rows before stay. */
 const found = ref<{ asked: string; users: UserRef[] }>({ asked: '', users: [] })
 const error = ref('')
@@ -44,7 +45,7 @@ const waiting = computed(() => (props.group.invited ?? []).some((one) => one.ema
 /** The hub leaves out whoever asks. */
 const own = computed(() => needle.value === session.me?.email.toLowerCase())
 /** Found by neither name nor e-mail: then by the address this person signs in with, which is what was typed. */
-const byAddress = (user: UserRef) => user.email.toLowerCase() === needle.value || ![user.name, user.email].some((text) => text.toLowerCase().includes(needle.value))
+const byAddress = (user: UserRef) => user.email.toLowerCase() === needle.value || ![user.name, user.email].some((text) => sought(text).includes(needle.value))
 /** A whole address that nobody here has. */
 const stranger = computed(() => settled.value && !waiting.value && !own.value && ADDRESS.test(needle.value) && !found.value.users.some(byAddress))
 

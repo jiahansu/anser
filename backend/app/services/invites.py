@@ -36,7 +36,7 @@ from app.services.joins import JoinResult
 from app.services.oplog import Action
 from app.services.post import Chat
 from app.settings import get_settings
-from app.texts import Event
+from app.texts import Event, quoted
 
 MAX_AGENTS = 5
 MAX_REASON = 300
@@ -121,7 +121,7 @@ def _reason(value: str) -> str:
 
 def _one_at_a_time(view: InviteView) -> DomainError:
     until = f"{view.request.expires_at:%H:%M} UTC"
-    asked = ", ".join(one.invite.name for one in view.invited)
+    asked = ", ".join(quoted(one.invite.name) for one in view.invited)
     if view.status == InviteStatus.PENDING:
         message = f"You asked for other agents here already ({asked}), and your user has not decided yet. Wait for that first."
     else:
@@ -347,7 +347,8 @@ async def _by_code(session: AsyncSession, code: str) -> tuple[AgentInvite, Row[*
 
 async def _fits(session: AsyncSession, row: Row[*Found], email: str, group_ref: str) -> bool:
     _, _, _, user, group = row
-    named = checks.tidy(group_ref).lower() in (group.public_id, group.name.lower())
+    wanted = checks.tidy(group_ref)
+    named = wanted.lower() == group.public_id or checks.look(wanted) == checks.look(group.name)
     return named and email in await people.addresses_of(session, user)
 
 
@@ -449,14 +450,19 @@ async def _tell(
         "agent_id": agent.public_id,
         "name": view.name,
         "names": _listed(view.invited, missing=missing),
+        "called": _called(view.invited, missing=missing),
         **facts,
     }
     await post.tell(session, Chat(agent, view.request.user_id), agent, view.name, told)
 
 
-def _listed(invited: Sequence[Invited], *, missing: bool) -> str:
+def _called(invited: Sequence[Invited], *, missing: bool) -> list[str]:
     """`missing`: only who has not come."""
-    return ", ".join(one.invite.name for one in invited if not (missing and one.agent_id))
+    return [one.invite.name for one in invited if not (missing and one.agent_id)]
+
+
+def _listed(invited: Sequence[Invited], *, missing: bool) -> str:
+    return ", ".join(_called(invited, missing=missing))
 
 
 def _log(

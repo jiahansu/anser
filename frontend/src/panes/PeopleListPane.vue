@@ -8,11 +8,12 @@ import FailedNote from '../components/FailedNote.vue'
 import { t } from '../i18n/index.ts'
 import { useKeptFocus } from '../lib/held.ts'
 import { MOST, usePeople } from '../lib/people.ts'
+import { sought } from '../lib/sought.ts'
 import { useDirectory } from '../stores/directory.ts'
 
 const directory = useDirectory()
 const query = ref('')
-const needle = computed(() => query.value.trim().toLowerCase())
+const needle = computed(() => sought(query.value))
 const people = usePeople(() => needle.value)
 const rows = ref<HTMLElement>()
 useKeptFocus(rows)

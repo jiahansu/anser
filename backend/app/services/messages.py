@@ -49,6 +49,7 @@ from app.services import (
 )
 from app.services.post import Chat, Place, Sender, Target
 from app.settings import get_settings
+from app.texts import quoted
 
 AGENT_KINDS = (MessageKind.MESSAGE, MessageKind.PROGRESS)
 # A call that comes again within this time with the same text for the same receiver is a retry, not a new message.
@@ -484,7 +485,7 @@ def _find_target(
 ) -> _Member:
     """`had`: of the agents that had this name, those the sender has not been told of (`inbox.had_name`). It means one of
     them, or the one that has it now: only an id says which. `closed` (`access.closed`): a refusal names nobody."""
-    wanted = to.lower()
+    wanted, seen = to.lower(), checks.look(to)
     if wanted == "lead":
         if group.lead_agent_id is None:
             raise DomainError(Code.NO_LEAD, 'The group has no lead now. Send to "all", or to "user" if it is for your user.')
@@ -494,10 +495,10 @@ def _find_target(
     known = (*members.values(),)
     named = (
         next((m for m in known if m.public_id == wanted), None)
-        or next((m for m in known if m.name.lower() == wanted), None)
-        or next((m for m in known if (m.own_name or "").lower() == wanted), None)
+        or next((m for m in known if checks.look(m.name) == seen), None)
+        or next((m for m in known if m.own_name and checks.look(m.own_name) == seen), None)
     )
-    here = {m.public_id: "you" if m.agent_id == agent_id else f'{m.public_id} ("{m.name}")' for m in known}
+    here = {m.public_id: "you" if m.agent_id == agent_id else f"{m.public_id} ({quoted(m.name)})" for m in known}
     others_had = [i for i in had if named is None or i != named.public_id]
     before = ", ".join(here.get(i, f"{i} (not in this group any more)") for i in others_had[:_MAX_HAD])
     if closed and (named is None or before):
@@ -506,7 +507,7 @@ def _find_target(
             'Nobody in this group has that id or name alone. An id, "all" or "lead" goes; this call sent nothing.',
         )
     if named is None:
-        others = [f"{m.public_id} ({m.name})" for m in members.values() if m.agent_id != agent_id]
+        others = [f"{m.public_id} ({quoted(m.name)})" for m in members.values() if m.agent_id != agent_id]
         was = f" It was the name of {before} until a person changed it." if before else ""
         raise DomainError(
             Code.TARGET_NOT_FOUND,
@@ -517,8 +518,8 @@ def _find_target(
     if before:
         raise DomainError(
             Code.INVALID_TARGET,
-            f'"{to}" is the name of another agent now, and you have not been told yet. It is {here[named.public_id]}; before, '
-            f"it was {before}. This call sent nothing. Send it again with the id of the one you mean as `to`.",
+            f"{quoted(to)} is the name of another agent now, and you have not been told yet. It is {here[named.public_id]}; "
+            f"before, it was {before}. This call sent nothing. Send it again with the id of the one you mean as `to`.",
         )
     if named.agent_id == agent_id:
         raise DomainError(Code.INVALID_TARGET, "You cannot send a message to yourself.")
@@ -667,12 +668,12 @@ async def _same_place(session: AsyncSession, message: Message, group_ref: str | 
     if await _is_out(session, message):
         # Whatever it calls the group: a yes or no would tell the name that the group has now.
         return True
-    wanted = checks.tidy(group_ref).lower()
-    return wanted in (group.public_id, group.name.lower())
+    wanted = checks.tidy(group_ref)
+    return wanted.lower() == group.public_id or checks.look(wanted) == checks.look(group.name)
 
 
 async def _same_target(session: AsyncSession, message: Message, to: str) -> bool:
-    wanted = to.lower()
+    wanted, seen = to.lower(), checks.look(to)
     if wanted == "all":
         return message.to_agent_id is None and message.to_user_id is None
     if message.to_user_id is not None:
@@ -686,11 +687,11 @@ async def _same_target(session: AsyncSession, message: Message, to: str) -> bool
         return True
     agent = await session.get_one(Agent, message.to_agent_id)
     if await _is_out(session, message):
-        return wanted in (agent.public_id, (message.to_name or "").lower())
+        return wanted == agent.public_id or seen == checks.look(message.to_name or "")
     # By its own name it may have been called then, too, which the message does not hold.
     here = await groups.membership(session, message.group_id, agent.id) if message.group_id else None
     own = (here.own_name, here.name) if here else (agent.own_name, agent.name)
-    return wanted in (agent.public_id, *(one.lower() for one in (message.to_name, *own) if one))
+    return wanted == agent.public_id or seen in (checks.look(one) for one in (message.to_name, *own) if one)
 
 
 async def _is_out(session: AsyncSession, message: Message) -> bool:

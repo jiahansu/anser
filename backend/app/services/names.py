@@ -6,8 +6,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import Row, func, or_, select
+from sqlalchemy import ColumnElement, Row, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from app.models import Agent, AgentKind, Membership, MemberStatus
 from app.services import checks
@@ -27,6 +28,15 @@ class Holder:
     name: str
     own_name: str | None  # beside an alias
     by_alias: bool  # the name is its alias, and not what it calls itself
+
+
+def spelled(column: ColumnElement[str] | InstrumentedAttribute[str] | InstrumentedAttribute[str | None]) -> ColumnElement[str]:
+    """`checks.straight`, for a search: who types an apostrophe on a phone gets another one than on a computer."""
+    return func.translate(column, checks.CURLY, checks.STRAIGHT)
+
+
+def is_called(column: InstrumentedAttribute[str] | InstrumentedAttribute[str | None], name: str) -> ColumnElement[bool]:
+    return func.lower(spelled(column)) == func.lower(checks.straight(name))
 
 
 async def free(session: AsyncSession, name: str, group_id: UUID | None = None) -> str:
@@ -49,7 +59,7 @@ async def free(session: AsyncSession, name: str, group_id: UUID | None = None) -
     ):
         number += 1
         suffix = f"-{number}"
-        candidate = name[: checks.MAX_NAME - len(suffix)].rstrip() + suffix
+        candidate = checks.cut(name, checks.MAX_NAME - len(suffix)) + suffix
     return candidate
 
 

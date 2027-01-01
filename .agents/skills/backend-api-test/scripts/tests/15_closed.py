@@ -366,8 +366,8 @@ def t15_9() -> str:
 
     # INVALID_INPUT names the field as the request body calls it; a name also carries how long it may be.
     fact(ann().refused("POST", f"/groups/{gid}/messages", {"text": "  "}, 422, "INVALID_INPUT"), "an empty text", field="text")
-    fact(ann().refused("POST", "/groups", {"name": "x" * 41}, 422, "INVALID_INPUT"), "a group name", field="name", limit=40)
-    fact(ann().refused("PATCH", "/me", {"display_name": 'the "boss"'}, 422, "INVALID_INPUT"), "a display name", field="display_name", limit=40)
+    fact(ann().refused("POST", "/groups", {"name": "x" * 41}, 422, "INVALID_INPUT"), "a group name", field="name", limit=40, why="long")
+    fact(ann().refused("PATCH", "/me", {"display_name": 'the "boss"'}, 422, "INVALID_INPUT"), "a display name", field="display_name", limit=40, why="quotes")
     fact(boss.refused("POST", "/admin/users", {"email": "nobody"}, 422, "INVALID_INPUT"), "an address", field="email")
     fact(boss.refused("POST", "/admin/standing-agents", {"name": hub.name("m15-x"), "brand": "robot"}, 422, "INVALID_INPUT"), "a brand", field="brand")
     fact(boss.refused("POST", "/admin/domains", {"domain": "*.example.org"}, 422, "INVALID_INPUT"), "a domain", field="domain")

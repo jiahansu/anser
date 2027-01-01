@@ -13,6 +13,7 @@ import { list, t } from '../i18n/index.ts'
 import { BRANDS } from '../lib/brand.ts'
 import { byPresence, isCalled, PRESENCE, PRESENCES } from '../lib/format.ts'
 import { useKeptFocus } from '../lib/held.ts'
+import { sought } from '../lib/sought.ts'
 import { useChats } from '../stores/chats.ts'
 import { useDirectory } from '../stores/directory.ts'
 import { useSession } from '../stores/session.ts'
@@ -52,14 +53,14 @@ const ready = computed(() => !!directory.agents && (status.value !== ENDED || !!
 const brands = computed(() => [...new Set([...(directory.agents ?? []), ...endedAgents.value].map((agent) => agent.brand))].sort())
 
 function matching(agents: AgentOut[]): AgentOut[] {
-  const needle = query.value.trim().toLowerCase()
+  const needle = sought(query.value)
   return agents
     .filter(
       (agent) =>
         (!status.value || status.value === ENDED || agent.presence === status.value) &&
         (!brand.value || agent.brand === brand.value) &&
         (!owner.value || agent.owner.id === owner.value) &&
-        (!needle || isCalled(agent, needle) || [agent.id, ...agent.groups.map((group) => group.name)].some((text) => text.toLowerCase().includes(needle))),
+        (!needle || isCalled(agent, needle) || [agent.id, ...agent.groups.map((group) => group.name)].some((text) => sought(text).includes(needle))),
     )
     .sort(byPresence)
 }

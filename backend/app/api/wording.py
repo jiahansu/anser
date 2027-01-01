@@ -13,7 +13,7 @@ from app.services import checks
 # What a browser may learn of `DomainError.data`.
 PUBLIC_FACTS = (
     *("status", "answer", "answered_via", "retry_after", "field", "limit"),
-    *("group", "agent", "own_name", "agent_id", "way_out", "names"),
+    *("group", "agent", "own_name", "agent_id", "way_out", "names", "why"),
 )
 # Facts that an error always carries, null when there is nothing to say (frontend/src/api/types.ts).
 ALWAYS = {Code.QUESTION_CLOSED: ("status", "answer", "answered_via")}
