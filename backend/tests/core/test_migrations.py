@@ -47,6 +47,7 @@ INSTALLED: dict[str, str] = {
     "0016_messages_of_people.py": "4dc5facf1e2aa14d1e7a1579bf3f26bfeb46ed99534826c4851984e61248a1d6",
     "0017_messages_looked_at.py": "c0d6b329f95ac163f42f78ce785fd18664fc65835c1b233cee0cb2899cbef867",
     "0018_agent_looks.py": "a5beaf16dc1da7b978ed73d4be5c99e86ea790b555fef953061dd68c24f69cbd",
+    "0019_sessions_that_run.py": "2fbb76a76f6bac7ff3eb0a5163c3e11bf55a0d818bfc9e5bcf400022a5c90df5",
 }
 
 # What 0018 gives an agent that was there.
@@ -565,6 +566,34 @@ def test_invitations_come_and_go_without_a_trace(migrate: tuple[str, Migrate]) -
         assert asyncio.run(_everything(url)) == before
         with pytest.raises(asyncpg.NotNullViolationError):
             asyncio.run(_run(url, "INSERT INTO groups (public_id, name) VALUES ('g-2', 'By this release')"))
+
+
+def test_sessions_that_run_come_and_go_without_a_trace(migrate: tuple[str, Migrate]) -> None:
+    """0019: an invitation from before is for a new session, and the release before goes on writing."""
+    url, _ = migrate
+    _alembic(url, "upgrade", "0003")
+    asyncio.run(_with_hermes(url))
+    _alembic(url, "upgrade", "0018")
+    wants = (
+        "WITH asked AS (INSERT INTO invite_requests (membership_id, user_id, reason, status, expires_at) "
+        "SELECT id, user_id, 'why', '{}', now() FROM memberships LIMIT 1 RETURNING id) "
+        "INSERT INTO agent_invites (request_id, name, tag) SELECT id, '{}', '{}' FROM asked"
+    )
+    asyncio.run(_run(url, wants.format("rejected", "before", "aaaaaaaa")))
+    before = asyncio.run(_everything(url))
+    for _ in range(2):
+        _alembic(url, "upgrade", "0019")
+        after = asyncio.run(_everything(url))
+        [kept] = [json.loads(row) for row in after.pop("agent_invites")]
+        assert kept.pop("running") is False and [kept] == [json.loads(row) for row in before["agent_invites"]]
+        same = before.keys() - {"agent_invites", "alembic_version"}
+        assert {t: after[t] for t in same} == {t: before[t] for t in same}
+        asyncio.run(_run(url, wants.format("expired", "beside", "bbbbbbbb")))
+        asyncio.run(_run(url, "UPDATE agent_invites SET running = true WHERE name = 'beside'"))
+        _down(url, "0018")
+        gone = "DELETE FROM agent_invites WHERE name = 'beside'; DELETE FROM invite_requests WHERE status = 'expired'"
+        asyncio.run(_run(url, gone))
+        assert asyncio.run(_everything(url)) == before
 
 
 def test_private_chats_names_and_avatars_come_and_go_without_a_trace(migrate: tuple[str, Migrate]) -> None:

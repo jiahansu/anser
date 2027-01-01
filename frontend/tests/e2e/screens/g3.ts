@@ -11,7 +11,7 @@ const wrongCode = (page: Page) => main(page).getByRole('button', { name: 'R4W-9X
 const alias = (agent: string, name: string): Screen['before'] => async (mock) => mock.do('setAlias', (await mock.user('lin@example.com')).id, (await mock.agent(agent)).id, name)
 
 /** An agent wants to bring in others, one of a long name. */
-const wanted = (mock: Mock) => mock.do('askToInvite', 'codex-測試', 'API v2 遷移', ['測試', '說明文件-給前端和後端都看得懂的那一份', 'docs-review'], '補測試、改說明文件和看一次文件可以同時做，分給三個新的 agent，今天就能完成。')
+const wanted = (mock: Mock) => mock.do('askToInvite', 'codex-測試', 'API v2 遷移', ['測試', '說明文件-給前端和後端都看得懂的那一份', 'docs-review'], '補測試、改說明文件和看一次文件可以同時做，分給幾個 agent，今天就能完成。', ['Month-end', '月結-每個月的最後一天整理給大家看的那一份'])
 const agreed = async (mock: Mock) => {
   await mock.do('decideInvite', (await mock.user('lin@example.com')).id, await wanted(mock), 'approve')
   await mock.do('comeInvited', '測試')

@@ -38,6 +38,7 @@ import type {
   Hint,
   HintType,
   InviteOut,
+  LineOut,
   JoinOut,
   MeOut,
   MemberOut,
@@ -196,6 +197,10 @@ interface Invite {
   user: string
   reason: string
   names: string[]
+  /** Of them, those that are open already. */
+  running: string[]
+  /** Of each its line, in the order of the names. */
+  lines: string[]
   /** Who came, by the name that was asked for. */
   came: Map<string, string>
   status: InviteOut['status']
@@ -881,11 +886,17 @@ export class World {
     host_name: this.agent(invite.agent).host,
     group: this.groupRef(invite.group),
     reason: invite.reason,
-    invited: invite.names.map((name) => ({ name, agent_id: invite.came.get(name) ?? null })),
+    invited: invite.names.map((name, i) => ({ id: invite.lines[i]!, name, running: invite.running.includes(name), agent_id: invite.came.get(name) ?? null })),
     status: invite.status,
     requested_at: invite.requested_at,
     expires_at: invite.expires_at,
   })
+  inviteLine(me: string, id: string, line: string): LineOut {
+    const invite = this.inviteFor(me, id)
+    const one = invite.invited.find((item) => item.id === line)
+    if (invite.status !== 'approved' || !one?.running || one.agent_id) throw new Refusal(404, 'JOIN_NOT_FOUND', 'There is no such request for you.')
+    return { line: `Join the agent group on the hub: group ${invite.group.id}, agent_name ${one.name}, connect_code ic_${line.slice(0, 8)}` }
+  }
   inviteFor(me: string, id: string): InviteOut {
     const invite = this.invites.find((item) => item.id === id && item.user === me)
     if (!invite) throw new Refusal(404, 'JOIN_NOT_FOUND', 'There is no such request for you.')
@@ -2441,10 +2452,11 @@ export class World {
     Object.assign(agent, { removed: false, presence: 'listening', seen: new Date().toISOString(), linked: true })
     this.op(this.byUser(me), 'agent_returned', { agent: agent.id })
   }
-  /** An agent asks its user whether it may bring in new ones. */
-  askToInvite(name: string, group: string, names: string[], reason: string): string {
+  /** An agent asks its user whether it may bring in others: sessions that are open already first, then new ones. */
+  askToInvite(name: string, group: string, opened: string[], reason: string, running: string[] = []): string {
+    const names = [...running, ...opened]
     const agent = this.named(name)
-    const invite: Invite = { id: uuid(), agent: agent.id, group: this.groupNamed(group).id, user: agent.owner, reason, names, came: new Map(), status: 'pending', requested_at: ago(1), expires_at: new Date(Date.now() + 29 * MINUTE).toISOString() }
+    const invite: Invite = { id: uuid(), agent: agent.id, group: this.groupNamed(group).id, user: agent.owner, reason, names, running, lines: names.map(() => uuid()), came: new Map(), status: 'pending', requested_at: ago(1), expires_at: new Date(Date.now() + 29 * MINUTE).toISOString() }
     this.invites.push(invite)
     this.op(this.byAgent(agent.id), 'invites_requested', { agent: agent.id, group: invite.group }, { names: names.join(', ') })
     this.hint('todo', {}, [invite.user])

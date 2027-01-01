@@ -368,7 +368,7 @@ group chosen; passed in capitals it is taken: a card of kind `join`, and the tap
 and the tap makes the group with its agent.
 
 #### 2.21 An agent brings in others
-An agent of the group calls `invite_agents` with two names and a reason. Expect: a card of kind `invites` under 等你核准 with names,
+An agent of the group calls `invite_agents` with two names for new sessions and a reason. Expect: a card of kind `invites` under 等你核准 with names,
 reason, group and 「30 分鐘後失效」, no codes, counted; nothing for ben. 同意: the card stands under 「帶進來的 agent」, 「還沒有加入，還剩 15 分鐘。」 (or 14),
 「新的終端機問你權限時，請你自己回答。…」; the agent has a line for each name, and no invitation is anywhere on the page. A Codex client follows
 the first line: `active`, no approval code, a `save_with`; 「2 個裡加入了 1 個，還剩 …」. A Claude Code client follows the second: the card goes,
@@ -379,6 +379,11 @@ brought it in and who agreed; so does 「帶它進來的 agent」 among the new 
 Three requests of one agent. Expect: 拒絕 answers 「已拒絕 X 的要求。」 and the agent is told. After 同意 one of two joins, then 收回: 「已收回，還沒加入的不能再加入。」,
 the other line refused, the agent told who has not come, the one that came still a member. After 同意 the 15 minutes pass (section 7): the open
 page says by itself 「時間到了，Y 沒有加入。還需要的話，請 X 再問一次。」, the line is refused; 知道了 puts it away.
+
+#### 2.23 One that is open already
+An agent names one session that is open and one to be opened. Expect: before the press the card lists one under 「已開啟的」, the other under
+「會用 tmux 新開的」, and has no 「複製」. After 同意 one 「複製」, at the open one; the clipboard then has the line that the agent has too, and no
+invitation is anywhere on the page. An Antigravity client follows the line: `active`; the button gives way to 「已加入」. 收回 ends the other.
 
 ### 03 Group chat: broadcast, one agent, receipts, and the group's settings
 

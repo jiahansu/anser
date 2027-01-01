@@ -137,6 +137,7 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
   ['GET', /^\/joins$/, ({ world, me }) => ({ items: world.todo(me.id).joins, next: null })],
   ['POST', /^\/joins\/([^/]+)\/(approve|reject)$/, ({ world, me, id, sub, body }) => world.decideJoin(me.id, id, sub === 'approve', text(body.code))],
   ['GET', /^\/invites\/([^/]+)$/, ({ world, me, id }) => world.inviteFor(me.id, id)],
+  ['GET', /^\/invites\/([^/]+)\/lines\/([^/]+)$/, ({ world, me, id, sub }) => world.inviteLine(me.id, id, sub)],
   ['POST', /^\/invites\/([^/]+)\/(approve|reject|withdraw)$/, ({ world, me, id, sub }) => world.decideInvite(me.id, id, sub)],
   ['GET', /^\/questions$/, ({ world, me }) => ({ items: world.todo(me.id).questions, next: null })],
   ['GET', /^\/questions\/([^/]+)$/, ({ world, me, id }) => world.askedOf(me.id, id)],

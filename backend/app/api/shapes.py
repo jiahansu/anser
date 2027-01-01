@@ -438,8 +438,14 @@ class JoinOut(BaseModel):
 
 
 class InvitedOut(BaseModel):
+    id: UUID
     name: str
+    running: bool  # a session that is open already; else a new one that the agent opens
     agent_id: str | None  # once it came
+
+
+class LineOut(BaseModel):
+    line: str
 
 
 class InviteOut(BaseModel):
@@ -812,7 +818,9 @@ def invite(view: InviteView) -> InviteOut:
         host_name=whereabouts.computer(view.agent),
         group=group_ref(view.group),
         reason=request.reason,
-        invited=[InvitedOut(name=one.name, agent_id=one.agent_id) for one in view.invited],
+        invited=[
+            InvitedOut(id=one.invite.id, name=one.name, running=one.invite.running, agent_id=one.agent_id) for one in view.invited
+        ],
         status=view.status,
         requested_at=request.created_at,
         expires_at=request.expires_at,

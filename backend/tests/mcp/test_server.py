@@ -29,7 +29,7 @@ SIGNATURES: dict[str, tuple[list[str], list[str]]] = {
     "list_groups": ([], []),
     "group_info": (["group"], []),
     "set_announcement": (["group", "text"], ["replaces"]),
-    "invite_agents": (["group", "names", "reason"], []),
+    "invite_agents": (["group", "reason"], ["running_sessions", "new_sessions"]),
     "send_message": (["text", "to"], ["group", "kind", "client_msg_id"]),
     "ask_user": (["text"], ["group", "template", "options", "questions", "to"]),
     "resolve_question": (["question_id"], ["answer", "answers", "withdrawn"]),
@@ -73,8 +73,9 @@ async def test_discovery_on_both_protocols(url: str, http: httpx2.AsyncClient) -
         assert len(json.dumps(schema, ensure_ascii=False, separators=(",", ":")).encode()) < 2400, name
         assert tool["description"] == texts.DESCRIPTIONS[name]
         assert (tool.get("_meta") == {"anthropic/alwaysLoad": True, "antigravity/alwaysLoad": True}) == (name in ALWAYS_LOADED)
-    names = tools["invite_agents"]["inputSchema"]["properties"]["names"]
-    assert {name: names[name] for name in ("type", "items")} == {"type": "array", "items": {"type": "string"}}
+    for field in ("running_sessions", "new_sessions"):
+        names = tools["invite_agents"]["inputSchema"]["properties"][field]
+        assert {name: names[name] for name in ("type", "items")} == {"type": "array", "items": {"type": "string"}}
     assert CORE == ALWAYS_LOADED
     # Honest, except that waiting and checking must not ask for permission each time.
     read_only = {name for name, tool in tools.items() if tool["annotations"]["readOnlyHint"]}
@@ -116,7 +117,7 @@ async def test_discovery_on_both_protocols(url: str, http: httpx2.AsyncClient) -
 
 
 def test_instructions_fit_and_start_complete() -> None:
-    assert len(texts.INSTRUCTIONS) < 1050
+    assert len(texts.INSTRUCTIONS) < 1049
     start = texts.INSTRUCTIONS[:512]
     # Codex may keep no more than this: join, write the code line, keep the key in context and key file only, wait, confirm.
     assert start.index("\n\n") < 510, "the first part must be complete within 512 characters"
@@ -136,7 +137,7 @@ def test_instructions_fit_and_start_complete() -> None:
         assert word in start, word
     # What clients cut descriptions at; and all of them are paid for in every session.
     assert all(len(d) < 1050 for d in texts.DESCRIPTIONS.values())
-    assert sum(map(len, texts.DESCRIPTIONS.values())) < 6050
+    assert sum(map(len, texts.DESCRIPTIONS.values())) < 6045
 
 
 def test_what_a_trial_put_back_into_the_instructions() -> None:
@@ -152,7 +153,7 @@ def test_what_a_trial_put_back_into_the_instructions() -> None:
     assert "Claude Code: pass session_id to join_group." in lines
     # A CLI may show no more of a tool than its name: without this, one agent opened new ones on its own, with its user's
     # connect code, and answered for its user what they asked.
-    assert "- New agents needed: invite_agents first." in lines
+    assert "- Need more agents: invite_agents first." in lines
     # Told not to look for the file, 3 of 5 refused read_with too, and said nothing more to anybody.
     assert "do not look" not in texts.INSTRUCTIONS
 

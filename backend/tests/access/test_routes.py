@@ -66,6 +66,7 @@ def stand_ins(scene: Scene, secret: Secret, me: User) -> tuple[dict[str, str], d
         "invitation": str(secret.invitation_id),
         "bringing": str(secret.bringing_id),
         "agreed": str(secret.agreed_id),
+        "line": str(secret.line_id),
         "message": str(secret.message_id),
         "person": str(scene.ann.id),
     }
@@ -83,6 +84,7 @@ def stand_ins(scene: Scene, secret: Secret, me: User) -> tuple[dict[str, str], d
         "invitation": str(uuid4()),
         "bringing": str(uuid4()),
         "agreed": str(uuid4()),
+        "line": str(uuid4()),
         "message": str(uuid4()),
         "person": str(uuid4()),
     }
@@ -138,5 +140,9 @@ async def test_the_same_calls_find_it_from_inside(scene: Scene, browser: OpenBro
         answers = [[await _answer(page, route, call, names) for names in (there, nowhere)] for call in calls]
         if all(one == other for one, other in answers):
             alike.append(route)
-    # A message of a group is in no chat of two people; the answered one was asked of cat, and a text is not played.
-    assert alike == [Route("GET", "/api/people/{uid}/direct"), Route("GET", "/api/files/{fid}/play")]
+    # The line is for cat, who agreed; a message of a group is in no chat of two people; the answered one was asked of cat, and a
+    # text is not played.
+    lines = Route("GET", "/api/invites/{invite_id}/lines/{line_id}")
+    assert alike == [lines, Route("GET", "/api/people/{uid}/direct"), Route("GET", "/api/files/{fid}/play")]
+    page = await browser(scene.cat)
+    assert (await page.call("GET", f"/invites/{secret.agreed_id}/lines/{secret.line_id}")).status_code == 200

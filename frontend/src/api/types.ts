@@ -752,18 +752,25 @@ export interface AdminWarning {
   at: string | null
 }
 
-/** An agent asks its user to bring new ones into a group that it is in. `GET /invites/{id}`: also once it left the to-do. */
+/** What the caller, who agreed, pastes into a session that runs. `GET /invites/{id}/lines/{line_id}`: of one that is `running` and
+    has not come, while the request is `approved`; else 404. Nothing else has it. */
+export interface LineOut {
+  line: string
+}
+
+/** An agent asks its user to bring others into a group that it is in. `GET /invites/{id}`: also once it left the to-do. */
 export interface InviteOut {
   id: string
   /** That asks. */
   agent: AgentRef
-  /** What its computer calls itself: a claim. The new ones will run there, too. */
+  /** What its computer calls itself: a claim. New ones will run there, too. */
   host_name: string | null
   group: GroupRef
   /** Its own words, one line. */
   reason: string
-  /** As they were named, or as they are called in the group since they came. */
-  invited: { name: string; agent_id: string | null }[]
+  /** As they were named, or as they are called in the group since they came. `running`: a session that is open already, by that
+      agent's word; else it opens a new one. `id`: of its line. */
+  invited: { id: string; name: string; running: boolean; agent_id: string | null }[]
   /** `approved`: the invitations work. `done`: all came. `withdrawn`: by the user, or by what ends them. */
   status: 'pending' | 'approved' | 'done' | 'rejected' | 'expired' | 'withdrawn'
   requested_at: string

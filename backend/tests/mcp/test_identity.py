@@ -30,7 +30,7 @@ CALLS: dict[str, dict[str, Any]] = {
     "delete_group": {"group": "Alpha"},
     "list_groups": {},
     "group_info": {"group": "Alpha"},
-    "invite_agents": {"group": "Alpha", "names": ["tests"], "reason": "to test"},
+    "invite_agents": {"group": "Alpha", "new_sessions": ["tests"], "reason": "to test"},
     "send_message": {"group": "Alpha", "to": "all", "text": "x"},
     "ask_user": {"text": "x?"},
     "resolve_question": {"question_id": "q-22222222", "withdrawn": True},

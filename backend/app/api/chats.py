@@ -9,7 +9,7 @@ from pydantic import Field
 from app import ids
 from app.api import shapes
 from app.api.http import Body, Me, Route, Session, client_ip
-from app.api.shapes import ChatsOut, DirectChat, InviteOut, JoinOut, Listing, QuestionOut, TodoOut
+from app.api.shapes import ChatsOut, DirectChat, InviteOut, JoinOut, LineOut, Listing, QuestionOut, TodoOut
 from app.errors import Code, DomainError
 from app.models import QuestionStatus
 from app.services import directory, forms, invites, joins, questions, todo
@@ -96,6 +96,12 @@ async def reject_join(me: Me, join_id: UUID, session: Session) -> None:
 async def one_invite(me: Me, invite_id: UUID, session: Session) -> InviteOut:
     """An agent's request to the caller to bring in new ones, in whatever state: how one ended that the page still shows."""
     return shapes.invite(await invites.one(session, me.id, invite_id))
+
+
+@router.get("/invites/{invite_id}/lines/{line_id}")
+async def invite_line(me: Me, invite_id: UUID, line_id: UUID, session: Session) -> LineOut:
+    """What the caller, who agreed, pastes into a session that runs. Here alone: no list and no event has it."""
+    return LineOut(line=await invites.line(session, me.id, invite_id, line_id))
 
 
 @router.post("/invites/{invite_id}/approve", status_code=204)

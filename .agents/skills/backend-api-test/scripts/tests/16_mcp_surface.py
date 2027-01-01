@@ -12,7 +12,7 @@ ITEM = "16 MCP surface on both protocol eras"
 
 LIMIT = 9 * 1024
 # Paid for by every session of every CLI: lower them with the texts, never raise them. Characters; the schema in bytes.
-INSTRUCTIONS, DESCRIPTION, DESCRIPTIONS = 1050, 1050, 6050
+INSTRUCTIONS, DESCRIPTION, DESCRIPTIONS = 1049, 1050, 6045
 SCHEMA_LIMIT = 2400
 TEMPLATES = ["yes_no", "agree_disagree", "pick_one", "pick_several", "short_answer"]
 # Section 7: one signature each, (required, optional); every tool also takes agent_key and last_seen.
@@ -24,7 +24,7 @@ SIGNATURES = {
     "list_groups": ([], []),
     "group_info": (["group"], []),
     "set_announcement": (["group", "text"], ["replaces"]),
-    "invite_agents": (["group", "names", "reason"], []),
+    "invite_agents": (["group", "reason"], ["running_sessions", "new_sessions"]),
     "send_message": (["text", "to"], ["group", "kind", "client_msg_id"]),
     "ask_user": (["text"], ["group", "template", "options", "questions", "to"]),
     "resolve_question": (["question_id"], ["answer", "answers", "withdrawn"]),
@@ -218,7 +218,7 @@ def t16_2() -> str:
             "pass user_email, connect_code and agent_name too",
             "as after join_group: write the code line",
         ),
-        "invite_agents": ("Ask your user to let you", "One press on the web page decides", "only your user answers"),
+        "invite_agents": ("Ask your user to let you", "open sessions, else new ones", "One press on the web page decides", "only your user answers"),
         "delete_group": ("Only when your user told you to.",),
         "leave_group": ("Only when your user told you to.",),
         "set_announcement": ("Only when your user told you to.", "replaces the whole text", "It wakes nobody."),
@@ -283,7 +283,7 @@ def scenario(era: str) -> dict[str, mcp.Told]:
     )
     seen["create_group"] = agent.call("create_group", group_name=hub.name(f"m16-made-{tag}"))
     seen["delete_group"] = agent.call("delete_group", group=seen["create_group"]["group"]["id"])
-    seen["invite_agents"] = agent.call("invite_agents", group=gid, names=["tests", "docs"], reason=f"16 two things at once on {era}")
+    seen["invite_agents"] = agent.call("invite_agents", group=gid, new_sessions=["tests", "docs"], reason=f"16 two things at once on {era}")
     seen["leave_group"] = agent.call("leave_group", group=gid)
     eq(set(seen), set(SIGNATURES), "every tool was called")
     for name, result in seen.items():

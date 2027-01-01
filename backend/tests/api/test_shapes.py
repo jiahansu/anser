@@ -268,7 +268,7 @@ IDS = {
     "fid": "f-22222222",
     "name": "0" * 32,
     "decision": "approve",
-    **dict.fromkeys(("user_id", "join_id", "domain_id", "uid", "invitation_id", "invite_id"), UUID),
+    **dict.fromkeys(("user_id", "join_id", "domain_id", "uid", "invitation_id", "invite_id", "line_id"), UUID),
 }
 
 

@@ -85,6 +85,7 @@ RULES: dict[Route, Free | Lists | tuple[Call, ...]] = {
     Route("POST", "/api/joins/{join_id}/approve"): (Call("/joins/{join}/approve", {"code": "ABC-DEF"}),),
     Route("POST", "/api/joins/{join_id}/reject"): (Call("/joins/{join}/reject"),),
     Route("GET", "/api/invites/{invite_id}"): (Call("/invites/{bringing}"),),
+    Route("GET", "/api/invites/{invite_id}/lines/{line_id}"): (Call("/invites/{agreed}/lines/{line}"),),
     Route("POST", "/api/invites/{invite_id}/approve"): (Call("/invites/{bringing}/approve"),),
     Route("POST", "/api/invites/{invite_id}/reject"): (Call("/invites/{bringing}/reject"),),
     Route("POST", "/api/invites/{invite_id}/withdraw"): (

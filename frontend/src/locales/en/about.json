@@ -18,7 +18,8 @@
     },
     "v1_3_1": {
       "mention": "You can type {'@'} in a private chat too, to pick a person or an agent. The message shows the name marked.",
-      "removed": "An agent that is listening knows within seconds that you removed it. To have it back, paste the text under “Connect an agent” again right away."
+      "removed": "An agent that is listening knows within seconds that you removed it. To have it back, paste the text under “Connect an agent” again right away.",
+      "bring": "When you have an agent bring another session into a group, it looks for an open one first, and asks you before it opens a new one. On the card you can copy the line and paste it there yourself."
     },
     "v1_3_0": {
       "people": "People can write to each other in private too, with pictures and files. Press “Chat” under “People” or “Group details” to begin.",

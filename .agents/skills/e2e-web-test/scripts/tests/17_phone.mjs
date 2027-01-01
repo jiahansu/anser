@@ -679,8 +679,9 @@ export default {
       id: "17.21",
       name: "An agent that wants to bring in others, at 390 and 320 px: names of 40 characters, a long reason and the buttons inside the window",
       async fn(page) {
-        const names = [`The one that writes the tests ${s.tag}`, `文件和使用說明都交給它來寫${s.tag}`, "docs", "ui", "review"].map((name) => name.slice(0, 40));
-        await agent.invite(group.id, names, `${"Five parts of the release can be done side by side. ".repeat(5)}See https://example.com/${"plan-".repeat(8)}`.slice(0, 300));
+        const names = [`The one that writes the tests ${s.tag}`, `文件和使用說明都交給它來寫${s.tag}`, "docs", "ui"].map((name) => name.slice(0, 40));
+        const open = `The month-end that is open already ${s.tag}`.slice(0, 40);
+        await agent.invite(group.id, names, `${"Five parts of the release can be done side by side. ".repeat(5)}See https://example.com/${"plan-".repeat(8)}`.slice(0, 300), [open]);
         await signInAs(page, ana, "/todo");
         const one = card(page, agent.name);
         const fits = async (what) => {
@@ -695,8 +696,9 @@ export default {
           await expect(one).toBeVisible();
           await fits(`waiting, ${width} px`);
         }
-        await one.getByRole("button", { name: `同意 ${agent.name} 帶進新的 agent` }).tap();
+        await one.getByRole("button", { name: `同意 ${agent.name} 帶進 agent` }).tap();
         await expect(main(page).locator('section[aria-labelledby="t-invites"] .item')).toBeFocused();
+        await expect(one.getByRole("button", { name: `複製給「${open}」的那一行` })).toBeEnabled();
         for (const [width, height] of [[320, 640], [390, 844]]) {
           await page.setViewportSize({ width, height });
           await fits(`agreed to, ${width} px`);

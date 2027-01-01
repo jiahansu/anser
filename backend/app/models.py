@@ -548,6 +548,8 @@ class AgentInvite(Uuid7Mixin, Base):
 
     request_id: Mapped[UUID] = mapped_column(ForeignKey("invite_requests.id"), index=True)
     name: Mapped[str]
+    # A session that runs already, by the word of the agent that asks. Else that agent opens a new one.
+    running: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     tag: Mapped[str] = mapped_column(default=ids.new_connect_tag, unique=True)
     agent_id: Mapped[UUID | None] = mapped_column(ForeignKey("agents.id"), unique=True)
     used_at: Mapped[datetime | None]

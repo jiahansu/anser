@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** An agent asks to bring new ones into its group: one press decides on all of them. Then who came, and what became of the rest.
+/** An agent asks to bring others into its group: one press decides on all of them. Then who came, and what became of the rest.
     Names and reason are the agent's own words: plain text, apart from what the hub says. */
 import { computed } from 'vue'
 import type { InviteOut } from '../api/types.ts'
@@ -11,6 +11,7 @@ import { useDirectory } from '../stores/directory.ts'
 import ActionRow from './ActionRow.ts'
 import AppAvatar from './AppAvatar.vue'
 import AppIcon from './AppIcon.vue'
+import InviteLine from './InviteLine.vue'
 
 /** `over`: it ended while this page showed it, before or after the press. */
 const props = defineProps<{ invite: InviteOut; over?: 'undecided' | 'late' | 'withdrawn'; busy?: boolean; error?: string }>()
@@ -23,6 +24,13 @@ const left = computed(() => duration(Date.parse(props.invite.expires_at) - now.v
 const since = computed(() => duration(now.value.getTime() - Date.parse(props.invite.requested_at)))
 const come = computed(() => props.invite.invited.filter((one) => one.agent_id).length)
 const agreed = computed(() => props.over !== 'undecided' && props.invite.status !== 'pending')
+/** In the hub's words, not in the agent's: what its computer will do after the press. */
+const parts = computed(() =>
+  ([true, false] as const).map((running) => ({ running, all: props.invite.invited.filter((one) => one.running === running) })).filter(({ all }) => all.length),
+)
+const opens = computed(() => props.invite.invited.some((one) => !one.running))
+/** Something is left to do for one that runs, or for a new one. */
+const waits = (running: boolean) => props.invite.invited.some((one) => one.running === running && !one.agent_id)
 const missing = computed(() => list(props.invite.invited.filter((one) => !one.agent_id).map((one) => one.name)))
 const end = computed(() => {
   const facts = { name: agent.value, names: missing.value }
@@ -41,12 +49,16 @@ const end = computed(() => {
       </div>
     </div>
     <div class="said-by">
-      <ul :aria-label="t('todo.invites.names')">
-        <li v-for="one in invite.invited" :key="one.name">
-          <strong class="wrap">{{ one.name }}</strong>
-          <span v-if="agreed && one.agent_id" class="small came"><AppIcon name="check" :size="16" />{{ t('todo.invites.came') }}</span>
-        </li>
-      </ul>
+      <template v-for="{ running, all } in parts" :key="`${running}`">
+        <div class="tiny muted">{{ running ? t('todo.invites.running') : t('todo.invites.new') }}</div>
+        <ul :aria-label="running ? t('todo.invites.running') : t('todo.invites.new')" :class="{ rows: running && agreed && !over }">
+          <li v-for="one in all" :key="one.id">
+            <strong class="wrap">{{ one.name }}</strong>
+            <span v-if="agreed && one.agent_id" class="small came"><AppIcon name="check" :size="16" />{{ t('todo.invites.came') }}</span>
+            <InviteLine v-else-if="running && agreed && !over" :id="one.id" :invite="invite.id" :name="one.name" />
+          </li>
+        </ul>
+      </template>
       <template v-if="!agreed">
         <div class="tiny muted">{{ t('todo.invites.reason') }}</div>
         <p class="wrap">{{ invite.reason }}</p>
@@ -58,13 +70,14 @@ const end = computed(() => {
     </template>
     <template v-else-if="agreed">
       <p class="state">{{ come ? t('todo.invites.progress', { come, all: invite.invited.length, left }) : t('todo.invites.none', { left }) }}</p>
-      <p class="small">{{ t('todo.invites.terminals', { name: agent }) }}</p>
+      <p v-if="waits(true)" class="small">{{ t('todo.invites.paste') }}</p>
+      <p v-if="waits(false)" class="small">{{ t('todo.invites.terminals', { name: agent }) }}</p>
       <button type="button" class="btn" :disabled="busy" :aria-label="t('todo.invites.withdrawAria', { name: agent })" @click="$emit('withdraw')">{{ t('todo.invites.withdraw') }}</button>
     </template>
     <template v-else>
       <ul class="known small" :aria-label="t('todo.joins.known')">
         <li><AppIcon name="log" :size="18" />{{ t('todo.joins.times', { since, left }) }}</li>
-        <li><AppIcon name="info" :size="18" />{{ invite.host_name ? t('todo.invites.on', { host: invite.host_name }) : t('todo.invites.somewhere') }}</li>
+        <li><AppIcon name="info" :size="18" />{{ !opens ? t('todo.invites.joins') : invite.host_name ? t('todo.invites.on', { host: invite.host_name }) : t('todo.invites.somewhere') }}</li>
       </ul>
       <ActionRow decision>
         <button type="button" class="btn" :disabled="busy" :aria-label="t('todo.invites.rejectAria', { name: agent })" @click="$emit('reject')">{{ t('common.action.reject') }}</button>
@@ -111,6 +124,18 @@ const end = computed(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 0 0.375rem;
+}
+.said-by .tiny:not(:first-child) {
+  margin-top: 0.375rem;
+}
+.said-by .rows {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+}
+.rows li {
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
 }
 .came {
   display: inline-flex;

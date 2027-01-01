@@ -40,9 +40,10 @@ async def test_the_card_from_the_request_to_the_last_one(browser: OpenBrowser, w
         "host_name": None,
         "group": {"id": group.public_id, "name": "Alpha"},
         "reason": WHY,
-        "invited": [{"name": "tests", "agent_id": None}, {"name": "docs", "agent_id": None}],
+        "invited": [{"id": one["id"], "name": one["name"], "running": False, "agent_id": None} for one in card["invited"]],
         "status": "pending",
     }
+    assert [one["name"] for one in card["invited"]] == ["tests", "docs"]
     assert (await ann.get("/chats"))["todo_count"] == 1
     # Of a public group, too: the card is its user's alone.
     assert (await bob.get("/todo"))["invites"] == []
@@ -59,9 +60,9 @@ async def test_the_card_from_the_request_to_the_last_one(browser: OpenBrowser, w
     ]
     new = joined[0].caller.public_id
     [card] = (await ann.get("/todo"))["invites"]
-    assert (card["status"], card["invited"]) == (
+    assert (card["status"], [(one["name"], one["agent_id"]) for one in card["invited"]]) == (
         "approved",
-        [{"name": "tests", "agent_id": new}, {"name": "docs", "agent_id": None}],
+        [("tests", new), ("docs", None)],
     )
     assert (await ann.get(f"/agents/{new}"))["invited_by"] == ref == (await bob.get(f"/agents/{new}"))["invited_by"]
     assert (await ann.get(f"/agents/{dev.public_id}"))["invited_by"] is None
@@ -86,8 +87,30 @@ async def test_the_card_from_the_request_to_the_last_one(browser: OpenBrowser, w
     ]
 
 
+async def test_the_line_of_a_session_that_runs(browser: OpenBrowser, world: World) -> None:
+    """For the copy button of the one card, and for nobody but who agreed."""
+    user = await world.user()
+    ann, bob = await browser(user), await browser(await world.user("bob", admin=True))
+    group = await world.group(user)
+    dev = await world.agent(user, group, name="dev")
+    view = await world.do(invites.ask, dev.id, group.public_id, ["tests"], WHY, running=["ledger"])
+    request = str(view.request.id)
+    runs, opens = (one["id"] for one in (await ann.get(f"/invites/{request}"))["invited"])
+    await ann.refused(404, "JOIN_NOT_FOUND", "GET", f"/invites/{request}/lines/{runs}")
+    await ann.post(f"/invites/{request}/approve")
+    got = await ann.call("GET", f"/invites/{request}/lines/{runs}")
+    [code] = CODE.findall(got.json()["line"])
+    assert code in await codes_of(world, dev) and got.headers["cache-control"] == "no-store"
+    await ann.refused(404, "JOIN_NOT_FOUND", "GET", f"/invites/{request}/lines/{opens}")
+    await bob.refused(404, "JOIN_NOT_FOUND", "GET", f"/invites/{request}/lines/{runs}")
+    for path in ("/todo", f"/invites/{request}", f"/agents/{dev.public_id}/direct", "/ops"):
+        assert not CODE.search(str(await ann.get(path))), path
+    await world.do(invites.join, Credentials(brand="codex"), email=user.email, code=code, group_ref=group.public_id)
+    await ann.refused(404, "JOIN_NOT_FOUND", "GET", f"/invites/{request}/lines/{runs}")
+
+
 async def test_no_page_shows_an_invitation(browser: OpenBrowser, world: World) -> None:
-    """Whoever has one is in the group: the page has no use for it, so it is not there to be photographed or read aloud."""
+    """Whoever has one is in the group: none stands where it could be photographed or read aloud."""
     user = await world.user()
     ann = await browser(user)
     group = await world.group(user)

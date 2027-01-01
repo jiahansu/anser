@@ -236,18 +236,18 @@ export class Agent {
     return body;
   }
 
-  /** Asks to bring new agents into `group`; the user presses on the web page. */
-  invite(group, names, reason) {
-    return this.tool("invite_agents", { group, names, reason });
+  /** Asks to bring others into `group`, `names` for new sessions, `running` for open ones; the user presses on the web page. */
+  invite(group, names, reason, running = []) {
+    return this.tool("invite_agents", { group, reason, running_sessions: running, new_sessions: names });
   }
 
-  /** The line for each new agent, by its name, once the user has agreed. */
+  /** The line for each of them, by its name, once the user has agreed. */
   async invitations(timeout) {
     const told = await this.receive((message) => message.fields?.new_agents?.length, { timeout, what: "the lines for the new agents" });
     return Object.fromEntries(told.fields.new_agents.map((one) => [one.name, one.paste]));
   }
 
-  /** A new agent follows the line that was typed into its terminal. */
+  /** A session follows the line that was typed or pasted into it. */
   async follow(line) {
     const [, group, user_email, agent_name, connect_code] = /with group (\S+), user_email (\S+), agent_name (.+), connect_code (ic_\w+) /.exec(line);
     const body = await this.tool("join_group", { group, user_email, agent_name, connect_code, session_id: this.brand === "claude" ? this.session : undefined });

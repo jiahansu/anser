@@ -145,7 +145,7 @@ def t3_3() -> str:
         "resolve_question": {"question_id": "q-23456789", "withdrawn": True},
         "share_file": {"name": "a.txt", "size": 1, "to": "all", "group": gid}, "get_file": {"file_id": "f-23456789"},
         "wait_for_messages": {}, "check_messages": {}, "read_history": {"group": gid}, "whoami": {},
-        "create_group": {"group_name": "x"}, "invite_agents": {"group": gid, "names": ["x"], "reason": "x"},
+        "create_group": {"group_name": "x"}, "invite_agents": {"group": gid, "new_sessions": ["x"], "reason": "x"},
     }  # fmt: skip
     for tool, arguments in calls.items():
         refused = stranger.refused("KEY_REQUIRED", tool, **arguments)

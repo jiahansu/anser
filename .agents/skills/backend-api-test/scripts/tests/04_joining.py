@@ -924,11 +924,15 @@ def cards(user: hub.Web, agent: Agent) -> list[dict]:
     return [c for c in user.get("/todo")["invites"] if c["agent"]["id"] == agent.id]
 
 
-def wants(agent: Agent, user: hub.Web, gid: str, *names: str) -> dict:
+def wants(agent: Agent, user: hub.Web, gid: str, *names: str, running: tuple[str, ...] = ()) -> dict:
     """An agent asks to bring in others: its card."""
-    asked = agent.ok("invite_agents", group=gid, names=list(names), reason=WHY)
-    eq((asked["status"], asked["requested"]), ("pending", list(names)), "asked for")
+    asked = agent.ok("invite_agents", group=gid, reason=WHY, running_sessions=list(running), new_sessions=list(names))
+    eq((asked["status"], asked["requested"]), ("pending", [*running, *names]), "asked for")
     return next(c for c in cards(user, agent) if (c["group"]["id"], c["status"]) == (gid, "pending"))
+
+
+def who(card: dict) -> list[tuple]:
+    return [(one["name"], one["running"], one["agent_id"]) for one in card["invited"]]
 
 
 def agree(agent: Agent, user: hub.Web, card: dict) -> dict[str, str]:
@@ -974,7 +978,7 @@ def t4_26() -> str:
     card = wants(dev, user, gid, "tests", "docs")
     ref = {"id": dev.id, "name": "dev", "brand": "claude-code", "look": None}
     eq((card["agent"], card["group"], card["reason"], card["status"]), (ref, {"id": gid, "name": yard()["name"]}, WHY, "pending"), "the card")
-    eq(card["invited"], [{"name": "tests", "agent_id": None}, {"name": "docs", "agent_id": None}], "whom it wants to bring in")
+    eq(who(card), [("tests", False, None), ("docs", False, None)], "whom it wants to bring in")
     wait_for(lambda: only_open_ones_count(user), "the card counts in the to-do")
     eq(cards(bob(), dev), [], "it is on nobody else's")
     bob().refused("GET", f"/invites/{card['id']}", None, 404, "JOIN_NOT_FOUND")
@@ -1001,7 +1005,7 @@ def t4_26() -> str:
     welcome = tests.ok("check_messages")["messages"][0]
     expect("brought it in" in welcome["text"] and "「雁書」" in welcome["text"], f"what any new member is told: {welcome['text']}")
     eq([one["name"] for one in welcome["fields"]["other_members"]], ["dev"], "and who is there")
-    eq(cards(user, dev)[0]["invited"], [{"name": "tests", "agent_id": tests.id}, {"name": "docs", "agent_id": None}], "the card says who came")
+    eq(who(cards(user, dev)[0]), [("tests", False, tests.id), ("docs", False, None)], "the card says who came")
     eq([one["name"] for m in dev.ok("check_messages")["messages"] for one in m.get("fields", {}).get("new_agents", [])], ["docs"], "the used line is gone")
     comes(lines["docs"], "claude", session_id=str(uuid.uuid4()))
     eq(cards(user, dev), [], "with the last one the card goes")
@@ -1027,7 +1031,7 @@ def t4_27() -> str:
     lines = agree(dev, user, card)
     codes = [typed(line)["connect_code"] for line in lines.values()]
     new, got = comes(lines["tests-2"])
-    again = dev.ok("invite_agents", group=gid, names=["tests-2", "docs-2"], reason=WHY)
+    again = dev.ok("invite_agents", group=gid, new_sessions=["tests-2", "docs-2"], reason=WHY)
     eq(again["status"], "approved", "asked again")
     seen = [got.body, again.body]
     for agent in (dev, peer, new):
@@ -1133,12 +1137,14 @@ def t4_30() -> str:
     eq([cards(user, agent) for agent, _ in lines.values()], [[], [], []], "no card is left")
     over(lines["replaced"][0], 'these have not come: "new-replaced"')
 
-    lines["public"][0].refused("USE_WEB_UI", "invite_agents", group=gid, names=["x"], reason=WHY)
-    lines["leaves"][0].refused("NOT_A_MEMBER", "invite_agents", group=gid, names=["x"], reason=WHY)
+    lines["public"][0].refused("USE_WEB_UI", "invite_agents", group=gid, new_sessions=["x"], reason=WHY)
+    lines["leaves"][0].refused("NOT_A_MEMBER", "invite_agents", group=gid, new_sessions=["x"], reason=WHY)
     hidden = mcp.new_group(bob(), "m04-hidden", private=True)
-    lines["replaced"][0].refused("GROUP_NOT_FOUND", "invite_agents", group=hidden["id"], names=["x"], reason=WHY)
-    for wrong in ({"names": []}, {"names": ["a", "A"]}, {"names": [f"n{n}" for n in range(6)]}, {"names": ["all"]}, {"reason": " "}, {"reason": "x" * 301}):
-        lines["replaced"][0].refused("INVALID_INPUT", "invite_agents", **{"group": gid, "names": ["x"], "reason": WHY} | wrong)
+    lines["replaced"][0].refused("GROUP_NOT_FOUND", "invite_agents", group=hidden["id"], new_sessions=["x"], reason=WHY)
+    told = lines["replaced"][0].refused("INVALID_INPUT", "invite_agents", group=gid, names=["x"], reason=WHY)
+    expect("This tool was changed" in str(told.body), f"a client that knows the tool as it was is told so: {told.body}")
+    for wrong in ({"new_sessions": []}, {"running_sessions": ["X"]}, {"new_sessions": ["a", "A"]}, {"new_sessions": [f"n{n}" for n in range(6)]}, {"new_sessions": ["all"]}, {"reason": " "}, {"reason": "x" * 301}):
+        lines["replaced"][0].refused("INVALID_INPUT", "invite_agents", **{"group": gid, "new_sessions": ["x"], "reason": WHY} | wrong)
     return "the agent leaves or turns public, its user replaces the connect code: the invitations end with it; a public agent, a stranger and six names are refused"
 
 
@@ -1163,19 +1169,19 @@ def t4_32() -> str:
     gid = mcp.new_group(user, "m04-limits")["id"]
     agents = [mcp.member(user, gid, f"asks-{n}") for n in range(6)]
     asked = [wants(agent, user, gid, "tests") for agent in agents[:5]]
-    same = agents[0].ok("invite_agents", group=gid, names=["TESTS"], reason="Another reason.")
+    same = agents[0].ok("invite_agents", group=gid, new_sessions=["TESTS"], reason="Another reason.")
     eq((same["status"], cards(user, agents[0])[0]["reason"]), ("pending", WHY), "asked again: the same request, unchanged")
-    agents[0].refused("TOO_MANY_PENDING", "invite_agents", group=gid, names=["docs"], reason=WHY)
-    agents[5].refused("TOO_MANY_PENDING", "invite_agents", group=gid, names=["docs"], reason=WHY)
+    agents[0].refused("TOO_MANY_PENDING", "invite_agents", group=gid, new_sessions=["docs"], reason=WHY)
+    agents[5].refused("TOO_MANY_PENDING", "invite_agents", group=gid, new_sessions=["docs"], reason=WHY)
     for card in asked:
         user.do("POST", f"/invites/{card['id']}/reject", None, 204)
     for agent, more in ((agents[0], 4), (agents[1], 4), (agents[2], 4), (agents[3], 3)):
         for _ in range(more):
             user.do("POST", f"/invites/{wants(agent, user, gid, 'again')['id']}/reject", None, 204)
         if agent is agents[0]:
-            limited = agent.refused("RATE_LIMITED", "invite_agents", group=gid, names=["again"], reason=WHY)
+            limited = agent.refused("RATE_LIMITED", "invite_agents", group=gid, new_sessions=["again"], reason=WHY)
             expect(0 < limited["retry_after"] <= 3600, f"five an hour of one agent in one group: {limited.body}")
-    agents[5].refused("RATE_LIMITED", "invite_agents", group=gid, names=["again"], reason=WHY)
+    agents[5].refused("RATE_LIMITED", "invite_agents", group=gid, new_sessions=["again"], reason=WHY)
     return "one open request per agent and group, 5 waiting per user, 5 an hour per agent and group, 20 an hour per user"
 
 
@@ -1214,6 +1220,48 @@ def t4_33() -> str:
     return "an agent that came with an invitation and was removed comes back with another one: the same agent; no line of before works"
 
 
+def t4_34() -> str:
+    user, gid = ann(), yard()["id"]
+    dev = mcp.member(user, gid, "finds")
+    mcp.drain(dev)
+    card = wants(dev, user, gid, "new-one", running=("open-one",))
+    eq(who(card), [("open-one", True, None), ("new-one", False, None)], "the card tells the two apart")
+    dev.refused("TOO_MANY_PENDING", "invite_agents", group=gid, reason=WHY, running_sessions=["new-one"], new_sessions=["open-one"])
+    runs, opens = (f"/invites/{card['id']}/lines/{one['id']}" for one in card["invited"])
+
+    def none(caller: hub.Web, *paths: str) -> None:
+        for path in paths:
+            caller.refused("GET", path, None, 404, "JOIN_NOT_FOUND")
+
+    none(user, runs, opens)
+    user.do("POST", f"/invites/{card['id']}/approve", None, 204)
+    news = next(m for m in dev.ok("check_messages")["messages"] if "new_agents" in m.get("fields", {}))
+    given = {one["name"]: one for one in news["fields"]["new_agents"]}
+    eq({name: one["session"] for name, one in given.items()}, {"open-one": "running", "new-one": "new"}, "which is which")
+    expect("Open nothing for them" in news["text"] and "and no others" in news["text"], f"what to do with each: {news['text']}")
+    line = user.get(runs)["line"]
+    eq(line, given["open-one"]["paste"], "the user's copy button has the line that the agent has")
+    none(user, opens)
+    none(bob(), runs)
+    none(hub.admin(), runs)
+    pages = ("/todo", "/chats", "/ops?limit=100", f"/invites/{card['id']}", f"/agents/{dev.id}/direct?limit=100", f"/groups/{gid}/messages?limit=100")
+    expect(not any(re.search(r"ic_[2-9a-hjkmnp-z]{6}", json.dumps(user.get(page))) for page in pages), "no other answer has one")
+    came, got = comes(line, "antigravity")
+    eq((got["status"], who(cards(user, dev)[0])[0]), ("active", ("open-one", True, came.id)), "in at once, and the card says so")
+    none(user, runs)
+    user.do("POST", f"/invites/{card['id']}/withdraw", None, 204)
+
+    card = wants(dev, user, gid, running=("another",))
+    user.do("POST", f"/invites/{card['id']}/approve", None, 204)
+    text = next(m["text"] for m in dev.ok("check_messages")["messages"] if "new_agents" in m.get("fields", {}) and 'bring "another" into' in m["text"])
+    expect("no new session: open none" in text and "tmux attach" not in text, f"nothing to open: {text}")
+    runs = f"/invites/{card['id']}/lines/{card['invited'][0]['id']}"
+    user.get(runs)
+    user.do("POST", f"/invites/{card['id']}/withdraw", None, 204)
+    none(user, runs)
+    return "the card, the agent and the copy button tell an open session from a new one; its line is its user's alone, and only while it is good"
+
+
 STEPS = [
     ("4.1", "join_group by id and by name; the user's tap approves", t4_1),
     ("4.2", "The card shows three codes in a fixed order, the real one unmarked", t4_2),
@@ -1248,4 +1296,5 @@ STEPS = [
     ("4.31", "An agent that was brought in brings in another", t4_31),
     ("4.32", "Limits of requests to bring in agents", t4_32),
     ("4.33", "A removed agent comes back with an invitation", t4_33),
+    ("4.34", "One that is open already, and a new one", t4_34),
 ]

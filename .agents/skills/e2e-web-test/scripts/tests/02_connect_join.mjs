@@ -740,11 +740,13 @@ export default {
         equal((await asker.invite(group.id, names, reason)).status, "pending", "the answer to the agent");
         const one = card(page, asker.name);
         await expect(one).toHaveAttribute("data-kind", "invites");
-        for (const text of [...names, reason, `想帶 2 個新 agent 進「${group.name}」`, "30 分鐘後失效"]) await expect(one).toContainText(text);
+        for (const text of [...names, reason, `想帶 2 個 agent 進「${group.name}」`, "30 分鐘後失效"]) await expect(one).toContainText(text);
+        await expect(one.getByRole("list", { name: "會用 tmux 新開的" }).getByRole("listitem")).toHaveText(names);
+        await expect(one).not.toContainText("已開啟的");
         equal(await one.locator("button.code").count(), 0, "codes to choose from");
         await expect(rail(page).locator(".badge.count")).toContainText(String((await ana.web.get("/chats")).todo_count));
         equal((await ben.web.get("/todo")).invites, [], "what a colleague sees of it");
-        await one.getByRole("button", { name: `同意 ${asker.name} 帶進新的 agent` }).click();
+        await one.getByRole("button", { name: `同意 ${asker.name} 帶進 agent` }).click();
 
         const agreed = main(page).locator('section[aria-labelledby="t-invites"]');
         await expect(agreed.getByRole("heading", { level: 3 })).toHaveText("帶進來的 agent");
@@ -786,13 +788,13 @@ export default {
         const late = (line) => s.agent("codex").refused("join_group", { group: group.id, user_email: ana.email, agent_name: "late", connect_code: /ic_\w+/.exec(line)[0] }, "INVALID_CONNECT_CODE");
 
         await ask(s.label("Unwanted"));
-        await card(page, asker.name).getByRole("button", { name: `拒絕 ${asker.name} 帶進新的 agent` }).click();
+        await card(page, asker.name).getByRole("button", { name: `拒絕 ${asker.name} 帶進 agent` }).click();
         await expect(said(page)).toHaveText(`已拒絕 ${asker.name} 的要求。`);
         await asker.receive((message) => /does not want/.test(message.text), { what: "that it was rejected" });
 
         const [came, missed] = [s.label("Came"), s.label("Missed")];
         await ask(came, missed);
-        await card(page, asker.name).getByRole("button", { name: `同意 ${asker.name} 帶進新的 agent` }).click();
+        await card(page, asker.name).getByRole("button", { name: `同意 ${asker.name} 帶進 agent` }).click();
         let lines = await asker.invitations();
         const helper = s.agent("codex");
         await helper.follow(lines[came]);
@@ -805,7 +807,7 @@ export default {
 
         const slow = s.label("Slow");
         await ask(slow);
-        await card(page, asker.name).getByRole("button", { name: `同意 ${asker.name} 帶進新的 agent` }).click();
+        await card(page, asker.name).getByRole("button", { name: `同意 ${asker.name} 帶進 agent` }).click();
         lines = await asker.invitations();
         const [open] = (await ana.web.get("/todo")).invites;
         await hook.inviteTimeUp(open.id);
@@ -813,6 +815,39 @@ export default {
         await late(lines[slow]);
         await agreed.getByRole("button", { name: `知道了：${asker.name} 的要求已結束` }).click();
         await expect(agreed).toHaveCount(0);
+      },
+    },
+    {
+      id: "2.23",
+      name: "One that is open already: told apart from a new one before the press; after it its user copies the line, pastes it there, and it joins",
+      async fn(page) {
+        const asker = await s.member(ana, group, "Finder", "claude");
+        await asker.drain();
+        await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+        await toTodo(page);
+        const [open, opened] = [s.label("Month-end"), s.label("Checks")];
+        await asker.invite(group.id, [opened], "The month-end is closed together.", [open]);
+        const one = card(page, asker.name);
+        await expect(one.getByRole("list", { name: "已開啟的" }).getByRole("listitem")).toHaveText([open]);
+        await expect(one.getByRole("list", { name: "會用 tmux 新開的" }).getByRole("listitem")).toHaveText([opened]);
+        await expect(one.getByRole("button", { name: /^複製/ })).toHaveCount(0);
+        await one.getByRole("button", { name: `同意 ${asker.name} 帶進 agent` }).click();
+
+        const agreed = main(page).locator('section[aria-labelledby="t-invites"] .item');
+        await expect(agreed).toContainText("按「複製」，貼到那個對話，它就會加入。");
+        await expect(agreed.getByRole("button", { name: /^複製/ })).toHaveCount(1);
+        await agreed.getByRole("button", { name: `複製給「${open}」的那一行` }).click();
+        await expect(agreed.getByRole("button", { name: `已複製給「${open}」的那一行` })).toBeVisible();
+        const line = await page.evaluate(() => navigator.clipboard.readText());
+        equal(line, (await asker.invitations())[open], "the line on the clipboard is the one that the agent has");
+        equal(/ic_[2-9a-hjkmnp-z]{8}/.test(await page.evaluate(() => document.documentElement.outerHTML)), false, "an invitation on the page");
+
+        const session = s.agent("antigravity");
+        equal((await session.follow(line)).status, "active", "in at once");
+        await expect(agreed.getByRole("button", { name: /^(已)?複製/ })).toHaveCount(0);
+        await expect(agreed.getByRole("list", { name: "已開啟的" }).getByRole("listitem")).toHaveText([`${open}已加入`]);
+        await agreed.getByRole("button", { name: /^收回/ }).click();
+        await expect(main(page).locator('section[aria-labelledby="t-invites"] .said')).toHaveText("已收回，還沒加入的不能再加入。");
       },
     },
   ],

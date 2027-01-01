@@ -1,5 +1,6 @@
-"""An agent brings new agents into a group that it is in (section 3): it asks, its user decides once on all of them, and each new
-agent joins with an invitation of its own, without a request. The hub starts no program: the agent that asked opens them.
+"""An agent brings others into a group that it is in (section 3): sessions that run already, or new ones. It asks, its user
+decides once on all of them, and each joins with an invitation of its own, without a request. The hub starts no program: the
+agent that asked opens the new ones, and only those.
 
 Whether an invitation works is asked when it is used (`invite_facts.state`). So what ends a place, an account or its connect
 codes ends the invitations too and has to know nothing of them; the sweeper only writes down what is over and tells the agent
@@ -48,9 +49,9 @@ _NOBODY = ("22222222", 0)
 # --- asking ---
 
 
-async def ask(session: AsyncSession, agent_id: UUID, group_ref: str, wanted: Any, reason: str) -> InviteView:
-    """Asking for the same agents again returns the same request, unchanged."""
-    called = _names(wanted)
+async def ask(session: AsyncSession, agent_id: UUID, group_ref: str, new: Any, reason: str, *, running: Any = None) -> InviteView:
+    """`new`: for each the agent would open a session. Asking for the same again returns the same request, unchanged."""
+    called = _names(running, new)
     reason = _reason(reason)
     agent = await session.get_one(Agent, agent_id)
     identity.refuse_standing(agent)
@@ -66,7 +67,8 @@ async def ask(session: AsyncSession, agent_id: UUID, group_ref: str, wanted: Any
     if earlier := await _open_of(session, member.id):
         if invite_facts.state(earlier) in OPEN:
             view = await invite_facts.view_of(session, earlier)
-            if {checks.look(one.invite.name) for one in view.invited} == {checks.look(name) for name in called}:
+            asked = {(checks.look(one.invite.name), one.invite.running) for one in view.invited}
+            if asked == {(checks.look(name), runs) for name, runs in called}:
                 return view
             raise _one_at_a_time(view)
         await _finish(session, earlier)
@@ -82,7 +84,7 @@ async def ask(session: AsyncSession, agent_id: UUID, group_ref: str, wanted: Any
         )
     await limits.hit(session, f"invite:{agent.id}:{group.id}", settings.agent_invites_per_agent, _HOUR, locked=True)
     await limits.hit(session, f"invite-user:{user.id}", settings.agent_invites_per_hour, _HOUR, locked=True)
-    await joins.names_no_code(session, user, *called, reason)
+    await joins.names_no_code(session, user, *(name for name, _ in called), reason)
     request = InviteRequest(
         membership_id=member.id,
         user_id=user.id,
@@ -91,8 +93,8 @@ async def ask(session: AsyncSession, agent_id: UUID, group_ref: str, wanted: Any
     )
     session.add(request)
     await session.flush()
-    for name in called:
-        session.add(AgentInvite(request_id=request.id, name=name))
+    for name, runs in called:
+        session.add(AgentInvite(request_id=request.id, name=name, running=runs))
         # One by one: their ids keep the order in which they were named.
         await session.flush()
     view = await invite_facts.view_of(session, (request, member, agent, user, group))
@@ -101,16 +103,30 @@ async def ask(session: AsyncSession, agent_id: UUID, group_ref: str, wanted: Any
     return view
 
 
-def _names(wanted: Any) -> list[str]:
-    """Whatever a model made of a list of names."""
-    given = [wanted] if isinstance(wanted, str) else wanted
-    if not isinstance(given, list) or not all(isinstance(one, str) for one in given):
-        raise DomainError(Code.INVALID_INPUT, 'names is a list of texts: ["tests", "docs"].', field="names")
-    if not 1 <= len(given) <= MAX_AGENTS:
-        raise DomainError(Code.INVALID_INPUT, f"Name 1 to {MAX_AGENTS} new agents at a time.", field="names", limit=MAX_AGENTS)
-    called = [checks.agent_name(one, "names") for one in given]
-    if len({checks.look(one) for one in called}) < len(called):
-        raise DomainError(Code.INVALID_INPUT, "Two of the names look the same. Give each new agent another one.", field="names")
+def _names(running: Any, new: Any) -> list[tuple[str, bool]]:
+    """Whatever a model made of two lists of names; with each, whether it runs already."""
+    called: list[tuple[str, bool]] = []
+    for field, given in (("running_sessions", running), ("new_sessions", new)):
+        given = [] if given is None else [given] if isinstance(given, str) else given
+        if not isinstance(given, list) or not all(isinstance(one, str) for one in given):
+            raise DomainError(Code.INVALID_INPUT, f'{field} is a list of texts: ["tests", "docs"].', field=field)
+        called += [(checks.agent_name(one, field), field == "running_sessions") for one in given]
+    if not called:
+        # Also what a client sends that knows the tool as it was, with `names`.
+        raise DomainError(
+            Code.INVALID_INPUT,
+            f"Name 1 to {MAX_AGENTS} agents: in running_sessions those that are open already, in new_sessions those that you "
+            "would open. Look for one that is open first; you do not find it? Ask your user. This tool was changed, there is no "
+            "`names` any more: if your CLI cannot send the two, your user loads the tools again (Claude Code: /mcp reconnect "
+            "anser).",
+            field="running_sessions",
+        )
+    if len(called) > MAX_AGENTS:
+        raise DomainError(Code.INVALID_INPUT, f"At most {MAX_AGENTS} agents at a time.", field="new_sessions", limit=MAX_AGENTS)
+    if len({checks.look(name) for name, _ in called}) < len(called):
+        raise DomainError(
+            Code.INVALID_INPUT, "Two of the names look the same. Give each agent another one.", field="new_sessions"
+        )
     return called
 
 
@@ -154,6 +170,16 @@ async def one(session: AsyncSession, user_id: UUID, request_id: UUID) -> InviteV
     return await invite_facts.view_of(session, row)
 
 
+async def line(session: AsyncSession, user_id: UUID, request_id: UUID, invite_id: UUID) -> str:
+    """For the user who agreed, alone: what they can paste themselves into a session that runs, where the agent that asked does
+    not reach it. Of a new one there is none: that agent opens it."""
+    view = await one(session, user_id, request_id)
+    found = next((one for one in view.invited if one.invite.id == invite_id), None)
+    if view.status != InviteStatus.APPROVED or found is None or found.agent_id or not found.invite.running:
+        raise _not_found()
+    return await invite_facts.line(session, found.invite, view.request, view.group)
+
+
 async def approve(session: AsyncSession, user_id: UUID, request_id: UUID) -> None:
     row = await _locked(session, user_id, request_id, InviteStatus.PENDING)
     request, _, agent, user, group = row
@@ -165,7 +191,12 @@ async def approve(session: AsyncSession, user_id: UUID, request_id: UUID) -> Non
     view = await invite_facts.view_of(session, row)
     _log(session, oplog.by_user(user_id), Action.INVITES_APPROVED, view)
     # The codes are not in it: `lines` makes them for that agent when it reads this.
-    facts = {"request_id": str(request.id), "until": f"{request.expires_at:%H:%M}", **post.by(user)}
+    facts = {
+        "request_id": str(request.id),
+        "until": f"{request.expires_at:%H:%M}",
+        "running": [one.invite.name for one in view.invited if one.invite.running],
+        **post.by(user),
+    }
     await _tell(session, view, agent, group, Event.INVITES_APPROVED, **facts)
     await _hint(session, request)
 
@@ -380,19 +411,20 @@ def _not_accepted() -> DomainError:
 def _for_new_agents() -> DomainError:
     return DomainError(
         Code.INVALID_CONNECT_CODE,
-        "An invitation (ic_...) is for a new agent, which has no agent_key yet; it was not used. You are in that group already? "
-        "Then there is nothing to do: call wait_for_messages with your key. You want to join as the agent you are? Call "
-        "join_group without connect_code: your user approves it. You are to open a new agent? The line goes into its terminal, "
-        "not into a call of yours.",
+        "An invitation (ic_...) is for a session that is no agent yet, without an agent_key; it was not used. You are in that "
+        "group already? Then there is nothing to do: call wait_for_messages with your key. You shall join as the agent you "
+        "are? Call join_group without connect_code: your user approves it. You were given the line for another session? It "
+        "goes there, not into a call of yours.",
     )
 
 
 def _is_one_already(bound: Agent) -> DomainError:
     return DomainError(
         Code.KEY_REQUIRED,
-        f"This conversation already is agent {bound.public_id}; an invitation (ic_...) is for a new one in a terminal of its "
-        "own, and was not used. You were given it for an agent that you open? Type the line into that terminal. You are that "
-        "new agent, in Claude Code? Then this session_id is not yours: run `printenv CLAUDE_CODE_SESSION_ID` and repeat the "
+        f"This conversation already is agent {bound.public_id}; an invitation (ic_...) is for a session that is none yet, and "
+        "was not used. You shall join as the agent you are? Call join_group with your agent_key, without connect_code: your "
+        "user approves it. You were given the line for another session? It goes there, not into a call of yours. You are that "
+        "session, in Claude Code? Then this session_id is not yours: run `printenv CLAUDE_CODE_SESSION_ID` and repeat the "
         "call with what it prints now.",
     )
 
@@ -441,7 +473,14 @@ async def _close(
 
 
 async def _tell(
-    session: AsyncSession, view: InviteView, agent: Agent, group: Group, event: Event, *, missing: bool = False, **facts: str
+    session: AsyncSession,
+    view: InviteView,
+    agent: Agent,
+    group: Group,
+    event: Event,
+    *,
+    missing: bool = False,
+    **facts: str | list[str],
 ) -> None:
     """In its private chat with its user: the group hears of whoever comes. The agent must be locked."""
     told = {

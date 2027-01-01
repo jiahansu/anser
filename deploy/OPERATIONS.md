@@ -125,6 +125,8 @@ a logo of your own the id of the logo follows: `1a2b3c4-d5e6f7a`.
   everything, but what people wrote to each other in private is deleted for good, with who was called by name, the icons and pictures of
   agents and which news was seen (it is shown once more after the next update). Nobody can open the files of those chats any more; they
   are cleared when their time is up.
+- `rollback` over the update to 1.3.1 follows it too. By the same commands everything is kept but one mark: which of the agents that somebody
+  was asked to let in were open already. A request that was agreed to less than 15 minutes ago goes on, and its agents join as before.
 - **From 1.2.0 with `ANSER_PROFILE_PICTURES=true` to 1.2.2 or later:** since 1.2.2 a picture comes by itself after a sign-in, and 1.2.0 did not
   note who pressed "Show none". Their picture comes back: tell people to press it once more after the update, or run the lines above
   before it. 1.2.1 notes it.
@@ -142,7 +144,7 @@ the backend nor the machine until one of these is done.
 1. **`remote.sh rollback`, without `--yes`;** answer its question with no. It names the way that loses what was written since, which is not
    this one. But after an `up` that was cut off, by a restart of the machine for instance, only this puts its record in place.
 2. **Bring the form back,** with the image of the new version. No message goes. On the host, `<new>` being the version that `up` names, and
-   `<before>` what stands behind `schema=` in `~/anser/rollback` (`0014` before 1.3.0):
+   `<before>` what stands behind `schema=` in `~/anser/rollback` (`0018` before 1.3.1, `0014` before 1.3.0):
    ```sh
    cd ~/anser/releases/<new> && ANSER_VERSION=<new> ANSER_ENV_FILE=~/anser/.env ANSER_SECRETS_DIR=~/anser/secrets ANSER_HOST_GID=$(id -g) \
      flock -n ~/anser/.lock docker compose -p anser --env-file ~/anser/.env -f docker-compose.yml \

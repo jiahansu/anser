@@ -39,6 +39,7 @@ class Secret:
     invitation_id: UUID
     bringing_id: UUID  # chief asks to bring in others
     agreed_id: UUID  # worker may
+    line_id: UUID  # the line of one of them that runs already
     message_id: UUID
     picture: str
     face: str  # the picture of chief
@@ -110,10 +111,10 @@ class Scene:
         answered = await world.do(questions.ask, worker.id, f"{MARK}: and here?", group_ref=gid)
         await world.do(questions.answer_on_web, cat.id, answered.public_id, f"{MARK}: this one")
         bringing = await world.do(invites.ask, chief.id, gid, [f"{MARK}-tests"], f"{MARK}: to test")
-        agreed = await world.do(invites.ask, worker.id, gid, [f"{MARK}-docs", f"{MARK}-more"], f"{MARK}: to write")
+        agreed = await world.do(invites.ask, worker.id, gid, [f"{MARK}-docs"], f"{MARK}: to write", running=[f"{MARK}-open"])
         await world.do(invites.approve, cat.id, agreed.request.id)
         [approval] = [item for item in await world.drain(worker) if "new_agents" in (item.fields or {})]
-        [code] = re.findall(r"ic_\w{20}", approval.fields["new_agents"][0]["paste"])
+        [code] = re.findall(r"ic_\w{20}", approval.fields["new_agents"][1]["paste"])
         await world.do(invites.join, Credentials(), email=cat.email, code=code, group_ref=gid)
         file = await world.file(chief, group, MARK.encode(), name=f"{MARK}.txt")
         [sent] = await world.do(
@@ -149,6 +150,7 @@ class Scene:
             invitation_id=invitation,
             bringing_id=bringing.request.id,
             agreed_id=agreed.request.id,
+            line_id=agreed.invited[0].invite.id,
             message_id=said.id,
             picture=row.picture,
             face=face,

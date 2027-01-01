@@ -19,6 +19,7 @@ import type {
   GroupOut,
   HelpOut,
   InviteOut,
+  LineOut,
   Leaving,
   List,
   MeOut,
@@ -116,6 +117,7 @@ export const api = {
   rejectJoin: (id: string) => http.post(`/joins/${enc(id)}/reject`),
   /** An agent's request to bring in new ones, whatever became of it. 409 `JOIN_CLOSED` below: it is over. */
   inviteRequest: (id: string) => http.get<InviteOut>(`/invites/${enc(id)}`),
+  inviteLine: (id: string, line: string) => http.get<LineOut>(`/invites/${enc(id)}/lines/${enc(line)}`),
   approveInvite: (id: string) => http.post(`/invites/${enc(id)}/approve`),
   rejectInvite: (id: string) => http.post(`/invites/${enc(id)}/reject`),
   /** After the approval: whoever has not come cannot any more. */

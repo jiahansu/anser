@@ -6,7 +6,7 @@
         "create": "{agent} 想建立並加入「{name}」",
         "recognise": "{agent} 想重新確認身分"
       },
-      "invite": "{agent} 想帶 {n} 個新 agent 進「{name}」",
+      "invite": "{agent} 想帶 {n} 個 agent 進「{name}」",
       "question": "{agent} 問：{text}",
       "users": "{n} 個帳號等待核准",
       "backup_old": "備份太久沒有成功",

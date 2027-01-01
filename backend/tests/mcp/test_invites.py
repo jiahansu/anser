@@ -16,7 +16,7 @@ from tests.mcp.clients import Cli, conversation
 from tests.support import TestAgent, World
 
 CODE = re.compile(r"ic_[2-9a-hjkmnp-z]{20}")
-ASK: dict[str, Any] = {"group": "Alpha", "names": ["tests", "docs"], "reason": "Two things that can be done at once."}
+ASK: dict[str, Any] = {"group": "Alpha", "new_sessions": ["tests", "docs"], "reason": "Two things that can be done at once."}
 
 
 def read(paste: str) -> dict[str, str]:
@@ -146,18 +146,31 @@ async def test_an_invitation_opens_nothing_else(
 
 async def test_what_the_tool_refuses(world: World, url: str, http: httpx2.AsyncClient, ann: User, agent: TestAgent) -> None:
     cli = clients.claude(url, http)
-    for more in ({"names": []}, {"names": ["a"] * 2}, {"names": [f"n{n}" for n in range(6)]}, {"reason": ""}, {"names": 5}):
+    for more in (
+        {"new_sessions": []},
+        {"new_sessions": ["a"] * 2},
+        {"new_sessions": [f"n{n}" for n in range(6)]},
+        {"reason": ""},
+        {"new_sessions": 5},
+    ):
         await cli.refused("INVALID_INPUT", "invite_agents", agent_key=agent.key, **ASK | more)
     await cli.refused("GROUP_NOT_FOUND", "invite_agents", agent_key=agent.key, **ASK | {"group": "Nowhere"})
+    # A client that knows the tool as it was: no yes is made of it, and what to do is said.
+    before = {"group": "Alpha", "names": ["tests"], "reason": "Two things."}
+    told = (await cli.refused("INVALID_INPUT", "invite_agents", agent_key=agent.key, **before))["message"]
+    assert "running_sessions" in told and "new_sessions" in told and "/mcp reconnect anser" in told
+    for both in ({"running_sessions": ["Tests"]}, {"running_sessions": [f"n{n}" for n in range(4)]}):
+        await cli.refused("INVALID_INPUT", "invite_agents", agent_key=agent.key, **ASK | both)
     # One name as a text, as some models write a list of one.
-    assert (await cli.call("invite_agents", agent_key=agent.key, **ASK | {"names": "tests"}))["requested"] == ["tests"]
+    assert (await cli.call("invite_agents", agent_key=agent.key, **ASK | {"new_sessions": "tests"}))["requested"] == ["tests"]
     await cli.refused("TOO_MANY_PENDING", "invite_agents", agent_key=agent.key, **ASK)
 
 
 def test_what_an_approval_says() -> None:
     """What the user alone may answer, and what to do where something is in the way, stands where the terminals are opened."""
     event = {
-        "type": core_texts.Event.INVITES_APPROVED, "group": "Alpha", "group_id": "g-1", "called": ["tests", "docs"],
+        "type": core_texts.Event.INVITES_APPROVED, "group": "Alpha", "group_id": "g-1", "called": ["ledger", "tests", "docs"],
+        "running": ["ledger"],
         "until": "10:15",
         "name": "dev", "agent_id": "a-1", "by": "Ann",
     }  # fmt: skip
@@ -169,7 +182,15 @@ def test_what_an_approval_says() -> None:
         "before every key that you send",
         "Only your user answers that: press nothing there, not even Enter",
         "tmux attach -t",
-        "in no message and no file",
+        "in no message on the hub and no file",
+        # Of a session that runs.
+        'Running already: "ledger". Open nothing for them.',
+        "ListAgents, SendMessage",
+        "its line, whole and unchanged, and nothing else with it",
+        "Ask your user, do not choose",
+        "before it joins: that is right, wait",
+        "the card under To-do (待辦) on the web page copies its line",
+        'To open, and no others: "tests", "docs"',
         "agreed to its joining, not to that work",
         "ask your user to write one line in the group",
         "A step is refused, or there is no tmux? Tell your user and try no way around it",
@@ -195,7 +216,7 @@ async def test_the_words_of_a_full_batch_fit(
     """A held call keeps to the size that every CLI shows its model whole."""
     cli = clients.claude(url, http, tasks=False)
     names = [f"{'雁' * 38}-{n}" for n in range(5)]
-    await cli.call("invite_agents", agent_key=agent.key, **ASK | {"names": names, "reason": "因" * 300})
+    await cli.call("invite_agents", agent_key=agent.key, **ASK | {"new_sessions": names, "reason": "因" * 300})
     await press(world, ann)
     got = await cli.call("check_messages", agent_key=agent.key)
     assert len(got["messages"][0]["fields"]["new_agents"]) == 5 and got.size < 10_000

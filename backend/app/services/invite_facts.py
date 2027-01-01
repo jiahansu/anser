@@ -123,7 +123,14 @@ def code_of(invite: AgentInvite, request: InviteRequest) -> str:
     return derived(invite.tag, request.connect_epoch)
 
 
-# --- what the agent that asked types into each new terminal ---
+# --- what goes into each session ---
+
+
+async def line(session: AsyncSession, invite: AgentInvite, request: InviteRequest, group: Group) -> str:
+    user = await session.get_one(User, request.user_id)
+    address = (await people.addresses_of(session, user))[0]
+    until = f"{request.expires_at:%H:%M}"
+    return texts.invitation(group.public_id, address, invite.name, code_of(invite, request), until)
 
 
 async def lines(session: AsyncSession, agent: Agent, event: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -135,14 +142,13 @@ async def lines(session: AsyncSession, agent: Agent, event: dict[str, Any] | Non
     row = (await session.execute(query.execution_options(populate_existing=True))).one_or_none()
     if row is None or state(row) != InviteStatus.APPROVED:
         return {"new_agents": []}
-    request, _, _, user, group = row
-    address = (await people.addresses_of(session, user))[0]
-    until = f"{request.expires_at:%H:%M}"
+    request, _, _, _, group = row
     return {
         "new_agents": [
             {
                 "name": one.invite.name,
-                "paste": texts.invitation(group.public_id, address, one.invite.name, code_of(one.invite, request), until),
+                "session": "running" if one.invite.running else "new",
+                "paste": await line(session, one.invite, request, group),
             }
             for one in (await view_of(session, row)).invited
             if one.agent_id is None

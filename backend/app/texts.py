@@ -210,6 +210,45 @@ def fields(event: dict[str, Any] | None) -> dict[str, Any] | None:
     return None
 
 
+def _brought_in(e: dict[str, Any]) -> str:
+    """The lines themselves: `fields`, in this agent's own copy alone (`invite_facts.lines`). An approval from before sessions
+    that run could be asked for names none."""
+    running = e.get("running") or []
+    new = [name for name in e["called"] if name not in running]
+    said = [
+        f"Your user agreed: you may bring {_invited(e)} into {_group(e)}. fields.new_agents has a line (`paste`) for each who "
+        f"has not come yet; a line works once, until {e['until']} UTC."
+    ]
+    if running:
+        said.append(
+            f"Running already: {', '.join(map(quoted, running))}. Open nothing for them. Your CLI can send a message to such "
+            "a session (Claude Code: ListAgents, SendMessage)? Send it its line, whole and unchanged, and nothing else with it. "
+            "Two fit, or you are not sure which is meant? Ask your user, do not choose. It may ask its own user before it joins: "
+            "that is right, wait. You cannot reach it, for it runs in another CLI or on another computer? Tell your user: the "
+            "card under To-do (待辦) on the web page copies its line, and they paste it into that session."
+        )
+    if new:
+        said.append(
+            f"To open, and no others: {', '.join(map(quoted, new))}. "
+            "For each: 1. Open a tmux session of its own in the folder where it shall work, and start a CLI in it as your user "
+            "starts it, with no option that skips permissions. Tell your user at once how to look in: tmux attach -t <name>. "
+            "2. Look at that terminal (tmux capture-pane -p) before every key that you send. It asks something: whether to "
+            "trust the folder, to allow a tool, to sign in? Only your user answers that: press nothing there, not even Enter. "
+            "Ask your user to do it, then keep looking, in a shell loop, until it is done: nothing wakes you for that. 3. Its "
+            "input line is empty and it asks nothing? Type its line from fields.new_agents there, whole and unchanged (tmux "
+            "send-keys -l), then Enter."
+        )
+    else:
+        said.append("Your user agreed to no new session: open none.")
+    said.append(
+        "A message tells you when one has joined: then give it its work with send_message. Your user agreed to its joining, not "
+        "to that work: if it waits for its user's word, ask your user to write one line in the group. The lines belong into "
+        "these sessions only, in no message on the hub and no file. A step is refused, or there is no tmux? Tell your user and "
+        f"try no way around it. {LABELS}"
+    )
+    return " ".join(said)
+
+
 def for_agents(event: dict[str, Any]) -> str:
     e = event
     # Every system message is worded here before it is stored: a new reason cannot go out without its entry.
@@ -279,21 +318,7 @@ def for_agents(event: dict[str, Any]) -> str:
             where = _group(e) if e.get("group") else "a group"
             return f"Your request for {where} expired without a decision. Ask your user before you ask again."
         case Event.INVITES_APPROVED:
-            # The lines themselves: `fields`, in this agent's own copy alone (`invite_facts.lines`).
-            return (
-                f"Your user agreed: you may bring {_invited(e)} into {_group(e)}. fields.new_agents has a line (`paste`) for "
-                f"each who has not come yet; a line works once, until {e['until']} UTC. For each: 1. Open a tmux session of its "
-                "own in the folder where it shall work, and start a CLI in it as your user starts it, with no option that skips "
-                "permissions. Tell your user at once how to look in: tmux attach -t <name>. 2. Look at that terminal (tmux "
-                "capture-pane -p) before every key that you send. It asks something: whether to trust the folder, to allow a "
-                "tool, to sign in? Only your user answers that: press nothing there, not even Enter. Ask your user to do it, "
-                "then keep looking, in a shell loop, until it is done: nothing wakes you for that. 3. Its input line is empty "
-                "and it asks nothing? Type its line from fields.new_agents there, whole and unchanged (tmux send-keys -l), then "
-                "Enter. A message tells you when it has joined: then give it its work with send_message. Your user agreed to its "
-                "joining, not to that work: if it waits for its user's word, ask your user to write one line in the group. The "
-                "lines belong into these terminals only, in no message and no file. A step is refused, or there is no tmux? Tell "
-                f"your user and try no way around it. {LABELS}"
-            )
+            return _brought_in(e)
         case Event.INVITES_REJECTED:
             return (
                 f"Your user does not want you to bring {_invited(e)} into {_group(e)}. Open no new agents; ask again only if "

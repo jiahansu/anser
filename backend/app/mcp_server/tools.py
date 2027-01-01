@@ -364,21 +364,23 @@ class Tools:
         self,
         ctx: Context,
         group: GroupRef,
-        names: Annotated[Any, _about("invite_names", type="array", items=_TEXT)],
         reason: Annotated[str, _about("invite_reason")],
+        running_sessions: Annotated[Any, _about("invite_running", type="array", items=_TEXT)] = None,
+        new_sessions: Annotated[Any, _about("invite_new", type="array", items=_TEXT)] = None,
         agent_key: AgentKey = None,
         last_seen: LastSeen = None,
     ) -> CallToolResult:
         """The invitations themselves come with the message that its user agreed (`invite_facts.lines`), never here."""
 
         async def work(session: AsyncSession, caller: Caller) -> Body:
-            view = await invites.ask(session, caller.agent_id, group, names, reason)
+            view = await invites.ask(session, caller.agent_id, group, new_sessions, reason, running=running_sessions)
             called = [one.invite.name for one in view.invited]
+            running = [one.invite.name for one in view.invited if one.invite.running]
             until = view.request.expires_at
             body: Body = {"status": view.status, "requested": called, "expires_at": until}
             if view.status == InviteStatus.APPROVED:
                 return body | {"next": texts.invites_agreed(f"{until:%H:%M}")}
-            return body | {"next": texts.invites_next(called, self.settings.public_url)}
+            return body | {"next": texts.invites_next(running, called[len(running) :], self.settings.public_url)}
 
         return await self._act(credentials(ctx.request_context, agent_key), last_seen, work)
 

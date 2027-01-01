@@ -362,7 +362,7 @@ async def test_only_for_a_new_agent(world: World, ann: User, group: Group, dev: 
     assert "it was not used" in keyed.error.message
     async with refused(Code.KEY_REQUIRED) as known:
         await come(world, codes["tests"], group, session_id="s-1")
-    assert here.public_id in known.error.message and "terminal" in known.error.message
+    assert here.public_id in known.error.message and "without connect_code" in known.error.message
     assert (await come(world, codes["tests"], group, session_id="s-2")).name == "tests"
 
 
@@ -401,6 +401,67 @@ async def test_it_brings_in_others_in_the_same_way(world: World, ann: User, grou
         assert await invite_facts.inviter_of(session, Person(bob.id), second.caller.agent_id) is None
 
 
+async def test_a_session_that_runs(world: World, ann: User, group: Group, dev: TestAgent) -> None:
+    """Said on the card, told apart in the approval, and its line can be had from the card."""
+    view = await world.do(invites.ask, dev.id, group.public_id, "tests", WHY, running=["ledger"])
+    assert [(one.name, one.invite.running) for one in view.invited] == [("ledger", True), ("tests", False)]
+    runs, opens = (one.invite.id for one in view.invited)
+    for waiting in (runs, opens):
+        async with refused(Code.JOIN_NOT_FOUND):
+            await world.do(invites.line, ann.id, view.request.id, waiting)
+    await world.do(invites.approve, ann.id, view.request.id)
+    [told] = (await world.take(dev)).items
+    assert 'Running already: "ledger". Open nothing for them.' in told.text and 'To open, and no others: "tests".' in told.text
+    given = {one["name"]: one for one in told.fields["new_agents"]}
+    assert {name: one["session"] for name, one in given.items()} == {"ledger": "running", "tests": "new"}
+    line = await world.do(invites.line, ann.id, view.request.id, runs)
+    assert line == given["ledger"]["paste"]
+
+    # For its user alone, for one that runs, and of this request.
+    bob = await world.user("bob", admin=True)
+    peer = await world.agent(ann, group, name="peer")
+    other = await world.do(invites.ask, peer.id, group.public_id, None, WHY, running="more")
+    for user, request, invite in (
+        (bob, view, runs),
+        (ann, view, opens),
+        (ann, view, other.invited[0].invite.id),
+        (ann, other, runs),
+        (ann, view, view.request.id),
+    ):
+        async with refused(Code.JOIN_NOT_FOUND):
+            await world.do(invites.line, user.id, request.request.id, invite)
+    joined = await come(world, CODE.findall(line)[0], group, session_id="ledger")
+    assert joined.status == MemberStatus.ACTIVE and joined.name == "ledger"
+    async with refused(Code.JOIN_NOT_FOUND):
+        await world.do(invites.line, ann.id, view.request.id, runs)
+
+
+@pytest.mark.parametrize("how", ["late", "taken back"])
+async def test_a_line_that_is_over(
+    world: World, fake_clock: FakeClock, ann: User, group: Group, dev: TestAgent, how: str
+) -> None:
+    view = await world.do(invites.ask, dev.id, group.public_id, None, WHY, running=["ledger"])
+    await world.do(invites.approve, ann.id, view.request.id)
+    [told] = (await world.take(dev)).items
+    assert "Your user agreed to no new session: open none." in told.text and "tmux attach" not in told.text
+    if how == "late":
+        fake_clock.advance(minutes=16)
+    else:
+        await world.do(invites.withdraw, ann.id, view.request.id)
+    async with refused(Code.JOIN_NOT_FOUND):
+        await world.do(invites.line, ann.id, view.request.id, view.invited[0].invite.id)
+
+
+async def test_an_approval_from_before(world: World, ann: User, group: Group, dev: TestAgent) -> None:
+    """It names no session that runs: all of them were to be opened."""
+    view = await ask(world, dev, group)
+    await world.do(invites.approve, ann.id, view.request.id)
+    event = await world.do(lambda s: s.scalar(select(Message.event).order_by(Message.id.desc()).limit(1)))
+    assert event.pop("running") == []
+    told = for_agents(event)
+    assert 'To open, and no others: "tests", "docs".' in told and "Running already" not in told
+
+
 async def test_the_same_request_again(world: World, ann: User, group: Group, dev: TestAgent) -> None:
     first = await ask(world, dev, group, "tests", "docs")
     again = await ask(world, dev, group, "Docs", "tests", reason="other words")
@@ -408,6 +469,9 @@ async def test_the_same_request_again(world: World, ann: User, group: Group, dev
     async with refused(Code.TOO_MANY_PENDING) as other:
         await ask(world, dev, group, "more")
     assert "has not decided yet" in other.error.message
+    # A session that runs in place of a new one is something else: the card under its user's finger does not change.
+    async with refused(Code.TOO_MANY_PENDING):
+        await world.do(invites.ask, dev.id, group.public_id, ["docs"], WHY, running=["tests"])
     await world.do(invites.approve, ann.id, first.request.id)
     assert (await ask(world, dev, group, "tests", "docs")).status == InviteStatus.APPROVED
     async with refused(Code.TOO_MANY_PENDING) as other:

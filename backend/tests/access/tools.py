@@ -24,7 +24,7 @@ TOOLS: dict[str, Free | Lists | tuple[Arguments, ...]] = {
         {"group": "{group}", "text": "rules", "replaces": "{message}"},
         {"group": "{open}", "text": "rules", "replaces": "{message}"},
     ),
-    "invite_agents": ({"group": "{group}", "names": ["tests"], "reason": "to test"},),
+    "invite_agents": ({"group": "{group}", "new_sessions": ["tests"], "reason": "to test"},),
     "send_message": (
         *({"text": "hello", "group": "{group}", "to": to} for to in ("all", "lead", "user", "{agent}", "{served}", "{address}")),
         *({"text": "hello", "group": "{open}", "to": to} for to in ("{agent}", "{agent_name}", "{alias}")),
