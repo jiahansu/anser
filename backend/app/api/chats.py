@@ -64,7 +64,7 @@ async def todo_list(request: Request, me: Me, session: Session) -> TodoOut:
         joins=[shapes.join(view) for view in found.joins],
         invites=[shapes.invite(view) for view in found.invites],
         questions=[shapes.question(view, me, me) for view in found.questions],
-        offline_agents=[shapes.agent(view) for view in found.offline_agents],
+        offline_agents=[shapes.own_agent(view) for view in found.offline_agents],
         others_offline_count=await shapes.others_offline(session, me.id, found),
         lead_offline_groups=activity.groups(found.lead_offline_groups),
         leaderless_groups=activity.groups(found.leaderless_groups),

@@ -831,6 +831,9 @@ DO $$ DECLARE ids text[]; said text; BEGIN
   PERFORM set_config('anser.said', '', false);
   IF to_regclass('web_sessions') IS NULL THEN RETURN; END IF;
   UPDATE agents SET key_issued = greatest(key_issued, extract(epoch FROM now())::int);
+  -- A removed agent that asked to come back: its approval would make a key valid that nobody was given. It asks again.
+  UPDATE memberships SET status = 'expired', ended_at = now()
+    WHERE status = 'pending' AND agent_id IN (SELECT id FROM agents WHERE removed_at IS NOT NULL);
   UPDATE users SET connect_epoch = greatest(connect_epoch, extract(epoch FROM now())::int), connect_from = now();
   DELETE FROM web_sessions;
   DELETE FROM key_links;

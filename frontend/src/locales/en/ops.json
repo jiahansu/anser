@@ -23,6 +23,7 @@
       "member_lapsed": "Left after a long absence",
       "member_kicked": "Kicked",
       "agent_removed": "Agent removed",
+      "agent_returned": "Removed agent approved again",
       "alias_set": "Alias set",
       "alias_removed": "Alias removed",
       "member_added": "Agent brought into a group",
@@ -140,6 +141,7 @@
         "out": "{agent} is no longer in “{group}”: its user is not in the group anymore"
       },
       "agent_removed": "{who} removed {agent}: it left every group and its key no longer works",
+      "agent_returned": "{who} approved {agent} again after it was removed: it is back in its earlier private chat, with a new key",
       "alias_set": "{who} gave {old} the alias “{name}”",
       "alias_removed": "{who} removed the alias “{old}”, so the agent is called {name} again",
       "member_added": "{who} added {agent} to “{group}”",

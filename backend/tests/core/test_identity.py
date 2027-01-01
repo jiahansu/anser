@@ -611,7 +611,7 @@ async def test_removed_agent(world: World) -> None:
         await world.do(members.remove_agent, bob.id, agent.public_id)
 
     removed = await world.do(members.remove_agent, ann.id, agent.public_id)
-    assert removed.removed_at and removed.session_hash is None
+    assert removed.removed_at and removed.session_hash != agent.creds.session_hash and removed.session_sealed is None
     async with refused(Code.INVALID_KEY):
         await world.begin(agent)
     async with refused(Code.UNKNOWN_SESSION):
@@ -620,13 +620,13 @@ async def test_removed_agent(world: World) -> None:
     assert sorted(statuses) == ["kicked", "kicked", "rejected"]
     [told] = await world.drain(peer)
     assert "was removed from the hub by Ann" in told.text and agent.public_id in told.text
-    # Again changes nothing; nobody else finds it any more; the session joins anew, as somebody else.
+    # Again changes nothing; nobody else finds it any more; its conversation may ask to come back (test_returning.py).
     await world.do(members.remove_agent, ann.id, agent.public_id)
     async with refused(Code.AGENT_NOT_FOUND):
         await world.do(members.remove_agent, admin.id, agent.public_id)
     assert [i.text for i in await world.drain(peer)] == []
     again = await world.request(ann, one, "bot", Credentials(session_id="session-1", brand="codex"))
-    assert again.caller.agent_id != agent.id and again.status == MemberStatus.PENDING
+    assert (again.caller.agent_id, again.caller.limited, again.status) == (agent.id, True, MemberStatus.PENDING)
 
 
 async def test_own_user_and_admin_kick_an_online_agent(world: World) -> None:

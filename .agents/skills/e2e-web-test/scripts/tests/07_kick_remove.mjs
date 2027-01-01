@@ -161,7 +161,7 @@ export default {
         const box = dialog(page);
         await expect(box.getByRole("heading", { name: `移除 ${doomed.name}？` })).toBeVisible();
         await expect(box).toContainText("它會馬上離開所有群組，金鑰也立刻失效");
-        await expect(box).toContainText("這不能復原。");
+        await expect(box).toContainText("核准後，它會回到原來的私訊，但不會回到原來的群組。");
         const answered = page.waitForResponse((response) => response.url().endsWith(`/api/agents/${doomed.id}/remove`));
         await box.getByRole("button", { name: "移除", exact: true }).click();
         equal((await answered).status(), 204, "POST /agents/{aid}/remove");
@@ -233,6 +233,30 @@ export default {
           const rows = (await ben.web.get(`/ops?agent=${rogue.id}&action=agent_removed`)).items;
           equal([rows.length, rows[0]?.actor.name], [1, boss.name], "the removal in the operation log, by the administrator");
         });
+      },
+    },
+    {
+      id: "7.9",
+      name: "The conversation of a removed agent asks to join again: the card says so, and its old chat goes on",
+      async fn(page) {
+        await ana.web.post(`/agents/${doomed.id}/remove`); // as 7.6 left it: again changes nothing
+        const [id, dead] = [doomed.id, doomed.key];
+        doomed.key = null;
+        const asked = await doomed.join(second.id, ana.email, doomed.name);
+        equal([asked.status, asked.agent_id, asked.agent_key === dead], ["pending", id, false], "the same agent asks, with a new key");
+        await signInAs(page, ana, "/todo");
+        const card = main(page).locator(".item[data-kind=join]").filter({ hasText: doomed.name });
+        await expect(card.getByRole("list", { name: "系統知道的事" })).toContainText("這個 agent 之前被移除過。核准後，它會回到原來的私訊。");
+        await expect(card).not.toContainText("核准過這個 agent");
+        await card.getByRole("button", { name: asked.approval_code, exact: true }).click();
+        await expect(card).toHaveCount(0);
+        equal((await members(second)).includes(id), true, "member of the group");
+        await openAgent(page, ana, doomed);
+        await expect(info(page).getByRole("button", { name: "移除這個 agent" })).toBeVisible();
+        await ana.web.post(`/agents/${id}/direct`, { text: "Welcome back" });
+        await doomed.receive((message) => message.text === "Welcome back", { what: "a private message after its return" });
+        const rows = (await ana.web.get(`/ops?agent=${id}`)).items.map((row) => row.action);
+        assert(rows.includes("agent_returned"), `its return in the operation log: ${rows}`);
       },
     },
   ],

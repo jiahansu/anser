@@ -117,6 +117,7 @@ describe('operation log', () => {
     expect(describeOp(op({ action: 'backup_changed', group: null, detail: { change: 'target', from: 'here', to: 'nas' } }))).toBe('lin 把備份目的地從「這台主機」改為「nas」')
     expect(describeOp(op({ action: 'backup_changed', group: null, detail: { change: 'when', from: 'day 0 03:30', to: 'year 1 03:30' } }))).toBe('lin 改了備份設定')
     expect(describeOp(op({ action: 'agent_removed', group: null, agent: one }))).toBe('lin 移除 one：離開所有群組，金鑰失效')
+    expect(describeOp(op({ action: 'agent_returned', group: null, agent: one }))).toBe('lin 重新核准之前移除的 one：回到原來的私訊，換新的金鑰')
     expect(describeOp(op({ action: 'recognised', group: null, agent: one }))).toBe('lin 核准 one 重新確認身分，舊的金鑰失效')
     // One action for the three kinds of request: `detail.kind` says which.
     expect(describeOp(op({ action: 'join_requested', actor: sender({ name: 'one' }), agent: one, detail: { kind: 'join' } }))).toBe('one 申請加入「Group」')

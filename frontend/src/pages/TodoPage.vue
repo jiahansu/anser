@@ -353,7 +353,7 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
                 <span v-else>{{ join.source ? t('common.sentences', { first: t('todo.joins.network.unknown'), second: t('todo.joins.network.from', { address: join.source }) }) : t('todo.joins.network.unknown') }}</span>
               </li>
               <li v-if="join.kind !== 'recognise'" :class="{ warn: !join.approved_before }">
-                <AppIcon :name="join.approved_before ? 'check' : 'info'" :size="18" />{{ join.approved_before ? t('todo.joins.approvedBefore') : t('todo.joins.neverApproved') }}
+                <AppIcon :name="join.approved_before ? 'check' : 'info'" :size="18" />{{ t(join.removed_before ? 'todo.joins.removedBefore' : join.approved_before ? 'todo.joins.approvedBefore' : 'todo.joins.neverApproved') }}
               </li>
               <li v-if="join.alias"><AppIcon name="info" :size="18" />{{ t('todo.joins.numbered', { alias: join.alias, name: join.agent.name }) }}</li>
               <li v-if="join.public"><AppIcon name="people" :size="18" />{{ t('todo.joins.public') }}</li>
@@ -526,7 +526,7 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
               </div>
               <ActionRow>
                 <button type="button" class="btn danger" :aria-label="t('common.action.kickOne', { name: agent.name })" @click="kicking = { id: agent.id, name: agent.name, groups: agent.groups }">{{ t('common.action.kick') }}</button>
-                <button type="button" class="btn danger" :aria-label="t('common.action.removeOne', { name: agent.name })" @click="removing = { id: agent.id, name: agent.name, groups: agent.groups }">{{ t('common.action.remove') }}</button>
+                <button type="button" class="btn danger" :aria-label="t('common.action.removeOne', { name: agent.name })" @click="removing = { id: agent.id, name: agent.name, groups: agent.groups, linked: agent.session_linked }">{{ t('common.action.remove') }}</button>
               </ActionRow>
             </div>
           </div>

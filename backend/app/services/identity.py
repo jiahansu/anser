@@ -3,16 +3,16 @@
 
 import ipaddress
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import clock, ids
+from app import clock, ids, sealed
 from app.db import advisory_lock, lock_agents
 from app.errors import Code, DomainError
 from app.models import Agent, AgentKind, Membership, MemberStatus, RequestKind, User, UserStatus
@@ -103,7 +103,8 @@ class Caller:
 
     `agent_key`: to be restated in the result. None for a standing agent, which keeps its key outside of its context.
     `approved`: some user let it into a group at least once. `limited`: its key waits for "recognise again"; it is good
-    for whoami and for waiting only, and shows nothing of the agent's mail.
+    for whoami and for waiting only, and shows nothing of the agent's mail. `code`: of a limited one that was removed and asks
+    to come back, for its user.
     """
 
     agent_id: UUID
@@ -115,6 +116,7 @@ class Caller:
     user_id: UUID | None = None
     approved: bool = True
     limited: bool = False
+    code: str | None = None
     key_epoch: int = 0
     # As it was when the call began.
     public: bool = False
@@ -147,10 +149,15 @@ def caller_of(agent: Agent) -> Caller:
     )
 
 
+def epoch_of(agent: Agent, request: Membership) -> int:
+    """Of the key that the approval makes valid. A removed agent has one open request at most, and the newest key is its."""
+    return request.key_epoch or agent.key_issued
+
+
 def limited_caller(agent: Agent, request: Membership) -> Caller:
     """With the key that the request would make valid."""
-    assert request.key_epoch is not None
-    key = ids.make_agent_key(_secret(), agent.public_id, request.key_epoch)
+    epoch = epoch_of(agent, request)
+    key = ids.make_agent_key(_secret(), agent.public_id, epoch)
     return Caller(
         agent.id,
         agent.public_id,
@@ -160,7 +167,8 @@ def limited_caller(agent: Agent, request: Membership) -> Caller:
         agent.user_id,
         approved=agent.approved_at is not None,
         limited=True,
-        key_epoch=request.key_epoch,
+        code=request.code if agent.removed_at else None,
+        key_epoch=epoch,
     )
 
 
@@ -252,11 +260,12 @@ def ensure_owner(owner: User) -> None:
         )
 
 
-def ensure_usable(agent: Agent, owner: User | None) -> None:
-    """`owner`: who has to be there for a session agent. A standing one goes on without."""
+def ensure_usable(agent: Agent, owner: User | None, *, epoch: int = 0) -> None:
+    """`owner`: who has to be there for a session agent. A standing one goes on without. `epoch`: of the key it came with: one
+    that a removed agent got since then is for waiting until its user let it come back."""
     if agent.disabled_at:
         raise DomainError(Code.AGENT_DISABLED, "An administrator disabled this agent. Stop calling the hub.")
-    if agent.removed_at:
+    if agent.removed_at and epoch <= agent.key_epoch:
         raise DomainError(
             Code.AGENT_REMOVED,
             "Your user or an administrator removed this agent; its key is dead. Stop. Join again only if your user asks.",
@@ -303,11 +312,22 @@ async def by_session(session: AsyncSession, session_hash: bytes) -> Agent | None
 
 
 async def pending_recognition(session: AsyncSession, agent_id: UUID) -> Membership | None:
+    return await _pending(session, agent_id, Membership.kind == RequestKind.RECOGNISE)
+
+
+async def key_waits_for(session: AsyncSession, agent: Agent) -> Membership | None:
+    """The open request that makes a newer key valid: to be recognised again or, of a removed agent, to come back."""
+    if agent.removed_at is None:
+        return await pending_recognition(session, agent.id)
+    return await _pending(session, agent.id, Membership.kind != RequestKind.RECOGNISE)
+
+
+async def _pending(session: AsyncSession, agent_id: UUID, kind: ColumnElement[bool]) -> Membership | None:
     return await session.scalar(
         select(Membership)
         .where(
             Membership.agent_id == agent_id,
-            Membership.kind == RequestKind.RECOGNISE,
+            kind,
             Membership.status == MemberStatus.PENDING,
             Membership.expires_at > clock.now(),
         )
@@ -316,7 +336,7 @@ async def pending_recognition(session: AsyncSession, agent_id: UUID) -> Membersh
 
 
 async def by_key(session: AsyncSession, key: str) -> tuple[Agent, Membership | None]:
-    """The agent, and the "recognise again" request if the key is the one that request would make valid."""
+    """The agent, and the request if the key is the one that its approval would make valid."""
     if parsed := ids.parse_agent_key(checks.repair(key)):
         agent = await session.scalar(select(Agent).where(Agent.public_id == parsed.public_id))
         if agent and parsed.matches(_secret(), agent.key_epoch):
@@ -324,8 +344,8 @@ async def by_key(session: AsyncSession, key: str) -> tuple[Agent, Membership | N
                 raise _invalid_key()
             return agent, None
         if agent and agent.kind == AgentKind.SESSION and agent.key_issued > agent.key_epoch:
-            request = await pending_recognition(session, agent.id)
-            if request and request.key_epoch and parsed.matches(_secret(), request.key_epoch):
+            request = await key_waits_for(session, agent)
+            if request and parsed.matches(_secret(), epoch_of(agent, request)):
                 return agent, request
     raise _invalid_key(None if parsed else len(checks.repair(key).strip()))
 
@@ -365,6 +385,117 @@ async def find(session: AsyncSession, creds: Credentials) -> tuple[Agent, Member
 def unbind(agent: Agent) -> None:
     """The agent must be locked."""
     agent.session_hash = agent.session_sealed = None
+
+
+# A removed agent keeps no session id, but a mark made of it and of its user: that user's approval brings the same agent back
+# when that conversation joins again. In the column of the hash, and longer than one: whoever looks for a session never finds
+# it, also not a version from before the marks. While such a request waits the hash lies sealed beside the mark
+# (`keep_session`): until the approval the agent holds no session, so another user's agent in that conversation is no fork.
+
+
+def _mark(user_id: UUID, session_hash: bytes) -> bytes:
+    return b"removed:" + ids.sha256(f"{user_id}:{session_hash.hex()}")
+
+
+def _marked(agent: Agent) -> bool:
+    return agent.session_hash is not None and agent.session_hash.startswith(b"removed:")
+
+
+async def _vacate(session: AsyncSession, value: bytes) -> bool:
+    """Whoever holds this in the column of the hash gives it up. False: somebody has that agent locked, so it keeps it."""
+    holder = await session.scalar(
+        select(Agent)
+        .where(Agent.session_hash == value)
+        .with_for_update(key_share=True, skip_locked=True)
+        .execution_options(populate_existing=True)
+    )
+    if holder is None:
+        return await by_session(session, value) is None
+    unbind(holder)
+    await session.flush()
+    return True
+
+
+async def retire(session: AsyncSession, agent: Agent) -> None:
+    """The agent is removed, or asked to come back and may not. It must be locked."""
+    if _marked(agent):
+        agent.session_sealed = None
+        return
+    if agent.session_hash is None:
+        return
+    mark = _mark(agent.user_id, agent.session_hash) if agent.approved_at else None
+    unbind(agent)
+    await session.flush()
+    # Another one that this user removed in that conversation before: the last one counts.
+    if mark and await _vacate(session, mark):
+        agent.session_hash = mark
+        await session.flush()
+
+
+def keep_session(agent: Agent, session_hash: bytes) -> None:
+    """Of a removed agent that asks to come back, found by its mark. It must be locked."""
+    agent.session_sealed = sealed.seal(agent.public_id, session_hash.hex())
+
+
+def waiting_session(agent: Agent) -> bytes | None:
+    """The one that a removed agent gets when its user lets it come back."""
+    found = sealed.unseal(agent.public_id, agent.session_sealed) if _marked(agent) else None
+    return bytes.fromhex(found) if found else None
+
+
+async def rebind(session: AsyncSession, agent: Agent) -> None:
+    """It is back. Another agent works in its conversation by now: then it has no session id. Its session (`waiting_session`) and
+    the agent must be locked."""
+    wanted = waiting_session(agent)
+    if _marked(agent):
+        unbind(agent)
+        await session.flush()
+    if wanted is None:
+        return
+    # As in `conversation`: one that nobody approved gives way.
+    other = await by_session(session, wanted)
+    if other is None or (other.approved_at is None and await _vacate(session, wanted)):
+        agent.session_hash = wanted
+        await session.flush()
+
+
+@dataclass(frozen=True, slots=True)
+class Conversation:
+    """What a call without a key finds in its conversation (`conversation`)."""
+
+    own: Agent | None = None  # this user's agent
+    removed: Agent | None = None  # the one this user had here
+    # The session id as far as it is a hint for the agent that joins now. None: another user's agent holds it.
+    hint: bytes | None = None
+
+
+async def in_conversation(session: AsyncSession, user_id: UUID, session_hash: bytes | None) -> list[UUID]:
+    """Whom `conversation` needs locked."""
+    if session_hash is None:
+        return []
+    held = [session_hash, _mark(user_id, session_hash)]
+    return list(await session.scalars(select(Agent.id).where(Agent.session_hash.in_(held))))
+
+
+async def conversation(session: AsyncSession, user_id: UUID, session_hash: bytes | None, locked: Iterable[Agent]) -> Conversation:
+    """`locked`: with those of `in_conversation`. A removed agent is found by its user only: to anybody else it is not there."""
+    if session_hash is None:
+        return Conversation()
+    removed, hint = None, session_hash
+    for agent in locked:
+        if agent.session_hash not in (session_hash, _mark(user_id, session_hash)):
+            continue
+        if agent.approved_at is None:
+            # Nobody approved that agent, so anybody may have sent this session id first: it gives way.
+            unbind(agent)
+            await session.flush()
+        elif agent.user_id != user_id:
+            hint = None
+        elif agent.removed_at is None:
+            return Conversation(own=agent)
+        else:
+            removed = agent
+    return Conversation(removed=removed, hint=hint)
 
 
 async def lock_session(session: AsyncSession, session_hash: bytes) -> None:
@@ -428,7 +559,7 @@ async def _standing(session: AsyncSession, agent: Agent, creds: Credentials) -> 
 
 
 async def authenticate(session: AsyncSession, creds: Credentials, *, limited_ok: bool = False) -> Caller:
-    """By key only. `limited_ok`: also the key of a pending "recognise again" request (whoami, waiting)."""
+    """By key only. `limited_ok`: also a key that waits for its user's approval (whoami, waiting)."""
     found = await find(session, creds)
     if found is None:
         raise key_required(creds)
@@ -444,7 +575,7 @@ async def authenticate(session: AsyncSession, creds: Credentials, *, limited_ok:
                 "This key works only after your user approved the request on the web page (show them the code from whoami). "
                 "Until then call whoami or wait_for_messages only.",
             )
-        ensure_usable(agent, owner)
+        ensure_usable(agent, owner, epoch=epoch_of(agent, request))
         return limited_caller(agent, request)
     agent = await bind(session, agent, creds)
     ensure_usable(agent, owner)

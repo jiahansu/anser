@@ -42,11 +42,9 @@ class Whereabouts:
 
 
 def of(agent: Agent) -> Whereabouts:
-    return Whereabouts(
-        sealed.unseal(agent.public_id, agent.session_sealed),
-        agent.session_hash is not None,
-        agent.last_source,
-    )
+    # What a removed one still has there is for its return alone (services/identity.py).
+    linked = agent.session_hash is not None and agent.removed_at is None
+    return Whereabouts(sealed.unseal(agent.public_id, agent.session_sealed) if linked else None, linked, agent.last_source)
 
 
 def computer(agent: Agent) -> str | None:

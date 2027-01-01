@@ -18,6 +18,7 @@
       },
       "approvedBefore": "你以前批准过这个 agent。",
       "neverApproved": "你没有批准过这个 agent。请确认是你刚刚让它加入的。",
+      "removedBefore": "这个 agent 之前被移除过。批准后，它会回到原来的私聊。",
       "numbered": "那个群组里已经有别的 agent 叫“{alias}”，所以它在那里会叫“{name}”。",
       "public": "批准后它是公共 agent：所有人都能和它私聊，也能把它加进群组。",
       "duplicates": "{caution}还有 {n} 个相同的申请在等你。你的 agent 显示的确认码只会出现在其中一个申请里，请在那个申请里点。",

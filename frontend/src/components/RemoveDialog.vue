@@ -12,6 +12,8 @@ export interface RemoveTarget {
   id: string
   name: string
   groups: GroupRef[]
+  /** The hub knows its conversation: only then it is the same agent that comes back. */
+  linked: boolean
 }
 const target = defineModel<RemoveTarget | null>('target', { required: true })
 const emit = defineEmits<{ done: [] }>()
@@ -42,6 +44,6 @@ async function run(): Promise<void> {
 <template>
   <ConfirmDialog v-model:open="open" :title="t('removeAgent.title', { name: shown?.name ?? '' })" :action="t('common.action.remove')" danger :run="run" @done="emit('done')">
     <p>{{ t('removeAgent.effect') }}</p>
-    <p>{{ t('removeAgent.final') }}</p>
+    <p>{{ t(shown?.linked ? 'removeAgent.returns' : 'removeAgent.final') }}</p>
   </ConfirmDialog>
 </template>

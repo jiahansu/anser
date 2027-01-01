@@ -327,6 +327,12 @@ class AgentDetail(AgentOut):
     invited_by: AgentRef | None
 
 
+class OwnAgentOut(AgentOut):
+    """In the to-do of its own user."""
+
+    session_linked: bool  # as in `Connection`
+
+
 class MemberOut(AgentOut):
     is_lead: bool
     # Another user than its own brought it in.
@@ -384,6 +390,7 @@ class JoinOut(BaseModel):
     same_network: bool | None
     source: str | None
     approved_before: bool
+    removed_before: bool
     duplicates: int
     public: bool
 
@@ -417,7 +424,7 @@ class TodoOut(BaseModel):
     joins: list[JoinOut]
     invites: list[InviteOut]
     questions: list[QuestionOut]
-    offline_agents: list[AgentOut]
+    offline_agents: list[OwnAgentOut]
     others_offline_count: int
     lead_offline_groups: list[GroupOut]
     leaderless_groups: list[GroupOut]
@@ -682,6 +689,7 @@ def join(view: JoinView) -> JoinOut:
         same_network=view.same_network,
         source=None if view.same_network else row.source_ip,
         approved_before=view.approved_before,
+        removed_before=view.removed_before,
         duplicates=view.duplicates,
         public=view.public,
     )
@@ -711,6 +719,10 @@ def warning(found: Warning) -> AdminWarning:
 
 def agent(view: AgentView) -> AgentOut:
     return AgentOut(**_agent_fields(view))
+
+
+def own_agent(view: AgentView) -> OwnAgentOut:
+    return OwnAgentOut(**_agent_fields(view), session_linked=whereabouts.of(view.agent).session_linked)
 
 
 async def agent_detail(session: AsyncSession, view: AgentView, viewer: User) -> AgentDetail:

@@ -58,7 +58,9 @@ async def test_todo(browser: OpenBrowser, world: World) -> None:
     assert [len(todo[part]) for part in lists] == [1, 1, 1, 1, 0, 1, 1]
     # Not an administrator: no accounts to approve and no warnings, which is not the same as none.
     assert (todo["others_offline_count"], todo["unattended_groups"], todo["users"], todo["warnings"]) == (0, [], None, None)
-    assert todo["offline_agents"][0]["name"] == "gone" and todo["paused_groups"][0]["paused"]
+    # Whether it could come back once it is removed: what the page says before that.
+    [offline] = todo["offline_agents"]
+    assert (offline["name"], offline["session_linked"]) == ("gone", False) and todo["paused_groups"][0]["paused"]
     assert (await ann.get("/chats"))["todo_count"] == 6
     of_boss = await boss.get("/todo")
     assert [u["email"] for u in of_boss["users"]] == ["pat@example.com"] and of_boss["joins"] == []
@@ -70,7 +72,7 @@ async def test_the_to_do_lists_only_the_users_own_offline_agents(browser: OpenBr
     ann_user, bob_user, boss = await world.user("ann"), await world.user("bob"), await world.user("boss", admin=True)
     ann, bob = await browser(ann_user), await browser(bob_user)
     group = await world.group(ann_user)
-    own = await world.agent(ann_user, group, name="own")
+    own = await world.agent(ann_user, group, name="own", session_id="here")
     busy = await world.agent(ann_user, group, name="busy")
     theirs = [await world.agent(bob_user, group, name=f"theirs-{n}") for n in range(2)]
     public = await world.standing(boss, group, name="Helper")
@@ -82,7 +84,7 @@ async def test_the_to_do_lists_only_the_users_own_offline_agents(browser: OpenBr
     await world.go_offline(own, *theirs, public, idle_public, left)
 
     todo = await ann.get("/todo")
-    assert [a["name"] for a in todo["offline_agents"]] == ["own"]
+    assert [(a["name"], a["session_linked"]) for a in todo["offline_agents"]] == [("own", True)]
     # Two of Bob's and the public one. An agent in no group is nobody's to-do.
     assert todo["others_offline_count"] == 3
     assert (await ann.get("/chats"))["todo_count"] == 1

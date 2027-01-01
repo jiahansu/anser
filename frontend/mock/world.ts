@@ -882,7 +882,8 @@ export class World {
     expires_at: join.expires_at,
     same_network: join.sameNetwork,
     source: join.sameNetwork ? null : join.sameNetwork === null ? '2001:db8:1:2::7' : '198.51.100.23',
-    approved_before: this.agent(join.agent).approved && this.agent(join.agent).owner === join.user,
+    approved_before: this.agent(join.agent).approved && this.agent(join.agent).owner === join.user && !this.agent(join.agent).removed,
+    removed_before: this.agent(join.agent).removed,
     public: join.public,
     duplicates: this.joins.filter((other) => other !== join && other.user === join.user && other.kind === join.kind && this.#target(other) === this.#target(join)).length,
   })
@@ -928,7 +929,7 @@ export class World {
     this.#codeUp()
     this.endConnectCode(me)
     this.op(this.byUser(me), 'connect_code_replaced', { user: me })
-    for (const join of this.joins.filter((item) => item.user === me && (item.kind === 'recognise' || !this.agent(item.agent).approved))) this.decideJoin(me, join.id, false)
+    for (const join of this.joins.filter((item) => item.user === me && (item.kind === 'recognise' || !this.agent(item.agent).approved || this.agent(item.agent).removed))) this.decideJoin(me, join.id, false)
     this.hint('me', {}, [me])
     return this.connectCode(me)
   }
@@ -971,7 +972,7 @@ export class World {
       joins: this.joins.filter((join) => join.user === me && (!join.group || this.sees(this.group(join.group), me))).map(this.joinOut),
       invites: this.invites.filter((invite) => invite.user === me && this.#open(invite)).map(this.#inviteOut),
       questions: this.questions.filter((question) => question.status === 'open' && this.#askedMe(question, me)).map((question) => this.questionOut(question, me)),
-      offline_agents: offline.filter((agent) => agent.kind === 'session' && agent.owner === me).map((agent) => this.agentOut(agent, me)),
+      offline_agents: offline.filter((agent) => agent.kind === 'session' && agent.owner === me).map((agent) => ({ ...this.agentOut(agent, me), session_linked: agent.linked })),
       others_offline_count: offline.filter((agent) => agent.owner !== me).length,
       lead_offline_groups: groups(({ out }) => out.lead_offline),
       leaderless_groups: groups(({ group }) => group.leadLost),
@@ -1568,6 +1569,7 @@ export class World {
       this.op(this.byUser(me), approve ? 'recognised' : 'join_rejected', { agent: join.agent }, { kind: join.kind, ...why })
     } else {
       if (approve) agent.approved = true
+      if (approve && agent.removed) this.#bringBack(me, agent)
       const gid = join.group ?? (approve ? this.addGroup(join.newName, { owner: me }).id : null)
       this.op(this.byUser(me), `join_${outcome}`, { agent: join.agent, ...(gid ? { group: gid } : {}) }, { kind: join.kind, group_name: join.newName, ...why })
       if (approve && gid) {
@@ -2257,6 +2259,16 @@ export class World {
       agent.owner = user
     }
     return this.#request({ kind: group ? 'join' : 'create', user, code, codes: this.#three(code, codes), agent: agent.id, group: group ? this.groupNamed(group).id : null, newName, sameNetwork, public: isPublic && !agent.public })
+  }
+  /** The conversation of an agent that was removed asks to join again. */
+  requestReturn(name: string, group: string, code = newCode(), codes?: string[]): Join {
+    const agent = this.agents.findLast((item) => item.removed && item.name === name)!
+    return this.#request({ kind: 'join', user: agent.owner, code, codes: this.#three(code, codes), agent: agent.id, group: this.groupNamed(group).id, newName: '', sameNetwork: true, public: false })
+  }
+  /** Its user approved it again: the same agent with a new key. */
+  #bringBack(me: string, agent: Agent): void {
+    Object.assign(agent, { removed: false, presence: 'listening', seen: new Date().toISOString(), linked: true })
+    this.op(this.byUser(me), 'agent_returned', { agent: agent.id })
   }
   /** An agent asks its user whether it may bring in new ones. */
   askToInvite(name: string, group: string, names: string[], reason: string): string {

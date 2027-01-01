@@ -14,7 +14,19 @@ from sqlalchemy import func, select, update
 
 from app.errors import Code
 from app.models import Agent, Group, KeyLink, OpsStatus, User, UserPicture, WebSession
-from app.services import calls, connect_codes, groups, invites, key_file, oplog, standing, user_pictures, users, web_sessions
+from app.services import (
+    calls,
+    connect_codes,
+    groups,
+    invites,
+    key_file,
+    members,
+    oplog,
+    standing,
+    user_pictures,
+    users,
+    web_sessions,
+)
 from app.services.identity import Credentials
 from tests.support import World, refused
 
@@ -98,6 +110,25 @@ async def test_a_replaced_connect_code_does_not_come_back(world: World, dump: Ca
     assert len(set(codes)) == 5
     account = await world.reload(ann)
     assert [connect_codes.wish(account, code) for code in codes] == [None, None, None, None, False]
+
+
+async def test_a_removed_agent_asks_again_to_come_back(world: World, dump: Callable[[], Awaitable[Load]]) -> None:
+    """The dump was made while it waited: its approval would make a key valid that nobody was given."""
+    ann = await world.user()
+    group = await world.group(ann)
+    here = Credentials(session_id="session-1", brand="codex")
+    agent = await world.agent(ann, group, session_id="session-1", brand="codex")
+    await world.do(members.remove_agent, ann.id, agent.public_id)
+    waiting = await world.join_id(await world.request(ann, group, "bot", here))
+    other = await world.join_id(await world.request(ann, group, "other", Credentials()))
+    await (await dump())()
+    async with refused(Code.JOIN_CLOSED):
+        await world.approve(ann.id, waiting)
+    await world.approve(ann.id, other)
+    asked = await world.request(ann, group, "bot", here)
+    await world.approve(ann.id, await world.join_id(asked))
+    assert asked.caller.agent_id == agent.id
+    await world.do(calls.begin, Credentials(agent_key=asked.caller.agent_key, session_id="session-1", brand="codex"), None)
 
 
 async def test_an_invitation_does_not_come_back(world: World, dump: Callable[[], Awaitable[Load]]) -> None:

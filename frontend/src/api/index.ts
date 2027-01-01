@@ -202,6 +202,6 @@ export const api = {
   connect: () => http.get<ConnectOut>('/connect'),
   connectCode: () => http.get<ConnectCodeOut>('/connect/code'),
   /** Every earlier code is dead at once, and so is what waits that may have been asked for with one: requests of agents this
-      user never approved, and of agents that lost their key. */
+      user never approved or has removed since, and of agents that lost their key. */
   replaceConnectCode: () => http.post<ConnectCodeOut>('/connect/code'),
 }

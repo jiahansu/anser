@@ -29,6 +29,7 @@ class Action(StrEnum):
     MEMBER_REMOVED = "member_removed"
     MEMBER_LAPSED = "member_lapsed"
     AGENT_REMOVED = "agent_removed"
+    AGENT_RETURNED = "agent_returned"  # its user let it in again after that
     ALIAS_SET = "alias_set"
     ALIAS_REMOVED = "alias_removed"
     RECOGNISED = "recognised"
@@ -98,7 +99,7 @@ class LogReaders(Enum):
     EVERYONE = "everyone"
     # Its user, who shares a group with it, who did it, and administrators if it runs without a session.
     WITH_AGENT = "with_agent"
-    # The user of a request, a private chat's person.
+    # The user of a request or of a removed agent, a private chat's person; and who did it.
     PERSON = "person"
 
 
@@ -132,7 +133,6 @@ LOG_READERS: dict[Action, LogReaders] = {
     ),
     **dict.fromkeys(
         (
-            Action.AGENT_REMOVED,
             Action.ALIAS_SET,
             Action.ALIAS_REMOVED,
             Action.RECOGNISED,
@@ -148,6 +148,9 @@ LOG_READERS: dict[Action, LogReaders] = {
     ),
     **dict.fromkeys(
         (
+            # It may come back, into groups where nobody needs to know.
+            Action.AGENT_REMOVED,
+            Action.AGENT_RETURNED,
             # Of a wish to create a group, or to be recognised again.
             Action.JOIN_REQUESTED,
             Action.JOIN_APPROVED,

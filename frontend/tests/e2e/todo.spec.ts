@@ -402,7 +402,7 @@ test('removes an own agent for good: every group at once', async ({ page, mock }
   const offline = card(page, '你的離線 agent')
   await offline.getByRole('button', { name: '移除 claude-文件' }).click()
   await expect(dialog(page)).toContainText('它會馬上離開所有群組，金鑰也立刻失效')
-  await expect(dialog(page)).toContainText('這不能復原')
+  await expect(dialog(page)).toContainText('核准後，它會回到原來的私訊，但不會回到原來的群組。')
   await dialog(page).getByRole('button', { name: '移除', exact: true }).click()
   await expect(offline).not.toContainText('claude-文件')
   await expect(offline.getByRole('status')).toHaveText('已移除。')
@@ -410,6 +410,35 @@ test('removes an own agent for good: every group at once', async ({ page, mock }
   const all = (await (await page.request.get('/api/agents?ended=true')).json()) as { items: { name: string; ended: boolean; groups: unknown[] }[] }
   expect(all.items.find((agent) => agent.name === 'claude-文件')).toMatchObject({ ended: true, groups: [] })
   expect(await mock.agent('claude-文件')).toBeUndefined()
+})
+
+test('removing one whose conversation the hub does not know cannot be undone, and says so', async ({ page, mock }) => {
+  await mock.do('runsAt', 'claude-文件', { linked: false })
+  await page.goto('/todo')
+  await card(page, '你的離線 agent').getByRole('button', { name: '移除 claude-文件' }).click()
+  await expect(dialog(page)).toContainText('這不能復原。同一個 session 要再用，必須重新申請加入，由你重新核准。')
+  await expect(dialog(page)).not.toContainText('原來的私訊')
+})
+
+test('a removed agent asks to come back: the card says so, and its private chat goes on', async ({ page, mock }) => {
+  const { id } = await mock.agent('claude-文件')
+  await mock.do('removeAgent', (await mock.agent('claude-文件')).owner.id, id)
+  await page.goto(`/a/${id}`)
+  await expect(main(page)).toContainText('claude-文件 已經不在任何群組。')
+  await mock.do('requestReturn', 'claude-文件', 'API v2 遷移', 'B2B-2B2')
+  await page.goto('/todo')
+  const known = main(page).locator('.item[data-kind=join]').filter({ hasText: 'claude-文件' }).getByRole('list', { name: '系統知道的事' })
+  await expect(known).toContainText('這個 agent 之前被移除過。核准後，它會回到原來的私訊。')
+  await expect(known).not.toContainText('核准過這個 agent')
+  await codes(page, 'claude-文件').getByRole('button', { name: 'B2B-2B2' }).click()
+  await expect(card(page, '等你核准').getByRole('status')).toHaveText(`claude-文件 已加入「API v2 遷移」。${SAVE}`)
+  await page.goto(`/a/${id}`)
+  await expect(main(page)).not.toContainText('已經不在任何群組')
+  await main(page).getByRole('textbox').fill('歡迎回來')
+  await main(page).getByRole('button', { name: '傳送' }).click()
+  await expect(bubble(page, '歡迎回來')).toBeVisible()
+  await page.goto(`/log?agent=${id}`)
+  await expect(main(page)).toContainText('lin 重新核准之前移除的 claude-文件：回到原來的私訊，換新的金鑰')
 })
 
 test.describe('the to-do is one\'s own', () => {

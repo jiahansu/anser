@@ -530,10 +530,6 @@ def t3_12() -> str:
     expect(any("removed from the hub" in text and mine.id in text for text in told.texts), f"the group is told: {told.texts}")
     ann().do("POST", f"/agents/{mine.id}/remove", None, 204)
     ann().refused("POST", f"/agents/{mine.id}/direct", {"text": "are you there?"}, 409, "AGENT_REMOVED")
-    # Its session is free again: the same conversation joins as a new agent.
-    reborn = Agent("codex", session=mine.session)
-    mcp.join(reborn, ann(), gid, "to-remove")
-    expect(reborn.id != mine.id, "a new agent with a new id")
 
     others = mcp.member(bob(), gid, "bobs-agent")
     ann().refused("POST", f"/agents/{others.id}/remove", None, 403, "FORBIDDEN")
@@ -1312,6 +1308,78 @@ def t3_29() -> str:
     return "a tracked folder, a link, a broken repository: stopped, no key written, the link still good; let in by the project or by a branch: ignored all the same"
 
 
+def t3_30() -> str:
+    gid, other = group()["id"], mcp.new_group(ann(), "m03-returns")["id"]
+    mine, witness = mcp.member(ann(), gid, "comes-back", "codex"), mcp.member(bob(), other, "witness")
+    mcp.drain(mine)
+    mine.ok("send_message", to="user", text="said before it went")
+    ann().do("PATCH", f"/agents/{mine.id}", {"public": True}, 204)
+    mcp.drain(mine)
+    ann().do("POST", f"/agents/{mine.id}/direct", {"text": "written and never read"}, 201)
+    ann().do("POST", f"/agents/{mine.id}/remove", None, 204)
+    here, old = Agent("codex", session=mine.session, tasks=False), mine.key
+    ask = {"group": other, "user_email": ann().email, "agent_name": "comes-back"}
+
+    def card() -> dict:
+        return next(c for c in ann().get("/joins")["items"] if c["agent"]["id"] == mine.id)
+
+    # Another user's conversation with the same id: a new agent that knows nothing of the other.
+    thief = Agent("codex", session=mine.session, tasks=False)
+    got = thief.ok("join_group", group=other, user_email=bob().email, agent_name="thief")
+    expect(got["agent_id"] != mine.id, "the session id is no credential")
+    bob().do("POST", f"/joins/{next(c for c in bob().get('/joins')['items'] if c['agent']['id'] == got['agent_id'])['id']}/reject", None, 204)
+
+    # Rejected: removed as before, with one more dead key.
+    first = here.ok("join_group", **ask)
+    eq((first["status"], first["agent_id"]), ("pending", mine.id), "the same agent asks")
+    eq((card()["removed_before"], card()["approved_before"]), (True, False), "the card says that it was removed")
+    ann().do("POST", f"/joins/{card()['id']}/reject", None, 204)
+    here.refused("INVALID_KEY", "wait_for_messages", agent_key=first["agent_key"])
+    eq(ann().get(f"/agents/{mine.id}")["removed"], True, "still removed")
+
+    # Until the tap its key shows who asks, and no more.
+    asked = here.ok("join_group", **ask)
+    here.key = asked["agent_key"]
+    expect(len({old, first["agent_key"], here.key}) == 3, "a new key each time")
+    eq(here.ok("whoami").body.keys(), {"status", "agent_id", "agent_key", "next"}, "whoami tells nothing else")
+    expect(asked["approval_code"] in here.ok("whoami")["next"], "and the code again")
+    here.refused("NOT_RECOGNISED", "read_history", **{"with": "user"})
+    here.refused("NOT_RECOGNISED", "check_messages")
+    codes = ann().get("/connect/code")
+    for code, public in ((codes["public_connect_code"], True), (codes["connect_code"], False)):
+        eq(here.ok("join_group", **ask | {"connect_code": code})["approval_code"], asked["approval_code"], "asked again with the key: the same request")
+        eq(card()["public"], public, "the card follows the code that came last")
+    # Meanwhile another user's new agent in that conversation: nobody's fork.
+    late = Agent("codex", session=mine.session, tasks=False)
+    got = late.ok("join_group", group=other, user_email=bob().email, agent_name="late")
+    late.key = got["agent_key"]
+    eq(late.ok("whoami")["agent_id"], got["agent_id"], "its key works beside the one that waits")
+    ann().refused("POST", f"/agents/{mine.id}/direct", {"text": "already?"}, 409, "AGENT_REMOVED")
+    mcp.drain(witness)
+    held = spawn(here.call, "wait_for_messages", _timeout=60)
+    time.sleep(1.0)
+    ann().do("POST", f"/joins/{card()['id']}/approve", {"code": asked["approval_code"]})
+    told = held.result(20)
+    eq((told["status"], len(told.texts), "save_with" in told.body), ("messages", 1, True), "the approval alone, with the command that saves the key")
+    here.ok("check_messages", last_seen=told.last_no)
+    seen = ann().get(f"/agents/{mine.id}")
+    eq((seen["removed"], seen["public"], [g["id"] for g in seen["groups"]]), (False, False, [other]), "itself again, not public, in this group alone")
+    eq(seen["connection"]["session_linked"], True, "and found by its conversation again")
+    eq(late.ok("whoami")["agent_id"], got["agent_id"], "the other user's goes on waiting")
+    bob().do("POST", f"/joins/{next(c for c in bob().get('/joins')['items'] if c['agent']['id'] == got['agent_id'])['id']}/reject", None, 204)
+    past = here.ok("read_history", **{"with": "user"}).texts
+    expect({"said before it went", "written and never read"} <= set(past), f"the same chat: {past}")
+    ann().do("POST", f"/agents/{mine.id}/direct", {"text": "welcome back"}, 201)
+    eq(here.ok("check_messages").texts, ["welcome back"], "and it is written in again")
+    mine.refused("INVALID_KEY", "check_messages", agent_key=old)
+    heard = witness.ok("check_messages").texts
+    expect(len(heard) == 1 and "remov" not in heard[0], f"the group hears of a join like any other: {heard}")
+    about = {"agent_removed", "agent_returned"}
+    for user, reads in ((ann(), about), (bob(), set())):
+        eq(about & {row["action"] for row in user.get(f"/ops?agent={mine.id}&limit=50")["items"]}, reads, f"what {user.email} reads in the log")
+    return "the conversation of a removed agent asks again: after its user's tap the same agent, with its chat and a new key; before it, and for anybody else, nothing"
+
+
 STEPS = [
     ("3.1", "The first join_group makes the agent: id, key, code", t3_1),
     ("3.2", "The key and the command that saves it: to the agent itself, to nobody else", t3_2),
@@ -1342,4 +1410,5 @@ STEPS = [
     ("3.27", "whoami asks once more for the name of a computer that was cleared", t3_27),
     ("3.28", "A key file of an earlier version moves", t3_28),
     ("3.29", "The save command stops before the link where git would take the key", t3_29),
+    ("3.30", "A removed agent comes back with its user's approval, as the same agent", t3_30),
 ]

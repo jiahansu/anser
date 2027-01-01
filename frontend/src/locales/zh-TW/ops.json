@@ -23,6 +23,7 @@
       "member_lapsed": "太久沒出現而離開",
       "member_kicked": "踢出",
       "agent_removed": "移除 agent",
+      "agent_returned": "重新核准 agent",
       "alias_set": "取別名",
       "alias_removed": "移除別名",
       "member_added": "把 agent 加進群組",
@@ -140,6 +141,7 @@
         "out": "{agent} 離開「{group}」：它的使用者不在群組裡了"
       },
       "agent_removed": "{who} 移除 {agent}：離開所有群組，金鑰失效",
+      "agent_returned": "{who} 重新核准之前移除的 {agent}：回到原來的私訊，換新的金鑰",
       "alias_set": "{who} 為 {old} 取了別名「{name}」",
       "alias_removed": "{who} 移除了別名「{old}」，agent 恢復原名 {name}",
       "member_added": "{who} 把 {agent} 加進「{group}」",

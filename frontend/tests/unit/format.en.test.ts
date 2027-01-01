@@ -7,7 +7,7 @@ import { setLocale } from '../../src/i18n/index.ts'
 import { BRANDS, brandLook } from '../../src/lib/brand.ts'
 import * as f from '../../src/lib/format.ts'
 import { useChats } from '../../src/stores/chats.ts'
-import { agent, fakeFetch, file, formQuestion, group, join, message, person, question, sender, todo, user } from './samples.ts'
+import { agent, fakeFetch, file, formQuestion, group, join, message, own, person, question, sender, todo, user } from './samples.ts'
 
 const now = new Date('2026-03-18T14:30:00+08:00')
 beforeEach(() => setLocale('en'))
@@ -202,9 +202,9 @@ describe('questions and to-do in English', () => {
     const night = group('Night', { paused: true, paused_at: '2026-03-18T10:00:00+08:00', pause_reason: 'limit' })
     const list = todo()
     expect(f.todoPreview(list)).toBe('Nothing to do')
-    list.offline_agents = [agent('a-1', { presence: 'offline' })]
+    list.offline_agents = [own('a-1', { presence: 'offline' })]
     expect(f.todoPreview(list)).toBe('1 of your agents is offline')
-    list.offline_agents.push(agent('a-2', { presence: 'offline' }))
+    list.offline_agents.push(own('a-2', { presence: 'offline' }))
     expect(f.todoPreview(list)).toBe('2 of your agents are offline')
     list.lead_offline_groups = [night]
     expect(f.todoPreview(list)).toBe('The lead of Night is offline')
@@ -232,7 +232,7 @@ describe('questions and to-do in English', () => {
 
   it('picks for a notice only what waits for this user, and names no code', () => {
     const night = group('g-9', { name: 'Night', paused: true, paused_at: '2026-03-18T10:00:00+08:00', pause_reason: 'limit' })
-    const items = f.noticeItems(todo({ joins: [join()], questions: [question({ text: 'Go\nnow?' })], paused_groups: [night], offline_agents: [agent('a-1')], leaderless_groups: [night], users: [] }))
+    const items = f.noticeItems(todo({ joins: [join()], questions: [question({ text: 'Go\nnow?' })], paused_groups: [night], offline_agents: [own('a-1')], leaderless_groups: [night], users: [] }))
     expect([...items.keys()]).toEqual(['join:j-1', 'question:q-1', 'paused:g-9:2026-03-18T10:00:00+08:00'])
     expect(items.get('join:j-1')).toEqual({ title: 'An agent is waiting for your approval', body: 'claude-one wants to join “Group”', group: 'g-1' })
     expect(JSON.stringify([...items.values()])).not.toMatch(/[A-Z0-9]{3}-[A-Z0-9]{3}/)

@@ -25,7 +25,7 @@ import { useDirectory } from '../../src/stores/directory.ts'
 import { useDrafts } from '../../src/stores/drafts.ts'
 import { forgetGroup } from '../../src/stores/forget.ts'
 import { useSession } from '../../src/stores/session.ts'
-import { agent, fakeFetch, formQuestion, group, join, person, question, Reply, todo, type Route } from './samples.ts'
+import { agent, fakeFetch, formQuestion, group, join, own, person, question, Reply, todo, type Route } from './samples.ts'
 
 /** The frame of a dialog is Ionic's, which jsdom does not draw: its title, what it says and its confirming button do here. */
 /** What the dialog would say: a test that expects one takes it out. */
@@ -881,12 +881,15 @@ describe('kicking and removing', () => {
     expect([toasts.at(-1), refusals.splice(0), ticked(online)]).toEqual(['Kicked codex-one from “Group”', ['AGENT_ONLINE'], ['Other', 'Third']])
   })
 
-  it('removing says what ends for good, and reports it', async () => {
-    const root = await dialog(RemoveDialog, { id: 'a-1', name: 'codex-one', groups }, { 'POST /agents/a-1/remove': () => new Reply(204) })
+  it.each([
+    ['an agent whose conversation the hub knows', true, 'To use the same session again, it has to ask to join again and you have to approve it again. Then it is back in its earlier private chat, but not in its earlier groups. Its earlier messages are kept.'],
+    ['any other', false, 'This cannot be undone. To use the same session again, it has to ask to join again and you have to approve it again. Its earlier messages are kept.'],
+  ])('removing says what ends and how it could come back, and reports it: %s', async (_, linked, after) => {
+    const root = await dialog(RemoveDialog, { id: 'a-1', name: 'codex-one', groups, linked }, { 'POST /agents/a-1/remove': () => new Reply(204) })
     expect([text(find(root, 'h2')), text(find(root, '.confirm'))]).toEqual(['Remove codex-one?', 'Remove'])
     expect([...root.querySelectorAll('p')].map(text)).toEqual([
       'It leaves every group right away and its key stops working at once: even if it is still online, it can no longer read or send any message.',
-      'This cannot be undone. To use the same session again, it has to ask to join again and you have to approve it again. Its earlier messages are kept.',
+      after,
     ])
     await click(root, '.confirm')
     expect(toasts).toEqual(['Removed codex-one'])
@@ -969,6 +972,9 @@ describe('the to-do', () => {
     ])
     expect(text(find(page, '#item-j-3 .known li:last-child strong'))).toBe('Caution:')
     expect(text(find(page, '#item-j-1 .row .muted'))).toBe(`Claude Code: ${joinTarget(asks[0]!)}`)
+    // Removed since: that, and not that it was ever approved.
+    server(todo({ joins: [join({ id: 'j-5', removed_before: true })] }))
+    expect(text(find(await mount(TodoPage), '#item-j-5 .known li.warn'))).toBe('This agent was removed before. Once approved, it is back in its earlier private chat.')
     // Neither address known: nothing to add.
     server(todo({ joins: [{ ...asks[1]!, source: null }] }))
     expect(text(find(await mount(TodoPage), '#item-j-2 .known li:nth-child(2)'))).toBe('The system cannot tell whether it is on the same network as this browser.')
@@ -1295,7 +1301,7 @@ describe('the to-do', () => {
   })
 
   it('own offline agents: their groups as a list, and the two ways out named after the agent', async () => {
-    const idle = agent('a-3', { name: 'claude-docs', owner: person('u-1', 'lin'), presence: 'offline', last_seen_at: ago(3 * 3_600_000), groups: [{ id: 'g-1', name: 'Group', called: 'claude-docs' }, { id: 'g-2', name: 'Other', called: 'claude-docs' }] })
+    const idle = own('a-3', { name: 'claude-docs', owner: person('u-1', 'lin'), presence: 'offline', last_seen_at: ago(3 * 3_600_000), groups: [{ id: 'g-1', name: 'Group', called: 'claude-docs' }, { id: 'g-2', name: 'Other', called: 'claude-docs' }] })
     server(todo({ offline_agents: [idle] }))
     const page = await mount(TodoPage)
     const offline = section(page, 'offline')

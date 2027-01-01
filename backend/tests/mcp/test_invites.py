@@ -10,7 +10,7 @@ import pytest
 from app import texts as core_texts
 from app.mcp_server import dump, texts
 from app.models import Group, User
-from app.services import invites, todo
+from app.services import invites, members, todo
 from tests.mcp import clients
 from tests.mcp.clients import Cli, conversation
 from tests.support import TestAgent, World
@@ -81,6 +81,11 @@ async def test_ask_press_join(
     # The answer was lost: the same call from the same conversation brings the same agent.
     if typed or new.name.startswith("codex"):
         assert (await new.call("join_group", **given, **typed))["agent_key"] == joined["agent_key"]
+        # Removed, and brought in with another line: the same agent, with a key to save.
+        await world.do(members.remove_agent, ann.id, joined["agent_id"])
+        back = await new.call("join_group", **read(lines["docs"]), **typed)
+        assert (back["status"], back["agent_id"]) == ("active", joined["agent_id"]) and back["agent_key"] != joined["agent_key"]
+        assert "save_with" in back.body and back["next"] == texts.INVITED
     else:
         await clients.claude(url, http).refused("INVALID_CONNECT_CODE", "join_group", **given)
 

@@ -10,14 +10,14 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock, ids
 from app.db import advisory_lock, lock_agent, lock_agents, lock_group, lock_groups, lock_groups_with_members
 from app.errors import Code, DomainError
 from app.events import HintType, send_hint, wake_agents
-from app.models import Agent, Group, Membership, MemberStatus, RequestKind, User
+from app.models import Agent, AgentInvite, Group, Membership, MemberStatus, RequestKind, User
 from app.services import (
     access,
     checks,
@@ -31,6 +31,7 @@ from app.services import (
     post,
     presence,
     public,
+    receipts,
     waits,
     whereabouts,
 )
@@ -41,6 +42,8 @@ from app.settings import get_settings
 from app.texts import Event
 
 _HOUR = timedelta(hours=1)
+# An agent that some user let in. One that was removed counts as new: what it asks for it asks with the connect code.
+_KNOWN = and_(Agent.approved_at.is_not(None), Agent.removed_at.is_(None))
 _WITH_CODE = " If it is a private group: also ask for your user's connect code and pass it."
 
 
@@ -73,7 +76,8 @@ class JoinView:
     codes: list[str]
     # From the same address as the browser that looks at it. None: the two cannot be compared. A hint, not a proof.
     same_network: bool | None
-    approved_before: bool  # this user let this agent into a group before
+    approved_before: bool  # an agent of this user, let into a group before
+    removed_before: bool  # it was, until it was removed: the approval brings it back
     duplicates: int  # other requests to this user that wait for the same group
     public: bool  # the approval makes the agent public
 
@@ -153,6 +157,15 @@ async def request(
     if known is not None:
         identity.refuse_standing(known)
     if limited is not None:
+        # That of a removed agent: asked again, the same answer.
+        own = await _own_open_request(session, known, email, group_ref, wanted, None) if known and known.removed_at else None
+        if own is not None and known is not None:
+            wish = connect_codes.wish(await session.get_one(User, known.user_id), connect_code)
+            if _changes(limited, wish):
+                await lock_agent(session, known.id)
+                await session.refresh(limited)
+                await _last_word(session, limited, wish)
+            return own
         raise DomainError(
             Code.NOT_RECOGNISED, "This key works only after your user approved the request. Call wait_for_messages."
         )
@@ -212,7 +225,7 @@ async def request(
         raise refusal
     if group:
         group = await access.lock_group(session, viewer, group.id)
-    agent = None
+    agent = hint = None
     if known is not None:
         agent = await identity.bind(session, known, creds)
         agent = await lock_agent(session, agent.id)
@@ -222,24 +235,15 @@ async def request(
         await _correct_owner(session, agent, user)
         identity.ensure_usable(agent, user)
         if opened := await _open_request(session, agent, group, wanted):
-            if _changes(opened, wish):
-                # The user pasted the text again after a change of the box: the card shows the last word.
-                opened.public = wish
-                await session.flush()
-                await hint_join(session, opened)
+            await _last_word(session, opened, wish)
             return _result(agent, opened, group, wish)
-    elif bound is not None:
-        bound = (await lock_agents(session, [bound.id]))[bound.id]
-        if bound.approved_at is None:
-            # Nobody approved that agent, so anybody may have sent this session id first: it gives way.
-            identity.unbind(bound)
-            await session.flush()
-            bound = None
-        elif bound.user_id == user.id:
+    else:
+        locked = await lock_agents(session, await identity.in_conversation(session, user.id, creds.session_hash))
+        here = await identity.conversation(session, user.id, creds.session_hash, locked.values())
+        if here.own is not None:
             # Approved a moment ago.
-            raise _already(bound, creds)
-    # Still held, by an approved agent of another user: the id is no hint for the new agent, and no reason to refuse it.
-    hint = creds.session_hash if bound is None else None
+            raise _already(here.own, creds)
+        agent, hint = here.removed, here.hint
     if known is not None and known.public and group is None:
         groups.refuse_public(known, "create")
     await _check_budget(session, user, approved, creds.client_ip)
@@ -260,9 +264,11 @@ async def request(
         )
         session.add(agent)
         await session.flush()
-    if agent.approved_at is None:
+    if agent.approved_at is None or (agent.removed_at is not None and not aliased):
         # Afterwards a name holds in its group alone: one chosen for a private group is no business of the others.
         agent.name = own_name
+    if agent.removed_at is not None:
+        await asks_back(session, agent, creds.session_hash)
     group_id = group.id if group else None
     agent.client_version = creds.client_version or agent.client_version
     membership = Membership(
@@ -288,6 +294,36 @@ async def request(
     return _result(agent, membership, group)
 
 
+async def asks_back(session: AsyncSession, agent: Agent, session_hash: bytes | None) -> None:
+    """A removed agent's conversation joins again, with its user's connect code. It stays removed until the approval; till then
+    its new key is good for waiting only (`identity.key_waits_for`). An older request of it goes: its key may have been lost
+    with the answer, and nobody else gets it. The agent must be locked."""
+    await _withdraw_all(session, agent)
+    identity.new_epoch(agent)
+    if session_hash is not None:
+        identity.keep_session(agent, session_hash)
+    await session.flush()
+
+
+async def bring_back(session: AsyncSession, agent: Agent, actor: oplog.Actor) -> None:
+    """A removed agent is itself again, for its user said yes: its chats, its alias and a new key. Not its groups, not that it was
+    public, and nothing of what it had not read. The agent must be locked, and its session before it."""
+    now = clock.now()
+    await _withdraw_all(session, agent)
+    # Of before: whoever shows a used one in that conversation is given the key.
+    await session.execute(delete(AgentInvite).where(AgentInvite.agent_id == agent.id))
+    await identity.rebind(session, agent)
+    # Also the computer's name: it came with the key that died.
+    agent.key_epoch, agent.key_file, agent.host_name = agent.key_issued, None, None
+    agent.removed_at, agent.idle_since, agent.last_seen_at = None, None, now
+    await session.flush()
+    await receipts.drop_all(session, agent)
+    await waits.drop_tasks(session, agent)
+    oplog.record(session, actor, Action.AGENT_RETURNED, agent_id=agent.id, user_id=agent.user_id, name=agent.name)
+    await send_hint(session, HintType.AGENT, agent_id=agent.public_id, users=await access.watchers_of(session, agent))
+    await send_hint(session, HintType.CHATS, users=[agent.user_id])
+
+
 def codes_of(membership: Membership) -> list[str]:
     """What the card shows for the user to pick from."""
     assert membership.code is not None
@@ -297,6 +333,7 @@ def codes_of(membership: Membership) -> list[str]:
 async def approve(session: AsyncSession, user_id: UUID, join_id: UUID, code: str) -> Membership:
     """`code`: the one the user tapped. The request's own code approves; any other rejects the request for good
     (`WRONG_CODE`, and the rejection stays): one careless tap must not let a stranger in. The agent may ask again."""
+    await _lock_waiting_session(session, join_id)
     membership, group, agents, elsewhere = await _lock_pending(session, user_id, join_id)
     agent = agents[membership.agent_id]
     actor = oplog.by_user(user_id)
@@ -322,10 +359,12 @@ async def approve(session: AsyncSession, user_id: UUID, join_id: UUID, code: str
         membership.group_id = group.id
     membership.status = MemberStatus.ACTIVE
     membership.joined_at = now
-    first = agent.approved_at is None
-    if first:
+    first = agent.approved_at is None or agent.removed_at is not None
+    if agent.approved_at is None:
         agent.approved_at = now
     await session.flush()
+    if agent.removed_at is not None:
+        await bring_back(session, agent, actor)
     _log(session, actor, Action.JOIN_APPROVED, membership, group)
     user = await session.get_one(User, user_id)
     event = {
@@ -359,8 +398,8 @@ async def reject(session: AsyncSession, user_id: UUID, join_id: UUID) -> Members
 
 async def replace_code(session: AsyncSession, user_id: UUID) -> connect_codes.Issued:
     """A new connect code for a user whose code somebody else has. What may have been asked for with that code is rejected
-    with it: requests of agents that nobody approved, and "recognise again", whose caller shows no key. What an agent asks
-    with the key of an approved one stays."""
+    with it: requests of agents that nobody approved or that were removed, and "recognise again", whose caller shows no key.
+    What an agent asks with the key of an approved one stays."""
     await advisory_lock(session, f"joins:{user_id}")
     lost = RequestKind.RECOGNISE
     by_code = (
@@ -369,7 +408,7 @@ async def replace_code(session: AsyncSession, user_id: UUID) -> connect_codes.Is
         .where(
             Membership.user_id == user_id,
             Membership.status == MemberStatus.PENDING,
-            or_(Agent.approved_at.is_(None), Membership.kind == lost),
+            or_(~_KNOWN, Membership.kind == lost),
         )
         .order_by(Membership.id)
     )
@@ -383,7 +422,7 @@ async def replace_code(session: AsyncSession, user_id: UUID) -> connect_codes.Is
         # Decided, withdrawn or run out by now: that stays as it is.
         if membership.status != MemberStatus.PENDING or _overdue(membership):
             continue
-        if agent.approved_at is not None and membership.kind != lost:
+        if agent.approved_at is not None and agent.removed_at is None and membership.kind != lost:
             continue
         group = groups_of[membership.group_id] if membership.group_id else None
         await _close(session, membership, group, agent, MemberStatus.REJECTED, Event.JOIN_REJECTED)
@@ -444,7 +483,8 @@ async def pending_for(session: AsyncSession, user_id: UUID, browser_ip: str | No
             kind=RequestKind(m.kind),
             codes=codes_of(m),
             same_network=same_network(m.source_ip, browser_ip),
-            approved_before=a.approved_at is not None,
+            approved_before=a.approved_at is not None and a.removed_at is None,
+            removed_before=a.removed_at is not None,
             duplicates=targets.count(_target(m)) - 1 if _target(m) else 0,
             public=m.public and not a.public,
         )
@@ -524,10 +564,16 @@ async def _correct_owner(session: AsyncSession, agent: Agent, user: User) -> Non
     """
     if agent.user_id == user.id:
         return
+    await _withdraw_all(session, agent)
+    agent.user_id = user.id
+    await session.flush()
+
+
+async def _withdraw_all(session: AsyncSession, agent: Agent) -> None:
+    """The agent must be locked."""
     older = select(Membership).where(Membership.agent_id == agent.id, Membership.status == MemberStatus.PENDING)
     for earlier in list(await session.scalars(older.order_by(Membership.id).execution_options(populate_existing=True))):
         await withdraw(session, earlier, await session.get(Group, earlier.group_id) if earlier.group_id else None)
-    agent.user_id = user.id
     await session.flush()
 
 
@@ -560,7 +606,6 @@ async def check_pending(session: AsyncSession, user: User, approved: bool, addre
     The `joins:<user>` lock must be held.
     """
     settings = get_settings()
-    known = Agent.approved_at.is_not(None)
     query = (
         select(Membership.source_ip)
         .join(Agent, Agent.id == Membership.agent_id)
@@ -568,7 +613,7 @@ async def check_pending(session: AsyncSession, user: User, approved: bool, addre
             Membership.user_id == user.id,
             Membership.status == MemberStatus.PENDING,
             Membership.expires_at > clock.now(),
-            known if approved else ~known,
+            _KNOWN if approved else ~_KNOWN,
         )
     )
     waiting = list(await session.scalars(query))
@@ -609,7 +654,7 @@ async def names_no_code(session: AsyncSession, user: User, *chosen: str | None) 
 def _result(agent: Agent, membership: Membership, group: Group | None, wish: bool | None = None) -> JoinResult:
     pending = membership.status == MemberStatus.PENDING
     return JoinResult(
-        caller=identity.caller_of(agent),
+        caller=identity.limited_caller(agent, membership) if agent.removed_at else identity.caller_of(agent),
         status=MemberStatus(membership.status),
         name=membership.name,
         group_name=group.name if group else membership.new_group_name or "",
@@ -651,6 +696,14 @@ def _changes(asked: Membership, wish: bool | None) -> bool:
     return wish is not None and asked.status == MemberStatus.PENDING and asked.public != wish
 
 
+async def _last_word(session: AsyncSession, opened: Membership, wish: bool | None) -> None:
+    """The user pasted the text again after a change of the box: the card shows the last word. The agent must be locked."""
+    if wish is not None and _changes(opened, wish):
+        opened.public = wish
+        await session.flush()
+        await hint_join(session, opened)
+
+
 async def _open_request(session: AsyncSession, agent: Agent, group: Group | None, wanted: str | None) -> Membership | None:
     """The agent's open request or membership there. One that ran out is closed here, so that asking again makes a new one."""
     if group:
@@ -689,6 +742,15 @@ async def free_code(session: AsyncSession) -> str:
         taken = select(Membership.id).where(Membership.code == code, Membership.status == MemberStatus.PENDING)
         if await session.scalar(taken) is None:
             return code
+
+
+async def _lock_waiting_session(session: AsyncSession, join_id: UUID) -> None:
+    """For `bring_back`. Before the group and the agent, as when an agent joins. It cannot be another one afterwards: that
+    conversation is how the agent was found."""
+    asked = select(Membership.agent_id).where(Membership.id == join_id).scalar_subquery()
+    agent = await session.scalar(select(Agent).where(Agent.id == asked, Agent.removed_at.is_not(None)))
+    if agent is not None and (waiting := identity.waiting_session(agent)):
+        await identity.lock_session(session, waiting)
 
 
 async def _lock_pending(
@@ -733,6 +795,8 @@ async def _close(
     membership.status = status
     membership.ended_at = clock.now()
     await session.flush()
+    if agent.removed_at is not None:
+        await identity.retire(session, agent)
     if membership.kind != RequestKind.RECOGNISE:
         # In the private chat: a group does not need to know who did not get in. A refused "recognise again" changes
         # nothing and tells nothing: whoever asked holds no key.

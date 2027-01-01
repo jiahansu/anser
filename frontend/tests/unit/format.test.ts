@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { MessageOut } from '../../src/api/types.ts'
 import * as f from '../../src/lib/format.ts'
 import announcements from './announcement_samples.json'
-import { agent, file, formQuestion, group, join, message, person, question, sender, todo, user } from './samples.ts'
+import { agent, file, formQuestion, group, join, message, own, person, question, sender, todo, user } from './samples.ts'
 
 const now = new Date('2026-03-18T14:30:00+08:00')
 
@@ -305,7 +305,7 @@ describe('questions and to-do', () => {
     const night = group('Night', { paused: true, paused_at: '2026-03-18T10:00:00+08:00', pause_reason: 'limit' })
     const list = todo({ others_offline_count: 5 })
     expect([f.todoCount(list), f.todoPreview(list)]).toEqual([0, '沒有待辦事項'])
-    list.offline_agents = [agent('a-1', { presence: 'offline' })]
+    list.offline_agents = [own('a-1', { presence: 'offline' })]
     expect([f.todoCount(list), f.todoPreview(list)]).toEqual([1, '你有 1 個 agent 離線'])
     list.lead_offline_groups = [night]
     expect(f.todoPreview(list)).toBe('Night 的群主離線了')
@@ -324,7 +324,7 @@ describe('questions and to-do', () => {
 
   it('picks for a notice only what waits for this user', () => {
     const night = group('g-9', { name: 'Night', paused: true, paused_at: '2026-03-18T10:00:00+08:00', pause_reason: 'limit' })
-    const items = f.noticeItems(todo({ joins: [join()], questions: [question({ text: 'Go\nnow?' })], paused_groups: [night], offline_agents: [agent('a-1')], leaderless_groups: [night], users: [] }))
+    const items = f.noticeItems(todo({ joins: [join()], questions: [question({ text: 'Go\nnow?' })], paused_groups: [night], offline_agents: [own('a-1')], leaderless_groups: [night], users: [] }))
     expect([...items.keys()]).toEqual(['join:j-1', 'question:q-1', 'paused:g-9:2026-03-18T10:00:00+08:00'])
     // No code leaves the page: none of the three is marked as the agent's, and a notice must not pick one.
     expect(items.get('join:j-1')).toEqual({ title: '有 agent 等你核准', body: 'claude-one 想加入「Group」', group: 'g-1' })

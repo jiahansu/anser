@@ -9,7 +9,7 @@ import { forgetGroup } from '../../src/stores/forget.ts'
 import { useLive } from '../../src/stores/live.ts'
 import { browser, useSession } from '../../src/stores/session.ts'
 import { mergeMessages, useThreads } from '../../src/stores/threads.ts'
-import { agent, fakeFetch, file, group, message, person, Reply, todo } from './samples.ts'
+import { agent, fakeFetch, file, group, message, own, person, Reply, todo } from './samples.ts'
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5))
 beforeEach(() => setActivePinia(createPinia()))
@@ -236,7 +236,7 @@ describe('chats', () => {
   })
 
   it('counts the to-do as the server does', async () => {
-    fakeFetch({ 'GET /todo': () => todo({ offline_agents: [agent('a-1', { presence: 'offline' })], others_offline_count: 7, warnings: [{ kind: 'backup_old', at: null }], users: [] }) })
+    fakeFetch({ 'GET /todo': () => todo({ offline_agents: [own('a-1', { presence: 'offline' })], others_offline_count: 7, warnings: [{ kind: 'backup_old', at: null }], users: [] }) })
     const chats = useChats()
     await chats.loadTodo()
     expect(chats.count).toBe(2)

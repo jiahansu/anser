@@ -60,6 +60,12 @@ async def drop_of_group(session: AsyncSession, agent: Agent, group: Group) -> No
     await _drop(session, agent, there)
 
 
+async def drop_all(session: AsyncSession, agent: Agent) -> None:
+    """The agent was removed and is back: what was written to it before does not come down on it at once. It reads that in the
+    history, where it may. It must be locked."""
+    await _drop(session, agent, select(Delivery.message_id).where(Delivery.agent_id == agent.id))
+
+
 async def drop_of_outsiders(session: AsyncSession, group_id: UUID | None = None) -> None:
     """The same for all agents that are in no more of a group, or of this one, in one statement. No hint: every page that is open
     reads anew then."""

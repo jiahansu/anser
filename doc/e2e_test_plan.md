@@ -730,7 +730,7 @@ Expect: the dialog warns that it is online; 204; its message to that group refus
 Expect: both groups ticked; none ticked says 「請至少選一個群組。」 and cannot be confirmed; one ticked leaves the other.
 
 #### 7.6 移除這個 agent
-Expect: the dialog's warning; 204; 「已離開所有群組」; its key refused; out of `GET /agents`, in `?ended=true`; listed on the
+Expect: the dialog's warning, and how the agent comes back; 204; 「已離開所有群組」; its key refused; out of `GET /agents`, in `?ended=true`; listed on the
 page only under 已離開. Then the agent kicked in 7.2, in no group and never removed: its key works; ben opens it under 已離開, where there is
 no 踢出群組 but 「移除這個 agent」; afterwards the button is gone, `removed: true` in `GET /agents/{aid}`, its key refused.
 
@@ -740,6 +740,10 @@ Expect: no button, 踢出群組 off with the reason, the API 403, the agent unto
 #### 7.8 An administrator removes
 The agent is waiting (待命中). Expect: removed, its held wait ends, its key refused, 「沒有資料。」 as the administrator shares no group with it any more; for
 ben one `agent_removed` row by the administrator.
+
+#### 7.9 A removed agent comes back
+The conversation of the agent removed in 7.6 asks to join again, without its key. Expect: the same id, a new key; the card says 「這個 agent 之前被移除過。核准後，它會回到原來的私訊。」
+and not that it was approved; after the tap it is in the group, a private message reaches it, the log has `agent_returned`.
 
 ### 08 Public agents, and agents without a session
 
@@ -1160,7 +1164,7 @@ Expect: listed by itself with 「離線 N 小時」 and its group, counted; 踢�
 group is not asked about.
 
 #### 14.6 移除 from the to-do
-Expect: 「離線 1 天」; after the dialog 「已移除。」; its key refused; it is among the ended agents.
+An agent whose CLI tells no session id. Expect: 「離線 1 天」; the dialog says 「這不能復原。」; after it 「已移除。」; its key refused; it is among the ended agents.
 
 #### 14.7 Other people's offline agents
 Expect: a line with the API's number, not counted; for its own user it is an item; the link opens Agents with 離線 chosen and

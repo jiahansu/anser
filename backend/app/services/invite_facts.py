@@ -80,10 +80,13 @@ async def views(session: AsyncSession, rows: Sequence[Row[*Found] | Found]) -> l
     asker = aliased(Membership)
     there = (
         select(Membership.name)
-        .where(Membership.agent_id == Agent.id, Membership.group_id == asker.group_id)
+        # It may have been in the group before, and removed since.
+        .where(
+            Membership.agent_id == Agent.id, Membership.group_id == asker.group_id, Membership.joined_at >= AgentInvite.used_at
+        )
         .order_by(Membership.id)
         .limit(1)
-        .correlate(Agent, asker)
+        .correlate(Agent, AgentInvite, asker)
     )
     query = (
         select(AgentInvite, Agent.public_id, there.scalar_subquery())

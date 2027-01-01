@@ -270,6 +270,8 @@ class Tools:
                 # Nothing else, not even the agent's id: the session id that found the file proves nothing.
                 return results.success({"status": "key_file", "read_with": found.read_with, "next": following}, None)
             caller = found.caller
+            if caller.code:
+                return _asks_back(caller)
             if caller.limited:
                 body: Body = {"status": "waiting_to_be_recognised"}
                 if found.code:
@@ -522,6 +524,8 @@ class Tools:
         that the client runs beside its turn. `session_hash`: of the call; a task's poll has none. `since`: with
         ALREADY_WAITING, when that wait began. `still`: what to say instead of "nothing" while a question is open.
         """
+        if caller.code:
+            return _asks_back(caller)
         if caller.limited:
             return results.success(
                 {"status": "waiting_to_be_recognised"} | _identity(caller) | {"next": texts.NOT_RECOGNISED}, None
@@ -883,6 +887,12 @@ def _no_session_id(creds: Credentials) -> CallToolResult | None:
 def _may_miss(caller: Caller) -> Body:
     """Always: "some are missing" would tell a stranger of them."""
     return {"note": texts.MAY_BE_MISSING} if caller.public or caller.standing else {}
+
+
+def _asks_back(caller: Caller) -> CallToolResult:
+    """A removed agent whose user has not decided yet, told as any other that asked to join."""
+    told = {"status": "not_approved_yet", "next": texts.not_approved([caller.code] if caller.code else [])}
+    return results.success(told | _identity(caller), None)
 
 
 def _identity(caller: Caller) -> Body:

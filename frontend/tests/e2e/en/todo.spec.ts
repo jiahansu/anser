@@ -112,7 +112,7 @@ test('kicks an own offline agent from a chosen group, then removes it', async ({
   await offline.getByRole('button', { name: 'Remove claude-文件' }).click()
   await expect(dialog(page).getByRole('heading', { name: 'Remove claude-文件?' })).toBeVisible()
   await expect(dialog(page)).toContainText('It leaves every group right away and its key stops working at once')
-  await expect(dialog(page)).toContainText('This cannot be undone.')
+  await expect(dialog(page)).toContainText('Then it is back in its earlier private chat, but not in its earlier groups.')
   await dialog(page).getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(offline.getByRole('status')).toHaveText('Removed.')
   await expect(offline).not.toContainText('claude-文件')

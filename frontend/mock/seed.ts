@@ -45,6 +45,7 @@ export function seed(kind: 'full' | 'empty' = 'full'): World {
   world.runsAt('claude-後端', { session: '3f6c1d2e-8a47-4b19-9e53-7c0d5a2b8f14', linked: true, host: 'lin-macbook-pro.local', lastSource: '203.0.113.24' })
   world.runsAt('codex-測試', { session: '0199b2c4-7d1e-7a53-9c1f-2f6f0c1d9e77', linked: true, host: 'build-01', lastSource: '203.0.113.24' })
   world.runsAt('agy-前端', { session: '7b2e90c4-1f5d-4a68-b3c7-e41d8a96f025', linked: true, host: 'DESKTOP-9F3K2A1', lastSource: '198.51.100.8' })
+  world.runsAt('claude-文件', { linked: true })
   world.runsAt('gemini-翻譯', { host: 'chen-thinkpad', lastSource: '198.51.100.8' })
   world.runsAt('公用助理', { host: 'hermes-01' })
 

@@ -128,7 +128,8 @@ async def put_out(
 
 async def remove_agent(session: AsyncSession, user_id: UUID, agent_ref: str) -> Agent:
     """A session agent, by its own user or an administrator, also while it is online: every membership ends, its key
-    dies, and so do its session binding, its waits and its questions. A wrongly approved agent is gone at once."""
+    dies, and so do its waits and its questions. A wrongly approved agent is gone at once. Only its user's approval of a new
+    request from the same conversation brings it back (`joins.bring_back`)."""
     found = await access.find_agent(session, access.Person(user_id), agent_ref)
     if found.kind == AgentKind.STANDING:
         raise DomainError(
@@ -143,7 +144,7 @@ async def remove_agent(session: AsyncSession, user_id: UUID, agent_ref: str) -> 
     agent = agents[found.id]
     if agent.removed_at is None:
         agent.removed_at = clock.now()
-        identity.unbind(agent)
+        await identity.retire(session, agent)
         await public.end(session, agent)
         identity.revoke_key(agent)
         await waits.drop_tasks(session, agent)
@@ -224,6 +225,9 @@ async def end_all(
         for request in list(await session.scalars(waiting.order_by(Membership.id).execution_options(populate_existing=True))):
             request.status = MemberStatus.REJECTED
             request.ended_at = clock.now()
+            if agents[request.agent_id].removed_at is not None:
+                # It asked to come back.
+                await identity.retire(session, agents[request.agent_id])
             await joins.hint_join(session, request)
     await session.flush()
     return agents

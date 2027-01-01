@@ -18,6 +18,7 @@
       },
       "approvedBefore": "You have approved this agent before.",
       "neverApproved": "You have never approved this agent. Make sure it is the one you just told to join.",
+      "removedBefore": "This agent was removed before. Once approved, it is back in its earlier private chat.",
       "numbered": "Another agent in that group is already called “{alias}”, so this one will be called “{name}” there.",
       "public": "Once approved it is a public agent: everybody can write to it in private and add it to a group.",
       "duplicates": "{caution} {n} more request for the same target is waiting for you. The approval code on your agent’s screen appears in only one of them: tap it there. | {caution} {n} more requests for the same target are waiting for you. The approval code on your agent’s screen appears in only one of them: tap it there.",

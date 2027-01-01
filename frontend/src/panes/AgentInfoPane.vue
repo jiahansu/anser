@@ -175,7 +175,7 @@ const settle = () => nextTick(() => heading.value?.focus())
         <!-- Also in no group: its key works until then. -->
         <div v-if="manages" class="beside told">
           <span id="remove-hint" class="tiny muted grow">{{ t('agentInfo.remove.hint') }}</span>
-          <IconButton class="danger" aria-describedby="remove-hint" icon="trash" :label="t('agentInfo.remove.action')" @click="removing = { id: agent.id, name: agent.name, groups: agent.groups }" />
+          <IconButton class="danger" aria-describedby="remove-hint" icon="trash" :label="t('agentInfo.remove.action')" @click="removing = { id: agent.id, name: agent.name, groups: agent.groups, linked: !!agent.connection?.session_linked }" />
         </div>
       </div>
       <KickDialog v-model:target="kicking" @done="settle" />

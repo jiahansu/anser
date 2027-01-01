@@ -26,7 +26,7 @@ describe('the filter of the operation log in English', () => {
 
   it('has a label for every action in both languages', async () => {
     const actions = offered()
-    expect(actions).toHaveLength(78)
+    expect(actions).toHaveLength(79)
     expect(actions.filter((action) => !has(`ops.action.${action}`))).toEqual([])
     await setLocale('zh-TW')
     expect(actions.filter((action) => !has(`ops.action.${action}`))).toEqual([])
@@ -112,6 +112,7 @@ describe('the operation log in English', () => {
     expect(describeOp(op({ action: 'key_rotated', agent: one }))).toBe('lin replaced one’s key')
     expect(describeOp(op({ action: 'key_rotated', actor: sender({ name: 'one' }), agent: one }))).toBe('one has a new key')
     expect(describeOp(op({ action: 'agent_removed', group: null, agent: one }))).toBe('lin removed one: it left every group and its key no longer works')
+    expect(describeOp(op({ action: 'agent_returned', group: null, agent: one }))).toBe('lin approved one again after it was removed: it is back in its earlier private chat, with a new key')
     expect(describeOp(op({ action: 'member_removed', agent: one }))).toBe('lin took one out of “Group”')
     expect(describeOp(op({ action: 'member_lapsed', actor: SYSTEM, agent: one }))).toBe('one was away too long and is no longer in “Group”')
     expect(describeOp(op({ action: 'member_kicked', agent: one }))).toBe('lin kicked one out of “Group”')

@@ -55,7 +55,7 @@ async def whoami(
         else:
             if not caller.limited:
                 return WhoAmI(caller)
-            request = await identity.pending_recognition(session, caller.agent_id)
+            request = await identity.key_waits_for(session, await session.get_one(Agent, caller.agent_id))
             return WhoAmI(caller, request.code if request else None, request.expires_at if request else None)
     if not creds.session_hash:
         raise identity.key_required(creds)
@@ -83,8 +83,9 @@ def _unknown_session() -> DomainError:
 
 async def _owner_of(session: AsyncSession, agent: Agent | None) -> User | None:
     """Whom to ask about this agent; None when it is to be treated like no agent at all: nobody approved it (then its
-    caller chose the session id, and it has nothing to recover), or its user's account is not active or idle."""
-    if agent is None or agent.kind != AgentKind.SESSION or agent.approved_at is None:
+    caller chose the session id, and it has nothing to recover), it was removed (only a join brings it back), or its user's
+    account is not active or idle."""
+    if agent is None or agent.kind != AgentKind.SESSION or agent.approved_at is None or agent.removed_at is not None:
         return None
     owner = await session.get_one(User, agent.user_id, populate_existing=True)
     try:

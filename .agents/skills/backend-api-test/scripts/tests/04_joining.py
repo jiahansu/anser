@@ -934,7 +934,9 @@ def wants(agent: Agent, user: hub.Web, gid: str, *names: str) -> dict:
 def agree(agent: Agent, user: hub.Web, card: dict) -> dict[str, str]:
     """The user's press: the line for each new agent, as the one that asked reads it."""
     user.do("POST", f"/invites/{card['id']}/approve", None, 204)
-    given = [m["fields"]["new_agents"] for m in agent.ok("check_messages")["messages"] if "new_agents" in m.get("fields", {})]
+    got = agent.ok("check_messages")
+    given = [m["fields"]["new_agents"] for m in got["messages"] if "new_agents" in m.get("fields", {})]
+    expect(given, f"the agent that asked has a line for each: more={got.get('more')}, {got.body}")
     return {one["name"]: one["paste"] for one in given[-1]}
 
 
@@ -1177,6 +1179,41 @@ def t4_32() -> str:
     return "one open request per agent and group, 5 waiting per user, 5 an hour per agent and group, 20 an hour per user"
 
 
+def t4_33() -> str:
+    user, gid = ann(), yard()["id"]
+    first, second = mcp.member(user, gid, "brings-1"), mcp.member(user, gid, "brings-2")
+    # What a newcomer is told of a large group leaves no room beside it for the lines.
+    mcp.drain(first)
+    mcp.drain(second)
+    line = agree(first, user, wants(first, user, gid, "leaves", "stays"))["leaves"]
+    agent, _ = comes(line)
+    user.do("POST", f"/agents/{agent.id}/remove", None, 204)
+    agent.refused("INVALID_CONNECT_CODE", "join_group", **typed(line), agent_key=None)
+    card = wants(second, user, gid, "returns")
+    other = agree(second, user, card)["returns"]
+    mcp.drain(first)
+    back = agent.ok("join_group", **typed(other), agent_key=None)
+    eq((back["status"], back["agent_id"]), ("active", agent.id), "the same agent, at once")
+    expect(back["agent_key"] != agent.key and "save_with" in back.body, "with a new key, and the command that saves it")
+    old, agent.key = agent.key, back["agent_key"]
+    agent.refused("INVALID_KEY", "check_messages", agent_key=old)
+    agent.refused("INVALID_CONNECT_CODE", "join_group", **typed(line), agent_key=None)
+    eq(agent.ok("join_group", **typed(other), agent_key=None)["agent_key"], agent.key, "its answer was lost: the same again")
+    seen = user.get(f"/agents/{agent.id}")
+    eq((seen["removed"], seen["name"], seen["invited_by"]["id"]), (False, "returns", second.id), "who brought it in now")
+    eq([one["name"] for one in user.get(f"/invites/{card['id']}")["invited"]], ["returns"], "the card names it as it was invited, not as before")
+    heard = first.ok("check_messages").texts
+    expect(any("returns" in text for text in heard) and not any("remov" in text for text in heard), f"the group hears of a newcomer: {heard}")
+    expect("agent_returned" in [row["action"] for row in user.get(f"/ops?agent={agent.id}&limit=50")["items"]], "its user reads it in the log")
+    # Back by a request this time: the line that it came with before gives out no key.
+    user.do("POST", f"/agents/{agent.id}/remove", None, 204)
+    agent.key = None
+    eq(mcp.join(agent, user, gid, "returns")["agent_id"], seen["id"], "the same agent once more")
+    agent.ok("whoami")
+    agent.refused("INVALID_CONNECT_CODE", "join_group", **typed(other), agent_key=None)
+    return "an agent that came with an invitation and was removed comes back with another one: the same agent; no line of before works"
+
+
 STEPS = [
     ("4.1", "join_group by id and by name; the user's tap approves", t4_1),
     ("4.2", "The card shows three codes in a fixed order, the real one unmarked", t4_2),
@@ -1210,4 +1247,5 @@ STEPS = [
     ("4.30", "What ends an invitation, and who may not ask", t4_30),
     ("4.31", "An agent that was brought in brings in another", t4_31),
     ("4.32", "Limits of requests to bring in agents", t4_32),
+    ("4.33", "A removed agent comes back with an invitation", t4_33),
 ]

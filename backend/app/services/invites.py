@@ -225,7 +225,8 @@ async def _finish(session: AsyncSession, row: Row[*Found]) -> None:
 
 
 async def join(session: AsyncSession, creds: Credentials, *, email: str, code: str, group_ref: str) -> JoinResult:
-    """In at once: its user agreed before it was there. The name is the invitation's, whatever the call says."""
+    """In at once: its user agreed before it was there. The name is the invitation's, whatever the call says. An agent that this
+    user removed comes back with it, as with an approved request."""
     email = checks.email(email)
     source = joins.source_of(creds.client_ip)
     if creds.agent_key or creds.header_key:
@@ -236,46 +237,53 @@ async def join(session: AsyncSession, creds: Credentials, *, email: str, code: s
     if known is None or not await _fits(session, known[1], email, group_ref):
         raise await joins.refused(session, source, _not_accepted())
     invite, (_, _, _, user, group) = known
-    bound = await identity.by_session(session, creds.session_hash) if creds.session_hash else None
     await advisory_lock(session, f"joins:{user.id}")
-    group, locked = await lock_group_with_members(session, group.id, *([bound.id] if bound else []))
+    held = await identity.in_conversation(session, user.id, creds.session_hash)
+    group, locked = await lock_group_with_members(session, group.id, *held)
     # As it is now: withdrawn, used or replaced while this call waited.
     known = await _by_code(session, code)
-    bound = locked[bound.id] if bound else None
     if known is None:
         raise await joins.refused(session, source, _not_accepted())
     invite, (request, _, inviter, user, _) = known
     if invite.agent_id is not None:
         # The answer that carried its key was lost: the same conversation gets it again.
         member = await groups.membership(session, group.id, invite.agent_id)
+        bound = next((a for i, a in locked.items() if i in held and a.session_hash == creds.session_hash), None)
         if bound is None or bound.id != invite.agent_id or member is None or member.status != MemberStatus.ACTIVE:
             raise await joins.refused(session, source, _not_accepted())
         return _result(bound, member, group)
-    if bound is not None and bound.approved_at is None:
-        # Nobody approved that agent, so anybody may have sent this session id first: it gives way.
-        identity.unbind(bound)
-        await session.flush()
-        bound = None
-    elif bound is not None and bound.user_id == user.id:
-        raise await joins.refused(session, source, _is_one_already(bound))
+    talk = await identity.conversation(session, user.id, creds.session_hash, [locked[i] for i in held])
+    if talk.own is not None:
+        raise await joins.refused(session, source, _is_one_already(talk.own))
     now = clock.now()
-    agent = Agent(
-        public_id=ids.new_agent_id(),
-        user_id=user.id,
-        name=await names.free(session, invite.name),
-        brand=creds.brand,
-        client_version=creds.client_version,
-        # Held by an agent of another user: no hint for this one, and no reason to refuse it.
-        session_hash=creds.session_hash if bound is None else None,
-        approved_at=now,
-    )
-    session.add(agent)
+    called = invite.name
+    agent = talk.removed
+    if agent is not None:
+        called = await names.own(session, agent, called)
+        if agent.own_name is None:
+            agent.name = await names.free(session, called)
+        await joins.asks_back(session, agent, creds.session_hash)
+        await joins.bring_back(session, agent, oplog.by_user(user.id))
+        agent.client_version = creds.client_version or agent.client_version
+    else:
+        agent = Agent(
+            public_id=ids.new_agent_id(),
+            user_id=user.id,
+            name=await names.free(session, called),
+            brand=creds.brand,
+            client_version=creds.client_version,
+            session_hash=talk.hint,
+            approved_at=now,
+        )
+        session.add(agent)
     await session.flush()
+    aliased = agent.own_name is not None
     member = Membership(
         group_id=group.id,
         agent_id=agent.id,
         user_id=user.id,
-        name=await names.free(session, invite.name, group.id),
+        name=await names.free(session, agent.name if aliased else called, group.id),
+        own_name=await names.free(session, called, group.id) if aliased else None,
         status=MemberStatus.ACTIVE,
         joined_at=now,
     )

@@ -345,6 +345,34 @@ async def test_its_user_removes_an_agent_that_is_online(browser: OpenBrowser, wo
     assert "agent_removed" in [o["action"] for o in (await ann.get("/ops", agent=aid))["items"]]
 
 
+async def test_its_user_lets_a_removed_agent_come_back(browser: OpenBrowser, world: World) -> None:
+    """The card says what it is, and the old chat is written in again."""
+    user, bob_user = await world.user("ann"), await world.user("bob")
+    ann, bob = await browser(user), await browser(bob_user)
+    group = await world.group(user, "One")
+    await world.agent(bob_user, group, name="bobs")
+    agent = await world.agent(user, group, name="worker", session_id="here")
+    aid = agent.public_id
+    await ann.post(f"/agents/{aid}/direct", {"text": "before"})
+    await ann.post(f"/agents/{aid}/remove")
+    assert not (await ann.get(f"/agents/{aid}"))["connection"]["session_linked"]
+    asked = await world.request(user, group, "worker", Credentials(session_id="here", brand="claude-code"))
+    [card] = (await ann.get("/joins"))["items"]
+    assert (card["agent"]["id"], card["approved_before"], card["removed_before"]) == (aid, False, True)
+    assert (await ann.get(f"/agents/{aid}"))["removed"]
+    await ann.post(f"/joins/{card['id']}/approve", {"code": asked.code})
+    now = await ann.get(f"/agents/{aid}")
+    assert (now["removed"], now["ended"], [place["name"] for place in now["groups"]]) == (False, False, ["One"])
+    await ann.post(f"/agents/{aid}/direct", {"text": "after"})
+    said = [m["text"] for m in (await ann.get(f"/agents/{aid}/direct"))["items"]]
+    assert {"before", "after"} <= set(said)
+    assert [chat["agent"]["id"] for chat in (await ann.get("/chats"))["directs"]] == [aid]
+    # In a group with others again: that it was away is not for them.
+    about = {"agent_removed", "agent_returned"}
+    for reader, reads in ((ann, about), (bob, set[str]())):
+        assert about & {row["action"] for row in (await reader.get("/ops", agent=aid))["items"]} == reads
+
+
 async def test_an_agent_in_no_group_is_removed_too(browser: OpenBrowser, world: World, fake_clock: FakeClock) -> None:
     """The laptop is stolen: the sessions of last week lapsed, and the keys in their files still work until they are removed."""
     user, root = await world.user(), await world.user("root", admin=True)

@@ -178,7 +178,14 @@ async def finish(session: AsyncSession, agent_id: UUID, ticket: int, *, empty_si
     return clock.now() - agent.idle_since >= timedelta(minutes=get_settings().idle_listen_minutes)
 
 
-def _not_recognised() -> DomainError:
+def _not_recognised(agent: Agent) -> DomainError:
+    if agent.removed_at:
+        return DomainError(
+            Code.INVALID_KEY,
+            "Your user did not approve your request to join (rejected, or no decision in time). You are in no group and this key "
+            "is dead. Do not ask again unless your user tells you to: then call join_group without agent_key, with their "
+            "connect code.",
+        )
     return DomainError(
         Code.INVALID_KEY,
         "Your user did not approve the request to recognise you again (rejected, or no decision in time). Nothing changed. "
@@ -188,22 +195,22 @@ def _not_recognised() -> DomainError:
 
 
 async def recognition(session: AsyncSession, caller: Caller) -> Caller | None:
-    """For a wait held with the key of a "recognise again" request. The same caller: still pending. The full caller:
+    """For a wait held with a key that waits for approval (`identity.key_waits_for`). None: still pending. The full caller:
     approved. Raises when the request was rejected or ran out."""
     agent, owner = (
         await session.execute(select(Agent, User).join(User, User.id == Agent.user_id).where(Agent.id == caller.agent_id))
     ).one()
-    identity.ensure_usable(agent, owner)
+    identity.ensure_usable(agent, owner, epoch=caller.key_epoch)
     if agent.key_epoch == caller.key_epoch:
         return identity.caller_of(agent)
-    request = await identity.pending_recognition(session, agent.id)
-    if request is not None and request.key_epoch == caller.key_epoch:
+    request = await identity.key_waits_for(session, agent)
+    if request is not None and identity.epoch_of(agent, request) == caller.key_epoch:
         return None
     # The approval may have been committed after the agent was read.
     await session.refresh(agent)
     if agent.key_epoch == caller.key_epoch:
         return identity.caller_of(agent)
-    raise _not_recognised()
+    raise _not_recognised(agent)
 
 
 # --- tasks ---
@@ -290,16 +297,17 @@ async def poll_task(session: AsyncSession, task_id: str, source: str | None = No
     """The task id is the credential. Completes the task when there is mail; later polls return the same result, until
     the agent confirmed it or an hour has passed. `source`: where the poll came from."""
     task, agent, owner = await _find_task(session, task_id)
-    identity.ensure_usable(agent, owner)
+    identity.ensure_usable(agent, owner, epoch=task.key_epoch)
     now = clock.now()
     if task.key_epoch != agent.key_epoch:
-        request = await identity.pending_recognition(session, agent.id)
-        if request is not None and request.key_epoch == task.key_epoch and task.status != TaskStatus.COMPLETED:
+        request = await identity.key_waits_for(session, agent)
+        awaited = request is not None and identity.epoch_of(agent, request) == task.key_epoch
+        if request is not None and awaited and task.status != TaskStatus.COMPLETED:
             return _view(task_id, task, identity.limited_caller(agent, request), None)
         # The approval may have been committed after the agent was read.
         await session.refresh(agent)
         if task.key_epoch > agent.key_epoch and task.status == TaskStatus.WORKING:
-            raise _not_recognised()
+            raise _not_recognised(agent)
         if task.key_epoch != agent.key_epoch:
             raise _unknown_task()
     caller = identity.caller_of(agent)

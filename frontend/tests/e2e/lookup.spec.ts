@@ -197,6 +197,14 @@ test('sessions that ended are kept for their history, but only shown when asked 
   expect(phone).toBeDefined()
 })
 
+test('removing one whose conversation the hub knows says how it comes back', async ({ page, mock, narrow }) => {
+  await page.goto(`/a/${(await mock.agent('codex-測試')).id}`)
+  await (await openInfo(page, narrow)).getByRole('button', { name: '移除這個 agent' }).click()
+  await opened(page, '移除 codex-測試？')
+  await expect(dialog(page)).toContainText('核准後，它會回到原來的私訊，但不會回到原來的群組。')
+  await expect(dialog(page)).not.toContainText('不能復原')
+})
+
 test('an agent in no group is removed for good: its key works until then', async ({ page, mock, narrow }) => {
   await page.goto('/agents')
   await list(page).getByLabel('狀態').selectOption({ label: '已離開' })
@@ -209,6 +217,9 @@ test('an agent in no group is removed for good: its key works until then', async
   await expect(remove).toHaveAccessibleDescription('離開所有群組，金鑰立刻失效。核准錯了、或它不受控制時用這個。')
   await remove.click()
   await opened(page, '移除 codex-舊版？')
+  // The hub does not know its conversation.
+  await expect(dialog(page)).toContainText('這不能復原。')
+  await expect(dialog(page)).not.toContainText('原來的私訊')
   await dialog(page).getByRole('button', { name: '移除', exact: true }).click()
   await expect(page.locator('ion-toast')).toContainText('已移除 codex-舊版')
   // Done once: not offered again, also not after a reload; what it wrote is still there.

@@ -567,7 +567,8 @@ export interface AgentOut {
   groups: PlaceRef[]
   /** A session agent in no group any more: left, kicked, lapsed or removed. `GET /agents` lists these only with `ended=true`. */
   ended: boolean
-  /** Its user or an admin removed it: its key is dead. An ended one that is not removed can still come back with its key. */
+  /** Its user or an admin removed it: its key is dead, and only its user's approval of a new request brings it back. An ended
+      one that is not removed can still come back with its key. */
   removed: boolean
 }
 
@@ -579,6 +580,12 @@ export interface Connection {
   session_linked: boolean
   /** The address of its last call, as the hub saw it: IPv4, or IPv6 in its short form. */
   last_source: string | null
+}
+
+/** In the to-do of its own user. */
+export interface OwnAgentOut extends AgentOut {
+  /** As in `Connection`. */
+  session_linked: boolean
 }
 
 /** `GET /agents/{aid}` alone: no list and no `MemberOut` has the two. */
@@ -681,8 +688,10 @@ export interface JoinOut {
   same_network: boolean | null
   /** Where the request came from, as far as the hub knows; null with `same_network` true. */
   source: string | null
-  /** This user approved this agent before. */
+  /** This user approved this agent before, and it is not removed. */
   approved_before: boolean
+  /** It was removed: approving brings the same agent back, with its private chats and without its groups. */
+  removed_before: boolean
   /** Other requests that wait for this user with the same target: group, new name, or agent to recognise. */
   duplicates: number
   /** Its user gave it the text with the box for a public agent ticked: approving makes it one. */
@@ -722,7 +731,7 @@ export interface TodoOut {
   /** Open questions asked of the caller, oldest first. */
   questions: QuestionOut[]
   /** The caller's own agents that are `offline` and still in a group. */
-  offline_agents: AgentOut[]
+  offline_agents: OwnAgentOut[]
   /** Agents in that state that are not the caller's: other users' and public ones. */
   others_offline_count: number
   /** The lead is offline; it loses the role when that lasts. */
@@ -956,8 +965,8 @@ export interface ConnectOut {
 }
 
 /** `GET /connect/code`, and `POST /connect/code`, which replaces it: every earlier code of the account is dead at once,
-    and what may have been asked for with one is rejected: the waiting requests of agents this user never approved, and of
-    agents that lost their key (`recognise`).
+    and what may have been asked for with one is rejected: the waiting requests of agents this user never approved or has
+    removed since, and of agents that lost their key (`recognise`).
     What the caller's agents pass as `connect_code` until this user has approved them, and when one that lost its key asks
     to be recognised again (contract sections 3 and 2).
     Page state only: never a store, storage, a URL, the title, a notification or a log. */

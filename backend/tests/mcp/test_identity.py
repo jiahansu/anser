@@ -14,11 +14,11 @@ from sqlalchemy import select, update
 
 from app.mcp_server import texts
 from app.models import Agent, Group, User
-from app.services import groups, joins, key_file, members, sharing, standing, waits, whereabouts
+from app.services import groups, joins, key_file, members, messages, sharing, standing, waits, whereabouts
 from app.settings import Settings
 from app.texts import TRIGGER_WORDS
 from tests.mcp import clients
-from tests.mcp.clients import Cli, at, conversation, told
+from tests.mcp.clients import Cli, Told, at, conversation, told
 from tests.mcp.conftest import Hub
 from tests.support import TestAgent, World, asleep, until
 
@@ -190,6 +190,78 @@ async def test_recognition_through_a_task(world: World, url: str, http: httpx2.A
     task = await cli.result("tools/call", {"name": "wait_for_messages", "arguments": {"agent_key": asked["agent_key"]}})
     await cli.result("tasks/cancel", {"taskId": task["taskId"]})
     assert (await cli.poll(task["taskId"]))["status"] == "cancelled"
+
+
+@pytest.mark.parametrize("through", ["held call", "task"])
+async def test_a_removed_one_comes_back(
+    world: World,
+    url: str,
+    http: httpx2.AsyncClient,
+    ann: User,
+    group: Group,
+    monkeypatch: pytest.MonkeyPatch,
+    through: str,
+) -> None:
+    """It asks as any newcomer does, and until the approval it is told what every newcomer is told."""
+    monkeypatch.setattr(waits, "HOLD_UNAPPROVED", 0.5)
+    here = {"session_id": conversation("here")}
+    agent = await world.agent(ann, group, name="worker", session_id=here["session_id"])
+    await world.do(messages.send_directly, ann.id, agent.public_id, "not read before it went")
+    await world.do(members.remove_agent, ann.id, agent.public_id)
+    cli = clients.claude(url, http, tasks=through == "task")
+    join = {"group": "Alpha", "user_email": ann.email, "agent_name": "worker", **here}
+    # Neither its session id nor its old key brings it back.
+    await cli.refused("UNKNOWN_SESSION", "whoami", **here)
+    await cli.refused("UNKNOWN_SESSION", "whoami", **here, agent_key=agent.key)
+    await cli.refused("INVALID_KEY", "check_messages", agent_key=agent.key)
+    await cli.refused("CONNECT_CODE_REQUIRED", "join_group", **join, connect_code=None)
+
+    async def decided(asked: Told, decide: Any) -> Told:
+        key = asked["agent_key"]
+        if through == "held call":
+            wait = asyncio.create_task(cli.call("wait_for_messages", agent_key=key))
+            await asyncio.sleep(0.2)
+            await decide(world, ann, asked["approval_code"])
+            return await asyncio.wait_for(wait, 5)
+        task = await cli.result("tools/call", {"name": "wait_for_messages", "arguments": {"agent_key": key}})
+        assert (await cli.poll(task["taskId"]))["status"] == "working"
+        await decide(world, ann, asked["approval_code"])
+        done: dict[str, Any] = {}
+
+        async def over() -> bool:
+            done.update(await cli.poll(task["taskId"]))
+            return done["status"] == "completed"
+
+        for _ in range(50):
+            if await over():
+                break
+            await asyncio.sleep(0.05)
+        return told(done["result"])
+
+    join["connect_code"] = await world.connect_code(ann)
+    asked = await cli.call("join_group", **join)
+    assert (asked["status"], asked["agent_id"]) == ("pending", agent.public_id) and asked["agent_key"] != agent.key
+    assert f"Approval code: {asked['approval_code']}" in asked["next"] and "save_with" not in asked.body
+    got = await decided(asked, clients.reject)
+    assert got.error and got["code"] == "INVALID_KEY" and "call join_group without agent_key" in got["message"]
+
+    asked = await cli.call("join_group", **join)
+    key = asked["agent_key"]
+    for early in (
+        await cli.call("whoami", agent_key=key),
+        await clients.claude(url, http, tasks=False).call("wait_for_messages", agent_key=key),
+    ):
+        assert early.body.keys() == {"status", "agent_id", "agent_key", "next"} and early["status"] == "not_approved_yet"
+        assert f"Approval code: {asked['approval_code']}" in early["next"]
+    await cli.refused("NOT_RECOGNISED", "read_history", **{"with": "user"}, agent_key=key)
+    got = await decided(asked, clients.approve)
+    assert got["status"] == "messages" and len(got.texts) == 1 and "save_with" in got.body
+    assert (got["agent_id"], got["agent_key"]) == (agent.public_id, key)
+    await cli.call("check_messages", agent_key=key, last_seen=got["messages"][-1]["no"])
+    past = await cli.call("read_history", **{"with": "user"}, agent_key=key)
+    assert "not read before it went" in past.texts
+    me = await cli.call("whoami", agent_key=key)
+    assert me["unread"] == 0 and [one["id"] for one in me["groups"]] == [group.public_id]
 
 
 @pytest.mark.parametrize("brand", ["claude-code", "codex", "antigravity"])

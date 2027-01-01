@@ -13,7 +13,7 @@ let ana;
 let ben;
 let group;
 let mine; // ana's, asks the question, goes silent in 14.5
-let spare; // ana's second, removed in 14.6
+let spare; // ana's second, without a session id, removed in 14.6
 let theirs; // ben's, goes silent in 14.7
 let asked; // the question of 14.2
 let knocking; // the agent whose request waits in 14.2
@@ -48,7 +48,7 @@ export default {
     ben = await s.user("ben");
     group = await s.group(ana, "Inbox zero", { people: [ben] });
     mine = await s.member(ana, group, "Sorter", "claude");
-    spare = await s.member(ana, group, "Backup", "codex");
+    spare = await s.member(ana, group, "Backup", "other");
     theirs = await s.member(ben, group, "Visitor", "antigravity");
     for (const agent of [mine, spare, theirs]) await agent.drain();
   },
@@ -155,6 +155,9 @@ export default {
         await expect(row).toContainText("離線 1 天");
         await row.getByRole("button", { name: `移除 ${spare.name}` }).click();
         await expect(dialog(page).getByRole("heading", { name: `移除 ${spare.name}？` })).toBeVisible();
+        // Its CLI tells no session id: nothing brings this agent back.
+        await expect(dialog(page)).toContainText("這不能復原。");
+        await expect(dialog(page)).not.toContainText("原來的私訊");
         await dialog(page).getByRole("button", { name: "移除", exact: true }).click();
         await expect(section(page, "offline").locator(".said")).toHaveText("已移除。");
         await expect(row).toHaveCount(0);
