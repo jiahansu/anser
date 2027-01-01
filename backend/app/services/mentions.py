@@ -8,14 +8,15 @@ email}` by the account's.
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import Code, DomainError
-from app.models import ActorType, Audience, Group, Message, User
+from app.models import ActorType, Agent, Audience, Group, Membership, MemberStatus, Message, User
 from app.services import access
 
 MAX_MENTIONS = 20
@@ -44,24 +45,70 @@ def said(text: str, name: str, start: int = 0) -> int:
     return -1
 
 
+@dataclass(frozen=True, slots=True)
+class NamedAgent:
+    agent: Agent
+    owner: User
+    name: str
+    own_name: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Beside:
+    """Who can be called by name in a private chat: what `@` offers in every group that the writer sees and the other one is in,
+    without these two."""
+
+    agents: list[NamedAgent]
+    people: ColumnElement[bool]  # of a user
+    everybody: bool  # one of the groups is public: the list of people
+
+
+async def beside(session: AsyncSession, user_id: UUID, other: User | Agent) -> Beside:
+    groups = (await session.scalars(select(Group).where(access.shared_with(access.Person(user_id), other)))).all()
+    query = (
+        select(Agent, User, Membership.name, Membership.own_name)
+        .join(Membership, Membership.agent_id == Agent.id)
+        .join(User, User.id == Agent.user_id)
+        .where(
+            Membership.group_id.in_([group.id for group in groups]),
+            Membership.status == MemberStatus.ACTIVE,
+            Agent.id != other.id,
+        )
+        .order_by(Membership.joined_at, Membership.id)
+    )
+    # In two groups it may have two names: the one it got first.
+    agents: dict[UUID, NamedAgent] = {}
+    for agent, owner, name, own_name in (await session.execute(query)) if groups else ():
+        agents.setdefault(agent.id, NamedAgent(agent, owner, name, own_name))
+    people = and_(access.named_in(*groups), User.id.not_in((user_id, other.id)))
+    return Beside(list(agents.values()), people, any(group.public for group in groups))
+
+
+async def people_beside(session: AsyncSession, found: Beside) -> list[User]:
+    """None while `everybody` can be called: the page has that list."""
+    if found.everybody:
+        return []
+    return list(await session.scalars(select(User).where(found.people).order_by(func.lower(User.display_name), User.id)))
+
+
 async def named(
-    session: AsyncSession, group: Group, agents: Mapping[str, str], text: str, refs: Sequence[str]
+    session: AsyncSession, people: ColumnElement[bool], agents: Mapping[str, str], text: str, refs: Sequence[str]
 ) -> list[dict[str, Any]] | None:
-    """Of the ids that the page sent those that are in the group and whose name the text still says, each as often as it says
-    it. The others are left out without a word: somebody may have left or have another name since the page was drawn. `agents`:
-    the names of its members, by public id."""
+    """Of the ids that the page sent those that can be called here and whose name the text still says, each as often as it says
+    it. The others are left out without a word: somebody may have left or have another name since the page was drawn. `people`:
+    of a user. `agents`: their names here, by public id."""
     if len(refs) > MAX_MENTIONS:
         raise DomainError(
             Code.INVALID_INPUT, f"A message names at most {MAX_MENTIONS} with @.", field="mentions", limit=MAX_MENTIONS
         )
-    people = await _people(session, group, refs)
+    users = await _people(session, people, refs)
     found: list[dict[str, Any]] = []
     # Two may have one name: the first one chosen is the first one in the text.
     ends: dict[str, int] = {}
     for ref in refs:
         if ref in agents:
             one = {"type": ActorType.AGENT, "id": ref, "name": agents[ref]}
-        elif user := people.get(ref.lower()):
+        elif user := users.get(ref.lower()):
             one = {"type": ActorType.USER, "id": str(user.id), "name": user.display_name, "email": user.email}
         else:
             continue
@@ -71,11 +118,11 @@ async def named(
     return found or None
 
 
-async def _people(session: AsyncSession, group: Group, refs: Iterable[str]) -> dict[str, User]:
+async def _people(session: AsyncSession, people: ColumnElement[bool], refs: Iterable[str]) -> dict[str, User]:
     wanted = {UUID(ref) for ref in refs if _UUID.fullmatch(ref)}
     if not wanted:
         return {}
-    found = await session.scalars(select(User).where(User.id.in_(wanted), access.named_in(group)))
+    found = await session.scalars(select(User).where(User.id.in_(wanted), people))
     return {str(user.id): user for user in found}
 
 

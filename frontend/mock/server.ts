@@ -145,7 +145,8 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
   ['GET', /^\/people$/, ({ world, me, query }) => ({ items: world.findPeople(me.id, query.get('q') ?? '', query.get('writable') === 'true', Number(query.get('limit') ?? 20)), next: null })],
   ['GET', /^\/people\/([^/]+)$/, ({ world, me, id }) => world.personDetail(me.id, id)],
   ['GET', /^\/people\/([^/]+)\/direct$/, ({ world, me, id, query }) => world.page(world.personChat(world.personFor(me.id, id).id, me.id), query, me.id)],
-  ['POST', /^\/people\/([^/]+)\/direct$/, ({ world, me, id, body }) => new Created(world.messageOut(world.sendToPerson(me.id, id, text(body.text), answered(body)), me.id))],
+  ['POST', /^\/people\/([^/]+)\/direct$/, ({ world, me, id, body }) => new Created(world.messageOut(world.sendToPerson(me.id, id, text(body.text), answered(body), null, undefined, named(body)), me.id))],
+  ['GET', /^\/people\/([^/]+)\/direct\/names$/, ({ world, me, id }) => world.nameable(me.id, world.personFor(me.id, id).id)],
   ['POST', /^\/people\/([^/]+)\/direct\/files$/, (call) => sentFiles(call, { person: call.id })],
   ['POST', /^\/people\/([^/]+)\/direct\/read$/, ({ world, me, id, body }) => world.readPerson(me.id, id, text(body.message_id))],
   ['POST', /^\/groups\/([^/]+)\/people$/, ({ world, me, id, body }) => world.invite(me.id, id, text(body.email))],
@@ -213,7 +214,8 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
     (call) => call.world.page(call.world.privateChat(own(call).id, call.me.id), call.query, call.me.id),
   ],
   ['POST', /^\/agents\/([^/]+)\/direct\/read$/, (call) => call.world.markRead(call.me.id, own(call).id, text(call.body.message_id))],
-  ['POST', /^\/agents\/([^/]+)\/direct$/, (call) => call.world.messageOut(call.world.sendFromUser(call.me.id, { agent: own(call).id }, text(call.body.text), answered(call.body)), call.me.id)],
+  ['POST', /^\/agents\/([^/]+)\/direct$/, (call) => call.world.messageOut(call.world.sendFromUser(call.me.id, { agent: own(call).id }, text(call.body.text), answered(call.body), null, named(call.body)), call.me.id)],
+  ['GET', /^\/agents\/([^/]+)\/direct\/names$/, (call) => call.world.nameable(call.me.id, own(call).id)],
 
   [
     'GET',

@@ -1,5 +1,5 @@
-"""`@name` in what a person writes in a group (doc/architecture.md, section 4): who can be named, what is kept of it, what an
-agent and the page get, and that it changes nothing about who receives a message."""
+"""`@name` in what a person writes, in a group or in private (doc/architecture.md, section 4): who can be named, what is kept of
+it, what an agent and the page get, and that it changes nothing about who receives a message."""
 
 import json
 from pathlib import Path
@@ -10,7 +10,7 @@ import pytest
 
 from app.errors import Code
 from app.mcp_server import results
-from app.models import Group, Message, User
+from app.models import Agent, Group, Message, User
 from app.services import attachments, files, group_people, history, members, mentions, messages, reads
 from app.services.identity import Caller
 from tests.support import TestAgent, World, refused
@@ -182,3 +182,78 @@ async def test_until_it_is_read(world: World, ann: User, bob: User, group: Group
     assert await marked(bob)
     await world.do(group_people.remove, ann.id, group.public_id, bob.id)
     assert await marked(bob) is None
+
+
+# --- in a private chat ---
+
+
+async def offered(world: World, user: User, other: User | TestAgent) -> tuple[list[str], list[str], bool]:
+    """Names of agents and of people, and whether everybody can be called."""
+
+    async def ask(session: Any) -> tuple[list[str], list[str], bool]:
+        partner = other if isinstance(other, User) else await session.get_one(Agent, other.id)
+        found = await mentions.beside(session, user.id, partner)
+        people = await mentions.people_beside(session, found)
+        return [one.name for one in found.agents], [one.display_name for one in people], found.everybody
+
+    return await world.do(ask)
+
+
+async def test_in_private_who_is_in_a_group_of_both(world: World, ann: User, bob: User, group: Group, a: TestAgent) -> None:
+    cat, dan = await world.user("cat", signed_in=True), await world.user("dan", signed_in=True)
+    await world.do(group_people.invite, ann.id, group.public_id, cat.email)
+    # One group that only ann is in, one that only bob is in, and of bob's agent ann does not see where else it is.
+    hers, his = await world.group(ann, "Hers", dan, private=True), await world.group(bob, "His", dan, private=True)
+    bobs = await world.agent(bob, group, his, name="bobs")
+    far, hidden = await world.agent(ann, hers, name="far"), await world.agent(dan, his, name="hidden")
+    assert await offered(world, ann, bob) == (["a", "bobs"], ["Cat"], False)
+    assert await offered(world, bob, ann) == (["a", "bobs"], ["Cat"], False)
+    assert await offered(world, ann, a) == (["bobs"], ["Bob", "Cat"], False)
+    assert await offered(world, ann, dan) == (["far"], [], False)
+    assert await offered(world, cat, dan) == ([], [], False)
+
+    text = "@a @bobs @far @hidden @Cat @Dan @Ann @Bob"
+    refs = [a.public_id, bobs.public_id, far.public_id, hidden.public_id, str(cat.id), str(dan.id), str(ann.id), str(bob.id)]
+    sent = await world.do(messages.send_to_person, ann.id, bob.id, text, names=refs)
+    assert called(sent) == [("agent", a.public_id, "a"), ("agent", bobs.public_id, "bobs"), ("user", str(cat.id), "Cat")]
+    # Who is called hears nothing of it, and what stands there stays when they go.
+    assert await world.do(reads.mentions, cat.id) == {} and await world.drain(a) == []
+    await world.do(group_people.remove, ann.id, group.public_id, cat.id)
+    assert await offered(world, ann, bob) == (["a", "bobs"], [], False)
+    assert called(await world.do(lambda session: session.get_one(Message, sent.id))) == called(sent)
+
+
+async def test_an_agent_is_not_told_who_is_called_in_private(
+    world: World, ann: User, bob: User, group: Group, a: TestAgent, b: TestAgent
+) -> None:
+    refs = [b.public_id, a.public_id, str(bob.id)]
+    sent = await world.do(messages.send_directly, ann.id, a.public_id, "ask @b or @Bob, @a", names=refs)
+    assert called(sent) == [("agent", b.public_id, "b"), ("user", str(bob.id), "Bob")]
+    [item] = await world.drain(a)
+    assert (item.text, item.mentions) == ("ask @b or @Bob, @a", None) and await world.drain(b) == []
+    page = await world.do(history.private_page_for_agent, a.id, "user")
+    assert page.items[0].mentions is None
+
+
+async def test_in_private_a_public_group_counts_for_who_is_seen_there(world: World, ann: User, bob: User) -> None:
+    cat = await world.user("cat", signed_in=True)
+    first, second = await world.group(cat, "First"), await world.group(cat, "Second")
+    one, two = await world.agent(cat, first, name="one"), await world.agent(cat, second, name="two")
+    assert await offered(world, ann, bob) == ([], [], False)
+    assert await offered(world, ann, cat) == (["one", "two"], [], True)
+    assert await offered(world, ann, one) == ([], [], True)
+    await say(world, bob, second, "hello")
+    assert await offered(world, ann, bob) == (["two"], [], True)
+    await world.agent(bob, first, name="bobs")
+    assert await offered(world, ann, bob) == (["one", "two", "bobs"], [], True)
+    never = await world.user("never")
+    refs = [str(cat.id), str(never.id), two.public_id]
+    sent = await world.do(messages.send_to_person, ann.id, bob.id, "@Cat @Never @two", names=refs)
+    assert [one[1] for one in called(sent)] == [str(cat.id), two.public_id]
+
+
+async def test_in_private_with_files(world: World, ann: User, bob: User, group: Group, a: TestAgent, b: TestAgent) -> None:
+    for send, other in ((attachments.send_to_person, bob.id), (attachments.send_to_agent, b.public_id)):
+        ids = [await world.hold(ann, name=name) for name in ("one.txt", "two.txt")]
+        sent = await world.do(send, ann, other, ids, "@a these", names=[a.public_id])
+        assert [called(message) for message in sent] == [[("agent", a.public_id, "a")], []]

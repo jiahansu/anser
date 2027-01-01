@@ -4,13 +4,13 @@ A shared file (files.py) is announced by a message that takes the same way as an
 files by `with_files`.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import ColumnElement, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -273,12 +273,27 @@ async def send_letters_by_user(
             raise DomainError(Code.TARGET_NOT_FOUND, "This agent is not in the group.")
     if names:
         called = {member.public_id: member.name for member in members.values()}
-        first = replace(letters[0], mentions=await mentions.named(session, group, called, letters[0].text, names))
-        letters = [first, *letters[1:]]
+        letters = await _calling(session, letters, access.named_in(group), called, names)
     agents = await lock_agents(session, [chosen.agent_id] if chosen else members)
     to = Target(chosen.name, agent_id=chosen.agent_id) if chosen else None
     sender = post.from_user(user)
     return [await _post(session, group, sender, letter, recipients=agents.values(), to=to) for letter in letters]
+
+
+async def _calling(
+    session: AsyncSession, letters: Sequence[Letter], people: ColumnElement[bool], agents: Mapping[str, str], names: Sequence[str]
+) -> list[Letter]:
+    first = replace(letters[0], mentions=await mentions.named(session, people, agents, letters[0].text, names))
+    return [first, *letters[1:]]
+
+
+async def _calling_beside(
+    session: AsyncSession, letters: Sequence[Letter], user_id: UUID, other: User | Agent, names: Sequence[str]
+) -> Sequence[Letter]:
+    if not names:
+        return letters
+    found = await mentions.beside(session, user_id, other)
+    return await _calling(session, letters, found.people, {one.agent.public_id: one.name for one in found.agents}, names)
 
 
 def _answering(letters: Sequence[Letter], reply_to: UUID | None) -> Sequence[Letter]:
@@ -385,16 +400,22 @@ async def _announced(session: AsyncSession, group: Group, message: Message, acto
 
 
 async def send_directly(
-    session: AsyncSession, user_id: UUID, agent_ref: str, text: str, *, reply_to: UUID | None = None
+    session: AsyncSession, user_id: UUID, agent_ref: str, text: str, *, reply_to: UUID | None = None, names: Sequence[str] = ()
 ) -> Message:
     letter = Letter(MessageKind.MESSAGE, checks.text(text))
-    return (await send_letters_directly(session, user_id, agent_ref, [letter], reply_to=reply_to))[0]
+    return (await send_letters_directly(session, user_id, agent_ref, [letter], reply_to=reply_to, names=names))[0]
 
 
 async def send_letters_directly(
-    session: AsyncSession, user_id: UUID, agent_ref: str, letters: Sequence[Letter], *, reply_to: UUID | None = None
+    session: AsyncSession,
+    user_id: UUID,
+    agent_ref: str,
+    letters: Sequence[Letter],
+    *,
+    reply_to: UUID | None = None,
+    names: Sequence[str] = (),
 ) -> list[Message]:
-    """In the private chat of the user and the agent. `reply_to`: as in `send_letters_by_user`."""
+    """In the private chat of the user and the agent. `reply_to`, `names`: as in `send_letters_by_user`."""
     agent = await private_agent(session, user_id, agent_ref)
     agent = await lock_agent(session, agent.id)
     if not agent.public and agent.user_id != user_id and user_id not in await leads.served_by(session, agent.id):
@@ -410,6 +431,7 @@ async def send_letters_directly(
         raise DomainError(Code.AGENT_REMOVED, "This agent was removed; its chat can only be read.")
     here = (Message.chat_agent_id == agent.id, Message.chat_user_id == user_id)
     letters = _answering(letters, await replies.answered(session, reply_to, *here))
+    letters = await _calling_beside(session, letters, user_id, agent, names)
     if agent.kind == AgentKind.SESSION and agent.user_id != user_id:
         # Its own user's computer and CLI account do the work.
         limit = get_settings().private_messages_per_hour
@@ -421,17 +443,23 @@ async def send_letters_directly(
 
 
 async def send_to_person(
-    session: AsyncSession, user_id: UUID, person_id: UUID, text: str, *, reply_to: UUID | None = None
+    session: AsyncSession, user_id: UUID, person_id: UUID, text: str, *, reply_to: UUID | None = None, names: Sequence[str] = ()
 ) -> Message:
     letter = Letter(MessageKind.MESSAGE, checks.text(text))
-    return (await send_letters_to_person(session, user_id, person_id, [letter], reply_to=reply_to))[0]
+    return (await send_letters_to_person(session, user_id, person_id, [letter], reply_to=reply_to, names=names))[0]
 
 
 async def send_letters_to_person(
-    session: AsyncSession, user_id: UUID, person_id: UUID, letters: Sequence[Letter], *, reply_to: UUID | None = None
+    session: AsyncSession,
+    user_id: UUID,
+    person_id: UUID,
+    letters: Sequence[Letter],
+    *,
+    reply_to: UUID | None = None,
+    names: Sequence[str] = (),
 ) -> list[Message]:
     """In the private chat of two people, which the first message begins. No agent gets any of it, and no group's hourly count
-    starts anew. `reply_to`: as in `send_letters_by_user`."""
+    starts anew. `reply_to`, `names`: as in `send_letters_by_user`."""
     other, chat = await access.find_person(session, access.Person(user_id), person_id)
     chat = chat or await _begin_chat(session, user_id, other)
     # Its messages commit in the order of their ids: a page that asks for what is newer misses none.
@@ -440,6 +468,7 @@ async def send_letters_to_person(
     if other.status != UserStatus.ACTIVE:
         raise DomainError(Code.PERSON_DISABLED, "The account of this person is disabled; the chat can only be read.")
     letters = _answering(letters, await replies.answered(session, reply_to, Message.person_chat_id == chat.id))
+    letters = await _calling_beside(session, letters, user_id, other, names)
     sender = post.from_user(await session.get_one(User, user_id))
     to = Target(other.display_name, user_id=other.id)
     return [await _post(session, chat, sender, letter, to=to) for letter in letters]

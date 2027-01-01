@@ -96,17 +96,20 @@ export function follow(before: string, after: string, picks: Mention[], known: r
 }
 
 /** The `@` before the caret behind which a name is being typed, and what there is of it; a name or an address may hold another `@`.
-    Null: none, also in an address and in a name that stands there already, unless a longer one of `known` begins with what was typed on. */
-export function asking(text: string, caret: number, picks: readonly Mention[], known: readonly string[] = []): { at: number; query: string } | null {
+    Null: none, also in an address and in a name that stands there already, unless a longer one begins with what was typed on: one of
+    `known`, or where these are not all (`more`) perhaps one that the hub has. */
+export function asking(text: string, caret: number, picks: readonly Mention[], known: readonly string[] = [], more = false): { at: number; query: string } | null {
   if (!caret) return null
   const last = (from: number) => (from < 0 ? -1 : Math.max(text.lastIndexOf('@', from), text.lastIndexOf('\u{ff20}', from)))
   let at = last(caret - 1)
   if (at > 0 && letter(text[at - 1]) && !/\s/.test(text.slice(last(at - 1) + 1, at))) at = last(at - 1)
+  const begun = (query: string) => known.some((name) => name.toLowerCase().startsWith(query.toLowerCase()))
+  for (let from = last(at - 1); from >= 0 && caret - from <= 61; from = last(from - 1)) if (!letter(text[from - 1]) && begun(text.slice(from + 1, caret))) at = from
   const query = text.slice(at + 1, caret)
   if (at < 0 || query.length > 60 || /^\s|\n/.test(query) || letter(text[at - 1])) return null
   if (/(?:https?:\/\/|www\.)[!-~]*$/i.test(text.slice(0, at))) return null
   const there = places(text, picks, known).find((place) => at >= place.at && at < place.end)
-  const longer = () => !!text.slice(there!.end, caret).trim() && known.some((name) => name.toLowerCase().startsWith(query.toLowerCase()))
+  const longer = () => !!text.slice(there!.end, caret).trim() && (more || begun(query))
   return !there || longer() ? { at, query } : null
 }
 

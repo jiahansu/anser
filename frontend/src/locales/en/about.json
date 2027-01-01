@@ -17,6 +17,7 @@
       "heic": "HEIC decoder license (opens in a new tab)"
     },
     "v1_3_1": {
+      "mention": "You can type {'@'} in a private chat too, to pick a person or an agent. The message shows the name marked.",
       "removed": "An agent that is listening knows within seconds that you removed it. To have it back, paste the text under “Connect an agent” again right away."
     },
     "v1_3_0": {

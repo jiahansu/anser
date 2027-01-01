@@ -72,6 +72,17 @@ describe('while it is written', () => {
     for (const text of ['@claude', '@claude ', '@Ann', '@Ann ', '@Ann x', '@Ann please']) expect(at(text), text).toBeNull()
     for (const text of ['@claude-', '@claude-2', '@Ann l', '@Ann Lee']) expect(at(text), text).toEqual({ at: 0, query: text.slice(1) })
   })
+  it('asks about a longer name that only the hub may have, where the page has not all of them', () => {
+    const at = (text: string) => asking(text, text.length, [agent('Wang')], ['Wang'], true)
+    expect([at('@Wang Li'), at('@Wang '), at('@Wang')]).toEqual([{ at: 0, query: 'Wang Li' }, null, null])
+  })
+  it('asks on behind an @ that is in a name', () => {
+    const at = (text: string, picks = [] as ReturnType<typeof agent>[]) => asking(text, text.length, picks, ['team', 'team @web', 'ops@gpu1', 'ops@gpu2', 'web'])
+    expect([at('@team @'), at('@team @w'), at('go @ops@gpu2')]).toEqual([{ at: 0, query: 'team @' }, { at: 0, query: 'team @w' }, { at: 3, query: 'ops@gpu2' }])
+    // No such name: another one begins.
+    expect([at('@web @'), at('@team @o'), at('@team\n@')]).toEqual([{ at: 5, query: '' }, { at: 6, query: 'o' }, { at: 6, query: '' }])
+    expect(at('@team @web @', [agent('team @web')])).toEqual({ at: 11, query: '' })
+  })
   it('sends whose name is still in the text, each once, in its order', () => {
     const picks = [agent('a'), agent('b'), agent('c')]
     expect(idsOf('@b then @a and @b', picks)).toEqual(['a-b', 'a-a'])

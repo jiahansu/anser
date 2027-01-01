@@ -93,7 +93,14 @@ async def send_to_group(
 
 
 async def send_to_agent(
-    session: AsyncSession, user: User, agent_ref: str, file_refs: Sequence[str], text: str, *, reply_to: UUID | None = None
+    session: AsyncSession,
+    user: User,
+    agent_ref: str,
+    file_refs: Sequence[str],
+    text: str,
+    *,
+    reply_to: UUID | None = None,
+    names: Sequence[str] = (),
 ) -> list[Message]:
     """In the private chat of the two. The same rules as `messages.send_directly`."""
     agent = await messages.private_agent(session, user.id, agent_ref)
@@ -102,13 +109,20 @@ async def send_to_agent(
         return message.chat_agent_id == agent.id
 
     async def send(letters: Sequence[Letter]) -> list[Message]:
-        return await messages.send_letters_directly(session, user.id, agent_ref, letters, reply_to=reply_to)
+        return await messages.send_letters_directly(session, user.id, agent_ref, letters, reply_to=reply_to, names=names)
 
     return await _send(session, user, file_refs, text, send, same_place, reply_to)
 
 
 async def send_to_person(
-    session: AsyncSession, user: User, person_id: UUID, file_refs: Sequence[str], text: str, *, reply_to: UUID | None = None
+    session: AsyncSession,
+    user: User,
+    person_id: UUID,
+    file_refs: Sequence[str],
+    text: str,
+    *,
+    reply_to: UUID | None = None,
+    names: Sequence[str] = (),
 ) -> list[Message]:
     """In the private chat of two people. The same rules as `messages.send_to_person`."""
     other, _ = await access.find_person(session, access.Person(user.id), person_id)
@@ -117,7 +131,7 @@ async def send_to_person(
         return message.person_chat_id is not None and message.to_user_id == other.id
 
     async def send(letters: Sequence[Letter]) -> list[Message]:
-        return await messages.send_letters_to_person(session, user.id, other.id, letters, reply_to=reply_to)
+        return await messages.send_letters_to_person(session, user.id, other.id, letters, reply_to=reply_to, names=names)
 
     return await _send(session, user, file_refs, text, send, same_place, reply_to)
 

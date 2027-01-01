@@ -159,6 +159,18 @@ export interface AgentRef {
   brand: Brand
   look: AgentLook | null
 }
+/** Who can be called by name in a private chat. */
+export interface Nameable {
+  agents: NameableAgent[]
+  people: UserRef[]
+  /** Also whoever is in the list of people; `people` is empty then. */
+  everybody: boolean
+}
+export interface NameableAgent extends AgentRef {
+  own_name: string | null
+  owner: UserRef
+  is_lead?: boolean
+}
 /** What an agent is seen by, chosen by its user: its own picture (an address as of a group's), or one of `GROUP_ICONS` on a tile
     in one of `GROUP_COLORS`. Null in its place: the mark of its CLI, also for who reads what it wrote but does not see it. */
 export interface AgentLook {

@@ -46,6 +46,7 @@ from app.services import (
     invite_facts,
     leads,
     media,
+    mentions,
     post,
     reads,
     user_pictures,
@@ -112,6 +113,19 @@ class UserRef(BaseModel):
     name: str
     email: str
     picture: str | None
+
+
+class NameableAgent(AgentRef):
+    own_name: str | None
+    owner: UserRef
+
+
+class Nameable(BaseModel):
+    """In a private chat. `everybody`: also whoever is in the list of people; `people` is empty then."""
+
+    agents: list[NameableAgent]
+    people: list[UserRef]
+    everybody: bool
 
 
 class UserOut(BaseModel):
@@ -530,6 +544,21 @@ async def looks(session: AsyncSession, viewer: User, agents: Iterable[Agent | No
     """Of those that the viewer sees. No query while none of them wears anything."""
     worn = {agent.id: look for agent in agents if agent and (look := _look(agent))}
     return {id: worn[id] for id in await access.seen_looks(session, viewer, worn)}
+
+
+async def nameable(session: AsyncSession, viewer: User, other: User | Agent) -> Nameable:
+    found = await mentions.beside(session, viewer.id, other)
+    worn = await looks(session, viewer, [one.agent for one in found.agents])
+    return Nameable(
+        agents=[
+            NameableAgent(
+                **dict(agent_ref(one.agent, worn.get(one.agent.id), one.name)), own_name=one.own_name, owner=user_ref(one.owner)
+            )
+            for one in found.agents
+        ],
+        people=[user_ref(user) for user in await mentions.people_beside(session, found)],
+        everybody=found.everybody,
+    )
 
 
 def user_ref(user: User, name: str | None = None) -> UserRef:

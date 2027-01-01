@@ -1,7 +1,7 @@
-/** "@" in a group: the list of names, its keys, what is sent, where a name is marked, and who is told. */
+/** "@": the list of names, its keys, what is sent, where a name is marked, and who is told. */
 import type { Browser, Page } from '@playwright/test'
 import { API, bubble, composer, expect, list, main, type Mock, test } from './app.ts'
-import { called, CALL } from './screens/mentions.ts'
+import { called, CALL, together } from './screens/mentions.ts'
 
 const field = (page: Page) => main(page).getByLabel('訊息內容', { exact: true })
 const names = (page: Page) => page.getByRole('listbox', { name: '可以提到的 agent 和使用者' })
@@ -172,10 +172,60 @@ test('marks in a name are letters, and copied it is plain text', async ({ page, 
   await expect(mine.locator('span.name')).toHaveText('@codex *beta* `2`')
 })
 
-test('not in a private chat', async ({ page, mock }) => {
-  const { id } = await mock.user('chen@example.com')
-  await mock.do('signIn', 'chen@example.com')
-  await page.goto(`/p/${id}`)
+test('in a private chat: who is in a group of both, and of them who was picked', async ({ page, mock, phone }) => {
+  const path = await together(mock)
+  const [wu, agent] = await Promise.all([mock.user('wu@example.com'), mock.agent('codex-測試')])
+  await page.goto(path)
   await field(page).pressSequentially('@')
-  await expect(names(page)).toHaveCount(0)
+  await expect(names(page)).toBeVisible()
+  for (const nobody of [/lin@example\.com/, /hsu@example\.com/, /huang@example\.com/]) await expect(option(page, nobody)).toHaveCount(0)
+  await option(page, /wu@example\.com/).click()
+  await field(page).pressSequentially('問過 @codex')
+  await option(page, 'codex-測試').click()
+  await expect(field(page)).toHaveValue('@wu 問過 @codex-測試 ')
+  // It is there still after a look into another chat.
+  if (!phone) {
+    await list(page).getByRole('link', { name: /^API v2/ }).click()
+    await expect(field(page)).toHaveValue('')
+    await list(page).getByRole('link', { name: /^hsu/ }).click()
+    await expect(field(page)).toHaveValue('@wu 問過 @codex-測試 ')
+  }
+  const request = page.waitForRequest((one) => one.method() === 'POST' && one.url().endsWith('/direct'))
+  await composer(page).getByRole('button', { name: '傳送' }).click()
+  expect((await request).postDataJSON()).toMatchObject({ mentions: [wu!.id, agent.id] })
+  await expect(bubble(page, '問過').locator('.name')).toHaveText(['@wu', '@codex-測試'])
+})
+
+test('in a private chat with an agent too, and without a group of both there is no list', async ({ page, mock }) => {
+  await together(mock)
+  const agent = await mock.agent('codex-測試')
+  await page.goto(`/a/${agent.id}`)
+  await field(page).pressSequentially('@')
+  await expect(option(page, /wu@example\.com/)).toBeVisible()
+  await expect(option(page, 'codex-測試')).toHaveCount(0)
+  const { id } = await mock.user('huang@example.com')
+  await page.goto(`/p/${id}`)
+  const asked = page.waitForResponse((one) => one.url().endsWith('/direct/names'))
+  await field(page).pressSequentially('@')
+  expect(await (await asked).json()).toEqual({ agents: [], people: [], everybody: false })
+  await expect(names(page)).toBeHidden()
+})
+
+test('undone, a text has its names again, also of two who are called the same', async ({ page, mock, phone }) => {
+  test.skip(phone, 'keys of a computer')
+  await called(mock, 'chen')
+  const { id } = await mock.user('chen@example.com')
+  await page.goto(`/g/${API}`)
+  await field(page).pressSequentially('@che')
+  await option(page, /chen@example\.com/).click()
+  await field(page).pressSequentially('看一下')
+  const before = await field(page).inputValue()
+  await field(page).press('ControlOrMeta+a')
+  await field(page).press('Backspace')
+  await expect(field(page)).toHaveValue('')
+  await field(page).press('ControlOrMeta+z')
+  await expect(field(page)).toHaveValue(before)
+  const request = page.waitForRequest((one) => one.method() === 'POST' && one.url().endsWith('/messages'))
+  await send(page)
+  expect((await request).postDataJSON().mentions).toEqual([id])
 })

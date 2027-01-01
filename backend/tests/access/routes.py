@@ -147,6 +147,7 @@ RULES: dict[Route, Free | Lists | tuple[Call, ...]] = {
     Route("GET", "/api/people"): Lists((_FIND, {"q": "ann"}, {"q": "example"}, {"writable": "true", "limit": "200"})),
     Route("GET", "/api/people/{uid}"): Free("accounts, which everybody sees; their chats: test_person_chats.py"),
     Route("GET", "/api/people/{uid}/direct"): (Call("/people/{somebody}/direct", query=_PLACES[0]),),
+    Route("GET", "/api/people/{uid}/direct/names"): Free("held against the same without the group: test_mentions.py"),
     Route("POST", "/api/people/{uid}/direct"): (Call("/people/{somebody}/direct", _TEXT | {"reply_to": "{message}"}),),
     Route("POST", "/api/people/{uid}/direct/files"): (
         Call("/people/{somebody}/direct/files", {"file_ids": ["{file}"], "text": ""}),
@@ -204,6 +205,7 @@ RULES: dict[Route, Free | Lists | tuple[Call, ...]] = {
     ),
     Route("POST", "/api/agents/{aid}/remove"): (Call("/agents/{agent}/remove"), Call("/agents/{worker}/remove")),
     Route("GET", "/api/agents/{aid}/direct"): (Call("/agents/{agent}/direct"), Call("/agents/{worker}/direct")),
+    Route("GET", "/api/agents/{aid}/direct/names"): (Call("/agents/{agent}/direct/names"), Call("/agents/{worker}/direct/names")),
     Route("POST", "/api/agents/{aid}/direct"): (
         Call("/agents/{agent}/direct", _TEXT),
         Call("/agents/{worker}/direct", _TEXT),

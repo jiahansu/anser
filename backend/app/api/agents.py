@@ -5,11 +5,11 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import model_validator
+from pydantic import Field, model_validator
 
 from app.api import shapes
 from app.api.http import Admin, AgentId, Body, Me, Page, Route, Session, client_ip, picture_answer, picture_sent, refusal
-from app.api.shapes import AgentDetail, AgentOut, Listing, MessageOut, MessagePage, NewKey, NewStanding, StandingOut
+from app.api.shapes import AgentDetail, AgentOut, Listing, MessageOut, MessagePage, Nameable, NewKey, NewStanding, StandingOut
 from app.errors import Code, DomainError
 from app.models import AgentKind, Presence
 from app.services import (
@@ -35,12 +35,15 @@ router = APIRouter(route_class=Route)
 class NewMessage(Body):
     text: str
     reply_to: UUID | None = None
+    # As in a group: ids of agents and people that the text calls by name, in its order.
+    mentions: list[str] = Field(default_factory=list)
 
 
 class NewFiles(Body):
     file_ids: list[str]
     text: str = ""
     reply_to: UUID | None = None
+    mentions: list[str] = Field(default_factory=list)
 
 
 class ReadUpTo(Body):
@@ -141,15 +144,23 @@ async def chat(me: Me, aid: AgentId, session: Session, at: Page) -> MessagePage:
     return await shapes.page(session, found, me, after=at.after, around=at.around)
 
 
+@router.get("/agents/{aid}/direct/names")
+async def names(me: Me, aid: AgentId, session: Session) -> Nameable:
+    """Who can be called by name there."""
+    return await shapes.nameable(session, me, await messages.private_agent(session, me.id, aid))
+
+
 @router.post("/agents/{aid}/direct", status_code=201)
 async def write(me: Me, aid: AgentId, body: NewMessage, session: Session) -> MessageOut:
-    message = await messages.send_directly(session, me.id, aid, body.text, reply_to=body.reply_to)
+    message = await messages.send_directly(session, me.id, aid, body.text, reply_to=body.reply_to, names=body.mentions)
     return await shapes.one_message(session, message, me)
 
 
 @router.post("/agents/{aid}/direct/files", status_code=201)
 async def send_files(me: Me, aid: AgentId, body: NewFiles, session: Session) -> Listing[MessageOut]:
-    sent = await attachments.send_to_agent(session, me, aid, body.file_ids, body.text, reply_to=body.reply_to)
+    sent = await attachments.send_to_agent(
+        session, me, aid, body.file_ids, body.text, reply_to=body.reply_to, names=body.mentions
+    )
     return await shapes.sent(session, sent, me)
 
 

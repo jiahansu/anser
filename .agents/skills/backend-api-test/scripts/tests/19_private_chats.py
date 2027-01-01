@@ -5,6 +5,7 @@ Runs alone, with the accounts of the items 06, 07 and 16: the run has no sign-in
 
 import json
 import time
+import uuid
 from urllib.parse import quote
 
 from lib import hub, mcp
@@ -219,6 +220,42 @@ def t19_7() -> str:
     return "a disabled account: 403 PERSON_DISABLED, the chat can be read; enabled again it goes on"
 
 
+def t19_8() -> str:
+    """Cat and Ann are in one private group; of another one of hers Ann knows nothing."""
+    shared = mcp.new_group(ann(), "m19-shared", private=True)["id"]
+    ann().do("POST", f"/groups/{shared}/people", {"email": cat().email}, 204)
+    both, second = mcp.member(ann(), shared, "both-19"), mcp.member(cat(), shared, "second-19")
+    hidden = mcp.member(cat(), mcp.new_group(cat(), "m19-hers", private=True)["id"], "hidden-19")
+    for agent in (both, second):
+        mcp.drain(agent)
+    where = f"/people/{cat().id}/direct"
+    offered = ann().get(f"{where}/names")
+    listed = {one["id"]: one["name"] for one in offered["agents"]}
+    eq((listed.get(both.id), listed.get(second.id)), ("both-19", "second-19"), "the agents of the group of both")
+    expect(hidden.id not in listed and "hidden-19" not in json.dumps(offered), "not of a group that she does not see")
+    expect(not {ann().id, cat().id} & {one["id"] for one in offered["people"]}, "neither of the two")
+    text = "19.8 ask @both-19, not @hidden-19"
+    sent = ann().do("POST", where, {"text": text, "mentions": [both.id, hidden.id, "a-22222222"]}, 201)
+    named = [{"type": "agent", "id": both.id, "name": "both-19"}]
+    eq(sent["mentions"], named, "who is hidden is left out like nobody")
+    eq(cat().get(f"/people/{ann().id}/direct")["items"][0]["mentions"], named, "the other one reads it marked")
+    refused = ann().refused("POST", where, {"text": text, "mentions": [both.id] * 21}, 422, "INVALID_INPUT")
+    eq((refused["field"], refused["limit"]), ("mentions", 20), "more than twenty")
+    ann().refused("GET", f"/people/{uuid.uuid4()}/direct/names", None, 404, "USER_NOT_FOUND")
+
+    offered = ann().get(f"/agents/{both.id}/direct/names")
+    eq([one["id"] for one in offered["agents"]], [second.id], "with an agent: the others of its group")
+    eq(([one["id"] for one in offered["people"]], offered["everybody"]), ([cat().id], False), "and the people")
+    eq((offered["agents"][0]["owner"]["email"], offered["agents"][0]["brand"]), (cat().email, "claude-code"), "whose it is")
+    text = "19.8 what does @second-19 say, and @Ann Seven?"
+    sent = ann().do("POST", f"/agents/{both.id}/direct", {"text": text, "mentions": [second.id, cat().id]}, 201)
+    eq([one["id"] for one in sent["mentions"]], [second.id, cat().id], "kept, in the order of the text")
+    [got] = both.ok("check_messages")["messages"]
+    eq((got["text"], got.get("mentions")), (text, None), "the agent reads the words, and no field")
+    eq(second.ok("check_messages")["status"], "nothing", "nobody else gets it")
+    return "@name in a private chat: those of the groups of both, worked out by the hub; the agent gets no field, and nobody is told"
+
+
 STEPS = [
     ("19.1", "GET /people?writable=true: whom one can write to", t19_1),
     ("19.2", "A message, its answer, and that it was read", t19_2),
@@ -227,4 +264,5 @@ STEPS = [
     ("19.5", "New chats in an hour", t19_5),
     ("19.6", "PUT /me/news", t19_6),
     ("19.7", "A disabled account", t19_7),
+    ("19.8", "Others called by name with @", t19_8),
 ]

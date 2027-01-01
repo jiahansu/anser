@@ -2,7 +2,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
-import type { GroupDetail } from '../../src/api/types.ts'
 import MentionList from '../../src/components/MentionList.vue'
 import { i18n } from '../../src/i18n/index.ts'
 import { useDirectory } from '../../src/stores/directory.ts'
@@ -15,10 +14,10 @@ it('marks the first one, whoever comes before it, and keeps one that was chosen'
   const seen = (Element.prototype.scrollIntoView = vi.fn())
   const directory = useDirectory()
   directory.people = []
-  const group = { public: true, members: [agent('software-dev'), agent('zwa')], people: null } as unknown as GroupDetail
+  const who = { agents: [agent('software-dev'), agent('zwa')], people: [], everybody: true }
   const list = ref<{ move: (step: number) => void }>()
   const root = document.createElement('div')
-  createApp(() => h(MentionList, { ref: list, id: 'l', group, query: 'wa', making: false })).use(i18n).mount(root)
+  createApp(() => h(MentionList, { ref: list, id: 'l', who, query: 'wa', making: false })).use(i18n).mount(root)
   const marked = () => root.querySelector('[aria-selected=true] strong')!.textContent
   expect(marked()).toBe('software-dev')
   directory.people = [person('u-3', 'wang')]

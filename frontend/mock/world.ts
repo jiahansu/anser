@@ -42,6 +42,7 @@ import type {
   MeOut,
   MemberOut,
   Mention,
+  Nameable,
   MessageKind,
   MessageOut,
   MessagePage,
@@ -1019,12 +1020,12 @@ export class World {
     this.markRead(me, this.personFor(me, uid).id, message)
     this.hint('person', { person_id: me }, [uid])
   }
-  sendToPerson(me: string, uid: string, text: string, reply: string | null = null, file: string | null = null, at?: string): Message {
+  sendToPerson(me: string, uid: string, text: string, reply: string | null = null, file: string | null = null, at?: string, mentions: string[] = []): Message {
     const user = this.personFor(me, uid)
     if (text || !file) this.#checkText(text)
     if (user.status !== 'active') throw new Refusal(403, 'PERSON_DISABLED', 'The account of this person is disabled.')
     this.#answers(reply, this.personChat(uid, me))
-    return this.post({ between: [me, uid], sender: { type: 'user', id: me, name: this.user(me).display_name }, to: { type: 'user', id: uid }, text, file, reply, kind: file ? 'file' : 'message' }, at)
+    return this.post({ between: [me, uid], sender: { type: 'user', id: me, name: this.user(me).display_name }, to: { type: 'user', id: uid }, mentions: this.#called(this.nameable(me, uid), mentions, text), text, file, reply, kind: file ? 'file' : 'message' }, at)
   }
 
   /** The newest version whose news an account has seen; without an entry this one. Null: a new account. */
@@ -1215,17 +1216,17 @@ export class World {
     if (text || !file) this.#checkText(text)
     const what = { text, file, reply, kind: file ? ('file' as const) : ('message' as const) }
     const sender = { type: 'user' as const, id: me, name: this.user(me).display_name }
+    if (mentions.length > 20) throw new Refusal(422, 'INVALID_INPUT', 'A message names at most 20 with @.', { field: 'mentions', limit: 20 })
     if (!target.group) {
       const agent = this.partnerOf(me, target.agent!)
       if (!agent.public && agent.owner !== me && !this.leadsFor(agent.id, me)) throw new Refusal(403, 'FORBIDDEN', "Only the agent's own user can write to it in private.")
       if (agent.removed) throw new Refusal(409, 'AGENT_REMOVED', 'This agent was removed; its chat can only be read.')
       this.#answers(reply, this.privateChat(target.agent!, me))
-      return this.post({ chat: target.agent!, with: me, sender, to: { type: 'agent', id: target.agent! }, ...what })
+      return this.post({ chat: target.agent!, with: me, sender, to: { type: 'agent', id: target.agent! }, mentions: this.#called(this.nameable(me, target.agent!), mentions, text), ...what })
     }
     const group = this.groupFor(me, target.group)
     this.#answers(reply, this.messages.filter((message) => message.group === group.id))
     if (target.agent && !this.#isMember(group.id, target.agent)) throw new Refusal(409, 'TARGET_NOT_FOUND', 'This agent is not in the group.')
-    if (mentions.length > 20) throw new Refusal(422, 'INVALID_INPUT', 'A message names at most 20 with @.', { field: 'mentions', limit: 20 })
     return this.post({ group: group.id, sender, to: target.agent ? { type: 'agent', id: target.agent } : null, mentions: this.#named(group, mentions, text), ...what })
   }
   /** As they are called now; whoever is not in the group, or not in the text, is left out. */
@@ -1235,6 +1236,32 @@ export class World {
       if (member) return [{ type: 'agent', id, name: member.called ?? this.agent(id).name }]
       const user = this.users.find((one) => one.id === id)
       return user && user.status === 'active' && (group.public ? !!user.last_login_at : group.people.has(id)) ? [{ type: 'user', id, name: user.display_name }] : []
+    }
+    return ids.flatMap(called).filter(({ name }) => said(text, name) >= 0)
+  }
+
+  /** Who can be called in the private chat of `me` and an agent or a person: whoever can be in a group that `me` sees and the other is in. */
+  nameable(me: string, other: string): Nameable {
+    const wrote = (group: Group) => this.messages.some((message) => message.group === group.id && message.sender.type === 'user' && message.sender.id === other)
+    const isIn = (group: Group) =>
+      this.#isMember(group.id, other) ||
+      (group.public ? group.owner === other || wrote(group) || this.members.some((one) => one.group === group.id && this.agent(one.agent).owner === other) : group.people.has(other))
+    const groups = this.groups.filter((group) => !group.deleted && this.sees(group, me) && isIn(group))
+    const there = this.members.filter((one) => one.agent !== other && groups.some(({ id }) => id === one.group))
+    const agents = there.filter((one, k) => there.findIndex(({ agent }) => agent === one.agent) === k)
+    const everybody = groups.some((group) => group.public)
+    const people = this.users.filter((user) => !everybody && user.status === 'active' && user.id !== me && user.id !== other && groups.some((group) => group.people.has(user.id)))
+    return {
+      agents: agents.map(({ agent: id, called }) => ({ ...this.agentRef(id), look: this.#look(this.agent(id), me), name: called ?? this.agent(id).name, own_name: null, owner: this.userRef(this.agent(id).owner) })),
+      people: people.map(({ id }) => this.userRef(id)),
+      everybody,
+    }
+  }
+  #called({ agents, people, everybody }: Nameable, ids: string[], text: string): Mention[] {
+    const called = (id: string): Mention[] => {
+      const agent = agents.find((one) => one.id === id)
+      const user = people.find((one) => one.id === id) ?? (everybody && this.users.some((one) => one.id === id && one.last_login_at) ? this.userRef(id) : undefined)
+      return agent ? [{ type: 'agent', id, name: agent.name }] : user ? [{ type: 'user', id, name: user.name }] : []
     }
     return ids.flatMap(called).filter(({ name }) => said(text, name) >= 0)
   }
@@ -2276,7 +2303,7 @@ export class World {
     if (!held.length || !held.every((upload) => !!upload)) throw new Refusal(404, 'FILE_NOT_FOUND', 'There is no such file.')
     const sent = held.map((upload, at) => {
       const [note, answered] = at ? ['', null] : [text, reply]
-      const message = target.person ? this.sendToPerson(me, target.person, note, answered, upload.id) : this.sendFromUser(me, target, note, answered, upload.id, at ? [] : mentions)
+      const message = target.person ? this.sendToPerson(me, target.person, note, answered, upload.id, undefined, at ? [] : mentions) : this.sendFromUser(me, target, note, answered, upload.id, at ? [] : mentions)
       this.#stored(this.byUser(me), message, { id: upload.id, agent: null, user: me, name: upload.name, size: upload.size, bytes: upload.bytes })
       return message
     })

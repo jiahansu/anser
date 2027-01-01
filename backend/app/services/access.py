@@ -12,7 +12,7 @@ from datetime import timedelta
 from enum import Enum
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, and_, exists, false, func, literal, or_, select, true
+from sqlalchemy import ColumnElement, Select, and_, case, exists, false, func, literal, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock, db, ids
@@ -212,12 +212,26 @@ def writes_to(viewer: Person) -> ColumnElement[bool]:
     return and_(User.status == UserStatus.ACTIVE, User.last_login_at.is_not(None), User.id != viewer.user_id)
 
 
-def named_in(group: Group) -> ColumnElement[bool]:
-    """Of a user: whoever writes in the group may call them by name. Of a public one whoever is in the list of people."""
-    if group.public:
-        return and_(User.status == UserStatus.ACTIVE, User.last_login_at.is_not(None))
-    inside = select(GroupPerson.user_id).where(GroupPerson.group_id == group.id)
-    return and_(User.status == UserStatus.ACTIVE, User.id.in_(inside))
+def named_in(*groups: Group) -> ColumnElement[bool]:
+    """Of a user: whoever writes in one of the groups may call them by name. Of a public one whoever is in the list of people."""
+    inside = select(GroupPerson.user_id).where(GroupPerson.group_id.in_([group.id for group in groups if not group.public]))
+    listed = User.last_login_at.is_not(None) if any(group.public for group in groups) else false()
+    return and_(User.status == UserStatus.ACTIVE, or_(User.id.in_(inside), listed))
+
+
+def shared_with(viewer: Person, other: User | Agent) -> ColumnElement[bool]:
+    """Of a group: the viewer sees it, and the other one of their private chat is in it. Who the people of a public one are only
+    its owner is told; so there it counts what everybody sees: whose it is, whose agent is there, who wrote there."""
+    seen = and_(Group.deleted_at.is_(None), sees_group(viewer))
+    if isinstance(other, Agent):
+        return and_(seen, _in(other.id, MemberStatus.ACTIVE))
+    theirs = (
+        select(Membership.group_id)
+        .join(Agent, Agent.id == Membership.agent_id)
+        .where(Agent.user_id == other.id, Membership.status == MemberStatus.ACTIVE)
+    )
+    wrote = exists().where(Message.group_id == Group.id, Message.sender_user_id == other.id).correlate(Group)
+    return and_(seen, case((Group.public, or_(Group.owner_id == other.id, Group.id.in_(theirs), wrote)), else_=_has(other.id)))
 
 
 def can_write_to(viewer: Person, user: User) -> bool:

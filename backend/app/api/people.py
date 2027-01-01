@@ -8,7 +8,7 @@ from fastapi import APIRouter, Query
 from app.api import shapes
 from app.api.agents import NewFiles, NewMessage, ReadUpTo
 from app.api.http import Me, Page, Route, Session
-from app.api.shapes import Listing, MessageOut, MessagePage, PersonDetail, UserRef
+from app.api.shapes import Listing, MessageOut, MessagePage, Nameable, PersonDetail, UserRef
 from app.services import access, attachments, history, messages, people, reads
 from app.services.access import Person
 
@@ -38,15 +38,24 @@ async def chat(me: Me, uid: UUID, session: Session, at: Page) -> MessagePage:
     )
 
 
+@router.get("/people/{uid}/direct/names")
+async def names(me: Me, uid: UUID, session: Session) -> Nameable:
+    """Who can be called by name there."""
+    other, _ = await access.find_person(session, Person(me.id), uid)
+    return await shapes.nameable(session, me, other)
+
+
 @router.post("/people/{uid}/direct", status_code=201)
 async def write(me: Me, uid: UUID, body: NewMessage, session: Session) -> MessageOut:
-    message = await messages.send_to_person(session, me.id, uid, body.text, reply_to=body.reply_to)
+    message = await messages.send_to_person(session, me.id, uid, body.text, reply_to=body.reply_to, names=body.mentions)
     return await shapes.one_message(session, message, me)
 
 
 @router.post("/people/{uid}/direct/files", status_code=201)
 async def send_files(me: Me, uid: UUID, body: NewFiles, session: Session) -> Listing[MessageOut]:
-    sent = await attachments.send_to_person(session, me, uid, body.file_ids, body.text, reply_to=body.reply_to)
+    sent = await attachments.send_to_person(
+        session, me, uid, body.file_ids, body.text, reply_to=body.reply_to, names=body.mentions
+    )
     return await shapes.sent(session, sent, me)
 
 

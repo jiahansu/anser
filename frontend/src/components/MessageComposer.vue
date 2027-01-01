@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { I18nT } from 'vue-i18n'
 import { errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
-import type { GroupDetail, Mention, MessageOut } from '../api/types.ts'
+import type { GroupDetail, Mention, MessageOut, Nameable } from '../api/types.ts'
 import { list, t } from '../i18n/index.ts'
 import { announce } from '../lib/a11y.ts'
 import { useFileDrop, type Dropped } from '../lib/drop.ts'
 import { agentNote, fileSize, lengthNote, lineOf, senderName } from '../lib/format.ts'
 import { asking, follow, idsOf, withPick } from '../lib/mentions.ts'
+import { MOST } from '../lib/people.ts'
 import { onTouch } from '../lib/press.ts'
 import { toast } from '../lib/toast.ts'
 import { useDirectory } from '../stores/directory.ts'
@@ -110,22 +111,40 @@ function grow(): void {
 watch(() => draft.value.text, () => nextTick(grow))
 onMounted(grow)
 
-/* --- "@name", in a group --- */
+/* --- "@name" --- */
 
 const names = ref<InstanceType<typeof MentionList>>()
 const asked = ref<ReturnType<typeof asking>>(null)
 /** The `@` whose list was closed with Escape. */
 let shut = -1
 const directory = useDirectory()
+/** In a private chat, as the hub says. */
+const beside = shallowRef<Nameable | null>(null)
+async function learn(): Promise<void> {
+  const { agent, person } = props
+  if (person) beside.value = await api.personNames(person.id)
+  else if (agent) beside.value = await api.directNames(agent.id)
+  look()
+}
+const who = computed<Nameable | null>(() => {
+  const { group } = props
+  return group ? { agents: group.members, people: (!group.public && group.people) || [], everybody: group.public } : beside.value
+})
 /** As far as the page knows who can be called. */
-const known = computed(() => [...members.value, ...((props.group?.public ? directory.people : props.group?.people) ?? [])].map(({ name }) => name))
+const known = computed(() => [...(who.value?.agents ?? []), ...(who.value?.everybody ? [...(directory.people ?? []), ...directory.met.values()] : (who.value?.people ?? []))].map(({ name }) => name))
+/** The list of people is not all of them. */
+const more = computed(() => !!who.value?.everybody && (directory.people?.length ?? 0) >= MOST)
 function look(): void {
   const area = box.value
-  const here = props.group && area && document.activeElement === area && area.selectionStart === area.selectionEnd
-  const found = here ? asking(area.value, area.selectionStart, draft.value.named ?? [], known.value) : null
+  const here = area && document.activeElement === area && area.selectionStart === area.selectionEnd
+  const found = here ? asking(area.value, area.selectionStart, draft.value.named ?? [], known.value, more.value) : null
   if (found?.at !== shut) shut = -1
+  const before = asked.value?.at
   asked.value = found?.at === shut ? null : found
+  if (partner.value && asked.value && asked.value.at !== before) void learn().catch(() => {})
 }
+/** Names picked may begin others: "@Ann Lee" is not Ann. */
+if (partner.value && draft.value.named?.length) void learn().catch(() => {})
 function call(one: Mention): void {
   const area = box.value!
   const { at } = asked.value!
@@ -148,11 +167,18 @@ function call(one: Mention): void {
     area.setSelectionRange(caret, caret)
   })
 }
+/** Of texts that lost a name of which there are two: who was picked in them. */
+const lost = new Map<string, Mention[]>()
 watch(
   () => [draft.value, draft.value.text] as const,
   ([now, text], [before, old]) => {
     if (now !== before || !text) shut = -1
-    if (now === before && now.named) now.named = follow(old, text, now.named, known.value, box.value?.value === text ? box.value.selectionEnd : undefined)
+    if (now !== before) lost.clear()
+    else if (now.named) {
+      const kept = follow(old, text, now.named, known.value, box.value?.value === text ? box.value.selectionEnd : undefined)
+      if (kept.length < now.named.length) lost.set(old, now.named)
+      now.named = kept
+    }
   },
   { flush: 'sync' },
 )
@@ -175,8 +201,11 @@ function forNames(event: KeyboardEvent): boolean {
   return true
 }
 
-function onInput(): void {
+function onInput(event: Event): void {
   if (composed.value !== null) composed.value = box.value!.value
+  // Undone, or cut and put back: nothing was deleted.
+  const named = /^(history|insertFrom)/.test((event as InputEvent).inputType) && lost.get(draft.value.text)
+  if (named) draft.value.named = named
   look()
 }
 function onComposed(): void {
@@ -244,12 +273,12 @@ async function post(text: string): Promise<MessageOut[] | null> {
   const mentions = idsOf(text, draft.value.named ?? [], known.value)
   if (parcel.value.items.length)
     return outbox.send(props.threadKey, (ids) => {
-      if (person) return api.sendFilesToPerson(person.id, ids, text, reply)
-      return agent ? api.sendFilesDirect(agent.id, ids, text, reply) : api.sendFilesToGroup(group!.id, ids, text, to, reply, mentions)
+      if (person) return api.sendFilesToPerson(person.id, ids, text, reply, mentions)
+      return agent ? api.sendFilesDirect(agent.id, ids, text, reply, mentions) : api.sendFilesToGroup(group!.id, ids, text, to, reply, mentions)
     })
   posting.value = true
-  if (person) return [await api.sendToPerson(person.id, text, reply)]
-  return [agent ? await api.sendDirect(agent.id, text, reply) : await api.sendToGroup(group!.id, text, to, reply, mentions)]
+  if (person) return [await api.sendToPerson(person.id, text, reply, mentions)]
+  return [agent ? await api.sendDirect(agent.id, text, reply, mentions) : await api.sendToGroup(group!.id, text, to, reply, mentions)]
 }
 
 let waiting = false
@@ -299,6 +328,7 @@ async function send(): Promise<void> {
     mine.text = ''
     delete mine.lost
     delete mine.named
+    lost.clear()
     // Meanwhile another message may have been chosen to reply to: that is the next one.
     if (mine.reply?.id === reply) drafts.settle(threadKey)
     for (const message of sent) threads.add(threadKey, message)
@@ -341,7 +371,7 @@ async function send(): Promise<void> {
     <div class="line">
       <div class="grow text">
         <label :for="textId" class="sr-only">{{ t('composer.text') }}</label>
-        <MentionList v-if="group && asked" :id="namesId" ref="names" :group="group" :query="asked.query" :making="composed !== null" @pick="call" />
+        <MentionList v-if="who && asked" :id="namesId" ref="names" :who="who" :query="asked.query" :making="composed !== null" @pick="call" />
         <IconButton class="plain attach" :disabled="sending" icon="clip" :label="t('composer.files.attach')" @click="pick" />
         <textarea
           :id="textId"

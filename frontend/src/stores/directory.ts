@@ -26,6 +26,8 @@ export const useDirectory = defineStore('directory', () => {
   const single = reactive(new Map<string, AgentDetail>())
   /** Those this user can write to in private, as many as the hub gives at once (`lib/people.ts`). */
   const people = ref<UserRef[] | null>(null)
+  /** Whom a search found: where the list is not all of them, others. */
+  const met = reactive(new Map<string, UserRef>())
   /** Read one by one: the other person of an open chat. */
   const persons = reactive(new Map<string, PersonDetail>())
   const loaders = new Map<string, Coalesced>()
@@ -148,6 +150,7 @@ export const useDirectory = defineStore('directory', () => {
     everyone.value = null
     standing.value = null
     people.value = null
+    met.clear()
     groups.clear()
     lost.clear()
     single.clear()
@@ -157,5 +160,5 @@ export const useDirectory = defineStore('directory', () => {
     reasons.clear()
   }
 
-  return { agents, everyone, groups, lost, standing, single, people, persons, failures, owners, agent, isPublic, worn, setPaused, agentChanged, loadAgents, loadEveryone, loadStanding, loadGroup, reloadGroups, loadAgent, reloadAgents, loadPeople, loadPerson, reloadPeople, lose, reset }
+  return { agents, everyone, groups, lost, standing, single, people, met, persons, failures, owners, agent, isPublic, worn, setPaused, agentChanged, loadAgents, loadEveryone, loadStanding, loadGroup, reloadGroups, loadAgent, reloadAgents, loadPeople, loadPerson, reloadPeople, lose, reset }
 })

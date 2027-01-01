@@ -35,6 +35,7 @@ export function usePeople(needle: () => string): Found {
     failed.value = null
     try {
       const { items } = await api.writablePeople(asked)
+      for (const user of items) directory.met.set(user.id, user)
       if (needle() === asked) answer.value = { asked, users: items }
     } catch (reason) {
       if (needle() === asked) failed.value = reason

@@ -556,6 +556,7 @@ to do with it. Every rule for every route, tool, hint and list: `backend/tests/a
 | 19.5 | New chats (only in a run of all items: they bring the accounts) | Bob begins 21; then one more message in the first | The 21st 429 `RATE_LIMITED` with `retry_after`; 201 |
 | 19.6 | What is new | `PUT /api/me/news`, later, earlier, in another form, without a session; another page open | `news_seen` of `GET /api/me` forwards only; `me`; 422 `INVALID_INPUT`; 401 |
 | 19.7 | A disabled account | Bob's is disabled, then enabled: Ann writes, reads, looks at the list; Cat, who has no chat with him, asks for him | 403 `PERSON_DISABLED`, `disabled`, all of it still to be read, not in the list; 404 for who has no chat with him; then 201 |
+| 19.8 | `@name` in a private chat | Ann and Cat in one private group with an agent of each, an agent of Cat's in a group that Ann does not see: `GET /api/people/{uid}/direct/names`, `GET /api/agents/{aid}/direct/names`; a message with `mentions` of an agent of both, the hidden one and nobody, to Cat; one to Ann's agent about Cat's and about her; 21 ids; the names for nobody's id | The agents and people of the group of both, without the two of the chat, never the hidden one; it is left out like nobody; kept for both readers; 422 `INVALID_INPUT`, `mentions`, `limit` 20; 404 `USER_NOT_FOUND`; `check_messages` has the words and no `mentions`, the other agent gets nothing |
 
 ### 90 — Outage and restart (runs alone)
 

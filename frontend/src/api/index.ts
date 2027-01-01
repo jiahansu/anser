@@ -24,6 +24,7 @@ import type {
   MeOut,
   MessageOut,
   MessagePage,
+  Nameable,
   NewKey,
   NewStanding,
   OpOut,
@@ -150,10 +151,12 @@ export const api = {
   person: (uid: string) => http.get<PersonDetail>(`/people/${enc(uid)}`),
   /** The first message begins the chat; 429 after 20 begun in an hour. 403 `PERSON_DISABLED`. */
   personMessages: (uid: string, cursor?: Cursor) => http.get<MessagePage>(`/people/${enc(uid)}/direct`, paged(cursor)),
-  sendToPerson: (uid: string, text: string, reply_to?: string) =>
-    http.post<MessageOut>(`/people/${enc(uid)}/direct`, { text, ...(reply_to ? { reply_to } : {}) }),
-  sendFilesToPerson: (uid: string, file_ids: string[], text: string, reply_to?: string) =>
-    http.post<List<MessageOut>>(`/people/${enc(uid)}/direct/files`, { file_ids, text, ...(reply_to ? { reply_to } : {}) }),
+  personNames: (uid: string) => http.get<Nameable>(`/people/${enc(uid)}/direct/names`),
+  /** `mentions`: as in `sendToGroup`, of those in `personNames`. */
+  sendToPerson: (uid: string, text: string, reply_to?: string, mentions: string[] = []) =>
+    http.post<MessageOut>(`/people/${enc(uid)}/direct`, { text, ...(reply_to ? { reply_to } : {}), ...(mentions.length ? { mentions } : {}) }),
+  sendFilesToPerson: (uid: string, file_ids: string[], text: string, reply_to?: string, mentions: string[] = []) =>
+    http.post<List<MessageOut>>(`/people/${enc(uid)}/direct/files`, { file_ids, text, ...(reply_to ? { reply_to } : {}), ...(mentions.length ? { mentions } : {}) }),
   markPersonRead: (uid: string, message_id: string) => http.post(`/people/${enc(uid)}/direct/read`, { message_id }),
   /** Its owner. An address without an active account is kept as an invitation. The answer is the same for both. */
   invite: (gid: string, email: string) => http.post(`/groups/${enc(gid)}/people`, { email }),
@@ -198,7 +201,9 @@ export const api = {
   setAlias: (aid: string, alias: string | null) => http.patch(`/agents/${enc(aid)}`, { alias }),
   agentMessages: (aid: string, cursor?: Cursor) => http.get<MessagePage>(`/agents/${enc(aid)}/messages`, paged(cursor)),
   direct: (aid: string, cursor?: Cursor) => http.get<MessagePage>(`/agents/${enc(aid)}/direct`, paged(cursor)),
-  sendDirect: (aid: string, text: string, reply_to?: string) => http.post<MessageOut>(`/agents/${enc(aid)}/direct`, { text, ...(reply_to ? { reply_to } : {}) }),
+  directNames: (aid: string) => http.get<Nameable>(`/agents/${enc(aid)}/direct/names`),
+  sendDirect: (aid: string, text: string, reply_to?: string, mentions: string[] = []) =>
+    http.post<MessageOut>(`/agents/${enc(aid)}/direct`, { text, ...(reply_to ? { reply_to } : {}), ...(mentions.length ? { mentions } : {}) }),
   markDirectRead: (aid: string, message_id: string) => http.post(`/agents/${enc(aid)}/direct/read`, { message_id }),
 
   /** Its sender, the sending agent's user or an admin: the bytes go at once, the message stays. Before it is sent: its sender,
@@ -209,8 +214,8 @@ export const api = {
   /** All of them with the text, or nothing. Repeated after a lost answer: the same messages. 404 `FILE_NOT_FOUND`: upload again. */
   sendFilesToGroup: (gid: string, file_ids: string[], text: string, to_agent_id?: string, reply_to?: string, mentions: string[] = []) =>
     http.post<List<MessageOut>>(`/groups/${enc(gid)}/files`, { file_ids, text, ...(to_agent_id ? { to_agent_id } : {}), ...(reply_to ? { reply_to } : {}), ...(mentions.length ? { mentions } : {}) }),
-  sendFilesDirect: (aid: string, file_ids: string[], text: string, reply_to?: string) =>
-    http.post<List<MessageOut>>(`/agents/${enc(aid)}/direct/files`, { file_ids, text, ...(reply_to ? { reply_to } : {}) }),
+  sendFilesDirect: (aid: string, file_ids: string[], text: string, reply_to?: string, mentions: string[] = []) =>
+    http.post<List<MessageOut>>(`/agents/${enc(aid)}/direct/files`, { file_ids, text, ...(reply_to ? { reply_to } : {}), ...(mentions.length ? { mentions } : {}) }),
 
   search: (query: SearchQuery) => http.get<List<MessageOut>>('/search', { ...query }),
   ops: (query: OpsQuery) => http.get<List<OpOut>>('/ops', { ...query }),

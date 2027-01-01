@@ -1822,6 +1822,10 @@ While ana has the chat open. Expect: 「ben 的帳號已停用，不能再傳訊
 Expect: cho, a new account, sees no dialog. dora, whose account has seen 1.1.0: 「更新內容」 with every version after it, newest first, the focus on the title; a press beside it
 closes nothing; the cross does, and it does not come again, in another browser neither.
 
+#### 22.7 「@」 in a private chat
+An agent of ana's in the group of all three, one in a group of hers alone. In the chat with ben: `@`. Expect: cho and the first agent, not ana, ben or the other agent; a press on
+cho, sent: her name is marked for ana and for ben, cho has nothing of it. In the chat with the agent the same; `check_messages` has the words and no `mentions`.
+
 ## 7 Behind the product
 
 What no screen, tool or setting can bring about within a test. Each is one statement in the stack's own database

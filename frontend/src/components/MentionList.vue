@@ -1,8 +1,8 @@
 <script setup lang="ts">
-/** Who can be called by name in a group, by what is typed behind the `@`: its agents, and the people who see it. Stands over the
+/** Who can be called by name, by what is typed behind the `@`: agents and people. Stands over the
     message box, which keeps the focus and the keys (MessageComposer.vue). */
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
-import type { GroupDetail, MemberOut, Mention, UserRef } from '../api/types.ts'
+import type { Mention, Nameable, NameableAgent, UserRef } from '../api/types.ts'
 import { byName, t } from '../i18n/index.ts'
 import { announce } from '../lib/a11y.ts'
 import { whose } from '../lib/format.ts'
@@ -13,7 +13,7 @@ import { useSession } from '../stores/session.ts'
 import AppAvatar from './AppAvatar.vue'
 
 /** `making`: an input method is at work, and what it has so far is no name yet. */
-const props = defineProps<{ id: string; group: GroupDetail; query: string; making: boolean }>()
+const props = defineProps<{ id: string; who: Nameable; query: string; making: boolean }>()
 const emit = defineEmits<{ pick: [Mention] }>()
 const directory = useDirectory()
 const session = useSession()
@@ -22,16 +22,16 @@ const session = useSession()
 const MOST = 50
 /** A blank at the end counts: behind a whole name it says that the name is over. */
 const needle = computed(() => sought(props.query) + (/\s$/.test(props.query) ? ' ' : ''))
-const { people: everybody } = usePeople(() => (props.group.public ? needle.value.trim() : ''))
-if (props.group.public && !directory.people) void directory.loadPeople().catch(() => {})
+const { people: everybody } = usePeople(() => (props.who.everybody ? needle.value.trim() : ''))
+watch(() => props.who.everybody, (all) => all && !directory.people && void directory.loadPeople().catch(() => {}), { immediate: true })
 
 interface Row extends Mention {
-  agent?: MemberOut
+  agent?: NameableAgent
   user?: UserRef
 }
 const found = computed<Row[]>(() => {
-  const agents = [...props.group.members].sort((a, b) => Number(b.is_lead) - Number(a.is_lead) || byName(a.name, b.name))
-  const people = [...(props.group.public ? everybody.value : (props.group.people ?? []))].sort((a, b) => byName(a.name, b.name))
+  const agents = [...props.who.agents].sort((a, b) => Number(!!b.is_lead) - Number(!!a.is_lead) || byName(a.name, b.name))
+  const people = [...(props.who.everybody ? everybody.value : props.who.people)].sort((a, b) => byName(a.name, b.name))
   const rows: (Row & { texts: string[] })[] = [
     ...agents.map((agent) => ({ type: 'agent' as const, id: agent.id, name: agent.name, agent, texts: [agent.name, agent.own_name ?? ''] })),
     ...people.filter(({ id }) => id !== session.me?.id).map((user) => ({ type: 'user' as const, id: user.id, name: user.name, user, texts: [user.name, user.email] })),
