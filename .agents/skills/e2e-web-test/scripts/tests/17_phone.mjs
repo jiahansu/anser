@@ -741,5 +741,31 @@ export default {
         await page.setViewportSize(PHONE.viewport);
       },
     },
+    {
+      id: "17.23",
+      name: "@ on a phone: at 390 and 320 px the list stands over the text field and inside the window, a tap picks, and the marked name stays inside",
+      async fn(page) {
+        await signInAs(page, ana, `/g/${group.id}`);
+        for (const [width, height] of [[390, 844], [320, 640]]) {
+          await page.setViewportSize({ width, height });
+          const text = composer(page).getByLabel("訊息內容");
+          await text.tap();
+          await text.pressSequentially("@");
+          const names = page.getByRole("listbox", { name: "可以提到的 agent 和使用者" });
+          await expect(names).toBeVisible();
+          const [over, box] = [await names.boundingBox(), await text.boundingBox()];
+          assert(over.y >= 0 && over.y + over.height <= box.y && over.x >= 0 && over.x + over.width <= width, `the list at ${width} px`);
+          for (const row of await names.getByRole("option").all()) assert((await row.boundingBox()).height >= 44, `rows of 44 px at ${width} px`);
+          await text.pressSequentially(agent.name.slice(0, 4));
+          await names.getByRole("option").filter({ hasText: agent.name }).first().tap();
+          await expect(text).toBeFocused();
+          await text.pressSequentially(`at ${width} ${s.tag}`);
+          await composer(page).locator("button.send").tap();
+          await expect(bubble(page, `at ${width} ${s.tag}`).locator(".name")).toHaveText(`@${agent.name}`);
+          equal(await sideways(page), [], `the chat at ${width} px`);
+        }
+        await page.setViewportSize(PHONE.viewport);
+      },
+    },
   ],
 };

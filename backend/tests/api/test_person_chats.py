@@ -75,6 +75,12 @@ async def test_who_of_a_group_can_be_written_to(browser: OpenBrowser, world: Wor
         assert {one["name"]: one["writable"] for one in found["people"]} == {
             name: name == other for name in ("Ann", "Bob", "Never")
         }
+        assert found["owner_writable"] == (reader is bob)
+    # Of a public group everybody reads whether its owner can be written to, and only the owner who else can.
+    opened = await world.group(ann, "Open", bob)
+    for reader, writable in ((ann, False), (bob, True)):
+        found = await (await browser(reader)).get(f"/groups/{opened.public_id}")
+        assert (found["owner_writable"], found["people"] is None) == (writable, reader is bob)
 
 
 async def test_a_disabled_account_can_be_read(browser: OpenBrowser, world: World, ann: User, bob: User) -> None:

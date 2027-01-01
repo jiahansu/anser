@@ -24,6 +24,7 @@
       "join": "有 agent 等你批准",
       "question": "{agent} 问你",
       "message": "{agent} 发来私聊消息",
+      "mention": "{who} 在“{name}”提到你",
       "paused": "“{name}”已暂停",
       "needsConfirm": "有人确认后才会继续。"
     },

@@ -26,6 +26,10 @@
       "all": "已廣播",
       "one": "已傳給 {name}"
     },
+    "mention": {
+      "aria": "可以提到的 agent 和使用者",
+      "found": "{n} 個符合，用上下鍵選，按 Enter 放進訊息"
+    },
     "files": {
       "attach": "附加檔案",
       "list": "附上的檔案",

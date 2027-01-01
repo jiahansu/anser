@@ -81,7 +81,13 @@ async def test_administrators_manage_them(world: World) -> None:
             await call
     async with refused(Code.NAME_TAKEN):
         await world.do(standing.create, boss.id, "LITTLE HELPER", "codex")
-    for name, brand in (("all", "hermes"), ("", "hermes"), ("fine", "unknown brand"), (key[:30], "hermes"), ('a"b', "hermes")):
+    for name, brand in (
+        ("all", "hermes"),
+        ("", "hermes"),
+        ("fine", "unknown brand"),
+        (key[:30], "hermes"),
+        ("a\u200bb", "hermes"),
+    ):
         with pytest.raises(DomainError):
             await world.do(standing.create, boss.id, name, brand)
     logged = list(await world.do(lambda s: s.scalars(select(OpLog).order_by(OpLog.id))))

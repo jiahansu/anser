@@ -19,12 +19,12 @@ const sample = (id: string) => SAMPLES.find((one) => one.id === id)!.text
 /* --- a tree in the words of `want` --- */
 
 const seen = (kids: Inline[]): string =>
-  kids.map((kid) => (typeof kid === 'string' ? kid : kid.is === 'code' ? kid.text : kid.is === 'link' ? (kid.label.length ? `${seen(kid.label)} (${kid.to})` : kid.to) : seen(kid.kids))).join('')
+  kids.map((kid) => (typeof kid === 'string' ? kid : 'text' in kid ? kid.text : kid.is === 'link' ? (kid.label.length ? `${seen(kid.label)} (${kid.to})` : kid.to) : seen(kid.kids))).join('')
 const line = (text: string) => text.replaceAll('\n', '⏎')
 function marks(kids: Inline[]): string[] {
   return kids.flatMap((kid) => {
     if (typeof kid === 'string') return []
-    if (kid.is === 'code') return [`code ${line(kid.text)}`]
+    if ('text' in kid) return [`${kid.is} ${line(kid.text)}`]
     if (kid.is === 'link') return [`link ${kid.to}${kid.label.length ? ` < ${seen(kid.label)}` : ''}`, ...marks(kid.label)]
     return [`${kid.is} ${line(seen(kid.kids))}`, ...marks(kid.kids)]
   })

@@ -22,6 +22,10 @@ function worded(code: string, facts: Facts): string | undefined {
         if (why === 'long') return limit === null ? t('errors.INVALID_INPUT.name.other') : t('errors.INVALID_INPUT.name.long', { limit })
         return (/^[a-z_]+$/.test(why) && tCode('errors.INVALID_INPUT.name', why)) || t('errors.INVALID_INPUT.name.other')
       }
+      if (field === 'mentions') {
+        const limit = count(facts.limit)
+        return limit === null ? t('errors.INVALID_INPUT.other') : t('errors.INVALID_INPUT.mentions', { limit })
+      }
       // A field as the request body names it: one word, or it is none the page knows.
       return (/^[a-z_]+$/.test(field) && tCode('errors.INVALID_INPUT', field)) || t('errors.INVALID_INPUT.other')
     }

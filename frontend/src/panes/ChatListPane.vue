@@ -178,6 +178,7 @@ const openCreated = () => router.push(`/g/${created}`)
               >
               <span v-if="entry.address" class="small sub wrap">{{ entry.address }}</span>
               <span class="line small sub">
+                <span v-if="entry.mentioned && entry.key !== current" class="tag gold called">{{ t('chatList.mentioned') }}</span>
                 <span class="grow clip"><FaceText :say="(faces) => (entry.paused ? t('chatList.paused', { last: entry.last(faces) }) : entry.last(faces))" /></span>
                 <span v-if="entry.unread && entry.key !== current" class="badge"
                   ><span aria-hidden="true">{{ entry.unread }}</span><span class="sr-only">{{ t('chatList.unread', { n: entry.unread }) }}</span></span
@@ -300,7 +301,7 @@ h1 {
     padding-inline: 0.5rem;
   }
 }
-.twin {
+:is(.twin, .called) {
   flex: none;
 }
 .failed {

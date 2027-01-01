@@ -35,6 +35,8 @@ export interface ChatEntry {
   /** For `FaceText`. */
   last: (faces?: Face[]) => string
   unread: number
+  /** Somebody called this user by name in what is unread. */
+  mentioned: boolean
   paused: boolean
 }
 
@@ -124,6 +126,7 @@ export const useChats = defineStore('chats', () => {
       time: group.last_message?.created_at ?? null,
       last: (faces?: Face[]) => (group.last_message ? preview(group.last_message, false, faces) : group.member_count ? t('common.empty.messages') : t('common.empty.members')),
       unread: group.unread,
+      mentioned: !!group.mentioned,
       paused: group.paused,
     }))
     const directs = chats.value.directs.map(({ agent, last_message, unread }) => ({
@@ -141,6 +144,7 @@ export const useChats = defineStore('chats', () => {
       time: last_message.created_at,
       last: (faces?: Face[]) => preview(last_message, true, faces),
       unread,
+      mentioned: false,
       paused: false,
     }))
     const people = chats.value.people.map(({ person, last_message, unread }) => ({
@@ -158,6 +162,7 @@ export const useChats = defineStore('chats', () => {
       time: last_message.created_at,
       last: (faces?: Face[]) => preview(last_message, true, faces),
       unread,
+      mentioned: false,
       paused: false,
     }))
     const at = (entry: ChatEntry) => (entry.time ? Date.parse(entry.time) : 0)
@@ -167,7 +172,9 @@ export const useChats = defineStore('chats', () => {
   function clearUnread(key: string): void {
     const { groups = [], directs = [], people = [] } = chats.value ?? {}
     const target = groups.find(({ id }) => `g:${id}` === key) ?? directs.find(({ agent }) => `d:${agent.id}` === key) ?? people.find(({ person }) => `p:${person.id}` === key)
-    if (target) target.unread = 0
+    if (!target) return
+    target.unread = 0
+    if ('mentioned' in target) target.mentioned = null
   }
 
   /** Only `forgetGroup` calls this. */

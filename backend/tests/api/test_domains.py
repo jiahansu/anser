@@ -207,6 +207,7 @@ async def test_adding_lets_the_waiting_in_and_tells_them(live_app: FastAPI, sess
         "email": None,
         "owner": None,
         "picture": None,
+        "look": None,
     }
     assert approval["user"] == {"id": str(pat_user.id), "name": "Pat", "email": "pat@example.com", "picture": None}
     assert approval["detail"] == {"email": "pat@example.com", "domain": "example.com"}

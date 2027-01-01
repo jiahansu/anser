@@ -74,12 +74,16 @@ async def test_a_mistyped_first_admin(world: World, settings: Settings, monkeypa
     assert waiting.status == UserStatus.PENDING
     await world.do(users.seed_admin)
     assert not (await world.reload(waiting)).is_admin
+    async with world.db.transaction() as session:
+        (await session.get_one(User, waiting.id)).news_seen = "1.2.3"
     # The setting mended, and a start: twice is as once.
     monkeypatch.setattr(settings, "admin_email", "Admin@Example.com")
     for _ in range(2):
         await world.do(users.seed_admin)
         right, wrong = await world.reload(waiting), await world.reload(wrong)
         assert (right.status, right.is_admin) == (UserStatus.ACTIVE, True)
+        # Nobody proved the address: who signed in with it is not whom others could write to.
+        assert right.last_login_at is None and right.news_seen is None
         # Whoever has that address gets nothing by it.
         assert (wrong.status, wrong.is_admin) == (UserStatus.DISABLED, False)
     done = await world.do(lambda s: s.scalars(select(OpLog.action).order_by(OpLog.id)))

@@ -39,8 +39,8 @@ async def test_join_approve_talk(world: World, url: str, http: httpx2.AsyncClien
     code, key, agent_id = joined["approval_code"], joined["agent_key"], joined["agent_id"]
     # The user reads ids next to names, and where to click.
     told = joined["tell_your_user"]
-    assert code in told and f"agent {agent_id} (worker)" in told and f"group {group.public_id} (Alpha)" in told
-    assert "http://localhost:8000" in told and '"' not in told
+    assert code in told and f'agent {agent_id} ("worker")' in told and f'group {group.public_id} ("Alpha")' in told
+    assert "http://localhost:8000" in told
     assert agent_id.startswith("a-") and key.startswith("ak_") and list(joined.body)[-1] == "unread"
     assert "tell_your_user" in joined["next"] and "wait_for_messages" in joined["next"] and "lead" not in joined.body
     # The line to write, word for word, before the wait: "show the code" let models wait first.

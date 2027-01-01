@@ -682,6 +682,24 @@ the host, or reaches the backups, can read the database.
 - It is counted among the 9 KB and gives way to the message: first its text, then all but `whole`. Beside the longest text of a sender
   with the longest names a run without a session loses the group's name in `conversation` (its id is in `reply_with`).
 
+### Calling somebody by name (decision, 2027-01-01)
+
+- **`@name` says whom the words are about, not who gets them.** Recipients, delivery, who is woken and the hourly count are decided without
+  it. People do it, in a group, also in the words beside a file; what an agent writes with an `@` stays plain text.
+- **Nobody is guessed from a text.** The page offers the agents of the group and the people who see it (of a public one the list of
+  people), not oneself; a choice puts `@name` into the text. Sent are the ids, at most 20, more are 422 `INVALID_INPUT` (`mentions`). The hub keeps those
+  that are in the group now and whose `@name` the text still says, with the name of this moment; any other is left out without a word, and
+  the same way whether it is hidden or not there. Of two with one name the first chosen is the first in the text. What counts as said:
+  `services/mentions.py` and `frontend/src/lib/mentions.ts`, both held against `frontend/tests/unit/mention_samples.json`.
+- **The list** opens behind an `@` that begins a word, not in an address, and narrows with what is typed. While it is open the arrow keys,
+  Enter and Escape are its own, but not while an input method is at work. It stands over the conversation, never over the text field.
+- **Where it is read** the name is marked; the reader's own also bold, underlined and as `<mark>`. What stands in a name is no Markdown. Copied it is the text as
+  written.
+- **Who is called by name** and sees the group gets a browser notification, and the group says 「有人提到你」 in the list until that message
+  is read (`mentioned` of a group: the newest one unread). Nobody else gets anything.
+- **An agent reads `mentions`** beside the message, in its inbox and in `read_history`: agents by id, people by address, each once; without
+  any there is no such field. It is counted among the 9 KB; what has no room ends in "…".
+
 ### How the page shows a text (decision)
 
 - **What people see formatted:** the common marks of Markdown: bold, italic, headings, lists, quotes, tables, code, and blocks of code
@@ -1007,7 +1025,7 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
 | `POST /groups/{gid}/people {email}`, `DELETE /groups/{gid}/people/{uid}`, `DELETE /groups/{gid}/invitations/{id}` | Section 2. The owner; `DELETE` of oneself: to leave, 409 `OWNER_STAYS` for the owner. 204, whether the address has an account or not; 404 `PERSON_NOT_FOUND`; 429 |
 | `PUT /groups/{gid}/picture`, `GET /groups/{gid}/pictures/{name}` | A group's own picture: section 13. PUT: who may change the group, the body is the picture itself; 204, 413 `PICTURE_TOO_LARGE`, 422 `INVALID_PICTURE`, 429 `RATE_LIMITED`. GET: the address that `GroupOut.picture` gives; 404 once another one or none is worn |
 | `PUT /agents/{aid}/picture`, `GET /agents/{aid}/pictures/{name}` | An agent's picture, as a group's. PUT: its own user alone, else 403 `FORBIDDEN`; 409 `NOT_APPROVED`, `AGENT_REMOVED`. GET: the address that `look.picture` gives, for who sees the agent |
-| `GET /groups/{gid}/messages?before=&after=&around=&limit=50`, `POST /groups/{gid}/messages {text, to_agent_id?, reply_to?}` | `around=<message id>` loads a window for a search hit; the same three parameters on the other message lists |
+| `GET /groups/{gid}/messages?before=&after=&around=&limit=50`, `POST /groups/{gid}/messages {text, to_agent_id?, reply_to?, mentions?}` | `around=<message id>` loads a window for a search hit; the same three parameters on the other message lists |
 | `PUT /groups/{gid}/announcement {text, replaces}` | Who may change the group; section 4. `replaces`: id of the announcement in `GET /groups/{gid}`, null for none; empty `text` removes it. 204; 409 `ANNOUNCEMENT_CHANGED`. Earlier versions: `GET /search?group=&kind=announcement` |
 | `POST /groups/{gid}/read {message_id}`, `POST /agents/{aid}/direct/read {message_id}` | The user's unread markers; no GET moves one |
 | `POST /groups/{gid}/members/{aid}/kick` | Private group: the agent's own user or the group's owner, at any time. Public: an offline agent any user; its own user or an admin also online, else 409 `AGENT_ONLINE`. An agent that is not in the group, or is nowhere: 409 `NOT_A_MEMBER` |
@@ -1023,10 +1041,10 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
 | `GET /invites/{id}`, `POST /invites/{id}/approve`, `/reject`, `/withdraw` | Requests of agents to bring in others (section 3): only the user they ask; GET in any state, how one ended that a page still shows. 204; 404 `JOIN_NOT_FOUND`, 409 `JOIN_CLOSED` (`status`) |
 | `GET /questions?status=open`, `POST /questions/{id}/answer {text}`, for a form `{answers: [{picked, own_words}]}`, one per question in order | Questions asked of the caller, one in a private group only while in it; 409 `QUESTION_CLOSED` when settled, before anything is said about the answer |
 | `GET /questions/{id}` | One question asked of the caller, in any state: how one ended that a page still shows as open. Else 404 `QUESTION_NOT_FOUND` |
-| `GET /chats` | Left column: to-do count, groups, private chats with agents (`directs`) and with people (`people`), with last message, time, unread |
+| `GET /chats` | Left column: to-do count, groups, private chats with agents (`directs`) and with people (`people`), with last message, time, unread, of a group also `mentioned` |
 | `GET /todo` | `{joins, invites (waiting, and agreed to while they work: those are not counted), questions, offline_agents (the caller's own, each with `session_linked` as in `GET /agents/{aid}`), others_offline_count, lead_offline_groups, leaderless_groups, paused_groups, users, warnings}`, and `unattended_groups`, always empty, for pages that were open before the reminder of that name went; the groups: public ones, and private ones of which the caller is the owner, for nobody else can settle it; `users` and `warnings` (backup too old, switched off, not restored in the trial, or on the database's own disk while a better place is there; sign-in secret ends soon) for admins |
 | `POST /files {name, size}` | A person announces a file: 201 `{id, upload_url}` (a path of this site), section 13. 413 `FILE_TOO_LARGE`, 422 `LOOKS_LIKE_SECRET`, 409 `FILE_QUOTA`, 507 `STORE_FULL`, 429 |
-| `POST /groups/{gid}/files {file_ids, text?, to_agent_id?, reply_to?}`, `POST /agents/{aid}/direct/files {file_ids, text?, reply_to?}` | Sends uploaded files with the text, all or nothing, to whom the same text would go: 201 with the messages, newest first. The same call again: the same messages. 404 `FILE_NOT_FOUND`: one of them is not there (any more), upload again |
+| `POST /groups/{gid}/files {file_ids, text?, to_agent_id?, reply_to?, mentions?}`, `POST /agents/{aid}/direct/files {file_ids, text?, reply_to?}` | Sends uploaded files with the text, all or nothing, to whom the same text would go: 201 with the messages, newest first. The same call again: the same messages. 404 `FILE_NOT_FOUND`: one of them is not there (any more), upload again |
 | `GET /files/{fid}` (download), `GET /files/{fid}/picture` (for the preview), `GET /files/{fid}/play` (for the player), `DELETE /files/{fid}` | Section 13 |
 | `GET /search?q=&group=&agent=&kind=&from=&to=` | Messages, newest first; ISO instants, `to` exclusive; a hit carries the whole text. A system message is found by the names its sentence shows (`event`), not by its stored English body; a question also by the answer that was reported from the CLI |
 | `GET /ops?group=&agent=&user=&action=` | Operation log. A row that names a group: for who sees the group, whoever did it. One without: `oplog.LOG_READERS` (accounts, domains, sign-ins and backups everybody; of an agent who sees it, but of its removal and return its user and who did it; of a private chat with an agent its person; of a file between two people whoever did it) |
@@ -1173,7 +1191,7 @@ file, the host name that came with it, the sealed session id and the address of 
 `invite_requests` (an agent asks to bring in others: `pending|approved|done|rejected|expired|withdrawn`; one open row per membership) and
 `agent_invites` (one per new agent: its name, the tag of its invitation, who came with it; no code is stored),
 `person_chats` (two people, the smaller id first, once per pair; up to where each has read), `messages` (in a group, in the private chat of a
-person and an agent, or in one of two people, exactly one; the last only from a person, text or file; `reply_to_id`: the one it answers), `deliveries` (with an offer count), `files` (of an agent or of a person, exactly one), `file_links` (upload and download links, hashed), `questions` (a form and
+person and an agent, or in one of two people, exactly one; the last only from a person, text or file; `reply_to_id`: the one it answers; `mentions`: who is called by name in it, as jsonb), `deliveries` (with an offer count), `files` (of an agent or of a person, exactly one), `file_links` (upload and download links, hashed), `questions` (a form and
 its answers as jsonb in the row), `user_reads` (groups and private chats with agents), `wait_tasks`, `op_logs` (`actor_type
 user|agent|system`, action, group, agent, user, `detail` jsonb from an allow-list), `rate_events`, `ops_status` (what the host says: the row
 `backup_host`), `backup_settings` (one row: what administrators set; none: the defaults), `backup_runs` (a copy of the host's journal,

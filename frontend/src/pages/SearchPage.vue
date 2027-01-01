@@ -19,7 +19,8 @@ import { useNow } from '../lib/clock.ts'
 import { behind as standsBehind, dateTime, fileNote, fileSize, fileState, formText, senderName } from '../lib/format.ts'
 import { partOf, type Face } from '../lib/faces.ts'
 import { onLost } from '../lib/lost.ts'
-import { parse, plain } from '../lib/markdown.ts'
+import { plain } from '../lib/markdown.ts'
+import { drawn as marked } from '../lib/mentions.ts'
 import { usePaged } from '../lib/paged.ts'
 import { dayRange, excerpt } from '../lib/search.ts'
 import { useChats } from '../stores/chats.ts'
@@ -101,7 +102,7 @@ function body(message: MessageOut, words = (text: string) => text): string {
 /** Without the marks; as typed where only that has what was searched for: a mark, the address behind a label. */
 function found(message: MessageOut, typed: string) {
   const { q } = asked.value
-  const said = excerpt(body(message, (text) => plain(parse(text))), q)
+  const said = excerpt(body(message, (text) => plain(marked(text, message.mentions))), q)
   const other = q && !said.hit ? excerpt(typed, q) : said
   return other.hit ? other : said
 }

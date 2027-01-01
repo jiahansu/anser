@@ -102,7 +102,7 @@ async def test_targets_inside_a_group(
     by_id = await cli.call("send_message", **key, group="Alpha", to=peer.public_id, text="by id")
     assert by_id["to"]["id"] == peer.public_id
     missing = await cli.refused("TARGET_NOT_FOUND", "send_message", **key, group="Alpha", to="nobody", text="x")
-    assert missing["members"] == [peer.public_id] and f"{peer.public_id} (peer)" in missing["message"]
+    assert missing["members"] == [peer.public_id] and f'{peer.public_id} ("peer")' in missing["message"]
     # A small model tries the name of a computer first (tried with real CLIs).
     assert missing["message"].endswith("A computer's name? group_info shows who is on it.")
     await cli.refused("INVALID_TARGET", "send_message", **key, group="Alpha", to="worker", text="x")

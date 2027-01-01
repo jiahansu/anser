@@ -230,6 +230,7 @@ def test_every_declared_type_can_be_read() -> None:
     assert set(found.fields_of("GroupDetail")) == set(found.fields_of("GroupOut")) | {
         "members",
         "announcement",
+        "owner_writable",
         "people",
         "guests",
         "invited",
@@ -252,6 +253,8 @@ ELSEWHERE = {
     ("GET", "/files/f-22222222"),
     # Loaded as an image, from the address in `GroupOut.picture` (tests/api/test_pictures.py).
     ("GET", f"/groups/g-222222222222/pictures/{'0' * 32}"),
+    # As that of a group, from `look` (tests/api/test_agent_looks.py).
+    ("GET", f"/agents/a-22222222/pictures/{'0' * 32}"),
     # Fetched as bytes for the preview: `pictureUrl` (tests/api/test_attachments.py).
     ("GET", "/files/f-22222222/picture"),
     # The address of a player: `playUrl` (tests/api/test_attachments.py).

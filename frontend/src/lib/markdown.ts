@@ -1,7 +1,8 @@
 /** A message as the page draws it: common Markdown as a tree of our own kinds, never HTML. What is no mark by the rules of
     doc/markdown.md stays as it was typed; a text without marks is one block with the very same text. */
 
-export type Inline = string | { is: 'bold' | 'italic'; kids: Inline[] } | { is: 'code'; text: string } | { is: 'link'; to: string; label: Inline[] }
+/** `name`: never made here, see `lib/mentions.ts`. */
+export type Inline = string | { is: 'bold' | 'italic'; kids: Inline[] } | { is: 'code'; text: string } | { is: 'name'; text: string; mine: boolean } | { is: 'link'; to: string; label: Inline[] }
 export interface Item {
   /** As typed: `3.`, `1)`; a bullet for `-` and `*`. */
   mark: string
@@ -510,7 +511,7 @@ export function parse(text: string, own = globalThis.location?.hostname ?? ''): 
 /* --- as text --- */
 
 /** A label stands without its address. */
-export const flat = (kids: Inline[]): string => kids.map((kid) => (typeof kid === 'string' ? kid : kid.is === 'code' ? kid.text : kid.is === 'link' ? (kid.label.length ? flat(kid.label) : kid.to) : flat(kid.kids))).join('')
+export const flat = (kids: Inline[]): string => kids.map((kid) => (typeof kid === 'string' ? kid : 'text' in kid ? kid.text : kid.is === 'link' ? (kid.label.length ? flat(kid.label) : kid.to) : flat(kid.kids))).join('')
 /** What a message says, without its marks: for one line in a list, a notice, a title. */
 export function plain(tree: Block[]): string {
   return tree

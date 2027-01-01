@@ -549,7 +549,7 @@ async def test_strangers_learn_nothing_of_groups(
 ) -> None:
     cli = clients.claude(url, http, tasks=False)
     await cli.refused("INVALID_INPUT", "join_group", group="Alpha", user_email="not an address", agent_name="w")
-    await cli.refused("INVALID_INPUT", "join_group", group="Alpha", user_email="ann@example.com", agent_name='say "hi"')
+    await cli.refused("INVALID_INPUT", "join_group", group="Alpha", user_email="ann@example.com", agent_name="wait\u200bs")
 
     # A caller nobody approved learns nothing about groups: no candidates, and the same answer for "no such name".
     await world.group(ann, "Twin")
@@ -580,7 +580,7 @@ async def test_create_group(world: World, url: str, http: httpx2.AsyncClient, an
         "create_group", group_name="Fresh", user_email="ann@example.com", agent_name="maker", session_id=conversation("maker")
     )
     assert asked["status"] == "pending" and "Fresh" in asked["tell_your_user"]
-    assert "asks to create the group Fresh and to join it" in asked["tell_your_user"] and asked["agent_key"].startswith("ak_")
+    assert 'asks to create the group "Fresh" and to join it' in asked["tell_your_user"] and asked["agent_key"].startswith("ak_")
     key = asked["agent_key"]
     await cli.refused("JOIN_PENDING", "create_group", agent_key=key, group_name="Second")
     await clients.approve(world, ann, asked["approval_code"])

@@ -462,7 +462,12 @@ async def test_the_card_of_a_request(browser: OpenBrowser, world: World, fake_cl
     cards = (await ann.get("/joins", status="pending"))["items"]
     assert (await ann.get("/todo"))["joins"] == cards and len(cards) == 3
     own, stranger, unknown = cards
-    assert result.code in own["codes"] and own["agent"] == {"id": known.public_id, "name": "worker", "brand": "codex"}
+    assert result.code in own["codes"] and own["agent"] == {
+        "id": known.public_id,
+        "name": "worker",
+        "brand": "codex",
+        "look": None,
+    }
     assert (own["kind"], own["group"], own["new_group_name"]) == ("join", {"id": group.public_id, "name": "Alpha"}, None)
     assert [(c["same_network"], c["approved_before"], c["duplicates"]) for c in cards] == [
         (True, True, 1),
@@ -523,7 +528,7 @@ async def test_an_agent_that_lost_its_key_asks_to_be_recognised(browser: OpenBro
 
     (card,) = (await ann.get("/joins"))["items"]
     assert (card["kind"], card["group"], card["new_group_name"]) == ("recognise", None, None) and asked.code in card["codes"]
-    assert card["agent"] == {"id": agent.public_id, "name": "forgetful", "brand": "codex"}
+    assert card["agent"] == {"id": agent.public_id, "name": "forgetful", "brand": "codex", "look": None}
     assert (card["same_network"], card["approved_before"], card["duplicates"]) == (True, True, 0)
     assert (await bob.get("/joins"))["items"] == []
     await bob.refused(404, "JOIN_NOT_FOUND", "POST", f"/joins/{card['id']}/approve", {"code": asked.code})

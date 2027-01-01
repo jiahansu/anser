@@ -520,6 +520,12 @@ on that agent alone. Escape: the line is gone, 「傳給」 as before. Again, wr
 message has the agent's name and its words above the text; a press on them marks the original in gold. The agent's `check_messages` has
 `reply_to` with `from: "you"` and the text of the first; ben's API has the quote, too. An ordinary message says nothing of a reply.
 
+#### 3.28 提到別人
+ana types `@` and the beginning of the name of ben's agent. Expect: a list over the text field, that agent first; Enter puts its name into the text
+and sends nothing. `@` and ben's address, a press on ben: his name, the focus stays in the text field. Sent: both names are marked, in ana's own message none
+as her own. Both agents have the message, each with `mentions`: the agent's id and ben's address. For ben the group says 「有人提到你」 in the list;
+opened, his name is a `<mark>` and the words in the list are gone. A name that was picked and deleted again: the agents read no `mentions`.
+
 ### 04 Questions to a person
 
 Cast: ana, ben, boss outside; a group with two agents of ana's: one asks, the other talks meanwhile (4.11). 4.1 to 4.9 are about one
@@ -1339,6 +1345,10 @@ Five names, two of up to 40 characters, a reason of 300 with a long address, at 
 At **390 x 844** and at **320 x 640**. Expect: 使用者 is the third tab; a tap on the row of ben opens the chat alone, without the tabs; who sees it stands below
 his name, whole; a message is sent; the arrow leads back to the list. At 320 px, for ben, who has not seen what came after 1.0.0: the dialog lists every version,
 scrolls in itself, its cross stays in the window and closes it. Nothing reaches outside the window.
+
+#### 17.23 A name with @ on a phone
+At **390 x 844** and at **320 x 640**: `@` in the text field of a group. Expect: the list stands over the text field and inside the window, every row at least
+44 px high; a tap picks and the focus stays in the text field; the message shows the name marked; nothing scrolls sideways.
 
 ### 18 Languages
 

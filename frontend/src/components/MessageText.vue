@@ -2,9 +2,11 @@
 /** What somebody wrote, drawn: the tree of `lib/markdown.ts` as elements, never a string of HTML. Only an address itself can be
     pressed, in full as it was typed: so it is read before the press, also where nothing hovers. */
 import { computed, defineComponent, h, withDirectives, type Directive, type PropType, type VNode, type VNodeChild } from 'vue'
+import type { Mention } from '../api/types.ts'
 import { t } from '../i18n/index.ts'
 import { visible } from '../lib/announcement.ts'
-import { flat, parse, type Block, type Inline, type Item } from '../lib/markdown.ts'
+import { flat, type Block, type Inline, type Item } from '../lib/markdown.ts'
+import { drawn } from '../lib/mentions.ts'
 import CopyButton from './CopyButton.vue'
 
 /** Scrolls in itself, `value` is its name. Only while it is wider than its place it is a stop for the Tab key, and `data-more`
@@ -46,6 +48,7 @@ const inline = (kids: Inline[]): VNodeChild[] =>
     // Without the blanks at its ends: tinted, they would draw a button around a word.
     if (kid.is === 'code') return h('code', { dir: 'ltr' }, visible(kid.text).trim() || kid.text)
     if (kid.is === 'link') return kid.label.length ? [h('bdi', inline(kid.label)), ' (', link(kid.to), ')'] : link(kid.to)
+    if (kid.is === 'name') return h(kid.mine ? 'mark' : 'span', { class: 'name' }, kid.text)
     return h(kid.is === 'bold' ? 'strong' : 'em', inline(kid.kids))
   })
 
@@ -100,11 +103,14 @@ function block(it: Block): VNode {
 export default defineComponent({
   props: {
     text: { type: String, default: '' },
+    /** Who is called by name in it, and who reads it. */
+    mentions: { type: Array as PropType<Mention[]>, default: undefined },
+    me: { type: String, default: undefined },
     /** Instead: a line that is read already, to stand among words of ours. */
     line: { type: Array as PropType<Inline[]>, default: undefined },
   },
   setup(props) {
-    const tree = computed(() => parse(props.text))
+    const tree = computed(() => drawn(props.text, props.mentions, props.me))
     return () => (props.line ? h('span', { class: ['message-text', 'line'] }, inline(props.line)) : h('div', { class: 'message-text' }, tree.value.map(block)))
   },
 })
@@ -188,6 +194,24 @@ a:hover {
 }
 :is(a, .table):focus-visible {
   outline-color: var(--text-link, var(--blue));
+}
+/* One's own stands out without its color too: bold, and a line below it. */
+.name {
+  padding: 0 0.1875em;
+  border-radius: 4px;
+  background: var(--text-code, var(--tile));
+  color: var(--text-link, var(--navy));
+  font-weight: 600;
+  unicode-bidi: isolate;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+mark.name {
+  background: var(--gold-bright);
+  color: var(--navy);
+  font-weight: 700;
+  text-decoration: underline 2px;
+  text-underline-offset: 0.1875em;
 }
 /* At the end of a full line the padding stands in that of the bubble. */
 code {

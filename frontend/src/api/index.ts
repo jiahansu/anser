@@ -171,8 +171,9 @@ export const api = {
   groupMessages: (gid: string, cursor?: Cursor) => http.get<MessagePage>(`/groups/${enc(gid)}/messages`, paged(cursor)),
   /** `reply_to`, in all four: the message of the same conversation that it answers; of several files the first message has it.
       404 `MESSAGE_NOT_FOUND`. */
-  sendToGroup: (gid: string, text: string, to_agent_id?: string, reply_to?: string) =>
-    http.post<MessageOut>(`/groups/${enc(gid)}/messages`, { text, ...(to_agent_id ? { to_agent_id } : {}), ...(reply_to ? { reply_to } : {}) }),
+  /** `mentions`: ids of agents and people of the group whose `@name` stands in the text. 20 at most, else 422 `INVALID_INPUT` with `field: "mentions"`. */
+  sendToGroup: (gid: string, text: string, to_agent_id?: string, reply_to?: string, mentions: string[] = []) =>
+    http.post<MessageOut>(`/groups/${enc(gid)}/messages`, { text, ...(to_agent_id ? { to_agent_id } : {}), ...(reply_to ? { reply_to } : {}), ...(mentions.length ? { mentions } : {}) }),
   markRead: (gid: string, message_id: string) => http.post(`/groups/${enc(gid)}/read`, { message_id }),
   /** An offline agent of a public group: any user. Its own user or an admin: also while online. Else 409 `AGENT_ONLINE`. */
   kick: (gid: string, aid: string) => http.post(`/groups/${enc(gid)}/members/${enc(aid)}/kick`),
@@ -206,8 +207,8 @@ export const api = {
   /** Before its bytes go to `upload_url` (`./upload.ts`). 413 `FILE_TOO_LARGE`, 422 `LOOKS_LIKE_SECRET`, 409 `FILE_QUOTA`, 507 `STORE_FULL`, 429. */
   announceFile: (name: string, size: number) => http.post<UploadOut>('/files', { name, size }),
   /** All of them with the text, or nothing. Repeated after a lost answer: the same messages. 404 `FILE_NOT_FOUND`: upload again. */
-  sendFilesToGroup: (gid: string, file_ids: string[], text: string, to_agent_id?: string, reply_to?: string) =>
-    http.post<List<MessageOut>>(`/groups/${enc(gid)}/files`, { file_ids, text, ...(to_agent_id ? { to_agent_id } : {}), ...(reply_to ? { reply_to } : {}) }),
+  sendFilesToGroup: (gid: string, file_ids: string[], text: string, to_agent_id?: string, reply_to?: string, mentions: string[] = []) =>
+    http.post<List<MessageOut>>(`/groups/${enc(gid)}/files`, { file_ids, text, ...(to_agent_id ? { to_agent_id } : {}), ...(reply_to ? { reply_to } : {}), ...(mentions.length ? { mentions } : {}) }),
   sendFilesDirect: (aid: string, file_ids: string[], text: string, reply_to?: string) =>
     http.post<List<MessageOut>>(`/agents/${enc(aid)}/direct/files`, { file_ids, text, ...(reply_to ? { reply_to } : {}) }),
 

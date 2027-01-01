@@ -24,6 +24,7 @@
       "join": "An agent is waiting for your approval",
       "question": "{agent} asks you",
       "message": "{agent} wrote to you in private",
+      "mention": "{who} mentioned you in “{name}”",
       "paused": "“{name}” is paused",
       "needsConfirm": "Somebody has to confirm before it resumes."
     },

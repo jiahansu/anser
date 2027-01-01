@@ -210,6 +210,17 @@ describe('chats', () => {
     expect(chats.entries[0]!.unread).toBe(0)
   })
 
+  it('says where the user was called by name, until it is read', async () => {
+    const named = message()
+    fakeFetch({ 'GET /chats': (): ChatsOut => ({ todo_count: 0, groups: [group('g-1', { last_message: named, unread: 1, mentioned: named }), group('g-2')], directs: [], people: [] }) })
+    const chats = useChats()
+    await chats.load()
+    const told = () => chats.entries.map(({ name, mentioned }) => [name, mentioned])
+    expect(told()).toEqual([['g-1', true], ['g-2', false]])
+    chats.clearUnread('g:g-1')
+    expect(told()).toEqual([['g-1', false], ['g-2', false]])
+  })
+
   it('tells groups of the same name apart by the end of their id', async () => {
     fakeFetch({ 'GET /chats': (): ChatsOut => ({ ...noChats(), groups: [group('g-aaaaaaaa1111', { name: '測試' }), group('g-bbbbbbbb2222', { name: ' 測試' }), group('g-cccccccc3333', { name: '其他' })] }) })
     const chats = useChats()
@@ -809,6 +820,23 @@ describe('drafts', () => {
     const kept = (over: object) => sessionStorage.setItem('anser.drafts', JSON.stringify({ owner: 'user-1', messages: [['g:1', { text: 'half', to: 'all', toName: '', ...over }]] }))
     for (const reply of ['m-1', null, {}, { id: 'm-1', kind: 'message', text: 'x', sender: null }, { id: 1, kind: 'message', text: 'x', sender: { name: 'x' } }]) {
       kept({ reply, before: { to: 'all' } })
+      drafts.reset()
+      drafts.restore('user-1')
+      expect(drafts.message('g:1')).toEqual({ text: 'half', to: 'all', toName: '' })
+    }
+  })
+
+  it('carries who was picked behind an @ along with the text, and trusts nothing it finds there', () => {
+    sessionStorage.clear()
+    const drafts = useDrafts()
+    const named = [{ type: 'agent' as const, id: 'a-1', name: 'one' }]
+    Object.assign(drafts.message('g:1'), { text: '@one half', named })
+    drafts.keep('user-1')
+    drafts.reset()
+    drafts.restore('user-1')
+    expect(drafts.message('g:1').named).toEqual(named)
+    for (const found of ['x', null, {}, [null, 'a-1', { type: 'group', id: 'g-1', name: 'x' }, { type: 'user', id: 1, name: 'x' }]]) {
+      sessionStorage.setItem('anser.drafts', JSON.stringify({ owner: 'user-1', messages: [['g:1', { text: 'half', to: 'all', toName: '', named: found }]] }))
       drafts.reset()
       drafts.restore('user-1')
       expect(drafts.message('g:1')).toEqual({ text: 'half', to: 'all', toName: '' })

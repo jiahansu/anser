@@ -49,6 +49,9 @@ INSTALLED: dict[str, str] = {
     "0018_agent_looks.py": "a5beaf16dc1da7b978ed73d4be5c99e86ea790b555fef953061dd68c24f69cbd",
 }
 
+# What 0018 gives an agent that was there.
+PLAIN = {"icon": None, "color": "slate", "picture": None}
+
 type Migrate = Callable[..., subprocess.CompletedProcess[str]]
 
 
@@ -742,7 +745,7 @@ def test_where_an_agent_runs_comes_and_goes(migrate: tuple[str, Migrate]) -> Non
     before = asyncio.run(rows())
     done = run()
     assert done.returncode == 0, done.stderr
-    new = {"session_sealed": None, "host_name": None}
+    new = {"session_sealed": None, "host_name": None, **PLAIN}
     assert asyncio.run(rows()) == [row | (new if "inbox_seq" in row else {}) for row in before]
     asyncio.run(
         _run(url, "UPDATE agents SET host_name = '王小明的電腦', session_sealed = '\\x01' WHERE session_hash IS NOT NULL")
@@ -774,6 +777,10 @@ def test_names_told_under_the_old_promise_go(migrate: tuple[str, Migrate]) -> No
     done = run()
     assert done.returncode == 0, done.stderr
     after = asyncio.run(_agents(url))
-    assert {name: dict(row) for name, row in after.items()} == {n: dict(row) | {"host_name": None} for n, row in before.items()}
+    assert {name: dict(row) for name, row in after.items()} == {
+        n: dict(row) | {"host_name": None, **PLAIN} for n, row in before.items()
+    }
     _down(url, "0007")
-    assert asyncio.run(_agents(url)) == after
+    assert {name: dict(row) | PLAIN for name, row in asyncio.run(_agents(url)).items()} == {
+        n: dict(row) for n, row in after.items()
+    }

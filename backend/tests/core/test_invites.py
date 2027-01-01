@@ -220,7 +220,7 @@ async def test_the_time_is_short(world: World, fake_clock: FakeClock, ann: User,
             await come(world, code, group)
     await world.sweep()
     [said] = await events_of(world, dev)
-    assert "these have not come: docs. The time is over" in said
+    assert 'these have not come: "docs". The time is over' in said
     assert await status_of(world, view) == InviteStatus.EXPIRED
     await world.sweep()
     assert await events_of(world, dev) == []
@@ -260,7 +260,7 @@ async def test_taken_back(world: World, ann: User, group: Group, dev: TestAgent)
     async with refused(Code.INVALID_CONNECT_CODE):
         await come(world, codes["docs"], group)
     [said] = await events_of(world, dev)
-    assert "have not come: docs. Your user took them back" in said
+    assert 'have not come: "docs". Your user took them back' in said
     # Who came stays.
     assert joined.name in {one.name for one in await world.do(directory.members, group.id)}
 
@@ -439,7 +439,7 @@ async def test_limits(world: World, settings: Settings, ann: User, group: Group,
         ["one", "One"],
         ["one", "оne"],
         ["x" * 41],
-        ['a"b'],
+        ["a\u200bb"],
         [""],
         [1],
         {"a": 1},

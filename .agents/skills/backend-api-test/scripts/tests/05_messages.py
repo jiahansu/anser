@@ -733,6 +733,51 @@ def t5_20() -> str:
     return "a person's reply says which message it answers: on the page, in the inbox, in the history; nothing leaks by a quote"
 
 
+def t5_21() -> str:
+    a, b, c = everyone()
+    gid = group()["id"]
+    where = f"/groups/{gid}/messages"
+    chats = lambda user: next(one for one in user.get("/chats")["groups"] if one["id"] == gid)  # noqa: E731
+    me = bob().get("/me")["id"]
+    bob().do("POST", f"/groups/{gid}/read", {"message_id": web_message(bob(), bob().get(where)["items"][0]["text"])["id"]}, 204)
+    eq(chats(bob())["mentioned"], None, "nobody called him yet")
+
+    text = "5.21 @beta please check, @Bob Five knows more; @gamma is not meant"
+    sent = ann().do("POST", where, {"text": text, "mentions": [b.id, me]}, 201)
+    named = [{"type": "agent", "id": b.id, "name": "beta"}, {"type": "user", "id": me, "name": "Bob Five"}]
+    eq((sent["text"], sent["mentions"]), (text, named), "kept with the names of this moment, in the order of the text, without an address")
+    for agent in (a, b, c):
+        got = only(agent, text)
+        eq((got["audience"], got["mentions"]), ("group", [b.id, bob().email]), f"{agent.name} gets it as before, and who is meant")
+    eq(a.ok("read_history", group=gid, limit=1)["messages"][0]["mentions"], [b.id, bob().email], "read_history says the same")
+    eq(chats(bob())["mentioned"]["id"], sent["id"], "the list of chats tells him")
+    eq(chats(ann())["mentioned"], None, "and not who wrote it")
+    bob().do("POST", f"/groups/{gid}/read", {"message_id": sent["id"]}, 204)
+    eq(chats(bob())["mentioned"], None, "read, it is over")
+
+    # To one agent alone: who is called by name is no receiver.
+    ann().do("POST", where, {"text": "5.21 to alpha, about @beta", "to_agent_id": a.id, "mentions": [b.id]}, 201)
+    eq(only(a, "5.21 to alpha, about @beta")["mentions"], [b.id], "the one it is for reads who is meant")
+    nothing(b, "5.21 to alpha, about @beta")
+
+    # Nobody is guessed, and what does not fit is left out without a word.
+    elsewhere = mcp.member(ann(), mcp.new_group(ann(), "m05-elsewhere-named")["id"], "zeta")
+    for words, ids in (
+        ("5.21 @beta typed by hand", []),
+        ("5.21 no name of it", [b.id]),
+        ("5.21 @betamax is another word", [b.id]),
+        ("5.21 @zeta is not here", [elsewhere.id]),
+        ("5.21 @nobody", ["a-22222222", str(uuid.uuid4()), "nobody"]),
+    ):
+        eq(ann().do("POST", where, {"text": words, "mentions": ids}, 201)["mentions"], [], words)
+        expect("mentions" not in only(c, words), "no field where nobody is named")
+    refused = ann().refused("POST", where, {"text": "5.21 @beta", "mentions": [b.id] * 21}, 422, "INVALID_INPUT")
+    eq((refused["field"], refused["limit"]), ("mentions", 20), "more than twenty")
+    a.ok("send_message", group=gid, to="all", text="5.21 @beta from an agent")
+    eq(web_message(ann(), "5.21 @beta from an agent")["mentions"], [], "an agent's own @ is text")
+    return "@name of a person: ids checked, names kept, agents read who is meant; receivers stay as they were"
+
+
 STEPS = [
     ("5.1", "send_message to all: who speaks, to whom", t5_1),
     ("5.2", "A direct message inside a group", t5_2),
@@ -754,4 +799,5 @@ STEPS = [
     ("5.18", "set_announcement, and where agents read it", t5_18),
     ("5.19", "Marks of Markdown stay as they were written", t5_19),
     ("5.20", "A person replies to one certain message", t5_20),
+    ("5.21", "A person calls others by name with @", t5_21),
 ]

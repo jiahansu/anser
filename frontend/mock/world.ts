@@ -8,6 +8,7 @@ import { FIXED_CHOICES, GROUP_COLORS, GROUP_ICONS, type GroupColor, type GroupIc
 import { announcementText } from '../src/lib/announcement.ts'
 import { ruleDomain } from '../src/lib/domains.ts'
 import { isFixed, lettered, missing } from '../src/lib/forms.ts'
+import { said } from '../src/lib/mentions.ts'
 import { sought } from '../src/lib/sought.ts'
 import { isLater, VERSIONS } from '../src/lib/versions.ts'
 import { backupOut, backupWarnings, generation, installed, period, refusedField, run, type Backup } from './backup.ts'
@@ -40,6 +41,7 @@ import type {
   JoinOut,
   MeOut,
   MemberOut,
+  Mention,
   MessageKind,
   MessageOut,
   MessagePage,
@@ -213,6 +215,7 @@ interface Message {
   text: string
   /** Of a system message. */
   event: SystemEvent | null
+  mentions?: Mention[]
   created_at: string
   deliveries: Map<string, Delivery>
   question: string | null
@@ -658,6 +661,11 @@ export class World {
     }
   }
 
+  /** The newest of what is unread that names `me`. */
+  #mentioned(messages: Message[], unread: number, me: string): Message | undefined {
+    const others = messages.filter(({ sender }) => sender.id !== me)
+    return others.slice(others.length - unread).findLast(({ mentions }) => mentions?.some(({ id }) => id === me))
+  }
   messageOut(message: Message, me: string): MessageOut {
     const states = [...message.deliveries.values()]
     const count = (state: Delivery['state']) => states.filter((item) => item.state === state).length
@@ -670,6 +678,7 @@ export class World {
       sender: this.#sender(message, me),
       to: !message.to ? null : message.to.type === 'agent' ? { ...this.agentRef(message.to.id), look: this.#look(this.agent(message.to.id), me) } : this.userRef(message.to.id),
       text: message.text,
+      mentions: message.mentions ?? [],
       event: this.#event(message.event),
       created_at: message.created_at,
       receipt:
@@ -739,6 +748,8 @@ export class World {
     const messages = this.messages.filter((message) => message.group === group.id)
     const last = messages.at(-1)
     const owner = this.#ownerOf(group)
+    const unread = this.#unread(messages, `${me}:${group.id}`, me)
+    const named = this.#mentioned(messages, unread, me)
     return {
       id: group.id,
       name: group.name,
@@ -757,7 +768,8 @@ export class World {
       lead: group.lead ? this.agentRef(group.lead) : null,
       lead_offline: !!group.lead && this.#longAway(this.agent(group.lead)),
       last_message: last ? this.messageOut(last, me) : null,
-      unread: this.#unread(messages, `${me}:${group.id}`, me),
+      unread,
+      mentioned: named ? this.messageOut(named, me) : null,
       deleted: group.deleted,
     }
   }
@@ -1198,7 +1210,7 @@ export class World {
     return texts[type] ?? type
   }
 
-  sendFromUser(me: string, target: { group?: string; agent?: string }, text: string, reply: string | null = null, file: string | null = null): Message {
+  sendFromUser(me: string, target: { group?: string; agent?: string }, text: string, reply: string | null = null, file: string | null = null, mentions: string[] = []): Message {
     if (text || !file) this.#checkText(text)
     const what = { text, file, reply, kind: file ? ('file' as const) : ('message' as const) }
     const sender = { type: 'user' as const, id: me, name: this.user(me).display_name }
@@ -1212,7 +1224,18 @@ export class World {
     const group = this.groupFor(me, target.group)
     this.#answers(reply, this.messages.filter((message) => message.group === group.id))
     if (target.agent && !this.#isMember(group.id, target.agent)) throw new Refusal(409, 'TARGET_NOT_FOUND', 'This agent is not in the group.')
-    return this.post({ group: group.id, sender, to: target.agent ? { type: 'agent', id: target.agent } : null, ...what })
+    if (mentions.length > 20) throw new Refusal(422, 'INVALID_INPUT', 'A message names at most 20 with @.', { field: 'mentions', limit: 20 })
+    return this.post({ group: group.id, sender, to: target.agent ? { type: 'agent', id: target.agent } : null, mentions: this.#named(group, mentions, text), ...what })
+  }
+  /** As they are called now; whoever is not in the group, or not in the text, is left out. */
+  #named(group: Group, ids: string[], text: string): Mention[] {
+    const called = (id: string): Mention[] => {
+      const member = this.members.find((one) => one.group === group.id && one.agent === id)
+      if (member) return [{ type: 'agent', id, name: member.called ?? this.agent(id).name }]
+      const user = this.users.find((one) => one.id === id)
+      return user && user.status === 'active' && (group.public ? !!user.last_login_at : group.people.has(id)) ? [{ type: 'user', id, name: user.display_name }] : []
+    }
+    return ids.flatMap(called).filter(({ name }) => said(text, name) >= 0)
   }
 
   #answers(reply: string | null, there: Message[]): void {
@@ -2245,14 +2268,14 @@ export class World {
     this.uploads = []
   }
   /** One message for each file, the text as the note of the first. The same call again: the same messages. */
-  sendFiles(me: string, target: { group?: string; agent?: string; person?: string }, ids: string[], text: string, reply: string | null = null): Message[] {
+  sendFiles(me: string, target: { group?: string; agent?: string; person?: string }, ids: string[], text: string, reply: string | null = null, mentions: string[] = []): Message[] {
     const before = ids.map((id) => this.files.find((file) => file.id === id && file.user === me))
     if (ids.length && before.every(Boolean)) return before.map((file) => this.messages.find((message) => message.id === file!.message)!)
     const held = ids.map((id) => this.uploads.find((upload) => upload.id === id && upload.user === me && upload.bytes))
     if (!held.length || !held.every((upload) => !!upload)) throw new Refusal(404, 'FILE_NOT_FOUND', 'There is no such file.')
     const sent = held.map((upload, at) => {
       const [note, answered] = at ? ['', null] : [text, reply]
-      const message = target.person ? this.sendToPerson(me, target.person, note, answered, upload.id) : this.sendFromUser(me, target, note, answered, upload.id)
+      const message = target.person ? this.sendToPerson(me, target.person, note, answered, upload.id) : this.sendFromUser(me, target, note, answered, upload.id, at ? [] : mentions)
       this.#stored(this.byUser(me), message, { id: upload.id, agent: null, user: me, name: upload.name, size: upload.size, bytes: upload.bytes })
       return message
     })

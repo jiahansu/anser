@@ -55,6 +55,7 @@
 - `src/lib/drop.ts` — files dragged onto a conversation
 - `src/lib/release.ts` — has the server a newer page than this tab
 - `src/lib/versions.ts` — the versions and their notes on the page "About"; the release job reads the first number
+- `src/lib/mentions.ts` — `@name`: what counts as one, the ids to send, the marks where it is read
 - `src/lib/people.ts` — whom somebody can write to, by what is typed: the directory's list, or the hub's answer when that is cut
 - `src/lib/dialogs.ts` — is a dialog open: what lies below it is not read
 - `src/lib/again.ts` — a picture that did not come is asked for again

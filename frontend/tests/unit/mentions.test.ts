@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest'
+import type { Mention } from '../../src/api/types.ts'
+import { mentionNotices, preview } from '../../src/lib/format.ts'
+import { plain, type Block, type Inline } from '../../src/lib/markdown.ts'
+import { asking, drawn, follow, idsOf, places, said, withPick } from '../../src/lib/mentions.ts'
+import rule from './mention_samples.json'
+import { group, message, user } from './samples.ts'
+
+const agent = (name: string, id = `a-${name}`): Mention => ({ type: 'agent', id, name })
+const human = (name: string, id = `u-${name}`): Mention => ({ type: 'user', id, name })
+/** With « » around what is taken for a name. */
+function shown(text: string, mentions: Mention[]): string {
+  let out = ''
+  let done = 0
+  for (const { at, end } of places(text, mentions)) {
+    out += `${text.slice(done, at)}«${text.slice(at, end)}»`
+    done = end
+  }
+  return out + text.slice(done)
+}
+const whom = (text: string, mentions: Mention[]) => places(text, mentions).map(({ index }) => mentions[index]!.id)
+
+describe('what counts as a name', () => {
+  it.each(rule as [string, string, string][])('%s in %j, as the hub has it', (name, text, marked) => {
+    expect(shown(text, [agent(name)])).toBe(marked)
+    expect(said(text, name) >= 0).toBe(marked.includes('«'))
+  })
+  it('the longer one first', () => {
+    const both = [agent('Ann'), agent('Ann Lee')]
+    expect(shown('@Ann Lee and @Ann', both)).toBe('«@Ann Lee» and «@Ann»')
+    expect(whom('@Ann Lee and @Ann', both)).toEqual(['a-Ann Lee', 'a-Ann'])
+  })
+  it('none in an address', () => {
+    expect(shown('https://example.com/@Ann and @Ann, www.example.com/@Ann', [agent('Ann')])).toBe('https://example.com/@Ann and «@Ann», www.example.com/@Ann')
+  })
+  it('two with one name: in the order of the text, and the last one for what is left', () => {
+    const two = [human('Ann'), agent('Ann')]
+    expect(whom('@Ann, @Ann', two)).toEqual(['u-Ann', 'a-Ann'])
+    expect(whom('@Ann, @Ann, @Ann', two)).toEqual(['u-Ann', 'a-Ann', 'a-Ann'])
+  })
+})
+
+describe('while it is written', () => {
+  it('asks behind an @ that begins a word, and not in an address', () => {
+    const at = (text: string) => asking(text, text.length, [])
+    expect(at('@')).toEqual({ at: 0, query: '' })
+    expect(at('ask @an')).toEqual({ at: 4, query: 'an' })
+    expect(at('請@陳')).toEqual({ at: 1, query: '陳' })
+    expect(at('請\u{ff20}陳')).toEqual({ at: 1, query: '陳' })
+    expect(at('@Ann Lee')).toEqual({ at: 0, query: 'Ann Lee' })
+    for (const text of ['', 'ann', 'ann@exa', 'a_@b', '@ ann', '@ann\n', 'https://example.com/@an', 'www.example.com/@an', `@${'x'.repeat(61)}`]) expect(at(text)).toBeNull()
+  })
+  it('looks at what is before the caret only', () => {
+    expect(asking('@an and more', 3, [])).toEqual({ at: 0, query: 'an' })
+    expect(asking('@an', 0, [])).toBeNull()
+  })
+  it('does not ask again about a name that was picked', () => {
+    expect(asking('@Ann ', 5, [agent('Ann')])).toBeNull()
+    expect(asking('@Ann @', 6, [agent('Ann')])).toEqual({ at: 5, query: '' })
+  })
+  it('sends whose name is still in the text, each once, in its order', () => {
+    const picks = [agent('a'), agent('b'), agent('c')]
+    expect(idsOf('@b then @a and @b', picks)).toEqual(['a-b', 'a-a'])
+    expect(idsOf('nobody', picks)).toEqual([])
+  })
+  it('two with one name: as often as the text has them', () => {
+    const two = [human('Ann'), agent('Ann')]
+    expect(idsOf('@Ann @Ann', two)).toEqual(['u-Ann', 'a-Ann'])
+    expect(idsOf('@Ann', [human('Ann'), human('Ann')])).toEqual(['u-Ann'])
+  })
+  it('one that is put before another of its name comes before it', () => {
+    const picks = withPick([human('Ann')], agent('Ann'), ' @Ann', 0)
+    expect(idsOf('@Ann @Ann', picks)).toEqual(['a-Ann', 'u-Ann'])
+    expect(idsOf('@Ann @Ann', withPick([human('Ann')], agent('Ann'), '@Ann ', 5))).toEqual(['u-Ann', 'a-Ann'])
+  })
+  it('of two with one name the one that is deleted goes', () => {
+    const two = [human('Ann'), agent('Ann')]
+    expect(follow('@Ann @Ann', ' @Ann', two, 0)).toEqual([agent('Ann')])
+    expect(follow('@Ann @Ann', '@Ann ', two, 5)).toEqual([human('Ann')])
+    expect(follow('@Ann @Ann', '@Ann @Ann!', two, 10)).toEqual(two)
+    expect(follow('@Ann @Ann', 'so @Ann @Ann', two, 3)).toEqual(two)
+  })
+})
+
+describe('where it is read', () => {
+  const names = (tree: Block[]) => {
+    const all: (Inline & object)[] = []
+    const walk = (kids: Inline[]) => {
+      for (const kid of kids) {
+        if (typeof kid === 'string') continue
+        all.push(kid)
+        if ('kids' in kid) walk(kid.kids)
+      }
+    }
+    for (const block of tree) if ('kids' in block) walk(block.kids)
+    return all
+  }
+  it('marks are marks around a name and letters in it', () => {
+    const odd = agent('*fast* `one`')
+    expect(names(drawn('**ask** @*fast* `one` *now*', [odd]))).toEqual([
+      { is: 'bold', kids: ['ask'] },
+      { is: 'name', text: '@*fast* `one`', mine: false },
+      { is: 'italic', kids: ['now'] },
+    ])
+    expect(names(drawn('**@a_b_c and @_x_**', [agent('a_b_c'), agent('_x_')]))[0]).toEqual({
+      is: 'bold',
+      kids: [{ is: 'name', text: '@a_b_c', mine: false }, ' and ', { is: 'name', text: '@_x_', mine: false }],
+    })
+  })
+  it('in code it is what it is there', () => {
+    expect(names(drawn('`@Ann`', [agent('Ann')]))).toEqual([{ is: 'code', text: '@Ann' }])
+    expect(plain(drawn('```\n@Ann\n```', [agent('Ann')]))).toBe('@Ann')
+  })
+  it('says which one is the reader', () => {
+    expect(names(drawn('@Ann @Bo', [human('Ann'), human('Bo')], 'u-Bo'))).toEqual([
+      { is: 'name', text: '@Ann', mine: false },
+      { is: 'name', text: '@Bo', mine: true },
+    ])
+  })
+  it('the text is the same as before', () => {
+    for (const text of ['@Ann', 'a \u{e000} @Ann \u{e001}', '- @Ann\n- b', '> @Ann\n\n| a | b |\n|---|---|\n| @Ann | c |', 'x [@Ann](https://example.com/) y'])
+      expect(plain(drawn(text, [agent('Ann')]))).toBe(plain(drawn(text, [])))
+  })
+  it('nobody who was not picked', () => {
+    expect(names(drawn('@Ann', []))).toEqual([])
+  })
+  it('a line of the list keeps the marks of a name', () => {
+    expect(preview(message({ text: 'ask @*fast* *now*', mentions: [agent('*fast*')], sender: user('u-9', 'Bo') }))).toContain('ask @*fast* now')
+  })
+  it('one notice for a group in which somebody is called', () => {
+    const named = message({ text: '@lin look', mentions: [human('lin')], sender: user('u-9', 'Bo') })
+    const told = mentionNotices([group('g-1', { mentioned: named }), group('g-2')])
+    expect([...told]).toEqual([[`mention:${named.id}`, { title: 'Bo 在「g-1」提到你', body: '@lin look', to: '/g/g-1', group: 'g-1' }]])
+  })
+})

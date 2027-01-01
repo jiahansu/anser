@@ -15,6 +15,7 @@
       "failed": "Could not load the to-do list",
       "count": "{n} item to do | {n} items to do"
     },
+    "mentioned": "You were mentioned",
     "twin": "group ID ending in {id}",
     "paused": "Paused. {last}",
     "unread": "{n} unread message | {n} unread messages",

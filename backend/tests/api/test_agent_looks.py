@@ -33,7 +33,8 @@ async def worn(browser: Browser, aid: str, *paths: str) -> Any:
     """The same one wherever it stands."""
     found = []
     for path in paths or (f"/agents/{aid}",):
-        here = looks(await browser.get(path), aid)
+        path, _, words = path.partition("?q=")
+        here = looks(await browser.get(path, **({"q": words} if words else {})), aid)
         assert here, path
         found += here
     assert all(look == found[0] for look in found), found

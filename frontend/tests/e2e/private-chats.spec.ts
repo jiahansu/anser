@@ -170,7 +170,7 @@ test('nobody is told what is new before they are in', async ({ page, mock }) => 
 
 test('two people of one name: their addresses tell them apart', async ({ page, mock }) => {
   const { me } = await lunch(mock)
-  const other = await mock.do('addUser', 'hsu@example.org', 'hsu', 'active')
+  const other = await mock.do<'addUser', { id: string }>('addUser', 'hsu@example.org', 'hsu', 'active')
   await mock.do('sendToPerson', other.id, me, '我是另一個 hsu。')
   await page.goto('/chats')
   await expect(list(page).getByRole('link', { name: /^hsu/ })).toHaveCount(2)

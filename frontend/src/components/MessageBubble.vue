@@ -116,7 +116,7 @@ const file = computed(() => (props.message.kind === 'file' ? props.message.file 
         <!-- A choice as it stood on its button. -->
         <p v-else-if="quoted?.options.includes(message.text)" class="text">{{ message.text }}</p>
         <!-- A file's text is the sender's note, which may be empty. -->
-        <MessageText v-else-if="message.text || !file" class="text" :text="message.text" />
+        <MessageText v-else-if="message.text || !file" class="text" :text="message.text" :mentions="message.mentions" :me="session.me?.id" />
       </template>
       <footer class="sub">
         <span v-if="context === 'history' && message.group" class="grow wrap">{{ t('messages.inGroup', { group: message.group.name }) }}</span>

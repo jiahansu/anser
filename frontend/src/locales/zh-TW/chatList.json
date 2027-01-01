@@ -15,6 +15,7 @@
       "failed": "讀不到待辦",
       "count": "{n} 件待處理"
     },
+    "mentioned": "有人提到你",
     "twin": "…{id}，群組 ID 末四碼",
     "paused": "已暫停，{last}",
     "unread": "{n} 則未讀",

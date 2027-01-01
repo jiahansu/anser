@@ -3,11 +3,12 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } fro
 import { I18nT } from 'vue-i18n'
 import { errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
-import type { GroupDetail, MessageOut } from '../api/types.ts'
+import type { GroupDetail, Mention, MessageOut } from '../api/types.ts'
 import { list, t } from '../i18n/index.ts'
 import { announce } from '../lib/a11y.ts'
 import { useFileDrop, type Dropped } from '../lib/drop.ts'
 import { agentNote, fileSize, lengthNote, lineOf, senderName } from '../lib/format.ts'
+import { asking, follow, idsOf, withPick } from '../lib/mentions.ts'
 import { onTouch } from '../lib/press.ts'
 import { toast } from '../lib/toast.ts'
 import { useDrafts } from '../stores/drafts.ts'
@@ -17,6 +18,7 @@ import AppIcon from './AppIcon.vue'
 import AttachmentTray from './AttachmentTray.vue'
 import FaceText from './FaceText.vue'
 import IconButton from './IconButton.vue'
+import MentionList from './MentionList.vue'
 
 interface Partner {
   id: string
@@ -34,6 +36,7 @@ const props = defineProps<{
 const hintId = useId()
 const textId = useId()
 const replyId = useId()
+const namesId = useId()
 const threads = useThreads()
 const drafts = useDrafts()
 const outbox = useOutbox()
@@ -106,12 +109,74 @@ function grow(): void {
 watch(() => draft.value.text, () => nextTick(grow))
 onMounted(grow)
 
+/* --- "@name", in a group --- */
+
+const names = ref<InstanceType<typeof MentionList>>()
+const asked = ref<ReturnType<typeof asking>>(null)
+/** The `@` whose list was closed with Escape. */
+let shut = -1
+function look(): void {
+  const area = box.value
+  const here = props.group && area && document.activeElement === area && area.selectionStart === area.selectionEnd
+  const found = here ? asking(area.value, area.selectionStart, draft.value.named ?? []) : null
+  if (found?.at !== shut) shut = -1
+  asked.value = found?.at === shut ? null : found
+}
+function call(one: Mention): void {
+  const area = box.value!
+  const { at } = asked.value!
+  // As in `send`: the word in the making stands in the box then.
+  if (composed.value !== null) {
+    area.blur()
+    area.focus()
+  }
+  const text = area.value
+  const rest = text.slice(area.selectionStart)
+  draft.value.named = withPick(draft.value.named ?? [], one, text, at)
+  draft.value.text = `${text.slice(0, at)}@${one.name}${/^\s/.test(rest) ? '' : ' '}${rest}`
+  asked.value = null
+  const caret = at + one.name.length + 2
+  void nextTick(() => {
+    area.focus()
+    area.setSelectionRange(caret, caret)
+  })
+}
+watch(
+  () => [draft.value, draft.value.text] as const,
+  ([now, text], [before, old]) => {
+    if (now === before && now.named) now.named = follow(old, text, now.named, box.value?.value === text ? box.value.selectionEnd : undefined)
+  },
+  { flush: 'sync' },
+)
+/** What a screen reader has to know of the list while the focus stays in the box. */
+const listed = computed(() => (props.group ? { 'aria-autocomplete': 'list' as const, ...(names.value?.size ? { 'aria-controls': namesId, 'aria-activedescendant': names.value.activeId } : {}) } : {}))
+/** With the list open these keys are its own. */
+function forNames(event: KeyboardEvent): boolean {
+  if (!asked.value || !names.value?.size || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return false
+  if (event.key === 'ArrowDown') names.value.move(1)
+  else if (event.key === 'ArrowUp') names.value.move(-1)
+  else if (event.key === 'Enter') names.value.pick()
+  else if (event.key === 'Escape') {
+    shut = asked.value.at
+    asked.value = null
+  } else return false
+  event.preventDefault()
+  event.stopPropagation()
+  return true
+}
+
 function onInput(): void {
   if (composed.value !== null) composed.value = box.value!.value
+  look()
+}
+function onComposed(): void {
+  composed.value = null
+  look()
 }
 function onKey(event: KeyboardEvent): void {
   // Enter that confirms an input-method candidate must not send. On touch screens Enter is the only way to a new line.
-  if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return
+  if (event.isComposing || event.keyCode === 229 || forNames(event)) return
+  if (event.key !== 'Enter' || event.shiftKey) return
   if (onTouch()) return
   event.preventDefault()
   void send()
@@ -166,14 +231,15 @@ async function post(text: string): Promise<MessageOut[] | null> {
   const { agent, person, group } = props
   const to = everyone.value ? undefined : draft.value.to
   const reply = draft.value.reply?.id
+  const mentions = idsOf(text, draft.value.named ?? [])
   if (parcel.value.items.length)
     return outbox.send(props.threadKey, (ids) => {
       if (person) return api.sendFilesToPerson(person.id, ids, text, reply)
-      return agent ? api.sendFilesDirect(agent.id, ids, text, reply) : api.sendFilesToGroup(group!.id, ids, text, to, reply)
+      return agent ? api.sendFilesDirect(agent.id, ids, text, reply) : api.sendFilesToGroup(group!.id, ids, text, to, reply, mentions)
     })
   posting.value = true
   if (person) return [await api.sendToPerson(person.id, text, reply)]
-  return [agent ? await api.sendDirect(agent.id, text, reply) : await api.sendToGroup(group!.id, text, to, reply)]
+  return [agent ? await api.sendDirect(agent.id, text, reply) : await api.sendToGroup(group!.id, text, to, reply, mentions)]
 }
 
 let waiting = false
@@ -222,6 +288,7 @@ async function send(): Promise<void> {
     if (!sent) return announce(t('composer.files.stopped'))
     mine.text = ''
     delete mine.lost
+    delete mine.named
     // Meanwhile another message may have been chosen to reply to: that is the next one.
     if (mine.reply?.id === reply) drafts.settle(threadKey)
     for (const message of sent) threads.add(threadKey, message)
@@ -264,6 +331,7 @@ async function send(): Promise<void> {
     <div class="line">
       <div class="grow text">
         <label :for="textId" class="sr-only">{{ t('composer.text') }}</label>
+        <MentionList v-if="group && asked" :id="namesId" ref="names" :group="group" :query="asked.query" :making="composed !== null" @pick="call" />
         <IconButton class="plain attach" :disabled="sending" icon="clip" :label="t('composer.files.attach')" @click="pick" />
         <textarea
           :id="textId"
@@ -275,10 +343,14 @@ async function send(): Promise<void> {
           :placeholder="placeholder"
           :aria-invalid="length.over ? 'true' : undefined"
           :aria-describedby="[draft.reply && replyId, (single || note) && hintId].filter(Boolean).join(' ') || undefined"
+          v-bind="listed"
           @keydown="onKey"
+          @keyup="look"
+          @click="look"
+          @blur="asked = null"
           @compositionstart="composed = box!.value"
           @input="onInput"
-          @compositionend="composed = null"
+          @compositionend="onComposed"
           @paste="onPaste"
         />
       </div>

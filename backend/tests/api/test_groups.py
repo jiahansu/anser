@@ -44,7 +44,9 @@ async def test_a_group_from_start_to_end(browser: OpenBrowser, world: World) -> 
         detail["paused_by"] == {"id": str(bob_user.id), "name": "Bob", "email": "bob@example.com", "picture": None}
         and detail["paused_at"]
     )
-    assert detail["lead"] == {"id": lead.public_id, "name": "chief", "brand": "codex"} and not detail["lead_offline"]
+    assert (
+        detail["lead"] == {"id": lead.public_id, "name": "chief", "brand": "codex", "look": None} and not detail["lead_offline"]
+    )
     assert (detail["member_count"], detail["online_count"]) == (2, 1)
     first, second = detail["members"]
     assert (first["id"], first["is_lead"], first["presence"]) == (lead.public_id, True, "idle")
@@ -310,11 +312,11 @@ async def test_messages_of_every_kind(browser: OpenBrowser, world: World) -> Non
     assert sent["group"] == {"id": gid, "name": "Alpha"} and sent["question"] is None
     assert sent["receipt"] == {"acked": 0, "offered": 0, "unconfirmed": 0, "pending": 2}
     person = {"type": "user", "id": str(ann_user.id), "name": "Ann", "brand": None, "is_lead": False, "public": False}
-    assert sent["sender"] == person | {"email": "ann@example.com", "owner": None, "picture": None}
+    assert sent["sender"] == person | {"email": "ann@example.com", "owner": None, "picture": None, "look": None}
     await world.take(a)
     await world.drain(b)
     one = await ann.post(f"/groups/{gid}/messages", {"text": "to b", "to_agent_id": b.public_id})
-    assert (one["audience"], one["to"]) == ("direct", {"id": b.public_id, "name": "b", "brand": "claude-code"})
+    assert (one["audience"], one["to"]) == ("direct", {"id": b.public_id, "name": "b", "brand": "claude-code", "look": None})
     await world.send(a, group, "for the team")
     await world.send(b, group, "for my user", to="user", kind=MessageKind.PROGRESS)
 
@@ -331,6 +333,7 @@ async def test_messages_of_every_kind(browser: OpenBrowser, world: World) -> Non
         "email": None,
         "owner": {"id": str(ann_user.id), "name": "Ann", "email": "ann@example.com", "picture": None},
         "picture": None,
+        "look": None,
     }
     assert broadcast["receipt"] == {"acked": 0, "offered": 0, "unconfirmed": 0, "pending": 1}
     # Everybody who sees the group sees this too (by design). No agent is to receive it.
@@ -341,7 +344,7 @@ async def test_messages_of_every_kind(browser: OpenBrowser, world: World) -> Non
     system = (await ann.get(f"/groups/{gid}/messages"))["items"][-1]
     # The hub under its stored name; the page has its own word for `type: system`.
     hub = {"type": "system", "id": None, "name": "Anser", "brand": None, "is_lead": False}
-    hub |= {"public": False, "email": None, "owner": None, "picture": None}
+    hub |= {"public": False, "email": None, "owner": None, "picture": None, "look": None}
     assert system["sender"] == hub and system["receipt"] is None
     # What happened travels as data for the page to word; `text` is the sentence the agents got.
     assert system["event"] == page_event("joined", group="Alpha", agent="a", by="Ann")
@@ -613,7 +616,7 @@ async def test_a_question_and_its_answer(browser: OpenBrowser, world: World) -> 
     listed = (await ann.get("/questions", status="open"))["items"]
     assert [q["id"] for q in listed] == [asked.public_id, private.public_id]
     question = listed[0]
-    assert question["agent"] == {"id": agent.public_id, "name": "worker", "brand": "claude-code"}
+    assert question["agent"] == {"id": agent.public_id, "name": "worker", "brand": "claude-code", "look": None}
     assert question["to"] == {"id": str(ann_user.id), "name": "Ann", "email": "ann@example.com", "picture": None}
     assert question["group"] == {"id": group.public_id, "name": "Alpha"} and listed[1]["group"] is None
     assert (question["options"], question["status"], question["can_answer"]) == (["A", "B"], "open", True)

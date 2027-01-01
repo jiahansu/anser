@@ -832,5 +832,55 @@ export default {
         assert(!("reply_to" in plain), "no reply, no word of one");
       },
     },
+    {
+      id: "3.28",
+      name: "@: the list narrows, Enter picks and sends nothing; the name is marked, ben is told until he has read it, both agents get the message and who is meant",
+      async fn(page) {
+        await openGroup(page);
+        await Promise.all([mine.drain(), theirs.drain()]);
+        const text = composer(page).getByLabel("訊息內容");
+        const names = page.getByRole("listbox", { name: "可以提到的 agent 和使用者" });
+        await text.click();
+        await text.pressSequentially(`請 @${theirs.name.slice(0, 3)}`);
+        await expect(names.getByRole("option").first()).toContainText(theirs.name);
+        await page.keyboard.press("Enter");
+        await expect(names).toHaveCount(0);
+        await expect(text).toHaveValue(`請 @${theirs.name} `);
+        await text.pressSequentially(`和 @${ben.email}`);
+        await names.getByRole("option").filter({ hasText: ben.email }).click();
+        await expect(text).toBeFocused();
+        await text.pressSequentially(`看一下退款 ${s.tag}`);
+        const words = `請 @${theirs.name} 和 @${ben.name} 看一下退款 ${s.tag}`;
+        await expect(text).toHaveValue(words);
+        await page.keyboard.press("Enter");
+        const sent = bubble(page, `看一下退款 ${s.tag}`);
+        await expect(sent.locator(".name")).toHaveText([`@${theirs.name}`, `@${ben.name}`]);
+        await expect(sent.locator("mark")).toHaveCount(0);
+
+        const meant = [theirs.id, ben.email];
+        for (const agent of [mine, theirs]) {
+          const got = (await agent.tool("check_messages")).messages.find((one) => one.text === words);
+          equal([got.audience, got.mentions], ["group", meant], `what ${agent.name} is told`);
+        }
+        const second = await secondBrowser(page);
+        try {
+          await signInAs(second.page, ben, `/g/${other.id}`);
+          await expect(entry(second.page, group.name).getByText("有人提到你")).toBeVisible();
+          await entry(second.page, group.name).click();
+          await expect(bubble(second.page, `看一下退款 ${s.tag}`).locator("mark")).toHaveText(`@${ben.name}`);
+          await expect(list(second.page).getByText("有人提到你")).toHaveCount(0);
+        } finally {
+          await second.close();
+        }
+
+        // Deleted again before it is sent: nobody is called.
+        await text.pressSequentially(`@${ben.email}`);
+        await names.getByRole("option").filter({ hasText: ben.email }).click();
+        await text.fill(`算了 ${s.tag}`);
+        await page.keyboard.press("Enter");
+        await expect(bubble(page, `算了 ${s.tag}`)).toBeVisible();
+        assert(!("mentions" in (await mine.tool("check_messages")).messages.find((one) => one.text === `算了 ${s.tag}`)), "nobody is meant, no word of it");
+      },
+    },
   ],
 };

@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { reactive } from 'vue'
-import type { MessageOut, QuestionOut, QuotedOut } from '../api/types.ts'
+import type { Mention, MessageOut, QuestionOut, QuotedOut } from '../api/types.ts'
 import { begun, isFormDraft, type FormDraft } from '../lib/forms.ts'
 
 export interface Draft {
@@ -15,6 +15,8 @@ export interface Draft {
   began?: string
   /** What it answers. */
   reply?: QuotedOut
+  /** Who was picked behind an `@`. Whose `@name` is not in the text any more does not count (`lib/mentions.ts`). */
+  named?: Mention[]
   /** Whom it was for before the reply turned it to one agent: back to that afterwards. */
   before?: Pick<Draft, 'to' | 'toName'>
 }
@@ -33,6 +35,7 @@ function isQuoted(value: unknown): value is QuotedOut {
   return [quoted?.id, quoted?.kind, quoted?.text, quoted?.sender?.name].every((part) => typeof part === 'string')
 }
 
+const mentionsOf = (value: unknown) => (Array.isArray(value) ? value.filter((one: Partial<Mention> | null): one is Mention => (one?.type === 'agent' || one?.type === 'user') && typeof one.id === 'string' && typeof one.name === 'string') : [])
 const namesOf = (value: unknown) => (Array.isArray(value) ? value.filter((name) => typeof name === 'string') : [])
 
 /**
@@ -97,6 +100,7 @@ export const useDrafts = defineStore('drafts', () => {
     const announcement = messages.get(`announcement:${gid}`)
     const own = [messages.get(`g:${gid}`)?.text, announcement?.text === announcement?.began ? '' : announcement?.text]
     for (const [id, { group }] of ended) if (group?.id === gid) ended.delete(id)
+    const named = messages.get(`g:${gid}`)?.named
     const questions = [...places].flatMap(([id, place]) => (place === gid ? id : []))
     for (const id of questions) own.push(answers.get(id), ...(forms.get(id)?.answers.map((entry) => entry.own_words) ?? []))
     const text = own.flatMap((part) => part?.trim() || []).join('\n\n')
@@ -104,16 +108,17 @@ export const useDrafts = defineStore('drafts', () => {
     const kept = stored()
     questions.forEach(drop)
     forget()
-    if (text) messages.set(`lost:${gid}`, { text, to: 'all', toName: '' })
+    if (text) messages.set(`lost:${gid}`, { text, to: 'all', toName: '', ...(named ? { named } : {}) })
     // Put away while the tab is out of sight, and the next look may never come: what is not of this group stays there.
     if (typeof kept?.owner === 'string') keep(kept.owner, [kept.messages, kept.answers].some((one) => Array.isArray(one) && one.length))
   }
   /** The group is there again: what was not sent is back where it was written. */
   function regain(gid: string): void {
-    const text = messages.get(`lost:${gid}`)?.text
+    const { text, named } = messages.get(`lost:${gid}`) ?? {}
     if (!messages.delete(`lost:${gid}`) || !text) return
     const draft = message(`g:${gid}`)
     draft.text = draft.text.trim() ? `${draft.text}\n\n${text}` : text
+    if (named) draft.named = [...(draft.named ?? []), ...named]
   }
 
   function reset(): void {
@@ -167,6 +172,7 @@ export const useDrafts = defineStore('drafts', () => {
           toName: draft.toName,
           ...(namesOf(draft.lost).length ? { lost: namesOf(draft.lost) } : {}),
           ...(typeof draft.began === 'string' ? { began: draft.began } : {}),
+          ...(mentionsOf(draft.named).length ? { named: mentionsOf(draft.named) } : {}),
           ...(isQuoted(draft.reply) ? { reply: draft.reply } : {}),
           ...(isTarget(draft.before) ? { before: draft.before } : {}),
         })

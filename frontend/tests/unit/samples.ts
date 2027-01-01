@@ -24,6 +24,7 @@ export function message(over: Partial<MessageOut> = {}): MessageOut {
     question: null,
     file: null,
     reply_to: null,
+    mentions: [],
     ...over,
   }
 }
@@ -95,6 +96,7 @@ export function group(id: string, over: Partial<GroupOut> = {}): GroupOut {
     icon: null,
     color: 'slate',
     picture: null,
+    mentioned: null,
     paused: false,
     paused_at: null,
     paused_by: null,

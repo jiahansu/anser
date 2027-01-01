@@ -388,6 +388,15 @@ export interface MessageOut {
   file: FileOut | null
   /** The message of the same conversation that this one answers. */
   reply_to: QuotedOut | null
+  /** Who is called by name in what a person wrote in a group, in the order of the text: `lib/mentions.ts`. */
+  mentions: Mention[]
+}
+
+/** `name`: as they were called then, and as `text` says it behind an `@`. */
+export interface Mention {
+  type: 'agent' | 'user'
+  id: string
+  name: string
 }
 
 /** What is shown of a message above the reply to it. */
@@ -559,6 +568,8 @@ export interface GroupOut {
   last_message: MessageOut | null
   /** Messages after the caller's marker that the caller did not write. */
   unread: number
+  /** The newest of these in which the caller is called by name. */
+  mentioned: MessageOut | null
   /** Still served by `GET /groups/{gid}` and its messages, read-only; in no list. */
   deleted: boolean
 }

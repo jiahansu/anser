@@ -97,9 +97,10 @@ const filters = (world: World, me: string, query: URLSearchParams) => {
   if (query.get('agent')) world.agentFor(me, query.get('agent')!)
 }
 
+const named = (body: Call['body']) => (Array.isArray(body.mentions) ? body.mentions.map(text) : [])
 const answered = (body: Call['body']) => (body.reply_to ? text(body.reply_to) : null)
 const sentFiles = ({ world, me, body }: Call, target: { group?: string; agent?: string; person?: string }) =>
-  new Created({ items: world.sendFiles(me.id, target, body.file_ids as string[], text(body.text), answered(body)).map((message) => world.messageOut(message, me.id)), next: null })
+  new Created({ items: world.sendFiles(me.id, target, body.file_ids as string[], text(body.text), answered(body), named(body)).map((message) => world.messageOut(message, me.id)), next: null })
 
 const ROUTES: [method: string, path: RegExp, run: Handler][] = [
   ['GET', /^\/admin\/users$/, admin(({ world, query }) => page(world.users.map(world.userOut), query, 100))],
@@ -178,7 +179,7 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
   [
     'POST',
     /^\/groups\/([^/]+)\/messages$/,
-    ({ world, me, id, body }) => world.messageOut(world.sendFromUser(me.id, { group: id, ...(body.to_agent_id ? { agent: text(body.to_agent_id) } : {}) }, text(body.text), answered(body)), me.id),
+    ({ world, me, id, body }) => world.messageOut(world.sendFromUser(me.id, { group: id, ...(body.to_agent_id ? { agent: text(body.to_agent_id) } : {}) }, text(body.text), answered(body), null, named(body)), me.id),
   ],
   [
     'POST',

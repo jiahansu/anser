@@ -12,6 +12,7 @@ APP = Path(__file__).parents[2] / "app"
 ACCESS = "services/access.py"
 # What finds a row by a public id or a name outside of access.py, and why it may.
 LOOKS_UP = {
+    ("services/agent_looks.py", "Agent.public_id"): "the picture an agent wears: beside `sees_look`",
     ("services/attachments.py", "File.public_id"): "the caller's own files",
     ("services/directory.py", "Agent.public_id"): "the search box of the agents: beside `sees_agent`",
     ("services/first_people.py", "Group.public_id"): "at the start, the groups that a restore shut: no caller",
@@ -49,6 +50,8 @@ def test_nobody_else_looks_up_by_public_id_or_name() -> None:
             compared = [node.left, *node.comparators] if isinstance(node, ast.Compare) else []
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
                 compared = [node.func.value] if node.func.attr in ("in_", "like", "ilike", "icontains") else []
+                # `names.is_called(Group.name, ...)`
+                compared = node.args[:1] if node.func.attr == "is_called" else compared
             found |= {(path, name) for one in compared if (name := _name(one)) in names}
     elsewhere = {one for one in found if one[0] != ACCESS}
     assert elsewhere == set(LOOKS_UP)

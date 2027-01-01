@@ -1,12 +1,13 @@
 /** Texts derived from API data, in the language in use: every sentence, date and count comes from the catalogues
     (`time`, `status`, `notices`). Pure but for that language: `now` is always an argument. */
-import type { AdminWarning, AgentOut, DirectChat, DirectPerson, FileOut, FileState, FormAnswer, FormQuestion, GroupDetail, GroupOut, InviteOut, JoinOut, MemberOut, MessageOut, Presence, QuestionOut, QuotedOut, Receipt, Sender, TodoOut, UserRef } from '../api/types.ts'
+import type { AdminWarning, AgentOut, DirectChat, DirectPerson, FileOut, FileState, FormAnswer, FormQuestion, GroupDetail, GroupOut, InviteOut, JoinOut, MemberOut, Mention, MessageOut, Presence, QuestionOut, QuotedOut, Receipt, Sender, TodoOut, UserRef } from '../api/types.ts'
 import { eventText } from '../i18n/events.ts'
 import { byName, list, t, tCode, type MessageKey } from '../i18n/index.ts'
 import { visible } from './announcement.ts'
 import { faced, type Face } from './faces.ts'
 import { headOf, isFixed, lettered } from './forms.ts'
-import { parse, plain } from './markdown.ts'
+import { plain } from './markdown.ts'
+import { drawn } from './mentions.ts'
 import { isShared, sought } from './sought.ts'
 
 export { announcementText } from './announcement.ts'
@@ -173,7 +174,7 @@ export function senderName(message: Pick<QuotedOut, 'mine' | 'sender'>, faces?: 
 
 export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 /** What somebody wrote, as one line without its marks: a list, a notice, a quoted question. More than its beginning is never seen. */
-export const inShort = (text: string) => oneLine(plain(parse(text.slice(0, 1000)))) || oneLine(text)
+export const inShort = (text: string, mentions?: Mention[]) => oneLine(plain(drawn(text.slice(0, 1000), mentions))) || oneLine(text)
 
 /** The size of a file: bytes, then KB, MB, GB with 1,024 to a step and one decimal below ten. */
 export function fileSize(bytes: number): string {
@@ -213,12 +214,12 @@ export function fileNote(file: Pick<FileOut, 'state' | 'expires_at' | 'deleted_b
 }
 
 /** A message as one line of text: a file by its name, then the sender's note; a system message and a form in the page's words. */
-export function lineOf(message: Pick<QuotedOut, 'text' | 'file'> & Partial<Pick<MessageOut, 'kind' | 'event' | 'question' | 'group' | 'to'>>, faces?: Face[]): string {
+export function lineOf(message: Pick<QuotedOut, 'text' | 'file'> & Partial<Pick<MessageOut, 'kind' | 'event' | 'question' | 'group' | 'to' | 'mentions'>>, faces?: Face[]): string {
   const { kind, question } = message
   if (kind === 'question' && question) return questionLine(question)
   if (kind === 'answer' && question?.answers) return (question.form?.length ?? 0) > 1 ? t('status.line.formAnswer', { text: inShort(question.text) }) : oneLine(formText(question, question.answers))
   if (kind === 'announcement') return message.text ? t('status.line.announcement', { text: inShort(message.text) }) : t('status.line.announcementRemoved')
-  const text = message.kind === 'system' ? oneLine(eventText({ ...message, event: message.event ?? null }, faces)) : inShort(message.text)
+  const text = message.kind === 'system' ? oneLine(eventText({ ...message, event: message.event ?? null }, faces)) : inShort(message.text, message.mentions)
   if (!message.file) return text
   return text ? t('status.line.fileWithNote', { name: message.file.name, text }) : t('status.line.file', { name: message.file.name })
 }
@@ -443,6 +444,12 @@ export function directNotices(directs: DirectChat[]): Map<string, { title: strin
 export function personNotices(people: DirectPerson[]): Map<string, { title: string; body: string; to: string }> {
   const told = people.filter(({ last_message: last }) => !last.mine)
   return new Map(told.map(({ person, last_message: last }) => [`message:${last.id}`, { title: t('notices.raise.message', { agent: isShared(person, people) ? t('status.user.twin', { name: person.name, email: person.email }) : person.name }), body: bodyOf(last), to: `/p/${person.id}` }]))
+}
+
+/** Where somebody calls this user by name in a group: for the eye it is no other message, so one notice for the newest of each. */
+export function mentionNotices(groups: GroupOut[]): Map<string, { title: string; body: string; to: string; group: string }> {
+  const told = groups.flatMap(({ id, name, mentioned }) => (mentioned ? [{ id, name, mentioned }] : []))
+  return new Map(told.map(({ id, name, mentioned }) => [`mention:${mentioned.id}`, { title: t('notices.raise.mention', { who: mentioned.sender.name, name }), body: bodyOf(mentioned), to: `/g/${id}`, group: id }]))
 }
 
 /** What a screen reader hears when messages arrive in the open conversation. Own messages were already confirmed. */

@@ -33,7 +33,7 @@ async def test_the_card_from_the_request_to_the_last_one(browser: OpenBrowser, w
     dev = await world.agent(user, group, name="dev")
     request = await asked(world, dev, group)
     [card] = (await ann.get("/todo"))["invites"]
-    ref = {"id": dev.public_id, "name": "dev", "brand": "claude-code"}
+    ref = {"id": dev.public_id, "name": "dev", "brand": "claude-code", "look": None}
     assert {name: card[name] for name in ("id", "agent", "host_name", "group", "reason", "invited", "status")} == {
         "id": request,
         "agent": ref,

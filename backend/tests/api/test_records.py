@@ -234,7 +234,7 @@ async def test_the_operation_log(browser: OpenBrowser, world: World) -> None:
     assert [o["action"] for o in of_group["items"]] == ["group_deleted", "group_renamed", "group_created"]
     renamed = of_group["items"][1]
     person = {"type": "user", "id": str(ann_user.id), "name": "Ann", "brand": None, "is_lead": False, "public": False}
-    assert renamed["actor"] == person | {"email": "ann@example.com", "owner": None, "picture": None}
+    assert renamed["actor"] == person | {"email": "ann@example.com", "owner": None, "picture": None, "look": None}
     assert renamed["group"] == {"id": gid, "name": "Beta"} and renamed["detail"]["old_name"] == "Alpha"
 
     of_agent = (await ann.get("/ops", agent=agent.public_id))["items"]
@@ -242,7 +242,7 @@ async def test_the_operation_log(browser: OpenBrowser, world: World) -> None:
     asking = of_agent[1]["actor"]
     assert (asking["type"], asking["id"], asking["brand"], asking["email"]) == ("agent", agent.public_id, "codex", None)
     assert asking["owner"] == {"id": str(ann_user.id), "name": "Ann", "email": "ann@example.com", "picture": None}
-    assert of_agent[0]["agent"] == {"id": agent.public_id, "name": "worker", "brand": "codex"}
+    assert of_agent[0]["agent"] == {"id": agent.public_id, "name": "worker", "brand": "codex", "look": None}
     assert of_agent[0]["detail"]["kind"] == "join"
     added = (await ann.get("/ops", action="user_added"))["items"]
     assert [(o["user"]["email"], o["actor"]["name"]) for o in added] == [("new@example.com", "Boss")]
@@ -338,4 +338,4 @@ async def test_lists_take_a_fixed_number_of_queries(browser: OpenBrowser, world:
             await world.do(files.delete_by_user, boss if where else ann, gone.public_id)
     assert len((await client.get("/chats"))["groups"]) == 5 and len((await client.get("/todo"))["joins"]) == 5
     assert await queries() == few
-    assert max(few.values()) <= 37, few
+    assert max(few.values()) <= 38, few

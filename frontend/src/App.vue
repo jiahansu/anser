@@ -7,7 +7,7 @@ import NavRail from './components/NavRail.vue'
 import NewsDialog from './components/NewsDialog.vue'
 import { t } from './i18n/index.ts'
 import { announce, announcement, isVisible } from './lib/a11y.ts'
-import { arrivalText, directNotices, noticeItems, personNotices } from './lib/format.ts'
+import { arrivalText, directNotices, mentionNotices, noticeItems, personNotices } from './lib/format.ts'
 import { fresh, markTab, notify } from './lib/notify.ts'
 import { dropPictures } from './lib/pictures.ts'
 import { wayName } from './lib/ways.ts'
@@ -178,6 +178,7 @@ function raiseNew(items: () => Map<string, { title: string; body: string; to?: s
 raiseNew(() => chats.todo && noticeItems(chats.todo))
 raiseNew(() => chats.chats && directNotices(chats.chats.directs))
 raiseNew(() => chats.chats && personNotices(chats.chats.people))
+raiseNew(() => chats.chats && mentionNotices(chats.chats.groups))
 /** Open from the start, it has nothing to give the focus back to. */
 function newsRead(): void {
   // Until then it holds the focus itself.

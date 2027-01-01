@@ -28,6 +28,7 @@
         "id": "A name cannot look like an ID.",
         "other": "This name cannot be used."
       },
+      "mentions": "At most {limit} can be mentioned with {'@'} in one message.",
       "time": "Enter a time.",
       "keep": "The number of backups to keep must be within the limits.",
       "target": "This destination cannot be used. It may have been removed on the host, or it is for restoring only.",

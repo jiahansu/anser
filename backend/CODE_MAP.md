@@ -54,6 +54,7 @@
   - `origin.py` — `from` and `to` of every message an agent sees
   - `leads.py` — what the lead of a group (an agent) owes its owner (a person); setting a lead: `groups.py`
   - `people.py` — the list of people; which person an agent may write to; accounts by address, addresses of an account
+  - `mentions.py` — who is called by name in a message: what is kept of it, what agents get
   - `agent_looks.py` — the avatar of an agent: who sets it, who gets the picture
   - `user_pictures.py` — the picture of a person: whose, from which provider, when it is looked for again, when it goes
   - `domains.py` — e-mail domains that need no approval: the administrators' list; the rule at a first sign-in is in `users.py`
