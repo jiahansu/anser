@@ -137,7 +137,8 @@ test('a text does not draw over the message above it, nor a line across its bubb
   const [above, text, rule] = [bubble(page, '上一則').last(), last(page).locator('.message-text'), last(page).locator('hr')]
   // Not every font heaps the accents; a shadow reaches the message above with any.
   await text.evaluate((el) => (el.style.textShadow = [2, 4, 6, 8, 10].map((up) => `0 -${up}rem currentColor`).join()))
-  const picture = () => above.screenshot({ animations: 'disabled' })
+  // The bubble alone: Chromium draws the edge of the round mark beside it in two ways.
+  const picture = () => above.locator('.bubble').screenshot({ animations: 'disabled' })
   /** Pixels that differ; Chromium rounds the edge of a bubble by one step of 255 now and then. */
   const apart = (one: Buffer, other: Buffer) =>
     page.evaluate(async (pictures) => {
