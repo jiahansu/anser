@@ -214,6 +214,7 @@ def t18_2() -> str:
         "GET /api/agents/{aid}/pictures/{name}": [("/agents/{aid}/pictures/{face}", None)],
         "POST /api/agents/{aid}/remove": [("/agents/{aid}/remove", None)],
         "GET /api/agents/{aid}/direct": [("/agents/{aid}/direct", None)],
+        "GET /api/agents/{aid}/direct/names": [("/agents/{aid}/direct/names", None)],
         "POST /api/agents/{aid}/direct": [("/agents/{aid}/direct", text)],
         "POST /api/agents/{aid}/direct/files": [("/agents/{aid}/direct/files", {"file_ids": ["{fid}"]})],
         "POST /api/agents/{aid}/direct/read": [("/agents/{aid}/direct/read", {"message_id": "{message}"})],
