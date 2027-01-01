@@ -230,8 +230,10 @@ def shared_with(viewer: Person, other: User | Agent) -> ColumnElement[bool]:
         .join(Agent, Agent.id == Membership.agent_id)
         .where(Agent.user_id == other.id, Membership.status == MemberStatus.ACTIVE)
     )
-    wrote = exists().where(Message.group_id == Group.id, Message.sender_user_id == other.id).correlate(Group)
-    return and_(seen, case((Group.public, or_(Group.owner_id == other.id, Group.id.in_(theirs), wrote)), else_=_has(other.id)))
+    # Not EXISTS: that can read all messages of every public group.
+    wrote = select(Message.group_id).where(Message.sender_user_id == other.id, Message.group_id.is_not(None))
+    there = or_(Group.owner_id == other.id, Group.id.in_(theirs), Group.id.in_(wrote))
+    return and_(seen, case((Group.public, there), else_=_has(other.id)))
 
 
 def can_write_to(viewer: Person, user: User) -> bool:

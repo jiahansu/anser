@@ -165,7 +165,7 @@ export interface Nameable {
   groups: NameableGroup[]
   agents: NameableAgent[]
   people: UserRef[]
-  /** Also whoever is in the list of people; `people` is empty then. */
+  /** Also whoever is in the list of people, but for the two of the chat; `people` is empty then. */
   everybody: boolean
 }
 export interface NameableGroup extends GroupRef {

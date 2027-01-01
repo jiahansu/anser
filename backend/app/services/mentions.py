@@ -1,4 +1,4 @@
-"""Who is called by name in what a person writes in a group or a private chat (section 4): `@name`, picked on the page from a list.
+"""Who is called by name in what a person writes in a group or a private chat (section 4): `@name`, picked from a list.
 It says whom the words are about; who gets them and who is woken is decided without it.
 
 Kept with the message as they were called then: an agent or a group `{type, id, name}` by its public id, a person `{type, id,
