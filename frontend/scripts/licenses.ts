@@ -11,7 +11,7 @@ const SAME: Record<string, string> = { '@ionic/vue': '@ionic/core' }
 /** Folder and name of the package that a module belongs to; the innermost, where one lies in another. */
 export function packageOf(id: string): { folder: string; name: string } | null {
   const found = /^\0?(.*[\\/]node_modules[\\/])((?:@[^\\/]+[\\/])?[^\\/]+)[\\/]/.exec(id)
-  return found ? { folder: found[1]! + found[2]!, name: found[2]!.replace('\\', '/') } : null
+  return found ? { folder: found[1]! + found[2]!, name: found[2]!.replaceAll('\\', '/') } : null
 }
 
 export function licenseText(folder: string): string | null {

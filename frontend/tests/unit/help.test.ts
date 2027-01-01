@@ -45,7 +45,7 @@ it('the server and the reload command in the first steps are the ones the hub gi
 /* --- buttons that are an icon alone --- */
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '../../src')
-const templates = globSync('**/*.vue', { cwd: SRC }).map((name) => readFileSync(join(SRC, name), 'utf8').replace(/^[^]*<\/script>/, ''))
+const templates = globSync('**/*.vue', { cwd: SRC }).map((name) => readFileSync(join(SRC, name), 'utf8').split('</script>').at(-1)!)
 const keysIn = (code: string) => [...code.matchAll(/\bt\('([\w.]+)'/g)].map((match) => match[1] as MessageKey)
 const tags = templates.flatMap((code) => code.match(/<IconButton\b[^]*?\/>/g) ?? [])
 /** The one that has its word beside the picture (`ChatButton.vue`). */

@@ -164,7 +164,8 @@ def build(runtime: Runtime) -> APIRouter:
                 await _count_attempt(session, request)
         except Exception as error:
             return failed(provider, error, next)
-        response = RedirectResponse(next, 302)
+        # It carries the cookie; where it leads is set below.
+        response = RedirectResponse("/", 302)
         visit = leave(response, {"by": provider.name, "next": next, "silent": silent})
         account = request.cookies.get(account_cookie)
         response.headers["location"] = provider.sign_in_url(*visit, silent=silent, account=account)
