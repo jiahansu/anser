@@ -384,6 +384,23 @@ test('names picked from the list are coloured where they stand, also in a long t
   await lies()
 })
 
+test('the text field keeps the size of its text, and the layer has it too', async ({ page }) => {
+  await page.goto(`/g/${API}`)
+  await field(page).pressSequentially('@che')
+  await option(page, /chen@example\.com/).click()
+  const set = (el: Element) => {
+    const { fontSize, fontFamily, fontWeight, lineHeight, letterSpacing, wordBreak, overflowWrap, whiteSpace, textAlign } = getComputedStyle(el)
+    return { fontSize, fontFamily, fontWeight, lineHeight, letterSpacing, wordBreak, overflowWrap, whiteSpace, textAlign }
+  }
+  const own = await field(page).evaluate(set)
+  // Below 16 px Safari on an iPhone enlarges the page at a tap.
+  expect([own.fontSize, own.lineHeight]).toEqual(['16px', '24px'])
+  expect(await field(page).evaluate((el) => getComputedStyle(el).color === getComputedStyle(document.body).color)).toBe(true)
+  expect((await field(page).boundingBox())!.height).toBe(48)
+  expect(await composer(page).locator('.marks .words').evaluate(set)).toEqual(own)
+  expect(await called(page).evaluate(set)).toEqual(own)
+})
+
 test('the colour of a name can be read, and goes where the system has its own colours', async ({ page, browserName }) => {
   await page.goto(`/g/${API}`)
   await field(page).pressSequentially('@che')

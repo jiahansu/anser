@@ -441,7 +441,7 @@ async function send(): Promise<void> {
         <label :for="textId" class="sr-only">{{ t('composer.text') }}</label>
         <MentionList v-if="who && asked" :id="namesId" ref="names" :who="who" :partner="partner?.id" :query="asked.query" :making="composed !== null" @pick="call" />
         <IconButton class="plain attach" :disabled="sending" icon="clip" :label="t('composer.files.attach')" @click="pick" />
-        <div class="field">
+        <div class="writing">
           <textarea
             :id="textId"
             ref="box"
@@ -541,7 +541,7 @@ async function send(): Promise<void> {
   display: flex;
 }
 /* The box, and over it what colours the names. */
-.field {
+.writing {
   position: relative;
   display: flex;
   width: 100%;
