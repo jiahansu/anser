@@ -35,13 +35,18 @@ watch(fit, (now) => {
   if (now && zoom.value && zoom.value <= now) zoom.value = null
 })
 
-const sizes = new ResizeObserver(() => {
-  if (frame.value) room.value = { width: frame.value.clientWidth, height: frame.value.clientHeight }
+// Not `clientWidth`, which is rounded, upwards too: on a screen at 150 % the picture would be half a pixel larger than its room.
+const sizes = new ResizeObserver((entries) => {
+  const { width, height } = entries.at(-1)!.contentRect
+  room.value = { width, height }
 })
 watch(frame, (now, before) => {
   if (before) sizes.unobserve(before)
-  if (now) sizes.observe(now)
-  else zoom.value = null
+  if (now) return sizes.observe(now)
+  // The next opening draws on another canvas.
+  zoom.value = size.value = null
+  canvas = undefined
+  onUp()
 })
 function onDrawn(now: HTMLCanvasElement): void {
   canvas = now
@@ -73,25 +78,29 @@ function turn(event?: MouseEvent): void {
 }
 
 /* --- the mouse: what a finger does anyway --- */
-let held: (Point & { left: number; top: number }) | null = null
-/** So the press that ends it is none. */
+let held: (Point & { left: number; top: number; scrolls: boolean }) | null = null
+/** So the press that ends it is none, also where there is nothing to move. */
 let moved = false
 const moving = ref(false)
 function onDown(event: PointerEvent): void {
   moved = false
   const box = frame.value
-  if (event.pointerType === 'mouse' && !event.button && box && scrolls.value) held = { x: event.clientX, y: event.clientY, left: box.scrollLeft, top: box.scrollTop }
+  // With Ctrl a Mac opens its menu, and never says that the button was let go.
+  if (event.pointerType === 'mouse' && !event.button && !event.ctrlKey && box) held = { x: event.clientX, y: event.clientY, left: box.scrollLeft, top: box.scrollTop, scrolls: scrolls.value }
 }
 function onMove(event: PointerEvent): void {
   if (!held) return
+  // Let go where nobody heard of it.
+  if (!(event.buttons & 1)) return onUp()
   const [right, down] = [event.clientX - held.x, event.clientY - held.y]
   if (!moved) {
     if (Math.hypot(right, down) < 4) return
-    moved = moving.value = true
+    moved = true
+    moving.value = held.scrolls
     // Also where the pointer leaves the picture.
-    canvas?.setPointerCapture(event.pointerId)
+    if (held.scrolls) canvas?.setPointerCapture(event.pointerId)
   }
-  frame.value?.scrollTo(held.left - right, held.top - down)
+  if (held.scrolls) frame.value?.scrollTo(held.left - right, held.top - down)
 }
 function onUp(): void {
   held = null

@@ -86,6 +86,8 @@ describe('while it is written', () => {
     const picks = withPick([human('Ann')], agent('Ann'), ' @Ann', 0)
     expect(idsOf('@Ann @Ann', picks)).toEqual(['a-Ann', 'u-Ann'])
     expect(idsOf('@Ann @Ann', withPick([human('Ann')], agent('Ann'), '@Ann ', 5))).toEqual(['u-Ann', 'a-Ann'])
+    // As the message box calls it for "@an@Ann ": without what was typed of the new one.
+    expect(withPick([human('Ann')], agent('Ann'), ' @Ann ', 0)).toEqual([agent('Ann'), human('Ann')])
   })
   it('of two with one name the one that is deleted goes', () => {
     const two = [human('Ann'), agent('Ann')]

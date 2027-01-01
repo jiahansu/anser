@@ -1254,7 +1254,7 @@ shows_all() { # version: why it is not started here
 }
 
 up() {
-  local target=${1:-} running data='' dump='' now seen away back groups=none first='' hint='' by
+  local target=${1:-} running data='' dump='' now serves seen away back groups=none first='' hint='' by
   use_docker
   need_env
   for by in MICROSOFT GOOGLE; do
@@ -1308,8 +1308,13 @@ up() {
   try compose run --rm --no-deps -T backend migrate
   if [ "$TRY" != 0 ]; then
     try settle
-    ! between_steps "$running" || die "Version $running is still serving, but the new one $(stopped_there "$running") (<new> is $target). Its messages are above."
-    die "The new version refused its settings, or its migration failed, so nothing was swapped${running:+: version $running is still serving}. Its messages are above."
+    look
+    serves=${RUNS[backend]:-$running}
+    # Not when an earlier try got as far as the swap: then the database is that one's.
+    if [ "$serves" = "$running" ] && between_steps "$running"; then
+      die "Version $running is still serving, but the new one $(stopped_there "$running") (<new> is $target). Its messages are above."
+    fi
+    die "The new version refused its settings, or its migration failed, so nothing was swapped${serves:+: version $serves is still serving}. Its messages are above."
   fi
   if [ -n "$running" ] && [ "$running" != "$target" ]; then
     [ ! -e "$DIR/rollback.next" ] || in_place
@@ -1355,7 +1360,7 @@ up() {
 }
 
 rollback() { # [--yes] [--open-all-groups]
-  local mode='' open='' to dump was now tried lost='' since made days groups shown=''
+  local mode='' open='' to dump was now tried lost='' since made days groups shown='' cut
   while [ $# != 0 ]; do
     case "$1" in --yes) mode=--yes ;; --open-all-groups) open=1 ;; *) die "rollback: --yes, --open-all-groups" ;; esac
     shift
@@ -1365,7 +1370,11 @@ rollback() { # [--yes] [--open-all-groups]
   if [ -e "$DIR/rollback.next" ]; then
     use_release
     start_db || die "The database does not start. OPERATIONS.md, 'The database does not start'"
+    cut=$(sed -n 's/^release=//p' "$DIR/rollback.next")
     settle
+    to=$(rollback_value release)
+    # The record that is left is the one of the update before: nobody asked to go back that far.
+    [ "$to" = "$cut" ] || die "Nothing to go back to: the 'up' that was cut off left nothing behind, and version $cut stays.${to:+ To go further back, to version $to: 'rollback' once more.}"
   fi
   to=$(rollback_value release)
   [ -n "$to" ] || die "Nothing to go back to: no version was replaced on this host since the last rollback."

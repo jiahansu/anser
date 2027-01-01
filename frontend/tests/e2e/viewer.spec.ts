@@ -99,6 +99,43 @@ test('moved by the mouse, and letting go is no press; the wheel and the keys mov
   await expect(main(page).getByRole('button', { name: '放大 wide.png' })).toBeFocused()
 })
 
+test('a drag over all of it is no press, and one that nobody saw end moves nothing', async ({ page, mock, phone }) => {
+  test.skip(phone, 'a mouse')
+  const shown = await large(page, mock, 'wide.png', 3200, 2400)
+  const { width, height } = page.viewportSize()!
+  const [x, y] = [width / 2, height / 2]
+  const at = () => frame(page).evaluate((el) => [el.scrollLeft, el.scrollTop])
+  await page.mouse.move(x - 60, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 60, y, { steps: 4 })
+  await page.mouse.up()
+  await fills(page, shown, 4 / 3)
+  await shown.click()
+  await expect.poll(async () => (await box(shown)).width).toBe(3200)
+  const before = await at()
+  // Ctrl and a press: the menu of a Mac.
+  await shown.dispatchEvent('pointerdown', { pointerType: 'mouse', button: 0, buttons: 1, ctrlKey: true, clientX: x, clientY: y })
+  await page.mouse.move(x - 90, y - 90, { steps: 3 })
+  expect(await at()).toEqual(before)
+  // Let go outside before it had moved far enough.
+  await shown.dispatchEvent('pointerdown', { pointerType: 'mouse', button: 0, buttons: 1, clientX: x, clientY: y })
+  await page.mouse.move(x, y, { steps: 3 })
+  expect(await at()).toEqual(before)
+  await expect(frame(page)).not.toHaveClass(/moving/)
+})
+
+test('no bar where the window is no whole number of pixels wide, and no white before the picture is drawn again', async ({ page, mock }) => {
+  await page.addStyleTag({ content: 'ion-modal.dialog.whole { --width: calc(100% - 0.34px) !important }' })
+  const shown = await large(page, mock, 'wide.png', 3200, 800)
+  await fills(page, shown, 4)
+  await close(page).click()
+  await expect(dialog(page)).toHaveCount(0)
+  await main(page).getByRole('button', { name: '放大 wide.png' }).click()
+  const first = await shown.evaluate((el: HTMLCanvasElement) => [el.width, el.getBoundingClientRect().width])
+  expect(first[0]! > 1 || first[1]! <= 300).toBe(true)
+  await fills(page, shown, 4)
+})
+
 test('a small picture grows to twice its size, and a press still brings it nearer', async ({ page, mock }) => {
   const shown = await large(page, mock, 'small.png', 120, 90)
   const room = await box(frame(page))

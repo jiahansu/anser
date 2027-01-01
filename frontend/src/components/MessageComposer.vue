@@ -136,8 +136,9 @@ function call(one: Mention): void {
   }
   const text = area.value
   const rest = text.slice(area.selectionStart)
-  // After the text, whose watcher would take all behind this place for deleted.
-  const named = withPick(draft.value.named ?? [], one, text, at)
+  // Without what was typed of it: directly before another name both would be one word. After the text, whose watcher would take all
+  // behind this place for deleted.
+  const named = withPick(draft.value.named ?? [], one, `${text.slice(0, at)} ${rest}`, at)
   draft.value.text = `${text.slice(0, at)}@${one.name}${/^\s/.test(rest) ? '' : ' '}${rest}`
   draft.value.named = named
   asked.value = null

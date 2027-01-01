@@ -49,8 +49,10 @@ onBeforeUnmount(() => {
     <div ref="body" class="dialog-body">
       <div v-if="whole || cross || firm" class="dialog-head">
         <h2 tabindex="-1">{{ title }}</h2>
-        <slot name="acts" />
-        <IconButton class="plain" icon="close" :size="24" :label="t('common.action.close')" @click="open = false" />
+        <div class="dialog-acts">
+          <slot name="acts" />
+          <IconButton class="plain" icon="close" :size="24" :label="t('common.action.close')" @click="open = false" />
+        </div>
       </div>
       <h2 v-else tabindex="-1">{{ title }}</h2>
       <slot />
@@ -107,6 +109,12 @@ ion-modal.dialog.show-modal ~ ion-modal.dialog.modal-default {
   align-items: start;
   gap: 0.75rem;
 }
+/* With large text all of them go below the title. */
+.dialog-acts {
+  display: flex;
+  align-items: inherit;
+  gap: inherit;
+}
 /* The cross stays in view while it scrolls: this room is the head's. */
 .firm .dialog-body {
   padding-top: 0;
@@ -141,10 +149,9 @@ ion-modal.dialog.show-modal ~ ion-modal.dialog.modal-default {
   overflow: hidden;
 }
 .whole .dialog-head {
-  flex-wrap: nowrap;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.25rem 0.5rem 0.25rem 1rem;
+  gap: min(0.25rem, 1vw);
+  padding: 0.25rem min(0.5rem, 2vw) 0.25rem min(1rem, 4vw);
 }
 .whole .dialog-head h2 {
   overflow: hidden;

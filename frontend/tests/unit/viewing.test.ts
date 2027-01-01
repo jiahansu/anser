@@ -28,6 +28,10 @@ describe('how large a picture is drawn', () => {
     expect([pinched(0.5, 0.4), pinched(0.5, 0.5), pinched(0.5, 0.8), pinched(0.5, 9), pinched(2, 20)]).toEqual([null, null, 0.8, 2, 8])
   })
   it('is never a pixel wider than the room', () => {
+    // A window of a screen at 150 %.
+    const room = size(2560 / 1.5, 1420 / 1.5)
+    expect(drawnAt(size(3200, 800), fitted(size(3200, 800), room)).width).toBe(1706)
+    expect(drawnAt(size(1920, 1065), fitted(size(1920, 1065), room))).toEqual(size(1706, 946))
     for (let width = 300; width < 3000; width += 7) {
       const picture = size(width * 2 + 1, 900)
       const drawn = drawnAt(picture, fitted(picture, size(width, 800)))

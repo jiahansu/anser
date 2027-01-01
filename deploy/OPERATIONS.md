@@ -139,8 +139,10 @@ The old version is still serving, but the database has a form that only the new 
 written now is kept. Yet **the old version would not start again** (its log: `Can't locate revision identified by`): restart neither
 the backend nor the machine until one of these is done.
 
-1. **Bring the form back,** with the image of the new version. No message goes. On the host, `<new>` being the version that `up` names, and
-   `<before>` what stands behind `schema=` in `~/anser/rollback` (`0014` before 1.3.0), or in `rollback.next` if only that is there:
+1. **`remote.sh rollback`, without `--yes`;** answer its question with no. It names the way that loses what was written since, which is not
+   this one. But after an `up` that was cut off, by a restart of the machine for instance, only this puts its record in place.
+2. **Bring the form back,** with the image of the new version. No message goes. On the host, `<new>` being the version that `up` names, and
+   `<before>` what stands behind `schema=` in `~/anser/rollback` (`0014` before 1.3.0):
    ```sh
    cd ~/anser/releases/<new> && ANSER_VERSION=<new> ANSER_ENV_FILE=~/anser/.env ANSER_SECRETS_DIR=~/anser/secrets ANSER_HOST_GID=$(id -g) \
      flock -n ~/anser/.lock docker compose -p anser --env-file ~/anser/.env -f docker-compose.yml \
@@ -148,14 +150,14 @@ the backend nor the machine until one of these is done.
    ```
    It says nothing and does nothing? Another command is at work: wait for it. The release has a folder `brand/`: put `BRAND_DIR=./brand`
    before `flock`, too.
-2. Then `remote.sh rollback --yes`. The form is that of the old version again, so no dump is loaded: it restarts the old version and takes the
-   record of this try away. "Nothing to go back to" is as good.
+3. Then `remote.sh rollback --yes`. The form is that of the old version again, so no dump is loaded: it restarts the old version and takes the
+   record of this try away.
 
 Or remove what stopped the migration (the lines above the message: a full disk, a lost connection) and run `up` again: it goes on with the step
-that is not done. `rollback` without point 1 loads the dump from before `up`: whatever was written since is lost.
+that is not done. `rollback` without point 2 loads the dump from before `up`: whatever was written since is lost.
 
 **The new version is live already,** and you want to leave it without losing the messages since: first `remote.sh backup`, then
-`docker stop anser-backend-1` on the host, then points 1 and 2. What only the new version knows is deleted for good; for 1.3.0 see above.
+`docker stop anser-backend-1` on the host, then points 1 to 3. What only the new version knows is deleted for good; for 1.3.0 see above.
 
 ## The update to private groups
 

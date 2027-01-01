@@ -79,8 +79,9 @@ _SINGLE = "`\u00b4\u02b9\u02bb\u02bc\u02bd\u02c8\u02ca\u02cb\u2018\u2019\u201a\u
 DOUBLE = "\u02ba\u201c\u201d\u201e\u201f\u2033\u2036\uff02"
 CURLY, STRAIGHT = _SINGLE + DOUBLE, "'" * len(_SINGLE) + '"' * len(DOUBLE)
 _MARKS = str.maketrans(CURLY, STRAIGHT)
-# What reads as an address in a name, whatever stands around it: no less than `_EMAIL` takes for one.
-_ADDRESS = re.compile(r"[^\s@]@(?:[\w-]+\.)+[\w-]{2,}")
+# What reads as an address in a name, whatever stands around it: no less than `_EMAIL` takes for one, also once the hub has put
+# "-2" behind it.
+_ADDRESS = re.compile(r"[^\s@]@(?:[\w-]+\.)+(?:[\w-]|$)")
 # Signs around an id make no name of it.
 _AROUND = re.compile(r"^[\W_]+|[\W_]+$")
 # Of a person's name.

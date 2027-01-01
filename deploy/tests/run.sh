@@ -2609,6 +2609,17 @@ EOF
   out=$(remote up "$r2"); ran "up of a version that works" 0 $? "$out"
   is "its dump is newer than that of the first try" "$dump" "$(printf '%s\n' "$dump" "$(h "sed -n 's/^dump=//p' anser/rollback")" | sort -u | head -n 1)"
   db "update alembic_version set version_num = 'r2'"; out=$(remote rollback --yes); ran "rollback" 0 $? "$out"; is "nothing of the time between is lost" "$r1 r1 written since then" "$(now | xargs)"
+  # With the record of an earlier update beside that of the one that was cut off. First without looking: it does not go further back.
+  out=$(remote up "$r2"); ran "the earlier update" 0 $? "$out"; db "update alembic_version set version_num = 'r2'"
+  killed before r3; is "both records are there" "$r2 r3 r3 rollback rollback.next" "$(now)"; db "update alembic_version set version_num = 'r2'; update t set v = 'kept'"
+  out=$(remote rollback --yes); is "the form is brought back, then rollback" 1 $?; has "it says what goes on" "Nothing to go back to.*version $r2 stays.*to version $r1" "$out"; is "nothing was changed" "$r2 r2 kept rollback" "$(now)"
+  # As OPERATIONS.md says it: rollback looks, and its record says which form to bring back.
+  killed before r3; out=$(remote rollback); has "rollback names the version that serves" "Back to version $r2" "$out"; is "and the form" "release=$r2 schema=r2" "$(h "grep -E '^(release|schema)=' anser/rollback" | xargs)"
+  db "update alembic_version set version_num = 'r2'; update t set v = 'kept'"
+  out=$(remote rollback --yes); ran "rollback" 0 $? "$out"; is "the version of before, and nothing is lost" "$r2 r2 kept" "$(now | xargs)"
+  # An earlier try got as far as the swap: then it is not between two steps.
+  printf 'release=%s\ndump=\nschema=r1\n' "$r1" | h "cat > anser/rollback; ln -sfn releases/$r1 anser/current"
+  out=$(remote up); ran "up, refused, over a version that runs already" 1 $? "$out"; hasnt "it says nothing of two steps" 'between two steps' "$out"; has "and which version serves" "version $r2 is still serving" "$out"
   unset -f killed now halfway
   untouched
 }

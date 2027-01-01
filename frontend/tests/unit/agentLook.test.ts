@@ -104,6 +104,10 @@ describe('the dialog', () => {
     expect(one.checked()).toEqual(['淺灰藍', '上傳的圖片'])
     await one.choose('CLI 圖示')
     expect(await one.save()).toEqual([{ icon: null }])
+    // The hub may still know a colour from before the picture: the one that is shown goes along.
+    const two = await dialog(look({ picture: '/api/agents/a-1/pictures/x' }))
+    await two.choose('書本')
+    expect(await two.save()).toEqual([{ icon: 'book', color: 'slate' }])
   })
 })
 

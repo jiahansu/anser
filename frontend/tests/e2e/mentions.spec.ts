@@ -105,6 +105,16 @@ test('one put in front of two of one name leaves both as they were', async ({ pa
   const request = page.waitForRequest((one) => one.method() === 'POST' && one.url().endsWith('/messages'))
   await send(page)
   expect((await request).postDataJSON().mentions).toEqual([wu!.id, agent.id, chen!.id])
+  // Also one of the same name, directly before it.
+  await field(page).pressSequentially('@che')
+  await option(page, /chen@example\.com/).click()
+  await field(page).press('Home')
+  await field(page).pressSequentially('@che')
+  await option(page, /chen 你的 agent/).click()
+  await expect(field(page)).toHaveValue('@chen @chen ')
+  const next = page.waitForRequest((one) => one.method() === 'POST' && one.url().endsWith('/messages'))
+  await send(page)
+  expect((await next).postDataJSON().mentions).toEqual([agent.id, chen!.id])
 })
 
 test('closed with Escape in one message, the list opens in the next', async ({ page }) => {

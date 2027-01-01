@@ -37,11 +37,11 @@ FAMILY = "\U0001f468\u200d\U0001f469\u200d\U0001f467\u200d\U0001f466"
             "$(date)",
             "a; b & c | d > e",
         ),
-        *("claude@mac", "@web", "me @ home", "a@b.c", "#1 (new) [x] {y} 50%", "front/end"),
+        *("claude@mac", "@web", "me @ home", "a@b", "#1 (new) [x] {y} 50%", "front/end"),
         *(CODER, f"{CODER} web", ENGLAND, FAMILY, "\u2764\ufe0f\u200d\U0001f525", "\U0001f469\U0001f3fd\u200d\U0001f4bb"),
         *("\U0001f642\u200d\u2194\ufe0f", "\U0001f1f9\U0001f1fc tw", "1\ufe0f\u20e3"),
-        # Younger than the tables of this Python, and no address: one sign behind the dot.
-        *("\U0001fae9 late", "\U0001fac6", "ops@10.0.0.5"),
+        # Younger than the tables of this Python.
+        *("\U0001fae9 late", "\U0001fac6"),
     ],
 )
 def test_any_sign_that_is_seen(name: str) -> None:
@@ -66,7 +66,7 @@ def test_any_sign_that_is_seen(name: str) -> None:
             for one in ("x@example.com", "x\uff20example.com", "for x@example.com", "(X@Example.co.uk)", "王@例子.公司")
         ),
         # What a receiver is read as, before any name.
-        *((one, "address") for one in ("ann@192.0.2.20", "ops@prod.k8s", "x@a.c-dd")),
+        *((one, "address") for one in ("ann@192.0.2.20", "ops@prod.k8s", "x@a.c-dd", "ops@10.0.0.5", "a@b.c", "ops@host.")),
         *((one, "id") for one in ("a-abcd2345", "A-ABCD2345", "'a-abcd2345'", "@a-abcd2345")),
     ],
 )

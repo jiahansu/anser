@@ -48,19 +48,26 @@ const rows = shallowRef<Row[]>([])
 // Both: a word may end as it stood there in the making, and `found` stays the same then.
 watch([found, () => props.making] as const, ([now, making]) => (now.length || !making) && (rows.value = now), { immediate: true })
 
-/** People come from the hub while the list is open: whoever was chosen stays so. */
 const active = ref(0)
+/** By a key. The first row is marked by itself, and nobody chose it. */
+let chosen = false
+/** People come from the hub while the list is open: whoever was chosen stays so. */
 watch([needle, rows] as const, ([now, all], [before, old]) => {
-  const was = now === before ? old[active.value] : undefined
+  if (now !== before) chosen = false
+  const was = chosen ? old[active.value] : undefined
   active.value = Math.max(0, all.findIndex(({ type, id }) => type === was?.type && id === was.id))
+  chosen &&= all[active.value]?.id === was?.id
+  inView()
 })
 const rowId = (k: number) => `${props.id}-${k}`
 const list = useTemplateRef<HTMLElement>('list')
+const inView = () => void nextTick(() => list.value?.children[active.value]?.scrollIntoView({ block: 'nearest' }))
 function move(step: number): void {
   const { length } = rows.value
   if (!length) return
   active.value = (active.value + step + length) % length
-  void nextTick(() => list.value?.children[active.value]?.scrollIntoView({ block: 'nearest' }))
+  chosen = true
+  inView()
 }
 function pick(row = rows.value[active.value]): void {
   if (row) emit('pick', { type: row.type, id: row.id, name: row.name })
