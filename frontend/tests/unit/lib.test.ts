@@ -9,7 +9,7 @@ import { dayRange, excerpt } from '../../src/lib/search.ts'
 import { safeNext } from '../../src/stores/session.ts'
 import { agent, op, person, sender, SYSTEM } from './samples.ts'
 
-const one = { id: 'a', name: 'one', brand: 'codex' as const }
+const one = { id: 'a', name: 'one', brand: 'codex' as const, look: null }
 
 describe('an agent with an alias', () => {
   it('is found by the alias and by what it calls itself', () => {

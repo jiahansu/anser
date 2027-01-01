@@ -310,7 +310,7 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
           <h3 id="t-joins" tabindex="-1">{{ t('todo.joins.title') }}</h3>
           <div v-for="[id, { join, code }] in rejected" :id="`rejected-${id}`" :key="`r:${id}`" class="stack item" tabindex="-1" role="alert">
             <div class="row">
-              <AppAvatar :brand="join.agent.brand" />
+              <AppAvatar :brand="join.agent.brand" :worn="directory.worn(join.agent)" />
               <div class="grow wrap">
                 <strong>{{ join.agent.name }}</strong>
                 <div class="small muted">{{ t('todo.joins.summary', { cli: brandLook(join.agent.brand).label, wants: joinTarget(join) }) }}</div>
@@ -329,7 +329,7 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
           </div>
           <div v-for="join in todo.joins" :id="`item-${join.id}`" :key="join.id" class="stack item" :data-kind="join.kind">
             <div class="row">
-              <AppAvatar :brand="join.agent.brand" />
+              <AppAvatar :brand="join.agent.brand" :worn="directory.worn(join.agent)" />
               <div class="grow wrap">
                 <strong>{{ join.agent.name }}</strong>
                 <div class="small muted">{{ t('todo.joins.summary', { cli: brandLook(join.agent.brand).label, wants: joinTarget(join) }) }}</div>
@@ -421,7 +421,7 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
           <h3 id="t-questions" tabindex="-1">{{ t('common.state.waitingForYou') }}</h3>
           <div v-for="question in questions" :key="question.id" class="stack item">
             <div class="row">
-              <AppAvatar :brand="question.agent.brand" />
+              <AppAvatar :brand="question.agent.brand" :worn="directory.worn(question.agent)" />
               <div class="grow wrap">
                 <span class="row wrap-row name"><strong>{{ question.agent.name }}</strong><PublicBadge v-if="directory.isPublic(question.agent.id)" /></span>
                 <div class="small muted">{{ asked(question) }}</div>
@@ -517,7 +517,7 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
           <div v-if="todo.offline_agents.length" class="rows many two">
             <div v-for="agent in todo.offline_agents" :key="agent.id" class="has-acts item">
               <div class="row">
-                <AppAvatar :brand="agent.brand" />
+                <AppAvatar :brand="agent.brand" :worn="agent.look" />
                 <div class="grow">
                   <strong class="wrap">{{ agent.name }}</strong>
                   <div><OnlineStatus :agent="agent" class="muted" /></div>

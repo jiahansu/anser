@@ -176,7 +176,7 @@ const whole = reactive(new Set<string>())
       <ul v-if="!empty && items.length" class="card hits" :aria-label="t('search.results')">
         <li v-for="{ message, to, label, behind, text, say, name } in rows" :key="message.id">
           <RouterLink :to="to" class="entry">
-            <AppAvatar v-if="message.sender.type === 'agent'" :brand="message.sender.brand" :owner="behind ? message.sender.owner : null" :size="36" />
+            <AppAvatar v-if="message.sender.type === 'agent'" :brand="message.sender.brand" :worn="directory.worn(message.sender)" :owner="behind ? message.sender.owner : null" :size="36" />
             <AppAvatar v-else-if="message.sender.type === 'user'" :user="message.sender" :size="36" />
             <AppAvatar v-else :group="t('common.label.system')" :size="36" />
             <span class="grow">

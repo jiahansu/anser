@@ -7,6 +7,11 @@
     "letters": "名称文字",
     "sample": "名称",
     "done": "图标已更换",
+    "agent": {
+      "change": "更换头像",
+      "cli": "CLI 图标",
+      "done": "头像已更换"
+    },
     "picture": {
       "upload": "上传图片",
       "own": "上传的图片",

@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, reactive, ref, watch } from 'vue'
 import { ApiError, errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
-import type { AgentDetail, AgentOut, GroupDetail, PersonDetail, StandingOut, UserRef } from '../api/types.ts'
+import type { AgentDetail, AgentLook, AgentOut, GroupDetail, PersonDetail, StandingOut, UserRef } from '../api/types.ts'
 import { byName, locale } from '../i18n/index.ts'
 import { coalesce, type Coalesced } from '../lib/coalesce.ts'
 import { current } from '../lib/lost.ts'
@@ -110,6 +110,8 @@ export const useDirectory = defineStore('directory', () => {
   const agent = (id: string): (AgentOut & Partial<AgentDetail>) | undefined => single.get(id) ?? listed.value.get(id)
   /** As it is now: `said`, by a message or not at all, may be old. */
   const isPublic = (id: string | null | undefined, said = false) => (id ? agent(id)?.public : undefined) ?? said
+  /** The same of what it is seen by. */
+  const worn = (one: { id: string | null; look: AgentLook | null }): AgentLook | null => ((one.id && agent(one.id)) || one).look
 
   const owners = computed<UserRef[]>(() => {
     const byId = new Map([...(everyone.value ?? []), ...(agents.value ?? [])].map((item) => [item.owner.id, item.owner] as const))
@@ -154,5 +156,5 @@ export const useDirectory = defineStore('directory', () => {
     reasons.clear()
   }
 
-  return { agents, everyone, groups, lost, standing, single, people, persons, failures, owners, agent, isPublic, setPaused, agentChanged, loadAgents, loadEveryone, loadStanding, loadGroup, reloadGroups, loadAgent, reloadAgents, loadPeople, loadPerson, reloadPeople, lose, reset }
+  return { agents, everyone, groups, lost, standing, single, people, persons, failures, owners, agent, isPublic, worn, setPaused, agentChanged, loadAgents, loadEveryone, loadStanding, loadGroup, reloadGroups, loadAgent, reloadAgents, loadPeople, loadPerson, reloadPeople, lose, reset }
 })

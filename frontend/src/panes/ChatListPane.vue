@@ -168,7 +168,7 @@ const openCreated = () => router.push(`/g/${created}`)
       <li v-for="entry in entries" :key="entry.key">
         <RouterLink v-slot="{ href, navigate }" :to="entry.to" custom>
           <a :href="href" class="entry" :aria-current="entry.key === current ? 'page' : undefined" @click="navigate">
-            <AppAvatar v-if="entry.brand" :brand="entry.brand" />
+            <AppAvatar v-if="entry.brand" :brand="entry.brand" :worn="entry.worn" />
             <AppAvatar v-else-if="entry.person" :user="entry.person" />
             <AppAvatar v-else :group="entry.look!" />
             <span class="lines">
@@ -196,7 +196,7 @@ const openCreated = () => router.push(`/g/${created}`)
       </li>
       <li v-for="agent in agents" :key="agent.id">
         <RouterLink :to="`/agents/${agent.id}`" class="entry">
-          <AppAvatar :brand="agent.brand" />
+          <AppAvatar :brand="agent.brand" :worn="agent.look" />
           <span class="lines"
             ><span class="named"><strong class="clip">{{ agent.name }}</strong><PublicBadge v-if="agent.public" /></span><OwnName :agent="agent" class="sub clip" /><OnlineStatus :agent="agent" class="sub"
           /></span>

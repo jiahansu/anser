@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { ApiError, errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
-import type { Brand, ChatsOut, TodoOut, UserRef } from '../api/types.ts'
+import type { AgentLook, Brand, ChatsOut, TodoOut, UserRef } from '../api/types.ts'
 import { byName, locale, t } from '../i18n/index.ts'
 import { coalesce } from '../lib/coalesce.ts'
 import type { Face } from '../lib/faces.ts'
@@ -23,6 +23,7 @@ export interface ChatEntry {
   look: GroupLook | null
   /** Set for a private chat with an agent. */
   brand: Brand | null
+  worn: AgentLook | null
   /** Set for one with a person. */
   person: UserRef | null
   public: boolean
@@ -113,6 +114,7 @@ export const useChats = defineStore('chats', () => {
       twin: twin(group),
       look: group,
       brand: null,
+      worn: null,
       person: null,
       public: false,
       open: group.public,
@@ -128,6 +130,7 @@ export const useChats = defineStore('chats', () => {
       twin: '',
       look: null,
       brand: agent.brand,
+      worn: agent.look,
       person: null,
       public: agent.public,
       open: false,
@@ -143,6 +146,7 @@ export const useChats = defineStore('chats', () => {
       twin: '',
       look: null,
       brand: null,
+      worn: null,
       person,
       public: false,
       open: false,

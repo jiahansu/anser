@@ -1,18 +1,18 @@
 <script setup lang="ts">
 /** Which square of a picture is taken: pushed with a finger, the mouse or the arrow keys, enlarged with two fingers, the
-    wheel, the slider or + and -. Beside it the tile in its real sizes. A tap brings a place to the middle: nobody has to drag. */
+    wheel, the slider or + and -. Beside it the tile in its real sizes. `round`: an agent's. A tap brings a place to the middle: nobody has to drag. */
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { t, tCode } from '../i18n/index.ts'
 import { draw, enlarge, fromSlider, part, push, settle, SIDE, toSlider, type Source, type View } from '../lib/cutting.ts'
 import IconButton from './IconButton.vue'
 
 const view = defineModel<View>({ required: true })
-const props = defineProps<{ source: Source }>()
+const props = defineProps<{ source: Source; round?: boolean }>()
 const id = useId()
 
 /** Pixels of the large drawing: sharp at its largest on the usual dense screens. */
 const LARGE = 640
-/** Where a group's tile is shown: lists and details, and the head of a chat. */
+/** Where the tile is shown: lists and details, and the head of a chat or a message. */
 const TILES = [46, 36]
 const frame = ref<HTMLElement>()
 const large = ref<HTMLCanvasElement>()
@@ -141,7 +141,7 @@ const percent = computed(() => t('common.percent', { percent: Math.round(view.va
 </script>
 
 <template>
-  <div class="cutter">
+  <div class="cutter" :class="{ round }">
     <div class="look">
       <div
         ref="frame"
@@ -177,12 +177,16 @@ const percent = computed(() => t('common.percent', { percent: Math.round(view.va
 
 <style scoped>
 .cutter {
+  --corner: 30.4%;
   container-type: inline-size;
   /* Holds the `.sr-only` in it. */
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 0.625rem;
+}
+.cutter.round {
+  --corner: 50%;
 }
 .look {
   display: flex;
@@ -215,12 +219,12 @@ const percent = computed(() => t('common.percent', { percent: Math.round(view.va
   width: 100%;
   height: 100%;
 }
-/* The rounded tile inside the square: what the corners lose is still seen, darker. */
+/* The tile inside the square: what the corners lose is still seen, darker. */
 .frame::after {
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: 30.4%;
+  border-radius: var(--corner);
   box-shadow: 0 0 0 6rem rgb(19 41 75 / 0.55);
   pointer-events: none;
 }
@@ -234,7 +238,7 @@ const percent = computed(() => t('common.percent', { percent: Math.round(view.va
 .tiles canvas {
   width: var(--side);
   height: var(--side);
-  border-radius: calc(var(--side) * 0.304);
+  border-radius: var(--corner);
   /* As on the tile itself: a white picture on the white dialog. */
   outline: 1px solid rgb(19 41 75 / 0.14);
   outline-offset: -1px;

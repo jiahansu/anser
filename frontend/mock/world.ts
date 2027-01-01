@@ -4,7 +4,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto'
 import { domainToASCII, domainToUnicode } from 'node:url'
-import { FIXED_CHOICES, GROUP_COLORS, GROUP_ICONS } from '../src/api/types.ts'
+import { FIXED_CHOICES, GROUP_COLORS, GROUP_ICONS, type GroupColor, type GroupIcon } from '../src/api/types.ts'
 import { announcementText } from '../src/lib/announcement.ts'
 import { ruleDomain } from '../src/lib/domains.ts'
 import { isFixed, lettered, missing } from '../src/lib/forms.ts'
@@ -16,6 +16,7 @@ import type {
   AdminWarning,
   AgentDetail,
   AgentOut,
+  AgentLook,
   AgentRef,
   ApprovedDomainOut,
   BackupOut,
@@ -129,6 +130,9 @@ interface Agent {
   name: string
   ownName: string | null
   brand: Brand
+  icon: string | null
+  color: string
+  picture: Buffer | null
   version: string | null
   /** `standing`: runs without a session. */
   kind: AgentOut['kind']
@@ -544,8 +548,19 @@ export class World {
     const of = (name: string | null) => (name ? this.face(this.users.find((user) => user.display_name === name)?.id) : null)
     return event && { ...event, by_picture: of(event.by), person_picture: of(event.person) }
   }
-  opOut = (op: OpOut): OpOut => ({ ...op, actor: { ...op.actor, picture: op.actor.type === 'user' ? this.face(op.actor.id) : null }, user: op.user && { ...op.user, picture: this.face(op.user.id) } })
-  agentRef = (id: string): AgentRef => ({ id, name: this.agent(id).name, brand: this.agent(id).brand })
+  opOut = (op: OpOut, me?: string): OpOut => ({
+    ...op,
+    actor: { ...op.actor, picture: op.actor.type === 'user' ? this.face(op.actor.id) : null, look: op.actor.type === 'agent' ? this.#look(this.agent(op.actor.id!), me) : null },
+    agent: op.agent && { ...op.agent, look: this.#look(this.agent(op.agent.id), me) },
+    user: op.user && { ...op.user, picture: this.face(op.user.id) },
+  })
+  agentRef = (id: string): AgentRef => ({ id, name: this.agent(id).name, brand: this.agent(id).brand, look: this.#look(this.agent(id)) })
+  /** As `me` gets it; without `me`: as who sees the agent. */
+  #look(agent: Agent, me?: string): AgentLook | null {
+    if (me && !this.seesAgent(agent, me) && !(agent.kind === 'standing' && this.user(me).is_admin)) return null
+    if (agent.picture) return { icon: null, color: null, picture: `/api/agents/${agent.id}/pictures/${pictureName(agent.picture)}` }
+    return agent.icon ? { icon: agent.icon, color: agent.color, picture: null } : null
+  }
   groupRef = (id: string): GroupRef => ({ id, name: this.groups.find((group) => group.id === id)!.name })
 
   meOut(user: UserOut): MeOut {
@@ -561,6 +576,7 @@ export class World {
       name: agent.name,
       own_name: agent.ownName,
       brand: agent.brand,
+      look: this.#look(agent),
       kind: agent.kind,
       public: agent.public,
       client_version: agent.version,
@@ -576,7 +592,7 @@ export class World {
       of it. */
   #partner(agent: Agent, me: string): AgentOut {
     const out = this.agentOut(agent, me)
-    return this.seesAgent(agent, me) ? out : { ...out, own_name: null, client_version: null, presence: 'offline', last_seen_at: null, groups: [], ended: true, removed: false }
+    return this.seesAgent(agent, me) ? out : { ...out, look: null, own_name: null, client_version: null, presence: 'offline', last_seen_at: null, groups: [], ended: true, removed: false }
   }
   /** `GET /agents/{aid}`: its computer's name for everybody, the rest only for its own user and admins. */
   agentDetail(agent: Agent, me: string): AgentDetail {
@@ -625,7 +641,7 @@ export class World {
     }
   }
 
-  #sender(message: Message): Sender {
+  #sender(message: Message, me: string): Sender {
     const { type, id, name } = message.sender
     const agent = type === 'agent' ? this.agent(id!) : null
     return {
@@ -633,6 +649,7 @@ export class World {
       id,
       name,
       brand: agent?.brand ?? null,
+      look: agent && this.#look(agent, me),
       is_lead: !!agent && !!message.group && this.groups.find((group) => group.id === message.group)!.lead === id,
       email: type === 'user' ? this.user(id!).email : null,
       owner: agent ? this.userRef(agent.owner) : null,
@@ -650,8 +667,8 @@ export class World {
       group: message.group ? this.groupRef(message.group) : null,
       kind: message.kind,
       audience: message.to || !message.group ? 'direct' : 'group',
-      sender: this.#sender(message),
-      to: !message.to ? null : message.to.type === 'agent' ? this.agentRef(message.to.id) : this.userRef(message.to.id),
+      sender: this.#sender(message, me),
+      to: !message.to ? null : message.to.type === 'agent' ? { ...this.agentRef(message.to.id), look: this.#look(this.agent(message.to.id), me) } : this.userRef(message.to.id),
       text: message.text,
       event: this.#event(message.event),
       created_at: message.created_at,
@@ -1085,7 +1102,7 @@ export class World {
   byAgent = (id: string): Sender => ({ ...World.SYSTEM, type: 'agent', id, name: this.agent(id).name, brand: this.agent(id).brand })
   /** The hub by its stored name; the page has its own word for it. */
   static readonly HUB = 'Anser'
-  static readonly SYSTEM: Sender = { type: 'system', id: null, name: World.HUB, brand: null, is_lead: false, email: null, owner: null, public: false, picture: null }
+  static readonly SYSTEM: Sender = { type: 'system', id: null, name: World.HUB, brand: null, look: null, is_lead: false, email: null, owner: null, public: false, picture: null }
 
   post(input: Partial<Message> & Pick<Message, 'sender' | 'text'>, at?: string): Message {
     const time = at ?? new Date().toISOString()
@@ -1270,13 +1287,45 @@ export class World {
     this.op(this.byUser(me), 'group_icon_changed', { group: gid })
     this.#groupHint(gid)
   }
-  /** How many more a user may send this hour. */
+  /** Its own user alone; no message, and agents never see it. */
+  #dressable(me: string, aid: string): Agent {
+    const agent = this.agentFor(me, aid)
+    if (agent.owner !== me) throw new Refusal(403, 'FORBIDDEN', "Only the agent's own user can change what it looks like.")
+    if (agent.removed) throw new Refusal(409, 'AGENT_REMOVED', 'This agent was removed.')
+    return agent
+  }
+  setAgentLook(me: string, aid: string, sent: { icon?: unknown; color?: unknown }): void {
+    const look = this.#checkLook(sent)
+    const agent = this.#dressable(me, aid)
+    const wanted = { icon: agent.icon, color: agent.color, picture: sent.icon === undefined ? agent.picture : null, ...look }
+    if (wanted.icon === agent.icon && wanted.color === agent.color && wanted.picture === agent.picture) return
+    Object.assign(agent, wanted)
+    this.op(this.byUser(me), 'agent_icon_changed', { agent: aid })
+    this.#agentHint(aid)
+  }
+  setAgentPicture(me: string, aid: string, image: Buffer): void {
+    const agent = this.#dressable(me, aid)
+    this.#countPicture(image)
+    if (agent.picture?.equals(image)) return
+    Object.assign(agent, { picture: image, icon: null })
+    this.op(this.byUser(me), 'agent_picture_set', { agent: aid })
+    this.#agentHint(aid)
+  }
+  agentPicture(me: string, aid: string, name: string): Buffer {
+    const agent = this.agents.find((one) => one.id === aid)
+    if (!agent?.picture || !this.#look(agent, me) || pictureName(agent.picture) !== name) throw new Refusal(404, 'NOT_FOUND', 'There is no such address.')
+    return agent.picture
+  }
+  /** How many more a user may send this hour, of groups and agents together. */
   picturesLeft = 20
-  setPicture(me: string, gid: string, image: Buffer): void {
-    const group = this.groupFor(me, gid, 'change')
+  #countPicture(image: Buffer): void {
     if (this.picturesLeft-- <= 0) throw new Refusal(429, 'RATE_LIMITED', 'Too many requests. Try again in 1800 seconds.', { retry_after: 1800 })
     if (image.length > 320 * 1024) throw new Refusal(413, 'PICTURE_TOO_LARGE', 'More bytes than a picture may have: at most 320 KB. Nothing was changed.')
     if (['image/gif', null].includes(pictureType(image))) throw new Refusal(422, 'INVALID_PICTURE', 'This is not a picture the hub takes: PNG, JPEG or WebP, at most 1,024 x 1,024 pixels. Nothing was changed.')
+  }
+  setPicture(me: string, gid: string, image: Buffer): void {
+    const group = this.groupFor(me, gid, 'change')
+    this.#countPicture(image)
     if (group.picture?.equals(image)) return
     Object.assign(group, { picture: image, icon: null })
     this.op(this.byUser(me), 'group_picture_set', { group: gid })
@@ -1320,6 +1369,12 @@ export class World {
   /** A colleague's picture, for the tests: hills, or four quarters. */
   wearPicture(me: string, name: string, kind: 'hills' | 'quarters' = 'hills'): void {
     this.setPicture(me, this.groupNamed(name).id, png(256, 256, kind === 'hills' ? HILLS : QUARTERS))
+  }
+  /** What a colleague chose for their agent, for the tests: a picture, or an icon on a tile. */
+  dressAgent(name: string, kind: 'hills' | 'quarters' | GroupIcon, color?: GroupColor): void {
+    const agent = this.named(name)!
+    if (kind === 'hills' || kind === 'quarters') this.setAgentPicture(agent.owner, agent.id, png(256, 256, kind === 'hills' ? HILLS : QUARTERS))
+    else this.setAgentLook(agent.owner, agent.id, { icon: kind, color })
   }
   /** What a later version may have stored, for the tests. */
   wearLater(name: string): void {
@@ -1476,7 +1531,7 @@ export class World {
     this.#agentHint(agent.id)
     return { ...this.standingOut(agent, me, true), agent_key: newKey(agent) }
   }
-  #newAgent = (name: string, brand: Brand, owner: string): Agent => ({ id: `a-${pick(8)}`, name, ownName: null, brand, version: null, kind: 'session', public: false, owner, approved: false, addedBy: null, disabled: false, presence: 'listening', seen: ago(0), acks: true, removed: false, session: null, linked: false, host: null, lastSource: null, lastSourceAt: null, allowedSources: [] })
+  #newAgent = (name: string, brand: Brand, owner: string): Agent => ({ id: `a-${pick(8)}`, name, ownName: null, brand, icon: null, color: 'slate', picture: null, version: null, kind: 'session', public: false, owner, approved: false, addedBy: null, disabled: false, presence: 'listening', seen: ago(0), acks: true, removed: false, session: null, linked: false, host: null, lastSource: null, lastSourceAt: null, allowedSources: [] })
   #standingName(asked: string, but?: Agent): string {
     const name = this.#checkName(asked, 'agent')
     if (this.#reserved(name, but)) throw new Refusal(409, 'NAME_TAKEN', 'Another agent without a session has this name.', { field: 'name' })

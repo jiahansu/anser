@@ -7,6 +7,11 @@
     "letters": "Letters of the name",
     "sample": "ABC",
     "done": "Icon changed",
+    "agent": {
+      "change": "Change avatar",
+      "cli": "Icon of the CLI",
+      "done": "Avatar changed"
+    },
     "picture": {
       "upload": "Upload picture",
       "own": "Uploaded picture",

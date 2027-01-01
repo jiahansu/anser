@@ -1,13 +1,20 @@
-/** How a group's tile looks: the drawings and the colours behind the codes of `GROUP_ICONS` and `GROUP_COLORS`. No text. */
-import type { GroupColor, GroupIcon, GroupOut } from '../api/types.ts'
+/** How the tile of a group, or of an agent with an icon, looks: the drawings and the colours behind the codes of `GROUP_ICONS` and `GROUP_COLORS`. No text. */
+import type { AgentLook, GroupColor, GroupIcon, GroupOut } from '../api/types.ts'
 
 export type GroupLook = Pick<GroupOut, 'name' | 'icon' | 'color'> & Partial<Pick<GroupOut, 'picture'>>
 
-/** Among the icons of the picker: the group's own picture. The hub knows no such icon. */
+/** Among the icons of the picker: a picture of its own. The hub knows no such icon. */
 export const OWN = 'own-picture'
 /** The look that a choice of the picker stands for. */
 export const wearing = (name: string, icon: string | null, color: string, picture: string | null): GroupLook =>
   icon === OWN ? { name, icon: null, color, picture } : { name, icon, color, picture: null }
+
+/** The same of an agent: without an icon the mark of its CLI. */
+export const worn = (icon: string | null, color: string, picture: string | null): AgentLook => ({
+  icon: icon === OWN ? null : icon,
+  color,
+  picture: icon === OWN ? picture : null,
+})
 
 /** Drawn for this app on the grid of `AppIcon.vue`: 24 x 24, one path, line only. No lock, key, shield, crown, robot, bell, tick,
     pause or question mark: those say something about a group or an agent elsewhere on the page, or promise what no group has. */

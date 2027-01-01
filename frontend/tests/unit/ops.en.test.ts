@@ -5,7 +5,7 @@ import { has, setLocale } from '../../src/i18n/index.ts'
 import { ACTION_GROUPS, describeOp } from '../../src/lib/ops.ts'
 import { op, person, sender, SYSTEM } from './samples.ts'
 
-const one = { id: 'a', name: 'one', brand: 'codex' as const }
+const one = { id: 'a', name: 'one', brand: 'codex' as const, look: null }
 const wang = person('u-3', 'wang')
 const CJK = /[\u3000-\u303F\u3400-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/
 const offered = () => ACTION_GROUPS.flatMap(({ actions }) => Object.keys(actions))
@@ -26,7 +26,7 @@ describe('the filter of the operation log in English', () => {
 
   it('has a label for every action in both languages', async () => {
     const actions = offered()
-    expect(actions).toHaveLength(79)
+    expect(actions).toHaveLength(81)
     expect(actions.filter((action) => !has(`ops.action.${action}`))).toEqual([])
     await setLocale('zh-TW')
     expect(actions.filter((action) => !has(`ops.action.${action}`))).toEqual([])

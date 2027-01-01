@@ -25,7 +25,8 @@
  *   count or name in another answer tells of it. A private group is seen by the people in it, a public one by everybody.
  * - `PUT /groups/{gid}/picture`: the body is the picture itself, PNG, JPEG or WebP, at most 320 KB and 1024 x 1024 pixels;
  *   the hub draws it anew. It ends `icon`. 413 `PICTURE_TOO_LARGE`, 422 `INVALID_PICTURE`, 429 `RATE_LIMITED`. A `PATCH` of the
- *   group with `icon`, null too, ends the picture; one with `color` alone does not.
+ *   group with `icon`, null too, ends the picture; one with `color` alone does not. `PUT /agents/{aid}/picture`, and a `PATCH` of
+ *   the agent with `icon` or `color`: the same, by the agent's own user alone.
  * - `GET /search`: `q` is looked for in the text of a message, for a `file` message also in the file's name, for a `question`
  *   also in the answer its agent reported from the terminal, which no message carries.
  * - `GET /questions/{qid}`: one QuestionOut that the caller was asked, in any state; anybody else's is 404 `QUESTION_NOT_FOUND`.
@@ -156,6 +157,14 @@ export interface AgentRef {
   /** As it is called in that group, or was when the message was sent. */
   name: string
   brand: Brand
+  look: AgentLook | null
+}
+/** What an agent is seen by, chosen by its user: its own picture (an address as of a group's), or one of `GROUP_ICONS` on a tile
+    in one of `GROUP_COLORS`. Null in its place: the mark of its CLI, also for who reads what it wrote but does not see it. */
+export interface AgentLook {
+  icon: string | null
+  color: string | null
+  picture: string | null
 }
 export interface UserRef {
   id: string
@@ -245,6 +254,8 @@ export interface Sender {
   name: string
   /** Agents only. */
   brand: Brand | null
+  /** Agents only: as it is now. */
+  look: AgentLook | null
   /** An agent that is the lead of the message's group now. */
   is_lead: boolean
   /** An agent that is public now. */
@@ -562,6 +573,7 @@ export interface AgentOut {
   /** With an alias: what it calls itself, which still reaches it. Null: no alias, `name` is its own. */
   own_name: string | null
   brand: Brand
+  look: AgentLook | null
   /** `standing`: it runs without a session, started when something waits for it; made and managed by admins. */
   kind: 'session' | 'standing'
   /** Every active user may write to it in private and bring it into a group. */

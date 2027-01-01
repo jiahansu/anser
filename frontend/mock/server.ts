@@ -192,6 +192,7 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
   ['GET', /^\/agents$/, ({ world, me, query }) => ({ items: world.listAgents(me.id, query.get('ended') === 'true'), next: null })],
   ['GET', /^\/agents\/([^/]+)$/, ({ world, me, id }) => world.agentDetail(world.agentFor(me.id, id), me.id)],
   ['PATCH', /^\/agents\/([^/]+)$/, ({ world, me, id, body }) => {
+    if ('icon' in body || 'color' in body) world.setAgentLook(me.id, id, { icon: body.icon, color: body.color })
     if (body.alias !== undefined) world.setAlias(me.id, id, body.alias === null ? null : text(body.alias))
     if (body.public !== undefined) world.setPublic(me.id, id, body.public === true)
   }],
@@ -240,7 +241,7 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
       filters(world, me.id, query)
       const is = (key: string, ...values: (string | null | undefined)[]) => !query.get(key) || values.includes(query.get(key))
       const found = world.ops.filter((op) => world.readsLog(op, me.id) && is('group', op.group?.id) && is('agent', op.agent?.id, op.actor.id) && is('user', op.user?.id, op.actor.id) && is('action', op.action))
-      return page(found.sort((a, b) => (a.id < b.id ? 1 : -1)).map(world.opOut), query)
+      return page(found.sort((a, b) => (a.id < b.id ? 1 : -1)).map((op) => world.opOut(op, me.id)), query)
     },
   ],
   ['GET', /^\/help$/, ({ world }) => world.help()],
@@ -385,16 +386,18 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       response.end(bytes.subarray(from, to + 1))
       return
     }
-    const sending = method === 'PUT' ? /^\/groups\/([^/]+)\/picture$/.exec(path) : null
+    const sending = method === 'PUT' ? /^\/(groups|agents)\/([^/]+)\/picture$/.exec(path) : null
     if (sending) {
-      world.setPicture(me.id, decodeURIComponent(sending[1]!), await readBytes(request))
+      const [id, image] = [decodeURIComponent(sending[2]!), await readBytes(request)]
+      if (sending[1] === 'groups') world.setPicture(me.id, id, image)
+      else world.setAgentPicture(me.id, id, image)
       return reply(204)
     }
-    const picture = method === 'GET' ? /^\/groups\/([^/]+)\/pictures\/([^/]+)$/.exec(path) : null
+    const picture = method === 'GET' ? /^\/(groups|agents)\/([^/]+)\/pictures\/([^/]+)$/.exec(path) : null
     const face = method === 'GET' ? /^\/pictures\/([^/]+)$/.exec(path) : null
     if (picture || face) {
-      const image = picture ? world.picture(me.id, decodeURIComponent(picture[1]!), picture[2]!) : world.faceNamed(face![1]!)
-      const headers = { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-cache', ETag: `"${picture?.[2] ?? face![1]}"` }
+      const image = picture ? world[picture[1] === 'groups' ? 'picture' : 'agentPicture'](me.id, decodeURIComponent(picture[2]!), picture[3]!) : world.faceNamed(face![1]!)
+      const headers = { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-cache', ETag: `"${picture?.[3] ?? face![1]}"` }
       if (request.headers['if-none-match']?.includes(headers.ETag)) return void response.writeHead(304, headers).end()
       response.writeHead(200, { 'Content-Type': pictureType(image)!, ...headers })
       response.end(image)

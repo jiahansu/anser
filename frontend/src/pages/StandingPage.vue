@@ -160,7 +160,7 @@ const sourcesNote = computed(() => {
         <ul v-if="agents.length" class="rows many">
           <li v-for="agent in agents" :id="`standing-${agent.id}`" :key="agent.id" :class="{ 'has-acts': agent.disabled }" tabindex="-1">
             <div class="row">
-              <AppAvatar :brand="agent.brand" />
+              <AppAvatar :brand="agent.brand" :worn="agent.look" />
               <div class="grow wrap">
                 <span class="row wrap-row name"
                   ><NameInPlace

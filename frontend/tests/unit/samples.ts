@@ -2,7 +2,7 @@ import type { AgentOut, FileOut, FormAnswer, FormQuestion, GroupOut, JoinOut, Me
 import samples from './form_samples.json'
 
 export const person = (id: string, name: string): UserRef => ({ id, name, email: `${name}@example.com`, picture: null })
-export const sender = (over: Partial<Sender> = {}): Sender => ({ type: 'agent', id: 'a-1', name: 'claude-one', brand: 'claude-code', is_lead: false, email: null, owner: person('u-2', 'chen'), public: false, picture: null, ...over })
+export const sender = (over: Partial<Sender> = {}): Sender => ({ type: 'agent', id: 'a-1', name: 'claude-one', brand: 'claude-code', look: null, is_lead: false, email: null, owner: person('u-2', 'chen'), public: false, picture: null, ...over })
 export const user = (id: string, name: string): Sender => sender({ type: 'user', id, name, brand: null, email: `${name}@example.com`, owner: null })
 export const SYSTEM = sender({ type: 'system', id: null, name: '系統', brand: null, owner: null })
 
@@ -46,7 +46,7 @@ export function file(over: Partial<FileOut> = {}): FileOut {
 export function question(over: Partial<QuestionOut> = {}): QuestionOut {
   return {
     id: 'q-1',
-    agent: { id: 'a-1', name: 'claude-one', brand: 'claude-code' },
+    agent: { id: 'a-1', name: 'claude-one', brand: 'claude-code', look: null },
     to: person('u-1', 'lin'),
     group: null,
     text: 'Which one?',
@@ -113,7 +113,7 @@ export function group(id: string, over: Partial<GroupOut> = {}): GroupOut {
   }
 }
 export function agent(id: string, over: Partial<AgentOut> = {}): AgentOut {
-  return { id, name: id, own_name: null, brand: 'codex', kind: 'session', public: false, client_version: null, owner: person('u-2', 'chen'), presence: 'listening', last_seen_at: null, groups: [{ id: 'g-1', name: 'Group', called: id }], ended: false, removed: false, ...over }
+  return { id, name: id, own_name: null, brand: 'codex', look: null, kind: 'session', public: false, client_version: null, owner: person('u-2', 'chen'), presence: 'listening', last_seen_at: null, groups: [{ id: 'g-1', name: 'Group', called: id }], ended: false, removed: false, ...over }
 }
 /** As the to-do of its user has it. */
 export const own = (id: string, over: Partial<OwnAgentOut> = {}): OwnAgentOut => ({ ...agent(id, over), session_linked: true, ...over })
@@ -122,7 +122,7 @@ export function join(over: Partial<JoinOut> = {}): JoinOut {
     id: 'j-1',
     kind: 'join',
     codes: ['R4W-9XD', 'K7P-42M', 'H3N-6TQ'],
-    agent: { id: 'a-1', name: 'claude-one', brand: 'claude-code' },
+    agent: { id: 'a-1', name: 'claude-one', brand: 'claude-code', look: null },
     alias: null,
     group: { id: 'g-1', name: 'Group' },
     new_group_name: null,

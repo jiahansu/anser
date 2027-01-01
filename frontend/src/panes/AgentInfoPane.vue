@@ -3,8 +3,10 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AgentConnection from '../components/AgentConnection.vue'
 import AppAvatar from '../components/AppAvatar.vue'
+import AppIcon from '../components/AppIcon.vue'
 import CopyButton from '../components/CopyButton.vue'
 import FaceText from '../components/FaceText.vue'
+import GroupIconDialog from '../components/GroupIconDialog.vue'
 import IconButton from '../components/IconButton.vue'
 import JoinGroupDialog from '../components/JoinGroupDialog.vue'
 import KickDialog, { type KickTarget } from '../components/KickDialog.vue'
@@ -35,10 +37,15 @@ const agent = computed(() => directory.agent(props.aid))
 const missing = computed(() => directory.failures.has(`a:${props.aid}`))
 const mine = computed(() => agent.value?.owner.id === session.me?.id)
 const switching = ref(false)
-/** Also of a session that is in no group any more: its key still works. */
+/** Its own user, also of a session that is in no group any more: its key still works. */
 const joins = computed(() => mine.value && !!agent.value && !agent.value.removed)
 const joining = ref(false)
-watch(joins, (can) => can || (joining.value = false))
+const dressing = ref(false)
+watch(joins, (can) => can || (joining.value = dressing.value = false))
+async function dressed(): Promise<void> {
+  void toast(t('groupIcon.agent.done'))
+  await directory.agentChanged(agent.value!)
+}
 /** Beside the private chat; otherwise beside the agent's full history. */
 const direct = computed(() => route.meta.tab === 'chats')
 const kicking = ref<KickTarget | null>(null)
@@ -93,7 +100,10 @@ const settle = () => nextTick(() => heading.value?.focus())
       <div class="about rows">
       <div class="facts rows">
         <div class="row top">
-          <AppAvatar :brand="agent.brand" />
+          <div class="dressed">
+            <AppAvatar :brand="agent.brand" :worn="agent.look" />
+            <button v-if="joins" type="button" class="dress" :aria-label="t('groupIcon.agent.change')" :title="t('groupIcon.agent.change')" @click="dressing = true"><AppIcon name="pencil" :size="20" /></button>
+          </div>
           <div class="grow">
             <span class="row wrap-row name"
               ><NameInPlace
@@ -182,6 +192,7 @@ const settle = () => nextTick(() => heading.value?.focus())
       <RemoveDialog v-model:target="removing" @done="settle" />
       <PublicDialog v-model:open="switching" :agent="agent" />
       <JoinGroupDialog v-model:open="joining" :agent="agent" />
+      <GroupIconDialog v-model:open="dressing" :agent="agent" @saved="dressed" />
     </template>
     <p v-else class="facts muted">{{ missing ? t('common.empty.data') : t('common.loading') }}</p>
   </aside>

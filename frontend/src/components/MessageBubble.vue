@@ -89,7 +89,7 @@ const file = computed(() => (props.message.kind === 'file' ? props.message.file 
   <div v-else-if="message.kind === 'announcement'" class="system"><FaceText :say="(faces) => t('announcement.event.removed', { who: senderName(message, faces) })" /><span v-if="context === 'history' && message.group" class="place tiny">{{ t('messages.inGroup', { group: message.group.name }) }}</span></div>
   <article v-else class="message" :class="{ mine: message.mine, only: !!only, selecting }">
     <template v-if="!message.mine">
-      <AppAvatar v-if="message.sender.type === 'agent'" :brand="message.sender.brand" :owner="behind ? message.sender.owner : null" :size="36" />
+      <AppAvatar v-if="message.sender.type === 'agent'" :brand="message.sender.brand" :worn="directory.worn(message.sender)" :owner="behind ? message.sender.owner : null" :size="36" />
       <AppAvatar v-else :user="message.sender" :size="36" />
     </template>
     <div class="bubble" :class="{ wide: question || file || (answers && answers.form.length > 1), opened }">

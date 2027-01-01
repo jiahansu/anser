@@ -979,7 +979,7 @@ describe('the to-do', () => {
     server(todo({ joins: [{ ...asks[1]!, source: null }] }))
     expect(text(find(await mount(TodoPage), '#item-j-2 .known li:nth-child(2)'))).toBe('The system cannot tell whether it is on the same network as this browser.')
     // The name of the card is what it will be called there: said where that is not its alias.
-    server(todo({ joins: [join({ id: 'j-4', agent: { id: 'a-1', name: 'backend-2', brand: 'codex' }, alias: 'backend' })] }))
+    server(todo({ joins: [join({ id: 'j-4', agent: { id: 'a-1', name: 'backend-2', brand: 'codex', look: null }, alias: 'backend' })] }))
     const numbered = [...find(await mount(TodoPage), '#item-j-4 .known').querySelectorAll('li')].map(text)
     expect(numbered.at(-1)).toBe('Another agent in that group is already called “backend”, so this one will be called “backend-2” there.')
   })
@@ -1130,7 +1130,7 @@ describe('the to-do', () => {
   it('groups: resume, a lead that is lost or offline', async () => {
     const paused = group('g-p', { name: 'Nightly', paused: true, pause_reason: 'limit', paused_at: '2026-01-01T00:00:00Z' })
     const lost = group('g-l', { name: 'Weekly' })
-    const away = group('g-o', { name: 'Migration', lead: { id: 'a-7', name: 'claude-lead', brand: 'claude-code' }, lead_offline: true })
+    const away = group('g-o', { name: 'Migration', lead: { id: 'a-7', name: 'claude-lead', brand: 'claude-code', look: null }, lead_offline: true })
     const members = [{ ...agent('a-8', { name: 'codex-two' }), is_lead: false }]
     server(todo({ paused_groups: [paused], leaderless_groups: [lost], lead_offline_groups: [away] }), {
       'GET /groups/g-l': () => ({ ...lost, members }),
@@ -1176,7 +1176,7 @@ describe('the to-do', () => {
 
   it('questions: where each was asked, the way to it, and how one ended that somebody else settled', async () => {
     const asked = question({ id: 'q-1', group: { id: 'g-1', name: 'Group' }, created_at: ago(15.5 * 60_000) })
-    const alone = question({ id: 'q-2', agent: { id: 'a-2', name: 'codex-two', brand: 'codex' }, created_at: ago(3.5 * 3_600_000) })
+    const alone = question({ id: 'q-2', agent: { id: 'a-2', name: 'codex-two', brand: 'codex', look: null }, created_at: ago(3.5 * 3_600_000) })
     const ends: Record<string, QuestionOut | null> = {}
     const state = server(todo({ questions: [asked, alone] }), { 'GET /questions/q-1': () => ends['q-1'], 'GET /questions/q-2': () => ends['q-2'], 'POST /questions/q-1/answer': () => new Reply(204) })
     const page = await mount(TodoPage)

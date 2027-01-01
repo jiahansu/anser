@@ -122,7 +122,7 @@ const REASONS: Partial<Record<SystemEvent['type'], readonly SystemEvent['reason'
 
 describe('a system message in words', () => {
   it('a question that the reader cannot answer in private any more: by the name of the chat, the reader may still be in the group', async () => {
-    const closed = { text: STORED, event: event('question_closed', { group: null, reason: 'out' }), to: { id: 'a-1', name: 'claude-one', brand: 'claude-code' as const } }
+    const closed = { text: STORED, event: event('question_closed', { group: null, reason: 'out' }), to: { id: 'a-1', name: 'claude-one', brand: 'claude-code' as const, look: null } }
     await setLocale('zh-TW')
     expect(eventText({ ...closed, group: null })).toBe('你和 claude-one 不能再私下傳訊息，這個問題已關閉。')
     expect(eventText({ ...closed, group: { id: 'g-1', name: 'API v2' } })).toContain('不在群組裡了')

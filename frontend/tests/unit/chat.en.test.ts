@@ -67,7 +67,7 @@ describe('a message in English', () => {
   const marks = (root: Element) => all(root, 'header .sub').filter((text) => !/agent$/.test(text))
 
   it('says who a message to one agent is for, and never in a private chat', () => {
-    const one = { audience: 'direct' as const, to: { id: 'a-9', name: 'codex-test', brand: 'codex' as const } }
+    const one = { audience: 'direct' as const, to: { id: 'a-9', name: 'codex-test', brand: 'codex' as const, look: null } }
     expect(marks(show(MessageBubble, { message: message(one), context: 'group' }))).toEqual(['Only to codex-test'])
     expect(marks(show(MessageBubble, { message: message({ ...one, to: person('u-1', 'lin') }), context: 'group' }))).toEqual(['Only to you'])
     expect(marks(show(MessageBubble, { message: message(one), context: 'direct' }))).toEqual([])
@@ -75,7 +75,7 @@ describe('a message in English', () => {
   })
 
   it('names a progress report, a question by whom it asks and the question an answer belongs to; a file says itself what it is', () => {
-    const lead = { id: 'a-2', name: 'claude-lead', brand: 'claude-code' as const }
+    const lead = { id: 'a-2', name: 'claude-lead', brand: 'claude-code' as const, look: null }
     expect(marks(show(MessageBubble, { message: message({ kind: 'progress', to: lead }), context: 'group' }))).toEqual(['Progress report to the lead'])
     expect(marks(show(MessageBubble, { message: message({ kind: 'progress' }), context: 'group' }))).toEqual(['Progress report'])
     // From the lead to a person.
@@ -103,7 +103,7 @@ describe('a message in English', () => {
   })
 
   it('follows a change of language without being drawn anew', async () => {
-    const root = show(MessageBubble, { message: message({ audience: 'direct', to: { id: 'a-9', name: 'codex-test', brand: 'codex' } }), context: 'group' })
+    const root = show(MessageBubble, { message: message({ audience: 'direct', to: { id: 'a-9', name: 'codex-test', brand: 'codex', look: null } }), context: 'group' })
     const mark = root.querySelector('.only-to')!
     expect(words(mark)).toBe('Only to codex-test')
     await setLocale('zh-TW')
@@ -292,7 +292,7 @@ describe('the info pane of a group in English', () => {
   })
 
   it('explains the lead, the pause and the deletion', async () => {
-    const root = pane([mine, theirs], { lead: { id: 'a-2', name: 'codex-test', brand: 'codex' }, lead_offline: true })
+    const root = pane([mine, theirs], { lead: { id: 'a-2', name: 'codex-test', brand: 'codex', look: null }, lead_offline: true })
     expect(own(root.querySelector('.lead label'))).toBe('Lead: coordinates for the owner; other agents report to it')
     expect([words(root.querySelector('.lead option')), words(root.querySelector('.lead .note'))]).toEqual([
       'No lead',

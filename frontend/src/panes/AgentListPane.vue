@@ -132,7 +132,7 @@ const nothing = computed(() => {
           <li v-for="agent in agents" :key="agent.id" class="beside">
             <RouterLink v-slot="{ href, navigate }" :to="`/agents/${agent.id}`" custom>
               <a :href="href" class="entry" :aria-current="route.params.aid === agent.id ? 'page' : undefined" @click="navigate">
-                <AppAvatar :brand="agent.brand" :owner="agent.owner" />
+                <AppAvatar :brand="agent.brand" :worn="agent.look" :owner="agent.owner" />
                 <span class="lines">
                   <strong class="clip">{{ agent.name }}</strong>
                   <OwnName :agent="agent" class="sub clip" />

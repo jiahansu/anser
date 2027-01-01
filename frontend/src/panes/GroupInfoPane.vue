@@ -280,7 +280,7 @@ async function wentOut(): Promise<void> {
           <ul ref="rows" class="pane-body members rows">
             <li v-for="member in members" :key="member.id" class="row">
               <RouterLink :to="`/agents/${member.id}`" class="who grow" :title="t('groupInfo.member.history', { name: member.name })">
-                <AppAvatar :brand="member.brand" :owner="member.owner" :size="44" />
+                <AppAvatar :brand="member.brand" :worn="member.look" :owner="member.owner" :size="44" />
                 <span class="grow">
                   <span class="name"><strong class="wrap">{{ member.name }}</strong><LeadBadge v-if="member.is_lead" /><PublicBadge v-if="member.public" /><OwnName :agent="member" class="wrap" /></span>
                   <span class="tiny muted wrap line">{{ about(member) }}</span>

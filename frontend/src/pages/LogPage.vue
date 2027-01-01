@@ -116,7 +116,7 @@ const days = computed(() => {
           <li v-for="op in day.ops" :key="op.id">
             <time class="small muted" :datetime="op.created_at">{{ clock(op.created_at) }}</time>
             <AppAvatar v-if="op.actor.type === 'user'" :user="op.actor" :size="20" />
-            <AppAvatar v-else-if="op.actor.type === 'agent'" :brand="op.actor.brand" :size="20" aria-hidden="true" />
+            <AppAvatar v-else-if="op.actor.type === 'agent'" :brand="op.actor.brand" :worn="directory.worn(op.actor)" :size="20" aria-hidden="true" />
             <AppAvatar v-else :group="t('common.label.system')" :size="20" />
             <span class="wrap what"><FaceText :say="(faces) => describeOp(op, faces)" /></span>
           </li>

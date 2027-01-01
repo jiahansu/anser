@@ -1,12 +1,12 @@
 <script setup lang="ts">
-/** A group's colour and icon, as two sets of radio buttons: one tab stop each, the arrow keys move inside, every choice
+/** The colour and icon of a group or an agent, as two sets of radio buttons: one tab stop each, the arrow keys move inside, every choice
     is read by its name. A value of a later version is marked nowhere and stays until something else is chosen.
     A picture of one's own: chosen as a file, cut in a dialog of its own and handed to `take`; it is one more of the icons then. */
 import { computed, ref, shallowRef, useId } from 'vue'
-import { GROUP_COLORS, GROUP_ICONS } from '../api/types.ts'
+import { GROUP_COLORS, GROUP_ICONS, type Brand } from '../api/types.ts'
 import { t, tCode } from '../i18n/index.ts'
 import { cut, faithful, read, whole, type Cut, type Source, type View } from '../lib/cutting.ts'
-import { OWN, tileStyle, wearing } from '../lib/groupLook.ts'
+import { OWN, tileStyle, wearing, worn } from '../lib/groupLook.ts'
 import { byDecoder, isHeic, jpegOf } from '../lib/heic.ts'
 import AppAvatar from './AppAvatar.vue'
 import AppIcon from './AppIcon.vue'
@@ -16,8 +16,10 @@ import PictureCutter from './PictureCutter.vue'
 const icon = defineModel<string | null>('icon', { required: true })
 const color = defineModel<string>('color', { required: true })
 const props = defineProps<{
-  /** Of the group: its letters are the first choice. */
-  name: string
+  /** Of a group: its letters are the first choice. */
+  name?: string
+  /** Of an agent: the mark of its CLI is the first choice. */
+  brand?: Brand
   /** Its own one, as an address: `OWN` among the icons. */
   picture: string | null
   /** On the button that ends the cutting, and what it does. A refusal is said there, and the cut stays as it is. */
@@ -29,7 +31,7 @@ const emit = defineEmits<{ took: [] }>()
 const id = useId()
 // Without a name of its own a code is offered as it is.
 const icons = computed(() => [
-  { value: null, label: t('groupIcon.letters') },
+  { value: null, label: props.brand ? t('groupIcon.agent.cli') : t('groupIcon.letters') },
   ...GROUP_ICONS.map((value) => ({ value, label: tCode('groupIcon.icon', value) ?? value })),
   ...(props.picture ? [{ value: OWN, label: t('groupIcon.picture.own') }] : []),
 ])
@@ -82,11 +84,12 @@ const use = async () => props.take(await cut(source.value!, view.value))
     <div class="choices" role="radiogroup" :aria-label="t('groupIcon.label')">
       <span v-for="item in icons" :key="item.value ?? ''" class="choice" :class="{ on: item.value === icon }" role="none" :title="item.label">
         <input v-model="icon" type="radio" :name="`${id}-icon`" :value="item.value" :aria-label="item.label" />
-        <AppAvatar :group="wearing(name, item.value, color, picture)" :size="36" />
+        <AppAvatar v-if="brand" :brand="brand" :worn="worn(item.value, color, picture)" :size="36" aria-hidden="true" />
+        <AppAvatar v-else :group="wearing(name ?? '', item.value, color, picture)" :size="36" />
       </span>
     </div>
     <ConfirmDialog v-model:open="cutting" :title="t('groupIcon.picture.title')" :action="action" :run="use" @done="emit('took')">
-      <PictureCutter v-if="source" v-model="view" :source="source" />
+      <PictureCutter v-if="source" v-model="view" :source="source" :round="!!brand" />
     </ConfirmDialog>
   </div>
 </template>

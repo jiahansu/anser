@@ -7,6 +7,7 @@ import { list, t } from '../i18n/index.ts'
 import { brandLook } from '../lib/brand.ts'
 import { useNow } from '../lib/clock.ts'
 import { duration } from '../lib/format.ts'
+import { useDirectory } from '../stores/directory.ts'
 import ActionRow from './ActionRow.ts'
 import AppAvatar from './AppAvatar.vue'
 import AppIcon from './AppIcon.vue'
@@ -15,6 +16,7 @@ import AppIcon from './AppIcon.vue'
 const props = defineProps<{ invite: InviteOut; over?: 'undecided' | 'late' | 'withdrawn'; busy?: boolean; error?: string }>()
 defineEmits<{ approve: []; reject: []; withdraw: []; understood: [] }>()
 const now = useNow()
+const directory = useDirectory()
 
 const agent = computed(() => props.invite.agent.name)
 const left = computed(() => duration(Date.parse(props.invite.expires_at) - now.value.getTime()))
@@ -32,7 +34,7 @@ const end = computed(() => {
 <template>
   <div class="stack">
     <div class="row">
-      <AppAvatar :brand="invite.agent.brand" />
+      <AppAvatar :brand="invite.agent.brand" :worn="directory.worn(invite.agent)" />
       <div class="grow wrap">
         <strong>{{ agent }}</strong>
         <div class="small muted">{{ t('todo.invites.summary', { cli: brandLook(invite.agent.brand).label, group: invite.group.name, n: invite.invited.length }) }}</div>
