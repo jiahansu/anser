@@ -719,7 +719,7 @@ the host, or reaches the backups, can read the database.
   whole name: back from its end, forward from its start, either from its middle; the blank that came with it goes first, a line break is none. Undone it is back at once, still
   picked, and the caret behind it. With something selected the key is the browser's, and what is left of a name is plain text. Nothing is done to what an input method is
   making, but the keyboards of some phones take up a name that stands there as a word in the making: its last letter deleted so, all of it goes; a shorter word put in
-  its place stays.
+  its place stays. Undo after sending brings back what was sent, with its names, as a text that is not sent.
 - **Where it is read** the name is marked; the reader's own also bold, underlined and as `<mark>`. What stands in a name is no Markdown, also above a reply. Copied it is the text as
   written.
 - **Who is called by name** and sees the group gets a browser notification, and the group says 「有人提到你」 in the list until that message

@@ -495,6 +495,68 @@ test('a pick can be undone and done again, and nothing stands there twice', asyn
   await expect(called(page)).toHaveText(['@chen'])
 })
 
+test('undo and redo go over what was sent, and nothing stands there twice', async ({ page }) => {
+  const sent: string[] = []
+  page.on('request', (one) => one.method() === 'POST' && one.url().endsWith('/messages') && sent.push(one.postDataJSON().text))
+  await page.goto(`/g/${API}`)
+  await field(page).pressSequentially('first @che')
+  await option(page, /chen@example\.com/).click()
+  await field(page).pressSequentially('words')
+  await send(page)
+  await expect(field(page)).toHaveValue('')
+  await field(page).pressSequentially('next')
+  const first = 'first @chen words'
+  const seen: string[] = []
+  const press = async (key: string) => {
+    await field(page).press(key)
+    seen.push(await field(page).inputValue())
+  }
+  while (seen.at(-1) !== first && seen.length < 9) await press('ControlOrMeta+z')
+  expect(seen.at(-1)).toBe(first)
+  // As it was sent, the name still picked, and the next letter goes behind it.
+  await expect(called(page)).toHaveText(['@chen'])
+  expect(await field(page).evaluate((el) => [(el as HTMLTextAreaElement).selectionStart, (el as HTMLTextAreaElement).selectionEnd])).toEqual([first.length, first.length])
+  // Chromium does not do again what was typed into an empty field, by plain keys neither.
+  for (let n = 1; n < 6; n++) {
+    for (let k = 0; k < n; k++) await press('ControlOrMeta+Shift+z')
+    for (let k = 0; k < n; k++) await press('ControlOrMeta+z')
+  }
+  expect(seen.filter((now) => !'next'.startsWith(now) && !first.startsWith(now.replace(/@c?h?e?$/, '')))).toEqual([])
+  await field(page).press('ControlOrMeta+a')
+  await field(page).pressSequentially('last')
+  await send(page)
+  await expect(field(page)).toHaveValue('')
+  expect(sent).toEqual([first, 'last'])
+})
+
+test('a refused message is put back in front, the caret stays where one writes, and undo and redo go over it', async ({ page }) => {
+  await page.goto(`/g/${API}`)
+  let refuse = () => {}
+  const held = new Promise<void>((done) => (refuse = done))
+  await page.route('**/api/groups/*/messages', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await held
+    await route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":{"code":"UNAVAILABLE","message":"-"}}' })
+  })
+  await field(page).pressSequentially('first')
+  await send(page)
+  await field(page).pressSequentially('next')
+  await field(page).press('ArrowLeft')
+  refuse()
+  await expect(field(page)).toHaveValue('first\nnext')
+  await field(page).pressSequentially('X')
+  const whole = 'first\nnexXt'
+  await expect(field(page)).toHaveValue(whole)
+  const seen: string[] = []
+  for (const key of ['z', 'z', 'z', 'z', 'z', 'z', 'Shift+z', 'Shift+z', 'Shift+z', 'Shift+z', 'z', 'z']) {
+    await field(page).press(`ControlOrMeta+${key}`)
+    seen.push(await field(page).inputValue())
+  }
+  expect(seen[0]).toBe('first\nnext')
+  // Never one of them twice.
+  expect(seen.filter((now) => now.split('first').length > 2 || now.split('next').length > 2)).toEqual([])
+})
+
 test('picked at the end of a line, the name has its blank there; a key for a whole word stays in its line', async ({ page }) => {
   await page.goto(`/g/${API}`)
   await field(page).fill('first \n\nlast')

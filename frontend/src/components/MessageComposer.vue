@@ -181,8 +181,10 @@ function call(one: Mention): void {
     area.setSelectionRange(caret, caret)
   })
 }
-/** Of texts that lost a name of which there are two: who was picked in them. */
+/** Of texts that lost a name of which there are two, or were sent: who was picked in them. */
 const lost = new Map<string, Mention[]>()
+/** What was sent out of this box last. */
+let emptied = ''
 watch(
   () => [draft.value, draft.value.text] as const,
   ([now, text], [before, old]) => {
@@ -280,9 +282,9 @@ function onInput(event: Event): void {
   if (named) draft.value.named = named
   if (!taking) onTorn()
   if ((event as InputEvent).inputType === 'historyUndo') {
-    // A name that is back stands there selected: the next letter would take it again.
-    const { selectionStart: from, selectionEnd: to } = box.value!
-    if (marks.value.some(({ at, end }) => at === from && end === to)) box.value!.setSelectionRange(to, to)
+    // A name that is back stands there selected, and so does what was sent: the next letter would take it again.
+    const { selectionStart: from, selectionEnd: to, value } = box.value!
+    if (value === emptied || marks.value.some(({ at, end }) => at === from && end === to)) box.value!.setSelectionRange(to || value.length, to || value.length)
   }
   look()
 }
@@ -405,10 +407,17 @@ async function send(): Promise<void> {
   const { threadKey } = props
   const place = partner.value ?? props.group
   const mine = draft.value
+  /** The box, where the browser can change it its own way: its undo and redo go over that, and would double the words else. */
+  const own = () => (mine === draft.value && composed.value === null && box.value && document.activeElement === box.value && box.value.value === mine.text ? box.value : null)
   const clear = () => {
-    mine.text = ''
-    delete mine.named
+    const area = own()
     lost.clear()
+    if (area?.value) {
+      emptied = area.value
+      if (mine.named) lost.set(emptied, mine.named)
+      take(0, emptied.length)
+    } else mine.text = ''
+    delete mine.named
   }
   /** The box is free for the next message. */
   const go = () => {
@@ -419,7 +428,15 @@ async function send(): Promise<void> {
   const back = () => {
     const { text, named } = unsent(mine)
     delete mine.going
-    mine.text = text
+    const area = own()
+    const before = text.length - mine.text.length
+    const caret = (area?.selectionEnd ?? 0) + before
+    taking = true
+    area?.setSelectionRange(0, 0)
+    if (!area || !document.execCommand?.('insertText', false, text.slice(0, before))) mine.text = text
+    taking = false
+    area?.setSelectionRange(caret, caret)
+    asked.value = null
     if (named) mine.named = named
   }
   /** Not out of another place where somebody went on meanwhile. */
@@ -435,14 +452,17 @@ async function send(): Promise<void> {
     const posted = post(text)
     // With files the box is closed until they are there.
     if (!files && making === null) {
-      go()
       stay()
+      go()
     } else if (!files) after = go
     const sent = await posted
     if (!sent) return announce(t('composer.files.stopped'))
     delete mine.going
-    if (files) clear()
-    else if (after) after = clear
+    if (files) {
+      // Until then it cannot be written in.
+      await nextTick()
+      clear()
+    } else if (after) after = clear
     delete mine.lost
     // Meanwhile another message may have been chosen to reply to: that is the next one.
     if (mine.reply?.id === reply) drafts.settle(threadKey)
