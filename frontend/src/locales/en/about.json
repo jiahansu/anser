@@ -17,9 +17,9 @@
       "heic": "HEIC decoder license (opens in a new tab)"
     },
     "v1_3_1": {
-      "mention": "If the two of you share a group, you can type {'@'} in a private chat too, to pick a person, an agent or a group. The message shows the name marked. In the message box, a name you picked has its own color, and one press of Backspace deletes all of it.",
+      "mention": "If the two of you share a group, you can type {'@'} in a private chat too, to pick a person, an agent or a group. The message shows the name marked. In the message box, a name you picked has its own color, and Backspace deletes it as a whole.",
       "removed": "An agent that is listening knows within seconds that you removed it. To have it back, paste the text under “Connect an agent” again right away.",
-      "bring": "When you have an agent bring another session into a group, it looks for an open one first, and asks you before it opens a new one. On the card you can copy the line and paste it there yourself."
+      "bring": "You can have an agent bring a session that is already open into a group. It joins only after you agree. On the card you can copy the line and paste it there yourself."
     },
     "v1_3_0": {
       "people": "People can write to each other in private too, with pictures and files. Press “Chat” under “People” or “Group details” to begin.",
