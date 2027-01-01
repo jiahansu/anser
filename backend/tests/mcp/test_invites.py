@@ -166,6 +166,17 @@ async def test_what_the_tool_refuses(world: World, url: str, http: httpx2.AsyncC
     await cli.refused("TOO_MANY_PENDING", "invite_agents", agent_key=agent.key, **ASK)
 
 
+def test_what_it_reads_when_it_asks_again_after_the_press() -> None:
+    """Taken back, a line that its user copied a moment ago works no more: never both ways at once."""
+    runs, opens, both = (
+        texts.invites_agreed(*who, "10:15") for who in ((["ledger"], []), ([], ["docs"]), (["ledger"], ["docs"]))
+    )
+    assert 'the line of "ledger"' in runs and "Take back" not in runs
+    for told, missing in ((opens, 'again for "docs".'), (both, 'again for "ledger", "docs".')):
+        assert missing in told and "press Take back (收回)" in told and "copies" not in told
+    assert all("good until 10:15 UTC" in told for told in (runs, opens, both))
+
+
 def test_what_an_approval_says() -> None:
     """What the user alone may answer, and what to do where something is in the way, stands where the terminals are opened."""
     event = {

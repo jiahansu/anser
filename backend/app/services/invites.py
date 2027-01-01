@@ -144,7 +144,7 @@ def _too_many() -> DomainError:
 
 def _name(value: str, field: str) -> str:
     """Sessions have longer titles than agents may have names."""
-    if len(title := checks.repair(value).strip()) > checks.MAX_NAME:
+    if len(title := checks.tidy(value)) > checks.MAX_NAME:
         raise DomainError(
             Code.INVALID_INPUT,
             f"A name in {field} has {len(title)} characters; the limit is {checks.MAX_NAME}: give a shorter one that your user "

@@ -216,8 +216,9 @@ def fields(event: dict[str, Any] | None) -> dict[str, Any] | None:
     return None
 
 
-# A refusal had told it that only its user can clear the way (`invites._one_at_a_time`).
-_TO_CHANGE = "Was it to change the request, as you had asked them to? Then ask again now, as changed."
+def _ask_again(button: str) -> str:
+    """The second: a refusal had told it that only its user can clear the way (`invites._one_at_a_time`, `invites_agreed`)."""
+    return f"Ask again only if your user tells you to, or if you had asked them to press {button}: then now."
 
 
 def _brought_in(e: dict[str, Any]) -> str:
@@ -333,8 +334,8 @@ def for_agents(event: dict[str, Any]) -> str:
             return _brought_in(e)
         case Event.INVITES_REJECTED:
             return (
-                f"Your user rejected your request to bring {_invited(e)} into {_group(e)}: open no new agents. {_TO_CHANGE} Else "
-                "ask again only if your user tells you to."
+                f"Your user rejected your request to bring {_invited(e)} into {_group(e)}: open no new agents. "
+                f"{_ask_again('Reject')}"
             )
         case Event.INVITES_ENDED if e["reason"] == "undecided":
             return (
@@ -342,13 +343,11 @@ def for_agents(event: dict[str, Any]) -> str:
                 "Ask your user before you ask again."
             )
         case Event.INVITES_ENDED:
-            why, then = "The time is over.", "Tell"
+            told = "ell your user, also which terminals you opened for them"
+            why = f"The time is over. T{told}; ask again only if your user wants them."
             if e["reason"] != "late":
-                why, then = f"Your user took them back, or signed out of the web page. {_TO_CHANGE}", "Else tell"
-            return (
-                f"The invitations into {_group(e)} work no more, and these have not come: {_invited(e)}. {why} {then} your user, "
-                "also which terminals you opened for them; ask again only if your user wants them."
-            )
+                why = f"Your user took them back, or signed out of the web page. {_ask_again('Take back')} Else t{told}."
+            return f"The invitations into {_group(e)} work no more, and these have not come: {_invited(e)}. {why}"
         case Event.RECOGNISED:
             return (
                 "Your user recognised you again: the agent_key you got from whoami is your key now, every older one is "

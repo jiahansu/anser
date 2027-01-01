@@ -248,7 +248,8 @@ async def test_a_no(world: World, ann: User, group: Group, dev: TestAgent) -> No
     [said] = await events_of(world, dev)
     assert (
         'rejected your request to bring "tests", "docs"' in said
-        and "Then ask again now, as changed" in said
+        and "open no new agents. Ask again only if your user tells you to, or if you had asked them to press Reject: then now."
+        in said
         and await lines_of(world, dev) == {}
     )
     for act in (invites.approve, invites.reject, invites.withdraw):
@@ -264,7 +265,8 @@ async def test_taken_back(world: World, ann: User, group: Group, dev: TestAgent)
     async with refused(Code.INVALID_CONNECT_CODE):
         await come(world, codes["docs"], group)
     [said] = await events_of(world, dev)
-    assert 'have not come: "docs". Your user took them back' in said and "Then ask again now, as changed. Else tell" in said
+    assert 'have not come: "docs". Your user took them back' in said
+    assert "only if your user tells you to, or if you had asked them to press Take back: then now. Else tell your user" in said
     # Who came stays.
     assert joined.name in {one.name for one in await world.do(directory.members, group.id)}
 
@@ -498,7 +500,7 @@ async def test_the_same_request_again(world: World, ann: User, group: Group, dev
 
 
 async def test_what_a_model_makes_of_two_lists(
-    world: World, group: Group, dev: TestAgent, monkeypatch: pytest.MonkeyPatch
+    world: World, ann: User, group: Group, dev: TestAgent, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The one that is not used may come empty; a title that is too long is said of the name, not of the list."""
     for empty in ("", [], [""], None):
@@ -509,6 +511,10 @@ async def test_what_a_model_makes_of_two_lists(
         async with refused(Code.INVALID_INPUT) as long:
             await world.do(invites.ask, dev.id, group.public_id, new, WHY, running=running)
         assert f"A name in {field} has 41 characters; the limit is 40" in long.error.message and long.error.data["field"] == field
+    # As long as it will be kept: composed, with single blanks.
+    for given, kept in (("e\u0301" * 25, "\u00e9" * 25), ("month" + " " * 40 + "end", "month end")):
+        view = await world.do(invites.ask, (await world.agent(ann, group)).id, group.public_id, [given], WHY)
+        assert view.invited[0].name == kept
     # Counted before a name is looked at.
     monkeypatch.setattr(invites, "_name", None)
     async with refused(Code.INVALID_INPUT) as many:

@@ -570,7 +570,9 @@ the host, or reaches the backups, can read the database.
 - **In a chain:** an agent that was brought in is one like any other, and may ask too; every request needs the user's press.
 - **Limits:** one open request per agent and group (the same names again, each open or new as before: the same request, unchanged; anything else:
   `TOO_MANY_PENDING`, which names what the user presses to change it: Reject, after the press Take back; what it is told of that press
-  says that it may then ask again, as changed),
+  forbids to ask again unasked, and says that it may where it had asked for the press itself). Asked for again after the press, by an agent that lost
+  the message, one way is named for all who have not come: the card's line where only open ones are missing, else Take back, for a
+  line copied before that works no more. Further
   `ANSER_AGENT_INVITES_PER_AGENT` (5) an hour; per user `ANSER_AGENT_INVITES_PENDING` (5) waiting and `ANSER_AGENT_INVITES_PER_HOUR`
   (20). A public agent and one without a session: `USE_WEB_UI`, for they do what strangers ask. One that turns public ends its request.
 - **On the page:** the waiting card counts as a to-do. Agreed to, it stands under a heading of its own, 「帶進來的 agent」, uncounted, with who has

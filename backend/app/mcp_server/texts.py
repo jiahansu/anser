@@ -351,12 +351,13 @@ def _all(names: list[str]) -> str:
 
 
 def invites_agreed(running: list[str], new: list[str], until: str) -> str:
-    """`running`, `new`: who has not come."""
+    """`running`, `new`: who has not come. Taken back, a line that was copied a moment ago works no more: one way for all."""
+    way = f"ask your user to paste the line of {_all(running)} into that session: the card under To-do (待辦) copies it."
+    if new:
+        way = f"ask your user to press Take back (收回) under To-do (待辦), then ask again for {_all(running + new)}."
     return (
-        f"Your user agreed to this already. The message that said so has a line for each, good until {until} UTC. It "
-        "is gone from your context?"
-        + (f" {_all(running)}: your user copies its line from the card under To-do (待辦)." if running else "")
-        + (f" {_all(new)}: ask your user to press Take back (收回) under To-do (待辦), then ask again." if new else "")
+        f"Your user agreed to this already. The message that said so has a line for each, good until {until} UTC. It is gone "
+        f"from your context? Then {way}"
     )
 
 
