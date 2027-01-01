@@ -274,13 +274,13 @@ h3 {
   order: 0;
   flex-basis: 0;
 }
-/* Where the longest word of a name has no room beside them, they stand below it, over the whole width. */
+/* Where the longest word of a name has no room beside them, they stand below it. */
 .people .row:has(> .does) {
   flex-wrap: wrap;
   column-gap: 0.5rem;
 }
 .people .row:has(> .does) > .grow {
-  flex: 9999 1 min-content;
+  flex: 1 1 min-content;
   overflow-wrap: break-word;
 }
 .does {
@@ -288,12 +288,7 @@ h3 {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-}
-.does:has(> .btn) {
-  flex: 1 0 auto;
-}
-.does > .btn {
-  flex: 1;
+  margin-left: auto;
 }
 /* An address is cut, it makes nothing wider. */
 .mail {

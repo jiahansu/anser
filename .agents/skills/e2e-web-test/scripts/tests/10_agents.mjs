@@ -375,6 +375,7 @@ export default {
         await expect(worn.locator(".mark svg")).toHaveCount(1);
         await change.click();
         await expect(dialog(page).getByRole("radio", { name: "CLI 圖示" })).toBeChecked();
+        await expect(dialog(page).getByRole("radio", { name: "深藍" })).toBeDisabled();
         await dialog(page).getByTitle("火箭").click();
         await dialog(page).getByTitle("深藍").click();
         await dialog(page).getByRole("button", { name: "儲存" }).click();

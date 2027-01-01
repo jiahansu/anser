@@ -39,6 +39,7 @@ test.describe('the measure', () => {
     ['buttons of two rows that end at two places', `/g/${API}/info`, '.members li:first-child > .btn { margin-right: 1.5rem }', /not one column: .*"私訊"/],
     ['a button of a row that is not at the edge', `/g/${API}/info`, '.members .row > .btn { margin-right: 1.5rem }', /"私訊" beside a value, 24 px from the right edge/],
     ['an icon alone at the left', `/g/${API}/info`, '.members .row { display: flex !important; flex-wrap: wrap } .members .row > .who { flex-basis: 100% } .members .row > .more { margin-top: 0 !important } .members .row > .btn { display: none }', /"更多動作：claude-後端" alone on the line, 0 px from the left and [1-9]\d+ px from the right/],
+    ['the actions of a person at the left, below the name', `/g/${API}/info`, '.people .row > .grow { flex-basis: 100% !important } .people .does { margin: 0 auto 0 0 !important }', /"私訊", "更多動作：chen" alone on the line, .* and [1-9]\d* px from the right/],
     ['an icon too small for a finger', `/g/${API}/info`, '.people .told > .icon-only { width: 1.75rem }', /an icon of 28 × 44 px: "邀請同事"/],
     ['a button whose picture is gone', `/g/${API}/info`, '.people .told .icon { display: none }', /an empty button: "邀請同事"/],
     ['a button across the window', `/g/g-nosuchgroup0`, '.column { max-width: none } .main .card .btn { width: 70rem }', /wider than any card/],

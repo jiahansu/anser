@@ -993,7 +993,7 @@ beta's message and its `whoami` says the alias; ben has no such button for it; r
 
 #### 10.13 更換頭像
 ana opens 「更換頭像」 on alpha's details, chooses 火箭 on 深藍, then uploads the PNG of 3.20.
-Expect: 「CLI 圖示」 is checked at first; 「頭像已更換」; the details name Claude Code in words all the same; the picture in the details and the list,
+Expect: 「CLI 圖示」 is checked at first, no colour to choose with it; 「頭像已更換」; the details name Claude Code in words all the same; the picture in the details and the list,
 for ben there and at alpha's message from before; ben has no button, he and the administrator get 403 from the API; neither agent is told;
 after `icon: null` by the API ben's open chat shows the mark of the CLI again; the log says 「… 上傳了圖片」.
 
@@ -1808,7 +1808,7 @@ Cast: ana, ben, cho; the first administrator; a group of ana's with all three. S
 
 #### 22.1 使用者
 Expect: an account nobody signed in with, and oneself, are not found; a part of ben's address finds him; a press on the row opens the chat, the focus on
-his name, below it 「只有你們兩人和能登入主機或拿到備份的人看得到」. ana's message stands without 「已讀」; ben has the chat in his list, 1 unread; once he opens it,
+his name, below it his address and 「只有你們兩人和能登入主機或拿到備份的人看得到」. ana's message stands without 「已讀」; ben has the chat in his list, 1 unread; once he opens it,
 「已讀」 stands below the message by itself; his answer arrives by itself.
 
 #### 22.2 「私訊」 in a group's data

@@ -56,7 +56,7 @@ test('a photo of a phone leaves as a small upright square, without the place it 
   await expect(cutter(page).getByRole('heading', { name: '調整圖片' })).toBeVisible()
   // The preview in the two sizes of the page, on the tile's own rounded corners.
   const tiles = cutter(page).locator('.tiles canvas')
-  expect(await tiles.evaluateAll((all) => all.map((one) => [one.getBoundingClientRect().width, parseFloat(getComputedStyle(one).borderRadius).toFixed(1)]))).toEqual([[46, '14.0'], [36, '10.9']])
+  expect(await tiles.evaluateAll((all) => all.map((one) => [one.getBoundingClientRect().width, getComputedStyle(one).borderRadius]))).toEqual([[46, '30.4%'], [36, '30.4%']])
   expect(await colors(tiles.first())).toEqual(['red', 'green', 'blue', 'yellow'])
   await cutter(page).getByRole('button', { name: '儲存' }).click()
   await expect(page.getByText('圖片已更換')).toBeVisible()

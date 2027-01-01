@@ -181,7 +181,7 @@ agents, people are people.
   (decision; section 13), on one of four tile colours of the palette. Set when creating the group, or later by who may change it
   ("The people of a group"). It is for people: no tool sets, returns or mentions it.
 - **Avatar of an agent (decision):** the mark of its CLI (the start), one of the same drawings on a tile colour, or a picture (section 13).
-  Its own user alone sets it, an administrator neither, also for a public agent and one without a session; it stays through a removal and a
+  A tile colour can be chosen only with a drawing. Its own user alone sets it, an administrator neither, also for a public agent and one without a session; it stays through a removal and a
   return. Seen by whoever sees the agent, at its old messages too; to everybody else the mark of its CLI. No agent sets it or is told of it.
   Which CLI it is stays in the accessible name and, as text, in the agent's details.
 - **Alias:** the agent's user, or an admin who sees it, gives one to an agent with a session; one for everybody and in all its groups. It is

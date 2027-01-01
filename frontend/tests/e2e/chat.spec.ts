@@ -573,7 +573,8 @@ test.describe('as somebody who is no admin', () => {
     const row = (name: string) => pane.getByRole('listitem').filter({ hasText: name })
     // lin's agents: only the offline one can be kicked by chen, and none written to in private.
     await expect.poll(() => Promise.all(['claude-後端', 'codex-測試', 'claude-文件'].map((name) => offered(page, name)))).toEqual([['在群組裡傳訊息給 claude-後端'], ['在群組裡傳訊息給 codex-測試'], ['把 claude-文件 踢出']])
-    await expect(pane.getByRole('link', { name: /^私訊/ })).toHaveText(['私訊'])
+    // Two: lin the person, and the own agent.
+    await expect(pane.getByRole('link', { name: /^私訊/ })).toHaveText(['私訊', '私訊'])
     await expect(row('agy-前端').getByRole('link', { name: '私訊 agy-前端' })).toBeVisible()
     // chen's own agent, wrongly approved into this group and still running.
     await mock.do('setPresence', 'agy-前端', 'listening')

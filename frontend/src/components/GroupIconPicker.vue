@@ -35,6 +35,8 @@ const icons = computed(() => [
   ...GROUP_ICONS.map((value) => ({ value, label: tCode('groupIcon.icon', value) ?? value })),
   ...(props.picture ? [{ value: OWN, label: t('groupIcon.picture.own') }] : []),
 ])
+/** The mark of a CLI has its own colour and a picture covers the tile: for an agent there is none to choose then. Of a group it is kept. */
+const fixed = computed(() => !!props.brand && (icon.value === null || icon.value === OWN))
 const colors = computed(() => GROUP_COLORS.map((value) => ({ value, label: tCode('groupIcon.colors', value) ?? value })))
 
 const file = ref<HTMLInputElement>()
@@ -75,10 +77,10 @@ const use = async () => props.take(await cut(source.value!, view.value))
       <AppIcon name="picture" :size="20" />{{ reading ? t('common.loading') : t('groupIcon.picture.upload') }}
     </button>
     <p class="error small" role="alert">{{ refused === 'file' ? t('errors.INVALID_PICTURE') : refused ? t('groupIcon.picture.altered') : '' }}</p>
-    <div class="choices" role="radiogroup" :aria-label="t('groupIcon.color')">
-      <span v-for="item in colors" :key="item.value" class="choice" :class="{ on: item.value === color }" role="none" :title="item.label">
-        <input v-model="color" type="radio" :name="`${id}-color`" :value="item.value" :aria-label="item.label" />
-        <span class="swatch" :style="tileStyle(item.value)"><AppIcon v-if="item.value === color" name="check" :size="20" :weight="2.6" /></span>
+    <div class="choices" :class="{ fixed }" role="radiogroup" :aria-label="t('groupIcon.color')" :aria-disabled="fixed || undefined">
+      <span v-for="item in colors" :key="item.value" class="choice" :class="{ on: !fixed && item.value === color }" role="none" :title="item.label">
+        <input v-model="color" type="radio" :name="`${id}-color`" :value="item.value" :aria-label="item.label" :disabled="fixed" />
+        <span class="swatch" :style="tileStyle(item.value)"><AppIcon v-if="!fixed && item.value === color" name="check" :size="20" :weight="2.6" /></span>
       </span>
     </div>
     <div class="choices" role="radiogroup" :aria-label="t('groupIcon.label')">
@@ -149,6 +151,13 @@ const use = async () => props.take(await cut(source.value!, view.value))
 }
 .choice:hover {
   background: var(--tint);
+}
+.choices.fixed {
+  opacity: 0.35;
+}
+.choices.fixed :is(.choice, input) {
+  background: none;
+  cursor: not-allowed;
 }
 /* The frame, not a colour of the tile, says what is chosen. */
 .choice.on {

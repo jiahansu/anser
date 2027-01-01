@@ -122,7 +122,8 @@ export function uneven(): string[] {
       // The whole width, but for the edge a list gives its entries. What loads more of a conversation is in its middle.
       const edge = place.closest('.entries') ? 0.5 * rem + 1 : 1
       const squares = line.every(icon) && rects.every((rect) => near(rect.width, 2.75 * rem))
-      if (line[0]!.closest('.older') ? !near(before, after) : squares ? after > edge || before < -1 : before > edge || after > edge || !near(before, after))
+      // What belongs to one row of a list is as wide below a long name as beside a short one.
+      if (line.every((el) => el.closest('.does')) ? !near(after, 0) || before < -1 : line[0]!.closest('.older') ? !near(before, after) : squares ? after > edge || before < -1 : before > edge || after > edge || !near(before, after))
         found.add(`${line.map(name).join(', ')} alone on the line, ${Math.round(before)} px from the left and ${Math.round(after)} px from the right`)
     }
   }

@@ -60,10 +60,10 @@ test('a name that cannot be used is refused beside its field, and what was typed
   await page.keyboard.press('Enter')
   await expect(info(page).getByRole('alert')).toHaveText('請輸入群組名稱。')
   await expect(field(page)).toBeFocused()
-  await field(page).fill('「"測試"」')
+  await field(page).fill('測\u200b試')
   await info(page).getByRole('button', { name: '儲存' }).click()
-  await expect(info(page).getByRole('alert')).toContainText('這個名稱不能用')
-  await expect(field(page)).toHaveValue('「"測試"」')
+  await expect(info(page).getByRole('alert')).toContainText('名稱裡有看不見的字元')
+  await expect(field(page)).toHaveValue('測\u200b試')
   await expect(field(page)).toBeFocused()
 })
 

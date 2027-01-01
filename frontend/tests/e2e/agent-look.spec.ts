@@ -27,8 +27,14 @@ test('an icon, a picture, and back to the mark of the CLI', async ({ page, mock 
   await expect(dialog(page).getByRole('radio', { name: 'CLI 圖示' })).toBeChecked()
   // Round, as the agent itself, and nothing in it is read beside the name of the choice.
   expect(await dialog(page).locator('.choice .avatar').evaluateAll((all) => all.every((one) => getComputedStyle(one).borderRadius === '50%' && one.getAttribute('aria-hidden') === 'true'))).toBe(true)
-  await dialog(page).getByTitle('深藍').click()
+  // The mark has its own colour.
+  const navy = dialog(page).getByRole('radio', { name: '深藍' })
+  await expect(navy).toBeDisabled()
+  await expect(dialog(page).getByRole('radiogroup', { name: '顏色' }).locator('.on')).toHaveCount(0)
   await dialog(page).getByTitle('火箭').click()
+  await expect(dialog(page).getByRole('radio', { name: '淺灰藍' })).toBeChecked()
+  await dialog(page).getByTitle('深藍').click()
+  await expect(navy).toBeChecked()
   await save(page)
   await expect(page.getByText('頭像已更換')).toBeVisible()
   await expect(shown.locator('path')).toHaveCount(1)
@@ -46,6 +52,7 @@ test('an icon, a picture, and back to the mark of the CLI', async ({ page, mock 
 
   await info(page).getByRole('button', { name: '更換頭像' }).click()
   await expect(dialog(page).getByRole('radio', { name: '上傳的圖片' })).toBeChecked()
+  await expect(navy).toBeDisabled()
   await dialog(page).getByTitle('CLI 圖示').click()
   await save(page)
   await expect(shown.locator('.mark svg')).toHaveCount(1)
