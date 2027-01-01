@@ -120,9 +120,16 @@ class NameableAgent(AgentRef):
     owner: UserRef
 
 
+class NameableGroup(GroupRef):
+    icon: str | None
+    color: str
+    picture: str | None
+
+
 class Nameable(BaseModel):
     """In a private chat. `everybody`: also whoever is in the list of people; `people` is empty then."""
 
+    groups: list[NameableGroup]
     agents: list[NameableAgent]
     people: list[UserRef]
     everybody: bool
@@ -531,6 +538,10 @@ def group_ref(group: Group) -> GroupRef:
     return GroupRef(id=group.public_id, name=group.name)
 
 
+def _sign(group: Group) -> str | None:
+    return f"/api/groups/{group.public_id}/pictures/{group.picture}" if group.picture else None
+
+
 def agent_ref(agent: Agent, look: Look | None, name: str | None = None) -> AgentRef:
     """`look`: from `looks`, or `_look` of an agent that the viewer sees. `name`: the one in the group, or when the message was
     sent."""
@@ -556,6 +567,9 @@ async def nameable(session: AsyncSession, viewer: User, other: User | Agent) -> 
     found = await mentions.beside(session, viewer.id, other)
     worn = await looks(session, viewer, [one.agent for one in found.agents])
     return Nameable(
+        groups=[
+            NameableGroup(**dict(group_ref(one)), icon=one.icon, color=one.color, picture=_sign(one)) for one in found.groups
+        ],
         agents=[
             NameableAgent(
                 **dict(agent_ref(one.agent, worn.get(one.agent.id), one.name)), own_name=one.own_name, owner=user_ref(one.owner)
@@ -959,7 +973,7 @@ class Activity:
             "owner": user_ref(view.owner) if view.owner else None,
             "icon": g.icon,
             "color": g.color,
-            "picture": f"/api/groups/{g.public_id}/pictures/{g.picture}" if g.picture else None,
+            "picture": _sign(g),
             "paused": g.paused_at is not None,
             "paused_at": g.paused_at,
             "paused_by": user_ref(view.paused_by) if view.paused_by and g.paused_at else None,

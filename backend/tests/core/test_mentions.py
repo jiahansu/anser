@@ -11,7 +11,7 @@ import pytest
 from app.errors import Code
 from app.mcp_server import results
 from app.models import Agent, Group, Message, User
-from app.services import attachments, files, group_people, history, members, mentions, messages, reads
+from app.services import attachments, files, group_people, groups, history, members, mentions, messages, reads
 from app.services.identity import Caller
 from tests.support import TestAgent, World, refused
 
@@ -221,6 +221,47 @@ async def test_in_private_who_is_in_a_group_of_both(world: World, ann: User, bob
     await world.do(group_people.remove, ann.id, group.public_id, cat.id)
     assert await offered(world, ann, bob) == (["a", "bobs"], [], False)
     assert called(await world.do(lambda session: session.get_one(Message, sent.id))) == called(sent)
+
+
+async def test_in_private_the_groups_of_both_too(world: World, ann: User, bob: User, group: Group, a: TestAgent) -> None:
+    """A group is a name there and no more; in a group none can be called."""
+
+    async def listed(user: User, other: User | TestAgent) -> list[str]:
+        async def ask(session: Any) -> list[str]:
+            partner = other if isinstance(other, User) else await session.get_one(Agent, other.id)
+            return [one.public_id for one in (await mentions.beside(session, user.id, partner)).groups]
+
+        return await world.do(ask)
+
+    hers, his = await world.group(ann, "Hers", private=True), await world.group(bob, "His", private=True)
+    cat = await world.user("cat", signed_in=True)
+    open_to_all = await world.group(cat, "a")
+    assert await listed(ann, bob) == [group.public_id] == await listed(bob, ann)
+    assert await listed(ann, a) == [group.public_id]
+    await say(world, bob, open_to_all, "hello")
+    assert await listed(ann, bob) == [open_to_all.public_id, group.public_id]
+
+    text = f"@{group.name} @Hers @His @a and @a"
+    refs = [group.public_id, hers.public_id, his.public_id, open_to_all.public_id, a.public_id]
+    named = [("group", group.public_id, group.name), ("group", open_to_all.public_id, "a"), ("agent", a.public_id, "a")]
+    sent = await world.do(messages.send_to_person, ann.id, bob.id, text, names=refs)
+    assert called(sent) == named
+    turned = await world.do(messages.send_to_person, ann.id, bob.id, text, names=[a.public_id, open_to_all.public_id])
+    assert [one[0] for one in called(turned)] == ["agent", "group"]
+    # Nothing of it reaches the group, and who has the chat reads on what stood there.
+    assert await world.drain(a) == [] and await world.do(reads.mentions, bob.id) == {}
+    await world.do(groups.rename, cat.id, open_to_all.public_id, "b")
+    await world.do(group_people.remove, ann.id, group.public_id, bob.id)
+    assert called(await world.do(lambda session: session.get_one(Message, sent.id))) == named
+    assert await listed(ann, bob) == [open_to_all.public_id]
+
+    to_it = await world.do(messages.send_directly, ann.id, a.public_id, f"@{group.name}", names=[group.public_id])
+    assert called(to_it) == named[:1]
+    [item] = await world.drain(a)
+    assert (item.text, item.mentions) == (f"@{group.name}", None)
+    assert (await say(world, ann, group, f"@{group.name} @a", group.public_id, a.public_id)).mentions == [
+        {"type": "agent", "id": a.public_id, "name": "a"}
+    ]
 
 
 async def test_an_agent_is_not_told_who_is_called_in_private(

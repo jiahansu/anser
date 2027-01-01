@@ -128,10 +128,10 @@ async function learn(): Promise<void> {
 }
 const who = computed<Nameable | null>(() => {
   const { group } = props
-  return group ? { agents: group.members, people: (!group.public && group.people) || [], everybody: group.public } : beside.value
+  return group ? { groups: [], agents: group.members, people: (!group.public && group.people) || [], everybody: group.public } : beside.value
 })
 /** As far as the page knows who can be called. */
-const known = computed(() => [...(who.value?.agents ?? []), ...(who.value?.everybody ? [...(directory.people ?? []), ...directory.met.values()] : (who.value?.people ?? []))].map(({ name }) => name))
+const known = computed(() => [...(who.value?.groups ?? []), ...(who.value?.agents ?? []), ...(who.value?.everybody ? [...(directory.people ?? []), ...directory.met.values()] : (who.value?.people ?? []))].map(({ name }) => name))
 /** The list of people is not all of them. */
 const more = computed(() => !!who.value?.everybody && (directory.people?.length ?? 0) >= MOST)
 function look(): void {

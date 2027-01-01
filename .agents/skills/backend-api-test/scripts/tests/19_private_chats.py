@@ -225,26 +225,36 @@ def t19_8() -> str:
     shared = mcp.new_group(ann(), "m19-shared", private=True)["id"]
     ann().do("POST", f"/groups/{shared}/people", {"email": cat().email}, 204)
     both, second = mcp.member(ann(), shared, "both-19"), mcp.member(cat(), shared, "second-19")
-    hidden = mcp.member(cat(), mcp.new_group(cat(), "m19-hers", private=True)["id"], "hidden-19")
+    hers = mcp.new_group(cat(), "m19-hers", private=True)
+    hidden = mcp.member(cat(), hers["id"], "hidden-19")
     for agent in (both, second):
         mcp.drain(agent)
     where = f"/people/{cat().id}/direct"
     offered = ann().get(f"{where}/names")
     listed = {one["id"]: one["name"] for one in offered["agents"]}
     eq((listed.get(both.id), listed.get(second.id)), ("both-19", "second-19"), "the agents of the group of both")
-    expect(hidden.id not in listed and "hidden-19" not in json.dumps(offered), "not of a group that she does not see")
+    expect(not any(word in json.dumps(offered) for word in (hidden.id, "hidden-19", hers["id"])), "nothing of a group that she does not see")
+    group = next(one for one in offered["groups"] if one["id"] == shared)
+    called = group["name"]
+    eq((set(group), group["picture"]), ({"id", "name", "icon", "color", "picture"}, None), "the group of both, with its look")
     expect(not {ann().id, cat().id} & {one["id"] for one in offered["people"]}, "neither of the two")
-    text = "19.8 ask @both-19, not @hidden-19"
-    sent = ann().do("POST", where, {"text": text, "mentions": [both.id, hidden.id, "a-22222222"]}, 201)
-    named = [{"type": "agent", "id": both.id, "name": "both-19"}]
+    text = f"19.8 ask @both-19 in @{called}, not @hidden-19 in @{hers['name']}"
+    newest = ann().get(f"/groups/{shared}/messages")["items"][0]["id"]
+    sent = ann().do("POST", where, {"text": text, "mentions": [both.id, shared, hidden.id, hers["id"], "a-22222222"]}, 201)
+    named = [{"type": "agent", "id": both.id, "name": "both-19"}, {"type": "group", "id": shared, "name": called}]
     eq(sent["mentions"], named, "who is hidden is left out like nobody")
     eq(cat().get(f"/people/{ann().id}/direct")["items"][0]["mentions"], named, "the other one reads it marked")
+    eq(ann().get(f"/groups/{shared}/messages")["items"][0]["id"], newest, "the group that is called gets nothing")
+    inside = ann().do("POST", f"/groups/{shared}/messages", {"text": f"19.8 here @{called}", "mentions": [shared]}, 201)
+    eq(inside["mentions"], [], "in a group no group is called")
+    for agent in (both, second):
+        mcp.drain(agent)
     refused = ann().refused("POST", where, {"text": text, "mentions": [both.id] * 21}, 422, "INVALID_INPUT")
     eq((refused["field"], refused["limit"]), ("mentions", 20), "more than twenty")
     ann().refused("GET", f"/people/{uuid.uuid4()}/direct/names", None, 404, "USER_NOT_FOUND")
 
     offered = ann().get(f"/agents/{both.id}/direct/names")
-    eq([one["id"] for one in offered["agents"]], [second.id], "with an agent: the others of its group")
+    eq([one["id"] for one in offered["groups"] + offered["agents"]], [shared, second.id], "with an agent: its group and the others there")
     eq(([one["id"] for one in offered["people"]], offered["everybody"]), ([cat().id], False), "and the people")
     eq((offered["agents"][0]["owner"]["email"], offered["agents"][0]["brand"]), (cat().email, "claude-code"), "whose it is")
     text = "19.8 what does @second-19 say, and @Ann Seven?"
@@ -253,7 +263,7 @@ def t19_8() -> str:
     [got] = both.ok("check_messages")["messages"]
     eq((got["text"], got.get("mentions")), (text, None), "the agent reads the words, and no field")
     eq(second.ok("check_messages")["status"], "nothing", "nobody else gets it")
-    return "@name in a private chat: those of the groups of both, worked out by the hub; the agent gets no field, and nobody is told"
+    return "@name in a private chat: the groups of both and who is there, worked out by the hub; the agent gets no field, and nobody is told"
 
 
 STEPS = [

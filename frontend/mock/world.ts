@@ -1263,15 +1263,18 @@ export class World {
     const everybody = groups.some((group) => group.public)
     const people = this.users.filter((user) => !everybody && user.status === 'active' && user.id !== me && user.id !== other && groups.some((group) => group.people.has(user.id)))
     return {
+      groups: groups.map(({ id, name, icon, color, picture }) => ({ id, name, icon, color, picture: picture ? `/api/groups/${id}/pictures/${pictureName(picture)}` : null })),
       agents: agents.map(({ agent: id, called }) => ({ ...this.agentRef(id), look: this.#look(this.agent(id), me), name: called ?? this.agent(id).name, own_name: null, owner: this.userRef(this.agent(id).owner) })),
       people: people.map(({ id }) => this.userRef(id)),
       everybody,
     }
   }
-  #called({ agents, people, everybody }: Nameable, ids: string[], text: string): Mention[] {
+  #called({ groups, agents, people, everybody }: Nameable, ids: string[], text: string): Mention[] {
     const called = (id: string): Mention[] => {
       const agent = agents.find((one) => one.id === id)
       const user = people.find((one) => one.id === id) ?? (everybody && this.users.some((one) => one.id === id && one.last_login_at) ? this.userRef(id) : undefined)
+      const group = groups.find((one) => one.id === id)
+      if (group) return [{ type: 'group', id, name: group.name }]
       return agent ? [{ type: 'agent', id, name: agent.name }] : user ? [{ type: 'user', id, name: user.name }] : []
     }
     return ids.flatMap(called).filter(({ name }) => said(text, name) >= 0)

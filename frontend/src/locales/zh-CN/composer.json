@@ -27,7 +27,7 @@
       "one": "已发给 {name}"
     },
     "mention": {
-      "aria": "可以提到的 agent 和用户",
+      "aria": "可以提到的名字",
       "found": "{n} 个符合，用上下键选择，按 Enter 放进消息"
     },
     "files": {

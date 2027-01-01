@@ -281,9 +281,14 @@ async def send_letters_by_user(
 
 
 async def _calling(
-    session: AsyncSession, letters: Sequence[Letter], people: ColumnElement[bool], agents: Mapping[str, str], names: Sequence[str]
+    session: AsyncSession,
+    letters: Sequence[Letter],
+    people: ColumnElement[bool],
+    agents: Mapping[str, str],
+    names: Sequence[str],
+    groups: Mapping[str, str] | None = None,
 ) -> list[Letter]:
-    first = replace(letters[0], mentions=await mentions.named(session, people, agents, letters[0].text, names))
+    first = replace(letters[0], mentions=await mentions.named(session, people, agents, letters[0].text, names, groups=groups))
     return [first, *letters[1:]]
 
 
@@ -293,7 +298,8 @@ async def _calling_beside(
     if not names:
         return letters
     found = await mentions.beside(session, user_id, other)
-    return await _calling(session, letters, found.people, {one.agent.public_id: one.name for one in found.agents}, names)
+    agents = {one.agent.public_id: one.name for one in found.agents}
+    return await _calling(session, letters, found.people, agents, names, {one.public_id: one.name for one in found.groups})
 
 
 def _answering(letters: Sequence[Letter], reply_to: UUID | None) -> Sequence[Letter]:

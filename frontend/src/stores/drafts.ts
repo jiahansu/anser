@@ -35,7 +35,7 @@ function isQuoted(value: unknown): value is QuotedOut {
   return [quoted?.id, quoted?.kind, quoted?.text, quoted?.sender?.name].every((part) => typeof part === 'string')
 }
 
-const mentionsOf = (value: unknown) => (Array.isArray(value) ? value.filter((one: Partial<Mention> | null): one is Mention => (one?.type === 'agent' || one?.type === 'user') && typeof one.id === 'string' && typeof one.name === 'string') : [])
+const mentionsOf = (value: unknown) => (Array.isArray(value) ? value.filter((one: Partial<Mention> | null): one is Mention => !!one && ['agent', 'user', 'group'].includes(one.type ?? '') && typeof one.id === 'string' && typeof one.name === 'string') : [])
 const namesOf = (value: unknown) => (Array.isArray(value) ? value.filter((name) => typeof name === 'string') : [])
 
 /**

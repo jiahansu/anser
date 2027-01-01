@@ -14,7 +14,7 @@ it('marks the first one, whoever comes before it, and keeps one that was chosen'
   const seen = (Element.prototype.scrollIntoView = vi.fn())
   const directory = useDirectory()
   directory.people = []
-  const who = { agents: [agent('software-dev'), agent('zwa')], people: [], everybody: true }
+  const who = { groups: [], agents: [agent('software-dev'), agent('zwa')], people: [], everybody: true }
   const list = ref<{ move: (step: number) => void }>()
   const root = document.createElement('div')
   createApp(() => h(MentionList, { ref: list, id: 'l', who, query: 'wa', making: false })).use(i18n).mount(root)

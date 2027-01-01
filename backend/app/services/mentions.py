@@ -1,8 +1,8 @@
 """Who is called by name in what a person writes in a group (section 4): `@name`, picked on the page among those of the group.
 It says whom the words are about; who gets them and who is woken is decided without it.
 
-Kept with the message as they were called then: an agent `{type, id, name}` by its public id, a person `{type, id, name,
-email}` by the account's.
+Kept with the message as they were called then: an agent or a group `{type, id, name}` by its public id, a person `{type, id,
+name, email}` by the account's. A group only in a private chat; the name is all it gets.
 """
 
 import json
@@ -20,6 +20,7 @@ from app.models import ActorType, Agent, Audience, Group, Membership, MemberStat
 from app.services import access
 
 MAX_MENTIONS = 20
+GROUP = "group"  # `type`, beside those of `ActorType`
 # From here on scripts are written without blanks: "@Ann看一下" names Ann, "@Annabel" does not.
 _UNSPACED = "\u2e80"
 _UUID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
@@ -55,16 +56,18 @@ class NamedAgent:
 
 @dataclass(frozen=True, slots=True)
 class Beside:
-    """Who can be called by name in a private chat: what `@` offers in every group that the writer sees and the other one is in,
-    without these two."""
+    """Who can be called by name in a private chat: every group that the writer sees and the other one is in, and what `@` offers
+    there, without these two."""
 
+    groups: Sequence[Group]
     agents: list[NamedAgent]
     people: ColumnElement[bool]  # of a user
     everybody: bool  # one of the groups is public: the list of people
 
 
 async def beside(session: AsyncSession, user_id: UUID, other: User | Agent) -> Beside:
-    groups = (await session.scalars(select(Group).where(access.shared_with(access.Person(user_id), other)))).all()
+    shared = select(Group).where(access.shared_with(access.Person(user_id), other)).order_by(func.lower(Group.name), Group.id)
+    groups = (await session.scalars(shared)).all()
     query = (
         select(Agent, User, Membership.name, Membership.own_name)
         .join(Membership, Membership.agent_id == Agent.id)
@@ -81,7 +84,7 @@ async def beside(session: AsyncSession, user_id: UUID, other: User | Agent) -> B
     for agent, owner, name, own_name in (await session.execute(query)) if groups else ():
         agents.setdefault(agent.id, NamedAgent(agent, owner, name, own_name))
     people = and_(access.named_in(*groups), User.id.not_in((user_id, other.id)))
-    return Beside(list(agents.values()), people, any(group.public for group in groups))
+    return Beside(groups, list(agents.values()), people, any(group.public for group in groups))
 
 
 async def people_beside(session: AsyncSession, found: Beside) -> list[User]:
@@ -92,11 +95,17 @@ async def people_beside(session: AsyncSession, found: Beside) -> list[User]:
 
 
 async def named(
-    session: AsyncSession, people: ColumnElement[bool], agents: Mapping[str, str], text: str, refs: Sequence[str]
+    session: AsyncSession,
+    people: ColumnElement[bool],
+    agents: Mapping[str, str],
+    text: str,
+    refs: Sequence[str],
+    *,
+    groups: Mapping[str, str] | None = None,
 ) -> list[dict[str, Any]] | None:
     """Of the ids that the page sent those that can be called here and whose name the text still says, each as often as it says
     it. The others are left out without a word: somebody may have left or have another name since the page was drawn. `people`:
-    of a user. `agents`: their names here, by public id."""
+    of a user. `agents` and `groups`: their names here, by public id."""
     if len(refs) > MAX_MENTIONS:
         raise DomainError(
             Code.INVALID_INPUT, f"A message names at most {MAX_MENTIONS} with @.", field="mentions", limit=MAX_MENTIONS
@@ -108,6 +117,8 @@ async def named(
     for ref in refs:
         if ref in agents:
             one = {"type": ActorType.AGENT, "id": ref, "name": agents[ref]}
+        elif groups and ref in groups:
+            one = {"type": GROUP, "id": ref, "name": groups[ref]}
         elif user := users.get(ref.lower()):
             one = {"type": ActorType.USER, "id": str(user.id), "name": user.display_name, "email": user.email}
         else:

@@ -839,7 +839,7 @@ export default {
         await openGroup(page);
         await Promise.all([mine.drain(), theirs.drain()]);
         const text = composer(page).getByLabel("訊息內容");
-        const names = page.getByRole("listbox", { name: "可以提到的 agent 和使用者" });
+        const names = page.getByRole("listbox", { name: "可以提到的名字" });
         await text.click();
         await text.pressSequentially(`請 @${theirs.name.slice(0, 3)}`);
         await expect(names.getByRole("option").first()).toContainText(theirs.name);

@@ -161,10 +161,17 @@ export interface AgentRef {
 }
 /** Who can be called by name in a private chat. */
 export interface Nameable {
+  /** What `GroupOut` says of each. */
+  groups: NameableGroup[]
   agents: NameableAgent[]
   people: UserRef[]
   /** Also whoever is in the list of people; `people` is empty then. */
   everybody: boolean
+}
+export interface NameableGroup extends GroupRef {
+  icon: string | null
+  color: string
+  picture: string | null
 }
 export interface NameableAgent extends AgentRef {
   own_name: string | null
@@ -400,13 +407,14 @@ export interface MessageOut {
   file: FileOut | null
   /** The message of the same conversation that this one answers. */
   reply_to: QuotedOut | null
-  /** Who is called by name in what a person wrote in a group, in the order of the text: `lib/mentions.ts`. */
+  /** Who is called by name in what a person wrote, in the order of the text: `lib/mentions.ts`. */
   mentions: Mention[]
 }
 
 /** `name`: as they were called then, and as `text` says it behind an `@`. */
 export interface Mention {
-  type: 'agent' | 'user'
+  /** `group`: in private chats alone. */
+  type: 'agent' | 'user' | 'group'
   id: string
   name: string
 }

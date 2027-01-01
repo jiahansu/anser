@@ -1,8 +1,8 @@
 <script setup lang="ts">
-/** Who can be called by name, by what is typed behind the `@`: agents and people. Stands over the
-    message box, which keeps the focus and the keys (MessageComposer.vue). */
+/** Who can be called by name, by what is typed behind the `@`: agents and people, in a private chat groups
+    too. Stands over the message box, which keeps the focus and the keys (MessageComposer.vue). */
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
-import type { Mention, Nameable, NameableAgent, UserRef } from '../api/types.ts'
+import type { Mention, Nameable, NameableAgent, NameableGroup, UserRef } from '../api/types.ts'
 import { byName, t } from '../i18n/index.ts'
 import { announce } from '../lib/a11y.ts'
 import { whose } from '../lib/format.ts'
@@ -26,13 +26,16 @@ const { people: everybody } = usePeople(() => (props.who.everybody ? needle.valu
 watch(() => props.who.everybody, (all) => all && !directory.people && void directory.loadPeople().catch(() => {}), { immediate: true })
 
 interface Row extends Mention {
+  group?: NameableGroup
   agent?: NameableAgent
   user?: UserRef
 }
 const found = computed<Row[]>(() => {
+  const groups = [...props.who.groups].sort((a, b) => byName(a.name, b.name))
   const agents = [...props.who.agents].sort((a, b) => Number(!!b.is_lead) - Number(!!a.is_lead) || byName(a.name, b.name))
   const people = [...(props.who.everybody ? everybody.value : props.who.people)].sort((a, b) => byName(a.name, b.name))
   const rows: (Row & { texts: string[] })[] = [
+    ...groups.map((group) => ({ type: 'group' as const, id: group.id, name: group.name, group, texts: [group.name] })),
     ...agents.map((agent) => ({ type: 'agent' as const, id: agent.id, name: agent.name, agent, texts: [agent.name, agent.own_name ?? ''] })),
     ...people.filter(({ id }) => id !== session.me?.id).map((user) => ({ type: 'user' as const, id: user.id, name: user.name, user, texts: [user.name, user.email] })),
   ]
@@ -88,10 +91,11 @@ defineExpose({ size: computed(() => rows.value.length), activeId: computed(() =>
   <ul v-show="rows.length" :id="id" ref="list" class="names" role="listbox" :aria-label="t('composer.mention.aria')" :style="{ '--room': room }">
     <!-- The box keeps the focus, and a phone its keyboard. -->
     <li v-for="(row, k) in rows" :id="rowId(k)" :key="row.type + row.id" role="option" :aria-selected="k === active" @mousedown.prevent @click="pick(row)">
-      <AppAvatar v-if="row.agent" :brand="row.agent.brand" :worn="row.agent.look" :size="32" />
+      <AppAvatar v-if="row.group" :group="row.group" :size="32" />
+      <AppAvatar v-else-if="row.agent" :brand="row.agent.brand" :worn="row.agent.look" :size="32" />
       <AppAvatar v-else :user="row.user!" :size="32" />
       <span class="who"
-        ><strong class="clip">{{ row.name }}</strong><span class="small sub clip">{{ row.agent ? whose(row.agent.owner, session.me?.id) : row.user!.email }}</span></span
+        ><strong class="clip">{{ row.name }}</strong><span class="small sub clip">{{ row.group ? t('common.label.group') : row.agent ? whose(row.agent.owner, session.me?.id) : row.user!.email }}</span></span
       >
     </li>
   </ul>

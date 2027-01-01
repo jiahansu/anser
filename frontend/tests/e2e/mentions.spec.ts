@@ -4,7 +4,7 @@ import { API, bubble, composer, expect, list, main, type Mock, test } from './ap
 import { called, CALL, together } from './screens/mentions.ts'
 
 const field = (page: Page) => main(page).getByLabel('訊息內容', { exact: true })
-const names = (page: Page) => page.getByRole('listbox', { name: '可以提到的 agent 和使用者' })
+const names = (page: Page) => page.getByRole('listbox', { name: '可以提到的名字' })
 const option = (page: Page, name: string | RegExp) => names(page).getByRole('option', { name })
 const chosen = (page: Page) => names(page).getByRole('option', { selected: true })
 const send = (page: Page) => composer(page).getByRole('button', { name: '廣播' }).click()
@@ -196,6 +196,37 @@ test('in a private chat: who is in a group of both, and of them who was picked',
   await expect(bubble(page, '問過').locator('.name')).toHaveText(['@wu', '@codex-測試'])
 })
 
+test('in a private chat the groups of both stand first; one that is called like an agent is told apart', async ({ page, mock }) => {
+  const path = await together(mock)
+  const [hers, agent, lin] = [await mock.group('API v2 遷移'), await mock.agent('codex-測試'), await mock.user('lin@example.com')]
+  await page.goto(path)
+  await field(page).pressSequentially('@')
+  await expect(names(page).getByRole('option').first()).toContainText('群組')
+  await expect(option(page, 'API v2 遷移 群組')).toHaveCount(1)
+  // One that the other is not in.
+  await expect(option(page, '資料標註 群組')).toHaveCount(0)
+  await field(page).pressSequentially('api')
+  await option(page, 'API v2 遷移 群組').click()
+  await expect(field(page)).toHaveValue('@API v2 遷移 ')
+  await mock.do('setAlias', lin!.id, agent.id, 'API v2 遷移')
+  await field(page).pressSequentially('裡的 @api')
+  await expect(names(page).getByRole('option')).toHaveCount(2)
+  await option(page, /^Codex/).click()
+  await field(page).pressSequentially('說好了')
+  const request = page.waitForRequest((one) => one.method() === 'POST' && one.url().endsWith('/direct'))
+  await composer(page).getByRole('button', { name: '傳送' }).click()
+  expect((await request).postDataJSON().mentions).toEqual([hers.id, agent.id])
+  const marks = bubble(page, '說好了').locator('.name')
+  await expect(marks).toHaveText(['@API v2 遷移', '@API v2 遷移'])
+  await expect(marks.and(page.locator('mark'))).toHaveCount(0)
+
+  // In the group itself there is none to call.
+  await page.goto(`/g/${API}`)
+  await field(page).pressSequentially('@')
+  await expect(names(page)).toBeVisible()
+  await expect(names(page).getByText('群組', { exact: true })).toHaveCount(0)
+})
+
 test('in a private chat with an agent too, and without a group of both there is no list', async ({ page, mock }) => {
   await together(mock)
   const agent = await mock.agent('codex-測試')
@@ -207,7 +238,7 @@ test('in a private chat with an agent too, and without a group of both there is 
   await page.goto(`/p/${id}`)
   const asked = page.waitForResponse((one) => one.url().endsWith('/direct/names'))
   await field(page).pressSequentially('@')
-  expect(await (await asked).json()).toEqual({ agents: [], people: [], everybody: false })
+  expect(await (await asked).json()).toEqual({ groups: [], agents: [], people: [], everybody: false })
   await expect(names(page)).toBeHidden()
 })
 

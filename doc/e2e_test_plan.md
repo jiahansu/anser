@@ -1828,7 +1828,8 @@ Expect: cho, a new account, sees no dialog. dora, whose account has seen 1.1.0: 
 closes nothing; the cross does, and it does not come again, in another browser neither.
 
 #### 22.7 「@」 in a private chat
-An agent of ana's in the group of all three, one in a group of hers alone. In the chat with ben: `@`. Expect: cho and the first agent, not ana, ben or the other agent; a press on
+An agent of ana's in the group of all three, one in a group of hers alone. In the chat with ben: `@`. Expect: that group first, with 「群組」 below its name, cho and the first agent, not ana, ben, the other agent or its
+group; the group picked and sent is marked for both, and has no new message; a press on
 cho, sent: her name is marked for ana and for ben, cho has nothing of it. In the chat with the agent the same; `check_messages` has the words and no `mentions`.
 
 ## 7 Behind the product

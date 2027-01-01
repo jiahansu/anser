@@ -195,16 +195,18 @@ export default {
     },
     {
       id: "22.7",
-      name: "「@」 in a private chat: the list has those of the groups of both, the name is marked for both, and who is called hears nothing",
+      name: "「@」 in a private chat: the list has the groups of both and who is in them, the name is marked for both, and who is called hears nothing",
       async fn(page) {
-        const names = page.getByRole("listbox", { name: "可以提到的 agent 和使用者" });
+        const names = page.getByRole("listbox", { name: "可以提到的名字" });
         const open = await s.member(ana, group, `helper ${s.tag}`);
-        const apart = await s.member(ana, await s.group(ana, "Apart"), `apart ${s.tag}`);
+        const alone = await s.group(ana, "Apart");
+        const apart = await s.member(ana, alone, `apart ${s.tag}`);
         await signInAs(page, ana, `/p/${ben.id}`);
         await text(page).pressSequentially("@");
         await expect(names).toContainText(cho.email);
         await expect(names).toContainText(open.name);
-        for (const nobody of [ana.email, ben.email, apart.name]) await expect(names).not.toContainText(nobody);
+        await expect(names.getByRole("option").first().locator(".who")).toHaveText(`${group.name}群組`);
+        for (const nobody of [ana.email, ben.email, apart.name, alone.name]) await expect(names).not.toContainText(nobody);
         await names.getByRole("option", { name: new RegExp(cho.email) }).click();
         await expect(text(page)).toHaveValue(`@${cho.name} `);
         await text(page).pressSequentially(`joins us ${s.tag}`);
@@ -214,6 +216,13 @@ export default {
         await elsewhere(page, ben, `/p/${ana.id}`, async (his) => expect(bubble(his, said).locator(".name")).toHaveText(`@${cho.name}`));
         const hers = await cho.web.get("/chats");
         equal([JSON.stringify(hers).includes(said), hers.groups.filter((one) => one.mentioned).length], [false, 0], "what cho has of it");
+        const before = (await ana.web.get(`/groups/${group.id}/messages`)).items[0].id;
+        await text(page).pressSequentially("@");
+        await names.getByRole("option").first().click();
+        await text(page).pressSequentially(`is full ${s.tag}`);
+        await composer(page).locator("button.send").click();
+        await expect(bubble(page, `is full ${s.tag}`).locator(".name")).toHaveText(`@${group.name}`);
+        equal((await ana.web.get(`/groups/${group.id}/messages`)).items[0].id, before, "what the group that is called gets");
         // An agent reads the words, and no field that could turn the message to somebody else.
         await signInAs(page, ana, `/a/${open.id}`);
         await text(page).pressSequentially("@");

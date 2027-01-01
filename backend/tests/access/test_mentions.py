@@ -58,11 +58,11 @@ async def test_in_private_nobody_outside_sees_who_is_in_it(scene: Scene, browser
     assert after == before and not marked(after)
     page = await browser(scene.outsiders[who])
     answers = []
-    for one in (secret.chief.public_id, NO_AGENT, str(uuid4()), "nobody"):
-        body = {"text": f"@{secret.chief.name} look", "mentions": [one]}
+    for one in (secret.chief.public_id, secret.group.public_id, NO_AGENT, str(uuid4()), "nobody"):
+        body = {"text": f"@{secret.chief.name} @{secret.group.name} look", "mentions": [one]}
         for chat in (f"/people/{scene.ann.id}", f"/agents/{scene.served.public_id}"):
             answers.append((await page.post(f"{chat}/direct", body))["mentions"])
-    assert answers == [[]] * 8
+    assert answers == [[]] * 10
 
 
 async def test_who_is_in_it_sees_them_in_private(scene: Scene, browser: OpenBrowser) -> None:
@@ -75,3 +75,4 @@ async def test_who_is_in_it_sees_them_in_private(scene: Scene, browser: OpenBrow
         *(f"/agents/{one.public_id}" for one in (scene.served, scene.robot)),
     }
     assert secret.chief.public_id in [one["id"] for one in after[f"/people/{scene.ann.id}"]["agents"]]
+    assert secret.group.public_id in [one["id"] for one in after[f"/people/{scene.ann.id}"]["groups"]]

@@ -858,13 +858,13 @@ describe('drafts', () => {
   it('carries who was picked behind an @ along with the text, and trusts nothing it finds there', () => {
     sessionStorage.clear()
     const drafts = useDrafts()
-    const named = [{ type: 'agent' as const, id: 'a-1', name: 'one' }]
-    Object.assign(drafts.message('g:1'), { text: '@one half', named })
+    const named = [{ type: 'agent' as const, id: 'a-1', name: 'one' }, { type: 'group' as const, id: 'g-1', name: 'x' }]
+    Object.assign(drafts.message('g:1'), { text: '@one half @x', named })
     drafts.keep('user-1')
     drafts.reset()
     drafts.restore('user-1')
     expect(drafts.message('g:1').named).toEqual(named)
-    for (const found of ['x', null, {}, [null, 'a-1', { type: 'group', id: 'g-1', name: 'x' }, { type: 'user', id: 1, name: 'x' }]]) {
+    for (const found of ['x', null, {}, [null, 'a-1', { type: 'team', id: 'g-1', name: 'x' }, { type: 'user', id: 1, name: 'x' }]]) {
       sessionStorage.setItem('anser.drafts', JSON.stringify({ owner: 'user-1', messages: [['g:1', { text: 'half', to: 'all', toName: '', named: found }]] }))
       drafts.reset()
       drafts.restore('user-1')

@@ -753,7 +753,7 @@ export default {
           const text = composer(page).getByLabel("訊息內容");
           await text.tap();
           await text.pressSequentially("@");
-          const names = page.getByRole("listbox", { name: "可以提到的 agent 和使用者" });
+          const names = page.getByRole("listbox", { name: "可以提到的名字" });
           await expect(names).toBeVisible();
           const [over, box] = [await names.boundingBox(), await text.boundingBox()];
           assert(over.y >= 0 && over.y + over.height <= box.y && over.x >= 0 && over.x + over.width <= width, `the list at ${width} px`);

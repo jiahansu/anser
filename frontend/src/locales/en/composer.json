@@ -27,7 +27,7 @@
       "one": "Sent to {name}"
     },
     "mention": {
-      "aria": "Agents and people you can mention",
+      "aria": "Names you can mention",
       "found": "{n} match. Choose with the arrow keys, Enter puts it in. | {n} match. Choose with the arrow keys, Enter puts one in."
     },
     "files": {
