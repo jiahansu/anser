@@ -95,6 +95,11 @@ export function follow(before: string, after: string, picks: Mention[], known: r
   return picks.filter(({ name }, index) => !twins.has(name) || !gone.has(index) || kept.has(index))
 }
 
+/** The name that a deletion at the caret begins with, or stands in: all of it goes. Names that stand close to each other: the one on
+    the side of the key. */
+export const struck = (names: readonly Place[], caret: number, ahead: boolean): Place | undefined =>
+  names.find(({ at, end }) => (ahead ? at <= caret && caret < end : at < caret && caret <= end))
+
 /** The `@` before the caret behind which a name is being typed, and what there is of it; a name or an address may hold another `@`.
     Null: none, also in an address and in a name that stands there already, unless a longer one begins with what was typed on: one of
     `known`, or where these are not all (`more`) perhaps one that the hub has. */

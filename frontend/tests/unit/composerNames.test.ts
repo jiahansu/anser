@@ -22,6 +22,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   useSession().me = ME
   Element.prototype.scrollIntoView = vi.fn()
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
 })
 afterEach(() => {
   for (const close of open.splice(0)) close()
@@ -118,4 +119,36 @@ it('forgets the names of a private chat with a group that is lost', async () => 
   await wait(5)
   expect(it.offered()).toEqual([])
   expect(useDrafts().message('p:u-2').text).toBe('@')
+})
+
+it('takes the rest of a name after a key that could not be stopped, and only after that', async () => {
+  const it = write({ threadKey: 'g:g-1', group: among([person('u-5', 'Ann Lee')]) })
+  const name = '@Ann Lee'
+  const again = async () => {
+    await it.put('')
+    await it.put('@')
+    await it.pick(0)
+    expect(it.box.value).toBe(`${name} `)
+  }
+  /** As a phone does it: told of before, but not to be stopped. */
+  const lose = async (text: string, at: number, inputType: string, caret = text.length) => {
+    it.box.setSelectionRange(at, at)
+    it.box.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: false, inputType }))
+    await it.put(text, inputType, caret)
+  }
+  await again()
+  await lose('@Ann Lee', 9, 'deleteContentBackward')
+  expect(it.box.value).toBe(name)
+  await lose('@Ann Le', 8, 'deleteContentBackward')
+  expect(it.box.value).toBe('')
+  // From the middle, and with words behind it.
+  await again()
+  await it.put(`${name} hello`)
+  await lose('@Ann ee hello', 5, 'deleteContentForward', 5)
+  expect(it.box.value).toBe(' hello')
+  // The keyboard puts another word in its place: that is no deletion.
+  await again()
+  await it.put(name)
+  await lose('@Ann Li', 8, 'insertCompositionText')
+  expect(it.box.value).toBe('@Ann Li')
 })

@@ -761,6 +761,10 @@ export default {
           await text.pressSequentially(agent.name.slice(0, 4));
           await names.getByRole("option").filter({ hasText: agent.name }).first().tap();
           await expect(text).toBeFocused();
+          const name = composer(page).locator(".marks .called");
+          await expect(name).toHaveText(`@${agent.name}`);
+          const [at, field] = [await name.boundingBox(), await text.boundingBox()];
+          assert(at.x >= field.x && at.x + at.width <= field.x + field.width && at.y >= field.y && at.y + at.height <= field.y + field.height, `the coloured name at ${width} px`);
           await text.pressSequentially(`at ${width} ${s.tag}`);
           await composer(page).locator("button.send").tap();
           await expect(bubble(page, `at ${width} ${s.tag}`).locator(".name")).toHaveText(`@${agent.name}`);

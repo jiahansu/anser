@@ -9,20 +9,20 @@ import { announce } from '../lib/a11y.ts'
 import { useFileDrop, type Dropped } from '../lib/drop.ts'
 import { agentNote, fileSize, lengthNote, lineOf, senderName } from '../lib/format.ts'
 import { current, onLost } from '../lib/lost.ts'
-import { asking, follow, idsOf, withPick } from '../lib/mentions.ts'
+import { asking, follow, idsOf, places, struck, withPick, type Place } from '../lib/mentions.ts'
 import { MOST } from '../lib/people.ts'
 import { onTouch } from '../lib/press.ts'
 import { toast } from '../lib/toast.ts'
 import { useDirectory } from '../stores/directory.ts'
 import { useDrafts } from '../stores/drafts.ts'
 import { useOutbox, type Refused } from '../stores/outbox.ts'
-import { useSession } from '../stores/session.ts'
 import { useThreads, type ThreadKey } from '../stores/threads.ts'
 import AppIcon from './AppIcon.vue'
 import AttachmentTray from './AttachmentTray.vue'
 import FaceText from './FaceText.vue'
 import IconButton from './IconButton.vue'
 import MentionList from './MentionList.vue'
+import NameMarks from './NameMarks.vue'
 
 interface Partner {
   id: string
@@ -44,7 +44,6 @@ const namesId = useId()
 const threads = useThreads()
 const drafts = useDrafts()
 const outbox = useOutbox()
-const session = useSession()
 const draft = computed(() => drafts.message(props.threadKey))
 const parcel = computed(() => outbox.parcel(props.threadKey))
 const form = ref<HTMLFormElement>()
@@ -134,12 +133,12 @@ const who = computed<Nameable | null>(() => {
   const { group } = props
   return group ? { groups: [], agents: group.members, people: (!group.public && group.people) || [], everybody: group.public } : beside.value
 })
-/** As far as the page knows who can be called. Each person once, or one would be taken for two of one name. */
+/** As far as the page knows who can be called, and the two of a private chat: "@Ann Lee" is not Ann. Each person once, or one would
+    be taken for two of one name. */
 const known = computed(() => {
   const { groups = [], agents = [], people = [], everybody } = who.value ?? {}
   const listed = everybody ? new Map([...directory.met.values(), ...(directory.people ?? [])].map((one) => [one.id, one])).values() : people
-  const two = partner.value ? [partner.value.id, session.me?.id] : []
-  return [...groups, ...agents, ...[...listed].filter(({ id }) => !two.includes(id))].map(({ name }) => name)
+  return [...groups, ...agents, ...listed].map(({ name }) => name).concat(partner.value?.name && !everybody ? partner.value.name : [])
 })
 /** The list of people is not all of them. */
 const more = computed(() => !!who.value?.everybody && (directory.people?.length ?? 0) >= MOST)
@@ -193,6 +192,62 @@ watch(
   },
   { flush: 'sync' },
 )
+/** As they stand in the box, also while an input method is at work: what will be marked where it is read. */
+const written = computed(() => composed.value ?? draft.value.text)
+const marks = computed(() => (draft.value.named?.length ? places(written.value, draft.value.named, known.value) : []))
+/** The name that is about to lose a letter where the browser does not let that be stopped. */
+let torn: (Place & { text: string }) | undefined
+let taking = false
+/** At the last key something was selected. An input method selects its own word before it changes it. */
+let ranged = false
+/** By the browser's own way, so that it can be undone at once. */
+function take(from: number, to: number): void {
+  const area = box.value!
+  taking = true
+  area.setSelectionRange(from, to)
+  if (!document.execCommand?.('delete')) {
+    area.setRangeText('', from, to, 'end')
+    area.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }))
+  }
+  taking = false
+}
+/** One key takes a whole name. With something selected it is the browser's. */
+function onBefore(event: Event): void {
+  if (taking) return
+  const { inputType, isComposing } = event as InputEvent
+  const area = box.value!
+  const caret = area.selectionStart
+  torn = undefined
+  const [, kind, way] = /^delete(Content|Word)(Backward|Forward)$/.exec(inputType) ?? []
+  const ahead = way === 'Forward'
+  // An input method at work is left alone. But the keyboards of some phones take up a word that stands there as one in the making.
+  if (isComposing || composed.value !== null || inputType === 'insertCompositionText') {
+    const name = ranged ? undefined : struck(marks.value, area.selectionEnd, ahead)
+    if (name) torn = { ...name, text: area.value }
+    return
+  }
+  if (!kind || caret !== area.selectionEnd) return
+  // A whole word goes with the blank before it.
+  const blank = kind === 'Word' ? (ahead ? /^\s*/.exec(area.value.slice(caret))! : /\s*$/.exec(area.value.slice(0, caret))!)[0].length : 0
+  const name = struck(marks.value, ahead ? caret + blank : caret - blank, ahead)
+  if (!name) return
+  if (event.cancelable) {
+    event.preventDefault()
+    take(Math.min(name.at, caret), Math.max(name.end, caret))
+  } else torn = { ...name, text: area.value }
+}
+/** It lost one, and nothing else has changed: the rest of it goes too. */
+function onTorn(): void {
+  if (!torn) return
+  const { at, end, text } = torn
+  torn = undefined
+  const now = box.value!.value
+  const till = end - (text.length - now.length)
+  if (till <= at || till >= end || now.slice(0, at) !== text.slice(0, at) || now.slice(till) !== text.slice(end)) return
+  let same = at
+  while (same < till && now[same] === text[same]) same++
+  if (text.slice(0, end).endsWith(now.slice(same, till))) take(at, till)
+}
 /** While the list is open the box is one that chooses from it, though the focus stays where one types. */
 const listed = computed(() =>
   names.value?.size ? { role: 'combobox', 'aria-autocomplete': 'list' as const, 'aria-expanded': true, 'aria-controls': namesId, 'aria-activedescendant': names.value.activeId } : {},
@@ -217,6 +272,7 @@ function onInput(event: Event): void {
   // Undone, or cut and put back: nothing was deleted. Not `insertFromComposition`, a word of an input method in WebKit.
   const named = /^(history|insertFrom(Paste|Drop|Yank))/.test((event as InputEvent).inputType) && lost.get(draft.value.text)
   if (named) draft.value.named = named
+  if (!taking) onTorn()
   look()
 }
 function onComposed(): void {
@@ -224,6 +280,7 @@ function onComposed(): void {
   look()
 }
 function onKey(event: KeyboardEvent): void {
+  ranged = box.value!.selectionStart !== box.value!.selectionEnd
   // Enter that confirms an input-method candidate must not send. On touch screens Enter is the only way to a new line.
   if (event.isComposing || event.keyCode === 229 || forNames(event)) return
   if (event.key !== 'Enter' || event.shiftKey) return
@@ -384,26 +441,30 @@ async function send(): Promise<void> {
         <label :for="textId" class="sr-only">{{ t('composer.text') }}</label>
         <MentionList v-if="who && asked" :id="namesId" ref="names" :who="who" :partner="partner?.id" :query="asked.query" :making="composed !== null" @pick="call" />
         <IconButton class="plain attach" :disabled="sending" icon="clip" :label="t('composer.files.attach')" @click="pick" />
-        <textarea
-          :id="textId"
-          ref="box"
-          v-model="draft.text"
-          rows="1"
-          autocomplete="off"
-          :readonly="!!parcel.phase"
-          :placeholder="placeholder"
-          :aria-invalid="length.over ? 'true' : undefined"
-          :aria-describedby="[draft.reply && replyId, (single || note) && hintId].filter(Boolean).join(' ') || undefined"
-          v-bind="listed"
-          @keydown="onKey"
-          @keyup="look"
-          @click="look"
-          @blur="asked = null"
-          @compositionstart="composed = box!.value"
-          @input="onInput"
-          @compositionend="onComposed"
-          @paste="onPaste"
-        />
+        <div class="field">
+          <textarea
+            :id="textId"
+            ref="box"
+            v-model="draft.text"
+            rows="1"
+            autocomplete="off"
+            :readonly="!!parcel.phase"
+            :placeholder="placeholder"
+            :aria-invalid="length.over ? 'true' : undefined"
+            :aria-describedby="[draft.reply && replyId, (single || note) && hintId].filter(Boolean).join(' ') || undefined"
+            v-bind="listed"
+            @keydown="onKey"
+            @keyup="look"
+            @click="look"
+            @blur="asked = null"
+            @compositionstart="composed = box!.value"
+            @beforeinput="onBefore"
+            @input="onInput"
+            @compositionend="onComposed"
+            @paste="onPaste"
+          />
+          <NameMarks v-if="box && marks.length" :box="box" :text="written" :names="marks" />
+        </div>
       </div>
       <button type="submit" class="send" :disabled="sending || gone || length.over || (empty && !outbox.coming(threadKey))" :aria-label="action" :title="action"><AppIcon name="send" /></button>
     </div>
@@ -479,8 +540,17 @@ async function send(): Promise<void> {
   position: relative;
   display: flex;
 }
+/* The box, and over it what colours the names. */
+.field {
+  position: relative;
+  display: flex;
+  width: 100%;
+  border-radius: 1.5rem;
+  --pad: 0.6875rem 1rem 0.6875rem 2.875rem;
+}
 .attach {
   position: absolute;
+  z-index: 1;
   left: 0.125rem;
   bottom: 0.125rem;
   border-radius: 1.375rem;
@@ -509,9 +579,9 @@ textarea {
   min-height: 3rem;
   max-height: 10rem;
   box-sizing: border-box;
-  padding: 0.6875rem 1rem 0.6875rem 2.875rem;
+  padding: var(--pad);
   border: 1px solid var(--edge);
-  border-radius: 1.5rem;
+  border-radius: inherit;
   background: var(--white);
   color: var(--ink);
   line-height: 1.5;

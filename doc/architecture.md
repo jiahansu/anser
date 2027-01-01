@@ -709,6 +709,10 @@ the host, or reaches the backups, can read the database.
   the other one that the writer does not see. A name that was kept stays when somebody leaves, and when the group is renamed or deleted. Who is called cannot read the chat and hears nothing.
 - **The list** opens behind an `@` that begins a word, not in an address, and narrows with what is typed of a name or an address, another `@` in it too. While it is open the arrow keys,
   Enter and Escape are its own, but not while an input method is at work. Who is chosen stays so when more people arrive from the hub. It stands over the conversation, never over the text field.
+- **While it is written** a name that was picked is coloured, on a tint: those that will be marked, never one typed by hand. A layer over the
+  text field draws the names alone (`NameMarks.vue`): the field keeps its own text, so a layer that does not fit is left out and no word is lost. One key takes a
+  whole name: back from its end, forward from its start, either from its middle; the blank that came with it goes first. Undone it is back at once, and still
+  picked. With something selected the key is the browser's, and what is left of a name is plain text. Nothing is done to what an input method is making.
 - **Where it is read** the name is marked; the reader's own also bold, underlined and as `<mark>`. What stands in a name is no Markdown, also above a reply. Copied it is the text as
   written.
 - **Who is called by name** and sees the group gets a browser notification, and the group says 「有人提到你」 in the list until that message
