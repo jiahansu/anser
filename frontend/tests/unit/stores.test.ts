@@ -627,6 +627,36 @@ describe('live hints', () => {
     live.handle({ type: 'agent', agent_id: 'a-1' })
     await vi.waitFor(() => expect([wearing('a-1'), wearing('a-2')]).toEqual([0, 50]))
   })
+  it('ask once about an agent that only an administrator is told the look of, and again when a hint names it', async () => {
+    const look: AgentLook = { icon: 'rocket', color: 'navy', picture: null }
+    const all = Array.from({ length: 120 }, () => message({ sender: sender({ id: 'a-1', look }) }))
+    let status = 503
+    const { calls } = fakeFetch({
+      'GET /me': () => ({ ...me, is_admin: true }),
+      'GET /chats': noChats,
+      'GET /todo': () => todo(),
+      'GET /groups/g-1/messages': server(all, 50),
+      'GET /agents/a-1': () => new Reply(status, { error: { code: 'AGENT_NOT_FOUND', message: 'gone' } }),
+    })
+    const [threads, live] = [useThreads(), useLive()]
+    await useSession().load()
+    await threads.refresh('g:g-1')
+    await threads.older('g:g-1')
+    const asked = async (id: string) => {
+      calls.length = 0
+      live.handle({ type: 'agent', agent_id: id })
+      await settle()
+      return [calls.filter((call) => call.endsWith('/agents/a-1')).length, calls.filter((call) => call.includes('around=')).length]
+    }
+    // The hub was away: nothing is known yet.
+    expect((await asked('a-2'))[0]).toBe(1)
+    status = 404
+    const [once, pages] = await asked('a-2')
+    expect([once, pages! > 0]).toEqual([1, true])
+    expect([await asked('a-2'), await asked('a-3')]).toEqual([[0, 0], [0, 0]])
+    expect(await asked('a-1')).toEqual([1, pages])
+    expect(threads.thread('g:g-1').items.every(({ sender }) => sender.look)).toBe(true)
+  })
   it('reach the files far back when somebody else may delete them: a new owner, made public or private', async () => {
     const ref = { id: 'g-1', name: 'One' }
     let mine = true

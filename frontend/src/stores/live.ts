@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
+import { ApiError } from '../api/client.ts'
 import { LiveConnection } from '../api/events.ts'
 import type { Hint } from '../api/types.ts'
 import { endMissed, endPicture } from '../lib/faces.ts'
@@ -53,13 +54,23 @@ export const useLive = defineStore('live', () => {
     directory.reloadAgents(id).forEach(quiet)
   }
 
+  /** Not seen by this user, and the hub says what they wear all the same: to an administrator. Not asked for again at every hint. */
+  const worn = new Set<string>()
+  watch(
+    () => [session.me?.id, session.me?.is_admin],
+    () => worn.clear(),
+  )
   /** Of an agent that this user does not see any more, what it wears goes from its messages too: only the hub knows, for it is in
       no list then. */
   async function refreshLooks(gid?: string, aid?: string): Promise<void> {
+    if (aid) worn.delete(aid)
     await Promise.allSettled([...directory.reloadGroups(gid), ...directory.reloadAgents(aid)])
     for (const id of threads.dressed()) {
-      if (!directory.agent(id)) await directory.loadAgent(id).catch(() => {})
-      if (!directory.agent(id)) await threads.refreshLook(id)
+      if (directory.agent(id) || worn.has(id)) continue
+      const reason: unknown = await directory.loadAgent(id).catch((error: unknown) => error)
+      if (directory.agent(id)) continue
+      await threads.refreshLook(id)
+      if (reason instanceof ApiError && reason.status === 404 && threads.dressed().has(id)) worn.add(id)
     }
   }
 
