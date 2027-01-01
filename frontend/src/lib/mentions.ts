@@ -95,11 +95,13 @@ export function follow(before: string, after: string, picks: Mention[], known: r
   return picks.filter(({ name }, index) => !twins.has(name) || !gone.has(index) || kept.has(index))
 }
 
-/** The `@` before the caret behind which a name is being typed, and what there is of it. Null: none, also in an address and in a
-    name that stands there already, unless a longer one of `known` begins with what was typed on. */
+/** The `@` before the caret behind which a name is being typed, and what there is of it; a name or an address may hold another `@`.
+    Null: none, also in an address and in a name that stands there already, unless a longer one of `known` begins with what was typed on. */
 export function asking(text: string, caret: number, picks: readonly Mention[], known: readonly string[] = []): { at: number; query: string } | null {
   if (!caret) return null
-  const at = Math.max(text.lastIndexOf('@', caret - 1), text.lastIndexOf('\u{ff20}', caret - 1))
+  const last = (from: number) => (from < 0 ? -1 : Math.max(text.lastIndexOf('@', from), text.lastIndexOf('\u{ff20}', from)))
+  let at = last(caret - 1)
+  if (at > 0 && letter(text[at - 1]) && !/\s/.test(text.slice(last(at - 1) + 1, at))) at = last(at - 1)
   const query = text.slice(at + 1, caret)
   if (at < 0 || query.length > 60 || /^\s|\n/.test(query) || letter(text[at - 1])) return null
   if (/(?:https?:\/\/|www\.)[!-~]*$/i.test(text.slice(0, at))) return null

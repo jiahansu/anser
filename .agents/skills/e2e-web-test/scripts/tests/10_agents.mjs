@@ -383,9 +383,10 @@ export default {
         await expect(worn.locator("path")).toHaveCount(1);
         await expect(info(page).locator(".facts")).toContainText("Claude Code");
         await change.click();
-        await dialog(page).locator("input[type=file]").setInputFiles({ name: "face.png", mimeType: "image/png", buffer: quarters() });
-        await expect(dialog(page).getByRole("heading", { name: "調整圖片" })).toBeVisible();
-        await dialog(page).getByRole("button", { name: "儲存" }).click();
+        await dialog(page).locator("input[type=file]").setInputFiles(quarters());
+        const box = dialog(page).last();
+        await expect(box.getByRole("heading", { name: "調整圖片" })).toBeVisible();
+        await box.getByRole("button", { name: "儲存" }).click();
         await expect(dialog(page)).toHaveCount(0);
         const same = async (avatar) => {
           await expect(avatar.locator("img")).toHaveJSProperty("naturalWidth", 256);
@@ -398,7 +399,7 @@ export default {
         await expect(change).toHaveCount(0);
         equal((await ben.web.refused("PATCH", `/agents/${alpha.id}`, { icon: "moon" })).status, 403, "a colleague through the API");
         equal((await boss.web.refused("PATCH", `/agents/${alpha.id}`, { icon: "moon" })).status, 403, "an administrator through the API");
-        await page.goto(`/g/${one.id}`);
+        await page.goto(`${BASE_URL}/g/${one.id}`);
         await same(bubble(page, `Invoice run finished ${s.tag}`).locator(".avatar.agent"));
         for (const agent of [alpha, beta]) equal((await agent.tool("check_messages")).messages ?? [], [], "what the agents were told");
         // The open page follows.

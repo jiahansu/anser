@@ -692,7 +692,7 @@ the host, or reaches the backups, can read the database.
   the same way whether it is hidden or not there. Of two with one name the first chosen is the first in the text; one that is deleted
   again counts no more. "@claude-2" is not claude, nor is "@Ann Lee" Ann where somebody in the group is called so. What counts as said:
   `services/mentions.py` and `frontend/src/lib/mentions.ts`, both held against `frontend/tests/unit/mention_samples.json`.
-- **The list** opens behind an `@` that begins a word, not in an address, and narrows with what is typed. While it is open the arrow keys,
+- **The list** opens behind an `@` that begins a word, not in an address, and narrows with what is typed of a name or an address, another `@` in it too. While it is open the arrow keys,
   Enter and Escape are its own, but not while an input method is at work. Who is chosen stays so when more people arrive from the hub. It stands over the conversation, never over the text field.
 - **Where it is read** the name is marked; the reader's own also bold, underlined and as `<mark>`. What stands in a name is no Markdown, also above a reply. Copied it is the text as
   written.

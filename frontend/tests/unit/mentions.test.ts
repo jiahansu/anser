@@ -54,6 +54,10 @@ describe('while it is written', () => {
     expect(at('請\u{ff20}陳')).toEqual({ at: 1, query: '陳' })
     expect(at('@Ann Lee')).toEqual({ at: 0, query: 'Ann Lee' })
     for (const text of ['', 'ann', 'ann@exa', 'a_@b', '@ ann', '@ann\n', 'https://example.com/@an', 'www.example.com/@an', `@${'x'.repeat(61)}`]) expect(at(text)).toBeNull()
+    // An address as a whole, and a name with the sign in it.
+    expect(at('ask @ann@example.com')).toEqual({ at: 4, query: 'ann@example.com' })
+    expect(at('ask @web@home')).toEqual({ at: 4, query: 'web@home' })
+    for (const none of ['ann@web@home', 'ask ann@web@home', '@ann lee@example.com']) expect(at(none)).toBeNull()
   })
   it('looks at what is before the caret only', () => {
     expect(asking('@an and more', 3, [])).toEqual({ at: 0, query: 'an' })

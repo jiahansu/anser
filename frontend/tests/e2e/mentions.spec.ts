@@ -99,7 +99,7 @@ test('one put in front of two of one name leaves both as they were', async ({ pa
   }
   await expect(field(page)).toHaveValue('@chen @chen ')
   await field(page).press('Home')
-  await field(page).pressSequentially('@wu')
+  await field(page).pressSequentially('@wu@example.com')
   await option(page, /wu@example\.com/).click()
   await expect(field(page)).toHaveValue('@wu @chen @chen ')
   const request = page.waitForRequest((one) => one.method() === 'POST' && one.url().endsWith('/messages'))

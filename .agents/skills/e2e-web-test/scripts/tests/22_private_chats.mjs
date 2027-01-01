@@ -2,7 +2,7 @@
 // an update brought.
 "use strict";
 
-import { admin, assert, bubble, composer, dialog, equal, expect, info, list, main, quarters, rail, scenario, secondBrowser, signInAs } from "../lib/harness.mjs";
+import { admin, assert, bubble, composer, dialog, equal, eventually, expect, info, list, main, messageMenu, quarters, quartersOf, rail, scenario, secondBrowser, signInAs } from "../lib/harness.mjs";
 
 const s = scenario("22");
 let ana;
@@ -101,8 +101,7 @@ export default {
         await write(ben, ana, `Which table ${s.tag}?`);
         await signInAs(page, ana, `/p/${ben.id}`);
         const asked = bubble(page, `Which table ${s.tag}?`);
-        await asked.click({ button: "right" });
-        await page.getByRole("menuitem", { name: "回覆" }).click();
+        await (await messageMenu(page, asked)).getByRole("menuitem", { name: "回覆", exact: true }).click();
         await main(page).locator("input[type=file]").first().setInputFiles({ name: `table.${s.tag}.txt`, mimeType: "text/plain", buffer: Buffer.from("by the window") });
         await send(page, plan);
         await expect(main(page)).toContainText(`table.${s.tag}.txt`);
@@ -117,7 +116,7 @@ export default {
         });
         await main(page).getByRole("button", { name: `放大 ${shot}` }).click();
         const drawn = dialog(page).getByRole("img", { name: shot });
-        await expect.poll(() => drawn.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+        await eventually(async () => equal(new Set(await quartersOf(drawn)).size, 4, "its four colours"));
         await page.keyboard.press("Escape");
         await signInAs(page, ana, `/search?q=${encodeURIComponent(plan)}`);
         const hit = main(page).getByRole("link", { name: new RegExp(plan) });
