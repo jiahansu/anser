@@ -52,11 +52,13 @@ const tags = templates.flatMap((code) => code.match(/<IconButton\b[^]*?\/>/g) ??
 const worded = { icons: ['chats'], says: ['common.action.chat'] as MessageKey[] }
 /** Each icon with what its buttons say; one tag may hold two of both. */
 const drawn = tags.map((tag): { icons: string[]; says: MessageKey[] } => ({ icons: (/\s:?icon="([^"]+)"/.exec(tag)?.[1] ?? '').match(/\w+/g) ?? [], says: keysIn(/:label="([^"]+)"/.exec(tag)?.[1] ?? '') }))
+/** The pencil on an avatar. */
+const pencils = templates.flatMap((code) => code.match(/<button\b[^>]*class="dress"[^]*?<\/button>/g) ?? []).map((tag) => ({ icons: [/<AppIcon name="(\w+)"/.exec(tag)![1]!], says: keysIn(/:aria-label="([^"]+)"/.exec(tag)![1]!) }))
 
 it.each(LOCALES)('an icon in a sentence is the one its button shows, named as that button is, in %s', async (language) => {
   await setLocale(language)
   expect(tags.length).toBeGreaterThan(40)
-  const wrong = Object.entries(BUTTONS).filter(([icon, name]) => ![...drawn, worded].some(({ icons, says }) => icons.includes(icon) && says.some((key) => t(key, { name: 'X' }).includes(t(name)))))
+  const wrong = Object.entries(BUTTONS).filter(([icon, name]) => ![...drawn, ...pencils, worded].some(({ icons, says }) => icons.includes(icon) && says.some((key) => t(key, { name: 'X' }).includes(t(name)))))
   expect(wrong).toEqual([])
 })
 

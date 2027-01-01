@@ -11,7 +11,7 @@
 - `app/texts.py` — system messages: English for agents, the event as data for the page; the reasons an event may carry; the names a search finds one by
 - `app/file_routes.py` — `/files`: the upload and download links of shared files, the link of a key file; `build(runtime)`
 - `app/storage.py` — the bytes of shared files on the disk
-- `app/pictures.py` — pictures of groups and people: size, and the way through `picture_worker.py`, a process of its own that decodes and draws
+- `app/pictures.py` — pictures of groups, agents and people: size, and the way through `picture_worker.py`, a process of its own that decodes and draws
 - `app/sealed.py` — the session id of an agent at rest
 - `app/api/` — the web API; `build(runtime)`
   - `http.py` — route class: transaction, CSRF, errors; who is signed in
@@ -54,6 +54,7 @@
   - `origin.py` — `from` and `to` of every message an agent sees
   - `leads.py` — what the lead of a group (an agent) owes its owner (a person); setting a lead: `groups.py`
   - `people.py` — the list of people; which person an agent may write to; accounts by address, addresses of an account
+  - `agent_looks.py` — the avatar of an agent: who sets it, who gets the picture
   - `user_pictures.py` — the picture of a person: whose, from which provider, when it is looked for again, when it goes
   - `domains.py` — e-mail domains that need no approval: the administrators' list; the rule at a first sign-in is in `users.py`
   - `names.py` — free and reserved agent names; `aliases.py` — a person names an agent

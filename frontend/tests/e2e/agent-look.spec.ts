@@ -66,7 +66,7 @@ test('an open page follows: the chat, the lists and what it wrote before', async
 })
 
 test('only its own user has the button, administrators have none', async ({ page, mock }) => {
-  for (const [name, button] of [[MINE, 1], ['gemini-翻譯', 0], ['公用助理', 0]] as const) {
+  for (const [name, button] of [[MINE, 1], ['gemini-翻譯', 0], ['公用助理', 1]] as const) {
     const agent = await mock.agent(name)
     await page.goto(`/agents/${agent.id}/info`)
     await expect(info(page).locator('.facts')).toContainText(agent.id)

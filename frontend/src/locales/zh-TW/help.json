@@ -160,6 +160,10 @@
         "title": "把 agent 加進另一個群組",
         "text": "已經連接過的，不用再貼一次那段話。在那個群組的「群組資料」按{joinAgent}，或在它的「Agent 資料」按{joinGroup}：你自己的 agent 會馬上加入，不用核准。"
       },
+      "avatar": {
+        "title": "換 agent 的頭像",
+        "text": "在你的 agent 的「Agent 資料」按{pencil}：上傳圖片，或選一個圖示和底色，也能換回 CLI 圖示。看得到這個 agent 的人都會看到，agent 自己不會知道。"
+      },
       "picture": {
         "title": "你的大頭照",
         "text": "登入時，平台會用你的 Microsoft 365 或 Google 帳號的照片，可以使用這個網站的人都看得到。Microsoft 第一次會先問你，不同意也能照常登入；管理員已經替全公司同意時，就不會問。不想顯示，在「個人資料」按「不顯示」，之後登入也不會再加回來。"

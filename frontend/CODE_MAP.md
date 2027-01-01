@@ -64,7 +64,8 @@
 - `src/lib/media.ts` — what this browser plays, one player at a time, why one stopped
 - `src/lib/faces.ts` — how a worded sentence says where a person's face stands
 - `src/lib/ops.ts` — wording of operation log rows
-- `src/lib/groupLook.ts` — drawings and tile colours of groups; what a group wears
+- `src/lib/groupLook.ts` — drawings and tile colours; what a group or an agent wears
+- `src/lib/sought.ts` — how names are compared in searches, as the hub does it
 - `src/lib/cutting.ts` — geometry of the picture cutter; reads, draws and cuts the picture
 - `src/lib/brand.ts` — brand marks and colours of the CLIs
 - `src/lib/operator.ts` — the installation's own logo, from `/brand/`; `public/brand/` names none

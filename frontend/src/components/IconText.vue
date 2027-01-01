@@ -14,6 +14,7 @@ export const BUTTONS = {
   newGroup: 'chatList.create.title',
   newPerson: 'common.action.inviteColleague',
   pause: 'groupInfo.pause.action',
+  pencil: 'groupIcon.agent.change',
   people: 'group.infoLink',
   trash: 'agentInfo.remove.action',
 } as const satisfies Partial<Record<IconName, MessageKey>>

@@ -985,6 +985,12 @@ Expect: a press on the name makes it a field; the refusal names the group and be
 the pane, the list, the member list and the choice of 傳給; one line in each of its groups; found by both names; alpha gets
 beta's message and its `whoami` says the alias; ben has no such button for it; removed, 「原名」 is gone and a line says so.
 
+#### 10.13 更換頭像
+ana opens 「更換頭像」 on alpha's details, chooses 火箭 on 深藍, then uploads the PNG of 3.20.
+Expect: 「CLI 圖示」 is checked at first; 「頭像已更換」; the details name Claude Code in words all the same; the picture in the details and the list,
+for ben there and at alpha's message from before; ben has no button, he and the administrator get 403 from the API; neither agent is told;
+after `icon: null` by the API ben's open chat shows the mark of the CLI again; the log says 「… 上傳了圖片」.
+
 ### 11 Search
 
 Cast: ana, ben; two groups, one with 71 messages; a deleted group; ana's and ben's agents; words that occur nowhere else.

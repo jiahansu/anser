@@ -2,7 +2,7 @@
 // messages from everywhere, its data, and the private chat with one's own agent.
 "use strict";
 
-import { assert, BASE_URL, bubble, composer, equal, eventually, expect, fact, heard, hook, info, list, main, rail, runs, scenario, signInAs, toast } from "../lib/harness.mjs";
+import { assert, BASE_URL, bubble, composer, dialog, equal, eventually, expect, fact, heard, hook, info, list, main, quarters, quartersOf, rail, runs, scenario, signInAs, toast } from "../lib/harness.mjs";
 
 const s = scenario("10");
 let boss;
@@ -362,6 +362,49 @@ export default {
         await expect(pane.getByRole("button", { name: `取別名：${alpha.name}` })).toBeVisible();
         await expect(pane).not.toContainText("原名");
         await expect(main(page)).toContainText(`${ana.name} 移除了別名「${alias}」，這個 agent 恢復原名 ${alpha.name}。`);
+      },
+    },
+    {
+      id: "10.13",
+      name: "更換頭像: an icon, then a picture, seen by a colleague in list, details and chat; its user alone; no agent is told; back to CLI 圖示",
+      async fn(page) {
+        for (const agent of [alpha, beta]) await agent.drain();
+        const change = info(page).getByRole("button", { name: "更換頭像" });
+        const worn = info(page).locator(".facts .top .avatar");
+        await signInAs(page, ana, `/agents/${alpha.id}`);
+        await expect(worn.locator(".mark svg")).toHaveCount(1);
+        await change.click();
+        await expect(dialog(page).getByRole("radio", { name: "CLI 圖示" })).toBeChecked();
+        await dialog(page).getByTitle("火箭").click();
+        await dialog(page).getByTitle("深藍").click();
+        await dialog(page).getByRole("button", { name: "儲存" }).click();
+        await expect(toast(page, "頭像已更換")).toBeVisible();
+        await expect(worn.locator("path")).toHaveCount(1);
+        await expect(info(page).locator(".facts")).toContainText("Claude Code");
+        await change.click();
+        await dialog(page).locator("input[type=file]").setInputFiles({ name: "face.png", mimeType: "image/png", buffer: quarters() });
+        await expect(dialog(page).getByRole("heading", { name: "調整圖片" })).toBeVisible();
+        await dialog(page).getByRole("button", { name: "儲存" }).click();
+        await expect(dialog(page)).toHaveCount(0);
+        const same = async (avatar) => {
+          await expect(avatar.locator("img")).toHaveJSProperty("naturalWidth", 256);
+          equal(await quartersOf(avatar.locator("img")), ["red", "green", "blue", "yellow"], "the picture");
+        };
+        await same(worn);
+        await same(line(page, alpha).locator(".avatar.agent"));
+        await signInAs(page, ben, `/agents/${alpha.id}`);
+        await same(worn);
+        await expect(change).toHaveCount(0);
+        equal((await ben.web.refused("PATCH", `/agents/${alpha.id}`, { icon: "moon" })).status, 403, "a colleague through the API");
+        equal((await boss.web.refused("PATCH", `/agents/${alpha.id}`, { icon: "moon" })).status, 403, "an administrator through the API");
+        await page.goto(`/g/${one.id}`);
+        await same(bubble(page, `Invoice run finished ${s.tag}`).locator(".avatar.agent"));
+        for (const agent of [alpha, beta]) equal((await agent.tool("check_messages")).messages ?? [], [], "what the agents were told");
+        // The open page follows.
+        await ana.web.patch(`/agents/${alpha.id}`, { icon: null });
+        await expect(bubble(page, `Invoice run finished ${s.tag}`).locator(".avatar.agent .mark svg")).toHaveCount(1);
+        await signInAs(page, ana, `/log?action=agent_picture_set&agent=${alpha.id}`);
+        await expect(main(page).getByText(`${ana.name} 為 ${alpha.name} 上傳了圖片`)).toHaveCount(1);
       },
     },
   ],

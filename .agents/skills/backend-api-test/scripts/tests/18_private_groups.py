@@ -155,7 +155,7 @@ def _fill_back(text: str, values: dict[str, str]) -> str:
 
 _NOTHING = {
     "gid": UNKNOWN, "aid": "a-23456789", "fid": "f-23456789", "qid": "q-23456789", "message": "01900000-0000-7000-8000-000000000000",
-    "invitation": str(uuid.UUID(int=7)), "picture": "0" * 32,
+    "invitation": str(uuid.UUID(int=7)), "picture": "0" * 32, "face": "0" * 32,
 }  # fmt: skip
 
 
@@ -181,9 +181,11 @@ def t18_2() -> str:
     gid, chief, helper = group(), lead(), cats()
     ann().do("POST", f"/groups/{gid}/people", {"email": hub.address("m18-waited-for")}, 204)
     eq(ann().call("PUT", f"/groups/{gid}/picture", data=_png()).status, 204, "a picture")
+    eq(cat().call("PUT", f"/agents/{helper.id}/picture", data=_png()).status, 204, "a picture of the agent")
+    worn = ann().get(f"/agents/{helper.id}")["look"]["picture"]
     detail = ann().get(f"/groups/{gid}")
     names = {
-        "gid": gid, "aid": helper.id, "fid": shared(), "qid": asked(), "picture": detail["picture"].rsplit("/", 1)[1],
+        "gid": gid, "aid": helper.id, "fid": shared(), "qid": asked(), "picture": detail["picture"].rsplit("/", 1)[1], "face": worn.rsplit("/", 1)[1],
         "message": ann().get(f"/groups/{gid}/messages")["items"][0]["id"], "invitation": detail["invited"][0]["id"],
         "open": elsewhere(), "ann": ann().id, "email": cat().email,
     }  # fmt: skip
@@ -207,7 +209,9 @@ def t18_2() -> str:
         "POST /api/groups/{gid}/members/{aid}/kick": [("/groups/{gid}/members/{aid}/kick", None)],
         "GET /api/agents/{aid}": [("/agents/{aid}", None)],
         "GET /api/agents/{aid}/messages": [("/agents/{aid}/messages", None)],
-        "PATCH /api/agents/{aid}": [("/agents/{aid}", {"alias": "mine"})],
+        "PATCH /api/agents/{aid}": [("/agents/{aid}", {"alias": "mine"}), ("/agents/{aid}", {"icon": "moon"})],
+        "PUT /api/agents/{aid}/picture": [("/agents/{aid}/picture", {})],
+        "GET /api/agents/{aid}/pictures/{name}": [("/agents/{aid}/pictures/{face}", None)],
         "POST /api/agents/{aid}/remove": [("/agents/{aid}/remove", None)],
         "GET /api/agents/{aid}/direct": [("/agents/{aid}/direct", None)],
         "POST /api/agents/{aid}/direct": [("/agents/{aid}/direct", text)],

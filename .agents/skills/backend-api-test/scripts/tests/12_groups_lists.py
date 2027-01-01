@@ -1048,6 +1048,61 @@ def t12_22() -> str:
     return "PUT /groups/{gid}/picture, GET /groups/{gid}/pictures/{name}: drawn anew without metadata, one address per picture, 7 refusals, 20 an hour, one user's one by one"
 
 
+def _worn(user: hub.Web, gid: str, aid: str) -> list[dict | None]:
+    """What an agent is seen by, in each answer that names it."""
+    found = [
+        user.get(f"/agents/{aid}"),
+        next(a for a in user.get("/agents")["items"] if a["id"] == aid),
+        next(m["agent"] for m in user.get(f"/groups/{gid}")["members"] if m["agent"]["id"] == aid),
+        next(m["from"] for m in user.get(f"/groups/{gid}/messages?limit=50")["items"] if m["from"]["type"] == "agent" and m["from"]["id"] == aid),
+    ]
+    return [one["look"] for one in found]
+
+
+def t12_24() -> str:
+    gid = mcp.new_group(ann(), "m12-avatars")["id"]
+    one, other = mcp.member(ann(), gid, "wearer"), mcp.member(bob(), gid, "watcher", "codex")
+    boss = hub.admin()
+    one.ok("send_message", group=gid, to="all", text="before it wore anything")
+    mcp.drain(other)
+    at = f"/agents/{one.id}"
+    eq(_worn(bob(), gid, one.id), [None] * 4, "nothing chosen: the mark of its CLI")
+    good = _png(256, 256, (30, 160, 60))
+    for who in (bob(), boss):
+        who.refused("PATCH", at, {"icon": "moon", "color": "navy"}, 403, "FORBIDDEN")
+        who.refused("PUT", f"{at}/picture", None, 403, "FORBIDDEN", data=good)
+    ann().refused("PATCH", at, {"icon": "no-such-drawing"}, 422, "INVALID_INPUT")
+    stream = bob().events()
+    try:
+        ann().do("PATCH", at, {"icon": "moon", "color": "navy"}, 204)
+        hints = stream.read(5, until=lambda name, data: name == "agent" and data.get("agent_id") == one.id)
+        expect(any(name == "agent" and data.get("agent_id") == one.id for name, data in hints), f"other pages are told: {hints}")
+    finally:
+        stream.close()
+    eq(_worn(bob(), gid, one.id), [{"icon": "moon", "color": "navy", "picture": None}] * 4, "an icon, at the message from before too")
+    eq(ann().call("PUT", f"{at}/picture", data=good).status, 204, "a picture")
+    seen = _worn(bob(), gid, one.id)
+    first = seen[0]["picture"]
+    expect(re.fullmatch(rf"/api/agents/{one.id}/pictures/[0-9a-f]{{32}}", first), f"its address: {first}")
+    eq([look["picture"] for look in seen], [first] * 4, "one address in every answer")
+    shown = bob().call("GET", first.removeprefix("/api"))
+    eq((shown.status, shown.headers["content-type"], _webp_size(shown.body)), (200, "image/webp", (256, 256)), "drawn anew as one square")
+    eq(hub.send("GET", f"{BASE}{first}").status, 401, "signed out: nothing")
+    ann().refused("PUT", f"{at}/picture", None, 422, "INVALID_PICTURE", data=b"GIF89a")
+    eq(ann().call("PUT", f"{at}/picture", data=_png(256, 256, (1, 2, 3))).status, 204, "another one")
+    eq(bob().call("GET", first.removeprefix("/api")).status, 404, "the first one is gone")
+    ann().do("PATCH", at, {"icon": None}, 204)
+    eq(_worn(bob(), gid, one.id), [None] * 4, "and back")
+    rows = [row["action"] for row in ann().get(f"/ops?agent={one.id}&limit=50")["items"]]
+    eq([rows.count("agent_icon_changed"), rows.count("agent_picture_set")], [2, 2], "one row per change")
+    ann().do("PATCH", at, {"icon": "rocket"}, 204)
+    for agent in (one, other):
+        expect(not agent.ok("check_messages").get("messages"), "no agent is told")
+        said = json.dumps([agent.ok("whoami"), agent.ok("group_info", group=gid)])
+        expect("rocket" not in said and "look" not in said, "nor can read of it")
+    return "PATCH /agents/{aid} {icon, color}, PUT /agents/{aid}/picture, GET /agents/{aid}/pictures/{name}: its user alone, seen with the agent, no agent told"
+
+
 STEPS = [
     ("12.1", "POST /groups, GET /groups, GET /groups/{gid}", t12_1),
     ("12.2", "PATCH /groups/{gid}: rename, several changes at once", t12_2),
@@ -1069,4 +1124,5 @@ STEPS = [
     ("12.21", "Icon and colour of a group", t12_21),
     ("12.22", "Picture of a group: PUT /groups/{gid}/picture, GET /groups/{gid}/pictures/{name}", t12_22),
     ("12.23", "PUT /groups/{gid}/announcement", t12_23),
+    ("12.24", "Avatar of an agent: PATCH /agents/{aid}, PUT /agents/{aid}/picture, GET /agents/{aid}/pictures/{name}", t12_24),
 ]

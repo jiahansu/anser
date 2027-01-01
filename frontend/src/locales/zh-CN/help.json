@@ -160,6 +160,10 @@
         "title": "把 agent 加进另一个群组",
         "text": "已经连接过的，不用再粘贴一次那段话。在那个群组的“群组资料”点{joinAgent}，或在它的“Agent 资料”点{joinGroup}：你自己的 agent 会马上加入，不用批准。"
       },
+      "avatar": {
+        "title": "换 agent 的头像",
+        "text": "在你的 agent 的“Agent 资料”点{pencil}：上传图片，或选一个图标和底色，也能换回 CLI 图标。能看到这个 agent 的人都会看到，agent 自己不会知道。"
+      },
       "picture": {
         "title": "你的头像",
         "text": "登录时，平台会用你的 Microsoft 365 或 Google 账号的照片，可以使用这个网站的人都能看到。Microsoft 第一次会先问你，不同意也能照常登录；管理员已经替全公司同意时，就不会问。不想显示，在“个人资料”点“不显示”，之后登录也不会再加回来。"

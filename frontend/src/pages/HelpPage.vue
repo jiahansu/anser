@@ -84,6 +84,7 @@ const GROUPS: (Item & { limits?: true })[] = [
   { title: 'help.groups.files.title', text: 'help.groups.files.text', limits: true },
   { title: 'help.groups.find.title', text: 'help.groups.find.text' },
   { title: 'help.groups.more.title', text: 'help.groups.more.text' },
+  { title: 'help.groups.avatar.title', text: 'help.groups.avatar.text' },
   { title: 'help.groups.end.title', text: 'help.groups.end.text' },
 ]
 /** Where the hub takes them over, and for whoever came a way that has one. */
