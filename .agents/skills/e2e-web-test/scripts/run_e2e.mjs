@@ -29,6 +29,17 @@ const MAJOR_LIMIT_MS = 15 * 60 * 1000;
 // of a run comes from one address.
 const SIGN_IN_LIMIT = 60;
 
+/** For the hub's count of sign-ins, before every major item (plan 2.3). In one statement: those of an item that runs are counted once. */
+function passTenMinutes(meta) {
+  try {
+    const gone = "WITH gone AS (DELETE FROM rate_events WHERE bucket LIKE 'login:%' RETURNING 1) SELECT count(*) FROM gone";
+    const made = Number(execFileSync("bash", [SERVICES_SH, "sql", gone], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim());
+    meta.signIns = { all: (meta.signIns?.all ?? 0) + made, most: Math.max(meta.signIns?.most ?? 0, made) };
+  } catch (error) {
+    console.log(`The sign-ins so far still count: ${String(error.message).split("\n")[0]}`);
+  }
+}
+
 const utcStamp = () => new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
 const lib = (name) => import(pathToFileURL(path.join(HERE, "lib", name)).href);
 
@@ -136,7 +147,7 @@ function writeReport(outDir, meta, sections, planned, totalMs, done) {
   const database = meta.fresh ? "a new, empty database" : "the database of an earlier run (a kept stack)";
   L.push(`- **Stack:** ${meta.url}, Compose project \`${meta.project}\`, images built from these files, ${database}, development sign-in`);
   L.push(`- **Browser:** ${meta.browser}, language ${meta.locale}${meta.others ? ` (${meta.others})` : ""}`);
-  if (meta.signIns !== null) L.push(`- **Sign-ins:** ${meta.signIns} of the ${SIGN_IN_LIMIT} the hub takes per ten minutes and address`);
+  if (meta.signIns) L.push(`- **Sign-ins:** ${meta.signIns.all}; at most ${meta.signIns.most} from one major item's start to the next one's, of the ${SIGN_IN_LIMIT} the hub takes per ten minutes and address`);
   L.push(`- **Video:** HEVC (\`${meta.encoder}\`), tag \`hvc1\`, in \`e2e_test/${path.basename(outDir)}/\` on the machine that ran it (not in git)`);
   L.push(`- **Scope:** ${meta.only ? `only major item(s) ${meta.only.join(", ")}` : "all major items"}; plan \`doc/e2e_test_plan.md\``);
   L.push(`- **Total elapsed:** ${fmtMs(totalMs)}${done ? "" : " (the run has not finished)"}`);
@@ -351,6 +362,7 @@ async function main() {
     const queue = mods.filter((mod) => !mod.exclusive);
     const alone = mods.filter((mod) => mod.exclusive).sort((a, b) => a.last - b.last);
     const one = async (mod) => {
+      passTenMinutes(meta);
       console.log(`\n=== ${mod.id} ${mod.name} (${mod.tests.length} sub-items) ===`);
       const outcome = await runChild(mod, outDir, env);
       const video = await convert(mod, outcome, outDir);
@@ -365,13 +377,8 @@ async function main() {
     await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, worker));
     // These stop or change what every other item needs; one that restarts the hub comes last.
     for (const mod of alone) await one(mod);
-    // What the run cost of the hub's limit: `ensure` starts every run at zero, also on a kept stack.
-    try {
-      meta.signIns = Number(execFileSync("bash", [SERVICES_SH, "sql", "SELECT count(*) FROM rate_events WHERE bucket LIKE 'login:%'"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim());
-      console.log(`Sign-ins of this run: ${meta.signIns} of ${SIGN_IN_LIMIT}`);
-    } catch {
-      // The report then says nothing about it.
-    }
+    passTenMinutes(meta);
+    if (meta.signIns) console.log(`Sign-ins of this run: ${meta.signIns.all}, at most ${meta.signIns.most} of ${SIGN_IN_LIMIT} at a time`);
   } finally {
     total = finish(true);
     cleanup();

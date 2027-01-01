@@ -52,21 +52,14 @@ section 7 for how an agent becomes offline, and a connect code old, here.
 
 The development sign-in (`POST /api/auth/dev {email}`). Major item 01 uses the form on the page. Elsewhere a user's session is
 made from Node and put into the recorded page as its cookie, which is what the form does. Each sign-in counts against the
-hub's limit of 60 per ten minutes and address: the first administrator signs in once per run, every other user once.
+hub's limit of 60 per ten minutes and address, a refused one too: the first administrator signs in once per run, every other user once.
 
-A complete run makes **59** of those 60, and all of them fall into one window of ten minutes:
+A complete run makes more than that, all from one address and within ten minutes. So before every major item the runner lets ten minutes
+pass for that count alone (section 7). What counts is then what the items make that run at one time; the report says how many that were
+at most, and how many in all. The limit itself is the backend API test's.
 
-| Where | Sign-ins |
-|---|---:|
-| The first administrator, once for the whole run | 1 |
-| `scenario(NN).user()` in the setups of items 01 to 21 | 41 |
-| By the form in item 01 (1.3 to 1.6, 1.9, 1.10, 1.13, 1.15: a refused address counts too) | 8 |
-| New addresses in the sub-items: 12.6; 13.4, 13.5, 13.8, 13.11 (two); 14.9 (two); 18.7 | 9 |
-
-Items 07, 09 and 10 take the first administrator as their boss (`scenario(NN).first()`): no sign-in of its own.
-The runner asks the stack afterwards and writes the number into the report. A sub-item that needs one more person signs
-nobody in when an existing session will do, and this table changes with it: at 60 every later sign-in of the run fails.
-The connect codes the agents need are read with the sessions of this table: they cost no sign-in.
+Items 07, 09 and 10 take the first administrator as their boss (`scenario(NN).first()`): no sign-in of its own. A sub-item that needs one
+more person signs nobody in when an existing session will do. The connect codes the agents need are read with these sessions.
 
 Accounts are `<name>.<NN><run>@example.com`. `scenario(NN).user()` has an administrator approve the address beforehand;
 where an account must arrive unapproved, the sub-item says so. The approved e-mail domains of an item are
@@ -1837,6 +1830,7 @@ What no screen, tool or setting can bring about within a test. Each is one state
 | Step | Stands for | Used in |
 |---|---|---|
 | `agents.last_seen_at` moved hours back, `listen_until` cleared | An agent that was silent for that long. Presence, the sweeper's hints and the page are the product's. | 5.4, 7.2, 10 (setup, 10.2), 14.5 to 14.7 |
+| `rate_events` of `login:` removed | Ten minutes passing between two major items, for the count of sign-ins | Every item (the runner, 2.3) |
 | `files.expires_at` moved one minute back | A day passing. The sweeper then removes the bytes as it always does. | 9.6 |
 | `users.connect_from` moved back by whole windows of 30 minutes | Half an hour passing since the user copied a text, once per window. Which code is the newest and which still works are the product's. | 2.19 |
 | `invite_requests.expires_at` moved into the past | The 15 minutes of invitations passing. The sweeper ends the request and tells the agent as it always does. | 2.22 |

@@ -137,9 +137,8 @@ Rules of a sub-item:
 ## Gotchas
 
 - **Sign-ins are counted**: 60 per ten minutes and address, in the hub's code. One session per user and run
-  (`scenario().user()`), the first administrator's is handed down by the runner. `ensure` forgets the count of earlier
-  runs on a kept stack. A complete run makes 59 (plan 2.3 has the table; the report prints what the run made): a new
-  sub-item that signs somebody in changes that table, and at 60 everything after it fails.
+  (`scenario().user()`), the first administrator's is handed down by the runner. The runner forgets the count before every
+  major item (plan 2.3), so only what runs at one time adds up; the report says how many that were at most.
 - **Connect codes**: `join` and `createGroup` pass the user's own, read anew from a session the item holds; a fourth
   argument is another code, `null` none. `tool("join_group", …)`, `refused("join_group", …)` and `whoami` add nothing.
   `CONNECT_CODE_REQUIRED` where none was expected: the item holds no live session of that address. Sign-out,
