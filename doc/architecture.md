@@ -1047,6 +1047,7 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
   last: no click while that account is alive, the sign-in page otherwise. A Microsoft account that IT disabled therefore loses the hub
   within a day, **unless Google is offered, too, and confirms the same address for them**, also for the first time: only disabling the user here closes both. For Google the server adds which
   account (`login_hint` = `sub`), from the HttpOnly cookie `anser_account`, which a sign-out by hand ends.
+  After a sign-out by hand no silent sign-in follows; an answer of `GET /me` that was asked for before it and comes after it is dropped.
   What was being typed (messages, answers to questions, an announcement) is kept in the tab's own storage across that reload and put back for
   the same account; the same holds for the reload that the page offers when the server has a newer one (it compares the name of its own
   script with that in `/`, after each connection but the first). It is gone with the tab, after a sign-out by hand, and for any other account. A half-filled question form is also

@@ -230,6 +230,31 @@ test('name and sign-out', async ({ page }) => {
   await expect(page).toHaveURL('/login?next=/todo')
 })
 
+test('whoever signed out stays out, also when an answer from before comes after it', async ({ page, mock }) => {
+  await page.goto('/me')
+  const button = page.getByRole('button', { name: '登出' })
+  await expect(button).toBeVisible()
+  let [asked, free] = [0, () => {}]
+  const gate = new Promise<void>((resolve) => (free = resolve))
+  await page.route('**/api/me', async (route) => {
+    if (asked++) return route.continue()
+    const answer = await route.fetch()
+    await gate
+    await route.fulfill({ response: answer })
+  })
+  // The page asks again who it is.
+  await mock.do('hint', 'me')
+  await expect.poll(() => asked).toBe(1)
+  await button.click()
+  await expect(page).toHaveURL('/login')
+  const came = page.waitForResponse('**/api/me')
+  free()
+  await came
+  await page.goto('/todo')
+  await expect(page).toHaveURL('/login?next=/todo')
+  expect((await page.request.get('/api/me')).status()).toBe(401)
+})
+
 test('admins manage accounts', async ({ page }) => {
   await page.goto('/me/users')
   const row = (email: string) => main(page).getByRole('listitem').filter({ hasText: email })

@@ -354,6 +354,32 @@ describe('session', () => {
     go.mockRestore()
   })
 
+  it.each(['here', 'in another tab', 'here, where nothing can be stored'])('an answer from before a sign-out by hand does not undo it: %s', async (where) => {
+    let answer = () => {}
+    let held: Promise<void> | undefined
+    fakeFetch({ 'GET /me': async () => (await held, me), 'GET /auth/options': () => ({ microsoft: true, google: false, dev: false }), 'POST /auth/logout': () => undefined })
+    const go = vi.spyOn(browser, 'go').mockImplementation(() => {})
+    const full = where.endsWith('stored') ? vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full') }) : null
+    const session = useSession()
+    await session.load()
+    expect(session.active).toBe(true)
+    held = new Promise((resolve) => (answer = resolve))
+    session.unreachable = true
+    const late = session.load()
+    if (where === 'in another tab') localStorage.clear()
+    else await session.logout()
+    answer()
+    await late
+    expect([session.me, session.known, session.unreachable, await session.renew('/chats')]).toEqual([null, true, false, false])
+    expect(go).not.toHaveBeenCalled()
+    // The next sign-in counts again.
+    held = undefined
+    await session.load()
+    expect(session.active).toBe(true)
+    full?.mockRestore()
+    go.mockRestore()
+  })
+
   it.each<[string, SignInWay[], SignInWay | null, string | null, SignInWay]>([
     ['the only way there is', ['google'], null, null, 'google'],
     ['the button that was pressed', ['microsoft', 'google'], 'google', null, 'google'],

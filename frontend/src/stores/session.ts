@@ -53,12 +53,21 @@ export const useSession = defineStore('session', () => {
   const visiting = ref(false)
   const active = computed(() => me.value?.status === 'active')
 
+  /** Sign-outs by hand in this tab. */
+  let outs = 0
+
   const load = coalesce(async () => {
+    const [before, here] = [outs, stored('localStorage', WAS_HERE)]
     try {
-      me.value = await api.me()
-      byHand.value = false
-      stored('localStorage', WAS_HERE, wayHere(me.value.ways))
-      stored('sessionStorage', PRESSED, null)
+      const answer = await api.me()
+      // Asked before a sign-out by hand, here or in another tab, and come after it: taken for news, it would undo it.
+      const late = outs !== before || (here && !stored('localStorage', WAS_HERE))
+      me.value = late ? null : answer
+      if (!late) {
+        byHand.value = false
+        stored('localStorage', WAS_HERE, wayHere(answer.ways))
+        stored('sessionStorage', PRESSED, null)
+      }
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 401) {
         unreachable.value = true
@@ -77,6 +86,7 @@ export const useSession = defineStore('session', () => {
 
   async function logout(): Promise<void> {
     await api.logout()
+    outs++
     stored('localStorage', WAS_HERE, null)
     byHand.value = true
     signedOut()
