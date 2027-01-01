@@ -98,7 +98,7 @@ export default {
     },
     {
       id: "21.2",
-      name: "邀請同事: found by two characters of the name, in at once, with everything from before",
+      name: "邀請同事: found by a part of the name, in at once, with everything from before",
       async fn(page) {
         await asItWas();
         await open(page, ana);
@@ -108,7 +108,7 @@ export default {
         await expect(box.getByRole("heading", { name: `邀請同事加入「${group.name}」` })).toBeVisible();
         await expect(box).toContainText("受邀的人看得到這個群組的所有訊息和檔案，包括以前的。");
         const field = box.getByLabel("名稱或 e-mail");
-        equal((await ana.web.get("/people?q=C")).items, [], "what one character finds");
+        equal((await ana.web.get(`/people?limit=200&q=${s.tag}`)).items.map((one) => one.id).sort(), [ben.id, cho.id].sort(), "by the end of the name: everybody but oneself");
         await field.fill(cho.name);
         await box.getByRole("button", { name: `邀請 ${cho.name}`, exact: true }).click();
         await expect(box.getByRole("heading", { name: `已邀請 ${cho.name}` })).toBeVisible();

@@ -1,7 +1,7 @@
 ---
 name: backend-api-test
 description: >-
-  Run the Anser (雁書) backend API test of doc/backend_api_test_plan.md: 20 major items (stack and doors, sign-in,
+  Run the Anser (雁書) backend API test of doc/backend_api_test_plan.md: 21 major items (stack and doors, sign-in,
   accounts and approved e-mail domains, agent identity with the key file and a lost key, joining with connect and approval
   code, messages and delivery, waking by held call and by task, pause and caps, questions and question forms, lead and presence,
   public agents, agents without a session and the wake check, groups, lists, search, log and the facts of the connect and the help page, the event stream,

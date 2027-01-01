@@ -705,5 +705,41 @@ export default {
         await expect(one).toHaveCount(0);
       },
     },
+    {
+      id: "17.22",
+      name: "使用者 is the third tab: a tap on a person opens the chat; list, chat and what an update brought stay inside the window, also at 320 px",
+      async fn(page) {
+        const ben = await s.user("ben");
+        await ben.web.put("/me/news", { version: "1.0.0" });
+        for (const size of [PHONE.viewport, { width: 320, height: 640 }]) {
+          await page.setViewportSize(size);
+          await signInAs(page, ana, "/people");
+          await list(page).getByRole("searchbox").fill(ben.email);
+          await expect(list(page).getByRole("listitem")).toHaveCount(1);
+          equal(await sideways(page), [], `the list at ${size.width} px`);
+          await list(page).getByText(ben.email).tap({ force: true });
+          await expect(main(page).getByRole("heading", { level: 2, name: ben.name })).toBeVisible();
+          await expect(rail(page)).toBeHidden();
+          await expect(main(page)).toContainText("只有你們兩人和能登入主機或拿到備份的人看得到");
+          const words = `At ${size.width} ${s.tag}`;
+          await composer(page).getByLabel("訊息內容").fill(words);
+          await composer(page).locator("button.send").tap();
+          await expect(bubble(page, words)).toBeVisible();
+          equal(await sideways(page), [], `the chat at ${size.width} px`);
+          await back(page, "返回上一頁").tap();
+          await expect(list(page).getByRole("heading", { level: 1, name: "使用者" })).toBeVisible();
+        }
+        // Still at 320 px: every version since 1.0.0, in a dialog that scrolls in itself under its cross.
+        await signInAs(page, ben, "/chats");
+        await expect(dialog(page).getByRole("heading", { level: 3 }).last()).toHaveText("版本 1.0.1");
+        equal(await sideways(page), [], "the dialog at 320 px");
+        await dialog(page).getByRole("heading", { level: 3 }).last().scrollIntoViewIfNeeded();
+        const cross = dialog(page).getByRole("button", { name: "關閉" });
+        await expect(cross).toBeInViewport({ ratio: 1 });
+        await cross.tap();
+        await expect(dialog(page)).toHaveCount(0);
+        await page.setViewportSize(PHONE.viewport);
+      },
+    },
   ],
 };

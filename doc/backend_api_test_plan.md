@@ -81,9 +81,9 @@ are one for the whole hub, so item 17 runs alone, and each of its sub-items star
 **Shared budgets.** All development sign-ins come from one address, and the hub takes 60 in ten minutes: the suite
 keeps a count (`hub.SIGN_INS`), shares one session per account, and item 95 uses up the rest as its last act. The other
 items spend 58 of them (four are first sign-ins of the approved domains); the library stops the run at 58. Connect
-codes are read with the sessions the items hold and cost none. Items 17, 18, 90 and 95 run alone after all others: they change what
-every administrator sees, compare whole lists, stop services, fill the file store and exhaust that budget. Item 18 has no accounts of
-its own that sign in: it takes those of the items 06, 07 and 16.
+codes are read with the sessions the items hold and cost none. Items 17, 18, 19, 90 and 95 run alone after all others: they change what
+every administrator sees, compare whole lists, stop services, fill the file store and exhaust that budget. Items 18 and 19 have no accounts
+of their own that sign in: they take those of the items 06, 07 and 16.
 
 **Public and private groups.** `mcp.new_group` makes a public group: most items are about what every user of the hub does, and read
 as before. Private groups, which every new group is, are item 18.
@@ -428,7 +428,7 @@ Purpose: "Public agents" and "Agents without a session" of section 2. 11.1 to 11
 | § | Sub-item | Steps | Must be true |
 |---|---|---|---|
 | 13.1 | Stream | `GET /api/events` for 16 s | `text/event-stream`, a comment at once and after 15 s |
-| 13.2 | Hints | A group message and a private one, two users listening | `message` with ids for both; the private one only for its user; no text in any hint |
+| 13.2 | Hints | A group message and a private one with an agent, two users listening | `message` with ids for both; the private one only for its user; no text in any hint. Between two people: 19.2 |
 | 13.3 | Kinds | A join, an approval, a question, a pause, a rename of oneself, a picture of oneself hidden | `join`, `group`, `agent`, `message`, `question`, `chats`, `todo`, `me`, `face` with the name of that picture; never a code |
 | 13.4 | Five streams | Six streams of one user | The 6th 429 `TOO_MANY_STREAMS` as JSON; others unaffected; closing one makes room |
 | 13.5 | Not active | A pending account: two streams; hub traffic; its rejection | One stream, silent, then `me`, then it ends |
@@ -531,7 +531,7 @@ Every rule for every route, tool, hint and list is held by `backend/tests/access
 | 18.1 | A new group is private | `POST /api/groups`; Bob and the administrator read it, the lists, the log, search; a second group of that name | `public: false`, `owner`, one of `people`; 404 `GROUP_NOT_FOUND`; in no list; the name is not taken |
 | 18.2 | Somebody outside, on every route | Bob and the administrator call each route that has a group, agent, question or file in its address, once with what is in the group, once with ids of nothing; the lists; the log and search by `group` and `agent`. The list of routes comes from the code | The same status, words and headers each time; the lists hold nothing of it; the group did not change |
 | 18.3 | An agent outside, on every tool | Bob's agent, a member elsewhere, calls the 11 tools that name something, with real ids and with ids of nothing; `list_groups`, `whoami`; `join_group` by name with Cat's connect code, with Bob's, with the key of an agent of Cat's; a member calls `group_info` and `list_groups` | The same words each time; not in the log of the group; a card for Cat, `GROUP_NOT_FOUND` for the other two; `people` with the owner; public groups marked |
-| 18.4 | Inviting | `GET /api/people` by address, name, one letter, oneself; `POST /api/groups/{gid}/people` for Cat with an open page, for two addresses without an account; `DELETE /api/groups/{gid}/invitations/{invitation_id}` for one, twice; both accounts are made; no address | Found; nobody; nobody. In it at once with all of the past, nothing unread, `person_joined`; 204 for each; `invited` for the owner alone, no address in the log; `PERSON_NOT_FOUND` the second time; one of the two is in it; `INVALID_INPUT` |
+| 18.4 | Inviting | `GET /api/people` by address, name, one character, oneself; `POST /api/groups/{gid}/people` for Cat with an open page, for two addresses without an account; `DELETE /api/groups/{gid}/invitations/{invitation_id}` for one, twice; both accounts are made; no address | Found three times; nobody. In it at once with all of the past, nothing unread, `person_joined`; 204 for each; `invited` for the owner alone, no address in the log; `PERSON_NOT_FOUND` the second time; one of the two is in it; `INVALID_INPUT` |
 | 18.5 | What only the owner does | Cat: each field of `PATCH`, announcement, picture, deletion, people, the lead's kick, and her agent's `set_announcement`, `delete_group`; then a message, a file and its deletion, an agent in and out; the administrator in it, Ann: a file of Cat's agent; a pause; her agent as lead | 403 `FORBIDDEN` and nothing changed; the rest works; `can_delete` for sender and owner, `FORBIDDEN` for the administrator; the owner alone resumes and has it as a to-do; the lead may write the announcement, whoever's agent it is |
 | 18.6 | Removed, left | `DELETE /api/groups/{gid}/people/{uid}` for Cat, whose agent leads, asked something, has a message it did not take and a download link; another of hers waits; an announcement and a message after that, her agent asks twice without confirming; then she is invited and leaves; Ann | 404 for her, her open page is told; her agent gets the hub's word and nothing else, also the second time (no announcement, address or member), `LINK_INVALID`; no lead; `kicked` (out), `person_left` (removed, left), `question_closed` (out), her request ends; `person_left` reaches no agent; 409 `OWNER_STAYS` |
 | 18.7 | Handing over | `PATCH` `owner_id` for Bob, for Cat; Ann takes it back; leaves; an owner who never signed in is disabled | `PERSON_NOT_FOUND`; `owner_set` (handed over), the lead reads the new address; `FORBIDDEN`; then who is in it longest, `owner_set` (disabled) that names no administrator |
@@ -539,6 +539,21 @@ Every rule for every route, tool, hint and list is held by `backend/tests/access
 | 18.9 | Public agents | A public standing agent brought in by Cat, by Ann; its administrator reads it; `POST /api/admin/standing-agents/{aid}/rotate-key`; Bob writes to it and it answers him in the group; an agent of Ann's in the group becomes public | `FORBIDDEN`, 204; no word on where it is; `key_renewed`; `TARGET_NOT_FOUND`; `agent_public`; its private group shows to nobody outside |
 | 18.10 | Hints | `GET /api/events` of Cat, Bob and the administrator while Ann and an agent write, rename, pause, kick | Cat's names the group; the other two name neither the group nor the agent |
 | 18.11 | The list of a public group; the names of then | Bob and Cat write in it, three agents of Bob's, two public; `PATCH` `owner_id` for Cat and back; `DELETE …/people/{uid}` for Bob; Bob takes one of the public ones out and Ann brings it in again; private; then his agent is made not public and gets an alias: Ann's `GET /api/chats`, `GET /api/ops` | Cat owns it, Ann again; Bob is off the list and reads on; `guests` is empty, then names that one; private: 404 for him, that one alone stays, with its user; `hidden` and the old name for Ann, the new one for Bob |
+
+### 19 — Two people in private (runs alone)
+
+Purpose: section 4, "Two people in private"; section 16, what is new. Ann and Cat write to each other, Bob and the administrator have nothing
+to do with it. Every rule for every route, tool, hint and list: `backend/tests/access/`.
+
+| § | Sub-item | Steps | Must be true |
+|---|---|---|---|
+| 19.1 | With whom | `GET /api/people?writable=true` with `limit`; `GET /api/people/{uid}`, `GET` and `POST /api/people/{uid}/direct`, `POST /api/people/{uid}/direct/files` for an account nobody signed in with, oneself, nobody | Who signed in once, not oneself; `person`, `disabled`, `read_up_to`; 404 `USER_NOT_FOUND` on each |
+| 19.2 | A message | `POST /api/people/{uid}/direct`; `GET /api/chats` of both; `POST /api/people/{uid}/direct/read`; an answer with `reply_to`; `GET /api/people/{uid}/direct` with `limit`, `around`; search; no text, 7,501 characters; three pages with `GET /api/events` open | `message` with the other one's `person_id` for these two alone; 1 unread, which no GET moves; then `read_up_to` and `person` for its sender; the quote; `INVALID_INPUT`, `TOO_LONG` |
+| 19.3 | Nobody else | Bob and the administrator: both chats, `around` and `reply_to` with its id, lists, log, search; an agent of each of the two: `check_messages`, `read_history`, what it received | Nothing of it anywhere; 404 `MESSAGE_NOT_FOUND` |
+| 19.4 | A file | `POST /api/people/{uid}/direct/files`; download, picture, play, delete by everybody; `get_file`; the log of all four | The other one downloads it; 404 `FILE_NOT_FOUND` for the others and the agents; 403 for the receiver, 204 for its sender, then 410; rows for these two alone, without the name |
+| 19.5 | New chats | Bob begins 21; then one more message in the first | The 21st 429 `RATE_LIMITED` with `retry_after`; 201 |
+| 19.6 | What is new | `PUT /api/me/news`, later, earlier, in another form, without a session; another page open | `news_seen` of `GET /api/me` forwards only; `me`; 422 `INVALID_INPUT`; 401 |
+| 19.7 | A disabled account | Bob's is disabled, then enabled: Ann writes, reads, looks at the list; Cat asks for him | 403 `PERSON_DISABLED`, `disabled`, all of it still to be read, not in the list; 404 for Cat; then 201 |
 
 ### 90 — Outage and restart (runs alone)
 

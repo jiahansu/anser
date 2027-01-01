@@ -94,6 +94,7 @@ PASS/FAIL, number and title. Never convert to H.264.
 | 19 | Help page: the way in, the video, the links to the real pages, contents and addresses | |
 | 20 | Backup: the administrators' page, its settings, destinations, failures and warnings; the host is played | yes |
 | 21 | People of a group: invite, remove, leave, hand over, public, and what others do not see | |
+| 22 | People in private: whom one can write to, the chat of two, what others do not see, what an update brought | |
 
 ## Add or change a sub-item
 

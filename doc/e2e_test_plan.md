@@ -1268,7 +1268,7 @@ Expect: its link opens the conversation and the arrow returns to the to-do; a ta
 
 #### 17.7 Agents and account
 Expect: list, messages and data of an agent are three screens with their arrows; the account menu and a page of it are two;
-the log keeps the tabs; nothing outside the window.
+so is the log; nothing outside the window.
 
 #### 17.8 Dialogs and files
 Expect: the create dialog lies inside the screen and makes the group; a file's card offers download and delete, and the
@@ -1296,7 +1296,7 @@ window, no text is wider than its place, every choice and button is at least 44 
 the answers as picked, the item is gone.
 
 #### 17.15 The help page on a phone
-Expect: the same five tabs across the bottom, no sixth; the account menu 「個人資料」, 「連接 agent」, 「使用說明」, 「關於」. A tap on
+Expect: the same five tabs across the bottom, no sixth; the account menu 「個人資料」, 「連接 agent」, 「操作紀錄」, 「使用說明」, 「關於」. A tap on
 「使用說明」 opens the page alone, without the tabs, the focus on its heading; after a jump to 「不順利的時候」 the arrow (返回上一頁) still
 leads out of the page, to the account menu with the focus on the entry; opened by its address the arrow is 返回帳號選單. At
 **390 x 844** and at **320 x 640**: nothing is asked of YouTube before 「播放影片」, then the one frame of 19.2, at least 200 px
@@ -1328,6 +1328,11 @@ and its cross (44 px) inside the window; so is the quote in the message that was
 #### 17.21 An agent that brings in others, on a phone
 Five names, two of up to 40 characters, a reason of 300 with a long address, at **390 x 844** and at **320 x 640**. Expect, while it waits and after
 同意: nothing reaches outside the window, every button is at least 44 px high and inside it; the focus is on the card after the tap; 收回 ends it.
+
+#### 17.22 People in private, on a phone
+At **390 x 844** and at **320 x 640**. Expect: 使用者 is the third tab; a tap on the row of ben opens the chat alone, without the tabs; who sees it stands below
+his name, whole; a message is sent; the arrow leads back to the list. At 320 px, for ben, who has not seen what came after 1.0.0: the dialog lists every version,
+scrolls in itself, its cross stays in the window and closes it. Nothing reaches outside the window.
 
 ### 18 Languages
 
@@ -1371,7 +1376,7 @@ names no language; with nothing stored the page is English again ("Main menu").
 #### 18.6 The switch on the profile page
 Expect in English: the account menu ("Profile", "Connect an agent", "Help"), the main menu Chats, To-do, Agents, Log, Help,
 Account, "Display name, shown to other users and to agents", the title `Profile | Anser` with the to-do count in
-front. 繁體中文 changes both menus (「個人資料」, 「連接 agent」, 「使用說明」; 對話, 待辦, Agents, 紀錄, 使用說明, 帳號), heading, field and title at once, announces 「介面語言已改成繁體中文。」, loads no page and sends the
+front. 繁體中文 changes both menus (「個人資料」, 「連接 agent」, 「使用說明」; 對話, 待辦, 使用者, Agents, 紀錄, 使用說明, 帳號), heading, field and title at once, announces 「介面語言已改成繁體中文。」, loads no page and sends the
 hub nothing that names a language; English brings it back with "The interface is now in English."
 
 #### 18.7 An account that waits
@@ -1386,7 +1391,7 @@ page on in the same page load and is announced: "Your account was approved. You 
 With a request waiting. Expect on the chats, a group, the to-do, Agents, the log, the connect page, the search and the
 profile: `lang="en"` and the titles `Chats`, the group's name, `To-do`, `Agents`, `Activity log`, `Connect an agent`,
 `Search messages`, `Profile`, each as `(N) <name> | Anser`; the dialog "Create a group" with "Group name" under
-`lang="en"`. After the switch: `lang="zh-Hant-TW"` and 對話, 待辦, Agents, 操作紀錄, 連接 agent, 搜尋訊息, 個人資料 on the
+`lang="en"`. After the switch: `lang="zh-Hant-TW"` and 對話, 待辦, 使用者, Agents, 操作紀錄, 連接 agent, 搜尋訊息, 個人資料 on the
 same pages, each before `| 雁書`.
 
 #### 18.9 Refusals of the hub in English
@@ -1586,7 +1591,7 @@ Cast: ana; a group of hers; two public agents, one of them disabled. The page is
 answered by the test (section 7): what YouTube plays is not tested here.
 
 #### 19.1 From the menu
-The main menu is 對話, 待辦, Agents, 紀錄, 使用說明, 關於, 帳號. Press 「使用說明」. Expect: `/help`, the title `使用說明 | 雁書`
+The main menu is 對話, 待辦, 使用者, Agents, 紀錄, 使用說明, 關於, 帳號. Press 「使用說明」. Expect: `/help`, the title `使用說明 | 雁書`
 (with the to-do count in front), the focus on the heading, the entry the one marked as the current page; the eleven headings
 「這是什麼」, 「這一頁有什麼」, 「看影片」, 「第一次使用」, 「怎麼跟你的 agent 說」, 「待辦會請你做什麼」, 「Agent 問你問題時」, 「群組、群主、暫停和檔案」,
 「公用 agent」, 「不順利的時候」, 「還有問題，問誰」. Under the first, word for word, three paragraphs:
@@ -1728,7 +1733,7 @@ Expect: the dialog says 「建立後只有你看得到，再邀請別人。」; 
 the same answer as for an id that never was, and its address opens 「找不到這個群組。可能已經刪除，或你不在群組裡。」.
 
 #### 21.2 邀請同事
-Expect: one character finds nobody; two and more find cho; before, 「受邀的人看得到這個群組的所有訊息和檔案，包括以前的。」; afterwards 「已邀請 cho」, 「雁書不會寄信。」 and
+Expect: a part of the name finds cho and ben, never oneself; before, 「受邀的人看得到這個群組的所有訊息和檔案，包括以前的。」; afterwards 「已邀請 cho」, 「雁書不會寄信。」 and
 the group's address to copy; 「N 個人」 follows and a line in the chat; cho's API has the group with what was written before; cho
 typed again is 「已經在群組裡」.
 
@@ -1781,6 +1786,32 @@ ana's picture is put into the database, as no provider stands behind a test stac
 corner of her agent's mark; in 「對話」 before 「你：」, and for ben before her name; all loaded, none with a name of its own for a screen reader. In
 「個人資料」 it stands large with the sentence on backups; 「不顯示」: 「照片已經刪除，現在顯示名字的第一個字。」, the letter instead,
 at once also on ben’s open page, and in her own 「對話」 before 「你：」; its address answers 404.
+
+### 22 People in private, and what is new
+
+Cast: ana, ben, cho; the first administrator; a group of ana's with all three. Second browsers are ben's. dora comes back after an update.
+
+#### 22.1 使用者
+Expect: an account nobody signed in with, and oneself, are not found; a part of ben's address finds him; a press on the row opens the chat, the focus on
+his name, below it 「只有你們兩人和能登入主機或拿到備份的人看得到」. ana's message stands without 「已讀」; ben has the chat in his list, 1 unread; once he opens it,
+「已讀」 stands below the message by itself; his answer arrives by itself.
+
+#### 22.2 「私訊」 in a group's data
+Expect: a button beside ben and cho, none beside ana; it opens the chat, without 「傳給」; a chat without a message is in no list.
+
+#### 22.3 Reply, file, search
+Expect: a text file and words go as one message that answers ben's; he has all three, cannot delete the file; the search finds it once and opens the chat at it.
+
+#### 22.4 Nobody else
+Expect: for cho and for the administrator nothing of it in lists, to-do, log, search and their own chats with the two, 404 `MESSAGE_NOT_FOUND` by its id; ana's agent gets
+nothing; cho's own chat with ana is another one, empty.
+
+#### 22.5 A disabled account
+While ana has the chat open. Expect: 「ben 的帳號已停用，不能再傳訊息。」 in place of the message box, all of it still there, `PERSON_DISABLED` by the API; enabled again, the box is back.
+
+#### 22.6 What is new
+Expect: cho, a new account, sees no dialog. dora, whose account has seen 1.1.0: 「更新內容」 with every version after it, newest first, the focus on the title; a press beside it
+closes nothing; the cross does, and it does not come again, in another browser neither.
 
 ## 7 Behind the product
 

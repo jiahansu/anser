@@ -292,7 +292,8 @@ def t18_4() -> str:
     gid = private("m18-invite")
     eq([p["email"] for p in ann().get(f"/people?q={quote(cat().email[:12])}")["items"]], [cat().email], "GET /people: a colleague by the address")
     expect(cat().email in [p["email"] for p in ann().get("/people?q=" + quote("SEVEN"))["items"]], "or the name, in any case")
-    eq((ann().get("/people?q=a")["items"], ann().get("/people?q=" + quote(ann().email))["items"]), ([], []), "two characters at least, never oneself")
+    expect(cat().email in [p["email"] for p in ann().get("/people?limit=200&q=7")["items"] + ann().get("/people?limit=200&q=a")["items"]], "one letter finds too")
+    eq(ann().get("/people?q=" + quote(ann().email))["items"], [], "never oneself")
     ann().do("POST", f"/groups/{gid}/messages", {"text": "18.4 from before"}, 201)
     page = cat().events()
     try:
