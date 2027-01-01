@@ -100,7 +100,8 @@ test('what was attached can be taken out again, and Enter sends the rest', async
   await expect(tray(page)).toHaveCount(0)
   await expect(text(page)).toBeFocused()
   // Nothing left the device yet. Nothing attached and nothing written: nothing to send.
-  await send(page).click()
+  await expect(send(page)).toBeDisabled()
+  if (!isMobile) await text(page).press('Enter')
   expect(asked.filter((line) => !line.endsWith('/read'))).toEqual([])
 
   await choose(composer(page), plain('a.txt'))
@@ -164,6 +165,58 @@ test('sent in the moment after a paste: the picture goes along, and a refused on
   await expect(composer(page).getByRole('alert')).toHaveText('超過 1 MB，沒有附上：big.zip')
   await expect(text(page)).toHaveValue('還有這個。')
   expect(await messages(page)).toHaveLength(before + 1)
+})
+
+test('a word in the making goes with a file when the button is pressed, one begun after Enter does not', async ({ page, browserName, isMobile }) => {
+  test.skip(browserName !== 'chromium', 'only there a test can compose')
+  const keys = await page.context().newCDPSession(page)
+  const compose = (signs: string) => keys.send('Input.imeSetComposition', { text: signs, selectionStart: signs.length, selectionEnd: signs.length })
+  const last = async () => (await messages(page)).slice(-1).map(({ text, file }) => [file?.name, text])
+  await paste(text(page), [picture('first.png')])
+  await expect(tray(page)).toContainText('first.png')
+  await text(page).focus()
+  await compose('ㄇㄧ')
+  // A press that leaves the focus in the box, as on an iPhone: the keyboard stays.
+  await send(page).evaluate((el: HTMLElement) => el.click())
+  await expect(card(page, 'first.png')).toBeVisible()
+  expect(await last()).toEqual([['first.png', 'ㄇㄧ']])
+  await expect(text(page)).toHaveValue('')
+  await expect(text(page)).toBeFocused()
+
+  if (isMobile) return // Enter is a new line there
+  await page.reload()
+  let free = () => {}
+  const gate = new Promise<void>((resolve) => (free = resolve))
+  await page.route('**/api/help', async (route) => (await gate, await route.continue()))
+  await paste(text(page), [picture('second.png')])
+  await text(page).press('Enter')
+  await compose('ㄋㄧ')
+  free()
+  await expect(card(page, 'second.png')).toBeVisible()
+  expect(await last()).toEqual([['second.png', '']])
+  await keys.send('Input.insertText', { text: '你' })
+  await expect(text(page)).toHaveValue('你')
+})
+
+test('the button to send is on as soon as a file was chosen, and off when it is taken out again', async ({ page }) => {
+  await expect(send(page)).toBeDisabled()
+  let free = () => {}
+  const gate = new Promise<void>((resolve) => (free = resolve))
+  await page.route('**/api/help', async (route) => (await gate, await route.continue()))
+  await paste(text(page), [picture('first.png')])
+  // Not in the box yet.
+  await expect(tray(page)).toHaveCount(0)
+  await expect(send(page)).toBeEnabled()
+  free()
+  await expect(tray(page)).toContainText('first.png')
+  await expect(send(page)).toBeEnabled()
+  await tray(page).getByRole('button', { name: '移除 first.png' }).click()
+  await expect(tray(page)).toHaveCount(0)
+  await expect(send(page)).toBeDisabled()
+  // Refused: nothing came into the box.
+  await paste(text(page), [{ ...plain('empty.txt'), buffer: Buffer.alloc(0) }])
+  await expect(composer(page).getByRole('alert')).toContainText('empty.txt')
+  await expect(send(page)).toBeDisabled()
 })
 
 test('an upload shows how far it is and can be stopped: nothing is sent, nothing is lost', async ({ page, mock }) => {

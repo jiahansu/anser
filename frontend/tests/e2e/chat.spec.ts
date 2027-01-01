@@ -97,6 +97,82 @@ test('Enter sends on a computer, but not while an input method is composing', as
   await expect(text(page)).toHaveValue('')
 })
 
+for (const place of ['a group', 'a private chat'])
+  test(`with nothing to send the button is off, in ${place}`, async ({ page, mock, browserName }) => {
+    const inGroup = place === 'a group'
+    await page.goto(inGroup ? `/g/${API}` : `/a/${(await mock.agent('codex-測試')).id}`)
+    const send = composer(page).getByRole('button', { name: inGroup ? '廣播' : '傳送' })
+    await expect(send).toBeDisabled()
+    const said = main(page).locator('article')
+    await expect(said).not.toHaveCount(0)
+    const before = await said.count()
+    for (const blank of ['  ', '\n \n']) {
+      await text(page).fill(blank)
+      await expect(send).toBeDisabled()
+      await text(page).press('Enter')
+    }
+    await text(page).fill('')
+    await text(page).pressSequentially('好')
+    await expect(send).toBeEnabled()
+    await text(page).press('Backspace')
+    await expect(send).toBeDisabled()
+    if (browserName === 'chromium') {
+      // Signs of an input method, before the word is chosen: they are in the box already. Taken back, they are not.
+      const keys = await page.context().newCDPSession(page)
+      const compose = (signs: string) => keys.send('Input.imeSetComposition', { text: signs, selectionStart: signs.length, selectionEnd: signs.length })
+      await compose('ㄏㄠ')
+      await expect(send).toBeEnabled()
+      await compose('')
+      await expect(send).toBeDisabled()
+      await compose('ㄏㄠˇ')
+      await keys.send('Input.insertText', { text: '好' })
+      await expect(text(page)).toHaveValue('好')
+      await expect(send).toBeEnabled()
+      expect(await said.count()).toBe(before)
+      // Pressed before the word is chosen, also where a press leaves the focus in the box: sent once, and the box is empty.
+      for (const [signs, press] of [['ㄇㄚ', () => send.click()], ['ㄇㄧ', () => send.evaluate((el: HTMLElement) => el.click())]] as const) {
+        await text(page).fill('')
+        await compose(signs)
+        await press()
+        await expect(bubble(page, signs)).toHaveCount(1)
+        await expect(text(page)).toHaveValue('')
+        await expect(send).toBeDisabled()
+        await expect(text(page)).toBeFocused()
+      }
+    } else expect(await said.count()).toBe(before)
+    // By the keyboard: the button goes off under the focus, which goes on in the box.
+    await text(page).fill('開始吧。')
+    await send.focus()
+    await page.keyboard.press('Enter')
+    await expect(bubble(page, '開始吧。')).toBeVisible()
+    await expect(send).toBeDisabled()
+    await expect(text(page)).toBeFocused()
+  })
+
+test('a word in the making is sent also where the browser ends it only after the press', async ({ page }) => {
+  await page.goto(`/g/${API}`)
+  const send = composer(page).getByRole('button', { name: '廣播' })
+  let free = () => {}
+  const gate = new Promise<void>((resolve) => (free = resolve))
+  await page.route('**/api/groups/*/messages', async (route) => (route.request().method() === 'POST' && (await gate), await route.continue()))
+  // Events alone: leaving the box ends nothing.
+  await text(page).evaluate((box: HTMLTextAreaElement) => {
+    box.focus()
+    box.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    box.value = 'ㄇㄨ'
+    box.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }))
+  })
+  await expect(send).toBeEnabled()
+  const asked = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/messages'))
+  await send.evaluate((el: HTMLElement) => el.click())
+  expect((await asked).postDataJSON()).toMatchObject({ text: 'ㄇㄨ' })
+  await text(page).evaluate((box) => void box.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })))
+  free()
+  await expect(bubble(page, 'ㄇㄨ')).toHaveCount(1)
+  await expect(text(page)).toHaveValue('')
+  await expect(send).toBeDisabled()
+})
+
 test('a failed send keeps the text and says why', async ({ page, mock }) => {
   await page.goto(`/g/${API}`)
   await text(page).fill('不要弄丟')

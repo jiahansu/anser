@@ -4,7 +4,7 @@
  * What the hub holds already is not sent again after a failure. Lives on while another screen is open; memory only.
  */
 import { defineStore } from 'pinia'
-import { markRaw, reactive, ref } from 'vue'
+import { markRaw, reactive, ref, shallowReactive } from 'vue'
 import { ApiError } from '../api/client.ts'
 import { api } from '../api/index.ts'
 import type { HelpOut, List, MessageOut } from '../api/types.ts'
@@ -55,7 +55,7 @@ export const useOutbox = defineStore('outbox', () => {
   const parcels = reactive(new Map<ThreadKey, Parcel>())
   const stops = new Map<ThreadKey, AbortController>()
   /** Chosen, not in the box yet: a press of Send in this moment means them, too. */
-  const coming = new Map<ThreadKey, Promise<number>>()
+  const coming = shallowReactive(new Map<ThreadKey, Promise<number>>())
   /** By the attachment's key: pictures that become a JPEG. None of these fails: what cannot be turned is sent as it is. */
   const turns = new Map<number, Promise<void>>()
   /** The server's numbers. Null: not known (yet); then the server refuses what is too much. */

@@ -237,14 +237,20 @@ export default {
       name: "Enter sends, Shift+Enter starts a new line",
       async fn(page) {
         await openGroup(page);
-        const box = composer(page).getByRole("textbox");
+        const [box, send] = [composer(page).getByRole("textbox"), composer(page).getByRole("button", { name: "廣播" })];
+        await expect(send).toBeDisabled();
         await box.click();
+        await box.pressSequentially(" ");
+        await expect(send).toBeDisabled();
+        await box.press("Backspace");
         await box.pressSequentially(`First line ${s.tag}`);
+        await expect(send).toBeEnabled();
         await box.press("Shift+Enter");
         await box.pressSequentially("second line");
         await expect(box).toHaveValue(`First line ${s.tag}\nsecond line`);
         await box.press("Enter");
         await expect(box).toHaveValue("");
+        await expect(send).toBeDisabled();
         await expect(bubble(page, `First line ${s.tag}`).locator(".text")).toHaveText(`First line ${s.tag}\nsecond line`);
         const got = await theirs.receive((message) => message.text.startsWith(`First line ${s.tag}`));
         equal(got.text, `First line ${s.tag}\nsecond line`, "the text as the agent got it");

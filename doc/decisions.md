@@ -110,6 +110,7 @@ is taken back, gets a row here in the same change. Rn = the label that `architec
 | 2026-12-31 | The private chat has a button with its word: beside every agent one may write to, in the list of agents and in a group's details, and across the page below an agent's messages. Writing in the group and taking out stand in words behind "⋯" there | An agent that nobody had written to yet stands in no list of chats, and the icon at the top right of its page was not found | An icon alone, in the list only beside public agents. A new agent in the list of chats by itself: rejected |
 | 2027-01-01 | A removed agent whose conversation asks to join again is, once its user approves, the same agent: id, private chats, alias; with a new key, not public, out of its earlier groups, and without what it had not read. Another conversation under the same name is a new agent | After a removal and a new join the earlier private chat could not be written to any more, and a second one stood beside it | Every join after a removal made a new agent |
 | 2027-01-01 | Who reads in the log that an agent was removed, or came back: its user and whoever did it | It can be in a group with others again, who have no need to know | Also whoever shares a group with it |
+| 2027-01-01 | The button that sends a message is off, and looks it, while there is nothing to send | A press did nothing and said nothing | It looked ready at all times |
 
 Decided and not built yet:
 

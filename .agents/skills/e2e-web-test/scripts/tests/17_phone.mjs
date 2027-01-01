@@ -122,14 +122,16 @@ export default {
       async fn(page) {
         await signInAs(page, ana, `/g/${group.id}`);
         equal(await page.evaluate(() => matchMedia("(pointer: coarse)").matches), true, "the screen counts as touch");
-        const box = composer(page).getByRole("textbox");
+        const [box, send] = [composer(page).getByRole("textbox"), composer(page).getByRole("button", { name: "廣播" })];
+        await expect(send).toBeDisabled();
         await box.tap();
         await box.pressSequentially(`Line one ${s.tag}`);
         await box.press("Enter");
         await box.pressSequentially("line two");
         await expect(box).toHaveValue(`Line one ${s.tag}\nline two`);
         equal((await ana.web.get(`/groups/${group.id}/messages`)).items.some((message) => message.text.startsWith(`Line one ${s.tag}`)), false, "Enter sent the message");
-        await composer(page).getByRole("button", { name: "廣播" }).tap();
+        await send.tap();
+        await expect(send).toBeDisabled();
         await expect(bubble(page, `Line one ${s.tag}`).locator(".text")).toHaveText(`Line one ${s.tag}\nline two`);
         const got = await agent.receive((message) => message.text.startsWith(`Line one ${s.tag}`));
         equal(got.text, `Line one ${s.tag}\nline two`, "the text as the agent got it");

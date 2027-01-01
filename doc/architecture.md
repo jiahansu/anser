@@ -1285,6 +1285,8 @@ are logged without parameters.
 - Buttons (decision): one whose picture says what it does is an icon alone. Its name in full is its accessible name and its tooltip, its
   place at least 44 px at every text size, beside what it belongs to. Decisions, and what no picture says, stay in words. A picture means
   one thing everywhere. A text that sends somebody to an icon shows it beside its name.
+- The button that sends a message is off while there is nothing to send: blanks alone, and no file chosen. What an input method has not
+  finished yet counts as written at the press; what it begins after that, while a file is looked at, does not go along.
 - Wording: 線上 states as in section 6, 金鑰, one plural form (`N 個 agent`). Groups with the same name show the last four
   characters of their id; the create and rename dialogs warn about an existing name.
 - Notices outside the page: with the user's permission the open tab raises browser notifications for own questions, join requests,

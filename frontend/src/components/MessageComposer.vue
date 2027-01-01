@@ -41,6 +41,10 @@ const picker = ref<HTMLInputElement>()
 const posting = ref(false)
 const sending = computed(() => posting.value || !!parcel.value.phase)
 const error = ref('')
+/** What an input method has in the box before its word is chosen. The draft has it only then. Null: none at work. */
+const composed = ref<string | null>(null)
+const typed = computed(() => (composed.value ?? draft.value.text).trim())
+const empty = computed(() => !typed.value && !parcel.value.items.length)
 
 /** The lead first: whoever writes for the group most often means it. */
 const members = computed(() => [...(props.group?.members ?? [])].sort((a, b) => Number(b.is_lead) - Number(a.is_lead)))
@@ -95,6 +99,9 @@ function grow(): void {
 watch(() => draft.value.text, () => nextTick(grow))
 onMounted(grow)
 
+function onInput(): void {
+  if (composed.value !== null) composed.value = box.value!.value
+}
 function onKey(event: KeyboardEvent): void {
   // Enter that confirms an input-method candidate must not send. On touch screens Enter is the only way to a new line.
   if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return
@@ -175,8 +182,18 @@ async function settled(): Promise<boolean> {
 }
 
 async function send(): Promise<void> {
+  const typing = document.activeElement === box.value
+  // A press that left the focus here: the word in the making goes along, and the box can be emptied after. Back at once: a phone
+  // would lower its keyboard.
+  if (composed.value !== null) {
+    box.value?.blur()
+    box.value?.focus()
+  }
+  // Not every browser ends the word with that: then as it stands in the box now.
+  const making = composed.value === null ? null : typed.value
   if (waiting || !(await settled())) return
-  const text = draft.value.text.trim()
+  // Not what an input method has begun since the press.
+  const text = making ?? draft.value.text.trim()
   const files = !!parcel.value.items.length
   if ((!text && !files) || sending.value || gone.value || length.value.over) return
   error.value = ''
@@ -186,7 +203,6 @@ async function send(): Promise<void> {
   const reply = mine.reply?.id
   const all = everyone.value
   const name = target.value
-  const typing = document.activeElement === box.value
   if (files) announce(t('composer.files.sending'))
   try {
     const sent = await post(text)
@@ -247,10 +263,13 @@ async function send(): Promise<void> {
           :aria-invalid="length.over ? 'true' : undefined"
           :aria-describedby="[draft.reply && replyId, (single || note) && hintId].filter(Boolean).join(' ') || undefined"
           @keydown="onKey"
+          @compositionstart="composed = box!.value"
+          @input="onInput"
+          @compositionend="composed = null"
           @paste="onPaste"
         />
       </div>
-      <button type="submit" class="send" :disabled="sending || gone || length.over" :aria-label="action" :title="action"><AppIcon name="send" /></button>
+      <button type="submit" class="send" :disabled="sending || gone || length.over || (empty && !outbox.coming(threadKey))" :aria-label="action" :title="action"><AppIcon name="send" /></button>
     </div>
     <input ref="picker" type="file" multiple hidden @change="onPicked" />
     <Teleport v-if="dragged" :to="pane()">
@@ -370,7 +389,7 @@ textarea {
   width: 3rem;
   height: 3rem;
   padding: 0;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 50%;
   background: var(--blue);
   color: var(--white);
@@ -379,8 +398,11 @@ textarea {
 .send:hover {
   background: var(--navy);
 }
+/* Pale: a grey as dark as the blue looks as if it could be pressed. */
 .send:disabled {
-  background: var(--off);
+  border-color: var(--edge);
+  background: var(--tint);
+  color: var(--muted);
   cursor: default;
 }
 </style>

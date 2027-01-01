@@ -422,7 +422,8 @@ progress report marked 「回報進度」, no receipt on messages that are not t
 ben writes by the API. Expect: his name and address on the bubble.
 
 #### 3.9 Enter and Shift+Enter
-Expect: Shift+Enter adds a line, Enter sends; the agent gets both lines.
+Expect: 傳送 off while the box is empty or holds blanks alone, on with the first sign, off again once sent; Shift+Enter adds a line, Enter
+sends; the agent gets both lines.
 
 #### 3.10 The 7,500 bytes
 Expect: at 6,300 bytes the note with what is left; at 7,800 「太長了…」, the button off, the field invalid; exactly 7,500
@@ -1256,7 +1257,7 @@ Expect: a screen of its own with id, people and agents; 「私訊」 beside the 
 agent chosen and the box focused.
 
 #### 17.4 Touch input
-Expect: Enter adds a line and sends nothing; the button sends both lines.
+Expect: the button off at first; Enter adds a line and sends nothing; the button sends both lines and is off again.
 
 #### 17.5 The join card
 Expect: the to-do keeps the tabs; three codes, each on one line and inside the window; a tap on the agent's code approves,
