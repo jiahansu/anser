@@ -7,7 +7,7 @@ No answer depends on a language (section 15): what the hub itself says travels a
 what somebody typed, or the stored English one that agents got too.
 """
 
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -91,10 +91,20 @@ class PlaceRef(GroupRef):
     called: str
 
 
+class Look(BaseModel):
+    """What people see an agent by: its own picture, or an icon and the color of its tile. Null in its place: the mark of its
+    CLI, also for who reads what it wrote and does not see it."""
+
+    icon: str | None = None
+    color: str | None = None
+    picture: str | None = None
+
+
 class AgentRef(BaseModel):
     id: str
     name: str
     brand: str
+    look: Look | None
 
 
 class UserRef(BaseModel):
@@ -142,6 +152,7 @@ class Sender(BaseModel):
     id: str | UUID | None = None
     name: str
     brand: str | None = None
+    look: Look | None = None
     is_lead: bool = False
     public: bool = False
     email: str | None = None
@@ -299,6 +310,7 @@ class AgentOut(BaseModel):
     name: str
     own_name: str | None
     brand: str
+    look: Look | None
     kind: str
     public: bool
     client_version: str | None
@@ -486,9 +498,25 @@ def group_ref(group: Group) -> GroupRef:
     return GroupRef(id=group.public_id, name=group.name)
 
 
-def agent_ref(agent: Agent, name: str | None = None) -> AgentRef:
-    """`name`: the one in the group, or when the message was sent."""
-    return AgentRef(id=agent.public_id, name=name or agent.name, brand=agent.brand)
+def agent_ref(agent: Agent, look: Look | None, name: str | None = None) -> AgentRef:
+    """`look`: from `looks`, or `_look` of an agent that the viewer sees. `name`: the one in the group, or when the message was
+    sent."""
+    return AgentRef(id=agent.public_id, name=name or agent.name, brand=agent.brand, look=look)
+
+
+def _look(agent: Agent) -> Look | None:
+    if agent.picture:
+        return Look(picture=f"/api/agents/{agent.public_id}/pictures/{agent.picture}")
+    return Look(icon=agent.icon, color=agent.color) if agent.icon else None
+
+
+type Looks = Mapping[UUID, Look]
+
+
+async def looks(session: AsyncSession, viewer: User, agents: Iterable[Agent | None]) -> Looks:
+    """Of those that the viewer sees. No query while none of them wears anything."""
+    worn = {agent.id: look for agent in agents if agent and (look := _look(agent))}
+    return {id: worn[id] for id in await access.seen_looks(session, viewer, worn)}
 
 
 def user_ref(user: User, name: str | None = None) -> UserRef:
@@ -532,7 +560,7 @@ async def domains(session: AsyncSession, rows: Sequence[ApprovedDomain]) -> list
 
 
 async def messages(session: AsyncSession, views: Sequence[MessageView], viewer: User) -> list[MessageOut]:
-    """In the same order. One query more, whatever their number: the people who wrote, were written to or asked."""
+    """In the same order. The people who wrote, were written to or asked are one query more, whatever the number."""
     wanted = {i for v in views for one in (v, v.reply_to) if one for i in (one.message.sender_user_id, one.message.to_user_id)}
     wanted |= {v.question.user_id for one in views for v in (one, one.reply_to) if v and v.question}
     wanted |= {v.file.ended_by_user_id for v in views if v.file}
@@ -541,7 +569,9 @@ async def messages(session: AsyncSession, views: Sequence[MessageView], viewer: 
     # The hub's word in a private chat may name a group that this person is out of by now.
     told = {gid for v in views if v.message.event and (gid := texts.names_group(v.message.event)) and not v.message.group_id}
     named = await access.seen_groups(session, access.Person(viewer.id), told)
-    return [_message(view, viewer, people, hides=told - named) for view in views]
+    shown = [one for view in views for one in (view, view.reply_to) if one]
+    worn = await looks(session, viewer, [agent for one in shown for agent in (one.sender_agent, one.to_agent, one.chat_agent)])
+    return [_message(view, viewer, people, worn, hides=told - named) for view in views]
 
 
 async def page(
@@ -565,7 +595,7 @@ async def sent(session: AsyncSession, rows: Sequence[Message], viewer: User) -> 
     return Listing(items=await messages(session, await history.describe(session, rows[::-1]), viewer))
 
 
-def _message(view: MessageView, viewer: User, people: dict[UUID, User], hides: Collection[str]) -> MessageOut:
+def _message(view: MessageView, viewer: User, people: dict[UUID, User], worn: Looks, hides: Collection[str]) -> MessageOut:
     """`hides`: groups whose name the viewer may not read."""
     m = view.message
     event = m.event
@@ -573,7 +603,7 @@ def _message(view: MessageView, viewer: User, people: dict[UUID, User], hides: C
     group = group_ref(view.group) if view.group else None
     to: AgentRef | UserRef | None = None
     if view.to_agent:
-        to = agent_ref(view.to_agent, m.to_name)
+        to = agent_ref(view.to_agent, worn.get(view.to_agent.id), m.to_name)
     elif m.to_user_id:
         to = user_ref(people[m.to_user_id], m.to_name)
     counts = view.receipt or history.Receipt()
@@ -582,7 +612,7 @@ def _message(view: MessageView, viewer: User, people: dict[UUID, User], hides: C
         group=group,
         kind=m.kind,
         audience=m.audience,
-        sender=_sender(view, people),
+        sender=_sender(view, people, worn),
         to=to,
         # Of a system message: the sentence the agents got. The page words `event`.
         text="" if hidden else m.body,
@@ -590,9 +620,9 @@ def _message(view: MessageView, viewer: User, people: dict[UUID, User], hides: C
         created_at=m.created_at,
         receipt=None if m.kind in _NO_RECEIPT or m.person_chat_id else Receipt(**counts._asdict()),
         mine=m.sender_user_id == viewer.id,
-        question=_question_of(view, group, viewer, people),
+        question=_question_of(view, group, viewer, people, worn),
         file=_file(view, viewer, people),
-        reply_to=_quoted(view.reply_to, viewer, people) if view.reply_to else None,
+        reply_to=_quoted(view.reply_to, viewer, people, worn) if view.reply_to else None,
     )
 
 
@@ -602,15 +632,15 @@ def _event(event: dict[str, Any], people: dict[UUID, User]) -> SystemEvent:
     return SystemEvent(**texts.for_page(event), by_picture=faces.get("by"), person_picture=faces.get("person"))
 
 
-def _quoted(view: MessageView, viewer: User, people: dict[UUID, User]) -> QuotedOut:
+def _quoted(view: MessageView, viewer: User, people: dict[UUID, User], worn: Looks) -> QuotedOut:
     m = view.message
     return QuotedOut(
         id=m.id,
         kind=m.kind,
-        sender=_sender(view, people),
+        sender=_sender(view, people, worn),
         mine=m.sender_user_id == viewer.id,
         text=m.body[:_QUOTED],
-        question=_question_of(view, group_ref(view.group) if view.group else None, viewer, people),
+        question=_question_of(view, group_ref(view.group) if view.group else None, viewer, people, worn),
         file=FileName(name=view.file.name) if view.file else None,
     )
 
@@ -638,7 +668,7 @@ def _file(view: MessageView, viewer: User, people: dict[UUID, User]) -> FileOut 
     )
 
 
-def _sender(view: MessageView, people: dict[UUID, User]) -> Sender:
+def _sender(view: MessageView, people: dict[UUID, User], worn: Looks) -> Sender:
     m = view.message
     if view.sender_agent:
         agent = view.sender_agent
@@ -647,6 +677,7 @@ def _sender(view: MessageView, people: dict[UUID, User]) -> Sender:
             id=agent.public_id,
             name=m.sender_name,
             brand=agent.brand,
+            look=worn.get(agent.id),
             is_lead=view.sender_is_lead,
             public=agent.public,
             owner=user_ref(view.sender_owner) if view.sender_owner else None,
@@ -658,19 +689,27 @@ def _sender(view: MessageView, people: dict[UUID, User]) -> Sender:
     return Sender(type=m.sender_type, id=m.sender_user_id, name=m.sender_name, email=m.sender_email, picture=picture)
 
 
-def _question_of(view: MessageView, group: GroupRef | None, viewer: User, people: dict[UUID, User]) -> QuestionOut | None:
+def _question_of(
+    view: MessageView, group: GroupRef | None, viewer: User, people: dict[UUID, User], worn: Looks
+) -> QuestionOut | None:
     """A question and its answer are in the same place, and the agent that asked is one end of both."""
     if view.question is None:
         return None
     ends = (view.sender_agent, view.to_agent, view.chat_agent)
     asking = next(agent for agent in ends if agent and agent.id == view.question.agent_id)
     asked = people[view.question.user_id]
-    return _question(view.question, agent_ref(asking, view.question_agent_name), asked, group, viewer)
+    return _question(view.question, agent_ref(asking, worn.get(asking.id), view.question_agent_name), asked, group, viewer)
 
 
-def question(view: QuestionView, asked: User, viewer: User) -> QuestionOut:
-    group = group_ref(view.group) if view.group else None
-    return _question(view.question, agent_ref(view.agent, view.agent_name), asked, group, viewer)
+async def questions(session: AsyncSession, views: Sequence[QuestionView], asked: User) -> list[QuestionOut]:
+    """Asked of `asked`, for that person."""
+    worn = await looks(session, asked, [view.agent for view in views])
+
+    def one(view: QuestionView) -> QuestionOut:
+        group = group_ref(view.group) if view.group else None
+        return _question(view.question, agent_ref(view.agent, worn.get(view.agent.id), view.agent_name), asked, group, asked)
+
+    return [one(view) for view in views]
 
 
 def _question(q: Question, agent: AgentRef, asked: User, group: GroupRef | None, viewer: User) -> QuestionOut:
@@ -693,13 +732,14 @@ def _question(q: Question, agent: AgentRef, asked: User, group: GroupRef | None,
 
 
 def join(view: JoinView) -> JoinOut:
+    """For the agent's own user."""
     row = view.membership
     assert row.expires_at is not None  # every pending request has one
     return JoinOut(
         id=row.id,
         kind=view.kind,
         codes=view.codes,
-        agent=agent_ref(view.agent, row.name),
+        agent=agent_ref(view.agent, _look(view.agent), row.name),
         alias=view.agent.name if row.own_name is not None and row.name != view.agent.name else None,
         group=group_ref(view.group) if view.group else None,
         new_group_name=row.new_group_name,
@@ -715,10 +755,11 @@ def join(view: JoinView) -> JoinOut:
 
 
 def invite(view: InviteView) -> InviteOut:
+    """For the agent's own user."""
     request = view.request
     return InviteOut(
         id=request.id,
-        agent=agent_ref(view.agent, view.name),
+        agent=agent_ref(view.agent, _look(view.agent), view.name),
         host_name=whereabouts.computer(view.agent),
         group=group_ref(view.group),
         reason=request.reason,
@@ -753,7 +794,7 @@ async def agent_detail(session: AsyncSession, view: AgentView, viewer: User) -> 
         host_name=whereabouts.computer(view.agent),
         connection=Connection.model_validate(known, from_attributes=True) if known else None,
         leads_for_you=viewer.id in await leads.served_by(session, view.agent.id),
-        invited_by=agent_ref(*inviter) if inviter else None,
+        invited_by=agent_ref(inviter[0], _look(inviter[0]), inviter[1]) if inviter else None,
     )
 
 
@@ -777,6 +818,7 @@ def _agent_fields(view: AgentView) -> dict[str, Any]:
         "name": view.called or a.name,
         "own_name": a.own_name if seen else None,
         "brand": a.brand,
+        "look": _look(a) if seen else None,
         "kind": a.kind,
         "public": a.public,
         "client_version": a.client_version if seen else None,
@@ -866,7 +908,8 @@ class Activity:
             "created_at": g.created_at,
             "member_count": view.member_count,
             "online_count": view.online_count,
-            "lead": agent_ref(view.lead.agent, view.lead.name) if view.lead else None,
+            # In the group, so whoever sees the group sees it.
+            "lead": agent_ref(view.lead.agent, _look(view.lead.agent), view.lead.name) if view.lead else None,
             "lead_offline": view.lead_offline,
             "last_message": self.last.get(g.id),
             "unread": self.unread.get(g.id, 0),
@@ -934,17 +977,22 @@ async def ops(session: AsyncSession, rows: Sequence[OpLog], viewer: User) -> lis
     agents = await _rows(session, Agent, {i for row in rows for i in (row.agent_id, row.actor_agent_id)})
     acting = {agents[row.actor_agent_id].user_id for row in rows if row.actor_agent_id}
     users = await _rows(session, User, {i for row in rows for i in (row.user_id, row.actor_user_id)} | acting)
+    worn = await looks(session, viewer, agents.values())
     then = await directory.names_then(session, access.Person(viewer.id), rows, agents, admin=viewer.is_admin)
 
     def called(row: OpLog, agent: Agent) -> str:
         return then.get((row.id, agent.id), agent.name)
+
+    def about(row: OpLog) -> AgentRef | None:
+        agent = agents[row.agent_id] if row.agent_id else None
+        return agent_ref(agent, worn.get(agent.id), called(row, agent)) if agent else None
 
     def actor(row: OpLog) -> Sender:
         if row.actor_agent_id:
             agent = agents[row.actor_agent_id]
             owner = user_ref(users[agent.user_id])
             who = {"id": agent.public_id, "name": called(row, agent), "brand": agent.brand, "public": agent.public}
-            return Sender(type=row.actor_type, **who, owner=owner)
+            return Sender(type=row.actor_type, **who, look=worn.get(agent.id), owner=owner)
         if row.actor_user_id:
             person = users[row.actor_user_id]
             own = {"id": person.id, "name": person.display_name, "email": person.email, "picture": _face(person)}
@@ -958,7 +1006,7 @@ async def ops(session: AsyncSession, rows: Sequence[OpLog], viewer: User) -> lis
             actor=actor(row),
             action=row.action,
             group=group_ref(groups[row.group_id]) if row.group_id else None,
-            agent=agent_ref(agent, called(row, agent)) if row.agent_id and (agent := agents[row.agent_id]) else None,
+            agent=about(row),
             user=user_ref(users[row.user_id]) if row.user_id else None,
             detail=row.detail,
         )

@@ -417,6 +417,20 @@ class Agent(Uuid7Mixin, CreatedMixin, Base):
     # The address of its last call, and about when it was seen there.
     last_source: Mapped[str | None]
     last_source_at: Mapped[datetime | None]
+    # What people see it by, as of a group: its own picture (the name of the bytes in `agent_pictures`), else an icon on a tile,
+    # else the mark of its CLI. It never learns of it (services/agent_looks.py).
+    icon: Mapped[str | None]
+    color: Mapped[str] = mapped_column(default="slate", server_default="slate")
+    picture: Mapped[str | None]
+
+
+class AgentPicture(Base):
+    """As `GroupPicture`."""
+
+    __tablename__ = "agent_pictures"
+
+    agent_id: Mapped[UUID] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), primary_key=True)
+    image: Mapped[bytes]
 
 
 class KeyLink(Uuid7Mixin, CreatedMixin, Base):

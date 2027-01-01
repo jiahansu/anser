@@ -8,11 +8,24 @@ from fastapi.responses import JSONResponse
 from pydantic import model_validator
 
 from app.api import shapes
-from app.api.http import Admin, AgentId, Body, Me, Page, Route, Session, client_ip, refusal
+from app.api.http import Admin, AgentId, Body, Me, Page, Route, Session, client_ip, picture_answer, picture_sent, refusal
 from app.api.shapes import AgentDetail, AgentOut, Listing, MessageOut, MessagePage, NewKey, NewStanding, StandingOut
 from app.errors import Code, DomainError
 from app.models import AgentKind, Presence
-from app.services import access, aliases, attachments, calls, directory, history, members, messages, reads, sharing, standing
+from app.services import (
+    access,
+    agent_looks,
+    aliases,
+    attachments,
+    calls,
+    directory,
+    history,
+    members,
+    messages,
+    reads,
+    sharing,
+    standing,
+)
 from app.services.access import Person
 from app.services.identity import Credentials, bearer_key
 
@@ -35,15 +48,19 @@ class ReadUpTo(Body):
 
 
 class Attributes(Body):
-    """At least one. `alias` null: without one again."""
+    """At least one. `alias` null: without one again. `icon` null: the mark of its CLI again; a picture of its own ends with
+    either."""
 
     alias: str | None = None
     public: bool | None = None
+    icon: str | None = None
+    color: str | None = None
 
     @model_validator(mode="after")
     def _says_something(self) -> Self:
-        if not self.model_fields_set or ("public" in self.model_fields_set and self.public is None):
-            raise ValueError("Say what to change: alias, public or both.")
+        empty = {field for field in ("public", "color") if getattr(self, field) is None}
+        if not self.model_fields_set or self.model_fields_set & empty:
+            raise ValueError("Say what to change: alias, public, icon or color.")
         return self
 
 
@@ -87,12 +104,25 @@ async def messages_of(me: Me, aid: AgentId, session: Session, at: Page) -> Messa
 
 @router.patch("/agents/{aid}", status_code=204)
 async def edit(me: Me, aid: AgentId, body: Attributes, session: Session) -> None:
-    """By its own user or an administrator. Only what is sent changes."""
+    """Only what is sent changes. The alias also by an administrator, the look by its own user alone."""
     # In this order: it is that of their locks.
     if "alias" in body.model_fields_set:
         await aliases.set_alias(session, me.id, aid, body.alias)
     if body.public is not None:
         await sharing.set_public(session, me.id, aid, body.public)
+    await agent_looks.set_look(session, me.id, aid, body.model_dump(include={"icon", "color"}, exclude_unset=True))
+
+
+@router.put("/agents/{aid}/picture", status_code=204)
+async def set_picture(request: Request, me: Me, aid: AgentId, session: Session) -> None:
+    drawn = await picture_sent(request, session, me, agent_looks.admit_picture(session, me.id, aid))
+    await agent_looks.set_picture(session, me.id, aid, drawn)
+
+
+@router.get("/agents/{aid}/pictures/{name}")
+async def picture(request: Request, me: Me, aid: AgentId, name: str, session: Session) -> Response:
+    """For who sees the agent. Not at `/picture/`, as of a group."""
+    return picture_answer(request, name, await agent_looks.picture(session, me, aid, name))
 
 
 @router.post("/agents/{aid}/remove", status_code=204)

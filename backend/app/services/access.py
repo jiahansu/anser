@@ -192,6 +192,11 @@ def sees_agent(viewer: Person) -> ColumnElement[bool]:
     return or_(Agent.user_id == viewer.user_id, Agent.public, _shares_group(viewer))
 
 
+def sees_look(viewer: Person, *, admin: bool) -> ColumnElement[bool]:
+    """Who gets the picture of an agent: who sees the agent, and administrators who manage it."""
+    return or_(sees_agent(viewer), and_(literal(admin), Agent.kind == AgentKind.STANDING))
+
+
 def _shares_group(viewer: Person) -> ColumnElement[bool]:
     active = and_(Membership.status == MemberStatus.ACTIVE, Membership.group_id.in_(visible_groups(viewer)))
     return Agent.id.in_(select(Membership.agent_id).where(active))
@@ -409,6 +414,13 @@ async def seen_agents(session: AsyncSession, viewer: Person, agent_ids: Collecti
     if not agent_ids:
         return set()
     return set(await session.scalars(select(Agent.id).where(Agent.id.in_(agent_ids), sees_agent(viewer))))
+
+
+async def seen_looks(session: AsyncSession, viewer: User, agent_ids: Collection[UUID]) -> set[UUID]:
+    if not agent_ids:
+        return set()
+    shown = sees_look(Person(viewer.id), admin=viewer.is_admin)
+    return set(await session.scalars(select(Agent.id).where(Agent.id.in_(agent_ids), shown)))
 
 
 async def find_agent(session: AsyncSession, viewer: Person, ref: str) -> Agent:

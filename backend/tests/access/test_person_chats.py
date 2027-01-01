@@ -66,6 +66,7 @@ def names(scene: Scene, me: User, found: Talk, other: User) -> dict[str, str]:
         "drawn": found.drawn,
         **dict.fromkeys(("question", "answered"), NO_QUESTION),
         "look": "0" * 32,
+        "face": "0" * 32,
         **dict.fromkeys(("join", "invitation", "bringing", "agreed"), str(uuid4())),
     }
 

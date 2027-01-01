@@ -1,7 +1,8 @@
-"""Pictures that people upload for a group (section 2): how much is taken, and the way through `picture_worker.py`."""
+"""Pictures that people upload for groups and agents (section 2): how much is taken, and the way through `picture_worker.py`."""
 
 import asyncio
 import ctypes
+import hashlib
 import logging
 import os
 import sys
@@ -36,6 +37,11 @@ def keep_out() -> None:
         libc = ctypes.CDLL(None, use_errno=True)
         if libc.prctl(_PR_SET_DUMPABLE, *[ctypes.c_ulong(0)] * 4):
             raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()))
+
+
+def name_of(image: bytes) -> str:
+    """Comes from its bytes: another picture has another address, the same one changes nothing."""
+    return hashlib.sha256(image).hexdigest()[:32]
 
 
 def too_large() -> DomainError:

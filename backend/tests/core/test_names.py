@@ -114,7 +114,7 @@ async def test_marks_that_look_alike_are_one_name(world: World) -> None:
     # Without the joiner it is another drawing in some places and the same in others.
     assert (await world.agent(ann, group, name=CODER)).name == f"{CODER}-2"
     sender = await world.agent(ann, group, name='a "b"')
-    for to in ("Ann's web", "ann\u2019s lo", "ANN\u02bcS web"):
+    for to in ("Ann's web", "ann\u2019s web", "ANN\u02bcS web"):
         assert (await world.send(sender, group, f"for {to}", to=to)).message.to_agent_id == first.id
     assert (await world.send(first, group, "hi", to="A “B”")).message.to_agent_id == sender.id
     # The same call, repeated with the other mark, is the same message.
@@ -237,7 +237,7 @@ async def test_an_invited_agent_gets_the_name_it_was_invited_with(world: World) 
     given = told.fields["new_agents"]
     assert [one["name"] for one in given] == wanted
     assert [one["paste"].partition("agent_name ")[2].partition(", connect_code")[0] for one in given] == [
-        "Anns LO",
+        "Anns web",
         "touch x",
         "agent",
     ]

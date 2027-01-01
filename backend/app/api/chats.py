@@ -64,7 +64,7 @@ async def todo_list(request: Request, me: Me, session: Session) -> TodoOut:
     return TodoOut(
         joins=[shapes.join(view) for view in found.joins],
         invites=[shapes.invite(view) for view in found.invites],
-        questions=[shapes.question(view, me, me) for view in found.questions],
+        questions=await shapes.questions(session, found.questions, me),
         offline_agents=[shapes.own_agent(view) for view in found.offline_agents],
         others_offline_count=await shapes.others_offline(session, me.id, found),
         lead_offline_groups=activity.groups(found.lead_offline_groups),
@@ -117,7 +117,7 @@ async def withdraw_invite(me: Me, invite_id: UUID, session: Session) -> None:
 @router.get("/questions")
 async def asked(me: Me, session: Session, status: QuestionStatus = QuestionStatus.OPEN) -> Listing[QuestionOut]:
     """Asked of the caller, oldest first."""
-    return Listing(items=[shapes.question(view, me, me) for view in await questions.asked(session, me.id, status)])
+    return Listing(items=await shapes.questions(session, await questions.asked(session, me.id, status), me))
 
 
 @router.get("/questions/{qid}")
@@ -126,7 +126,7 @@ async def one_question(me: Me, qid: str, session: Session) -> QuestionOut:
     found = await questions.asked(session, me.id, None, public_id=qid) if ids.QUESTION_ID.fullmatch(qid) else []
     if not found:
         raise DomainError(Code.QUESTION_NOT_FOUND, "You have no question with this id.")
-    return shapes.question(found[0], me, me)
+    return (await shapes.questions(session, found, me))[0]
 
 
 @router.post("/questions/{qid}/answer", status_code=204)

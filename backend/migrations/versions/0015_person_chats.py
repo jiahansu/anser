@@ -1,4 +1,4 @@
-"""private chats of two people, and which news a person has seen
+"""private chats of two people, which news a person has seen, and what an agent wears
 
 The release before goes on beside it: it writes into the two other places alone.
 
@@ -60,8 +60,22 @@ def upgrade() -> None:
     users = sa.table("users", sa.column("news_seen", sa.Text()), sa.column("last_login_at"))
     op.execute(users.update().where(users.c.last_login_at.is_not(None)).values(news_seen=SEEN))
 
+    op.add_column("agents", sa.Column("icon", sa.Text(), nullable=True))
+    op.add_column("agents", sa.Column("color", sa.Text(), server_default="slate", nullable=False))
+    op.add_column("agents", sa.Column("picture", sa.Text(), nullable=True))
+    op.create_table(
+        "agent_pictures",
+        sa.Column("agent_id", sa.Uuid(), nullable=False),
+        sa.Column("image", sa.LargeBinary(), nullable=False),
+        sa.ForeignKeyConstraint(["agent_id"], ["agents.id"], name=op.f("fk_agent_pictures_agent_id"), ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("agent_id", name=op.f("pk_agent_pictures")),
+    )
+
 
 def downgrade() -> None:
+    op.drop_table("agent_pictures")
+    for column in ("picture", "color", "icon"):
+        op.drop_column("agents", column)
     op.drop_column("users", "news_seen")
     # No place of the release before can hold them. Their files go when their time is up.
     op.execute("DELETE FROM messages WHERE person_chat_id IS NOT NULL")

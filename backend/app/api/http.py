@@ -1,7 +1,8 @@
 """What every route shares: one transaction per request, the CSRF header, errors as JSON, who is signed in."""
 
+import asyncio
 import logging
-from collections.abc import Callable, Coroutine
+from collections.abc import Awaitable, Callable, Coroutine
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -11,6 +12,7 @@ from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.requests import ClientDisconnect
 
 from app import file_routes, ids, pictures
 from app.api import wording
@@ -99,6 +101,40 @@ def picture_answer(request: Request, name: str, image: bytes | None) -> Response
     if headers["ETag"] in request.headers.get("if-none-match", ""):
         return Response(status_code=304, headers=headers)
     return Response(image, media_type=pictures.MEDIA_TYPE, headers=headers)
+
+
+# The bytes of a picture come from nginx, which has them all by then.
+ARRIVE_SECONDS = 30
+
+
+async def _picture_bytes(request: Request) -> bytes:
+    """The body of an upload, and never more of it than a picture may have."""
+    found = bytearray()
+    try:
+        async with asyncio.timeout(ARRIVE_SECONDS):
+            async for chunk in request.stream():
+                found += chunk
+                if len(found) > pictures.MAX_BYTES:
+                    raise pictures.too_large()
+    except ClientDisconnect:
+        raise HTTPException(400) from None
+    return bytes(found)
+
+
+async def picture_sent(request: Request, session: AsyncSession, me: User, admit: Awaitable[None]) -> bytes:
+    """The body is the picture itself; here it is as we keep it. What it says of its type is not asked: the bytes tell.
+    `admit`: may this user set it, and how many were there this hour."""
+    if int(request.headers.get("content-length") or 0) > pictures.MAX_BYTES:
+        raise pictures.too_large()
+    await admit
+    # It counts whatever comes of it; and no connection to the database is held while it arrives and is drawn.
+    await session.commit()
+    raw = await _picture_bytes(request)
+    async with pictures.turn(me.id):
+        drawn = await pictures.redraw(raw)
+    # Up to a minute has gone by: the account may have been disabled meanwhile.
+    users.require_active(await session.get_one(User, me.id, populate_existing=True))
+    return drawn
 
 
 class Route(APIRoute):

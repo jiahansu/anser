@@ -12,8 +12,8 @@ from uuid import UUID
 from sqlalchemy import select
 
 from app import pictures
-from app.models import File, Group, GroupInvitation, Membership, User
-from app.services import aliases, attachments, group_people, groups, invites, messages, questions, sharing
+from app.models import Agent, File, Group, GroupInvitation, Membership, User
+from app.services import agent_looks, aliases, attachments, group_people, groups, invites, messages, questions, sharing
 from app.services.identity import Credentials
 from tests.pictures import plain
 from tests.support import TestAgent, World
@@ -41,6 +41,7 @@ class Secret:
     agreed_id: UUID  # worker may
     message_id: UUID
     picture: str
+    face: str  # the picture of chief
 
 
 @dataclass
@@ -124,6 +125,8 @@ class Scene:
         await world.do(group_people.remove, ann.id, gid, dan.id)
         waiting = await world.request(cat, group, f"{MARK}-newcomer")
         await world.do(groups.set_picture, ann.id, gid, await pictures.redraw(plain()))
+        await world.do(agent_looks.set_picture, ann.id, chief.public_id, await pictures.redraw(plain("blue")))
+        await world.do(agent_looks.set_look, cat.id, worker.public_id, {"icon": "rocket"})
         await world.sweep()
 
         async with world.db.transaction() as session:
@@ -131,7 +134,8 @@ class Scene:
             join_id = await session.scalar(select(Membership.id).where(Membership.code == waiting.code))
             invitation = await session.scalar(select(GroupInvitation.id).where(GroupInvitation.group_id == group.id))
             drawn = await session.scalar(select(File.public_id).where(File.id == sent.file_id))
-            assert row.picture and join_id and invitation and drawn
+            face = await session.scalar(select(Agent.picture).where(Agent.id == chief.id))
+            assert row.picture and join_id and invitation and drawn and face
         return Secret(
             group=await world.reload(group),
             chief=chief,
@@ -147,6 +151,7 @@ class Scene:
             agreed_id=agreed.request.id,
             message_id=said.id,
             picture=row.picture,
+            face=face,
         )
 
 

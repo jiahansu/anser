@@ -1,7 +1,6 @@
 """Groups: creating, renaming, their looks, pausing, deleting, and the lead (sections 2 to 5). Who may: access.py; the people
 of a group: group_people.py."""
 
-import hashlib
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any
@@ -11,7 +10,7 @@ from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy import delete as sql_delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import clock, ids
+from app import clock, ids, pictures
 from app.errors import Code, DomainError
 from app.events import HintType, send_hint
 from app.models import (
@@ -227,14 +226,19 @@ async def _drop_picture(session: AsyncSession, group: Group) -> bool:
 async def admit_picture(session: AsyncSession, user_id: UUID, group_ref: str) -> None:
     """Before any of its bytes is read: is there such a group, and has this user sent enough for an hour?"""
     await access.find_group(session, Person(user_id), group_ref, right=Right.CHANGE)
+    await count_picture(session, user_id)
+
+
+async def count_picture(session: AsyncSession, user_id: UUID) -> None:
+    """Those for groups and for agents together."""
     await limits.hit(session, f"picture:{user_id}", get_settings().pictures_per_hour, timedelta(hours=1))
 
 
 async def set_picture(session: AsyncSession, user_id: UUID, group_ref: str, image: bytes) -> None:
     """`image`: from `pictures.redraw`. In place of icon and letters; behind it stand the letters, for a page that does not
-    get it. Its name comes from its bytes: another picture has another address, the same one changes nothing."""
+    get it."""
     group = await _open_alone(session, user_id, group_ref)
-    name = hashlib.sha256(image).hexdigest()[:32]
+    name = pictures.name_of(image)
     if group.picture == name:
         return
     await session.merge(GroupPicture(group_id=group.id, image=image))

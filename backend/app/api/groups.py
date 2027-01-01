@@ -1,16 +1,12 @@
 """Groups: settings, picture, people, members, messages. A deleted group still answers what only reads."""
 
-import asyncio
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request, Response
-from starlette.requests import ClientDisconnect
+from fastapi import APIRouter, Request, Response
 
-from app import pictures
 from app.api import shapes
-from app.api.http import AgentId, Body, GroupId, Me, Page, Route, Session, agent_ref, picture_answer
+from app.api.http import AgentId, Body, GroupId, Me, Page, Route, Session, agent_ref, picture_answer, picture_sent
 from app.api.shapes import GroupDetail, GroupOut, Listing, MessageOut, MessagePage
-from app.models import User
 from app.services import (
     access,
     attachments,
@@ -23,7 +19,6 @@ from app.services import (
     oplog,
     reads,
     sharing,
-    users,
 )
 from app.services.access import Person
 
@@ -141,37 +136,10 @@ async def delete(me: Me, gid: GroupId, session: Session) -> None:
 
 # --- its own picture ---
 
-# The bytes come from nginx, which has them all by then.
-ARRIVE_SECONDS = 30
-
-
-async def _bytes_of(request: Request) -> bytes:
-    """The body of an upload, and never more of it than a picture may have."""
-    found = bytearray()
-    try:
-        async with asyncio.timeout(ARRIVE_SECONDS):
-            async for chunk in request.stream():
-                found += chunk
-                if len(found) > pictures.MAX_BYTES:
-                    raise pictures.too_large()
-    except ClientDisconnect:
-        raise HTTPException(400) from None
-    return bytes(found)
-
 
 @router.put("/groups/{gid}/picture", status_code=204)
 async def set_picture(request: Request, me: Me, gid: GroupId, session: Session) -> None:
-    """The body is the picture itself. What it says of its type is not asked: the bytes tell."""
-    if int(request.headers.get("content-length") or 0) > pictures.MAX_BYTES:
-        raise pictures.too_large()
-    await groups.admit_picture(session, me.id, gid)
-    # It counts whatever comes of it; and no connection to the database is held while it arrives and is drawn.
-    await session.commit()
-    raw = await _bytes_of(request)
-    async with pictures.turn(me.id):
-        drawn = await pictures.redraw(raw)
-    # Up to a minute has gone by: the account may have been disabled meanwhile.
-    users.require_active(await session.get_one(User, me.id, populate_existing=True))
+    drawn = await picture_sent(request, session, me, groups.admit_picture(session, me.id, gid))
     await groups.set_picture(session, me.id, gid, drawn)
 
 
