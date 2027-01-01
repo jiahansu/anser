@@ -43,7 +43,6 @@ watch(open, (now) => {
           v-model="name"
           class="input"
           type="text"
-          :maxlength="MAX_NAME"
           autocomplete="off"
           :aria-invalid="problem?.ofName ? 'true' : undefined"
           aria-describedby="name-dialog-hint name-dialog-note"

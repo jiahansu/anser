@@ -30,6 +30,11 @@ describe('what counts as a name', () => {
     expect(shown('@Ann Lee and @Ann', both)).toBe('«@Ann Lee» and «@Ann»')
     expect(whom('@Ann Lee and @Ann', both)).toEqual(['a-Ann Lee', 'a-Ann'])
   })
+  it('a longer one of the group is not the one that was picked', () => {
+    const text = '@Ann Lee and @Ann'
+    expect(places(text, [agent('Ann')], ['Ann', 'Ann Lee'])).toEqual([{ at: 13, end: 17, index: 0 }])
+    expect(idsOf('@Ann Lee look', [agent('Ann')], ['Ann', 'Ann Lee'])).toEqual([])
+  })
   it('none in an address', () => {
     expect(shown('https://example.com/@Ann and @Ann, www.example.com/@Ann', [agent('Ann')])).toBe('https://example.com/@Ann and «@Ann», www.example.com/@Ann')
   })
@@ -58,6 +63,11 @@ describe('while it is written', () => {
     expect(asking('@Ann ', 5, [agent('Ann')])).toBeNull()
     expect(asking('@Ann @', 6, [agent('Ann')])).toEqual({ at: 5, query: '' })
   })
+  it('asks about a longer name that begins with one that was picked', () => {
+    const at = (text: string) => asking(text, text.length, [agent('claude'), agent('Ann')], ['claude', 'claude-2', 'Ann', 'Ann Lee'])
+    for (const text of ['@claude', '@claude ', '@Ann', '@Ann ', '@Ann x', '@Ann please']) expect(at(text), text).toBeNull()
+    for (const text of ['@claude-', '@claude-2', '@Ann l', '@Ann Lee']) expect(at(text), text).toEqual({ at: 0, query: text.slice(1) })
+  })
   it('sends whose name is still in the text, each once, in its order', () => {
     const picks = [agent('a'), agent('b'), agent('c')]
     expect(idsOf('@b then @a and @b', picks)).toEqual(['a-b', 'a-a'])
@@ -75,10 +85,17 @@ describe('while it is written', () => {
   })
   it('of two with one name the one that is deleted goes', () => {
     const two = [human('Ann'), agent('Ann')]
-    expect(follow('@Ann @Ann', ' @Ann', two, 0)).toEqual([agent('Ann')])
-    expect(follow('@Ann @Ann', '@Ann ', two, 5)).toEqual([human('Ann')])
-    expect(follow('@Ann @Ann', '@Ann @Ann!', two, 10)).toEqual(two)
-    expect(follow('@Ann @Ann', 'so @Ann @Ann', two, 3)).toEqual(two)
+    expect(follow('@Ann @Ann', ' @Ann', two, [], 0)).toEqual([agent('Ann')])
+    expect(follow('@Ann @Ann', '@Ann ', two, [], 5)).toEqual([human('Ann')])
+    expect(follow('@Ann @Ann', '@Ann @Ann!', two, [], 10)).toEqual(two)
+    expect(follow('@Ann @Ann', 'so @Ann @Ann', two, [], 3)).toEqual(two)
+    // Only one of them was picked: it goes too, where another could be meant.
+    expect(follow('@Ann ', '@An', [human('Ann')], ['Ann', 'Ann'], 3)).toEqual([])
+    expect(follow('@Ann ', '@An', [human('Ann')], ['Ann', 'Bo'], 3)).toEqual([human('Ann')])
+  })
+  it('one picked by mistake is not sent for the one of the same name picked after it', () => {
+    expect(idsOf('@Ann ', withPick([human('Ann')], agent('Ann'), '@An', 0))).toEqual(['a-Ann'])
+    expect(withPick([agent('Bo'), human('Ann')], agent('Ann'), '@Ann @', 5)).toEqual([agent('Bo'), human('Ann'), agent('Ann')])
   })
 })
 

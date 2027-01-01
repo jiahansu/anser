@@ -348,7 +348,7 @@ async def test_messages_of_every_kind(browser: OpenBrowser, world: World) -> Non
     assert system["sender"] == hub and system["receipt"] is None
     # What happened travels as data for the page to word; `text` is the sentence the agents got.
     assert system["event"] == page_event("joined", group="Alpha", agent="a", by="Ann")
-    assert system["text"].startswith(f'agent {a.public_id} ("a") joined group {gid} ("Alpha"), approved by Ann.')
+    assert system["text"].startswith(f'agent {a.public_id} ("a") joined group {gid} ("Alpha"), approved by "Ann".')
     assert has_no_han(system) and all(m["event"] is None for m in seen)
 
     last = (await bob.get("/groups"))["items"][0]

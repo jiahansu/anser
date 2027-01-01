@@ -286,6 +286,7 @@ BINDS_NOBODY = (
 
 def no_longer_bound(user: str, *, removed: bool) -> str:
     """`tell_your_user` of set_announcement: a user's announcement is a rule for that user's agents, an agent's is not."""
+    user = quoted(user)
     if removed:
         return f"The announcement that is gone was written by {user}, whose agents had to keep to it. No longer."
     return (

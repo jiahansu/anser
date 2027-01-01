@@ -103,7 +103,7 @@ async def test_a_rename_is_told_to_the_members(world: World) -> None:
     await world.do(groups.rename, ann.id, group.public_id, "Sprint 13")
     [told] = await world.drain(agent)
     assert told.kind == "system" and (told.group_id, told.group_name) == (group.public_id, "Sprint 13")
-    assert f'group {group.public_id} ("Sprint 13") was renamed by Ann; it was called "Sprint 12"' in told.text
+    assert f'group {group.public_id} ("Sprint 13") was renamed by "Ann"; it was called "Sprint 12"' in told.text
     await world.send(agent, group, "still works by id", to="user")
     assert (await world.do(messages.send_by_agent, agent.id, group_ref="sprint 13", text="x", to="user")).message.id
     async with refused(Code.GROUP_NOT_FOUND):

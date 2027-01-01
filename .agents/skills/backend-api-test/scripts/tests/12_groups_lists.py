@@ -84,7 +84,7 @@ def t12_1() -> str:
     ann().refused("GET", "/groups/not-an-id", None, 404, "GROUP_NOT_FOUND")
     for owner, created in ((ann(), made), (bob(), twin)):
         owner.do("DELETE", f"/groups/{created['id']}", None, 204)
-    return "POST /groups, GET /groups, GET /groups/{gid}; names of at most 40 characters without quotes"
+    return "POST /groups, GET /groups, GET /groups/{gid}; names of at most 40 characters, of any sign that is seen"
 
 
 def t12_2() -> str:
@@ -1053,8 +1053,8 @@ def _worn(user: hub.Web, gid: str, aid: str) -> list[dict | None]:
     found = [
         user.get(f"/agents/{aid}"),
         next(a for a in user.get("/agents")["items"] if a["id"] == aid),
-        next(m["agent"] for m in user.get(f"/groups/{gid}")["members"] if m["agent"]["id"] == aid),
-        next(m["from"] for m in user.get(f"/groups/{gid}/messages?limit=50")["items"] if m["from"]["type"] == "agent" and m["from"]["id"] == aid),
+        next(m for m in user.get(f"/groups/{gid}")["members"] if m["id"] == aid),
+        next(m["sender"] for m in user.get(f"/groups/{gid}/messages?limit=50")["items"] if m["sender"]["type"] == "agent" and m["sender"]["id"] == aid),
     ]
     return [one["look"] for one in found]
 

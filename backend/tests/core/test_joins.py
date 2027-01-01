@@ -72,7 +72,7 @@ async def test_request_approve_and_first_message(world: World) -> None:
     await world.approve(ann.id, card.membership.id)
     batch = await world.do(inbox.take, caller.agent_id)
     assert [(i.no, i.kind, i.audience) for i in batch.items] == [(1, "system", "group")]
-    assert f'agent {caller.public_id} ("bot") joined group {group.public_id} ("Alpha"), approved by Ann' in batch.items[0].text
+    assert f'agent {caller.public_id} ("bot") joined group {group.public_id} ("Alpha"), approved by "Ann"' in batch.items[0].text
     assert (await world.do(calls.begin, creds)).approved
     assert not await world.do(joins.pending_for, ann.id)
     async with refused(Code.JOIN_CLOSED):

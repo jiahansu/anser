@@ -11,5 +11,7 @@
   ["*fast* `one`", "ask @*fast* `one` first", "ask «@*fast* `one`» first"],
   ["小組 👨‍💻", "@小組 👨‍💻你好", "«@小組 👨‍💻»你好"],
   ["@Ann", "@@Ann look", "«@@Ann» look"],
-  ["Ünal", "@Ünal @Ünals", "«@Ünal» @Ünals"]
+  ["Ünal", "@Ünal @Ünals", "«@Ünal» @Ünals"],
+  ["claude", "@claude-2 and @claude-web are others, @claude- and @claude -2 not", "@claude-2 and @claude-web are others, «@claude»- and «@claude» -2 not"],
+  ["小組", "@小組-2和@小組-看", "@小組-2和«@小組»-看"]
 ]

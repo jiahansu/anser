@@ -188,6 +188,11 @@ async def test_finding_a_colleague(browser: OpenBrowser, world: World, ann: User
     assert await found("", limit=2) == ["Bob", "Bobby"]
     # To write to in private: who never signed in would not read it.
     assert await found("", writable=True) == ["Bob", "Carl"] and await found("bo", writable=True) == ["Bob"]
+    # Full width or not, also of letters, as the page compares them.
+    dan = await world.user("dan")
+    await world.do(lambda s: s.execute(update(User).where(User.id == dan.id).values(display_name="陳大文（業務）Ａ1")))
+    for text in ("大文（業", "大文(業", "）a", ")Ａ１"):
+        assert await found(text) == ["陳大文（業務）Ａ1"], text
     await (await browser(None)).refused(401, "AUTH_REQUIRED", "GET", "/people", q="bo")
 
 

@@ -86,7 +86,7 @@ async def test_it_is_the_same_agent(world: World, ann: User, group: Group, gone:
     page = await world.do(history.private_page_for_agent, agent.id, "user", before=None, limit=20)
     assert {"the plan is blue", "blue it is"} <= {entry.view.message.body for entry in page.items}
     [joined] = await world.drain(agent)
-    assert joined.saves_key and "approved by Ann" in joined.text
+    assert joined.saves_key and 'approved by "Ann"' in joined.text
     await write(world, ann, agent, "and now?")
     assert [item.text for item in await world.drain(agent)] == ["and now?"]
     # In the group that it asked for, not in the one of before.

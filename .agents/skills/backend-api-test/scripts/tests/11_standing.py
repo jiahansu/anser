@@ -120,7 +120,8 @@ def t11_1() -> str:
         "brand",
         "an unknown brand",
     )
-    boss.refused("POST", "/admin/standing-agents", {"name": 'has "quotes"', "brand": "hermes"}, 422, "INVALID_INPUT")
+    wrong = boss.refused("POST", "/admin/standing-agents", {"name": "bell\x07", "brand": "hermes"}, 422, "INVALID_INPUT")
+    eq(wrong.get("why"), "unseen", "a sign that nobody sees")
     ann().refused("POST", "/admin/standing-agents", {"name": "mine", "brand": "hermes"}, 403, "FORBIDDEN")
     eq(ann().get(f"/agents/{new['id']}")["kind"], "standing", "GET /agents/{aid} shows it")
     expect(new["id"] in [a["id"] for a in ann().get("/agents?kind=standing")["items"]], "GET /agents?kind=standing lists it")

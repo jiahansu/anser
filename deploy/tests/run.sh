@@ -2572,6 +2572,7 @@ EOF
 
   killed after r2
   is "killed after it: the old version runs on the new schema" "$r1 r2 r2 rollback.next" "$(now)"
+  has "status says that it would not start again" "version $r1 would not start again" "$(remote status)"
   dump=$(h "sed -n 's/^dump=//p' anser/rollback.next")
   out=$(remote rollback); is "rollback at once: it asks" 1 $?; has "and names the dump from before" "the data goes back to $dump, made" "$out"
   out=$(remote rollback --yes); ran "and goes back" 0 $? "$out"; is "to the data from before" "$r1 r1 one" "$(now | xargs)"; h "rm -f anser/releases/$r2/ROLLED_BACK"
@@ -2584,17 +2585,31 @@ EOF
 
   # A migration of several steps, each kept once it is done: the second one fails.
   r3=$(next_release 3 MIGRATE_FAILS)
-  root "cat > /etc/docker-before; chmod 755 /etc/docker-before" <<EOF
+  halfway() {
+    root "cat > /etc/docker-before; chmod 755 /etc/docker-before" <<EOF
 #!/bin/sh
 case "\$1" in *'backend migrate'*) ;; *) exit 0 ;; esac
 /usr/local/libexec/docker/docker exec $(cid db) psql -qX -U anser -d anser -c "update alembic_version set version_num = 'r2'; update t set v = 'r2'"
 EOF
-  is "up, the migration stops between two steps" badly "$(ends up)"; root "rm /etc/docker-before"
+    out=$(remote up); ran "up, the migration stops between two steps" 1 $? "$out"; root "rm /etc/docker-before"
+    has "it says that the old version would not start again, and which the new one is" "version $r1 would not start again.*<new> is $r3" "$out"
+  }
+  hasnt "status: nothing of that before" 'would not start again' "$(remote status)"
+  halfway; has "status says it, too" "version $r1 would not start again" "$(remote status)"
   is "the old version serves, and the way back is in its place" "$r1 r2 r2 rollback" "$(now)"
   dump=$(h "sed -n 's/^dump=//p' anser/rollback")
   is "up once more: it stops again" badly "$(ends up)"; is "the way back is still the dump from before the first step" "$dump" "$(h "sed -n 's/^dump=//p' anser/rollback")"
   out=$(remote rollback --yes); ran "rollback" 0 $? "$out"; is "to the data from before the first step" "$r1 r1 one" "$(now | xargs)"
-  unset -f killed now
+  # What OPERATIONS.md says first: the form of before by the new version's image (the stub has no alembic), then "rollback".
+  halfway; db "update alembic_version set version_num = 'r1'; update t set v = 'written since'"
+  hasnt "the form is brought back: no fault any more" 'would not start again' "$(remote status)"
+  out=$(remote rollback --yes); ran "rollback" 0 $? "$out"; is "nothing is loaded, and no record is left" "$r1 r1 written since" "$(now | xargs)"
+  # Brought back, and another "up" without "rollback" in between: the way back is the dump of that one.
+  halfway; dump=$(h "sed -n 's/^dump=//p' anser/rollback"); db "update alembic_version set version_num = 'r1'; update t set v = 'written since then'"
+  out=$(remote up "$r2"); ran "up of a version that works" 0 $? "$out"
+  is "its dump is newer than that of the first try" "$dump" "$(printf '%s\n' "$dump" "$(h "sed -n 's/^dump=//p' anser/rollback")" | sort -u | head -n 1)"
+  db "update alembic_version set version_num = 'r2'"; out=$(remote rollback --yes); ran "rollback" 0 $? "$out"; is "nothing of the time between is lost" "$r1 r1 written since then" "$(now | xargs)"
+  unset -f killed now halfway
   untouched
 }
 

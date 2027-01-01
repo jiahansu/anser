@@ -46,14 +46,16 @@ function saved(picture: boolean): void {
 function change(): (() => Promise<unknown>) | null {
   const [newIcon, newColor] = [icon.value !== was.icon && icon.value !== OWN, color.value !== was.color]
   const look = { icon: icon.value as GroupIcon | null, color: color.value as GroupColor }
-  if (props.agent) {
-    // Its tile goes with an icon alone, and none is known while it has none.
-    const { id } = props.agent
-    if (icon.value === null) return newIcon ? () => api.setAgentLook(id, { icon: null }) : null
-    return icon.value !== OWN && (newIcon || newColor) ? () => api.setAgentLook(id, look) : null
-  }
   // Only what was changed: a value of a later version stays, and so does what a colleague chose meanwhile.
   const patch = { ...(newIcon ? { icon: look.icon } : {}), ...(newColor ? { color: look.color } : {}) }
+  if (props.agent) {
+    const { id } = props.agent
+    if (icon.value === OWN) return null
+    if (icon.value === null) return newIcon ? () => api.setAgentLook(id, { icon: null }) : null
+    // Its tile goes with an icon alone, and none is known while it has none.
+    if (was.icon === null) patch.color = look.color
+    return newIcon || newColor ? () => api.setAgentLook(id, patch) : null
+  }
   const { id } = props.group
   return Object.keys(patch).length ? () => api.updateGroup(id, patch) : null
 }

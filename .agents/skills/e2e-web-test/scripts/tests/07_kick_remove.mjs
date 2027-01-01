@@ -90,7 +90,7 @@ export default {
         equal((await members()).includes(sleeper.id), false, "it is still a member");
         await expect(main(page).locator(".thread .system").last()).toContainText(sleeper.name);
         const told = await theirs.receive((message) => message.kind === "system" && message.text.includes("was removed from group"), { what: "the notice of the kick" });
-        assert(told.text.includes(sleeper.id) && told.text.includes(`by ${ana.name}`), `the members are told who was kicked by whom: ${told.text}`);
+        assert(told.text.includes(sleeper.id) && told.text.includes(`by "${ana.name}"`), `the members are told who was kicked by whom: ${told.text}`);
       },
     },
     {

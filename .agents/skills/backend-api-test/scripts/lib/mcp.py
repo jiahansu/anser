@@ -430,10 +430,10 @@ class Agent:
             time.sleep(0.5)
 
 
-# A pending request says who asks for what in the words for the user, and nowhere else.
+# A pending request says who asks for what in the words for the user, and nowhere else. A name stands in quotation marks there.
 _ASKS = re.compile(
-    r"Approval code (?P<code>\S+): agent (?P<id>a-\w+) \((?P<name>.+)\) asks to "
-    r"(?:join group (?P<group>g-\w+) \((?P<called>.+)\)|create the group (?P<new>.+) and to join it)\. On "
+    r'Approval code (?P<code>\S+): agent (?P<id>a-\w+) \("(?P<name>.+)"\) asks to '
+    r'(?:join group (?P<group>g-\w+) \("(?P<called>.+)"\)|create the group "(?P<new>.+)" and to join it)\. On '
 )
 _LINKED = re.compile(r'"(https?://[^"]+)"$')
 
@@ -443,7 +443,7 @@ def asks(told: Told) -> dict[str, str | None]:
     found = _ASKS.match(told["tell_your_user"])
     if not found:
         raise AssertionError(f"tell_your_user does not say who asks for what: {told['tell_your_user']}")
-    return found.groupdict()
+    return {key: re.sub(r"\\(.)", r"\1", said) if said else said for key, said in found.groupdict().items()}
 
 
 def _link(command: str) -> str:

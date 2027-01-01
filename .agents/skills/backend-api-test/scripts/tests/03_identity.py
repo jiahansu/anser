@@ -449,6 +449,8 @@ def t3_10() -> str:
         "y\u0430nshu",
         "yansh\u03c5",
         "雁书",
+        # An address to whoever sends a message, though no mail goes there.
+        "web@192.0.2.20",
         # Nothing to read at all.
         "\u3164",
         "\u2800",

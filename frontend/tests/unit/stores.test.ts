@@ -789,7 +789,7 @@ describe('drafts', () => {
     const draft = drafts.message('g:1')
     expect([draft.text, draft.to, draft.toName, draft.before]).toEqual(['half', 'a-1', 'claude-one', { to: 'all', toName: '' }])
     // Only what the line and the quote need; of the file its name.
-    expect(draft.reply).toEqual({ id: report.id, kind: 'message', sender: report.sender, mine: false, text: '2 failed', question: null, file: { name: 'log.txt' } })
+    expect(draft.reply).toEqual({ id: report.id, kind: 'message', sender: report.sender, mine: false, text: '2 failed', question: null, file: { name: 'log.txt' }, mentions: [] })
     // Another one in its place: back is still where it was at first.
     drafts.answer('g:1', message(), { id: 'a-2', name: 'two' })
     expect([draft.to, draft.before]).toEqual(['a-2', { to: 'all', toName: '' }])

@@ -25,7 +25,12 @@ _UUID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 
 
 def _letter(char: str) -> bool:
-    return char < _UNSPACED and (char.isalnum() or char == "_")
+    return "" < char < _UNSPACED and (char.isalnum() or char == "_")
+
+
+def _goes_on(name: str, rest: str) -> bool:
+    """Behind the name its word is not over: "@Annabel", and "@Ann-2", as the hub itself calls the next one."""
+    return _letter(rest[:1]) and _letter(name[-1]) or rest[:1] == "-" and _letter(rest[1:2])
 
 
 def said(text: str, name: str, start: int = 0) -> int:
@@ -33,7 +38,7 @@ def said(text: str, name: str, start: int = 0) -> int:
     are held against `frontend/tests/unit/mention_samples.json`."""
     while (at := text.find(f"@{name}", start)) >= 0:
         end = at + 1 + len(name)
-        if not (at and _letter(text[at - 1])) and not (end < len(text) and _letter(name[-1]) and _letter(text[end])):
+        if not (at and _letter(text[at - 1])) and not _goes_on(name, text[end : end + 2]):
             return at
         start = at + 1
     return -1

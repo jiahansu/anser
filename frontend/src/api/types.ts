@@ -410,6 +410,7 @@ export interface QuotedOut {
   question: QuestionOut | null
   /** Its name alone, also when it is gone. */
   file: { name: string } | null
+  mentions: Mention[]
 }
 
 /** `ready`: the bytes can be downloaded. `expired`: its time was up, they are gone. `deleted`: a user removed them early.

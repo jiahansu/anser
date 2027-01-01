@@ -61,10 +61,10 @@ export const useDrafts = defineStore('drafts', () => {
   }
 
   /** `to`: the agent that wrote it, where it can be chosen. */
-  function answer(key: string, { id, kind, sender, mine, text, question, file }: MessageOut, to?: { id: string; name: string }): void {
+  function answer(key: string, { id, kind, sender, mine, text, question, file, mentions }: MessageOut, to?: { id: string; name: string }): void {
     settle(key)
     const draft = message(key)
-    draft.reply = { id, kind, sender, mine, text, question, file: file && { name: file.name } }
+    draft.reply = { id, kind, sender, mine, text, question, file: file && { name: file.name }, mentions }
     if (!to || draft.to === to.id) return
     draft.before = { to: draft.to, toName: draft.toName }
     Object.assign(draft, { to: to.id, toName: to.name })

@@ -11,6 +11,7 @@ import { agentNote, fileSize, lengthNote, lineOf, senderName } from '../lib/form
 import { asking, follow, idsOf, withPick } from '../lib/mentions.ts'
 import { onTouch } from '../lib/press.ts'
 import { toast } from '../lib/toast.ts'
+import { useDirectory } from '../stores/directory.ts'
 import { useDrafts } from '../stores/drafts.ts'
 import { useOutbox, type Refused } from '../stores/outbox.ts'
 import { useThreads, type ThreadKey } from '../stores/threads.ts'
@@ -115,10 +116,13 @@ const names = ref<InstanceType<typeof MentionList>>()
 const asked = ref<ReturnType<typeof asking>>(null)
 /** The `@` whose list was closed with Escape. */
 let shut = -1
+const directory = useDirectory()
+/** As far as the page knows who can be called. */
+const known = computed(() => [...members.value, ...((props.group?.public ? directory.people : props.group?.people) ?? [])].map(({ name }) => name))
 function look(): void {
   const area = box.value
   const here = props.group && area && document.activeElement === area && area.selectionStart === area.selectionEnd
-  const found = here ? asking(area.value, area.selectionStart, draft.value.named ?? []) : null
+  const found = here ? asking(area.value, area.selectionStart, draft.value.named ?? [], known.value) : null
   if (found?.at !== shut) shut = -1
   asked.value = found?.at === shut ? null : found
 }
@@ -132,8 +136,10 @@ function call(one: Mention): void {
   }
   const text = area.value
   const rest = text.slice(area.selectionStart)
-  draft.value.named = withPick(draft.value.named ?? [], one, text, at)
+  // After the text, whose watcher would take all behind this place for deleted.
+  const named = withPick(draft.value.named ?? [], one, text, at)
   draft.value.text = `${text.slice(0, at)}@${one.name}${/^\s/.test(rest) ? '' : ' '}${rest}`
+  draft.value.named = named
   asked.value = null
   const caret = at + one.name.length + 2
   void nextTick(() => {
@@ -144,7 +150,8 @@ function call(one: Mention): void {
 watch(
   () => [draft.value, draft.value.text] as const,
   ([now, text], [before, old]) => {
-    if (now === before && now.named) now.named = follow(old, text, now.named, box.value?.value === text ? box.value.selectionEnd : undefined)
+    if (now !== before || !text) shut = -1
+    if (now === before && now.named) now.named = follow(old, text, now.named, known.value, box.value?.value === text ? box.value.selectionEnd : undefined)
   },
   { flush: 'sync' },
 )
@@ -233,7 +240,7 @@ async function post(text: string): Promise<MessageOut[] | null> {
   const { agent, person, group } = props
   const to = everyone.value ? undefined : draft.value.to
   const reply = draft.value.reply?.id
-  const mentions = idsOf(text, draft.value.named ?? [])
+  const mentions = idsOf(text, draft.value.named ?? [], known.value)
   if (parcel.value.items.length)
     return outbox.send(props.threadKey, (ids) => {
       if (person) return api.sendFilesToPerson(person.id, ids, text, reply)

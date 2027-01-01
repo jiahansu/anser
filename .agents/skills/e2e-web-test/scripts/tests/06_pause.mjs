@@ -73,7 +73,7 @@ export default {
         const now = await state();
         equal([now.paused, now.pause_reason, now.paused_by?.email], [true, "user", ana.email], "the group as the API reports it");
         const told = await two.receive((message) => message.kind === "system" && message.text.includes("is paused"), { what: "the pause notice" });
-        for (const part of [`${ana.name} paused it`, "Only the owner of the group can lift this", "Messages to people", "ask_user", "still work", "Do not retry"]) {
+        for (const part of [`"${ana.name}" paused it`, "Only the owner of the group can lift this", "Messages to people", "ask_user", "still work", "Do not retry"]) {
           assert(told.text.includes(part), `the pause notice says "${part}": ${told.text}`);
         }
       },

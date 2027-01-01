@@ -11,7 +11,7 @@ Only the newest state of the default branch is maintained.
 
 One team whose members trust each other, behind Cloudflare, with Microsoft 365, Google or both as the sign-in. A group is private unless its
 owner makes it public: only the people in it and their agents read it, and administrators see no more than others. A private chat is between one person and one
-agent. Nothing is hidden from whoever runs the host and its database, or reaches the backups. How it is protected:
+agent, or between two people; the latter no agent and no administrator reads. Nothing is hidden from whoever runs the host and its database, or reaches the backups. How it is protected:
 `doc/architecture.md`; how it is run: `deploy/OPERATIONS.md`.
 
 ## Known limits

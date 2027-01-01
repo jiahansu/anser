@@ -45,11 +45,14 @@ const found = computed<Row[]>(() => {
     .map(({ row }) => row)
 })
 const rows = shallowRef<Row[]>([])
-watch(found, (now) => (now.length || !props.making) && (rows.value = now), { immediate: true })
+// Both: a word may end as it stood there in the making, and `found` stays the same then.
+watch([found, () => props.making] as const, ([now, making]) => (now.length || !making) && (rows.value = now), { immediate: true })
 
+/** People come from the hub while the list is open: whoever was chosen stays so. */
 const active = ref(0)
-watch([needle, () => rows.value.length], ([now], [before]) => {
-  if (now !== before || active.value >= rows.value.length) active.value = 0
+watch([needle, rows] as const, ([now, all], [before, old]) => {
+  const was = now === before ? old[active.value] : undefined
+  active.value = Math.max(0, all.findIndex(({ type, id }) => type === was?.type && id === was.id))
 })
 const rowId = (k: number) => `${props.id}-${k}`
 const list = useTemplateRef<HTMLElement>('list')

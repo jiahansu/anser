@@ -3,7 +3,7 @@
     it was. Leaving the field does neither: a new name is told to every agent of a group. */
 import { nextTick, ref, useId } from 'vue'
 import { t } from '../i18n/index.ts'
-import { MAX_NAME, useNaming, type Naming } from '../lib/naming.ts'
+import { useNaming, type Naming } from '../lib/naming.ts'
 import ActionRow from './ActionRow.ts'
 import AppIcon from './AppIcon.vue'
 
@@ -42,7 +42,6 @@ function onEscape(event: KeyboardEvent): void {
         v-model="name"
         class="input"
         type="text"
-        :maxlength="MAX_NAME"
         autocomplete="off"
         enterkeyhint="done"
         :aria-invalid="problem?.ofName ? 'true' : undefined"

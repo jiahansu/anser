@@ -248,6 +248,14 @@ class SystemEvent(BaseModel):
     person_picture: str | None
 
 
+class Mention(BaseModel):
+    """Called by name in the text, as they were called then: each `@name` of it in its order."""
+
+    type: str
+    id: str
+    name: str
+
+
 class QuotedOut(BaseModel):
     """Of the message that a reply answers. `text`: its beginning."""
 
@@ -258,14 +266,7 @@ class QuotedOut(BaseModel):
     text: str
     question: QuestionOut | None
     file: FileName | None
-
-
-class Mention(BaseModel):
-    """Called by name in the text, as they were called then: each `@name` of it in its order."""
-
-    type: str
-    id: str
-    name: str
+    mentions: list[Mention]
 
 
 class MessageOut(BaseModel):
@@ -635,9 +636,13 @@ def _message(view: MessageView, viewer: User, people: dict[UUID, User], worn: Lo
         question=_question_of(view, group, viewer, people, worn),
         file=_file(view, viewer, people),
         reply_to=_quoted(view.reply_to, viewer, people, worn) if view.reply_to else None,
-        # Nobody's address: agents have use for it, the page has none.
-        mentions=[Mention(type=one["type"], id=one["id"], name=one["name"]) for one in m.mentions or []],
+        mentions=_mentions(m),
     )
+
+
+def _mentions(m: Message) -> list[Mention]:
+    """Nobody's address: agents have use for it, the page has none."""
+    return [Mention(type=one["type"], id=one["id"], name=one["name"]) for one in m.mentions or []]
 
 
 def _event(event: dict[str, Any], people: dict[UUID, User]) -> SystemEvent:
@@ -656,6 +661,7 @@ def _quoted(view: MessageView, viewer: User, people: dict[UUID, User], worn: Loo
         text=m.body[:_QUOTED],
         question=_question_of(view, group_ref(view.group) if view.group else None, viewer, people, worn),
         file=FileName(name=view.file.name) if view.file else None,
+        mentions=_mentions(m),
     )
 
 

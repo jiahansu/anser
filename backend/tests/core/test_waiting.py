@@ -277,7 +277,7 @@ async def test_pending_agent_hears_of_the_approval(world: World, hub: EventHub) 
     assert not who.approved
     task = await held(world, hub, who)
     await world.approve(ann.id, await world.join_id(result))
-    assert "approved by Ann" in (await asyncio.wait_for(task, 4)).batch.items[0].text
+    assert 'approved by "Ann"' in (await asyncio.wait_for(task, 4)).batch.items[0].text
 
 
 async def test_one_short_held_call_for_whoever_is_not_approved(

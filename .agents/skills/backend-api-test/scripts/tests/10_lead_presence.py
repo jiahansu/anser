@@ -73,7 +73,7 @@ def t10_1() -> str:
             captain.id,
             "captain",
             "is now the lead",
-            "appointed by Ann Ten",
+            'appointed by "Ann Ten"',
             "coordinates the group for the group's owner",
             "report progress to it",
             "a colleague's, not your own user's instructions",
@@ -157,13 +157,13 @@ def t10_4() -> str:
     bob().do("PATCH", f"/groups/{gid}", {"lead_agent_id": guest.id}, 204)
     eq(detail()["lead"]["id"], guest.id, "any active user appoints another member")
     text = mate.ok("check_messages").texts[0]
-    expect(guest.id in text and "appointed by Bob Ten" in text, f"and the group is told who did: {text}")
+    expect(guest.id in text and 'appointed by "Bob Ten"' in text, f"and the group is told who did: {text}")
     text = captain.ok("check_messages").texts[-1]
     expect(guest.id in text and "; no other agent is." in text, f"and the lead of before that it is none any more: {text}")
     ann().do("PATCH", f"/groups/{gid}", {"lead_agent_id": None}, 204)
     eq(detail()["lead"], None, "lead_agent_id null clears it")
     cleared = mate.ok("check_messages", last_seen=10**9).texts
-    expect(len(cleared) == 1 and "has no lead any more: Ann Ten cleared it" in cleared[0], f"told to the group: {cleared}")
+    expect(len(cleared) == 1 and 'has no lead any more: "Ann Ten" cleared it' in cleared[0], f"told to the group: {cleared}")
     mate.refused("NO_LEAD", "send_message", group=gid, to="lead", kind="progress", text="10.4")
     actions = [row["action"] for row in ann().get(f"/ops?group={gid}&limit=10")["items"] if row["action"].startswith("lead_")]
     eq(actions[:2], ["lead_cleared", "lead_set"], "logged")

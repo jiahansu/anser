@@ -1234,12 +1234,27 @@ in_place() {
   mv "$DIR/rollback.next" "$DIR/rollback"
 }
 
+# A migration stopped between two of its steps: the database is ahead of the version that serves, which could not start
+# on it again. With the database running; a migration that is still at work looks the same.
+between_steps() { # version that serves
+  local file now
+  now=$(schema)
+  [ -n "$1" ] && [ -n "$now" ] || return 1
+  for file in "$DIR/rollback" "$DIR/rollback.next"; do
+    [ -e "$file" ] && [ "$(sed -n 's/^release=//p' "$file")" = "$1" ] && [ "$(sed -n 's/^schema=//p' "$file")" != "$now" ] && return 0
+  done
+  return 1
+}
+stopped_there() { # version that serves
+  echo "stopped between two steps of the migration, so version $1 would not start again: do not restart it, nor the machine. What to do now: OPERATIONS.md, 'The migration stopped between two steps'"
+}
+
 shows_all() { # version: why it is not started here
   echo "Version $1 knows no private groups: it would show every group, with all that was ever written there, to everybody who has an account."
 }
 
 up() {
-  local target=${1:-} running data='' dump='' seen away back groups=none first='' hint='' by
+  local target=${1:-} running data='' dump='' now seen away back groups=none first='' hint='' by
   use_docker
   need_env
   for by in MICROSOFT GOOGLE; do
@@ -1279,17 +1294,21 @@ up() {
     dump=$LAST_DUMP
   fi
   # The way back, as it is before the migration. Not when a record for the running version is there: then an earlier
-  # try changed the database and failed afterwards, and its dump is the one from before that change.
-  if [ -n "$running" ] && [ "$running" != "$target" ] && [ "$(rollback_value release)" != "$running" ]; then
-    printf '%s\n' "release=$running" "dump=$dump" "schema=$(schema)" > "$DIR/rollback.part"
+  # try changed the database and failed afterwards, and its dump is the one from before that change. Unless the database has
+  # the form of that record again, brought back since: then today's dump is.
+  now=$(schema)
+  if [ -n "$running" ] && [ "$running" != "$target" ] && { [ "$(rollback_value release)" != "$running" ] || [ "$(rollback_value schema)" = "$now" ]; }; then
+    printf '%s\n' "release=$running" "dump=$dump" "schema=$now" > "$DIR/rollback.part"
     mv "$DIR/rollback.part" "$DIR/rollback.next"
   fi
 
-  # A one-off before the swap: when it fails, the containers of the old version were never touched, and nothing of this
-  # try stays: a record written here would name this try's dump as the way back for every later one.
+  # A one-off before the swap: when it fails, the containers of the old version were never touched. What it did before
+  # stays, each step is kept once it is done; when it did nothing, no way back is recorded: that would name this try's dump
+  # for every later one.
   try compose run --rm --no-deps -T backend migrate
   if [ "$TRY" != 0 ]; then
     try settle
+    ! between_steps "$running" || die "Version $running is still serving, but the new one $(stopped_there "$running") (<new> is $target). Its messages are above."
     die "The new version refused its settings, or its migration failed, so nothing was swapped${running:+: version $running is still serving}. Its messages are above."
   fi
   if [ -n "$running" ] && [ "$running" != "$target" ]; then
@@ -1561,6 +1580,7 @@ status() {
   if [ -z "$have" ]; then ok "$VERSION"; else bad "$VERSION is installed, but the containers run:$have. A failed 'up'? Run it again, or 'rollback'"; fi
   [ ! -f "$RELEASE/API_TEST" ] || note "its backend API test: $(cat "$RELEASE/API_TEST")"
   note "its logo: $(sed -n 's/.*"name" *: *"\([^"]*\)".*/\1/p' "$RELEASE/brand/brand.json" 2>/dev/null | grep . || echo "the product's own")"
+  if [ -z "$have" ] && between_steps "$VERSION"; then bad "no 'up' at work now? Then one $(stopped_there "$VERSION")"; fi
   [ -z "$(rollback_value release)" ] || note "'rollback' returns to $(rollback_value release)"
   # Decides whether a version from before private groups may come back: "rollback" asks the same.
   groups=$(filled 2>/dev/null) || groups='?'

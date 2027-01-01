@@ -301,8 +301,12 @@ h1 {
     padding-inline: 0.5rem;
   }
 }
-:is(.twin, .called) {
+.twin {
   flex: none;
+}
+/* Large text on a small screen: in two lines rather than wider than the list. */
+.called {
+  white-space: normal;
 }
 .failed {
   padding: 1rem;

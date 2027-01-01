@@ -163,7 +163,7 @@ export const api = {
   /** The square that `lib/cutting.ts` made: never the file as it was chosen. */
   setAgentPicture: (aid: string, image: Blob) => http.put(`/agents/${enc(aid)}/picture`, image),
   /** `icon` null: the mark of its CLI. */
-  setAgentLook: (aid: string, look: { icon: GroupIcon | null; color?: GroupColor }) => http.patch(`/agents/${enc(aid)}`, look),
+  setAgentLook: (aid: string, look: { icon?: GroupIcon | null; color?: GroupColor }) => http.patch(`/agents/${enc(aid)}`, look),
   setGroupPicture: (gid: string, image: Blob) => http.put(`/groups/${enc(gid)}/picture`, image),
   /** `replaces`: the version the writer saw, null for none. Empty `text`: there shall be none. */
   announce: (gid: string, text: string, replaces: string | null) => http.put(`/groups/${enc(gid)}/announcement`, { text, replaces }),

@@ -190,7 +190,7 @@ export default {
         const detail = await ana.web.get(`/groups/${group.id}`);
         equal(detail.members.map((member) => [member.id, member.owner?.email]), [[first.id, ana.email]], "members of the group");
         const told = await first.receive((message) => message.kind === "system", { what: "the approval notice" });
-        assert(told.text.includes(`${first.id}`) && told.text.includes("joined group") && told.text.includes(`approved by ${ana.name}`), `the agent was told: ${told.text}`);
+        assert(told.text.includes(`${first.id}`) && told.text.includes("joined group") && told.text.includes(`approved by "${ana.name}"`), `the agent was told: ${told.text}`);
         mayAsk(first, "with its first approval");
         const seen = await first.tool("group_info", { group: group.id });
         equal(seen.members.map((member) => [member.id, member.is_you, member.owner_name]), [[first.id, true, ana.name]], "group_info as the agent sees it");
@@ -345,7 +345,7 @@ export default {
         const wanted = s.label("Made by an agent");
         const agent = s.agent("claude");
         const asked = await agent.createGroup(wanted, ana.email, name);
-        equal([asked.status, asked.tell_your_user.includes(`asks to create the group ${wanted} and to join it`)], ["pending", true], "what create_group answered");
+        equal([asked.status, asked.tell_your_user.includes(`asks to create the group "${wanted}" and to join it`)], ["pending", true], "what create_group answered");
         equal((await ana.web.get("/groups")).items.some((item) => item.name === wanted), false, "the group exists before the approval");
         const one = card(page, name);
         await expect(one).toHaveAttribute("data-kind", "create");

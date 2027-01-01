@@ -33,6 +33,10 @@ async def test_what_the_page_gets_until_it_is_read(browser: OpenBrowser, world: 
     plain = await hers.post(f"{path}/messages", {"text": "@Bob typed by hand"})
     assert plain["mentions"] == [] and await mentioned(bob) is None
     files = [await world.hold(ann)]
+    # Above a reply, too: what stands in a name is no Markdown there either.
+    answer = await his.post(f"{path}/messages", {"text": "Yes.", "reply_to": sent["id"]})
+    assert answer["reply_to"]["mentions"] == sent["mentions"] and answer["mentions"] == []
+
     [with_file] = (await hers.post(f"{path}/files", {"file_ids": files, "text": "@Bob this", "mentions": [str(bob.id)]}))["items"]
     assert [one["name"] for one in with_file["mentions"]] == ["Bob"] and await mentioned(bob) == "@Bob this"
     # Named or not: who is not in the group gets nothing of it.

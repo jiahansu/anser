@@ -576,7 +576,7 @@ export default {
         await one.getByRole("button", { name: asked.approval_code, exact: true }).click();
         await expect(section(page, "joins").locator(".said")).toHaveText(thenSave("en", `${name} joined “${group.name}”.`));
         const told = await joiner.receive((message) => message.kind === "system", { what: "the approval notice" });
-        assert(told.text.includes("joined group") && told.text.includes(`approved by ${ana.name}`), `what the agent reads does not follow the page: ${told.text}`);
+        assert(told.text.includes("joined group") && told.text.includes(`approved by "${ana.name}"`), `what the agent reads does not follow the page: ${told.text}`);
 
         // Its key is lost and no file was saved: with her connect code it asks again, on a card that says so.
         const lost = s.agent("claude", { session: joiner.session });

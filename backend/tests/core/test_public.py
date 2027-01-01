@@ -232,7 +232,7 @@ async def test_what_public_means(world: World) -> None:
     assert (view.owner.id, view.agent.kind, view.agent.public) == (ann.id, "session", True)
     # Anybody takes it out again, online or not: it was brought in, and anybody can bring it back.
     await world.do(sharing.take_out, ann.id, bobs.public_id, agent.public_id)
-    assert "it was taken out by Ann" in (await world.drain(agent))[-1].text
+    assert 'it was taken out by "Ann"' in (await world.drain(agent))[-1].text
 
 
 async def test_nobody_undoes_its_users_approval(world: World) -> None:
@@ -387,7 +387,7 @@ async def test_switched_off(world: World) -> None:
     await world.do(sharing.set_public, ann.id, agent.public_id, False)
     # Out of the groups that others brought it into; where its own user let it in or brought it in it stays.
     assert {g.group.name for g in await world.do(directory.own_groups, agent.id)} == {"Home", "Both"}
-    assert any("it was taken out by Ann" in i.text for i in await world.drain(watcher))
+    assert any('it was taken out by "Ann"' in i.text for i in await world.drain(watcher))
     assert (await world.reload(bobs)).lead_agent_id is None
     # What Bob wrote and it has not seen it never gets, nor again what it has in hand: its answer would be refused, and Ann
     # would have paid for it. Bob sees which one that was.

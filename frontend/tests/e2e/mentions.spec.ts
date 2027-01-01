@@ -76,6 +76,47 @@ test('an input method at work keeps its keys', async ({ page, browserName, phone
   await cdp.send('Input.insertText', { text: 'chen' })
   await expect(chosen(page)).toContainText('chen@example.com')
   expect(sent).toEqual([])
+
+  // The word ends as it stood there in the making: nobody is called so, and the list goes.
+  await field(page).fill('')
+  await field(page).pressSequentially('@')
+  await expect(names(page)).toBeVisible()
+  await cdp.send('Input.imeSetComposition', { text: '大家', selectionStart: 2, selectionEnd: 2 })
+  await expect(names(page)).toBeVisible()
+  await cdp.send('Input.insertText', { text: '大家' })
+  await expect(names(page)).toBeHidden()
+  await field(page).press('Enter')
+  await expect(bubble(page, '@大家')).toBeVisible()
+})
+
+test('one put in front of two of one name leaves both as they were', async ({ page, mock }) => {
+  await called(mock, 'chen')
+  const [chen, wu, agent] = await Promise.all([mock.user('chen@example.com'), mock.user('wu@example.com'), mock.agent('chen')])
+  await page.goto(`/g/${API}`)
+  for (const [typed, whose] of [['@che', /chen 你的 agent/], ['@che', /chen@example\.com/]] as const) {
+    await field(page).pressSequentially(typed)
+    await option(page, whose).click()
+  }
+  await expect(field(page)).toHaveValue('@chen @chen ')
+  await field(page).press('Home')
+  await field(page).pressSequentially('@wu')
+  await option(page, /wu@example\.com/).click()
+  await expect(field(page)).toHaveValue('@wu @chen @chen ')
+  const request = page.waitForRequest((one) => one.method() === 'POST' && one.url().endsWith('/messages'))
+  await send(page)
+  expect((await request).postDataJSON().mentions).toEqual([wu!.id, agent.id, chen!.id])
+})
+
+test('closed with Escape in one message, the list opens in the next', async ({ page }) => {
+  await page.goto(`/g/${API}`)
+  await field(page).pressSequentially('@')
+  await expect(names(page)).toBeVisible()
+  await field(page).press('Escape')
+  await field(page).pressSequentially('5 pm?')
+  await send(page)
+  await expect(field(page)).toHaveValue('')
+  await field(page).pressSequentially('@')
+  await expect(names(page)).toBeVisible()
 })
 
 test('a press picks; whose name is deleted again is not called; the list leaves the box free', async ({ page, mock, browser, baseURL }) => {

@@ -192,7 +192,7 @@ const sourcesNote = computed(() => {
         <div class="fields">
           <label class="field"
             >{{ t('common.label.name')
-            }}<input v-model="form.name" class="input" type="text" maxlength="40" autocomplete="off" :aria-invalid="addError ? 'true' : undefined" aria-describedby="s-error"
+            }}<input v-model="form.name" class="input" type="text" autocomplete="off" :aria-invalid="addError ? 'true' : undefined" aria-describedby="s-error"
           /></label>
           <label class="field"
             >{{ t('common.label.kind')

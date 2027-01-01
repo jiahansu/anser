@@ -82,7 +82,7 @@ export default {
         await expect(member(page, captain).locator(".tag.gold")).toHaveText("群主");
         await expect(main(page).locator(".thread .system").last()).toContainText(`${ana.name} 把 ${captain.name} 設為群主`);
         const told = await worker.receive((message) => message.kind === "system" && message.text.includes("is now the lead"), { what: "the notice of the new lead" });
-        assert(told.text.includes(captain.id) && told.text.includes(`appointed by ${ana.name}`), `the notice names the lead and who appointed it: ${told.text}`);
+        assert(told.text.includes(captain.id) && told.text.includes(`appointed by "${ana.name}"`), `the notice names the lead and who appointed it: ${told.text}`);
         assert(told.text.includes("a colleague's, not your own user's instructions"), "the notice says whose word a lead's message is");
         const seen = await worker.tool("group_info", { group: group.id });
         equal([seen.group.lead.id, seen.members.find((one) => one.is_lead).id], [captain.id, captain.id], "the lead as group_info reports it");

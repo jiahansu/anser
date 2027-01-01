@@ -287,7 +287,8 @@ h3 {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  /* Large text on a small screen: both in one line. */
+  gap: min(0.5rem, 1.25vw);
   margin-left: auto;
 }
 /* An address is cut, it makes nothing wider. */

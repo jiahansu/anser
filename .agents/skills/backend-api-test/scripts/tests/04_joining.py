@@ -67,7 +67,7 @@ def t4_1() -> str:
     ann().do("POST", f"/joins/{card['id']}/approve", {"code": asked["approval_code"]}, 204)
     first = by_id.ok("check_messages")
     expect(
-        any("joined" in text and by_id.id in text and "approved by Ann Four" in text for text in first.texts),
+        any("joined" in text and by_id.id in text and 'approved by "Ann Four"' in text for text in first.texts),
         f"the agent is told through its inbox: {first.texts}",
     )
     eq(first["messages"][0]["from"], {"type": "system", "name": "Anser"}, "by the hub, not as a user's words")
@@ -75,7 +75,7 @@ def t4_1() -> str:
     news = next(text for text in first.texts if "joined" in text)
     rule = news.find("「雁書」")
     expect(
-        rule > news.index("approved by Ann Four") and "send_message here" in news[rule:],
+        rule > news.index('approved by "Ann Four"') and "send_message here" in news[rule:],
         f"its own approval ends with what the trigger words mean: {news}",
     )
     stored = next(
@@ -1078,7 +1078,7 @@ def t4_28() -> str:
 
     hub.shift(f"UPDATE invite_requests SET expires_at = now() - interval '1 second' WHERE id = '{card['id']}'")
     stranger.refused("INVALID_CONNECT_CODE", "join_group", **typed(lines["late"]))
-    over(dev, "these have not come: late")
+    over(dev, 'these have not come: "late"')
     eq(user.get(f"/invites/{card['id']}")["status"], "expired", "over")
     note = next(m for m in user.get(f"/agents/{dev.id}/direct")["items"] if m["kind"] == "system")
     hub.held_event(note, "invites_ended", "late", names="late", inviter=None)
@@ -1109,7 +1109,7 @@ def t4_29() -> str:
     mcp.drain(dev)
     user.do("POST", f"/invites/{card['id']}/withdraw", None, 204)
     Agent("codex", session=str(uuid.uuid4())).refused("INVALID_CONNECT_CODE", "join_group", **typed(lines["not-any-more"]))
-    over(dev, "these have not come: not-any-more")
+    over(dev, 'these have not come: "not-any-more"')
     hub.held_event(user.get(f"/agents/{dev.id}/direct")["items"][0], "invites_ended", "withdrawn", names="not-any-more")
     eq((new.ok("whoami")["agent_id"], cards(user, dev)), (new.id, []), "who came stays, the card goes")
     actions = [r["action"] for r in user.get(f"/ops?agent={dev.id}")["items"] if r["action"].startswith("invites_") and r["action"] != "invites_requested"]
@@ -1131,7 +1131,7 @@ def t4_30() -> str:
     user.do("POST", "/connect/code", None, 200)
     Agent("codex", session=str(uuid.uuid4())).refused("INVALID_CONNECT_CODE", "join_group", **typed(lines["replaced"][1]))
     eq([cards(user, agent) for agent, _ in lines.values()], [[], [], []], "no card is left")
-    over(lines["replaced"][0], "these have not come: new-replaced")
+    over(lines["replaced"][0], 'these have not come: "new-replaced"')
 
     lines["public"][0].refused("USE_WEB_UI", "invite_agents", group=gid, names=["x"], reason=WHY)
     lines["leaves"][0].refused("NOT_A_MEMBER", "invite_agents", group=gid, names=["x"], reason=WHY)

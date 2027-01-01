@@ -159,12 +159,13 @@ export function announcedBy(message: Pick<MessageOut, 'mine' | 'sender' | 'creat
   return owner ? t('announcement.byAgent', { ...facts, whose: owner.id === me ? t('announcement.yourAgent') : whose(owner, me, faces) }) : t('announcement.by', facts)
 }
 
-/** Two characters of a name in Chinese or the like, or the first word up to three letters of a Latin one. */
+/** Two characters of a name in Chinese or the like, the first word up to three letters of a Latin one, or one whole emoji. */
 export function shortName(name: string): string {
   const text = name.trim()
   const latin = /^[\p{Script=Latin}\d]+/u.exec(text)?.[0]
   if (latin) return latin.slice(0, 3).toUpperCase()
-  return [...text].slice(0, 2).join('') || '?'
+  const [first = '?', second = ''] = Array.from(new Intl.Segmenter('en').segment(text), ({ segment }) => segment)
+  return /^[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(first) ? first : first + second
 }
 
 export function senderName(message: Pick<QuotedOut, 'mine' | 'sender'>, faces?: Face[]): string {

@@ -57,7 +57,9 @@ void router.isReady().then(() => {
 watch([due, dialogs], () => {
   if (!due.value || dialogs.value.length) return
   due.value = false
-  open.value = true
+  // Read in another tab while it waited here.
+  releases.value = since(lastSeen()!)
+  open.value = !!releases.value.length
 })
 /** Closed in another tab. */
 watch(

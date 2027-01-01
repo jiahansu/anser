@@ -129,6 +129,14 @@ describe('the dialog after an update', () => {
     await settle()
     expect(versions(root)).toEqual([current.version])
   })
+  it('does not come after another dialog when it was closed in another tab meanwhile', async () => {
+    dialogs.value = [Symbol()]
+    const { root } = await shown(before!.version)
+    useSession().me = { ...me, news_seen: current.version }
+    dialogs.value = []
+    await settle()
+    expect(root.querySelector('[role=dialog]')).toBeNull()
+  })
   it('closes when it was closed in another tab', async () => {
     const { root } = await shown(before!.version)
     useSession().me = { ...me, news_seen: current.version }

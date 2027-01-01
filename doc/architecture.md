@@ -689,11 +689,12 @@ the host, or reaches the backups, can read the database.
 - **Nobody is guessed from a text.** The page offers the agents of the group and the people who see it (of a public one the list of
   people), not oneself; a choice puts `@name` into the text. Sent are the ids, at most 20, more are 422 `INVALID_INPUT` (`mentions`). The hub keeps those
   that are in the group now and whose `@name` the text still says, with the name of this moment; any other is left out without a word, and
-  the same way whether it is hidden or not there. Of two with one name the first chosen is the first in the text. What counts as said:
+  the same way whether it is hidden or not there. Of two with one name the first chosen is the first in the text; one that is deleted
+  again counts no more. "@claude-2" is not claude, nor is "@Ann Lee" Ann where somebody in the group is called so. What counts as said:
   `services/mentions.py` and `frontend/src/lib/mentions.ts`, both held against `frontend/tests/unit/mention_samples.json`.
 - **The list** opens behind an `@` that begins a word, not in an address, and narrows with what is typed. While it is open the arrow keys,
-  Enter and Escape are its own, but not while an input method is at work. It stands over the conversation, never over the text field.
-- **Where it is read** the name is marked; the reader's own also bold, underlined and as `<mark>`. What stands in a name is no Markdown. Copied it is the text as
+  Enter and Escape are its own, but not while an input method is at work. Who is chosen stays so when more people arrive from the hub. It stands over the conversation, never over the text field.
+- **Where it is read** the name is marked; the reader's own also bold, underlined and as `<mark>`. What stands in a name is no Markdown, also above a reply. Copied it is the text as
   written.
 - **Who is called by name** and sees the group gets a browser notification, and the group says 「有人提到你」 in the list until that message
   is read (`mentioned` of a group: the newest one unread). Nobody else gets anything.
@@ -1047,7 +1048,7 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
 | `POST /groups/{gid}/files {file_ids, text?, to_agent_id?, reply_to?, mentions?}`, `POST /agents/{aid}/direct/files {file_ids, text?, reply_to?}` | Sends uploaded files with the text, all or nothing, to whom the same text would go: 201 with the messages, newest first. The same call again: the same messages. 404 `FILE_NOT_FOUND`: one of them is not there (any more), upload again |
 | `GET /files/{fid}` (download), `GET /files/{fid}/picture` (for the preview), `GET /files/{fid}/play` (for the player), `DELETE /files/{fid}` | Section 13 |
 | `GET /search?q=&group=&agent=&kind=&from=&to=` | Messages, newest first; ISO instants, `to` exclusive; a hit carries the whole text. A system message is found by the names its sentence shows (`event`), not by its stored English body; a question also by the answer that was reported from the CLI |
-| `GET /ops?group=&agent=&user=&action=` | Operation log. A row that names a group: for who sees the group, whoever did it. One without: `oplog.LOG_READERS` (accounts, domains, sign-ins and backups everybody; of an agent who sees it, but of its removal and return its user and who did it; of a private chat with an agent its person; of a file between two people whoever did it) |
+| `GET /ops?group=&agent=&user=&action=` | Operation log. A row that names a group: for who sees the group, whoever did it. One without: `oplog.LOG_READERS` (accounts, domains, sign-ins and backups everybody; of an agent who sees it, but of its removal and return its user and who did it; of a private chat with an agent its person; of a file between two people its sender and whoever did it) |
 | `GET /connect` | Facts only, no sentence: `server`, `mcp_url`, `email` (the caller's address for agents), per brand `name`, `add_command`, `reload_command`, `steps[{kind, path?, text}]` and `standing_steps` (the same shape; to run it without a session, for admins; Hermes only), `setup_commands[{name, command}]` for the universal prompt (below); no connect code |
 | `GET /connect/code` | The caller's connect codes (section 3): `{connect_code, public_connect_code, expires_at, renew_after}`; `renew_after` = seconds until the hub gives a newer one. The same for every session of the account within a window. Changes nothing |
 | `POST /connect/code` | Replaces it: every earlier code of the account ends, the waiting requests of agents this user never approved or removed since, and every waiting "recognise again", are rejected; the answer has the new ones |
@@ -1247,7 +1248,8 @@ are logged without parameters.
   and the logo it will show (section 14). It guards against mistakes, not against intent.
 - **Releases (decision R9: git):** `code` deploys a commit: it exports `HEAD` with the real files of Git LFS, not pointers,
   into `releases/<short commit>`, with the logo's id behind it when there is one of its own, and writes `VERSION`; images carry the id; migrations run as a
-  one-off before the swap, so a failing one leaves the old version serving and nothing of that try behind; after a
+  one-off before the swap, so a failing one leaves the old version serving. Each step of it is kept once it is done: when it stops between two, the old version
+  would not start again, and `up` and `status` say so and where the way out stands (OPERATIONS.md). After a
   migration that passed, the images that ran are kept as `:previous` and the way back is recorded; `remote.sh rollback`
   returns to them and restores the dump made by that `up`, and says how old both are before it asks. Images are built only with
   10 GB free where Docker keeps its data, else nothing is changed. An `up` of the version that already ran which does not become

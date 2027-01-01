@@ -766,6 +766,7 @@ def t5_21() -> str:
         ("5.21 @beta typed by hand", []),
         ("5.21 no name of it", [b.id]),
         ("5.21 @betamax is another word", [b.id]),
+        ("5.21 @beta-2 is the name of another", [b.id]),
         ("5.21 @zeta is not here", [elsewhere.id]),
         ("5.21 @nobody", ["a-22222222", str(uuid.uuid4()), "nobody"]),
     ):

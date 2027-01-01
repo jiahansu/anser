@@ -619,7 +619,7 @@ async def test_removed_agent(world: World) -> None:
     statuses = await world.do(lambda s: s.scalars(select(Membership.status).where(Membership.agent_id == agent.id)))
     assert sorted(statuses) == ["kicked", "kicked", "rejected"]
     [told] = await world.drain(peer)
-    assert "was removed from the hub by Ann" in told.text and agent.public_id in told.text
+    assert 'was removed from the hub by "Ann"' in told.text and agent.public_id in told.text
     # Again changes nothing; nobody else finds it any more; its conversation may ask to come back (test_returning.py).
     await world.do(members.remove_agent, ann.id, agent.public_id)
     async with refused(Code.AGENT_NOT_FOUND):

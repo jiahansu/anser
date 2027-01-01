@@ -58,7 +58,8 @@ export class Refused extends Error {
 export const linkIn = (command) => /"(https?:[^"]+)"$/.exec(command)[1];
 
 /** What the hub calls a newcomer: a member reads it in `your_name`, a request says it in the words for the user alone. */
-const calledIn = (body) => body.your_name ?? /: agent a-\w+ \((.+?)\) asks to (?:join group g-|create the group )/.exec(body.tell_your_user ?? "")?.[1];
+const calledIn = (body) =>
+  body.your_name ?? /: agent a-\w+ \("(.+?)"\) asks to (?:join group g-|create the group )/.exec(body.tell_your_user ?? "")?.[1].replace(/\\(.)/g, "$1");
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let ids = 0;

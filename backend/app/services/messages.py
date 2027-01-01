@@ -501,11 +501,14 @@ def _find_target(
         if group.lead_agent_id is None:
             raise DomainError(Code.NO_LEAD, 'The group has no lead now. Send to "all", or to "user" if it is for your user.')
         return members[group.lead_agent_id]
-    # An id wins over a name, though a name cannot look like an id; the alias over what an agent calls itself, though no
-    # two members share any of these (services/names.py).
+    # An id wins over a name, though a name cannot look like an id; the name as it is written over one that looks the same,
+    # which an older version let into one group; the alias over what an agent calls itself. No two members share any of these
+    # (services/names.py).
     known = (*members.values(),)
     named = (
         next((m for m in known if m.public_id == wanted), None)
+        or next((m for m in known if m.name.lower() == wanted), None)
+        or next((m for m in known if m.own_name and m.own_name.lower() == wanted), None)
         or next((m for m in known if checks.look(m.name) == seen), None)
         or next((m for m in known if m.own_name and checks.look(m.own_name) == seen), None)
     )

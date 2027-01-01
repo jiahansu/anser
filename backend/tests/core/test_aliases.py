@@ -347,6 +347,21 @@ async def test_the_own_name_as_an_alias(world: World) -> None:
     assert await names_in(world, two) == [("api-dev-2", None)]
 
 
+async def test_other_marks_are_no_other_name(world: World) -> None:
+    """The one before still finds it, and nobody reads that it does not."""
+    ann = await world.user()
+    group = await world.group(ann)
+    agent, other = await world.agent(ann, group, name="bot"), await world.agent(ann, group, name="other")
+    for alias in ("Ann\u2019s web", "Ann's web"):
+        await give(world, ann, agent, alias)
+    assert '"Ann\u2019s web". Everybody' in (await aliased(world))[-1].body
+    assert (await world.send(other, group, "x", to="Ann\u2019s web")).message.to_agent_id == agent.id
+    named = await world.agent(ann, group, name="Bob's web")
+    await give(world, ann, named, "Bob\u2019s web")
+    await give(world, ann, named, None)
+    assert 'removed "Bob\u2019s web". If that is you' in (await aliased(world))[-1].body
+
+
 async def test_a_limit_an_hour(world: World, settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "aliases_per_agent", 2)
     ann = await world.user()

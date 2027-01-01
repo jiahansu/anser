@@ -692,8 +692,8 @@ export class World {
     }
   }
   #quoted(message: Message, me: string): QuotedOut {
-    const { id, kind, sender, mine, text, question, file } = this.messageOut({ ...message, reply: null }, me)
-    return { id, kind, sender, mine, text: [...text].slice(0, 300).join(''), question, file: file && { name: file.name } }
+    const { id, kind, sender, mine, text, question, file, mentions } = this.messageOut({ ...message, reply: null }, me)
+    return { id, kind, sender, mine, text: [...text].slice(0, 300).join(''), question, file: file && { name: file.name }, mentions }
   }
 
   /** The sweeper: files whose time is up lose their bytes. Runs before every request. */
@@ -854,7 +854,7 @@ export class World {
     if (UNSEEN.test(tidy.replace(SIGNS, 'x'))) throw wrong('unseen', 'name contains invisible or control characters.')
     const seen = tidy.normalize('NFKC').toLowerCase()
     if (of === 'agent' && RESERVED.has(bare(tidy))) throw wrong('reserved', 'This word cannot be used as an agent name. Choose another.')
-    if (of === 'agent' && /[^\s@]@([\p{L}\p{N}_-]+\.)+\p{L}{2,}/u.test(seen)) throw wrong('address', 'An agent name cannot hold an e-mail address. Choose another.')
+    if (of === 'agent' && /[^\s@]@([\p{L}\p{N}_-]+\.)+[\p{L}\p{N}_-]{2,}/u.test(seen)) throw wrong('address', 'An agent name cannot hold an e-mail address. Choose another.')
     if ((of === 'agent' ? /^\W*a-[2-9a-hjkmnp-z]{8}\W*$/ : /^\W*g-[2-9a-hjkmnp-z]{12}\W*$/).test(seen)) throw wrong('id', `A name cannot look like the id of an ${of}. Choose another.`)
     return tidy
   }

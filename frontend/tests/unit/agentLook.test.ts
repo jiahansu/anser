@@ -87,7 +87,16 @@ describe('the dialog', () => {
     const three = await dialog(look({ icon: 'rocket', color: 'navy' }))
     expect(three.checked()).toEqual(['深藍', '火箭'])
     await three.choose('白色')
-    expect(await three.save()).toEqual([{ icon: 'rocket', color: 'white' }])
+    expect(await three.save()).toEqual([{ color: 'white' }])
+  })
+
+  it('leaves what a later version stored, until something else is chosen in its place', async () => {
+    const one = await dialog(look({ icon: 'rocket', color: 'ultraviolet' }))
+    await one.choose('書本')
+    expect(await one.save()).toEqual([{ icon: 'book' }])
+    const two = await dialog(look({ icon: 'whale', color: 'navy' }))
+    await two.choose('白色')
+    expect(await two.save()).toEqual([{ color: 'white' }])
   })
 
   it('goes back to the mark of the CLI, from a picture too', async () => {

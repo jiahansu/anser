@@ -76,11 +76,11 @@ _PICTURE = (
 _JOINED = re.compile(f"{_PICTURE}(?:\u200d{_PICTURE})+")
 # Drawn almost alike, and a phone types the curly ones by itself: in `look` they are one sign.
 _SINGLE = "`\u00b4\u02b9\u02bb\u02bc\u02bd\u02c8\u02ca\u02cb\u2018\u2019\u201a\u201b\u2032\u2035\uff07"
-_DOUBLE = "\u02ba\u201c\u201d\u201e\u201f\u2033\u2036\uff02"
-CURLY, STRAIGHT = _SINGLE + _DOUBLE, "'" * len(_SINGLE) + '"' * len(_DOUBLE)
+DOUBLE = "\u02ba\u201c\u201d\u201e\u201f\u2033\u2036\uff02"
+CURLY, STRAIGHT = _SINGLE + DOUBLE, "'" * len(_SINGLE) + '"' * len(DOUBLE)
 _MARKS = str.maketrans(CURLY, STRAIGHT)
-# What reads as an address in a name, whatever stands around it.
-_ADDRESS = re.compile(r"[^\s@]@(?:[\w-]+\.)+[^\W\d_]{2,}")
+# What reads as an address in a name, whatever stands around it: no less than `_EMAIL` takes for one.
+_ADDRESS = re.compile(r"[^\s@]@(?:[\w-]+\.)+[\w-]{2,}")
 # Signs around an id make no name of it.
 _AROUND = re.compile(r"^[\W_]+|[\W_]+$")
 # Of a person's name.
@@ -222,8 +222,13 @@ def _name(value: str, what: str) -> str:
     return value
 
 
+def _kind(sign: str) -> str:
+    """An emoji may be younger than this Python's tables, which do not know it then."""
+    return "So" if "\U0001f000" <= sign <= "\U0001faff" else unicodedata.category(sign)
+
+
 def _unseen(value: str) -> bool:
-    kinds = [unicodedata.category(c) for c in value]
+    kinds = [_kind(c) for c in value]
     hidden = _BLANK.intersection(value) or any(k in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp") for k in kinds)
     return bool(hidden) or all(k[0] in "MZ" for k in kinds)  # marks alone stand on nothing
 

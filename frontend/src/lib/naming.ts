@@ -4,7 +4,7 @@ import { computed, nextTick, ref, shallowRef, type Ref } from 'vue'
 import { ApiError, errorText } from '../api/client.ts'
 import { t } from '../i18n/index.ts'
 
-/** Section 2: names of groups and agents. */
+/** Section 2: names of groups and agents. No `maxlength` of a field: that counts an emoji as two and more, and cuts it in the middle. */
 export const MAX_NAME = 40
 /** The fields of the requests that send this name. */
 const NAMES: unknown[] = ['name', 'alias']

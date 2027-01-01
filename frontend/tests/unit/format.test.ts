@@ -196,6 +196,9 @@ describe('messages', () => {
     ['label-batch', 'LAB'],
     ['  ', '?'],
     ['每週發版', '每週'],
+    ['\u{1f469}\u200d\u{1f4bb} web', '\u{1f469}\u200d\u{1f4bb}'],
+    ['\u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f} team', '\u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}'],
+    ['\u{1f680}\u{1f319}', '\u{1f680}'],
   ])('shortens %s to %s', (name, short) => expect(f.shortName(name)).toBe(short))
 
   it('previews on one line, with the sender unless it is obvious', () => {

@@ -6,12 +6,15 @@ import { parse, type Block, type Inline } from './markdown.ts'
 /** From U+2E80 on scripts are written without blanks: a name may stand close to them. */
 const letter = (char: string | undefined) => !!char && char < '\u{2e80}' && /[\p{L}\p{N}_]/u.test(char)
 
+/** Behind the name its word is not over: "@Annabel", and "@Ann-2", as the hub itself calls the next one. */
+const goesOn = (name: string, text: string, end: number) => (letter(name.at(-1)) && letter(text[end])) || (text[end] === '-' && letter(text[end + 1]))
+
 /** Where the text says `@name`, from `start` on; -1: nowhere. The hub has the same rule (`services/mentions.py`); both are held
     against tests/unit/mention_samples.json. */
 export function said(text: string, name: string, start = 0): number {
   for (let at = text.indexOf(`@${name}`, start); at >= 0; at = text.indexOf(`@${name}`, at + 1)) {
     const end = at + 1 + name.length
-    if (!letter(text[at - 1]) && !(letter(name.at(-1)) && letter(text[end]))) return at
+    if (!letter(text[at - 1]) && !goesOn(name, text, end)) return at
   }
   return -1
 }
@@ -23,20 +26,22 @@ export interface Place {
   index: number
 }
 const ADDRESS = /(?:https?:\/\/|www\.)[!-~]*/gi
-/** Every `@name` of the text. Of two with one name the first in the list is the first in the text; "@Ann Lee" is not Ann. */
-export function places(text: string, mentions: readonly Mention[]): Place[] {
+/** Every `@name` of the text. Of two with one name the first in the list is the first in the text; "@Ann Lee" is not Ann. `known`:
+    the names of all who can be called, where the page has them. */
+export function places(text: string, mentions: readonly Mention[], known: readonly string[] = []): Place[] {
   const covered = new Set<number>()
   const cover = (from: number, to: number) => {
     for (let k = from; k < to; k++) covered.add(k)
   }
   for (const { 0: address, index } of text.matchAll(ADDRESS)) cover(index, index + address.length)
   const found: (Omit<Place, 'index'> & { name: string })[] = []
-  for (const name of [...new Set(mentions.map((one) => one.name))].sort((a, b) => b.length - a.length))
+  const own = new Set(mentions.map((one) => one.name))
+  for (const name of [...new Set([...own, ...known])].sort((a, b) => b.length - a.length))
     for (let at = said(text, name); at >= 0; at = said(text, name, at + 1)) {
       const end = at + 1 + name.length
       if (covered.has(at) || covered.has(end - 1)) continue
       cover(at, end)
-      found.push({ at, end, name })
+      if (own.has(name)) found.push({ at, end, name })
     }
   const turn = new Map<string, number>()
   return found
@@ -51,29 +56,35 @@ export function places(text: string, mentions: readonly Mention[]): Place[] {
 
 /* --- while it is written --- */
 
-const shared = (picks: readonly Mention[]) => new Set(picks.filter(({ id, name }) => picks.some((one) => one.name === name && one.id !== id)).map(({ name }) => name))
+/** Names that two have: of those picked, or of all who can be called. */
+function shared(picks: readonly Mention[], known: readonly string[] = []): Set<string> {
+  const twice = (name: string) => known.indexOf(name) !== known.lastIndexOf(name)
+  return new Set(picks.filter(({ id, name }) => twice(name) || picks.some((one) => one.name === name && one.id !== id)).map(({ name }) => name))
+}
 
 /** The ids to send: each once; those of one name as often as the text has them, for their order says which is which. */
-export function idsOf(text: string, picks: readonly Mention[]): string[] {
+export function idsOf(text: string, picks: readonly Mention[], known: readonly string[] = []): string[] {
   const twins = shared(picks)
   const ids: string[] = []
-  for (const { index } of places(text, picks)) {
+  for (const { index } of places(text, picks, known)) {
     const { id, name } = picks[index]!
     if (twins.has(name) || !ids.includes(id)) ids.push(id)
   }
   return ids
 }
 
-/** `one` is put into the text at `at`. */
+/** `one` is put into the text at `at`. Another of its name whose place is gone goes, or it would be taken for `one`. */
 export function withPick(picks: readonly Mention[], one: Mention, text: string, at: number): Mention[] {
-  const next = places(text, picks).find((place) => place.at >= at && picks[place.index]!.name === one.name)
+  const there = places(text, picks)
+  const next = there.find((place) => place.at >= at && picks[place.index]!.name === one.name)
   const index = next?.index ?? picks.length
-  return [...picks.slice(0, index), one, ...picks.slice(index)]
+  const kept = (from: number, to?: number) => picks.slice(from, to).filter(({ name }, k) => name !== one.name || there.some((place) => place.index === from + k))
+  return [...kept(0, index), one, ...kept(index)]
 }
 
 /** Of two with one name the one whose place was deleted goes, or the other would be taken for it. `caret`: where the change ended. */
-export function follow(before: string, after: string, picks: Mention[], caret = after.length): Mention[] {
-  const twins = shared(picks)
+export function follow(before: string, after: string, picks: Mention[], known: readonly string[] = [], caret = after.length): Mention[] {
+  const twins = shared(picks, known)
   if (!twins.size) return picks
   let back = 0
   while (back < Math.min(after.length - caret, before.length) && before.at(-1 - back) === after.at(-1 - back)) back++
@@ -85,14 +96,16 @@ export function follow(before: string, after: string, picks: Mention[], caret = 
 }
 
 /** The `@` before the caret behind which a name is being typed, and what there is of it. Null: none, also in an address and in a
-    name that stands there already. */
-export function asking(text: string, caret: number, picks: readonly Mention[]): { at: number; query: string } | null {
+    name that stands there already, unless a longer one of `known` begins with what was typed on. */
+export function asking(text: string, caret: number, picks: readonly Mention[], known: readonly string[] = []): { at: number; query: string } | null {
   if (!caret) return null
   const at = Math.max(text.lastIndexOf('@', caret - 1), text.lastIndexOf('\u{ff20}', caret - 1))
   const query = text.slice(at + 1, caret)
   if (at < 0 || query.length > 60 || /^\s|\n/.test(query) || letter(text[at - 1])) return null
   if (/(?:https?:\/\/|www\.)[!-~]*$/i.test(text.slice(0, at))) return null
-  return places(text, picks).some((place) => at >= place.at && at < place.end) ? null : { at, query }
+  const there = places(text, picks, known).find((place) => at >= place.at && at < place.end)
+  const longer = () => !!text.slice(there!.end, caret).trim() && known.some((name) => name.toLowerCase().startsWith(query.toLowerCase()))
+  return !there || longer() ? { at, query } : null
 }
 
 /* --- where it is read --- */

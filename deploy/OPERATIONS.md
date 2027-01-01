@@ -80,8 +80,8 @@ a logo of your own the id of the logo follows: `1a2b3c4-d5e6f7a`.
 - `up` starts the release that `code` brought last: it builds the images on the host, for its processor (images that are not there
   yet need 10 GB free for Docker's data; with less it ends before it changes anything), dumps the database
   (`update`), runs the database migration as a separate step, and only then swaps the containers. A value in `.env` that the new
-  version refuses, or a migration that fails, ends `up` there: the old version never stopped, and nothing of that try stays (no
-  way back is recorded for it). A new version
+  version refuses, or a migration that fails, ends `up` there: the old version never stopped. Of a migration with several steps
+  those that were done stay; then `up` and `status` say so, and it is urgent: "The migration stopped between two steps". A new version
   that does not become healthy ends `up` with the way back: `rollback`. When the version is the one that ran before (an `up`
   after a change of `.env`), `up` says so instead: no earlier version helps then, since every version reads the same `.env`.
 - **A weak line to the host** can cut `up` off in the middle. Then let the host do it by itself, and read along:
@@ -121,10 +121,10 @@ a logo of your own the id of the logo follows: `1a2b3c4-d5e6f7a`.
   INSERT INTO ops_status (name) VALUES ('pictures_refused') ON CONFLICT (name) DO UPDATE SET at = now();
   SQL
   ```
-- `rollback` over the update that brought private chats between people (1.3.0) follows it too. By `alembic downgrade 0014` by hand the groups keep
+- `rollback` over the update that brought private chats between people (1.3.0) follows it too. By the commands of "The migration stopped between two steps" the groups keep
   everything, but what people wrote to each other in private is deleted for good, with who was called by name, the icons and pictures of
   agents and which news was seen (it is shown once more after the next update). Nobody can open the files of those chats any more; they
-  are cleared when their time is up. `alembic` makes no copy: first `remote.sh backup`.
+  are cleared when their time is up.
 - **From 1.2.0 with `ANSER_PROFILE_PICTURES=true` to 1.2.2 or later:** since 1.2.2 a picture comes by itself after a sign-in, and 1.2.0 did not
   note who pressed "Show none". Their picture comes back: tell people to press it once more after the update, or run the lines above
   before it. 1.2.1 notes it.
@@ -132,6 +132,30 @@ a logo of your own the id of the logo follows: `1a2b3c4-d5e6f7a`.
   the three releases that came last, the running one and the one before it.
 - **An earlier version.** Still on the host: `remote.sh up <id>`; no test is asked for again. No longer there: `git checkout <commit>`,
   then `code`. Is its result no longer in `api_test/`? Run the backend API test again on that commit.
+
+### The migration stopped between two steps
+
+The old version is still serving, but the database has a form that only the new one knows. Nothing is lost, and everything that is
+written now is kept. Yet **the old version would not start again** (its log: `Can't locate revision identified by`): restart neither
+the backend nor the machine until one of these is done.
+
+1. **Bring the form back,** with the image of the new version. No message goes. On the host, `<new>` being the version that `up` names, and
+   `<before>` what stands behind `schema=` in `~/anser/rollback` (`0014` before 1.3.0), or in `rollback.next` if only that is there:
+   ```sh
+   cd ~/anser/releases/<new> && ANSER_VERSION=<new> ANSER_ENV_FILE=~/anser/.env ANSER_SECRETS_DIR=~/anser/secrets ANSER_HOST_GID=$(id -g) \
+     flock -n ~/anser/.lock docker compose -p anser --env-file ~/anser/.env -f docker-compose.yml \
+     run --rm --no-deps -T --entrypoint alembic backend downgrade <before>
+   ```
+   It says nothing and does nothing? Another command is at work: wait for it. The release has a folder `brand/`: put `BRAND_DIR=./brand`
+   before `flock`, too.
+2. Then `remote.sh rollback --yes`. The form is that of the old version again, so no dump is loaded: it restarts the old version and takes the
+   record of this try away. "Nothing to go back to" is as good.
+
+Or remove what stopped the migration (the lines above the message: a full disk, a lost connection) and run `up` again: it goes on with the step
+that is not done. `rollback` without point 1 loads the dump from before `up`: whatever was written since is lost.
+
+**The new version is live already,** and you want to leave it without losing the messages since: first `remote.sh backup`, then
+`docker stop anser-backend-1` on the host, then points 1 and 2. What only the new version knows is deleted for good; for 1.3.0 see above.
 
 ## The update to private groups
 
@@ -160,7 +184,7 @@ writes one line, `groups not filled: <class> <code> <where>`, without a name or 
 | What you see | What it is | What to do |
 |---|---|---|
 | `up` ends well, with the two numbers | Done, never runs again | Compare them with those of `remote.sh people`; a few more are from the minutes between |
-| `up`: "nothing was swapped" | The question or the migration failed; the old version is serving | No hurry. Open an issue with the line |
+| `up`: "nothing was swapped" | The question or the migration failed; the old version is serving | No hurry, unless it says "between two steps": that section. Open an issue with the line |
 | `up`: "Not every service became healthy", and the log has that line | The first start fails. A code of the connection (`08...`, `57P...`), a lock or a deadlock (`55P03`, `40P01`) often passes, another one is a fault of the program | The five minutes, below |
 | `up` says the same after three minutes, and the log has no such line | It has not failed: it is still at work | The five minutes, of which `up` has used three: go on with point 3 |
 | The database itself does not start | Not this | "The database does not start". Only then, or when the disk is lost, a backup from elsewhere is loaded |
@@ -712,7 +736,8 @@ In both cases, at the end: the wrong account is on **disabled** on the page "Use
 | `code`: "did not pass" | The newest run of these files failed: its `report.md` says where. Fix, commit, test again |
 | `code`: "Git LFS did not put the real files in place" | `git lfs install`, `git lfs pull`, then `code` again |
 | `code` or `setup`: "~/anser exists and is something else" | A folder of that name was there before us: move it away, or deploy from another account |
-| `up` ends with "The new version refused its settings, or its migration failed" | The old version is still serving; read the lines above. `validation error for Settings`: the next line names a value of `.env` (in small letters, without `ANSER_`) and says what is wrong with it; correct it and run `up`. `New upgrade operations detected`: a migration that is already installed was edited; put it back and add a new revision. Anything else: a fixed version is a new commit, test, `code` and `up`. Did it stop between two steps of the migration, the old version serves on, but would not start again after a restart of the machine: do not wait with `up`, or go back with `rollback` |
+| `up` ends with "The new version refused its settings, or its migration failed" | The old version is still serving; read the lines above. `validation error for Settings`: the next line names a value of `.env` (in small letters, without `ANSER_`) and says what is wrong with it; correct it and run `up`. `New upgrade operations detected`: a migration that is already installed was edited; put it back and add a new revision. Anything else: a fixed version is a new commit, test, `code` and `up` |
+| `up` or `status`: "stopped between two steps of the migration" | "The migration stopped between two steps", at once. Until then restart neither the backend nor the machine |
 | `up` ends with "Not every service became healthy ... To return to version" | The new version is half started: `remote.sh rollback`, then look at `remote.sh logs backend` |
 | `up` ends with "Not every service became healthy ... The version did not change" | The version ran before; a value in `.env` or something on the host is wrong (the lines above name the service). Correct it and run `up` again. `rollback` does not help |
 | "Another command is changing things on this host" | An `up`, `rollback`, `restore`, `restart`, `stop` or `backup` is at work; the message names it. Run yours again when it has ended |
