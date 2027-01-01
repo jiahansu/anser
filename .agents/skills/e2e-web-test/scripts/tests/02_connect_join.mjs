@@ -790,7 +790,7 @@ export default {
         await ask(s.label("Unwanted"));
         await card(page, asker.name).getByRole("button", { name: `拒絕 ${asker.name} 帶進 agent` }).click();
         await expect(said(page)).toHaveText(`已拒絕 ${asker.name} 的要求。`);
-        await asker.receive((message) => /does not want/.test(message.text), { what: "that it was rejected" });
+        await asker.receive((message) => /rejected your request/.test(message.text), { what: "that it was rejected" });
 
         const [came, missed] = [s.label("Came"), s.label("Missed")];
         await ask(came, missed);

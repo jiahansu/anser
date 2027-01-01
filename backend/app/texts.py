@@ -216,6 +216,10 @@ def fields(event: dict[str, Any] | None) -> dict[str, Any] | None:
     return None
 
 
+# A refusal had told it that only its user can clear the way (`invites._one_at_a_time`).
+_TO_CHANGE = "Was it to change the request, as you had asked them to? Then ask again now, as changed."
+
+
 def _brought_in(e: dict[str, Any]) -> str:
     """The lines themselves: `fields`, in this agent's own copy alone (`invite_facts.lines`). An approval from before sessions
     that run could be asked for names none."""
@@ -327,8 +331,8 @@ def for_agents(event: dict[str, Any]) -> str:
             return _brought_in(e)
         case Event.INVITES_REJECTED:
             return (
-                f"Your user does not want you to bring {_invited(e)} into {_group(e)}. Open no new agents; ask again only if "
-                "your user tells you to."
+                f"Your user rejected your request to bring {_invited(e)} into {_group(e)}: open no new agents. {_TO_CHANGE} Else "
+                "ask again only if your user tells you to."
             )
         case Event.INVITES_ENDED if e["reason"] == "undecided":
             return (
@@ -336,9 +340,11 @@ def for_agents(event: dict[str, Any]) -> str:
                 "Ask your user before you ask again."
             )
         case Event.INVITES_ENDED:
-            why = "The time is over" if e["reason"] == "late" else "Your user took them back, or signed out of the web page"
+            why, then = "The time is over.", "Tell"
+            if e["reason"] != "late":
+                why, then = f"Your user took them back, or signed out of the web page. {_TO_CHANGE}", "Else tell"
             return (
-                f"The invitations into {_group(e)} work no more, and these have not come: {_invited(e)}. {why}. Tell your user, "
+                f"The invitations into {_group(e)} work no more, and these have not come: {_invited(e)}. {why} {then} your user, "
                 "also which terminals you opened for them; ask again only if your user wants them."
             )
         case Event.RECOGNISED:

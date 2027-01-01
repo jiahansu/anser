@@ -246,7 +246,11 @@ async def test_a_no(world: World, ann: User, group: Group, dev: TestAgent) -> No
     view = await ask(world, dev, group)
     await world.do(invites.reject, ann.id, view.request.id)
     [said] = await events_of(world, dev)
-    assert 'does not want you to bring "tests", "docs"' in said and await lines_of(world, dev) == {}
+    assert (
+        'rejected your request to bring "tests", "docs"' in said
+        and "Then ask again now, as changed" in said
+        and await lines_of(world, dev) == {}
+    )
     for act in (invites.approve, invites.reject, invites.withdraw):
         async with refused(Code.JOIN_CLOSED):
             await world.do(act, ann.id, view.request.id)
@@ -260,7 +264,7 @@ async def test_taken_back(world: World, ann: User, group: Group, dev: TestAgent)
     async with refused(Code.INVALID_CONNECT_CODE):
         await come(world, codes["docs"], group)
     [said] = await events_of(world, dev)
-    assert 'have not come: "docs". Your user took them back' in said
+    assert 'have not come: "docs". Your user took them back' in said and "Then ask again now, as changed. Else tell" in said
     # Who came stays.
     assert joined.name in {one.name for one in await world.do(directory.members, group.id)}
 

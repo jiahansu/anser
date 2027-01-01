@@ -1097,7 +1097,7 @@ def t4_29() -> str:
     card = wants(dev, user, gid, "no")
     user.refused("POST", f"/invites/{card['id']}/withdraw", None, 409, "JOIN_CLOSED")
     user.do("POST", f"/invites/{card['id']}/reject", None, 204)
-    over(dev, "Your user does not want")
+    over(dev, "Your user rejected your request")
     hub.held_event(user.get(f"/agents/{dev.id}/direct")["items"][0], "invites_rejected", names="no")
 
     card = wants(dev, user, gid, "forgotten")

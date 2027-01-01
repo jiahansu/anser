@@ -127,7 +127,7 @@ class NameableGroup(GroupRef):
 
 
 class Nameable(BaseModel):
-    """In a private chat. `everybody`: also whoever is in the list of people, but for the two of the chat; `people` is empty then."""
+    """In a private chat. `everybody`: also whoever is in the list of people, but the two of the chat; `people` is then empty."""
 
     groups: list[NameableGroup]
     agents: list[NameableAgent]
