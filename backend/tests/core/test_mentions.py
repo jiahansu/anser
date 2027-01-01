@@ -97,9 +97,13 @@ async def test_without_one_there_is_no_field(world: World, ann: User, group: Gro
 
 
 async def test_the_receiver_is_who_was_chosen(world: World, ann: User, group: Group, a: TestAgent, b: TestAgent) -> None:
-    await say(world, ann, group, "@b did this", b.public_id, to=a.public_id)
+    sent = await say(world, ann, group, "@b did this", b.public_id, to=a.public_id)
     [item] = await world.drain(a)
-    assert item.mentions == [b.public_id] and await world.drain(b) == []
+    # The page marks the name; who gets the message could take it for the other's.
+    assert called(sent) == [("agent", b.public_id, "b")]
+    assert item.mentions is None and await world.drain(b) == []
+    page = await world.do(history.group_page_for_agent, a.id, group.public_id)
+    assert page.items[0].mentions is None
 
 
 async def test_who_is_left_out(world: World, ann: User, bob: User, group: Group, a: TestAgent, b: TestAgent) -> None:

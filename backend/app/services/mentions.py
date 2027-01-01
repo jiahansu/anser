@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import Code, DomainError
-from app.models import ActorType, Group, Message, User
+from app.models import ActorType, Audience, Group, Message, User
 from app.services import access
 
 MAX_MENTIONS = 20
@@ -80,8 +80,9 @@ async def _people(session: AsyncSession, group: Group, refs: Iterable[str]) -> d
 
 
 def for_agent(message: Message, room: int) -> list[str] | None:
-    """What the contract fixes: agents by id, people by address, once each. More than `room` bytes: "…" ends the list."""
-    if not message.mentions:
+    """What the contract fixes: agents by id, people by address, once each. More than `room` bytes: "…" ends the list. Not where
+    the message is for one agent alone: with the id of another beside it that one takes it for the other's."""
+    if not message.mentions or message.audience == Audience.DIRECT:
         return None
     told = list(dict.fromkeys(one["email"] if one["type"] == ActorType.USER else one["id"] for one in message.mentions))
     if size_of(told) <= room:

@@ -699,7 +699,8 @@ the host, or reaches the backups, can read the database.
 - **Who is called by name** and sees the group gets a browser notification, and the group says 「有人提到你」 in the list until that message
   is read (`mentioned` of a group: the newest one unread). Nobody else gets anything.
 - **An agent reads `mentions`** beside the message, in its inbox and in `read_history`: agents by id, people by address, each once; without
-  any there is no such field. It is counted among the 9 KB; what has no room ends in "…".
+  any there is no such field, nor in a message to one agent alone: Claude Code with a small model left such a message undone, as meant for
+  the other (`doc/cli_trials.md`). It is counted among the 9 KB; what has no room ends in "…".
 
 ### How the page shows a text (decision)
 

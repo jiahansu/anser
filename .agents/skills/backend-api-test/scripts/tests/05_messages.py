@@ -757,7 +757,7 @@ def t5_21() -> str:
 
     # To one agent alone: who is called by name is no receiver.
     ann().do("POST", where, {"text": "5.21 to alpha, about @beta", "to_agent_id": a.id, "mentions": [b.id]}, 201)
-    eq(only(a, "5.21 to alpha, about @beta")["mentions"], [b.id], "the one it is for reads who is meant")
+    expect("mentions" not in only(a, "5.21 to alpha, about @beta"), "the one it is for could take it for the other's")
     nothing(b, "5.21 to alpha, about @beta")
 
     # Nobody is guessed, and what does not fit is left out without a word.
@@ -776,7 +776,7 @@ def t5_21() -> str:
     eq((refused["field"], refused["limit"]), ("mentions", 20), "more than twenty")
     a.ok("send_message", group=gid, to="all", text="5.21 @beta from an agent")
     eq(web_message(ann(), "5.21 @beta from an agent")["mentions"], [], "an agent's own @ is text")
-    return "@name of a person: ids checked, names kept, agents read who is meant; receivers stay as they were"
+    return "@name of a person: ids checked, names kept, agents read who is meant where it is for all; receivers stay as they were"
 
 
 STEPS = [
