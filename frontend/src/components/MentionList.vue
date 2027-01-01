@@ -1,6 +1,6 @@
 <script setup lang="ts">
-/** Who can be called by name, by what is typed behind the `@`: agents and people, in a private chat groups
-    too. Stands over the message box, which keeps the focus and the keys (MessageComposer.vue). */
+/** Who can be called by name, by what is typed behind the `@`: agents and people, in a private chat groups too. Stands over the
+    message box, which keeps the focus and the keys (MessageComposer.vue). */
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import type { Mention, Nameable, NameableAgent, NameableGroup, UserRef } from '../api/types.ts'
 import { byName, t } from '../i18n/index.ts'
@@ -12,8 +12,9 @@ import { useDirectory } from '../stores/directory.ts'
 import { useSession } from '../stores/session.ts'
 import AppAvatar from './AppAvatar.vue'
 
-/** `making`: an input method is at work, and what it has so far is no name yet. */
-const props = defineProps<{ id: string; who: Nameable; query: string; making: boolean }>()
+/** `partner`: the other one of a private chat, whom the hub takes as little as the reader. `making`: an input method is at work, and
+    what it has so far is no name yet. */
+const props = defineProps<{ id: string; who: Nameable; partner?: string; query: string; making: boolean }>()
 const emit = defineEmits<{ pick: [Mention] }>()
 const directory = useDirectory()
 const session = useSession()
@@ -37,7 +38,7 @@ const found = computed<Row[]>(() => {
   const rows: (Row & { texts: string[] })[] = [
     ...groups.map((group) => ({ type: 'group' as const, id: group.id, name: group.name, group, texts: [group.name] })),
     ...agents.map((agent) => ({ type: 'agent' as const, id: agent.id, name: agent.name, agent, texts: [agent.name, agent.own_name ?? ''] })),
-    ...people.filter(({ id }) => id !== session.me?.id).map((user) => ({ type: 'user' as const, id: user.id, name: user.name, user, texts: [user.name, user.email] })),
+    ...people.filter(({ id }) => id !== session.me?.id && id !== props.partner).map((user) => ({ type: 'user' as const, id: user.id, name: user.name, user, texts: [user.name, user.email] })),
   ]
   const at = (texts: string[]) => Math.min(...texts.map((text) => sought(text).indexOf(needle.value)).map((k) => (k < 0 ? Infinity : Math.min(k, 1))))
   return rows

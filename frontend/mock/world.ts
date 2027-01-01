@@ -1036,7 +1036,7 @@ export class World {
     if (text || !file) this.#checkText(text)
     if (user.status !== 'active') throw new Refusal(403, 'PERSON_DISABLED', 'The account of this person is disabled.')
     this.#answers(reply, this.personChat(uid, me))
-    return this.post({ between: [me, uid], sender: { type: 'user', id: me, name: this.user(me).display_name }, to: { type: 'user', id: uid }, mentions: this.#called(this.nameable(me, uid), mentions, text), text, file, reply, kind: file ? 'file' : 'message' }, at)
+    return this.post({ between: [me, uid], sender: { type: 'user', id: me, name: this.user(me).display_name }, to: { type: 'user', id: uid }, mentions: this.#called(this.nameable(me, uid), [me, uid], mentions, text), text, file, reply, kind: file ? 'file' : 'message' }, at)
   }
 
   /** The newest version whose news an account has seen; without an entry this one. Null: a new account. */
@@ -1233,7 +1233,7 @@ export class World {
       if (!agent.public && agent.owner !== me && !this.leadsFor(agent.id, me)) throw new Refusal(403, 'FORBIDDEN', "Only the agent's own user can write to it in private.")
       if (agent.removed) throw new Refusal(409, 'AGENT_REMOVED', 'This agent was removed; its chat can only be read.')
       this.#answers(reply, this.privateChat(target.agent!, me))
-      return this.post({ chat: target.agent!, with: me, sender, to: { type: 'agent', id: target.agent! }, mentions: this.#called(this.nameable(me, target.agent!), mentions, text), ...what })
+      return this.post({ chat: target.agent!, with: me, sender, to: { type: 'agent', id: target.agent! }, mentions: this.#called(this.nameable(me, target.agent!), [me], mentions, text), ...what })
     }
     const group = this.groupFor(me, target.group)
     this.#answers(reply, this.messages.filter((message) => message.group === group.id))
@@ -1269,10 +1269,11 @@ export class World {
       everybody,
     }
   }
-  #called({ groups, agents, people, everybody }: Nameable, ids: string[], text: string): Mention[] {
+  /** `two`: whose chat it is, none of them is called there. */
+  #called({ groups, agents, people, everybody }: Nameable, two: string[], ids: string[], text: string): Mention[] {
     const called = (id: string): Mention[] => {
       const agent = agents.find((one) => one.id === id)
-      const user = people.find((one) => one.id === id) ?? (everybody && this.users.some((one) => one.id === id && one.last_login_at) ? this.userRef(id) : undefined)
+      const user = people.find((one) => one.id === id) ?? (everybody && !two.includes(id) && this.users.some((one) => one.id === id && one.last_login_at) ? this.userRef(id) : undefined)
       const group = groups.find((one) => one.id === id)
       if (group) return [{ type: 'group', id, name: group.name }]
       return agent ? [{ type: 'agent', id, name: agent.name }] : user ? [{ type: 'user', id, name: user.name }] : []

@@ -91,7 +91,7 @@ test('the parts, the first steps and the troubles', async ({ page, context }) =>
   await expect(part(page, 'Groups, lead, pause and files')).toContainText('Under “Agents”, tap “Chat” beside your agent.')
   await expect(part(page, 'Public agents')).toContainText('To ask one by yourself, tap “Chat” beside its name in the list under “Agents”.')
   const asks = part(page, 'What the to-do list asks of you').getByRole('heading', { level: 3 })
-  await expect(asks.nth(1)).toHaveText('An agent wants to bring in new ones')
+  await expect(asks.nth(1)).toHaveText('An agent wants to bring in others')
   await expect(asks.nth(5)).toHaveText('Your agent is offline')
   await expect(part(page, 'What the to-do list asks of you')).toContainText('You agree to their joining, not to any work')
   await expect(part(page, 'Who to ask').locator('p')).toHaveCount(2)

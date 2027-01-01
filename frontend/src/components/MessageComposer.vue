@@ -8,6 +8,7 @@ import { list, t } from '../i18n/index.ts'
 import { announce } from '../lib/a11y.ts'
 import { useFileDrop, type Dropped } from '../lib/drop.ts'
 import { agentNote, fileSize, lengthNote, lineOf, senderName } from '../lib/format.ts'
+import { current, onLost } from '../lib/lost.ts'
 import { asking, follow, idsOf, withPick } from '../lib/mentions.ts'
 import { MOST } from '../lib/people.ts'
 import { onTouch } from '../lib/press.ts'
@@ -15,6 +16,7 @@ import { toast } from '../lib/toast.ts'
 import { useDirectory } from '../stores/directory.ts'
 import { useDrafts } from '../stores/drafts.ts'
 import { useOutbox, type Refused } from '../stores/outbox.ts'
+import { useSession } from '../stores/session.ts'
 import { useThreads, type ThreadKey } from '../stores/threads.ts'
 import AppIcon from './AppIcon.vue'
 import AttachmentTray from './AttachmentTray.vue'
@@ -42,6 +44,7 @@ const namesId = useId()
 const threads = useThreads()
 const drafts = useDrafts()
 const outbox = useOutbox()
+const session = useSession()
 const draft = computed(() => drafts.message(props.threadKey))
 const parcel = computed(() => outbox.parcel(props.threadKey))
 const form = ref<HTMLFormElement>()
@@ -122,16 +125,22 @@ const directory = useDirectory()
 const beside = shallowRef<Nameable | null>(null)
 async function learn(): Promise<void> {
   const { agent, person } = props
-  if (person) beside.value = await api.personNames(person.id)
-  else if (agent) beside.value = await api.directNames(agent.id)
+  if (person) beside.value = await current(() => api.personNames(person.id))
+  else if (agent) beside.value = await current(() => api.directNames(agent.id))
   look()
 }
+onLost(() => (beside.value = null))
 const who = computed<Nameable | null>(() => {
   const { group } = props
   return group ? { groups: [], agents: group.members, people: (!group.public && group.people) || [], everybody: group.public } : beside.value
 })
-/** As far as the page knows who can be called. */
-const known = computed(() => [...(who.value?.groups ?? []), ...(who.value?.agents ?? []), ...(who.value?.everybody ? [...(directory.people ?? []), ...directory.met.values()] : (who.value?.people ?? []))].map(({ name }) => name))
+/** As far as the page knows who can be called. Each person once, or one would be taken for two of one name. */
+const known = computed(() => {
+  const { groups = [], agents = [], people = [], everybody } = who.value ?? {}
+  const listed = everybody ? new Map([...directory.met.values(), ...(directory.people ?? [])].map((one) => [one.id, one])).values() : people
+  const two = partner.value ? [partner.value.id, session.me?.id] : []
+  return [...groups, ...agents, ...[...listed].filter(({ id }) => !two.includes(id))].map(({ name }) => name)
+})
 /** The list of people is not all of them. */
 const more = computed(() => !!who.value?.everybody && (directory.people?.length ?? 0) >= MOST)
 function look(): void {
@@ -160,6 +169,8 @@ function call(one: Mention): void {
   const named = withPick(draft.value.named ?? [], one, `${text.slice(0, at)} ${rest}`, at)
   draft.value.text = `${text.slice(0, at)}@${one.name}${/^\s/.test(rest) ? '' : ' '}${rest}`
   draft.value.named = named
+  // The same letters mean somebody else now.
+  lost.clear()
   asked.value = null
   const caret = at + one.name.length + 2
   void nextTick(() => {
@@ -203,8 +214,8 @@ function forNames(event: KeyboardEvent): boolean {
 
 function onInput(event: Event): void {
   if (composed.value !== null) composed.value = box.value!.value
-  // Undone, or cut and put back: nothing was deleted.
-  const named = /^(history|insertFrom)/.test((event as InputEvent).inputType) && lost.get(draft.value.text)
+  // Undone, or cut and put back: nothing was deleted. Not `insertFromComposition`, a word of an input method in WebKit.
+  const named = /^(history|insertFrom(Paste|Drop|Yank))/.test((event as InputEvent).inputType) && lost.get(draft.value.text)
   if (named) draft.value.named = named
   look()
 }
@@ -371,7 +382,7 @@ async function send(): Promise<void> {
     <div class="line">
       <div class="grow text">
         <label :for="textId" class="sr-only">{{ t('composer.text') }}</label>
-        <MentionList v-if="who && asked" :id="namesId" ref="names" :who="who" :query="asked.query" :making="composed !== null" @pick="call" />
+        <MentionList v-if="who && asked" :id="namesId" ref="names" :who="who" :partner="partner?.id" :query="asked.query" :making="composed !== null" @pick="call" />
         <IconButton class="plain attach" :disabled="sending" icon="clip" :label="t('composer.files.attach')" @click="pick" />
         <textarea
           :id="textId"

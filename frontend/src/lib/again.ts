@@ -7,6 +7,7 @@ const [SOON, LATE] = [15_000, 240_000]
 export function useAgain(run: () => void): { later: () => void; came: () => void } {
   let pause = SOON
   let timer = 0
+  let over = false
   function stop(): void {
     clearTimeout(timer)
     removeEventListener('online', back)
@@ -23,11 +24,16 @@ export function useAgain(run: () => void): { later: () => void; came: () => void
   }
   function later(): void {
     stop()
+    // What failed after its place was gone.
+    if (over) return
     timer = window.setTimeout(again, pause)
     pause = Math.min(LATE, pause * 2)
     addEventListener('online', back)
     document.addEventListener('visibilitychange', back)
   }
-  onBeforeUnmount(stop)
+  onBeforeUnmount(() => {
+    over = true
+    stop()
+  })
   return { later, came: () => void (pause = SOON) }
 }

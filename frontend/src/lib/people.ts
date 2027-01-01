@@ -41,11 +41,15 @@ export function usePeople(needle: () => string): Found {
       if (needle() === asked) failed.value = reason
     }
   }
-  watch([needle, more, () => directory.people], ([asked, many]) => {
-    clearTimeout(timer)
-    failed.value = null
-    if (asked && many) timer = setTimeout(() => void ask(), PAUSE_MS)
-  })
+  watch(
+    [needle, more, () => directory.people],
+    ([asked, many]) => {
+      clearTimeout(timer)
+      failed.value = null
+      if (asked && many) timer = setTimeout(() => void ask(), PAUSE_MS)
+    },
+    { immediate: true },
+  )
   onScopeDispose(() => clearTimeout(timer))
   const people = computed(() => {
     const asked = needle()
