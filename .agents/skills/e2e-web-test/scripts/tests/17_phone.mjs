@@ -61,7 +61,7 @@ export default {
         await expect(list(page)).toBeVisible();
         await expect(main(page)).toBeHidden();
         await expect(info(page)).toHaveCount(0);
-        equal(await rail(page).getByRole("link").allInnerTexts().then((texts) => texts.map((text) => text.trim().split("\n")[0])), ["對話", "待辦", "Agents", "紀錄", "帳號"], "the tabs");
+        equal(await rail(page).getByRole("link").allInnerTexts().then((texts) => texts.map((text) => text.trim().split("\n")[0])), ["對話", "待辦", "使用者", "Agents", "帳號"], "the tabs");
         const [bar, screen] = [await rail(page).boundingBox(), page.viewportSize()];
         assert(bar.y > screen.height * 0.8 && Math.round(bar.width) === screen.width, `the tabs lie across the bottom (${Math.round(bar.y)} of ${screen.height}, ${Math.round(bar.width)} wide)`);
         await expectLogos(list(page), "雁書");
@@ -460,7 +460,7 @@ export default {
       async fn(page) {
         await filmStandIn(page);
         await signInAs(page, ana, "/me");
-        equal(await rail(page).getByRole("link").allInnerTexts().then((texts) => texts.map((text) => text.trim().split("\n")[0])), ["對話", "待辦", "Agents", "紀錄", "帳號"], "the tabs: no sixth one");
+        equal(await rail(page).getByRole("link").allInnerTexts().then((texts) => texts.map((text) => text.trim().split("\n")[0])), ["對話", "待辦", "使用者", "Agents", "帳號"], "the tabs: no sixth one");
         await expect(list(page).getByRole("listitem")).toHaveText(["個人資料", "連接 agent", "使用說明", "關於"]);
         const entry = list(page).getByRole("link", { name: "使用說明" });
         await entry.tap();

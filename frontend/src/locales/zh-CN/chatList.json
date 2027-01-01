@@ -7,7 +7,7 @@
       "hint": "创建后只有你能看到，再邀请别人。"
     },
     "search": {
-      "label": "搜索群组、agent 或消息",
+      "label": "搜索名称或消息",
       "inMessages": "在消息中搜索“{query}”"
     },
     "failed": "对话列表加载失败：{error}",

@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { ApiError, errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
-import type { Brand, ChatsOut, TodoOut } from '../api/types.ts'
+import type { Brand, ChatsOut, TodoOut, UserRef } from '../api/types.ts'
 import { byName, locale, t } from '../i18n/index.ts'
 import { coalesce } from '../lib/coalesce.ts'
 import type { Face } from '../lib/faces.ts'
@@ -20,8 +20,10 @@ export interface ChatEntry {
   twin: string
   /** Set for a group. */
   look: GroupLook | null
-  /** Set for a private chat. */
+  /** Set for a private chat with an agent. */
   brand: Brand | null
+  /** Set for one with a person. */
+  person: UserRef | null
   public: boolean
   /** A group that everybody sees: marked, for a private one is the rule. */
   open: boolean
@@ -110,6 +112,7 @@ export const useChats = defineStore('chats', () => {
       twin: twin(group),
       look: group,
       brand: null,
+      person: null,
       public: false,
       open: group.public,
       time: group.last_message?.created_at ?? null,
@@ -124,6 +127,7 @@ export const useChats = defineStore('chats', () => {
       twin: '',
       look: null,
       brand: agent.brand,
+      person: null,
       public: agent.public,
       open: false,
       time: last_message.created_at,
@@ -131,14 +135,28 @@ export const useChats = defineStore('chats', () => {
       unread,
       paused: false,
     }))
+    const people = chats.value.people.map(({ person, last_message, unread }) => ({
+      key: `p:${person.id}`,
+      to: `/p/${person.id}`,
+      name: person.name,
+      twin: '',
+      look: null,
+      brand: null,
+      person,
+      public: false,
+      open: false,
+      time: last_message.created_at,
+      last: (faces?: Face[]) => preview(last_message, true, faces),
+      unread,
+      paused: false,
+    }))
     const at = (entry: ChatEntry) => (entry.time ? Date.parse(entry.time) : 0)
-    return [...groups, ...directs].sort((a, b) => at(b) - at(a) || byName(a.name, b.name))
+    return [...groups, ...directs, ...people].sort((a, b) => at(b) - at(a) || byName(a.name, b.name))
   })
 
   function clearUnread(key: string): void {
-    const target = key.startsWith('g:')
-      ? chats.value?.groups.find((group) => `g:${group.id}` === key)
-      : chats.value?.directs.find((direct) => `d:${direct.agent.id}` === key)
+    const { groups = [], directs = [], people = [] } = chats.value ?? {}
+    const target = groups.find(({ id }) => `g:${id}` === key) ?? directs.find(({ agent }) => `d:${agent.id}` === key) ?? people.find(({ person }) => `p:${person.id}` === key)
     if (target) target.unread = 0
   }
 

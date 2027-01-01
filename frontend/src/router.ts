@@ -10,6 +10,7 @@ import HomePage from './pages/HomePage.vue'
 import LoginPage from './pages/LoginPage.vue'
 import LogPage from './pages/LogPage.vue'
 import MissingPage from './pages/MissingPage.vue'
+import PersonPage from './pages/PersonPage.vue'
 import ProfilePage from './pages/ProfilePage.vue'
 import SearchPage from './pages/SearchPage.vue'
 import StandingPage from './pages/StandingPage.vue'
@@ -19,18 +20,18 @@ import type { MessageKey } from './i18n/index.ts'
 import { useChats } from './stores/chats.ts'
 import { safeNext, useSession } from './stores/session.ts'
 
-export type Tab = 'chats' | 'todo' | 'agents' | 'log' | 'help' | 'about' | 'me'
+export type Tab = 'chats' | 'todo' | 'people' | 'agents' | 'log' | 'help' | 'about' | 'me'
 
 declare module 'vue-router' {
   interface RouteMeta {
     tab?: Tab
     /** Left column. Without one the main pane takes its place. */
-    list?: 'chats' | 'agents' | 'me'
+    list?: 'chats' | 'people' | 'agents' | 'me'
     /** Right column. */
     info?: 'group' | 'agent'
     /** The one pane a phone shows. `page` (a tab of its own) keeps the bottom tabs, `main` and `info` have a back button instead. */
     view?: 'list' | 'main' | 'info' | 'page'
-    /** The page's title, as a key of the catalogues. Pages about one group or agent have none: App.vue uses its name. */
+    /** The page's title, as a key of the catalogues. Pages about one group, agent or person have none: App.vue uses its name. */
     titleKey?: MessageKey
   }
 }
@@ -53,9 +54,18 @@ export function makeRouter(history: RouterHistory = createWebHistory()) {
       { path: '/g/:gid/info', name: 'group-info', component: GroupPage, props: true, meta: { tab: 'chats', list: 'chats', info: 'group', view: 'info' } },
       { path: '/a/:aid', name: 'direct', component: DirectPage, props: true, meta: { tab: 'chats', list: 'chats', info: 'agent', view: 'main' } },
       { path: '/a/:aid/info', name: 'direct-info', component: DirectPage, props: true, meta: { tab: 'chats', list: 'chats', info: 'agent', view: 'info' } },
+      { path: '/p/:uid', name: 'person', component: PersonPage, props: true, meta: { tab: 'chats', list: 'chats', view: 'main' } },
       { path: '/search', name: 'search', component: SearchPage, meta: { tab: 'chats', list: 'chats', view: 'main', titleKey: 'common.page.search' } },
 
       { path: '/todo', name: 'todo', component: TodoPage, meta: { tab: 'todo', list: 'chats', view: 'page', titleKey: 'common.page.todo' } },
+
+      {
+        path: '/people',
+        name: 'people',
+        component: HomePage,
+        props: { textKey: 'shell.home.people' },
+        meta: { tab: 'people', list: 'people', view: 'list', titleKey: 'common.page.people' },
+      },
 
       {
         path: '/agents',
@@ -66,8 +76,6 @@ export function makeRouter(history: RouterHistory = createWebHistory()) {
       },
       { path: '/agents/:aid', name: 'agent', component: AgentPage, props: true, meta: { tab: 'agents', list: 'agents', info: 'agent', view: 'main' } },
       { path: '/agents/:aid/info', name: 'agent-info', component: AgentPage, props: true, meta: { tab: 'agents', list: 'agents', info: 'agent', view: 'info' } },
-
-      { path: '/log', name: 'log', component: LogPage, meta: { tab: 'log', view: 'page', titleKey: 'common.page.log' } },
 
       {
         path: '/me',
@@ -83,6 +91,7 @@ export function makeRouter(history: RouterHistory = createWebHistory()) {
       { path: '/me/backup', name: 'backup', component: BackupPage, meta: { tab: 'me', list: 'me', view: 'main', titleKey: 'common.page.backup' } },
 
       // Pages of their own, not a part of the account. A phone reaches them from the account menu.
+      { path: '/log', name: 'log', component: LogPage, meta: { tab: 'log', view: 'main', titleKey: 'common.page.log' } },
       { path: '/help', name: 'help', component: HelpPage, meta: { tab: 'help', view: 'main', titleKey: 'common.page.help' } },
       { path: '/about', name: 'about', component: AboutPage, meta: { tab: 'about', view: 'main', titleKey: 'common.page.about' } },
 
@@ -102,7 +111,7 @@ export function makeRouter(history: RouterHistory = createWebHistory()) {
     return { name: 'login', query: to.fullPath === '/chats' ? {} : { next: to.fullPath } }
   })
   router.afterEach((to, _from, failure) => {
-    if (!failure && (to.name === 'group' || to.name === 'direct')) useChats().last = to.path
+    if (!failure && (to.name === 'group' || to.name === 'direct' || to.name === 'person')) useChats().last = to.path
   })
   return router
 }

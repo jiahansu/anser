@@ -207,6 +207,11 @@ def writes_to(viewer: Person) -> ColumnElement[bool]:
     return and_(User.status == UserStatus.ACTIVE, User.last_login_at.is_not(None), User.id != viewer.user_id)
 
 
+def can_write_to(viewer: Person, user: User) -> bool:
+    """`writes_to`, of an account that was read already."""
+    return user.status == UserStatus.ACTIVE and user.last_login_at is not None and user.id != viewer.user_id
+
+
 def reads_message(viewer: Person) -> ColumnElement[bool]:
     return or_(
         Message.chat_user_id == viewer.user_id,

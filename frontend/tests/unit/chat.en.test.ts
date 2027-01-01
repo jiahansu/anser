@@ -24,9 +24,9 @@ import { useSession } from '../../src/stores/session.ts'
 import { useThreads } from '../../src/stores/threads.ts'
 import { agent, fakeFetch, file, formQuestion, group, message, person, question, Reply, user } from './samples.ts'
 
-const ME: MeOut = { id: 'u-1', email: 'lin@example.com', display_name: 'lin', status: 'active', is_admin: true, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, picture: null, picture_from: null, picture_ways: [], admins: null }
+const ME: MeOut = { id: 'u-1', email: 'lin@example.com', display_name: 'lin', status: 'active', is_admin: true, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, picture: null, picture_from: null, picture_ways: [], news_seen: null, admins: null }
 const member = (id: string, over: Partial<MemberOut> = {}): MemberOut => ({ ...agent(id), is_lead: false, brought_in: false, joined_at: '2026-01-01T00:00:00Z', ...over })
-const detail = (members: MemberOut[], over: Partial<GroupDetail> = {}): GroupDetail => ({ ...group('g-1', { name: 'Release', member_count: members.length, online_count: members.length }), members, announcement: null, people: [{ ...person('u-1', 'lin'), is_owner: true, since: '2026-01-01T00:00:00Z' }], guests: null, invited: [], ...over })
+const detail = (members: MemberOut[], over: Partial<GroupDetail> = {}): GroupDetail => ({ ...group('g-1', { name: 'Release', member_count: members.length, online_count: members.length }), members, announcement: null, people: [{ ...person('u-1', 'lin'), is_owner: true, writable: false, since: '2026-01-01T00:00:00Z' }], guests: null, invited: [], ...over })
 
 let pinia: Pinia
 const shown: (() => void)[] = []
@@ -188,7 +188,7 @@ describe('the chat list in English', () => {
     chats.chats = {
       todo_count: count,
       groups: [group('g-1111aaaa', { name: 'Release', unread, paused: true, last_message: message({ text: 'Done.', sender: user('u-2', 'chen') }) }), group('g-2222bbbb', { name: 'Release' })],
-      directs: [],
+      directs: [], people: [],
     }
     return show(ChatListPane)
   }
@@ -199,7 +199,7 @@ describe('the chat list in English', () => {
     const root = listOf(0, 0)
     expect(root.querySelector('section')!.getAttribute('aria-label')).toBe('Chat list')
     const search = root.querySelector('input')!
-    expect([search.placeholder, words(search.closest('label')!.querySelector('.sr-only')), root.querySelector('.title button')!.getAttribute('aria-label')]).toEqual(['Search groups, agents, messages', 'Search groups, agents, messages', 'Create a group'])
+    expect([search.placeholder, words(search.closest('label')!.querySelector('.sr-only')), root.querySelector('.title button')!.getAttribute('aria-label')]).toEqual(['Search names or messages', 'Search names or messages', 'Create a group'])
     expect(words(root.querySelector('a[href="/todo"] strong'))).toBe('To-do')
   })
 
@@ -230,7 +230,7 @@ describe('the chat list in English', () => {
 
   it('says so when there is no group yet, and when the list could not be read', async () => {
     const chats = useChats()
-    chats.chats = { todo_count: 0, groups: [], directs: [] }
+    chats.chats = { todo_count: 0, groups: [], directs: [], people: [] }
     const root = show(ChatListPane)
     expect(words(root.querySelector('.empty'))).toBe('No groups yet. To create one, choose the “+” icon at the top right.')
     chats.chats = null

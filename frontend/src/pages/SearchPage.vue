@@ -81,6 +81,8 @@ function submit(): void {
 
 function place(message: MessageOut): { to: string; label: string } {
   if (message.group) return { to: `/g/${message.group.id}?m=${message.id}`, label: t('search.place.group', { group: chats.label(message.group) }) }
+  // Between two people: the other one.
+  if (message.sender.type === 'user' && message.to && 'email' in message.to) return { to: `/p/${message.mine ? message.to.id : message.sender.id}?m=${message.id}`, label: t('search.place.direct') }
   const agent = message.sender.type === 'agent' ? message.sender.id : message.to?.id
   return { to: `/a/${agent}?m=${message.id}`, label: t('search.place.direct') }
 }

@@ -7,8 +7,8 @@ import { locale } from '../i18n/index.ts'
 import { coalesce } from '../lib/coalesce.ts'
 import { current, onSight } from '../lib/lost.ts'
 
-/** `g:` a group, `d:` the private chat with an agent, `h:` everything one agent sent or received. */
-export type ThreadKey = `${'g' | 'd' | 'h'}:${string}`
+/** `g:` a group, `d:` the private chat with an agent, `p:` the one with a person, `h:` everything one agent sent or received. */
+export type ThreadKey = `${'g' | 'd' | 'p' | 'h'}:${string}`
 
 export interface Thread {
   /** Oldest first, whatever order the server uses. */
@@ -32,8 +32,16 @@ const PAGE = 50
 
 function ask(key: ThreadKey, cursor: Cursor = {}): Promise<MessagePage> {
   const id = key.slice(2)
-  if (key.startsWith('g:')) return api.groupMessages(id, cursor)
-  return key.startsWith('d:') ? api.direct(id, cursor) : api.agentMessages(id, cursor)
+  switch (key[0]) {
+    case 'g':
+      return api.groupMessages(id, cursor)
+    case 'd':
+      return api.direct(id, cursor)
+    case 'p':
+      return api.personMessages(id, cursor)
+    default:
+      return api.agentMessages(id, cursor)
+  }
 }
 const fetchPage = (key: ThreadKey, cursor?: Cursor): Promise<MessagePage> => current(() => ask(key, cursor))
 
@@ -70,7 +78,8 @@ export const useThreads = defineStore('threads', () => {
   const stale = new Set<ThreadKey>()
   onSight(() => {
     for (const [key, state] of threads) {
-      if (key.startsWith('g:') || !(state.loaded || starting.has(key))) continue
+      // Only in these two can messages of more than one place stand.
+      if (/^[gp]:/.test(key) || !(state.loaded || starting.has(key))) continue
       stale.add(key)
       void refresh(key).catch(() => {})
     }

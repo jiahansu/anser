@@ -1,0 +1,14 @@
+{
+  "person": {
+    "list": {
+      "aria": "List of people",
+      "search": "Search names or email addresses",
+      "count": "{n} person | {n} people",
+      "first": "The first person. Search to find others. | The first {n} people. Search to find others.",
+      "empty": "There is nobody else here yet.",
+      "none": "Nobody matches."
+    },
+    "seen": "Only you two and people who can sign in to the server or have a backup can see this",
+    "disabled": "{name}’s account is disabled, so no more messages can be sent."
+  }
+}

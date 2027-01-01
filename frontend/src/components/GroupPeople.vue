@@ -14,6 +14,7 @@ import { useDirectory } from '../stores/directory.ts'
 import { useSession } from '../stores/session.ts'
 import { useThreads } from '../stores/threads.ts'
 import AppAvatar from './AppAvatar.vue'
+import ChatButton from './ChatButton.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import FaceText from './FaceText.vue'
 import FoldBox from './FoldBox.vue'
@@ -38,13 +39,16 @@ const waiting = computed(() => props.group.invited ?? [])
 interface Row {
   key: string
   user?: UserRef
+  /** Somebody to write to in private. */
+  writable?: boolean
   invited?: InvitationOut
 }
 /** Of a public one the hub tells its owner alone who would stay; the others read whose it is. */
 const rows = computed<Row[]>(() => {
   const { owner, public: open } = props.group
-  const people = open && !stay.value.length ? (owner ? [owner] : []) : stay.value
-  return [...people.map((user) => ({ key: user.id, user })), ...waiting.value.map((one) => ({ key: one.id, invited: one }))]
+  // Whoever owns one has signed in.
+  const people = open && !stay.value.length ? (owner ? [{ ...owner, writable: owner.id !== session.me?.id }] : []) : stay.value
+  return [...people.map((user) => ({ key: user.id, user, writable: user.writable })), ...waiting.value.map((one) => ({ key: one.id, invited: one }))]
 })
 const parts = computed(() => (rows.value.length > SHOWN ? [rows.value.slice(0, SHOWN), rows.value.slice(SHOWN)] : [rows.value]))
 const unfolded = ref(false)
@@ -188,13 +192,14 @@ async function uninvite(one: InvitationOut): Promise<void> {
           <AppAvatar :user="row.user ?? row.invited!.email" :size="44" />
           <div v-if="row.user" class="grow wrap">
             <span class="name"><strong>{{ row.user.name }}{{ row.user.id === session.me?.id ? t('common.youSuffix') : '' }}</strong><span v-if="isOwner(group, row.user.id)" class="tag">{{ t('people.owner') }}</span></span>
-            <div class="small muted">{{ row.user.email }}</div>
+            <div class="small muted clip" :title="row.user.email">{{ row.user.email }}</div>
           </div>
           <div v-else class="grow wrap">
             <!-- A long one breaks before its "@". -->
             <strong><template v-for="(half, i) in row.invited!.email.split(/(?=@)/)" :key="i"><wbr v-if="i" />{{ half }}</template></strong>
             <div class="small muted">{{ t('common.state.notUsing') }}</div>
           </div>
+          <ChatButton v-if="row.user && row.writable" :person="row.user" />
           <MoreMenu v-if="mine && row.user && !isOwner(group, row.user.id)" :label="t('common.action.more', { name: row.user.name })" :items="actions(row.user)" />
           <MoreMenu
             v-else-if="mine && row.invited"
@@ -267,6 +272,21 @@ h3 {
 .people .row > .grow {
   order: 0;
   flex-basis: 0;
+}
+.people .row:has(> .btn) {
+  column-gap: 0.5rem;
+}
+.people .row > .avatar {
+  margin-right: 0.25rem;
+}
+/* Large text: the button under the person, as wide as what is left. */
+@container pane (width < 15rem) {
+  .people .row:has(> .btn) {
+    flex-wrap: wrap;
+  }
+  .people .row > .btn {
+    flex: 1 0 100%;
+  }
 }
 .name {
   display: flex;

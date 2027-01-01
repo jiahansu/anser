@@ -408,7 +408,7 @@ describe('private groups in the mock', () => {
     expect(events(world, group.id, 1)).toEqual([['person_joined', null, 'wu', 'lin']])
     world.decideUser(lin.id, world.userByEmail('wang@example.com')!.id, 'approve')
     expect(world.groupDetail(group.id, lin.id)).toMatchObject({ people: [{}, {}, {}, { name: 'wang' }], invited: [] })
-    expect(world.findPeople(lin.id, 'w').length).toBe(0)
+    expect(world.findPeople(lin.id, 'w').map(({ name }) => name)).toEqual(['wang', 'wu'])
     expect(world.findPeople(lin.id, 'WU').map(({ name }) => name)).toEqual(['wu'])
   })
 

@@ -9,6 +9,22 @@ import { useDirectory } from './directory.ts'
 import { useSession } from './session.ts'
 import { useThreads, type ThreadKey } from './threads.ts'
 
+/** May the message that a hint is about stand in this thread? A hint that names no place is about all of them. */
+function concerns({ group_id: group, agent_id: agent, person_id: person }: Hint, key: ThreadKey): boolean {
+  const id = key.slice(2)
+  if (person) return key === `p:${person}`
+  if (!group && !agent) return true
+  switch (key[0]) {
+    case 'g':
+      return id === group
+    // A group broadcast also belongs to the history of every member.
+    case 'h':
+      return !!group || id === agent
+    default:
+      return !group && key === `d:${agent}`
+  }
+}
+
 const quiet = (promise: Promise<unknown>) => void promise.catch(() => {})
 
 /** Turns hints from /api/events into refetches of what is on screen or already loaded. */
@@ -37,6 +53,10 @@ export const useLive = defineStore('live', () => {
     directory.reloadAgents(id).forEach(quiet)
   }
 
+  function refreshPeople(id?: string): void {
+    directory.reloadPeople(id).forEach(quiet)
+  }
+
   function handle(hint: Hint): void {
     // Everything but /me answers 403 until the account is active.
     if (hint.type !== 'me' && !session.active) return
@@ -46,12 +66,7 @@ export const useLive = defineStore('live', () => {
         break
       case 'message':
         quiet(chats.load())
-        refreshThreads((key) => {
-          if (key.startsWith('g:')) return hint.group_id ? key === `g:${hint.group_id}` : !hint.agent_id
-          // A group broadcast also belongs to the history of every member.
-          if (key.startsWith('h:')) return !hint.agent_id || hint.group_id !== undefined || key === `h:${hint.agent_id}`
-          return !hint.group_id && (!hint.agent_id || key === `d:${hint.agent_id}`)
-        })
+        refreshThreads((key) => concerns(hint, key))
         // Not a new one, but one that changed far back, where the refresh above does not look.
         if (hint.id) quiet(threads.refreshMessage(hint.id, true))
         break
@@ -81,6 +96,11 @@ export const useLive = defineStore('live', () => {
       case 'me':
         quiet(session.load())
         break
+      case 'person':
+        // Read by them, or an account that can be written to from now on, or no more.
+        if (chats.chats?.people.some(({ person }) => person.id === hint.person_id)) quiet(chats.load())
+        refreshPeople(hint.person_id)
+        break
       case 'face':
         if (hint.id) endPicture(hint.id)
         refreshAll()
@@ -101,6 +121,7 @@ export const useLive = defineStore('live', () => {
     refreshThreads(() => true)
     refreshGroups()
     refreshAgents()
+    refreshPeople()
     // The "public" mark of an agent that is only referred to comes from this list.
     if (!directory.agents) quiet(directory.loadAgents())
   }

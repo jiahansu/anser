@@ -56,7 +56,7 @@ export default {
       name: "使用說明 in the main menu opens the page: eleven parts, what this is word for word, nothing asked of another host",
       async fn(page) {
         await signInAs(page, ana, "/chats");
-        equal(await rail(page).getByRole("link").allInnerTexts().then((texts) => texts.map((text) => text.trim().split("\n")[0])), ["對話", "待辦", "Agents", "紀錄", "使用說明", "關於", "帳號"], "the main menu");
+        equal(await rail(page).getByRole("link").allInnerTexts().then((texts) => texts.map((text) => text.trim().split("\n")[0])), ["對話", "待辦", "使用者", "Agents", "紀錄", "使用說明", "關於", "帳號"], "the main menu");
         await rail(page).getByRole("link", { name: "使用說明" }).click();
         await expect(page).toHaveURL(/\/help$/);
         await expect(page).toHaveTitle(/^(\(\d+\) )?使用說明 \| 雁書$/);

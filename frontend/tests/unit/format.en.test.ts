@@ -265,7 +265,7 @@ describe('the left column in English', () => {
       'GET /chats': () => ({
         todo_count: 0,
         groups: [group('g-000000001111', { name: '前端' }), group('g-000000002222', { name: 'Zeta', member_count: 0 }), group('g-000000003333', { name: 'alpha' }), group('g-000000004444', { name: '前端', last_message: written })],
-        directs: [],
+        directs: [], people: [],
       }),
     })
     const chats = useChats()

@@ -18,11 +18,16 @@ import AttachmentTray from './AttachmentTray.vue'
 import FaceText from './FaceText.vue'
 import IconButton from './IconButton.vue'
 
+interface Partner {
+  id: string
+  name: string
+}
 const props = defineProps<{
   threadKey: ThreadKey
-  /** One of the two: a group, or the agent of a private chat. */
+  /** One of the three: a group, or the agent or the person of a private chat. */
   group?: GroupDetail
-  agent?: { id: string; name: string }
+  agent?: Partner
+  person?: Partner
   /** Something to know before writing here. */
   note?: string
 }>()
@@ -46,17 +51,19 @@ const composed = ref<string | null>(null)
 const typed = computed(() => (composed.value ?? draft.value.text).trim())
 const empty = computed(() => !typed.value && !parcel.value.items.length)
 
+/** Of a private chat: everything here goes to them. */
+const partner = computed(() => props.agent ?? props.person)
 /** The lead first: whoever writes for the group most often means it. */
 const members = computed(() => [...(props.group?.members ?? [])].sort((a, b) => Number(b.is_lead) - Number(a.is_lead)))
 const chosen = computed(() => members.value.find((member) => member.id === draft.value.to))
-const everyone = computed(() => !props.agent && draft.value.to === 'all')
+const everyone = computed(() => !partner.value && draft.value.to === 'all')
 /** What the button to send does: its name and its tooltip, the picture is the same. */
 const action = computed(() => t(everyone.value ? 'composer.send.all' : 'composer.send.one'))
 /** The chosen agent left: never fall back to "everyone", the text was meant for one. */
-const gone = computed(() => !props.agent && !everyone.value && !chosen.value)
-const target = computed(() => props.agent?.name ?? chosen.value?.name ?? draft.value.toName)
-const single = computed(() => !props.agent && !everyone.value)
-const placeholder = computed(() => (props.agent ? t('composer.placeholder.direct', { name: target.value }) : everyone.value ? t('composer.placeholder.all') : t('messages.onlyTo', { name: target.value })))
+const gone = computed(() => !partner.value && !everyone.value && !chosen.value)
+const target = computed(() => partner.value?.name ?? chosen.value?.name ?? draft.value.toName)
+const single = computed(() => !partner.value && !everyone.value)
+const placeholder = computed(() => (partner.value ? t('composer.placeholder.direct', { name: target.value }) : everyone.value ? t('composer.placeholder.all') : t('messages.onlyTo', { name: target.value })))
 const length = computed(() => lengthNote(draft.value.text))
 /** What ended the last upload stays with its files, also while another chat is open. */
 const problem = computed(() => {
@@ -156,26 +163,31 @@ onBeforeUnmount(() => (left = true))
 
 /** What was sent. Null: stopped by hand. */
 async function post(text: string): Promise<MessageOut[] | null> {
-  const { agent, group } = props
+  const { agent, person, group } = props
   const to = everyone.value ? undefined : draft.value.to
   const reply = draft.value.reply?.id
   if (parcel.value.items.length)
-    return outbox.send(props.threadKey, (ids) => (agent ? api.sendFilesDirect(agent.id, ids, text, reply) : api.sendFilesToGroup(group!.id, ids, text, to, reply)))
+    return outbox.send(props.threadKey, (ids) => {
+      if (person) return api.sendFilesToPerson(person.id, ids, text, reply)
+      return agent ? api.sendFilesDirect(agent.id, ids, text, reply) : api.sendFilesToGroup(group!.id, ids, text, to, reply)
+    })
   posting.value = true
+  if (person) return [await api.sendToPerson(person.id, text, reply)]
   return [agent ? await api.sendDirect(agent.id, text, reply) : await api.sendToGroup(group!.id, text, to, reply)]
 }
 
 let waiting = false
 /** Until files chosen a moment ago are in the box. False: not to be sent now, one was refused or another chat is open. */
 async function settled(): Promise<boolean> {
-  const { threadKey: key, agent, group } = props
+  const key = props.threadKey
+  const place = partner.value ?? props.group
   const coming = outbox.coming(key)
   if (!coming) return true
   waiting = true
   await coming.finally(() => (waiting = false))
   if (left || props.threadKey !== key) {
     // It waits there, and this screen does not show it.
-    void toast(t('composer.files.failed', { name: agent?.name ?? group?.name }))
+    void toast(t('composer.files.failed', { name: place?.name }))
     return false
   }
   return !parcel.value.refused.length
@@ -198,7 +210,8 @@ async function send(): Promise<void> {
   if ((!text && !files) || sending.value || gone.value || length.value.over) return
   error.value = ''
   // All of it as it is now: with files this takes a while, and another chat may be open at its end.
-  const { threadKey, group, agent } = props
+  const { threadKey } = props
+  const place = partner.value ?? props.group
   const mine = draft.value
   const reply = mine.reply?.id
   const all = everyone.value
@@ -215,7 +228,7 @@ async function send(): Promise<void> {
     announce(all ? t('composer.sent.all') : t('composer.sent.one', { name }))
   } catch (reason) {
     if (!files) error.value = errorText(reason)
-    else if (left) void toast(t('composer.files.failed', { name: agent?.name ?? group?.name }))
+    else if (left) void toast(t('composer.files.failed', { name: place?.name }))
   } finally {
     posting.value = false
     await nextTick()

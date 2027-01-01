@@ -58,6 +58,7 @@
     "page": {
       "chats": "Chats",
       "todo": "To-do",
+      "people": "People",
       "agents": "Agents",
       "log": "Activity log",
       "search": "Search messages",

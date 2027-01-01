@@ -10,6 +10,7 @@ const chats = useChats()
 const tabs: { id: Tab; to: string; label: MessageKey; icon: IconName }[] = [
   { id: 'chats', to: '/chats', label: 'common.page.chats', icon: 'chats' },
   { id: 'todo', to: '/todo', label: 'common.page.todo', icon: 'todo' },
+  { id: 'people', to: '/people', label: 'common.page.people', icon: 'people' },
   { id: 'agents', to: '/agents', label: 'common.page.agents', icon: 'agents' },
   { id: 'log', to: '/log', label: 'shell.nav.log', icon: 'log' },
   { id: 'help', to: '/help', label: 'common.page.help', icon: 'question' },
@@ -98,8 +99,8 @@ const tabs: { id: Tab; to: string; label: MessageKey; icon: IconName }[] = [
     flex: 1 0 auto;
     min-width: 3.5rem;
   }
-  /* Five have room in one row at 320 px; a phone has these two in the account menu. */
-  .tab:is(.help, .about) {
+  /* Five have room in one row at 320 px; a phone has these three in the account menu. */
+  .tab:is(.log, .help, .about) {
     display: none;
   }
   .tab[aria-current] {

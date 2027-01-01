@@ -7,7 +7,7 @@
       "hint": "建立後只有你看得到，再邀請別人。"
     },
     "search": {
-      "label": "搜尋群組、agent 或訊息",
+      "label": "搜尋名稱或訊息",
       "inMessages": "在訊息中搜尋「{query}」"
     },
     "failed": "對話列表讀不到：{error}",

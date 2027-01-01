@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, reactive, ref, watch } from 'vue'
 import { ApiError, errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
-import type { AgentDetail, AgentOut, GroupDetail, StandingOut, UserRef } from '../api/types.ts'
+import type { AgentDetail, AgentOut, GroupDetail, PersonDetail, StandingOut, UserRef } from '../api/types.ts'
 import { byName, locale } from '../i18n/index.ts'
 import { coalesce, type Coalesced } from '../lib/coalesce.ts'
 import { current } from '../lib/lost.ts'
@@ -24,8 +24,12 @@ export const useDirectory = defineStore('directory', () => {
   const standing = ref<StandingOut[] | null>(null)
   /** Read one by one. Only these say where an agent runs. */
   const single = reactive(new Map<string, AgentDetail>())
+  /** Those this user can write to in private, as many as the hub gives at once (`lib/people.ts`). */
+  const people = ref<UserRef[] | null>(null)
+  /** Read one by one: the other person of an open chat. */
+  const persons = reactive(new Map<string, PersonDetail>())
   const loaders = new Map<string, Coalesced>()
-  /** Why `g:<id>` or `a:<id>` could not be read, for panes that only show it. */
+  /** Why `g:<id>`, `a:<id>` or `p:<id>` could not be read, for panes that only show it. */
   const failures = reactive(new Map<string, string>())
   /** What each of them words: kept, so that the sentences follow a change of language. */
   const reasons = new Map<string, unknown>()
@@ -69,7 +73,7 @@ export const useDirectory = defineStore('directory', () => {
   }
 
   /** The ids in `known`, and those that are being read, the first time too: of these a hint would be missed. */
-  const reached = (kind: 'g:' | 'a:', known: string[]): string[] => {
+  const reached = (kind: 'g:' | 'a:' | 'p:', known: string[]): string[] => {
     const first = [...loaders].filter(([key, load]) => key.startsWith(kind) && load.busy()).map(([key]) => key.slice(kind.length))
     return [...new Set([...known, ...first])]
   }
@@ -88,6 +92,16 @@ export const useDirectory = defineStore('directory', () => {
     ...(everyone.value || loadEveryone.busy() ? [loadEveryone()] : []),
     ...(standing.value || loadStanding.busy() ? [loadStanding()] : []),
     ...reached('a:', [...single.keys()]).filter((key) => !id || key === id).map(loadAgent),
+  ]
+
+  const loadPeople = coalesce(async () => {
+    people.value = (await api.writablePeople('')).items
+  })
+  const loadPerson = (id: string) => once(`p:${id}`, async () => void persons.set(id, await api.person(id)), () => persons.delete(id))
+  /** The list if it was read, and the people read one by one, or of those only `id`. */
+  const reloadPeople = (id?: string): Promise<void>[] => [
+    ...(people.value || loadPeople.busy() ? [loadPeople()] : []),
+    ...reached('p:', [...persons.keys()]).filter((key) => !id || key === id).map(loadPerson),
   ]
 
   const listed = computed(
@@ -130,13 +144,15 @@ export const useDirectory = defineStore('directory', () => {
     agents.value = null
     everyone.value = null
     standing.value = null
+    people.value = null
     groups.clear()
     lost.clear()
     single.clear()
+    persons.clear()
     loaders.clear()
     failures.clear()
     reasons.clear()
   }
 
-  return { agents, everyone, groups, lost, standing, single, failures, owners, agent, isPublic, setPaused, agentChanged, loadAgents, loadEveryone, loadStanding, loadGroup, reloadGroups, loadAgent, reloadAgents, lose, reset }
+  return { agents, everyone, groups, lost, standing, single, people, persons, failures, owners, agent, isPublic, setPaused, agentChanged, loadAgents, loadEveryone, loadStanding, loadGroup, reloadGroups, loadAgent, reloadAgents, loadPeople, loadPerson, reloadPeople, lose, reset }
 })

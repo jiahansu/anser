@@ -789,7 +789,7 @@ for (const [where, away] of [
     await ask(mock)
     await visit(page, '/todo')
     await page.getByRole('navigation', { name: '主選單' }).getByRole('link', { name: '對話' }).click()
-    await list(page).getByLabel('搜尋群組、agent 或訊息').fill('第 3 則舊訊息')
+    await list(page).getByLabel('搜尋名稱或訊息').fill('第 3 則舊訊息')
     await list(page).getByRole('button', { name: /^在訊息中搜尋/ }).click()
     await main(page).getByRole('list', { name: '搜尋結果' }).getByRole('link').click()
     await expect(main(page).locator('.item.found')).toBeFocused()

@@ -31,6 +31,8 @@ const props = defineProps<{
   stop?: boolean
   /** Its text is being selected by hand. */
   selecting?: boolean
+  /** The other person of a private chat has read it. */
+  read?: boolean
 }>()
 const emit = defineEmits<{ original: [id: string] }>()
 const session = useSession()
@@ -60,6 +62,7 @@ function onlyTo(faces: Face[]): string {
 /** Whom it is for, when that is a person. */
 const person = computed(() => (props.message.to && 'email' in props.message.to ? props.message.to : null))
 const receipt = computed(() => {
+  if (props.read) return t('status.receipt.read')
   const { mine, to } = props.message
   return mine ? receiptText(props.message, !!to && readSoon(props.message, directory.agent(to.id), now.value)) : ''
 })

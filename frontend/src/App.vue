@@ -4,9 +4,10 @@ import { computed, nextTick, onBeforeUnmount, ref, watch, watchEffect } from 'vu
 import { useRoute, useRouter } from 'vue-router'
 import IconButton from './components/IconButton.vue'
 import NavRail from './components/NavRail.vue'
+import NewsDialog from './components/NewsDialog.vue'
 import { t } from './i18n/index.ts'
 import { announce, announcement, isVisible } from './lib/a11y.ts'
-import { arrivalText, directNotices, noticeItems } from './lib/format.ts'
+import { arrivalText, directNotices, noticeItems, personNotices } from './lib/format.ts'
 import { fresh, markTab, notify } from './lib/notify.ts'
 import { dropPictures } from './lib/pictures.ts'
 import { wayName } from './lib/ways.ts'
@@ -16,6 +17,7 @@ import AgentListPane from './panes/AgentListPane.vue'
 import ChatListPane from './panes/ChatListPane.vue'
 import GroupInfoPane from './panes/GroupInfoPane.vue'
 import MeMenuPane from './panes/MeMenuPane.vue'
+import PeopleListPane from './panes/PeopleListPane.vue'
 import { useChats } from './stores/chats.ts'
 import { useDirectory } from './stores/directory.ts'
 import { useDrafts } from './stores/drafts.ts'
@@ -24,7 +26,7 @@ import { useOutbox } from './stores/outbox.ts'
 import { useSession } from './stores/session.ts'
 import { useThreads } from './stores/threads.ts'
 
-const LISTS = { chats: ChatListPane, agents: AgentListPane, me: MeMenuPane }
+const LISTS = { chats: ChatListPane, people: PeopleListPane, agents: AgentListPane, me: MeMenuPane }
 
 const route = useRoute()
 const router = useRouter()
@@ -39,6 +41,7 @@ const live = useLive()
 const root = ref<HTMLElement>()
 const gid = computed(() => String(route.params.gid ?? ''))
 const aid = computed(() => String(route.params.aid ?? ''))
+const uid = computed(() => String(route.params.uid ?? ''))
 const list = computed(() => (route.meta.list ? LISTS[route.meta.list] : null))
 const columns = computed(() => (!route.meta.list ? 'main' : route.meta.info ? 'info' : 'list'))
 
@@ -92,6 +95,7 @@ const title = computed(() => {
   if (route.meta.titleKey) return t(route.meta.titleKey)
   const group = directory.groups.get(gid.value) ?? chats.chats?.groups.find((item) => item.id === gid.value)
   if (gid.value) return group?.name ?? t('common.label.group')
+  if (uid.value) return (directory.persons.get(uid.value) ?? chats.chats?.people.find(({ person }) => person.id === uid.value))?.person.name ?? t('common.label.user')
   // Of one that is out of sight only the chat has the name.
   const name = directory.agent(aid.value)?.name ?? chats.chats?.directs.find(({ agent }) => agent.id === aid.value)?.agent.name ?? t('common.label.agent')
   return route.meta.tab === 'agents' ? t('agentPage.messages.named', { name }) : name
@@ -144,6 +148,7 @@ watch(
 
 const openThread = computed(() => {
   if (gid.value) return `g:${gid.value}`
+  if (uid.value) return `p:${uid.value}`
   return aid.value ? `${route.meta.tab === 'agents' ? 'h' : 'd'}:${aid.value}` : ''
 })
 /** Questions read out as they arrived, before the to-do had them. */
@@ -171,6 +176,11 @@ function raiseNew(items: () => Map<string, { title: string; body: string; to?: s
 }
 raiseNew(() => chats.todo && noticeItems(chats.todo))
 raiseNew(() => chats.chats && directNotices(chats.chats.directs))
+raiseNew(() => chats.chats && personNotices(chats.chats.people))
+/** Open from the start, it has nothing to give the focus back to. */
+function newsRead(): void {
+  if (document.activeElement === document.body) focusPane(route.meta.view === 'list' ? '.list' : '.main')
+}
 /** Asked for by the user, for a newer page: everything that was being typed comes along. */
 let reloading = false
 function reload(): void {
@@ -245,6 +255,7 @@ const toMain = () => root.value?.querySelector<HTMLElement>('main :is(h1, h2)')?
           <GroupInfoPane v-if="route.meta.info === 'group'" :key="gid" :gid="gid" />
           <AgentInfoPane v-else-if="route.meta.info === 'agent'" :key="aid" :aid="aid" />
         </div>
+        <NewsDialog @closed="newsRead" />
       </template>
     </div>
     <div class="sr-only" aria-live="polite">{{ announcement }}</div>

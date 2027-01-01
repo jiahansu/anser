@@ -16,8 +16,6 @@ import FaceText from './FaceText.vue'
 import FailedNote from './FailedNote.vue'
 import IconButton from './IconButton.vue'
 
-/** The hub looks from this many characters on. */
-const LEAST = 2
 const PAUSE_MS = 200
 const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -41,7 +39,7 @@ const link = computed(() => `${location.origin}/g/${props.group.id}`)
 const inside = computed(() => new Set((props.group.people ?? []).map((one) => one.id)))
 const free = computed(() => found.value.users.filter((user) => !inside.value.has(user.id)))
 const already = computed(() => found.value.users.filter((user) => inside.value.has(user.id)))
-const settled = computed(() => found.value.asked === needle.value && needle.value.length >= LEAST)
+const settled = computed(() => !!needle.value && found.value.asked === needle.value)
 const waiting = computed(() => (props.group.invited ?? []).some((one) => one.email === needle.value))
 /** The hub leaves out whoever asks. */
 const own = computed(() => needle.value === session.me?.email.toLowerCase())
@@ -55,7 +53,7 @@ watch(needle, (now) => {
   clearTimeout(timer)
   error.value = ''
   again.value = false
-  if (now.length < LEAST) return void (found.value = { asked: '', users: [] })
+  if (!now) return void (found.value = { asked: '', users: [] })
   timer = setTimeout(() => void look(now), PAUSE_MS)
 })
 onScopeDispose(() => clearTimeout(timer))

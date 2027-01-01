@@ -184,8 +184,8 @@ describe('threads', () => {
   })
 })
 
-const me: MeOut = { id: 'u-1', email: 'lin@example.com', display_name: 'lin', status: 'active', is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, picture: null, picture_from: null, picture_ways: [], admins: null }
-const noChats = (): ChatsOut => ({ todo_count: 0, groups: [], directs: [] })
+const me: MeOut = { id: 'u-1', email: 'lin@example.com', display_name: 'lin', status: 'active', is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, picture: null, picture_from: null, picture_ways: [], news_seen: null, admins: null }
+const noChats = (): ChatsOut => ({ todo_count: 0, groups: [], directs: [], people: [] })
 
 describe('chats', () => {
   it('sorts by last message, chats without one last', async () => {
@@ -194,7 +194,7 @@ describe('chats', () => {
       'GET /chats': (): ChatsOut => ({
         todo_count: 2,
         groups: [group('empty', { member_count: 0 }), group('old', { last_message: old }), group('quiet')],
-        directs: [{ agent: agent('a-1', { name: 'one' }), last_message: recent, unread: 4, hidden: false }],
+        directs: [{ agent: agent('a-1', { name: 'one' }), last_message: recent, unread: 4, hidden: false }], people: [],
       }),
     })
     const chats = useChats()
@@ -597,7 +597,7 @@ describe('live hints', () => {
     let one = { ...group('g-1'), public: false, owner: person('u-1', 'lin') }
     const seen = fakeFetch({
       'GET /me': () => me,
-      'GET /chats': () => ({ todo_count: 0, groups: [one], directs: [] }),
+      'GET /chats': () => ({ todo_count: 0, groups: [one], directs: [], people: [] }),
       'GET /todo': () => todo(),
       'GET /standing-agents': () => ({ items: [], next: null }),
       'GET /agents': () => ({ items: [], next: null }),

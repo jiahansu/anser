@@ -263,7 +263,7 @@ test.describe('a colleague', () => {
 
 test('search: from the list, with filters, to the message far back in its conversation', async ({ page, phone }) => {
   await page.goto('/chats')
-  const box = list(page).getByLabel('搜尋群組、agent 或訊息')
+  const box = list(page).getByLabel('搜尋名稱或訊息')
   await box.fill('資料')
   await expect(list(page).getByRole('link')).toHaveCount(1)
   await box.fill('第 7 張')

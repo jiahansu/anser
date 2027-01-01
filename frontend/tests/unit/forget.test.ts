@@ -30,7 +30,7 @@ function scene() {
   const inside = [message({ group: there, text: 'secret 1' }), message({ group: there, kind: 'question', question: asked })]
   const elsewhere = message({ group: other, text: 'fine' })
   const routes: Record<string, Route> = {
-    'GET /chats': (): ChatsOut => ({ todo_count: 0, groups: both([group('g-1', { name: 'Secret' }), group('g-2', { name: 'Other' })], ({ id }) => id), directs: [] }),
+    'GET /chats': (): ChatsOut => ({ todo_count: 0, groups: both([group('g-1', { name: 'Secret' }), group('g-2', { name: 'Other' })], ({ id }) => id), directs: [], people: [] }),
     'GET /todo': () => todo({ questions: both([asked], (one) => one.group?.id), paused_groups: both([group('g-1')], ({ id }) => id), joins: both([join({ group: there })], (one) => one.group?.id) }),
     'GET /groups/g-1': () => (state.gone ? missing() : { ...group('g-1', { name: 'Secret' }), members: [], announcement: null, people: [], invited: null }),
     'GET /groups/g-1/messages': () => (state.gone ? missing() : page(inside)),
@@ -242,7 +242,7 @@ describe('a group that is lost', () => {
     setGroupHandler((gid) => void directory.loadGroup(gid).catch(() => {}))
     // Deleted: writing answers 404, reading does not.
     routes['POST /groups/g-1/messages'] = missing
-    routes['GET /chats'] = () => ({ todo_count: 0, groups: [], directs: [] })
+    routes['GET /chats'] = () => ({ todo_count: 0, groups: [], directs: [], people: [] })
     routes['GET /groups/g-1'] = () => (state.gone ? missing() : { ...group('g-1', { deleted: true }), members: [], announcement: null, people: [], invited: null })
     seen.calls.length = 0
     await http.post('/groups/g-1/messages', {}).catch(() => {})

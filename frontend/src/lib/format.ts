@@ -1,6 +1,6 @@
 /** Texts derived from API data, in the language in use: every sentence, date and count comes from the catalogues
     (`time`, `status`, `notices`). Pure but for that language: `now` is always an argument. */
-import type { AdminWarning, AgentOut, DirectChat, FileOut, FileState, FormAnswer, FormQuestion, GroupDetail, GroupOut, InviteOut, JoinOut, MemberOut, MessageOut, Presence, QuestionOut, QuotedOut, Receipt, Sender, TodoOut, UserRef } from '../api/types.ts'
+import type { AdminWarning, AgentOut, DirectChat, DirectPerson, FileOut, FileState, FormAnswer, FormQuestion, GroupDetail, GroupOut, InviteOut, JoinOut, MemberOut, MessageOut, Presence, QuestionOut, QuotedOut, Receipt, Sender, TodoOut, UserRef } from '../api/types.ts'
 import { eventText } from '../i18n/events.ts'
 import { byName, list, t, tCode, type MessageKey } from '../i18n/index.ts'
 import { visible } from './announcement.ts'
@@ -429,12 +429,19 @@ export function noticeItems(todo: TodoOut): Map<string, { title: string; body: s
   return items
 }
 
+const bodyOf = (last: MessageOut) => [...preview(last, true)].slice(0, 200).join('')
 /** Likewise for what an agent wrote to this user in private. Its questions are notices of the to-do. */
 export function directNotices(directs: DirectChat[]): Map<string, { title: string; body: string; to: string }> {
   const items = new Map<string, { title: string; body: string; to: string }>()
   for (const { agent, last_message: last } of directs)
-    if (last.sender.type === 'agent' && last.kind !== 'question') items.set(`message:${last.id}`, { title: t('notices.raise.message', { agent: agent.name }), body: [...preview(last, true)].slice(0, 200).join(''), to: `/a/${agent.id}` })
+    if (last.sender.type === 'agent' && last.kind !== 'question') items.set(`message:${last.id}`, { title: t('notices.raise.message', { agent: agent.name }), body: bodyOf(last), to: `/a/${agent.id}` })
   return items
+}
+
+/** The same of people: what the other one wrote last. */
+export function personNotices(people: DirectPerson[]): Map<string, { title: string; body: string; to: string }> {
+  const told = people.filter(({ last_message: last }) => !last.mine)
+  return new Map(told.map(({ person, last_message: last }) => [`message:${last.id}`, { title: t('notices.raise.message', { agent: person.name }), body: bodyOf(last), to: `/p/${person.id}` }]))
 }
 
 /** What a screen reader hears when messages arrive in the open conversation. Own messages were already confirmed. */

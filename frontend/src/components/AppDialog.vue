@@ -1,13 +1,15 @@
 <script setup lang="ts">
 /** Ionic modal as a small centred dialog: focus trap, Escape, backdrop and focus return come from Ionic. */
 import { IonModal } from '@ionic/vue'
-import { onBeforeUnmount, ref } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import { t } from '../i18n/index.ts'
+import { dialogs } from '../lib/dialogs.ts'
 import IconButton from './IconButton.vue'
 
 const open = defineModel<boolean>('open', { required: true })
-/** `sticky`: only its own button closes it. `cross`: a cross at its top right does, beside what the slot `acts` holds; no "Close" in its foot. `wide`: for a picture, always with the cross. */
-defineProps<{ title: string; sticky?: boolean; wide?: boolean; cross?: boolean }>()
+/** `sticky`: only its own button closes it. `cross`: a cross at its top right does, beside what the slot `acts` holds; no "Close" in its foot. `firm`: as `cross`, and a press beside it does not
+    close it; the cross stays in view. `wide`: for a picture, always with the cross. */
+const props = defineProps<{ title: string; sticky?: boolean; wide?: boolean; cross?: boolean; firm?: boolean }>()
 /** Gone from the screen. Until then Ionic keeps the focus inside, so only now can it be sent somewhere else. */
 const emit = defineEmits<{ closed: [] }>()
 const body = ref<HTMLElement>()
@@ -23,14 +25,30 @@ function onShown(): void {
   const field = body.value?.querySelector<HTMLElement>('[autofocus], input:not([type=checkbox], [type=radio], [type=file]), textarea, select')
   ;(field ?? body.value?.querySelector<HTMLElement>('h2'))?.focus()
 }
+/** What a press beside it may not do, Ionic does not let Escape do either. */
+function onKey(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && !event.isComposing) open.value = false
+}
+let counted = false
+function count(now: boolean): void {
+  if (now === counted) return
+  counted = now
+  dialogs.value += now ? 1 : -1
+  document.removeEventListener('keydown', onKey)
+  if (now && props.firm) document.addEventListener('keydown', onKey)
+}
+watch(open, count, { immediate: true })
 /** Ionic keeps an open one beside the page, where Vue does not find it: it would stay over the next page, and nothing in it work. */
-onBeforeUnmount(() => body.value?.closest('ion-modal')?.remove())
+onBeforeUnmount(() => {
+  count(false)
+  body.value?.closest('ion-modal')?.remove()
+})
 </script>
 
 <template>
-  <IonModal :is-open="open" :backdrop-dismiss="!sticky" :aria-label="title" class="dialog" :class="{ wide }" @did-present="onShown" @did-dismiss="onClosed">
+  <IonModal :is-open="open" :backdrop-dismiss="!sticky && !firm" :aria-label="title" class="dialog" :class="{ wide, firm }" @did-present="onShown" @did-dismiss="onClosed">
     <div ref="body" class="dialog-body">
-      <div v-if="wide || cross" class="dialog-head">
+      <div v-if="wide || cross || firm" class="dialog-head">
         <h2 tabindex="-1">{{ title }}</h2>
         <slot name="acts" />
         <IconButton class="plain" icon="close" :size="24" :label="t('common.action.close')" @click="open = false" />
@@ -86,11 +104,11 @@ ion-modal.dialog.show-modal ~ ion-modal.dialog.modal-default {
   align-items: start;
   gap: 0.75rem;
 }
-/* What can be done with a picture stays in view while it scrolls: this room is the head's. */
-.wide .dialog-body {
+/* The cross, and what can be done with a picture, stay in view while it scrolls: this room is the head's. */
+:is(.wide, .firm) .dialog-body {
   padding-top: 0;
 }
-.wide .dialog-head {
+:is(.wide, .firm) .dialog-head {
   position: sticky;
   z-index: 1;
   top: 0;

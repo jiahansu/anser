@@ -4,6 +4,7 @@ import decoder from '#heic-decoder'
 import OperatorLogo from '../components/OperatorLogo.vue'
 import PaneHeader from '../components/PaneHeader.vue'
 import ProductLogo from '../components/ProductLogo.vue'
+import ReleaseNotes from '../components/ReleaseNotes.vue'
 import { t } from '../i18n/index.ts'
 import { date } from '../lib/format.ts'
 import { VERSIONS, SOURCE } from '../lib/versions.ts'
@@ -24,15 +25,7 @@ const [current] = VERSIONS
       </section>
       <section class="card" aria-labelledby="notes-title">
         <h2 id="notes-title">{{ t('about.notes.heading') }}</h2>
-        <ol class="releases">
-          <li v-for="release in VERSIONS" :key="release.version">
-            <h3>{{ t('about.version', { version: release.version }) }}</h3>
-            <p class="small muted">{{ date(release.day) }}</p>
-            <ul class="notes">
-              <li v-for="note in release.notes" :key="note">{{ t(note) }}</li>
-            </ul>
-          </li>
-        </ol>
+        <ReleaseNotes :releases="VERSIONS" />
         <p>
           <a :href="`${SOURCE}/releases`" target="_blank" rel="noopener noreferrer" class="link-btn">{{ t('about.notes.more') }}</a>
         </p>
@@ -71,21 +64,5 @@ const [current] = VERSIONS
 h2 {
   font-size: 1.1875rem;
   line-height: 1.35;
-}
-.releases > li + li {
-  margin-top: 0.875rem;
-  padding-top: 0.875rem;
-  border-top: 1px solid var(--line);
-}
-.releases h3 {
-  font-size: 1rem;
-}
-.notes {
-  margin-top: 0.375rem;
-  padding-left: 1.25rem;
-  list-style: disc;
-}
-.notes > li + li {
-  margin-top: 0.25rem;
 }
 </style>

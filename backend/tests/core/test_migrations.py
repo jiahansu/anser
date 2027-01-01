@@ -576,7 +576,8 @@ def test_private_chats_of_people_come_and_go_without_a_trace(migrate: tuple[str,
     between = (
         "INSERT INTO person_chats (low_id, high_id) SELECT min(id::text)::uuid, max(id::text)::uuid FROM users; "
         "INSERT INTO messages (person_chat_id, kind, audience, sender_type, sender_name, sender_email, sender_user_id, "
-        "to_user_id, body) SELECT id, 'message', 'direct', 'user', 'x', 'x@example.com', low_id, high_id, 'psst' FROM person_chats"
+        "to_user_id, body) SELECT id, 'message', 'direct', 'user', 'x', 'x@example.com', low_id, high_id, 'psst' "
+        "FROM person_chats"
     )
     for _ in range(2):
         _alembic(url, "upgrade", "0015")

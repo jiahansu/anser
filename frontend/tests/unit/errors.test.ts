@@ -149,6 +149,7 @@ const CASES: [string, Facts, string, string][] = [
   ['LOOKS_LIKE_SECRET', {}, '這個檔名看起來是密碼、金鑰或憑證，不能傳送。', 'This file name looks like a password, a key or a certificate, so the file cannot be sent.'],
   ['LINK_INVALID', {}, '上傳的時限過了，請再傳一次。', 'The time for this upload is over. Send it again.'],
   ['LINK_BUSY', {}, '這個檔案還在上傳，請稍後再試。', 'This file is still being uploaded. Try again later.'],
+  ['PERSON_DISABLED', {}, '對方的帳號已停用，不能再傳訊息。', 'This person’s account is disabled. You can no longer send them messages.'],
   ['SIZE_MISMATCH', {}, '檔案沒有完整送達，請再傳一次。', 'The file did not arrive complete. Send it again.'],
   ['USER_NOT_FOUND', {}, '找不到這個帳號。', 'This account cannot be found.'],
   ['USER_STATE', { status: 'pending' }, '這個帳號還在等待核准，不能這麼做。', 'This account is still waiting for approval, so this cannot be done.'],

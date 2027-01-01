@@ -58,6 +58,7 @@
     "page": {
       "chats": "對話",
       "todo": "待辦",
+      "people": "使用者",
       "agents": "Agents",
       "log": "操作紀錄",
       "search": "搜尋訊息",

@@ -98,7 +98,7 @@ const filters = (world: World, me: string, query: URLSearchParams) => {
 }
 
 const answered = (body: Call['body']) => (body.reply_to ? text(body.reply_to) : null)
-const sentFiles = ({ world, me, body }: Call, target: { group?: string; agent?: string }) =>
+const sentFiles = ({ world, me, body }: Call, target: { group?: string; agent?: string; person?: string }) =>
   new Created({ items: world.sendFiles(me.id, target, body.file_ids as string[], text(body.text), answered(body)).map((message) => world.messageOut(message, me.id)), next: null })
 
 const ROUTES: [method: string, path: RegExp, run: Handler][] = [
@@ -141,7 +141,12 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
   ['GET', /^\/questions\/([^/]+)$/, ({ world, me, id }) => world.askedOf(me.id, id)],
   ['POST', /^\/questions\/([^/]+)\/answer$/, ({ world, me, id, body }) => world.answer(me.id, id, given(body))],
 
-  ['GET', /^\/people$/, ({ world, me, query }) => ({ items: world.findPeople(me.id, query.get('q') ?? ''), next: null })],
+  ['GET', /^\/people$/, ({ world, me, query }) => ({ items: world.findPeople(me.id, query.get('q') ?? '', query.get('writable') === 'true', Number(query.get('limit') ?? 20)), next: null })],
+  ['GET', /^\/people\/([^/]+)$/, ({ world, me, id }) => world.personDetail(me.id, id)],
+  ['GET', /^\/people\/([^/]+)\/direct$/, ({ world, me, id, query }) => world.page(world.personChat(world.personFor(me.id, id).id, me.id), query, me.id)],
+  ['POST', /^\/people\/([^/]+)\/direct$/, ({ world, me, id, body }) => new Created(world.messageOut(world.sendToPerson(me.id, id, text(body.text), answered(body)), me.id))],
+  ['POST', /^\/people\/([^/]+)\/direct\/files$/, (call) => sentFiles(call, { person: call.id })],
+  ['POST', /^\/people\/([^/]+)\/direct\/read$/, ({ world, me, id, body }) => world.readPerson(me.id, id, text(body.message_id))],
   ['POST', /^\/groups\/([^/]+)\/people$/, ({ world, me, id, body }) => world.invite(me.id, id, text(body.email))],
   ['DELETE', /^\/groups\/([^/]+)\/people\/([^/]+)$/, ({ world, me, id, sub }) => world.removePerson(me.id, id, sub)],
   ['DELETE', /^\/groups\/([^/]+)\/invitations\/([^/]+)$/, ({ world, me, id, sub }) => world.withdrawInvitation(me.id, id, sub)],
@@ -348,6 +353,10 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       const limit = me.status === 'active' ? 5 : 1
       if (open >= limit) throw new Refusal(429, 'TOO_MANY_STREAMS', 'Too many open pages of this account. Close one of them.', { limit })
       return openStream(request, response, world, me.id)
+    }
+    if (path === '/me/news' && method === 'PUT') {
+      world.seeNews(me.id, text((await readBody(request)).version))
+      return reply(204)
     }
     if (path === '/me') {
       if (method === 'PATCH') {

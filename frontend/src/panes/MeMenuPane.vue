@@ -18,12 +18,13 @@ const entries = computed(() => {
   const list: { name: string; to: string; label: MessageKey; icon: IconName }[] = [
     { name: 'profile', to: '/me/profile', label: 'common.page.profile', icon: 'me' },
     { name: 'connect', to: '/me/connect', label: 'common.page.connect', icon: 'plug' },
+    { name: 'log', to: '/log', label: 'common.page.log', icon: 'log' },
     { name: 'help', to: '/help', label: 'common.page.help', icon: 'question' },
     { name: 'about', to: '/about', label: 'common.page.about', icon: 'info' },
   ]
   if (session.me?.is_admin)
     list.push(
-      { name: 'users', to: '/me/users', label: 'common.page.users', icon: 'people' },
+      { name: 'users', to: '/me/users', label: 'common.page.users', icon: 'badge' },
       { name: 'standing', to: '/me/standing', label: 'common.page.standing', icon: 'agents' },
       { name: 'backup', to: '/me/backup', label: 'common.page.backup', icon: 'backup' },
     )

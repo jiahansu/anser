@@ -58,6 +58,7 @@
     "page": {
       "chats": "对话",
       "todo": "待办",
+      "people": "用户",
       "agents": "Agents",
       "log": "操作记录",
       "search": "搜索消息",

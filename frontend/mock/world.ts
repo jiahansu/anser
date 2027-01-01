@@ -8,6 +8,7 @@ import { FIXED_CHOICES, GROUP_COLORS, GROUP_ICONS } from '../src/api/types.ts'
 import { announcementText } from '../src/lib/announcement.ts'
 import { ruleDomain } from '../src/lib/domains.ts'
 import { isFixed, lettered, missing } from '../src/lib/forms.ts'
+import { isLater, VERSIONS } from '../src/lib/versions.ts'
 import { backupOut, backupWarnings, generation, installed, period, refusedField, run, type Backup } from './backup.ts'
 import { HILLS, person as painted, png, QUARTERS } from './picture.ts'
 import type {
@@ -41,6 +42,7 @@ import type {
   MessageOut,
   MessagePage,
   OpOut,
+  PersonDetail,
   PersonOut,
   PersonPicture,
   Playable,
@@ -198,6 +200,8 @@ interface Message {
   /** Agent and user of the private chat. */
   chat: string | null
   with: string | null
+  /** Of a chat between two people: both. */
+  between: [string, string] | null
   kind: MessageKind
   sender: { type: 'user' | 'agent' | 'system'; id: string | null; name: string }
   to: { type: 'user' | 'agent'; id: string } | null
@@ -489,7 +493,7 @@ export class World {
   #placesOf = (aid: string, me?: string) => this.members.filter((member) => member.agent === aid && (!me || this.sees(this.groups.find((group) => group.id === member.group)!, me)))
   /** Its user, everybody if it is public, and who shares a group with it now. */
   seesAgent = (agent: Agent, me: string) => agent.owner === me || agent.public || this.#placesOf(agent.id, me).length > 0
-  seesMessage = (message: Message, me: string) => (message.group ? this.sees(this.groups.find((group) => group.id === message.group)!, me) : message.with === me)
+  seesMessage = (message: Message, me: string) => (message.between ? message.between.includes(me) : message.group ? this.sees(this.groups.find((group) => group.id === message.group)!, me) : message.with === me)
   /** For a person: what is hidden and what never was get one answer. `change`: of a public group everybody may. */
   groupFor(me: string, gid: string, right: 'see' | 'change' | 'own' = 'see', deleted = false): Group {
     const group = this.group(gid, deleted)
@@ -541,7 +545,7 @@ export class World {
 
   meOut(user: UserOut): MeOut {
     const admins = this.users.filter((item) => item.is_admin && item.status === 'active').map((item) => item.display_name)
-    return { ...this.userOut(user), admins: user.status === 'pending' ? admins : null, picture_from: this.pictureFrom.get(user.id) ?? null, picture_ways: this.profilePictures && user.status === 'active' ? user.ways : [] }
+    return { ...this.userOut(user), admins: user.status === 'pending' ? admins : null, picture_from: this.pictureFrom.get(user.id) ?? null, picture_ways: this.profilePictures && user.status === 'active' ? user.ways : [], news_seen: this.newsSeen.has(user.id) ? this.newsSeen.get(user.id)! : VERSIONS[0].version }
   }
 
   /** Of its groups those that `me` sees; without `me`: all. */
@@ -647,7 +651,7 @@ export class World {
       event: this.#event(message.event),
       created_at: message.created_at,
       receipt:
-        message.sender.type === 'system' || message.kind === 'question' || message.kind === 'announcement'
+        message.sender.type === 'system' || message.between || message.kind === 'question' || message.kind === 'announcement'
           ? null
           : { acked: count('acked'), offered: count('offered'), unconfirmed: states.filter((item) => item.state === 'offered' && item.offers > 1).length, pending: count('pending') },
       mine: message.sender.type === 'user' && message.sender.id === me,
@@ -752,14 +756,14 @@ export class World {
       ...this.groupOut(group, me),
       members,
       announcement: held?.text ? this.messageOut(held, me) : null,
-      people: !group.public ? this.#peopleOut(group, group.people) : owns ? this.#peopleOut(group, known) : null,
+      people: !group.public ? this.#peopleOut(group, group.people, me) : owns ? this.#peopleOut(group, known, me) : null,
       guests: group.public && owns ? this.members.filter((member) => member.group === gid && guest(member)).map((member) => member.agent) : null,
       invited: owns ? group.invited.map(({ id, email, created_at }) => ({ id, email, created_at })) : null,
     }
   }
   /** The owner first, then by time; active accounts only. */
-  #peopleOut(group: Group, people: Map<string, string>): PersonOut[] {
-    const found = [...people].filter(([id]) => this.#active(id)).map(([id, since]) => ({ ...this.userRef(id), is_owner: id === group.owner, since }))
+  #peopleOut(group: Group, people: Map<string, string>, me: string): PersonOut[] {
+    const found = [...people].filter(([id]) => this.#active(id)).map(([id, since]) => ({ ...this.userRef(id), is_owner: id === group.owner, writable: this.#writable(this.user(id), me), since }))
     return found.sort((a, b) => Number(b.is_owner) - Number(a.is_owner) || (a.since < b.since ? -1 : 1))
   }
   /** When somebody was removed from it last, or left. */
@@ -950,7 +954,50 @@ export class World {
         const messages = this.privateChat(agent.id, me)
         return { agent: this.#partner(agent, me), hidden: !this.seesAgent(agent, me), last_message: this.messageOut(messages.at(-1)!, me), unread: this.#unread(messages, `${me}:${agent.id}`, me) }
       }),
+      people: this.users.flatMap((user) => {
+        const messages = this.personChat(user.id, me)
+        return messages.length ? [{ person: this.userRef(user.id), disabled: user.status !== 'active', last_message: this.messageOut(messages.at(-1)!, me), unread: this.#unread(messages, `${me}:${user.id}`, me) }] : []
+      }),
     }
+  }
+
+  // --- two people in private (section 4) ---
+
+  personChat = (uid: string, me: string) => this.messages.filter(({ between }) => uid !== me && between?.includes(me) && between.includes(uid))
+  /** Whoever never signed in would not read it. */
+  #writable = (user: UserOut, me: string) => user.status === 'active' && !!user.last_login_at && user.id !== me
+  /** Somebody to write to, or the other one of a chat that is there. */
+  personFor(me: string, uid: string): UserOut {
+    const user = this.users.find(({ id }) => id === uid)
+    if (!user || (!this.#writable(user, me) && !this.personChat(uid, me).length)) throw new Refusal(404, 'USER_NOT_FOUND', 'There is no such user.')
+    return user
+  }
+  personDetail(me: string, uid: string): PersonDetail {
+    const user = this.personFor(me, uid)
+    return { person: this.userRef(uid), disabled: user.status !== 'active', read_up_to: this.reads.get(`${uid}:${me}`) ?? null }
+  }
+  readPerson(me: string, uid: string, message: string): void {
+    this.markRead(me, this.personFor(me, uid).id, message)
+    this.hint('person', { person_id: me }, [uid])
+  }
+  sendToPerson(me: string, uid: string, text: string, reply: string | null = null, file: string | null = null, at?: string): Message {
+    const user = this.personFor(me, uid)
+    if (text || !file) this.#checkText(text)
+    if (user.status !== 'active') throw new Refusal(403, 'PERSON_DISABLED', 'The account of this person is disabled.')
+    this.#answers(reply, this.personChat(uid, me))
+    return this.post({ between: [me, uid], sender: { type: 'user', id: me, name: this.user(me).display_name }, to: { type: 'user', id: uid }, text, file, reply, kind: file ? 'file' : 'message' }, at)
+  }
+
+  /** The newest version whose news an account has seen; without an entry this one. Null: a new account. */
+  newsSeen = new Map<string, string | null>()
+  seeNews(me: string, version: string): void {
+    const before = this.newsSeen.has(me) ? this.newsSeen.get(me)! : VERSIONS[0].version
+    if (before && !isLater(version, before)) return
+    this.newsSeen.set(me, version)
+    this.hint('me', {}, [me])
+  }
+  setNewsSeen(email: string, version: string | null): void {
+    this.newsSeen.set(this.userByEmail(email)!.id, version)
   }
 
   /** As long as a lead may be away before anybody is asked for another one: ANSER_LEAD_REMIND_HOURS. */
@@ -1038,6 +1085,7 @@ export class World {
       group: null,
       chat: null,
       with: null,
+      between: null,
       kind: 'message',
       to: null,
       event: null,
@@ -1073,6 +1121,8 @@ export class World {
     return message
   }
   #messageHint(message: Message): void {
+    for (const id of message.between ?? []) this.hint('message', { id: message.id, person_id: message.between!.find((other) => other !== id)! }, [id])
+    if (message.between) return
     const agent = message.sender.type === 'agent' ? message.sender.id : message.to?.type === 'agent' ? message.to.id : null
     const data = { id: message.id, ...(message.group ? { group_id: message.group } : {}), ...(agent && message.to ? { agent_id: agent } : {}), ...(message.chat ? { agent_id: message.chat } : {}) }
     this.hint('message', data, message.with ? [message.with] : this.#people(this.group(message.group!, true)))
@@ -1659,6 +1709,7 @@ export class World {
     if (user.status === 'active') this.#claim(user)
     this.hint('me', {}, [id])
     this.hint('todo')
+    if (user.last_login_at) this.hint('person', { person_id: id })
   }
   /** Section 3, item 10. Enabling restores nothing. */
   #cleanUp(user: UserOut): void {
@@ -1723,12 +1774,11 @@ export class World {
 
   // --- the people of a group (section 2) ---
 
-  /** `GET /people`: active accounts by name or address, from two characters on, without `me`. */
-  findPeople(me: string, typed: string): UserRef[] {
+  /** `GET /people`: active accounts by name or address, without `me`. */
+  findPeople(me: string, typed: string, writable = false, limit = 20): UserRef[] {
     const text = typed.trim().toLowerCase()
-    if (text.length < 2) return []
-    const found = this.users.filter((user) => user.status === 'active' && user.id !== me && [user.display_name, user.email].some((part) => part.toLowerCase().includes(text)))
-    return found.map((user) => this.userRef(user.id)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 20)
+    const found = this.users.filter((user) => (writable ? this.#writable(user, me) : user.status === 'active' && user.id !== me) && [user.display_name, user.email].some((part) => part.toLowerCase().includes(text)))
+    return found.map((user) => this.userRef(user.id)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, limit)
   }
   /** An active account is in it at once; any other address when its account becomes active. */
   invite(me: string, gid: string, typed: string): void {
@@ -2010,7 +2060,9 @@ export class World {
       if (user.ways.length) this.op(this.byUser(user.id), 'identity_added', { user: user.id }, { method: by })
       user.ways = by === 'microsoft' ? [by, ...user.ways] : [...user.ways, by]
     }
+    const first = !user.last_login_at && user.status === 'active'
     user.last_login_at = new Date().toISOString()
+    if (first) this.hint('person', { person_id: user.id })
     const token = pick(24)
     this.sessions.set(token, user.id)
     return token
@@ -2092,14 +2144,16 @@ export class World {
       actor,
       action,
       { ...(file.agent ? { agent: file.agent } : {}), ...(message.group ? { group: message.group } : {}), ...(user ? { user } : {}) },
-      { file_id: file.id, ...(message.with ? {} : { file_name: file.name }), ...detail },
+      { file_id: file.id, ...(message.group ? { file_name: file.name } : {}), ...detail },
       at,
     )
   }
-  /** Who may delete it: who sent it, or the agent's user; of others in a private group its owner, elsewhere an administrator. */
+  /** Who may delete it: who sent it, or the agent's user; of others in a private group its owner, elsewhere an administrator.
+      Between two people its sender alone. */
   #ofFile(file: SharedFile, me: string): boolean {
     if (file.user === me || (file.agent && this.agent(file.agent).owner === me)) return true
-    const gid = this.messages.find((message) => message.id === file.message)?.group
+    const { group: gid = null, between = null } = this.messages.find((message) => message.id === file.message) ?? {}
+    if (between) return false
     const group = gid && this.group(gid, true)
     return group && !group.public ? group.owner === me : this.user(me).is_admin
   }
@@ -2126,13 +2180,14 @@ export class World {
     this.uploads = []
   }
   /** One message for each file, the text as the note of the first. The same call again: the same messages. */
-  sendFiles(me: string, target: { group?: string; agent?: string }, ids: string[], text: string, reply: string | null = null): Message[] {
+  sendFiles(me: string, target: { group?: string; agent?: string; person?: string }, ids: string[], text: string, reply: string | null = null): Message[] {
     const before = ids.map((id) => this.files.find((file) => file.id === id && file.user === me))
     if (ids.length && before.every(Boolean)) return before.map((file) => this.messages.find((message) => message.id === file!.message)!)
     const held = ids.map((id) => this.uploads.find((upload) => upload.id === id && upload.user === me && upload.bytes))
     if (!held.length || !held.every((upload) => !!upload)) throw new Refusal(404, 'FILE_NOT_FOUND', 'There is no such file.')
     const sent = held.map((upload, at) => {
-      const message = this.sendFromUser(me, target, at ? '' : text, at ? null : reply, upload.id)
+      const [note, answered] = at ? ['', null] : [text, reply]
+      const message = target.person ? this.sendToPerson(me, target.person, note, answered, upload.id) : this.sendFromUser(me, target, note, answered, upload.id)
       this.#stored(this.byUser(me), message, { id: upload.id, agent: null, user: me, name: upload.name, size: upload.size, bytes: upload.bytes })
       return message
     })

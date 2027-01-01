@@ -69,7 +69,7 @@ const days = computed(() => {
 </script>
 
 <template>
-  <PaneHeader top :title="t('common.page.log')" :subtitle="t('log.subtitle')" />
+  <PaneHeader top :title="t('common.page.log')" :subtitle="t('log.subtitle')" :back="{ to: '/me', label: t('common.back.account') }" />
   <div class="pane-body paper pad" tabindex="0" role="region" :aria-label="t('log.content')">
     <div class="column broad">
       <form class="card" :aria-label="t('log.filters')" @submit.prevent>

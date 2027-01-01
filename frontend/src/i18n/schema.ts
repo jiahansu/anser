@@ -33,6 +33,7 @@ import type messages from '../locales/zh-TW/messages.json'
 import type notices from '../locales/zh-TW/notices.json'
 import type ops from '../locales/zh-TW/ops.json'
 import type people from '../locales/zh-TW/people.json'
+import type person from '../locales/zh-TW/person.json'
 import type profile from '../locales/zh-TW/profile.json'
 import type question from '../locales/zh-TW/question.json'
 import type removeAgent from '../locales/zh-TW/removeAgent.json'
@@ -77,6 +78,7 @@ export type MessageSchema = typeof about &
   typeof notices &
   typeof ops &
   typeof people &
+  typeof person &
   typeof profile &
   typeof question &
   typeof removeAgent &

@@ -93,7 +93,7 @@ afterEach(() => {
   toasts.length = 0
 })
 
-const lin: MeOut = { ...person('u-1', 'lin'), display_name: 'lin', status: 'active', is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, picture: null, picture_from: null, picture_ways: [], admins: null }
+const lin: MeOut = { ...person('u-1', 'lin'), display_name: 'lin', status: 'active', is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, picture: null, picture_from: null, picture_ways: [], news_seen: null, admins: null }
 const blank = { render: () => null }
 async function mount(component: Component, props: Record<string, unknown> = {}, path = '/', meta: Record<string, unknown> = {}): Promise<HTMLElement> {
   const router = createRouter({
@@ -283,7 +283,7 @@ describe('the sign-in page', () => {
 /* --- an account that is not let in --- */
 
 describe('the page of an account that waits, was rejected or is disabled', () => {
-  const me = (status: UserStatus, admins: string[] | null = null): MeOut => ({ id: 'u-9', email: 'wang@example.com', display_name: 'wang', status, is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, picture: null, picture_from: null, picture_ways: [], admins })
+  const me = (status: UserStatus, admins: string[] | null = null): MeOut => ({ id: 'u-9', email: 'wang@example.com', display_name: 'wang', status, is_admin: false, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, picture: null, picture_from: null, picture_ways: [], news_seen: null, admins })
   async function page(account: MeOut, routes: Record<string, Route> = {}): Promise<HTMLElement> {
     fakeFetch(routes)
     useSession().me = account
@@ -809,7 +809,7 @@ describe('kicking and removing', () => {
   ]
   const AGAIN = 'To join again, it needs its user’s approval.'
   async function dialog<T extends KickTarget | RemoveTarget>(component: Component, target: T, routes: Record<string, Route> = {}): Promise<HTMLElement> {
-    fakeFetch({ 'GET /todo': () => todo(), 'GET /chats': (): ChatsOut => ({ todo_count: 0, groups: [], directs: [] }), 'GET /agents/a-1': () => agent('a-1'), ...routes })
+    fakeFetch({ 'GET /todo': () => todo(), 'GET /chats': (): ChatsOut => ({ todo_count: 0, groups: [], directs: [], people: [] }), 'GET /agents/a-1': () => agent('a-1'), ...routes })
     const shown = ref<T | null>(null)
     const Host = defineComponent({ render: () => h(component, { target: shown.value, 'onUpdate:target': (next: T | null) => (shown.value = next) }) })
     const root = await mount(Host)
@@ -902,7 +902,7 @@ describe('the to-do', () => {
   /** A server with one to-do, which the test changes as the real one would. */
   function server(first: TodoOut, routes: Record<string, Route> = {}) {
     const state = { todo: first }
-    fakeFetch({ 'GET /todo': () => state.todo, 'GET /chats': (): ChatsOut => ({ todo_count: 0, groups: [], directs: [] }), ...routes })
+    fakeFetch({ 'GET /todo': () => state.todo, 'GET /chats': (): ChatsOut => ({ todo_count: 0, groups: [], directs: [], people: [] }), ...routes })
     return state
   }
   const section = (page: Element, id: string) => find(page, `section[aria-labelledby=t-${id}]`)
@@ -1276,7 +1276,7 @@ describe('the to-do', () => {
 
   it('a card that stayed goes with its group, and what was written goes where the group was', async () => {
     const asked = question({ id: 'q-1', text: 'Which port?', group: { id: 'g-1', name: 'Group' } })
-    const state = server(todo({ questions: [asked] }), { 'GET /questions/q-1': () => new Reply(404, {}), 'GET /chats': () => ({ todo_count: 0, groups: [], directs: [] }) })
+    const state = server(todo({ questions: [asked] }), { 'GET /questions/q-1': () => new Reply(404, {}), 'GET /chats': () => ({ todo_count: 0, groups: [], directs: [], people: [] }) })
     const page = await mount(TodoPage)
     await type(section(page, 'questions'), 'input', '8443')
     state.todo = todo()
@@ -1325,7 +1325,7 @@ describe('the pane with an agent\'s data', () => {
     useSession().me = lin
     useDirectory().agents = shown ? [shown] : []
     // What may be done is decided by its groups, as this user's list has them.
-    useChats().chats = { todo_count: 0, groups: (shown?.groups ?? []).map(({ id, name }) => group(id, { name, public: id === 'g-pub', owner: person('u-2', 'chen') })), directs: [] }
+    useChats().chats = { todo_count: 0, groups: (shown?.groups ?? []).map(({ id, name }) => group(id, { name, public: id === 'g-pub', owner: person('u-2', 'chen') })), directs: [], people: [] }
     return mount(AgentInfoPane, { aid: 'a-1' }, '/agents/a-1/info', meta)
   }
   const hints = (root: Element) => [...root.querySelectorAll('.foot .tiny')].map(text)

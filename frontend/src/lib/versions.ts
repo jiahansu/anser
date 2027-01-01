@@ -28,4 +28,14 @@ export const VERSIONS: [Release, ...Release[]] = [
     notes: ['about.v1_0_0.agents', 'about.v1_0_0.questions', 'about.v1_0_0.groups', 'about.v1_0_0.messages', 'about.v1_0_0.signIn'],
   },
 ]
+
+/** Is `one` a later version than `other`? Both three numbers, as in `1.3.0`. */
+export function isLater(one: string, other: string): boolean {
+  const [a, b] = [one, other].map((version) => version.split('.').map(Number)) as [number[], number[]]
+  const at = a.findIndex((number, n) => number !== b[n])
+  return at >= 0 && a[at]! > b[at]!
+}
+/** Every version after that one, newest first. */
+export const since = (version: string): Release[] => VERSIONS.filter((release) => isLater(release.version, version))
+
 export const SOURCE = 'https://github.com/jiahansu/anser'

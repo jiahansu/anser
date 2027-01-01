@@ -22,6 +22,7 @@ import type { Cut } from '../lib/cutting.ts'
 import { isCalled, listTime, todoPreview } from '../lib/format.ts'
 import { OWN, wearing } from '../lib/groupLook.ts'
 import { useKeptFocus } from '../lib/held.ts'
+import { usePeople } from '../lib/people.ts'
 import { toast } from '../lib/toast.ts'
 import { useChats } from '../stores/chats.ts'
 import { useDirectory } from '../stores/directory.ts'
@@ -40,9 +41,17 @@ const agents = computed(() => {
   const shown = new Set(entries.value.map((entry) => entry.key))
   return (directory.agents ?? []).filter((agent) => isCalled(agent, needle.value) && !shown.has(`d:${agent.id}`))
 })
+const named = usePeople(() => needle.value)
+const people = computed(() => {
+  const shown = new Set(entries.value.map((entry) => entry.key))
+  return needle.value ? named.value.filter((person) => !shown.has(`p:${person.id}`)) : []
+})
 const rows = ref<HTMLElement>()
 useKeptFocus(rows)
-const current = computed(() => (route.params.gid ? `g:${route.params.gid}` : route.params.aid ? `d:${route.params.aid}` : ''))
+const current = computed(() => {
+  const { gid, aid, uid } = route.params
+  return gid ? `g:${gid}` : aid ? `d:${aid}` : uid ? `p:${uid}` : ''
+})
 const todoTime = computed(() => {
   const todo = chats.todo
   const times = [...(todo?.joins.map((join) => join.requested_at) ?? []), ...(todo?.invites.map((invite) => invite.requested_at) ?? []), ...(todo?.questions.map((q) => q.created_at) ?? [])]
@@ -50,7 +59,9 @@ const todoTime = computed(() => {
 })
 
 function onQuery(): void {
-  if (needle.value && !directory.agents) void directory.loadAgents().catch(() => {})
+  if (!needle.value) return
+  if (!directory.agents) void directory.loadAgents().catch(() => {})
+  if (!directory.people) void directory.loadPeople().catch(() => {})
 }
 function search(): void {
   if (query.value.trim()) void router.push({ name: 'search', query: { q: query.value.trim() } })
@@ -157,6 +168,7 @@ const openCreated = () => router.push(`/g/${created}`)
         <RouterLink v-slot="{ href, navigate }" :to="entry.to" custom>
           <a :href="href" class="entry" :aria-current="entry.key === current ? 'page' : undefined" @click="navigate">
             <AppAvatar v-if="entry.brand" :brand="entry.brand" />
+            <AppAvatar v-else-if="entry.person" :user="entry.person" />
             <AppAvatar v-else :group="entry.look!" />
             <span class="lines">
               <span class="line"
@@ -171,6 +183,14 @@ const openCreated = () => router.push(`/g/${created}`)
               </span>
             </span>
           </a>
+        </RouterLink>
+      </li>
+      <li v-for="person in people" :key="person.id">
+        <RouterLink :to="`/p/${person.id}`" class="entry">
+          <AppAvatar :user="person" />
+          <span class="lines"
+            ><strong class="clip">{{ person.name }}</strong><span class="small sub clip">{{ person.email }}</span></span
+          >
         </RouterLink>
       </li>
       <li v-for="agent in agents" :key="agent.id">

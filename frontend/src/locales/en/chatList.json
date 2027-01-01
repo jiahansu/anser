@@ -7,7 +7,7 @@
       "hint": "At first only you can see it. Then invite others."
     },
     "search": {
-      "label": "Search groups, agents, messages",
+      "label": "Search names or messages",
       "inMessages": "Search messages for “{query}”"
     },
     "failed": "Could not load the chat list: {error}",

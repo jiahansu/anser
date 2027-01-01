@@ -615,6 +615,8 @@ export interface MemberOut extends AgentOut {
 /** Somebody who is in a group. */
 export interface PersonOut extends UserRef {
   is_owner: boolean
+  /** The caller can write to them in private: not to oneself, and not to whoever never signed in. */
+  writable: boolean
   since: string
 }
 

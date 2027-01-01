@@ -29,6 +29,7 @@
     },
     "home": {
       "chats": "Pick a chat from the list, or create a new group.",
+      "people": "Pick a person to write to in private.",
       "agents": "Pick an agent from the list to see its messages in the groups you can see.",
       "account": "Pick an item from the menu."
     },

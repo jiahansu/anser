@@ -5,6 +5,7 @@ import type { MessageOut } from '../api/types.ts'
 import { t } from '../i18n/index.ts'
 import { scrollInPane } from '../lib/a11y.ts'
 import { useNow } from '../lib/clock.ts'
+import { dialogs } from '../lib/dialogs.ts'
 import { answerable, copiedText, dayKey, dayLabel } from '../lib/format.ts'
 import { usePress } from '../lib/press.ts'
 import { useThreads, type ThreadKey } from '../stores/threads.ts'
@@ -23,6 +24,8 @@ const props = defineProps<{
   target?: string
   /** A reply can be sent from here. */
   writable?: boolean
+  /** Up to which message the other person of a private chat has read it. */
+  readUpTo?: string | null
 }>()
 const emit = defineEmits<{ seen: [message: MessageOut]; reply: [message: MessageOut] }>()
 
@@ -193,11 +196,13 @@ async function toEnd(): Promise<void> {
   scrollDown()
 }
 
-/** The newest message counts as read only when it is really in view. */
+/** The newest message counts as read only when it is really in view, and nothing lies over it. */
 function report(): void {
   const newest = state.value.items.at(-1)
-  if (newest && !windowed.value && atEnd.value && document.visibilityState === 'visible' && scroller.value?.getClientRects().length) emit('seen', newest)
+  if (newest && !dialogs.value && !windowed.value && atEnd.value && document.visibilityState === 'visible' && scroller.value?.getClientRects().length) emit('seen', newest)
 }
+
+watch(dialogs, report)
 
 /** Covered it measures 0, and is nowhere. */
 const nearEnd = (box: HTMLElement) => box.clientHeight > 0 && box.scrollHeight - box.scrollTop - box.clientHeight < 48
@@ -394,7 +399,7 @@ defineExpose({ toEnd })
         <template v-for="{ message, day, menu: has } in rows" :key="message.id">
           <div v-if="day" class="chip day">{{ day }}</div>
           <div class="item" :data-id="message.id" :class="{ found: message.id === (original || target) }" tabindex="-1">
-            <MessageBubble :message="message" :context="context" :lead="lead" :menu="has" :opened="menu?.of === message.id" :stop="message.id === stop" :selecting="message.id === selecting" @original="toOriginal" />
+            <MessageBubble :message="message" :context="context" :lead="lead" :menu="has" :opened="menu?.of === message.id" :stop="message.id === stop" :selecting="message.id === selecting" :read="message.mine && !!readUpTo && message.id <= readUpTo" @original="toOriginal" />
           </div>
         </template>
         <!-- Both ways on from a window, in the flow: a floating button would lie on top of the other one. -->

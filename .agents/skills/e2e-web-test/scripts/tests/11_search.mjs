@@ -67,7 +67,7 @@ export default {
       name: "The box above the chats filters the list as one types and offers to search the messages",
       async fn(page) {
         await signInAs(page, ana, "/chats");
-        const box = list(page).getByRole("searchbox", { name: "搜尋群組、agent 或訊息" });
+        const box = list(page).getByRole("searchbox", { name: "搜尋名稱或訊息" });
         await box.fill("alpha team");
         await expect(list(page).locator(`a[href="/g/${alpha.id}"]`)).toBeVisible();
         await expect(list(page).locator(`a[href="/g/${omega.id}"]`)).toHaveCount(0);

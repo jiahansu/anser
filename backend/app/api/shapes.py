@@ -344,6 +344,7 @@ class MemberOut(AgentOut):
 
 class PersonOut(UserRef):
     is_owner: bool
+    writable: bool
     since: datetime
 
 
@@ -843,7 +844,7 @@ class Activity:
             **self._fields(view),
             members=await members(session, group.id, viewer),
             announcement=await one_message(session, held, viewer) if held and held.body else None,
-            people=None if people is None else [_person(one) for one in people],
+            people=None if people is None else [_person(one, viewer) for one in people],
             guests=guests,
             invited=await _invited(session, group) if owns else None,
         )
@@ -877,8 +878,9 @@ async def _invited(session: AsyncSession, group: Group) -> list[InvitationOut]:
     return [InvitationOut.model_validate(row, from_attributes=True) for row in await group_people.invited(session, group)]
 
 
-def _person(view: group_people.PersonView) -> PersonOut:
-    return PersonOut(**user_ref(view.user).model_dump(), is_owner=view.is_owner, since=view.since)
+def _person(view: group_people.PersonView, viewer: User) -> PersonOut:
+    writable = access.can_write_to(access.Person(viewer.id), view.user)
+    return PersonOut(**user_ref(view.user).model_dump(), is_owner=view.is_owner, writable=writable, since=view.since)
 
 
 async def activity(session: AsyncSession, viewer: User, deleted: Group | None = None) -> Activity:

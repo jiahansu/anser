@@ -128,7 +128,7 @@ test('the chat list counts what is unread, one message or several, and what wait
 
 test('a group is created by its name, and a name that is taken is only a warning', async ({ page, narrow }) => {
   await page.goto('/chats')
-  await list(page).getByRole('searchbox', { name: 'Search groups, agents, messages' }).fill('refunds')
+  await list(page).getByRole('searchbox', { name: 'Search names or messages' }).fill('refunds')
   await expect(list(page).getByRole('button', { name: 'Search messages for “refunds”' })).toBeVisible()
   await list(page).getByRole('searchbox').fill('')
   await list(page).getByRole('button', { name: 'Create a group' }).click()
