@@ -68,7 +68,7 @@
       "rejectAria": "拒絕 {name} 帶進 agent",
       "progress": "{all} 個裡加入了 {come} 個，還剩 {left}。",
       "none": "還沒有加入，還剩 {left}。",
-      "paste": "按「複製」，貼到那個對話，它就會加入。",
+      "paste": "{name} 會傳給那個對話；傳不到時，按「複製」貼過去。",
       "line": "給「{name}」的那一行",
       "terminals": "新的終端機問你權限時，請你自己回答。{name} 會告訴你怎麼打開它們。",
       "withdraw": "收回",

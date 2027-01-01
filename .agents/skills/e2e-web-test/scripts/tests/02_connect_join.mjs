@@ -834,7 +834,7 @@ export default {
         await one.getByRole("button", { name: `同意 ${asker.name} 帶進 agent` }).click();
 
         const agreed = main(page).locator('section[aria-labelledby="t-invites"] .item');
-        await expect(agreed).toContainText("按「複製」，貼到那個對話，它就會加入。");
+        await expect(agreed).toContainText(`${asker.name} 會傳給那個對話；傳不到時，按「複製」貼過去。`);
         await expect(agreed.getByRole("button", { name: /^複製/ })).toHaveCount(1);
         await agreed.getByRole("button", { name: `複製給「${open}」的那一行` }).click();
         await expect(agreed.getByRole("button", { name: `已複製給「${open}」的那一行` })).toBeVisible();

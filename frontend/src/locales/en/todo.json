@@ -68,7 +68,7 @@
       "rejectAria": "Reject the request of {name} to bring in agents",
       "progress": "{come} of {all} have joined, {left} left.",
       "none": "None has joined yet, {left} left.",
-      "paste": "Tap “Copy” and paste it into that session. Then it joins.",
+      "paste": "{name} sends it to that session. If it cannot, tap “Copy” and paste it there.",
       "line": "the line for “{name}”",
       "terminals": "When a new terminal asks for a permission, answer it yourself. {name} tells you how to open them.",
       "withdraw": "Take back",

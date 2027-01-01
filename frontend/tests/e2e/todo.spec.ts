@@ -294,7 +294,7 @@ test.describe('an agent that wants to bring in others', () => {
     await expect(item.getByRole('button')).toHaveText(['拒絕', '同意'])
     await item.getByRole('button', { name: /^同意/ }).click()
     const agreed = coming(page).locator('.item')
-    await expect(agreed).toContainText('按「複製」，貼到那個對話，它就會加入。')
+    await expect(agreed).toContainText('codex-測試 會傳給那個對話；傳不到時，按「複製」貼過去。')
     await expect(agreed.getByRole('button')).toHaveText(['複製', '複製', '收回'])
     await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text: string) => void (document.title = text) } }))
     await agreed.getByRole('button', { name: '複製給「周邊」的那一行' }).click()

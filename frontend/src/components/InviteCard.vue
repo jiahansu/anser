@@ -70,7 +70,7 @@ const end = computed(() => {
     </template>
     <template v-else-if="agreed">
       <p class="state">{{ come ? t('todo.invites.progress', { come, all: invite.invited.length, left }) : t('todo.invites.none', { left }) }}</p>
-      <p v-if="waits(true)" class="small">{{ t('todo.invites.paste') }}</p>
+      <p v-if="waits(true)" class="small">{{ t('todo.invites.paste', { name: agent }) }}</p>
       <p v-if="waits(false)" class="small">{{ t('todo.invites.terminals', { name: agent }) }}</p>
       <button type="button" class="btn" :disabled="busy" :aria-label="t('todo.invites.withdrawAria', { name: agent })" @click="$emit('withdraw')">{{ t('todo.invites.withdraw') }}</button>
     </template>
