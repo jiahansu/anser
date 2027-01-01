@@ -75,6 +75,7 @@ async def post(
     file_id: UUID | None = None,
     reply_to_id: UUID | None = None,
     client_msg_id: str | None = None,
+    mentions: list[dict[str, Any]] | None = None,
 ) -> Message:
     """This transaction must hold the locks of the group and of all recipients."""
     message = Message(
@@ -98,6 +99,7 @@ async def post(
         file_id=file_id,
         reply_to_id=reply_to_id,
         client_msg_id=client_msg_id,
+        mentions=mentions,
     )
     session.add(message)
     await session.flush()

@@ -7,6 +7,7 @@ files by `with_files`.
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func, select, update
@@ -41,6 +42,7 @@ from app.services import (
     inbox,
     leads,
     limits,
+    mentions,
     oplog,
     people,
     post,
@@ -87,6 +89,7 @@ class Letter:
     client_msg_id: str | None = None
     file_id: UUID | None = None  # of kind `file`: the row in `files`
     reply_to_id: UUID | None = None
+    mentions: list[dict[str, Any]] | None = None  # `mentions.named`
 
 
 async def send_by_agent(
@@ -238,9 +241,11 @@ async def send_by_user(
     *,
     to_agent: str | None = None,
     reply_to: UUID | None = None,
+    names: Sequence[str] = (),
 ) -> Message:
     letter = Letter(MessageKind.MESSAGE, checks.text(text))
-    return (await send_letters_by_user(session, user_id, group_ref, [letter], to_agent=to_agent, reply_to=reply_to))[0]
+    sent = await send_letters_by_user(session, user_id, group_ref, [letter], to_agent=to_agent, reply_to=reply_to, names=names)
+    return sent[0]
 
 
 async def send_letters_by_user(
@@ -251,9 +256,10 @@ async def send_letters_by_user(
     *,
     to_agent: str | None = None,
     reply_to: UUID | None = None,
+    names: Sequence[str] = (),
 ) -> list[Message]:
     """To the whole group, or to one agent inside it. Works while the group is paused, but does not resume it. `reply_to`: the
-    message that the first of them answers."""
+    message that the first of them answers. `names`: ids of those whom its text calls by name."""
     viewer = access.Person(user_id)
     group = await access.lock_group(session, viewer, (await access.find_group(session, viewer, group_ref)).id)
     letters = _answering(letters, await replies.answered(session, reply_to, Message.group_id == group.id))
@@ -265,6 +271,10 @@ async def send_letters_by_user(
         chosen = next((m for m in members.values() if m.public_id == wanted), None)
         if chosen is None:
             raise DomainError(Code.TARGET_NOT_FOUND, "This agent is not in the group.")
+    if names:
+        called = {member.public_id: member.name for member in members.values()}
+        first = replace(letters[0], mentions=await mentions.named(session, group, called, letters[0].text, names))
+        letters = [first, *letters[1:]]
     agents = await lock_agents(session, [chosen.agent_id] if chosen else members)
     to = Target(chosen.name, agent_id=chosen.agent_id) if chosen else None
     sender = post.from_user(user)
@@ -563,6 +573,7 @@ async def _post(
         file_id=letter.file_id,
         reply_to_id=letter.reply_to_id,
         client_msg_id=letter.client_msg_id,
+        mentions=letter.mentions,
     )
 
 

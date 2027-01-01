@@ -1,0 +1,15 @@
+[
+  ["Ann", "@Ann please look", "«@Ann» please look"],
+  ["Ann", "請@Ann看一下", "請«@Ann»看一下"],
+  ["Ann", "(@Ann) and @Ann, then @Ann.", "(«@Ann») and «@Ann», then «@Ann»."],
+  ["Ann", "@Annabel and @Ann2 are others, @Ann_3 too", "@Annabel and @Ann2 are others, @Ann_3 too"],
+  ["Ann", "ann@Ann.example is an address", "ann@Ann.example is an address"],
+  ["Ann", "@ann is not how the name is written", "@ann is not how the name is written"],
+  ["Ann", "@@Ann@Ann", "@«@Ann»@Ann"],
+  ["陳怡君", "@陳怡君和@陳怡君2", "«@陳怡君»和«@陳怡君»2"],
+  ["Ann's web", "@Ann's web, @Ann's website", "«@Ann's web», @Ann's website"],
+  ["*fast* `one`", "ask @*fast* `one` first", "ask «@*fast* `one`» first"],
+  ["小組 👨‍💻", "@小組 👨‍💻你好", "«@小組 👨‍💻»你好"],
+  ["@Ann", "@@Ann look", "«@@Ann» look"],
+  ["Ünal", "@Ünal @Ünals", "«@Ünal» @Ünals"]
+]

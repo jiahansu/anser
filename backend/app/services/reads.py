@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import Code, DomainError
 from app.events import HintType, send_hint
-from app.models import Agent, Group, Message, MessageKind, PersonChat, UserRead
+from app.models import ActorType, Agent, Group, Message, MessageKind, PersonChat, UserRead
 from app.services import access
 
 
@@ -60,6 +60,30 @@ async def start_anew(session: AsyncSession, user_id: UUID, group: Group) -> None
     newest = await session.scalar(select(Message.id).where(Message.group_id == group.id).order_by(Message.id.desc()).limit(1))
     if newest:
         await mark(session, user_id, newest, group=group)
+
+
+async def mentions(session: AsyncSession, user_id: UUID) -> dict[UUID, UUID]:
+    """By the id of the group: the newest message that calls this user by name and that they have not read. Only of groups
+    that they see now."""
+    newest = (
+        select(Message.id)
+        .where(
+            Message.group_id == Group.id,
+            Message.mentions.is_not(None),
+            Message.mentions.contains([{"type": ActorType.USER, "id": str(user_id)}]),
+            Message.id > func.coalesce(UserRead.last_read_id, user_id),
+            Message.sender_user_id.is_distinct_from(user_id),
+        )
+        .order_by(Message.id.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    query = (
+        select(Group.id, newest)
+        .outerjoin(UserRead, (UserRead.user_id == user_id) & (UserRead.group_id == Group.id))
+        .where(Group.deleted_at.is_(None), access.sees_group(access.Person(user_id)))
+    )
+    return {group: message for group, message in await session.execute(query) if message}
 
 
 async def unread_counts(session: AsyncSession, user_id: UUID) -> dict[UUID, int]:

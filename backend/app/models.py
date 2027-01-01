@@ -623,6 +623,8 @@ class Message(Uuid7Mixin, CreatedMixin, Base):
         Index("uq_messages_file_id", "file_id", unique=True, postgresql_where=text("file_id IS NOT NULL")),
         CheckConstraint("(kind = 'file') = (file_id IS NOT NULL)", name="file_has_row"),
         Index("ix_messages_announcement", "group_id", "id", postgresql_where=text("kind = 'announcement'")),
+        # What calls somebody by name: read for "somebody mentioned you" alone.
+        Index("ix_messages_mentions", "group_id", "id", postgresql_where=text("mentions IS NOT NULL")),
         Index("ix_messages_body_trgm", "body", postgresql_using="gin", postgresql_ops={"body": "gin_trgm_ops"}),
     )
 
@@ -649,6 +651,8 @@ class Message(Uuid7Mixin, CreatedMixin, Base):
     # The message of the same conversation that it answers (services/replies.py).
     reply_to_id: Mapped[UUID | None] = mapped_column(ForeignKey("messages.id"))
     client_msg_id: Mapped[str | None]
+    # Who is called by name in it (services/mentions.py).
+    mentions: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
 
 
 class Delivery(CreatedMixin, Base):

@@ -260,6 +260,14 @@ class QuotedOut(BaseModel):
     file: FileName | None
 
 
+class Mention(BaseModel):
+    """Called by name in the text, as they were called then: each `@name` of it in its order."""
+
+    type: str
+    id: str
+    name: str
+
+
 class MessageOut(BaseModel):
     id: UUID
     group: GroupRef | None
@@ -275,6 +283,7 @@ class MessageOut(BaseModel):
     question: QuestionOut | None
     file: FileOut | None
     reply_to: QuotedOut | None
+    mentions: list[Mention]
 
 
 class MessagePage(Listing[MessageOut]):
@@ -302,6 +311,8 @@ class GroupOut(BaseModel):
     lead_offline: bool
     last_message: MessageOut | None
     unread: int
+    # The newest message that calls the reader by name and that they have not read.
+    mentioned: MessageOut | None
     deleted: bool
 
 
@@ -623,6 +634,8 @@ def _message(view: MessageView, viewer: User, people: dict[UUID, User], worn: Lo
         question=_question_of(view, group, viewer, people, worn),
         file=_file(view, viewer, people),
         reply_to=_quoted(view.reply_to, viewer, people, worn) if view.reply_to else None,
+        # Nobody's address: agents have use for it, the page has none.
+        mentions=[Mention(type=one["type"], id=one["id"], name=one["name"]) for one in m.mentions or []],
     )
 
 
@@ -863,6 +876,7 @@ class Activity:
 
     last: dict[UUID, MessageOut]  # by the id of the group, of the agent or of the other person
     unread: dict[UUID, int]
+    mentioned: dict[UUID, MessageOut]  # by the id of the group
     chats: list[UUID]  # agents with a private chat, the newest first
     people: list[UUID]  # the same of people
 
@@ -913,6 +927,7 @@ class Activity:
             "lead_offline": view.lead_offline,
             "last_message": self.last.get(g.id),
             "unread": self.unread.get(g.id, 0),
+            "mentioned": self.mentioned.get(g.id),
             "deleted": g.deleted_at is not None,
         }
 
@@ -932,7 +947,8 @@ async def activity(session: AsyncSession, viewer: User, deleted: Group | None = 
     newest = found.groups | found.agents | found.people
     if deleted is not None and (last := (await history.group_page(session, deleted.id, limit=1)).items):
         newest[deleted.id] = last[0].message.id
-    views = await history.views(session, list(newest.values()))
+    mentioned = await reads.mentions(session, viewer.id)
+    views = await history.views(session, [*{*newest.values(), *mentioned.values()}])
     shown = dict(zip(views, await messages(session, list(views.values()), viewer), strict=True))
 
     def newest_first(chats: dict[UUID, UUID]) -> list[UUID]:
@@ -942,6 +958,7 @@ async def activity(session: AsyncSession, viewer: User, deleted: Group | None = 
     return Activity(
         last={place: shown[message_id] for place, message_id in newest.items()},
         unread=await reads.unread_counts(session, viewer.id),
+        mentioned={place: shown[message_id] for place, message_id in mentioned.items()},
         chats=newest_first(found.agents),
         people=newest_first(found.people),
     )

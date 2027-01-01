@@ -175,7 +175,7 @@ def inbox_message(item: Item, reader: Caller) -> Body:
         | group
         | {"from": _speaks(item.sender), "sent_at": item.created_at}
         | _some(again=item.again, question_id=item.question_id, your_question=item.question_text, fields=item.fields)
-        | _some(reply_to=item.reply_to)
+        | _some(mentions=item.mentions, reply_to=item.reply_to)
         | _some(
             note=forms.NOTE
             if item.answers
@@ -208,7 +208,7 @@ def old_message(entry: Entry, reader: Caller) -> Body:
         | {"from": _speaks(sender), "sent_at": message.created_at}
         | _some(from_you=mine, question_id=view.question.public_id if view.question else None)
         | (entry.became or {})
-        | _some(reply_to=entry.reply_to)
+        | _some(mentions=entry.mentions, reply_to=entry.reply_to)
         | _some(
             fields=core_texts.fields(message.event),
             note=None if mine else _note(message.kind, sender, reader, file=file, served=reader.public),

@@ -36,7 +36,7 @@ from app.models import (
     User,
     UserStatus,
 )
-from app.services import access, checks, file_facts, forms, groups, identity, inbox, leads, names, people, replies
+from app.services import access, checks, file_facts, forms, groups, identity, inbox, leads, mentions, names, people, replies
 from app.services.origin import Origin, origin_of, target_of
 
 MAX_PAGE = 200
@@ -91,12 +91,14 @@ class Page(NamedTuple):
 
 class Entry(NamedTuple):
     """`inbox_no`: the message still waits in the reader's own inbox under this number: handle it once, and confirm it
-    with `last_seen` when all up to it are done. `became`: of a question (`_became`). `reply_to`: `replies.for_agent`."""
+    with `last_seen` when all up to it are done. `became`: of a question (`_became`). `reply_to`: `replies.for_agent`.
+    `mentions`: `mentions.for_agent`."""
 
     view: MessageView
     inbox_no: int | None
     became: dict[str, Any] | None = None
     reply_to: dict[str, Any] | None = None
+    mentions: list[str] | None = None
 
 
 class AgentPage(NamedTuple):
@@ -394,6 +396,7 @@ async def _for_agent(
     size = 0
     became: list[dict[str, Any] | None] = []
     answered: list[dict[str, Any] | None] = []
+    called: list[list[str] | None] = []
     reader = await session.get_one(Agent, agent_id)
     of = [view.reply_to for view in items if view.reply_to]
     known = [replies.Original(one.message, one.sender_agent, one.to_agent, one.file, one.question) for one in of]
@@ -404,6 +407,8 @@ async def _for_agent(
         state = _became(view.question, inbox.MAX_BYTES - around) if view.message.kind == MessageKind.QUESTION else None
         became.append(state)
         around += _json_size(state) if state else 0
+        called.append(mentions.for_agent(view.message, inbox.MAX_BYTES - around))
+        around += mentions.size_of(called[-1])
         quoted = None
         if view.reply_to:
             here = view.group.public_id if view.group else None
@@ -420,8 +425,8 @@ async def _for_agent(
         Delivery.state != DeliveryState.ACKED,
     )
     numbers = await _pairs(session, waiting) if items else {}
-    told = zip(items, became, answered, strict=False)
-    return AgentPage([Entry(v, numbers.get(v.message.id), state, quoted) for v, state, quoted in told], next_)
+    told = zip(items, became, answered, called, strict=False)
+    return AgentPage([Entry(v, numbers.get(v.message.id), *facts) for v, *facts in told], next_)
 
 
 def _became(question: Question | None, room: int) -> dict[str, Any] | None:

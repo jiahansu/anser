@@ -35,7 +35,19 @@ from app.models import (
     Question,
     User,
 )
-from app.services import access, announcements, checks, directory, file_facts, forms, invite_facts, leads, receipts, replies
+from app.services import (
+    access,
+    announcements,
+    checks,
+    directory,
+    file_facts,
+    forms,
+    invite_facts,
+    leads,
+    mentions,
+    receipts,
+    replies,
+)
 from app.services.access import LOUD_OFFERS
 from app.services.announcements import Announcement
 from app.services.origin import Origin, origin_of, target_of
@@ -93,6 +105,7 @@ class Item:
     file: dict[str, Any] | None = None  # of kind `file`: `file_facts.for_agents`; `text` is the sender's note
     saves_key: bool = False  # `texts.saves_key`; the key and the link are never in an item
     reply_to: dict[str, Any] | None = None  # `replies.for_agent`
+    mentions: list[str] | None = None  # `mentions.for_agent`
 
     stranger: bool = False  # from a person who is not its user, and the reader is a public session: any user may write to it
 
@@ -201,9 +214,8 @@ def cost(item: Item) -> int:
     if item.kind == MessageKind.ANNOUNCEMENT:
         said += len(texts.announcement_note(item.sender.is_your_user, standing=False))
     saving = SAVE_BYTES if item.saves_key else 0
-    return (
-        said + item.sender.size + around + data + file_cost(item.file) + saving + replies.size_of(item.reply_to) + WRAPPER_BYTES
-    )
+    beside = file_cost(item.file) + saving + replies.size_of(item.reply_to) + mentions.size_of(item.mentions)
+    return said + item.sender.size + around + data + beside + WRAPPER_BYTES
 
 
 def file_cost(facts: dict[str, Any] | None) -> int:
@@ -658,8 +670,9 @@ def _name_then(agent: Agent, message: Message, group: Group) -> str:
 
 
 def _replying(agent: Agent, row: Row[*_Found], item: Item, answered: dict[UUID, replies.Original]) -> Item:
-    """With what its message answers, as far as there is room beside it."""
+    """With whom its message calls by name and what it answers, as far as there is room beside it."""
     message = row[1]
+    item = replace(item, mentions=mentions.for_agent(message, MAX_BYTES - cost(item)))
     if message.reply_to_id is None:
         return item
     original = answered[message.reply_to_id]

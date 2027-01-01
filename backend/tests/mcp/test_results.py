@@ -14,7 +14,7 @@ from app import texts as core_texts
 from app.errors import DomainError
 from app.mcp_server import results, texts
 from app.models import ActorType, Agent, File, Message, Presence, User
-from app.services import checks, forms, inbox, key_file, replies, whereabouts
+from app.services import checks, forms, inbox, key_file, mentions, replies, whereabouts
 from app.services.announcements import Announcement
 from app.services.directory import MemberView
 from app.services.identity import Caller
@@ -69,9 +69,12 @@ def test_estimate_covers_the_rendered_message(sender: Origin, text: str) -> None
         item = _item(sender, text, kind)
         if sender is _SENDERS["stranger"]:
             item = replace(item, stranger=True)
+        # A person names up to so many with @.
+        called = [f"{'x' * 52}{n:02}@example.com" for n in range(mentions.MAX_MENTIONS)]
         for reader in (_ME, _STANDING):
-            rendered = results.size(results.inbox_message(item, reader)) + 1  # and the comma
-            assert rendered <= inbox.cost(item), (kind, rendered, inbox.cost(item))
+            for one in (item, replace(item, mentions=called)):
+                rendered = results.size(results.inbox_message(one, reader)) + 1  # and the comma
+                assert rendered <= inbox.cost(one), (kind, rendered, inbox.cost(one))
 
 
 def _saving(address: int, *, old: str | None = None) -> results.Body:

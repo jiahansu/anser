@@ -1,4 +1,4 @@
-"""private chats of two people, which news a person has seen, and what an agent wears
+"""private chats of two people, which news a person has seen, what an agent wears, and who is called by name
 
 The release before goes on beside it: it writes into the two other places alone.
 
@@ -10,6 +10,7 @@ from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
+from sqlalchemy.dialects import postgresql
 
 revision: str = "0015"
 down_revision: str | None = "0014"
@@ -71,8 +72,13 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("agent_id", name=op.f("pk_agent_pictures")),
     )
 
+    op.add_column("messages", sa.Column("mentions", postgresql.JSONB(), nullable=True))
+    op.create_index("ix_messages_mentions", "messages", ["group_id", "id"], postgresql_where=sa.text("mentions IS NOT NULL"))
+
 
 def downgrade() -> None:
+    op.drop_index("ix_messages_mentions", table_name="messages")
+    op.drop_column("messages", "mentions")
     op.drop_table("agent_pictures")
     for column in ("picture", "color", "icon"):
         op.drop_column("agents", column)

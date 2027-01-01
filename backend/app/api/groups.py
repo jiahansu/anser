@@ -3,6 +3,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Request, Response
+from pydantic import Field
 
 from app.api import shapes
 from app.api.http import AgentId, Body, GroupId, Me, Page, Route, Session, agent_ref, picture_answer, picture_sent
@@ -62,6 +63,8 @@ class NewMessage(Body):
     text: str
     to_agent_id: str | None = None
     reply_to: UUID | None = None
+    # Ids of agents and people that the text calls by name, in its order.
+    mentions: list[str] = Field(default_factory=list)
 
 
 class NewAnnouncement(Body):
@@ -76,6 +79,7 @@ class NewFiles(Body):
     text: str = ""
     to_agent_id: str | None = None
     reply_to: UUID | None = None
+    mentions: list[str] = Field(default_factory=list)
 
 
 class ReadUpTo(Body):
@@ -161,14 +165,16 @@ async def messages_of(me: Me, gid: GroupId, session: Session, at: Page) -> Messa
 
 @router.post("/groups/{gid}/messages", status_code=201)
 async def send(me: Me, gid: GroupId, body: NewMessage, session: Session) -> MessageOut:
-    message = await messages.send_by_user(session, me.id, gid, body.text, to_agent=body.to_agent_id, reply_to=body.reply_to)
+    message = await messages.send_by_user(
+        session, me.id, gid, body.text, to_agent=body.to_agent_id, reply_to=body.reply_to, names=body.mentions
+    )
     return await shapes.one_message(session, message, me)
 
 
 @router.post("/groups/{gid}/files", status_code=201)
 async def send_files(me: Me, gid: GroupId, body: NewFiles, session: Session) -> Listing[MessageOut]:
     sent = await attachments.send_to_group(
-        session, me, gid, body.file_ids, body.text, to_agent=body.to_agent_id, reply_to=body.reply_to
+        session, me, gid, body.file_ids, body.text, to_agent=body.to_agent_id, reply_to=body.reply_to, names=body.mentions
     )
     return await shapes.sent(session, sent, me)
 

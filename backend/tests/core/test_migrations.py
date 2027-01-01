@@ -43,7 +43,7 @@ INSTALLED: dict[str, str] = {
     "0012_second_identity.py": "94f46a4cd547dbd467ec4faf10c93e20761a80f6ecbcb8f5f8fc2e82f78f5cf8",
     "0013_agent_invites.py": "dbf5c2ab9e45ca5ddc191ba668620fcd065d5eb16ab5ae4784ceba47b8d1e2d6",
     "0014_user_pictures.py": "c609206e1b214f44aef969125a08cf6d663a528daf90fab1cfe8b022d9eac2d0",
-    "0015_person_chats.py": "ac2e950f49534e7217015827275c2607773990a534dd5ec79a83160866f84bd8",
+    "0015_person_chats.py": "84a9dbd2e0396248f81f343b67c2c2539e7cb4e57038ea0b10277f327db1b8ca",
 }
 
 type Migrate = Callable[..., subprocess.CompletedProcess[str]]

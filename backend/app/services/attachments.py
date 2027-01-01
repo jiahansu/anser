@@ -76,6 +76,7 @@ async def send_to_group(
     *,
     to_agent: str | None = None,
     reply_to: UUID | None = None,
+    names: Sequence[str] = (),
 ) -> list[Message]:
     """In the order they were posted. The same rules as `messages.send_by_user`."""
     group = await access.find_group(session, access.Person(user.id), group_ref, deleted_ok=True)
@@ -84,7 +85,9 @@ async def send_to_group(
         return message.group_id == group.id and to == (checks.ref(to_agent) if to_agent is not None else None)
 
     async def send(letters: Sequence[Letter]) -> list[Message]:
-        return await messages.send_letters_by_user(session, user.id, group_ref, letters, to_agent=to_agent, reply_to=reply_to)
+        return await messages.send_letters_by_user(
+            session, user.id, group_ref, letters, to_agent=to_agent, reply_to=reply_to, names=names
+        )
 
     return await _send(session, user, file_refs, text, send, same_place, reply_to)
 
