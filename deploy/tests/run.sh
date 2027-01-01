@@ -2935,7 +2935,9 @@ together() {
   # The folder of the other machine; then the time, on the page.
   machine2; mounts; outside > "$FAKE/outside.before"; HERE_DIR='anser/backups/here'
   has "the first look makes a backup" 'good: 000001_[0-9-]* at here' "$(tick_at "$(ago 10) 12:00")"
-  has "the page says where it lies" '備份和資料庫在同一個磁碟上' "$(at_page)"
+  out=$(at_page news); is "what is new stands over the page after an update" "[]" "$(json 'd["problems"]' <<< "$out")"
+  has "with the versions since" "^版本 $(grep -om1 "version: '[0-9.]*'" "$SRC/frontend/src/lib/versions.ts" | tr -dc 0-9.)( |\$)" "$(json 'd["news"]' <<< "$out")"
+  has "the page says where it lies" '備份和資料庫在同一個磁碟上' "$out"; is "closed once, it is gone" "[]" "$(at_page | json 'd["problems"]')"
   out=$(remote backup target nas /srv/nas/backup --yes); ran "the folder of the other machine" 0 $? "$out"; HERE_DIR=/srv/nas/backup; aged
   out=$(at_page 時間=02:15 'press 儲存' 'wait 已儲存'); is "the time, set on the page" "[]" "$(json 'd["problems"]' <<< "$out")"; has "" '一分鐘內生效' "$out"
   is "a minute before it: nothing" "" "$(day_at 9 02:14)"; has "the host has read it" "next $(ago 9) 02:15: every day, 5 kept" "$(remote status)"
