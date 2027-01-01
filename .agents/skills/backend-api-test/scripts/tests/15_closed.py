@@ -348,7 +348,7 @@ def t15_8() -> str:
 
 
 # Every code that the page words differently by a fact (frontend/src/i18n/errors.ts): the fact is there as a value.
-FACTS = {"field", "limit", "retry_after", "status", "answer", "answered_via"}
+FACTS = {"field", "limit", "retry_after", "status", "answer", "answered_via", "why"}
 
 
 def t15_9() -> str:

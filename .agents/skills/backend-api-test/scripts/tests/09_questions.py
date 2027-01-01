@@ -62,7 +62,7 @@ def t9_1() -> str:
     seen = of(ann(), qid)
     eq((seen["text"], seen["to"]["email"], seen["group"], seen["options"], seen["status"], seen["can_answer"]),
        ("9.1 Which branch shall I use?", ann().email, None, [], "open", True), "GET /questions of the asked person")  # fmt: skip
-    eq(seen["agent"], {"id": agent.id, "name": "asker", "brand": "claude-code"}, "who asks")
+    eq(seen["agent"], {"id": agent.id, "name": "asker", "brand": "claude-code", "look": None}, "who asks")
     expect(qid in [q["id"] for q in ann().get("/todo")["questions"]], "in her to-do")
     eq(of(bob(), qid), None, "nobody else is asked")
     message = next(m for m in ann().get(f"/agents/{agent.id}/direct")["items"] if m["kind"] == "question")

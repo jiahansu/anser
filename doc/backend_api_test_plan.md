@@ -549,13 +549,13 @@ to do with it. Every rule for every route, tool, hint and list: `backend/tests/a
 
 | § | Sub-item | Steps | Must be true |
 |---|---|---|---|
-| 19.1 | With whom | `GET /api/people?writable=true` with `limit`; `GET /api/people/{uid}`, `GET` and `POST /api/people/{uid}/direct`, `POST /api/people/{uid}/direct/files` for an account nobody signed in with, oneself, nobody | Who signed in once, not oneself; `person`, `disabled`, `read_up_to`; 404 `USER_NOT_FOUND` on each |
+| 19.1 | With whom | `GET /api/people?writable=true` with `limit`; `GET /api/people/{uid}`, `GET` and `POST /api/people/{uid}/direct`, `POST /api/people/{uid}/direct/files` for an account nobody signed in with, oneself, nobody | Who signed in once, not oneself; `person`, `disabled`, `read_up_to`; 404 `USER_NOT_FOUND` on each; 422 for what is no id |
 | 19.2 | A message | `POST /api/people/{uid}/direct`; `GET /api/chats` of both; `POST /api/people/{uid}/direct/read`; an answer with `reply_to`; `GET /api/people/{uid}/direct` with `limit`, `around`; search; no text, 7,501 characters; three pages with `GET /api/events` open | `message` with the other one's `person_id` for these two alone; 1 unread, which no GET moves; then `read_up_to` and `person` for its sender; the quote; `INVALID_INPUT`, `TOO_LONG` |
 | 19.3 | Nobody else | Bob and the administrator: both chats, `around` and `reply_to` with its id, lists, log, search; an agent of each of the two, there while both write once more: `check_messages`, `read_history`, what it received | Nothing of it anywhere; 404 `MESSAGE_NOT_FOUND` |
 | 19.4 | A file | `POST /api/people/{uid}/direct/files`; download, picture, play, delete by everybody; `get_file`; the log of all four | The other one downloads it; 404 `FILE_NOT_FOUND` for the others and the agents; 403 for the receiver, 204 for its sender, then 410; its sender reads all rows, the other one what she did herself, without the name |
 | 19.5 | New chats (only in a run of all items: they bring the accounts) | Bob begins 21; then one more message in the first | The 21st 429 `RATE_LIMITED` with `retry_after`; 201 |
 | 19.6 | What is new | `PUT /api/me/news`, later, earlier, in another form, without a session; another page open | `news_seen` of `GET /api/me` forwards only; `me`; 422 `INVALID_INPUT`; 401 |
-| 19.7 | A disabled account | Bob's is disabled, then enabled: Ann writes, reads, looks at the list; Cat asks for him | 403 `PERSON_DISABLED`, `disabled`, all of it still to be read, not in the list; 404 for Cat; then 201 |
+| 19.7 | A disabled account | Bob's is disabled, then enabled: Ann writes, reads, looks at the list; Cat, who has no chat with him, asks for him | 403 `PERSON_DISABLED`, `disabled`, all of it still to be read, not in the list; 404 for who has no chat with him; then 201 |
 
 ### 90 — Outage and restart (runs alone)
 

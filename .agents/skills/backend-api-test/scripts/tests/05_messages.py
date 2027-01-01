@@ -739,7 +739,7 @@ def t5_21() -> str:
     where = f"/groups/{gid}/messages"
     chats = lambda user: next(one for one in user.get("/chats")["groups"] if one["id"] == gid)  # noqa: E731
     me = bob().get("/me")["id"]
-    bob().do("POST", f"/groups/{gid}/read", {"message_id": web_message(bob(), bob().get(where)["items"][0]["text"])["id"]}, 204)
+    bob().do("POST", f"/groups/{gid}/read", {"message_id": bob().get(where)["items"][0]["id"]}, 204)
     eq(chats(bob())["mentioned"], None, "nobody called him yet")
 
     text = "5.21 @beta please check, @Bob Five knows more; @gamma is not meant"

@@ -266,7 +266,7 @@ def t12_6() -> str:
     talk()
     gid = group()["id"]
     chats = ann().get("/chats")
-    eq(set(chats), {"todo_count", "groups", "directs"}, "GET /chats")
+    eq(set(chats), {"todo_count", "groups", "directs", "people"}, "GET /chats")
     mine = next(g for g in chats["groups"] if g["id"] == gid)
     expect(
         mine["last_message"]["text"] and mine["last_message"]["group"]["id"] == gid and mine["member_count"] == 2,
@@ -1064,7 +1064,8 @@ def t12_24() -> str:
     one, other = mcp.member(ann(), gid, "wearer"), mcp.member(bob(), gid, "watcher", "codex")
     boss = hub.admin()
     one.ok("send_message", group=gid, to="all", text="before it wore anything")
-    mcp.drain(other)
+    for agent in (one, other):
+        mcp.drain(agent)
     at = f"/agents/{one.id}"
     eq(_worn(bob(), gid, one.id), [None] * 4, "nothing chosen: the mark of its CLI")
     good = _png(256, 256, (30, 160, 60))
@@ -1098,7 +1099,7 @@ def t12_24() -> str:
     ann().do("PATCH", at, {"icon": "rocket"}, 204)
     for agent in (one, other):
         expect(not agent.ok("check_messages").get("messages"), "no agent is told")
-        said = json.dumps([agent.ok("whoami"), agent.ok("group_info", group=gid)])
+        said = json.dumps([agent.ok("whoami").body, agent.ok("group_info", group=gid).body])
         expect("rocket" not in said and "look" not in said, "nor can read of it")
     return "PATCH /agents/{aid} {icon, color}, PUT /agents/{aid}/picture, GET /agents/{aid}/pictures/{name}: its user alone, seen with the agent, no agent told"
 

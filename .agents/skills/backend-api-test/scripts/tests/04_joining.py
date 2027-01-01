@@ -62,7 +62,7 @@ def t4_1() -> str:
     by_id, asked = ask(ann(), gid, "by-id")
     card = card_of(ann(), asked["approval_code"])
     eq((card["kind"], card["group"], card["new_group_name"]), ("join", {"id": gid, "name": name}, None), "the card")
-    eq(card["agent"], {"id": by_id.id, "name": "by-id", "brand": "claude-code"}, "who asks")
+    eq(card["agent"], {"id": by_id.id, "name": "by-id", "brand": "claude-code", "look": None}, "who asks")
     eq((card["approved_before"], card["duplicates"]), (False, 0), "what the hub knows")
     ann().do("POST", f"/joins/{card['id']}/approve", {"code": asked["approval_code"]}, 204)
     first = by_id.ok("check_messages")
@@ -972,7 +972,7 @@ def t4_26() -> str:
     dev = mcp.member(user, gid, "dev")
     mcp.drain(dev)
     card = wants(dev, user, gid, "tests", "docs")
-    ref = {"id": dev.id, "name": "dev", "brand": "claude-code"}
+    ref = {"id": dev.id, "name": "dev", "brand": "claude-code", "look": None}
     eq((card["agent"], card["group"], card["reason"], card["status"]), (ref, {"id": gid, "name": yard()["name"]}, WHY, "pending"), "the card")
     eq(card["invited"], [{"name": "tests", "agent_id": None}, {"name": "docs", "agent_id": None}], "whom it wants to bring in")
     wait_for(lambda: only_open_ones_count(user), "the card counts in the to-do")

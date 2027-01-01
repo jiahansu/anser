@@ -58,7 +58,7 @@ def t10_1() -> str:
     eq((detail()["lead"], detail()["lead_offline"]), (None, False), "no lead at first")
     ann().do("PATCH", f"/groups/{gid}", {"lead_agent_id": captain.id}, 204)
     now = detail()
-    eq(now["lead"], {"id": captain.id, "name": "captain", "brand": "codex"}, "GET /groups/{gid} names the lead")
+    eq(now["lead"], {"id": captain.id, "name": "captain", "brand": "codex", "look": None}, "GET /groups/{gid} names the lead")
     eq(
         {m["id"]: m["is_lead"] for m in now["members"]},
         {captain.id: True, mate.id: False, guest.id: False},

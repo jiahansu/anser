@@ -78,9 +78,10 @@ def t19_1() -> str:
     expect(cat().email in writable and ann().email not in writable, "a colleague can, oneself cannot")
     eq(len(ann().get("/people?writable=true&limit=1")["items"]), 1, "limit")
     eq(ann().get(f"/people/{cat().id}"), {"person": ann().get(f"/people?q={quote(cat().email)}")["items"][0], "disabled": False, "read_up_to": None}, "GET /people/{uid}")
-    for uid in (everybody[never], ann().id, "00000000-0000-7000-8000-000000000000", "nobody"):
+    for uid in (everybody[never], ann().id, "00000000-0000-7000-8000-000000000000"):
         for method, path, body in (("GET", "", None), ("GET", "/direct", None), ("POST", "/direct", {"text": "hello"}), ("POST", "/direct/files", {"file_ids": ["f-23456789"]})):
             ann().refused(method, f"/people/{uid}{path}", body, 404, "USER_NOT_FOUND")
+    eq(ann().refused("GET", "/people/nobody", None, 422, "INVALID_INPUT").get("field"), "uid", "what is no id")
     return "GET /people?writable=true: who has signed in once, not oneself; the others 404 on every route"
 
 
@@ -170,8 +171,9 @@ def t19_4() -> str:
 
 
 def t19_5() -> str:
-    """Bob has begun none yet. Only here: afterwards he can begin no more for an hour. The accounts are those of the other items."""
-    begun = [p["id"] for p in bob().get("/people?writable=true&limit=200")["items"]]
+    """Bob has begun none yet. Only here: afterwards he can begin no more for an hour. The accounts are those of the other items, without
+    Cat: in 19.7 she has no chat with him."""
+    begun = [p["id"] for p in bob().get("/people?writable=true&limit=200")["items"] if p["id"] != cat().id]
     expect(len(begun) > NEW_CHATS, f"more than {NEW_CHATS} accounts that signed in: {len(begun)}")
     for uid in begun[:NEW_CHATS]:
         bob().do("POST", f"/people/{uid}/direct", {"text": "19.5 hello"}, 201)
