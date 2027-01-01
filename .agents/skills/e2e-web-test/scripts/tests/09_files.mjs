@@ -322,12 +322,12 @@ export default {
         await one.getByRole("button", { name: `放大 ${shot.name}` }).click();
         await expect(dialog(page).getByRole("heading", { name: shot.name })).toBeVisible();
         await expect(dialog(page).getByRole("img", { name: shot.name })).toBeVisible();
-        // Larger than the window: also in its own size, to scroll.
+        // All of it in the window, then in its own size, to move.
         const large = dialog(page).getByRole("img", { name: shot.name });
-        await dialog(page).getByRole("button", { name: "原始大小" }).click();
+        await dialog(page).getByRole("button", { name: "放大", exact: true }).click();
         await eventually(async () => equal(Math.round((await large.boundingBox()).width), 2400, "the width of the picture in its own size"));
-        await dialog(page).getByRole("button", { name: "符合視窗" }).click();
-        await eventually(async () => assert((await large.boundingBox()).width < 1200, "fitted into the window again"));
+        await dialog(page).getByRole("button", { name: "縮小", exact: true }).click();
+        await eventually(async () => assert((await large.boundingBox()).width <= page.viewportSize().width, "fitted into the window again"));
         const [download] = await Promise.all([page.waitForEvent("download"), dialog(page).getByRole("link", { name: `下載 ${shot.name}` }).click()]);
         assert(fs.readFileSync(await download.path()).equals(shot.bytes) && download.suggestedFilename() === shot.name, "the download is the chosen file");
         await dialog(page).getByRole("button", { name: "關閉" }).click();

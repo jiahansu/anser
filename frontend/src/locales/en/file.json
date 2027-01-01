@@ -5,9 +5,7 @@
     "factsDeleted": "{size}, {note}, {when}",
     "picture": {
       "gif": "GIF",
-      "aria": "Enlarge {name}",
-      "actual": "Original size",
-      "fit": "Fit window"
+      "aria": "Enlarge {name}"
     },
     "play": {
       "aria": "Play {name}",

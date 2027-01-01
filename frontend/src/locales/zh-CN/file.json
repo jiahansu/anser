@@ -5,9 +5,7 @@
     "factsDeleted": "{size}，{note}，{when}",
     "picture": {
       "gif": "GIF",
-      "aria": "放大 {name}",
-      "actual": "原始大小",
-      "fit": "适合窗口"
+      "aria": "放大 {name}"
     },
     "play": {
       "aria": "播放 {name}",

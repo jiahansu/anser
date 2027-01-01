@@ -29,7 +29,7 @@
 - `src/components/NewsDialog.vue` — what an update brought, said once; `ReleaseNotes.vue` the versions, here and on `AboutPage`
 - `src/components/FilmPlayer.vue` — video of the help page: still, then YouTube's frame
 - `src/components/FileCard.vue` — shared file in a message: states, preview, player, download link, delete with confirm
-- `src/components/StillPicture.vue` — the one way a sent picture is drawn; `PictureDialog.vue` it large
+- `src/components/StillPicture.vue` — the one way a sent picture is drawn; `PictureDialog.vue` it over the whole window (`src/lib/viewing.ts`)
 - `src/components/MediaPlayer.vue` — the one way a sent video or sound is played
 - `src/components/AttachmentTray.vue` — attached files above the message box, progress of their upload
 - `src/components/KeyDialog.vue` — agent key, shown once

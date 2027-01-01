@@ -8,8 +8,8 @@ import IconButton from './IconButton.vue'
 
 const open = defineModel<boolean>('open', { required: true })
 /** `sticky`: only its own button closes it. `cross`: a cross at its top right does, beside what the slot `acts` holds; no "Close" in its foot. `firm`: as `cross`, and a press beside it does not
-    close it; the cross stays in view. `wide`: for a picture, always with the cross. */
-const props = defineProps<{ title: string; sticky?: boolean; wide?: boolean; cross?: boolean; firm?: boolean }>()
+    close it; the cross stays in view. `whole`: for a picture, the whole window and dark, always with the cross. */
+const props = defineProps<{ title: string; sticky?: boolean; whole?: boolean; cross?: boolean; firm?: boolean }>()
 /** Gone from the screen. Until then Ionic keeps the focus inside, so only now can it be sent somewhere else. */
 const emit = defineEmits<{ closed: [] }>()
 const body = ref<HTMLElement>()
@@ -45,9 +45,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <IonModal :is-open="open" :backdrop-dismiss="!sticky && !firm" :aria-label="title" class="dialog" :class="{ wide, firm }" @did-present="onShown" @did-dismiss="onClosed">
+  <IonModal :is-open="open" :backdrop-dismiss="!sticky && !firm" :aria-label="title" class="dialog" :class="{ whole, firm }" @did-present="onShown" @did-dismiss="onClosed">
     <div ref="body" class="dialog-body">
-      <div v-if="wide || cross || firm" class="dialog-head">
+      <div v-if="whole || cross || firm" class="dialog-head">
         <h2 tabindex="-1">{{ title }}</h2>
         <slot name="acts" />
         <IconButton class="plain" icon="close" :size="24" :label="t('common.action.close')" @click="open = false" />
@@ -71,9 +71,13 @@ ion-modal.dialog {
   --ion-backdrop-color: var(--navy);
   --box-shadow: 0 1.25rem 3rem rgb(19 41 75 / 0.35);
 }
-/* On a phone as wide as the window. */
-ion-modal.dialog.wide {
-  --width: min(60rem, max(100% - 2rem, min(100%, 40rem)));
+ion-modal.dialog.whole {
+  --width: 100%;
+  --height: 100%;
+  --max-height: 100%;
+  --border-radius: 0;
+  --background: var(--night);
+  --box-shadow: none;
 }
 /* One over another: Ionic would leave out what sets the upper one apart. */
 ion-modal.dialog.show-modal ~ ion-modal.dialog.modal-default {
@@ -103,11 +107,11 @@ ion-modal.dialog.show-modal ~ ion-modal.dialog.modal-default {
   align-items: start;
   gap: 0.75rem;
 }
-/* The cross, and what can be done with a picture, stay in view while it scrolls: this room is the head's. */
-:is(.wide, .firm) .dialog-body {
+/* The cross stays in view while it scrolls: this room is the head's. */
+.firm .dialog-body {
   padding-top: 0;
 }
-:is(.wide, .firm) .dialog-head {
+.firm .dialog-head {
   position: sticky;
   z-index: 1;
   top: 0;
@@ -127,6 +131,38 @@ ion-modal.dialog.show-modal ~ ion-modal.dialog.modal-default {
   font-size: 1.25rem;
   line-height: 1.35;
   overflow-wrap: anywhere;
+}
+/* Nothing under the camera or the bar of a phone. */
+.whole .dialog-body {
+  box-sizing: border-box;
+  gap: 0;
+  height: 100%;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  overflow: hidden;
+}
+.whole .dialog-head {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem 0.25rem 1rem;
+}
+.whole .dialog-head h2 {
+  overflow: hidden;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.whole .dialog-head :is(h2, .btn) {
+  color: var(--white);
+}
+.whole .dialog-head .btn {
+  margin: 0;
+}
+.whole .dialog-head .btn:hover {
+  background: var(--navy-raised);
+}
+.whole :focus-visible {
+  outline-color: var(--white);
 }
 /* What went wrong, and the way back and the action under it. */
 .dialog-foot {

@@ -1399,6 +1399,11 @@ pictures are seen, video and sound are played on the page, whoever sent them, ot
   (SVG and HTML above all), above 64 million pixels (a small file can hold them, and each takes four bytes of every viewer's memory) and
   when the browser cannot decode it only name and size, as before. One that did not come is asked for again, as the picture of a group
   is. An animation is marked "GIF".
+- **A picture opens over the whole window (decision),** dark, below one bar: name, download, nearer or back, the cross. It is as large as it
+  goes without scrolling, a small one at most twice its size; one more than 2.5 times as high as wide is as wide as the window and scrolls
+  down. A press brings it to its own size (twice as large where that is hardly more) with the point that was pressed in the middle, the next
+  one back. Nearer it is moved by the mouse, a finger, the wheel and the arrow keys; letting go is no press; two fingers and a touchpad
+  enlarge it. It fits again after the window has changed.
 - **HEIC (decision): the browser converts it, the hub never does.** Most browsers and models cannot open one.
   - Chosen on the page it becomes a JPEG before it is uploaded: quality 0.92, at most 16 million pixels, upright, in sRGB, without
     camera data and place; the name ends in `.jpg`. The original is not kept.

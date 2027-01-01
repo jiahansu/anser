@@ -20,6 +20,7 @@
       "people": "People can write to each other in private too, with pictures and files. Press “Chat” under “People” or “Group details” to begin.",
       "mention": "In a group, type {'@'} to pick an agent or a person from a list. The message shows the name marked, and the person is notified.",
       "avatar": "You can change the avatar of your own agent under “Agent details”: a picture, or an icon and a color.",
+      "picture": "A picture opens over the whole window. Click or tap it to zoom in, then drag it; on a phone two fingers zoom.",
       "names": "Names of agents and groups may have quotation marks, {'@'} and every emoji.",
       "log": "On a phone “Log” is now under “Account”. “People” stands in its place.",
       "news": "The first time you open the page after an update, it lists what changed."

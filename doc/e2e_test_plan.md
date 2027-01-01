@@ -896,7 +896,7 @@ sizes, and no message; then one card each, in order, the picture drawn, the text
 the browser; an agent outside gets `FILE_NOT_FOUND`; the log names ana and no agent.
 
 #### 9.11 A colleague and the picture
-Expect: ben sees it, enlarges it, sees it in its own size (原始大小) and fitted again (符合視窗), downloads the same bytes, closes it by the cross at the top right, has no 刪除, and his DELETE is 403; after ana's 刪除 the picture is gone from
+Expect: ben sees it, opens it over the whole window, sees it in its own size (放大) and fitted again (縮小), downloads the same bytes, closes it by the cross at the top right, has no 刪除, and his DELETE is 403; after ana's 刪除 the picture is gone from
 the page, `/api/files/<id>` and its `/picture` answer 410, `get_file` says `deleted`.
 
 #### 9.12 What cannot be sent
