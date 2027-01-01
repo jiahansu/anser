@@ -16,6 +16,11 @@
       "packages": "Licenses of the packages in this page (opens in a new tab)",
       "heic": "HEIC decoder license (opens in a new tab)"
     },
+    "v1_3_0": {
+      "people": "People can write to each other in private too, with pictures and files. Press “Chat” under “People” or “Group details” to begin.",
+      "log": "On a phone “Log” is now under “Account”. “People” stands in its place.",
+      "news": "The first time you open the page after an update, it lists what changed."
+    },
     "v1_2_2": {
       "pictures": "When you sign in, the picture of your Microsoft 365 or Google account is used, where an administrator has switched this on. To have none, press “Show none” on your profile.",
       "keys": "With the keyboard you keep your place in a list that sorts itself anew.",

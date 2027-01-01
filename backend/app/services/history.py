@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from typing import Any, NamedTuple
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Integer, Select, Text, and_, cast, column, exists, func, or_, select, true
+from sqlalchemy import ColumnElement, Integer, Select, Text, and_, case, cast, column, exists, func, or_, select, true
 from sqlalchemy.dialects.postgresql import JSONB, distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,6 +31,7 @@ from app.models import (
     Group,
     Message,
     MessageKind,
+    PersonChat,
     Question,
     User,
     UserStatus,
@@ -137,6 +138,21 @@ async def private_page(
     return await _page(session, *where, before=before, after=after, around=around, limit=limit)
 
 
+async def person_page(
+    session: AsyncSession,
+    chat: PersonChat | None,
+    *,
+    before: UUID | None = None,
+    after: UUID | None = None,
+    around: UUID | None = None,
+    limit: int = 50,
+) -> Page:
+    """What two people told each other. None: nothing yet."""
+    if chat is None:
+        return Page([], None)
+    return await _page(session, Message.person_chat_id == chat.id, before=before, after=after, around=around, limit=limit)
+
+
 async def agent_page(
     session: AsyncSession,
     agent_id: UUID,
@@ -239,8 +255,15 @@ def _names(text: str) -> ColumnElement[bool]:
     return or_(*held)
 
 
-async def newest_ids(session: AsyncSession, viewer_id: UUID) -> tuple[dict[UUID, UUID], dict[UUID, UUID]]:
-    """The last message of every group that the viewer sees, and of every private chat: `(by group id, by agent id)`."""
+class Newest(NamedTuple):
+    groups: dict[UUID, UUID]
+    agents: dict[UUID, UUID]
+    people: dict[UUID, UUID]
+
+
+async def newest_ids(session: AsyncSession, viewer_id: UUID) -> Newest:
+    """The last message of every group that the viewer sees, and of every private chat, by the id of the group, of the agent and
+    of the other person."""
     last = select(Message.id).where(Message.group_id == Group.id).order_by(Message.id.desc()).limit(1).scalar_subquery()
     of_groups = select(Group.id, last).where(Group.deleted_at.is_(None), access.sees_group(access.Person(viewer_id)))
     of_chats = (
@@ -249,8 +272,19 @@ async def newest_ids(session: AsyncSession, viewer_id: UUID) -> tuple[dict[UUID,
         .ext(distinct_on(Message.chat_agent_id))
         .order_by(Message.chat_agent_id, Message.id.desc())
     )
+    of_people = (
+        select(case((PersonChat.low_id == viewer_id, PersonChat.high_id), else_=PersonChat.low_id), Message.id)
+        .join(Message, Message.person_chat_id == PersonChat.id)
+        .where(PersonChat.id.in_(access.person_chats(access.Person(viewer_id))))
+        .ext(distinct_on(PersonChat.id))
+        .order_by(PersonChat.id, Message.id.desc())
+    )
     found = await _pairs(session, of_groups)
-    return {place: message_id for place, message_id in found.items() if message_id}, await _pairs(session, of_chats)
+    return Newest(
+        {place: message_id for place, message_id in found.items() if message_id},
+        await _pairs(session, of_chats),
+        await _pairs(session, of_people),
+    )
 
 
 # --- pages for agents (`read_history`) ---

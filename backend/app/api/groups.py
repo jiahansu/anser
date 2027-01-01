@@ -9,7 +9,7 @@ from starlette.requests import ClientDisconnect
 from app import pictures
 from app.api import shapes
 from app.api.http import AgentId, Body, GroupId, Me, Page, Route, Session, agent_ref, picture_answer
-from app.api.shapes import GroupDetail, GroupOut, Listing, MessageOut, MessagePage, UserRef
+from app.api.shapes import GroupDetail, GroupOut, Listing, MessageOut, MessagePage
 from app.models import User
 from app.services import (
     access,
@@ -212,12 +212,6 @@ async def read(me: Me, gid: GroupId, body: ReadUpTo, session: Session) -> None:
 
 
 # --- people ---
-
-
-@router.get("/people")
-async def find_people(me: Me, session: Session, q: str = "") -> Listing[UserRef]:
-    """Colleagues to invite, by name or address, from two characters on."""
-    return Listing(items=[shapes.user_ref(user) for user in await group_people.find_people(session, me.id, q)])
 
 
 @router.post("/groups/{gid}/people", status_code=204)

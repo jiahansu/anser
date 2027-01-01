@@ -388,15 +388,15 @@ async def test_unread_markers(world: World) -> None:
     await world.send(agent, two, "3")
     private = await world.send(agent, None, "4", to="user")
     # System messages do not count, a private chat only for its user.
-    assert await world.do(reads.unread_counts, ann.id) == ({one.id: 2, two.id: 1}, {agent.id: 1})
-    assert await world.do(reads.unread_counts, bob.id) == ({one.id: 2, two.id: 1}, {})
+    assert await world.do(reads.unread_counts, ann.id) == {one.id: 2, two.id: 1, agent.id: 1}
+    assert await world.do(reads.unread_counts, bob.id) == {one.id: 2, two.id: 1}
     await world.do(reads.mark, ann.id, second.message.id, group=one)
     await world.do(reads.mark, ann.id, first.message.id, group=one)  # never backwards
     row = await world.do(lambda s: s.get_one(Agent, agent.id))
     await world.do(reads.mark, ann.id, private.message.id, agent=row)
-    assert await world.do(reads.unread_counts, ann.id) == ({two.id: 1}, {})
-    assert await world.do(reads.unread_counts, bob.id) == ({one.id: 2, two.id: 1}, {})
+    assert await world.do(reads.unread_counts, ann.id) == {two.id: 1}
+    assert await world.do(reads.unread_counts, bob.id) == {one.id: 2, two.id: 1}
     async with refused(Code.MESSAGE_NOT_FOUND):
         await world.do(reads.mark, ann.id, private.message.id, group=one)
     late = await world.user("late")
-    assert await world.do(reads.unread_counts, late.id) == ({}, {})
+    assert await world.do(reads.unread_counts, late.id) == {}

@@ -29,6 +29,7 @@ from app.models import (
     Message,
     MessageKind,
     OpLog,
+    PersonChat,
     Presence,
     Question,
     QuestionStatus,
@@ -121,6 +122,7 @@ class MeOut(UserOut):
     admins: list[str] | None
     picture_from: str | None
     picture_ways: list[str]
+    news_seen: str | None
 
 
 class ApprovedDomainOut(BaseModel):
@@ -443,10 +445,26 @@ class DirectChat(BaseModel):
     unread: int
 
 
+class DirectPerson(BaseModel):
+    person: UserRef
+    # Nobody can write to them any more: the account is disabled.
+    disabled: bool
+    last_message: MessageOut
+    unread: int
+
+
 class ChatsOut(BaseModel):
     todo_count: int
     groups: list[GroupOut]
     directs: list[DirectChat]
+    people: list[DirectPerson]
+
+
+class PersonDetail(BaseModel):
+    person: UserRef
+    disabled: bool
+    # The last message that they have read; null without one.
+    read_up_to: UUID | None
 
 
 class OpOut(BaseModel):
@@ -497,7 +515,7 @@ async def me(session: AsyncSession, row: User, admins: list[str] | None) -> MeOu
     [own] = await users(session, [row])
     offered = user_pictures.offered() if row.status == UserStatus.ACTIVE else []
     ways = [way for way in own.ways if way in offered]
-    return MeOut(**own.model_dump(), admins=admins, picture_from=row.picture_from, picture_ways=ways)
+    return MeOut(**own.model_dump(), admins=admins, picture_from=row.picture_from, picture_ways=ways, news_seen=row.news_seen)
 
 
 async def domains(session: AsyncSession, rows: Sequence[ApprovedDomain]) -> list[ApprovedDomainOut]:
@@ -569,7 +587,7 @@ def _message(view: MessageView, viewer: User, people: dict[UUID, User], hides: C
         text="" if hidden else m.body,
         event=_event(event | {"group": None} if hidden else event, people) if event else None,
         created_at=m.created_at,
-        receipt=None if m.kind in _NO_RECEIPT else Receipt(**counts._asdict()),
+        receipt=None if m.kind in _NO_RECEIPT or m.person_chat_id else Receipt(**counts._asdict()),
         mine=m.sender_user_id == viewer.id,
         question=_question_of(view, group, viewer, people),
         file=_file(view, viewer, people),
@@ -615,7 +633,7 @@ def _file(view: MessageView, viewer: User, people: dict[UUID, User]) -> FileOut 
         expires_at=file.expires_at,
         deleted_at=file.ended_at if deleted else None,
         deleted_by=user_ref(people[file.ended_by_user_id]) if deleted and file.ended_by_user_id else None,
-        can_delete=state == FileState.READY and file_facts.may_delete(viewer, file, view.sender_owner, view.group),
+        can_delete=state == FileState.READY and file_facts.may_delete(viewer, file, view.sender_owner, view.group, view.message),
     )
 
 
@@ -800,9 +818,10 @@ async def others_offline(session: AsyncSession, user_id: UUID, found: Todo) -> i
 class Activity:
     """The newest message and the unread count of every group and private chat of one user."""
 
-    last: dict[UUID, MessageOut]  # by group id or agent id
+    last: dict[UUID, MessageOut]  # by the id of the group, of the agent or of the other person
     unread: dict[UUID, int]
     chats: list[UUID]  # agents with a private chat, the newest first
+    people: list[UUID]  # the same of people
 
     def group(self, view: GroupView) -> GroupOut:
         return GroupOut(**self._fields(view))
@@ -864,19 +883,45 @@ def _person(view: group_people.PersonView) -> PersonOut:
 
 async def activity(session: AsyncSession, viewer: User, deleted: Group | None = None) -> Activity:
     """`deleted`: a deleted group that is shown too; the lists leave those out."""
-    in_groups, in_chats = await history.newest_ids(session, viewer.id)
-    newest = in_groups | in_chats
+    found = await history.newest_ids(session, viewer.id)
+    newest = found.groups | found.agents | found.people
     if deleted is not None and (last := (await history.group_page(session, deleted.id, limit=1)).items):
         newest[deleted.id] = last[0].message.id
     views = await history.views(session, list(newest.values()))
     shown = dict(zip(views, await messages(session, list(views.values()), viewer), strict=True))
-    unread_groups, unread_chats = await reads.unread_counts(session, viewer.id)
+
+    def newest_first(chats: dict[UUID, UUID]) -> list[UUID]:
+        # Message ids are in order of time.
+        return sorted(chats, key=lambda id: chats[id], reverse=True)
+
     return Activity(
         last={place: shown[message_id] for place, message_id in newest.items()},
-        unread=unread_groups | unread_chats,
-        # Message ids are in order of time.
-        chats=sorted(in_chats, key=lambda agent_id: in_chats[agent_id], reverse=True),
+        unread=await reads.unread_counts(session, viewer.id),
+        chats=newest_first(found.agents),
+        people=newest_first(found.people),
     )
+
+
+async def person_chats(session: AsyncSession, activity: Activity) -> list[DirectPerson]:
+    people = await _rows(session, User, activity.people)
+    return [
+        DirectPerson(
+            person=user_ref(people[id]),
+            disabled=_disabled(people[id]),
+            last_message=activity.last[id],
+            unread=activity.unread.get(id, 0),
+        )
+        for id in activity.people
+    ]
+
+
+def person_detail(person: User, chat: PersonChat | None) -> PersonDetail:
+    read = chat.read_by(person.id) if chat else None
+    return PersonDetail(person=user_ref(person), disabled=_disabled(person), read_up_to=read)
+
+
+def _disabled(person: User) -> bool:
+    return person.status != UserStatus.ACTIVE
 
 
 # --- operation log ---

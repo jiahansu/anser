@@ -65,6 +65,7 @@ export const ERROR_CODES = [
   'OWNER_STAYS',
   'MORE_WOULD_STAY',
   'PERSON_NOT_FOUND',
+  'PERSON_DISABLED',
   'TARGET_NOT_FOUND',
   'INVALID_TARGET',
   'NOT_APPROVED',
@@ -198,6 +199,9 @@ export interface MeOut extends UserOut {
   picture_from: SignInWay | null
   /** Where this person can take one over from: `/api/auth/<way>/picture`, a page load. `DELETE /me/picture` ends it. */
   picture_ways: SignInWay[]
+  /** The newest version whose news this person has seen, as `1.3.0`; null for a new account: nothing is new to it.
+      `PUT /me/news {version}` moves it, forwards only. */
+  news_seen: string | null
 }
 
 /** What this hub offers; its settings decide. */
@@ -346,7 +350,7 @@ export interface SystemEvent {
 
 export interface MessageOut {
   id: string
-  /** Null: a private chat. */
+  /** Null: a private chat, with an agent or between two people: then a user wrote it, and `to` is a user. */
   group: GroupRef | null
   kind: MessageKind
   /** `direct` inside a group: delivered to one agent, readable by whoever sees the group. */
@@ -360,7 +364,8 @@ export interface MessageOut {
   /** Set for kind `system` and only there: what the page words the message from. */
   event: SystemEvent | null
   created_at: string
-  /** Null where no agent is meant to receive it or to act on it: system messages, questions and announcements. */
+  /** Null where no agent is meant to receive it or to act on it: system messages, questions, announcements, and what two people
+      write to each other. */
   receipt: Receipt | null
   /** The caller wrote it. */
   mine: boolean
@@ -757,6 +762,23 @@ export interface DirectChat {
   unread: number
 }
 
+/** The caller's private chat with another person. */
+export interface DirectPerson {
+  person: UserRef
+  /** The account is disabled: what was written stays readable, and nothing can be sent. */
+  disabled: boolean
+  last_message: MessageOut
+  unread: number
+}
+
+/** `GET /people/{uid}`: somebody the caller can write to in private, or did. Anybody else: 404 `USER_NOT_FOUND`. */
+export interface PersonDetail {
+  person: UserRef
+  disabled: boolean
+  /** The message up to which this person has read the chat with the caller. */
+  read_up_to: string | null
+}
+
 export interface ChatsOut {
   /** Every entry of TodoOut's lists; `others_offline_count` is not part of it. */
   todo_count: number
@@ -764,6 +786,7 @@ export interface ChatsOut {
   groups: GroupOut[]
   /** The caller's private chats that have a message. */
   directs: DirectChat[]
+  people: DirectPerson[]
 }
 
 export interface OpOut {
@@ -984,14 +1007,15 @@ export interface ConnectCodeOut {
 
 /* --- GET /events --- */
 
-/** One SSE frame: `event: <type>`, `data: {"id"?, "group_id"?, "agent_id"?}`. Hints to fetch again, never content. A comment
+/** One SSE frame: `event: <type>`, `data: {"id"?, "group_id"?, "agent_id"?, "person_id"?}`. Hints to fetch again, never content. A comment
     line at least every 15 s: the page reopens a stream that was silent for 60 s. Over the limit of streams per user: 429.
     A message that changes in place (its file was deleted) is hinted like a new one: `message` with its `id`. */
-export const HINT_TYPES = ['chats', 'message', 'group', 'agent', 'join', 'question', 'todo', 'me', 'face'] as const
+export const HINT_TYPES = ['chats', 'message', 'group', 'agent', 'join', 'question', 'todo', 'me', 'face', 'person'] as const
 export type HintType = (typeof HINT_TYPES)[number]
 export interface Hint {
   type: HintType
   id?: string
   group_id?: string
   agent_id?: string
+  person_id?: string
 }

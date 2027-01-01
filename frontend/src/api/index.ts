@@ -27,6 +27,7 @@ import type {
   NewKey,
   NewStanding,
   OpOut,
+  PersonDetail,
   QuestionOut,
   SignInWay,
   StandingOut,
@@ -85,6 +86,7 @@ export const api = {
   /** By the person's click: then the page goes where the answer says. */
   askForPicture: (way: SignInWay) => http.post<Leaving>('/me/picture', { way }),
   dropPicture: () => http.delete('/me/picture'),
+  seeNews: (version: string) => http.put('/me/news', { version }),
 
   users: (before?: string | null) => http.get<List<UserOut>>('/admin/users', { before }),
   addUser: (body: { email: string; display_name?: string; is_admin?: boolean }) => http.post('/admin/users', body),
@@ -141,8 +143,18 @@ export const api = {
       owner_id?: string
     },
   ) => http.patch(`/groups/${enc(gid)}`, patch),
-  /** Colleagues with an active account, by a part of name or address, from two characters on; at most 20. */
-  people: (q: string) => http.get<List<UserRef>>('/people', { q }),
+  /** The others with an active account, sorted by name; `q`: a part of name or address. `next` is null, more than `limit` or not. */
+  people: (q: string, limit = 20) => http.get<List<UserRef>>('/people', { q, limit }),
+  /** Of them those who signed in once: whoever the caller can write to in private. */
+  writablePeople: (q: string, limit = 200) => http.get<List<UserRef>>('/people', { q, limit, writable: 'true' }),
+  person: (uid: string) => http.get<PersonDetail>(`/people/${enc(uid)}`),
+  /** The first message begins the chat; 429 after 20 begun in an hour. 403 `PERSON_DISABLED`. */
+  personMessages: (uid: string, cursor?: Cursor) => http.get<MessagePage>(`/people/${enc(uid)}/direct`, paged(cursor)),
+  sendToPerson: (uid: string, text: string, reply_to?: string) =>
+    http.post<MessageOut>(`/people/${enc(uid)}/direct`, { text, ...(reply_to ? { reply_to } : {}) }),
+  sendFilesToPerson: (uid: string, file_ids: string[], text: string, reply_to?: string) =>
+    http.post<List<MessageOut>>(`/people/${enc(uid)}/direct/files`, { file_ids, text, ...(reply_to ? { reply_to } : {}) }),
+  markPersonRead: (uid: string, message_id: string) => http.post(`/people/${enc(uid)}/direct/read`, { message_id }),
   /** Its owner. An address without an active account is kept as an invitation. The answer is the same for both. */
   invite: (gid: string, email: string) => http.post(`/groups/${enc(gid)}/people`, { email }),
   /** Its owner; or a person who leaves. The agents that person brought go too. */

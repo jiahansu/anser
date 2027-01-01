@@ -19,7 +19,7 @@ from tests.support import FakeClock, TestAgent, World
 async def test_chats(browser: OpenBrowser, world: World) -> None:
     ann_user = await world.user("ann")
     ann = await browser(ann_user)
-    assert await ann.get("/chats") == {"todo_count": 0, "groups": [], "directs": []}
+    assert await ann.get("/chats") == {"todo_count": 0, "groups": [], "directs": [], "people": []}
     one, two = await world.group(ann_user, "One"), await world.group(ann_user, "Two")
     first, second = await world.agent(ann_user, one, name="first"), await world.agent(ann_user, two, name="second")
     await world.send(first, one, "in one")
@@ -283,7 +283,7 @@ def counted(world: World) -> Iterator[list[str]]:
 async def fill(world: World, ann: User, boss: User, browser: Browser, round: int) -> TestAgent:
     """More of everything that the lists show."""
     group = await world.group(ann, f"Group {round}")
-    other = await world.user(f"other{round}")
+    other = await world.user(f"other{round}", signed_in=True)
     agent = await world.agent(ann, group, name="worker")
     await world.agent(other, group, name="helper")
     await world.standing(boss, group, name=f"Public {round}")
@@ -293,6 +293,7 @@ async def fill(world: World, ann: User, boss: User, browser: Browser, round: int
     await world.do(invites.ask, agent.id, group.public_id, ["tests", "docs"], "to test")
     await browser.post(f"/groups/{group.public_id}/messages", {"text": "to one", "to_agent_id": agent.public_id})
     await browser.post(f"/agents/{agent.public_id}/direct", {"text": "in private"})
+    await browser.post(f"/people/{other.id}/direct", {"text": "to a person"})
     await world.send(agent, group, "to my user", to="user")
     # Files, one of them deleted by a user: who did it is shown with the message.
     await world.file(agent, group, b"kept", to="user", name=f"kept{round}.txt")
@@ -337,4 +338,4 @@ async def test_lists_take_a_fixed_number_of_queries(browser: OpenBrowser, world:
             await world.do(files.delete_by_user, boss if where else ann, gone.public_id)
     assert len((await client.get("/chats"))["groups"]) == 5 and len((await client.get("/todo"))["joins"]) == 5
     assert await queries() == few
-    assert max(few.values()) <= 34, few
+    assert max(few.values()) <= 37, few

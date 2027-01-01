@@ -218,11 +218,14 @@ class World:
         async with self.db.transaction() as session:
             await session.merge(OpsStatus(name="backup_host", at=at or clock.now(), detail={"offset": "+08:00"} | detail))
 
-    async def user(self, name: str = "ann", *, status: UserStatus = UserStatus.ACTIVE, admin: bool = False) -> User:
+    async def user(
+        self, name: str = "ann", *, status: UserStatus = UserStatus.ACTIVE, admin: bool = False, signed_in: bool = False
+    ) -> User:
+        """`signed_in`: once at least, so that others can write to them in private."""
         async with self.db.transaction() as session:
             user = User(email=f"{name}@example.com", display_name=name.title(), status=status, is_admin=admin)
-            if admin:
-                # Else the start of the hub takes it for a mistyped one (`users.seed_admin`).
+            if admin or signed_in:
+                # Of an administrator: else the start of the hub takes it for a mistyped one (`users.seed_admin`).
                 user.last_login_at = clock.now()
             session.add(user)
         return user

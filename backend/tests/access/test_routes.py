@@ -50,6 +50,7 @@ def stand_ins(scene: Scene, secret: Secret, me: User) -> tuple[dict[str, str], d
         "served": scene.served.public_id,
         "roamer": scene.roamer.public_id,
         "me": str(me.id),
+        "somebody": str(scene.cat.id if me.id != scene.cat.id else scene.ann.id),
     }
     hidden = {
         "group": secret.group.public_id,
@@ -135,5 +136,5 @@ async def test_the_same_calls_find_it_from_inside(scene: Scene, browser: OpenBro
         answers = [[await _answer(page, route, call, names) for names in (there, nowhere)] for call in calls]
         if all(one == other for one, other in answers):
             alike.append(route)
-    # The answered one was asked of cat, and a text is not played.
-    assert alike == [Route("GET", "/api/files/{fid}/play")]
+    # A message of a group is in no chat of two people; the answered one was asked of cat, and a text is not played.
+    assert alike == [Route("GET", "/api/people/{uid}/direct"), Route("GET", "/api/files/{fid}/play")]

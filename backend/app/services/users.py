@@ -4,6 +4,7 @@ The rule of the approved e-mail domains is here, where a sign-in makes an accoun
 kept in domains.py.
 """
 
+import re
 from collections.abc import Collection, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
@@ -16,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import clock
 from app.db import advisory_lock, lock_accounts, lock_groups_with_members
 from app.errors import Code, DomainError
-from app.events import HintType, account_changed, send_hint, wake_agents
+from app.events import EVERYONE, HintType, account_changed, send_hint, wake_agents
 from app.models import (
     GOOGLE,
     Agent,
@@ -35,6 +36,7 @@ from app.services import access, checks, connect_codes, group_people, members, o
 from app.services.oplog import Action
 from app.settings import get_settings
 
+_VERSION = re.compile(r"[0-9]{1,4}(\.[0-9]{1,4}){2}")
 _BLOCKED = {
     UserStatus.PENDING: (Code.ACCOUNT_PENDING, "This account waits for an administrator's approval."),
     UserStatus.REJECTED: (Code.ACCOUNT_REJECTED, "An administrator rejected this account."),
@@ -134,7 +136,7 @@ async def sign_in_microsoft(session: AsyncSession, claims: MicrosoftClaims) -> U
             raise DomainError(Code.INVALID_INPUT, "The Microsoft account has no e-mail address.", field="email")
         new = UserIdentity(tid=claims.tid.lower(), oid=claims.oid.lower(), email=email, upn=upn, guest=claims.guest)
         user = await _bind_identity(session, new, addresses, claims.name, by_domain=not claims.guest)
-    return _signed_in(session, user, "microsoft")
+    return await _signed_in(session, user, "microsoft")
 
 
 async def sign_in_google(session: AsyncSession, claims: GoogleClaims) -> User:
@@ -158,7 +160,7 @@ async def sign_in_google(session: AsyncSession, claims: GoogleClaims) -> User:
     else:
         new = UserIdentity(tid=GOOGLE, oid=claims.sub, email=email if vouched else None, guest=not vouched)
         user = await _bind_identity(session, new, [email], claims.name, by_domain=of_workspace)
-    return _signed_in(session, user, "google")
+    return await _signed_in(session, user, "google")
 
 
 async def _known(session: AsyncSession, tid: str, oid: str) -> UserIdentity | None:
@@ -310,7 +312,7 @@ async def sign_in_dev(session: AsyncSession, email: str) -> User:
         user = await _request_account(session, email, None)
         if user.status == UserStatus.ACTIVE:
             await group_people.claim(session, user)
-    return _signed_in(session, user, "dev")
+    return await _signed_in(session, user, "dev")
 
 
 async def add(
@@ -434,6 +436,21 @@ async def set_display_name(session: AsyncSession, user_id: UUID, name: str) -> U
     return user
 
 
+async def see_news(session: AsyncSession, user_id: UUID, version: str) -> None:
+    """Forwards only: a page of an older release that is still open takes nothing back."""
+    if not _VERSION.fullmatch(version):
+        raise DomainError(Code.INVALID_INPUT, "version is three numbers, as in 1.3.0.", field="version")
+    user = await session.get_one(User, user_id, populate_existing=True, with_for_update={"key_share": True})
+    if user.news_seen is None or _numbers(user.news_seen) < _numbers(version):
+        user.news_seen = version
+        # The other open pages close theirs.
+        await send_hint(session, HintType.ME, users=[user_id])
+
+
+def _numbers(version: str) -> list[int]:
+    return [int(number) for number in version.split(".")]
+
+
 async def all_users(session: AsyncSession, admin_id: UUID) -> Sequence[User]:
     await require_admin(session, admin_id)
     return (await session.scalars(select(User).order_by(User.id))).all()
@@ -477,6 +494,8 @@ async def _decide(session: AsyncSession, admin_id: UUID, user: User, status: Use
         await _clear_out(session, user)
     elif status == UserStatus.ACTIVE:
         await group_people.claim(session, user)
+    if status in (UserStatus.ACTIVE, UserStatus.DISABLED) and user.last_login_at:
+        await _hint_person(session, user)
     await account_changed(session, user.id)
     await hint_admins(session)
 
@@ -576,16 +595,24 @@ async def admit_waiting(session: AsyncSession, domain: str) -> int:
         _admit(session, user, domain)
         await session.flush()
         await group_people.claim(session, user)
+        await _hint_person(session, user)
         await account_changed(session, user.id)
     if admitted:
         await hint_admins(session)
     return len(admitted)
 
 
-def _signed_in(session: AsyncSession, user: User, method: str) -> User:
+async def _signed_in(session: AsyncSession, user: User, method: str) -> User:
+    if user.last_login_at is None and user.status == UserStatus.ACTIVE:
+        await _hint_person(session, user)
     user.last_login_at = clock.now()
     oplog.record(session, oplog.by_user(user.id), Action.SIGNED_IN, user_id=user.id, method=method)
     return user
+
+
+async def _hint_person(session: AsyncSession, user: User) -> None:
+    """People can write to them from now on, or not any more (`access.writes_to`). Everybody sees the active accounts."""
+    await send_hint(session, HintType.PERSON, person_id=user.id, users=EVERYONE)
 
 
 def _name_from(email: str) -> str:

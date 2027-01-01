@@ -1,7 +1,7 @@
 """What a person attaches to a message on the web page (section 13).
 
 `announce` gives an upload link, as `files.share` does for an agent. The bytes that arrive there are only held
-(`files.arrived`), so that a message is sent with all its files or not at all: `send_to_group`, `send_to_agent`.
+(`files.arrived`), so that a message is sent with all its files or not at all: `send_to_group`, `send_to_agent`, `send_to_person`.
 Never sent, they go within an hour (`files.forget`); taken out again on the page, at once (`files.delete_by_user`).
 """
 
@@ -104,6 +104,21 @@ async def send_to_agent(
     return await _send(session, user, file_refs, text, send, same_place, reply_to)
 
 
+async def send_to_person(
+    session: AsyncSession, user: User, person_id: UUID, file_refs: Sequence[str], text: str, *, reply_to: UUID | None = None
+) -> list[Message]:
+    """In the private chat of two people. The same rules as `messages.send_to_person`."""
+    other, _ = await access.find_person(session, access.Person(user.id), person_id)
+
+    def same_place(message: Message, to: str | None) -> bool:
+        return message.person_chat_id is not None and message.to_user_id == other.id
+
+    async def send(letters: Sequence[Letter]) -> list[Message]:
+        return await messages.send_letters_to_person(session, user.id, other.id, letters, reply_to=reply_to)
+
+    return await _send(session, user, file_refs, text, send, same_place, reply_to)
+
+
 async def _send(
     session: AsyncSession,
     user: User,
@@ -165,6 +180,7 @@ async def _sent_before(session: AsyncSession, mine: list[File], text: str, same_
             Message.sender_user_id == first.sender_user_id,
             Message.group_id.is_not_distinct_from(first.group_id),
             Message.chat_agent_id.is_not_distinct_from(first.chat_agent_id),
+            Message.person_chat_id.is_not_distinct_from(first.person_chat_id),
             Message.body == text,
         )
         .order_by(Message.id.desc())

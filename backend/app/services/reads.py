@@ -2,13 +2,13 @@
 
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, ScalarSelect, func, select
+from sqlalchemy import ColumnElement, ScalarSelect, and_, case, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import Code, DomainError
 from app.events import HintType, send_hint
-from app.models import Agent, Group, Message, MessageKind, UserRead
+from app.models import Agent, Group, Message, MessageKind, PersonChat, UserRead
 from app.services import access
 
 
@@ -23,7 +23,7 @@ async def mark(
         or message.chat_agent_id != (agent.id if agent else None)
         or message.chat_user_id not in (None, user_id)
     ):
-        raise DomainError(Code.MESSAGE_NOT_FOUND, "There is no such message in this conversation.")
+        raise _not_here()
     row = insert(UserRead).values(
         user_id=user_id, group_id=group.id if group else None, agent_id=agent.id if agent else None, last_read_id=message_id
     )
@@ -39,6 +39,22 @@ async def mark(
         await send_hint(session, HintType.CHATS, users=[user_id])
 
 
+async def mark_person_chat(session: AsyncSession, user_id: UUID, chat: PersonChat | None, message_id: UUID) -> None:
+    """As `mark`. The other one is told: it is the "read" below their messages."""
+    here = Message.person_chat_id == (chat.id if chat else None)
+    if chat is None or await session.scalar(select(Message.id).where(Message.id == message_id, here)) is None:
+        raise _not_here()
+    mine = PersonChat.low_read_id if user_id == chat.low_id else PersonChat.high_read_id
+    forwards = and_(PersonChat.id == chat.id, or_(mine.is_(None), mine < message_id))
+    if await session.scalar(update(PersonChat).where(forwards).values({mine: message_id}).returning(PersonChat.id)):
+        await send_hint(session, HintType.CHATS, users=[user_id])
+        await send_hint(session, HintType.PERSON, person_id=user_id, users=[chat.other(user_id)])
+
+
+def _not_here() -> DomainError:
+    return DomainError(Code.MESSAGE_NOT_FOUND, "There is no such message in this conversation.")
+
+
 async def start_anew(session: AsyncSession, user_id: UUID, group: Group) -> None:
     """Somebody was invited: nothing of before counts as unread. Forwards only, as in `mark`."""
     newest = await session.scalar(select(Message.id).where(Message.group_id == group.id).order_by(Message.id.desc()).limit(1))
@@ -46,12 +62,12 @@ async def start_anew(session: AsyncSession, user_id: UUID, group: Group) -> None
         await mark(session, user_id, newest, group=group)
 
 
-async def unread_counts(session: AsyncSession, user_id: UUID) -> tuple[dict[UUID, int], dict[UUID, int]]:
-    """`(by group id, by agent id)` where there are any, without own and system messages."""
+async def unread_counts(session: AsyncSession, user_id: UUID) -> dict[UUID, int]:
+    """By the id of the group, of the agent or of the other person, where there are any, without own and system messages."""
 
-    def unread(place: ColumnElement[bool]) -> ScalarSelect[int]:
+    def unread(place: ColumnElement[bool], read: ColumnElement[UUID | None] = UserRead.last_read_id) -> ScalarSelect[int]:
         # Ids are in order of time, the user's own one too: nothing from before the account existed counts.
-        newer = Message.id > func.coalesce(UserRead.last_read_id, user_id)
+        newer = Message.id > func.coalesce(read, user_id)
         by_others = Message.sender_user_id.is_distinct_from(user_id)
         return select(func.count()).where(place, newer, by_others, Message.kind != MessageKind.SYSTEM).scalar_subquery()
 
@@ -67,6 +83,9 @@ async def unread_counts(session: AsyncSession, user_id: UUID) -> tuple[dict[UUID
         .outerjoin(UserRead, (UserRead.user_id == user_id) & (UserRead.agent_id == Agent.id))
         .where(Agent.id.in_(chats_of_user))
     )
-    groups = {place: count for place, count in await session.execute(of_groups) if count}
-    chats = {place: count for place, count in await session.execute(of_chats) if count}
-    return groups, chats
+    low = PersonChat.low_id == user_id
+    of_people = select(
+        case((low, PersonChat.high_id), else_=PersonChat.low_id),
+        unread(Message.person_chat_id == PersonChat.id, case((low, PersonChat.low_read_id), else_=PersonChat.high_read_id)),
+    ).where(PersonChat.id.in_(access.person_chats(access.Person(user_id))))
+    return {place: count for query in (of_groups, of_chats, of_people) for place, count in await session.execute(query) if count}

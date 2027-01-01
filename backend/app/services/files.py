@@ -19,12 +19,10 @@ from uuid import UUID
 
 from sqlalchemy import ColumnElement, delete, exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
 
 from app import clock, ids, storage
 from app.db import Database, advisory_lock
 from app.errors import Code, DomainError
-from app.events import HintType, send_hint
 from app.models import (
     Agent,
     AgentKind,
@@ -37,9 +35,10 @@ from app.models import (
     Membership,
     MemberStatus,
     Message,
+    PersonChat,
     User,
 )
-from app.services import access, checks, groups, identity, key_file, limits, media, messages, oplog, users
+from app.services import access, checks, groups, identity, key_file, limits, media, messages, oplog, post, users
 from app.services.file_facts import may_delete, state_of
 from app.services.media import Media
 from app.services.messages import Sent
@@ -562,9 +561,10 @@ async def delete_by_user(session: AsyncSession, user: User, file_ref: str) -> Fi
         raise unknown()
     shared_by = await session.scalar(select(User).join(Agent, Agent.user_id == User.id).where(Agent.id == file.agent_id))
     group = await session.get(Group, file.group_id, populate_existing=True) if file.group_id else None
-    if not may_delete(user, file, shared_by, group):
+    if not may_delete(user, file, shared_by, group, message):
         other = "an administrator" if group is None or group.public else "the group's owner"
-        raise DomainError(Code.FORBIDDEN, f"Only its sender, the user of the agent that shared it, or {other} can delete it.")
+        who = "its sender" if message.person_chat_id else f"its sender, the user of the agent that shared it, or {other}"
+        raise DomainError(Code.FORBIDDEN, f"Only {who} can delete it.")
     ended = await session.scalar(
         update(File)
         .where(File.id == file.id, File.state == FileState.READY, File.expires_at > clock.now())
@@ -660,7 +660,8 @@ async def forget(session: AsyncSession) -> None:
 def log_file(
     session: AsyncSession, actor: Actor, action: Action, file: File, *, person_id: UUID | None = None, **detail: str
 ) -> None:
-    """`person_id`: of the private chat it was sent in; that person alone reads the row, and there it is by its id only."""
+    """`person_id`: of the private chat it was sent in; that person alone reads the row, and there it is by its id only. Between
+    two people: who sent it, and who did this."""
     if file.group_id is not None:
         detail["file_name"] = file.name
     oplog.record(
@@ -677,17 +678,12 @@ def log_file(
 
 async def _hint(session: AsyncSession, message: Message) -> None:
     """The message looks different now."""
-    chat_agent = aliased(Agent)
-    place = (
-        await session.execute(
-            select(Group, chat_agent.public_id)
-            .select_from(Message)
-            .outerjoin(Group, Group.id == Message.group_id)
-            .outerjoin(chat_agent, chat_agent.id == Message.chat_agent_id)
-            .where(Message.id == message.id)
-        )
-    ).one()
-    group, agent_id = place
-    users = await access.people_of(session, group) if group else [message.chat_user_id]
-    group_id = group.public_id if group else None
-    await send_hint(session, HintType.MESSAGE, id=message.id, group_id=group_id, agent_id=agent_id, users=users)
+    place: post.Place | None = None
+    if message.group_id:
+        place = await session.get_one(Group, message.group_id)
+    elif message.chat_agent_id and message.chat_user_id:
+        place = post.Chat(await session.get_one(Agent, message.chat_agent_id), message.chat_user_id)
+    elif message.person_chat_id:
+        place = await session.get_one(PersonChat, message.person_chat_id)
+    assert place is not None  # the table's check `place`
+    await post.hint_message(session, place, message.id)

@@ -343,7 +343,7 @@ the CLI.
 - **Inviting** (`POST /groups/{gid}/people {email}`): an active account is in the group at once and hears it in the page; nobody has to accept,
   no mail is sent. For any other address an invitation waits, 30 days, until an account with it as e-mail or Microsoft sign-in name becomes
   active. The answer is the same; the lists show which it was. Only the owner sees who is invited; the log says that somebody was, not
-  whom. `ANSER_INVITATIONS_PER_HOUR` (60). Colleagues are found by name or address from two characters on (`GET /people`, decision).
+  whom. `ANSER_INVITATIONS_PER_HOUR` (60). Colleagues are found by name or address (`GET /people`).
   Whoever comes reads all of the past; unread counts from the invitation on.
 - **An agent is in a private group only if its user is, or it is public.** Whatever changes one of the two puts the others out, in the same
   transaction; the sweeper looks, logs an error and puts it out.
@@ -394,7 +394,8 @@ hint types and log actions; a new one without a line fails.
 | Public group | Every active user |
 | Agent | Its own user, whoever shares a group with it that both see, everybody if it is public. Its groups: the visible ones, without a word about others |
 | Agent without a session, not public | Also administrators, who manage it; its groups only as above |
-| Private chat | Its person, also when the agent is not seen any more: then to read, with the agent's name of then and brand and nothing else of it (`hidden`) |
+| Private chat of two people | These two. No administrator, and no agent, theirs neither (section 4) |
+| Private chat with an agent | Its person, also when the agent is not seen any more: then to read, with the agent's name of then and brand and nothing else of it (`hidden`) |
 
 The log calls an agent that its reader does not see as it was called then: the name it has now may tell what became of it.
 
@@ -568,7 +569,7 @@ the host, or reaches the backups, can read the database.
   private, or the owner invites this person.
 - Messages to people are never counted by the caps below and are allowed while a group is paused.
 - A user may broadcast to any group that they see, message one agent inside it, or write in a private chat with an agent (own agents,
-  public agents and the lead of a group that is theirs).
+  public agents and the lead of a group that is theirs) or with another person (below).
 - **The ways into a private chat (decision):** a button with its word beside every agent the person may write to, in the list of agents and in a
   group's details, and one across the page below an agent's messages, where one writes in a chat. In a group's details, what writes in the group
   stands in words behind "⋯", so that nobody takes the one for the other. An agent nobody wrote to yet stands in no list of chats.
@@ -634,10 +635,28 @@ the host, or reaches the backups, can read the database.
   "Recognised again" and `whoami` tell the agent to read `group_info` before it writes to a group, and `whoami` (called after a
   compaction) says beside each group that has an announcement whether the agent's own user wrote it.
 
+### Two people in private (decision, 2027-01-01)
+
+- **With whom:** every active account that somebody has signed in with, but oneself; no group in common is needed. They stand in a list of
+  their own, sorted by name, found by name or address. Nobody shows as online. An account that nobody ever signed in with is not in it: nobody
+  would read what was written, and it could not be withdrawn any more (section 9).
+- One chat for two people (`person_chats`), made by the first message: text, files, replies to one message; no questions, no more than two, no
+  blocking, no taking back. `ANSER_NEW_CHATS_PER_HOUR` (20): chats one person begins in an hour; whoever was written to before, or wrote
+  first, does not count.
+- **No agent has a way in.** Not one reads, finds, is told of or writes into such a chat, also not those of the two: no `deliveries` row is made, what an
+  inbox gives out is of a group or of the agent's own private chat (`access.reaches`), and the table takes no such message from anybody but a
+  user. It is no dealing with agents either: no group's hourly count starts anew (below).
+- On the page these two alone see it, in lists, search, log and events; administrators see no more than others. Below the name stands who else
+  can read it: whoever can sign in to the host, or has a backup.
+- **Read:** `已讀` stands below one's own last message that the other one has read, and nothing while it is not. What is below an open dialog,
+  or in a tab that is not in front, is not read.
+- A disabled account: the other one still reads all of it; in place of the message box stands that no more can be sent (`PERSON_DISABLED`).
+  It is asked once more under the lock of the chat.
+
 ### Replying to one message (decision, 2026-12-28)
 
 - **People reply, agents do not:** `send_message` has no argument for it. A message has at most one `reply_to_id`: a message of the same
-  conversation (the group, or the private chat of that person and that agent), of any kind but `system` and `announcement`; anything else is
+  conversation (the group, or the private chat), of any kind but `system` and `announcement`; anything else is
   404 `MESSAGE_NOT_FOUND`, in the same words whether it exists elsewhere or not. Of several files sent at once the first message has it.
 - **The page** offers 「回覆」 in the menu of a message (right mouse button, long press, Enter), not on a question that still waits: that one
   is answered in its card. The line above the text field says what is answered; 「傳給」 turns to the agent that wrote it, if it can be
@@ -960,6 +979,7 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
 |---|---|
 | `GET /auth/options` | `{microsoft: bool, google: bool, dev: bool}` |
 | `GET /auth/{microsoft,google}/start?next=&silent=` / `GET /auth/{microsoft,google}/callback` | Section 9; failure redirects to `/login?error=<CODE>&by=<provider>`, for `SIGN_IN_AS_BEFORE` with `way=<provider>` |
+| `PUT /me/news {version}` | The newest version whose news the caller has seen (section 16): `news_seen` of `GET /me`, forwards only; 204 |
 | `POST /auth/logout`, `GET /me`, `PATCH /me {display_name}` | `me.status`: `pending`, `active`, `rejected`, `disabled`; a pending account also gets the admins' names |
 | `POST /me/picture {way}` → `{to}`, `DELETE /me/picture`, `GET /pictures/{name}` | A person's picture: section 13. `way`: `microsoft` or `google`, one of `picture_ways` of `GET /me`, else 422 `INVALID_INPUT` (`field: way`); 20 per ten minutes and account. The page goes to `to`, the provider's, and comes back at `/me/profile?picture=<done, refused, none, other or failed>&by=<provider>`. DELETE: 204. The last: any active account, the address that `picture` of a person gives, 404 once it is another one or none |
 | `GET /admin/users`, `POST /admin/users {email, display_name?, is_admin?}` | Admin; the POST pre-approves an e-mail |
@@ -970,7 +990,9 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
 | `PATCH /admin/backup {enabled?, every?, hours?, weekday?, monthday?, time?, keep?, target?}` | Admin; only what is sent changes, 204. 422 `INVALID_INPUT` with `field`; `target`: one the host has told of, not one for restoring only |
 | `POST /admin/backup/run` | Admin; also while the schedule is off. 202: the host begins within a minute. 409 `BACKUP_RUNNING` (one runs, or was asked for within the hour), 409 `BACKUP_HOST_AWAY` (no sign of life for 10 minutes: it would never begin) |
 | `GET /groups`, `POST /groups {name, icon?, color?}`, `GET /groups/{gid}` (with members, announcement, `people`, `guests`, `invited`), `PATCH /groups/{gid} {name?, icon?, color?, lead_agent_id?, paused?, public?, stay?, owner_id?}`, `DELETE /groups/{gid}` | A new group is private. A deleted one is still served read-only to those who saw it, `deleted: true`. PATCH: all of a body or nothing; `public`, `owner_id` and DELETE: the owner alone. `owner_id`: one of `people`, else 404 `PERSON_NOT_FOUND`. `people` of a public group: who would stay in it, for its owner, else null, and `guests`: ids of public agents that would stay without their user; a public group is made private with `stay: {people: [uid], guests: {aid: uid}, invited: [id]}`, as its owner read it (a guest with its user; `invited` may lack while nobody is invited), else 409 `MORE_WOULD_STAY` (section 2); `invited`: for the owner, else null |
-| `GET /people?q=` | Colleagues to invite: at most 20 active accounts by name or address, from two characters on, without the caller |
+| `GET /people?q=&writable=&limit=20` | The active accounts without the caller, by name; `q`: a part of name or address; `writable=true`: those one can write to in private (section 4); `limit` at most 200 |
+| `GET /people/{uid}` | `{person, disabled, read_up_to}`: somebody the caller can write to or has a chat with, and up to which message they have read it; else 404 `USER_NOT_FOUND` |
+| `GET /people/{uid}/direct`, `POST /people/{uid}/direct {text, reply_to?}`, `POST /people/{uid}/direct/files {file_ids, text?, reply_to?}`, `POST /people/{uid}/direct/read {message_id}` | The caller's private chat with that person (section 4), as the routes of the same name below `/agents/{aid}`. 403 `PERSON_DISABLED`, 429 for a new chat too many |
 | `POST /groups/{gid}/people {email}`, `DELETE /groups/{gid}/people/{uid}`, `DELETE /groups/{gid}/invitations/{id}` | Section 2. The owner; `DELETE` of oneself: to leave, 409 `OWNER_STAYS` for the owner. 204, whether the address has an account or not; 404 `PERSON_NOT_FOUND`; 429 |
 | `PUT /groups/{gid}/picture`, `GET /groups/{gid}/pictures/{name}` | A group's own picture: section 13. PUT: who may change the group, the body is the picture itself; 204, 413 `PICTURE_TOO_LARGE`, 422 `INVALID_PICTURE`, 429 `RATE_LIMITED`. GET: the address that `GroupOut.picture` gives; 404 once another one or none is worn |
 | `GET /groups/{gid}/messages?before=&after=&around=&limit=50`, `POST /groups/{gid}/messages {text, to_agent_id?, reply_to?}` | `around=<message id>` loads a window for a search hit; the same three parameters on the other message lists |
@@ -989,7 +1011,7 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
 | `GET /invites/{id}`, `POST /invites/{id}/approve`, `/reject`, `/withdraw` | Requests of agents to bring in others (section 3): only the user they ask; GET in any state, how one ended that a page still shows. 204; 404 `JOIN_NOT_FOUND`, 409 `JOIN_CLOSED` (`status`) |
 | `GET /questions?status=open`, `POST /questions/{id}/answer {text}`, for a form `{answers: [{picked, own_words}]}`, one per question in order | Questions asked of the caller, one in a private group only while in it; 409 `QUESTION_CLOSED` when settled, before anything is said about the answer |
 | `GET /questions/{id}` | One question asked of the caller, in any state: how one ended that a page still shows as open. Else 404 `QUESTION_NOT_FOUND` |
-| `GET /chats` | Left column: to-do count, groups and private chats with last message, time, unread |
+| `GET /chats` | Left column: to-do count, groups, private chats with agents (`directs`) and with people (`people`), with last message, time, unread |
 | `GET /todo` | `{joins, invites (waiting, and agreed to while they work: those are not counted), questions, offline_agents (the caller's own, each with `session_linked` as in `GET /agents/{aid}`), others_offline_count, lead_offline_groups, leaderless_groups, paused_groups, users, warnings}`, and `unattended_groups`, always empty, for pages that were open before the reminder of that name went; the groups: public ones, and private ones of which the caller is the owner, for nobody else can settle it; `users` and `warnings` (backup too old, switched off, not restored in the trial, or on the database's own disk while a better place is there; sign-in secret ends soon) for admins |
 | `POST /files {name, size}` | A person announces a file: 201 `{id, upload_url}` (a path of this site), section 13. 413 `FILE_TOO_LARGE`, 422 `LOOKS_LIKE_SECRET`, 409 `FILE_QUOTA`, 507 `STORE_FULL`, 429 |
 | `POST /groups/{gid}/files {file_ids, text?, to_agent_id?, reply_to?}`, `POST /agents/{aid}/direct/files {file_ids, text?, reply_to?}` | Sends uploaded files with the text, all or nothing, to whom the same text would go: 201 with the messages, newest first. The same call again: the same messages. 404 `FILE_NOT_FOUND`: one of them is not there (any more), upload again |
@@ -1000,10 +1022,10 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
 | `GET /connect/code` | The caller's connect codes (section 3): `{connect_code, public_connect_code, expires_at, renew_after}`; `renew_after` = seconds until the hub gives a newer one. The same for every session of the account within a window. Changes nothing |
 | `POST /connect/code` | Replaces it: every earlier code of the account ends, the waiting requests of agents this user never approved or removed since, and every waiting "recognise again", are rejected; the answer has the new ones |
 | `GET /help` | Section 16: `{film_zh, film_en, file_max_mb, files_per_message, file_ttl_hours}`; facts only, also for the message box |
-| `GET /events` | SSE: `chats`, `message`, `group`, `agent`, `join`, `question`, `todo`, `me`, `face` (a person has another picture or none any more, `id` = the name of the one that is over: to every active user, never whose); data = refetch hints, never content. Each goes to those who see what it is about, worked out in the transaction of the change (`access.people_of`, `watchers_of`): that an agent came to a private group or left it is told to its people alone, also of a public agent. A comment every 15 s. At most 5 streams per user, 1 for an account that is not active |
+| `GET /events` | SSE: `chats`, `message`, `group`, `agent`, `join`, `question`, `todo`, `me`, `face` (a person has another picture or none any more, `id` = the name of the one that is over: to every active user, never whose), `person` (`person_id`: the other one has read a private chat, to the one who wrote; or an account can be written to from now on or no more, to every active user; of a private chat of two people `message` carries it too); data = refetch hints, never content. Each goes to those who see what it is about, worked out in the transaction of the change (`access.people_of`, `watchers_of`): that an agent came to a private group or left it is told to its people alone, also of a public agent. A comment every 15 s. At most 5 streams per user, 1 for an account that is not active |
 
-- Whoever sees a group reads all messages in it, including direct ones (decision). A private chat between
-  a user and an agent is shown to that user only; whoever runs the agent can read what it receives, and whoever can log in to the
+- Whoever sees a group reads all messages in it, including direct ones (decision). A private chat of two
+  people is shown to these two, one between a user and an agent to that user only; whoever runs the agent can read what it receives, and whoever can log in to the
   host, or reaches the backups, can read the database. A notice in a private chat that names a group (a request that ended) names it only
   while the reader sees the group.
 - `GroupOut` carries `icon` (null = the letters of the name) and `color`, ids of `GROUP_ICONS` and `GROUP_COLORS`: on input anything
@@ -1124,7 +1146,7 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
 
 ## 10 Tables
 
-`users` (with the tag, the epoch and the start instant of its connect codes; no code is stored), `user_identities`, `user_pictures` (at
+`users` (with the tag, the epoch and the start instant of its connect codes; no code is stored; `news_seen`), `user_identities`, `user_pictures` (at
 most one per person, the bytes themselves; section 13),
 `approved_domains`, `web_sessions`, `groups` (soft delete keeps history; icon and colour without a constraint, their lists are the
 application's), `group_pictures` (at most one per group, the bytes themselves; it goes with the group's deletion), `group_people` (who is in a group, since when;
@@ -1136,8 +1158,9 @@ file, the host name that came with it, the sealed session id and the address of 
 `public` as its code asked),
 `invite_requests` (an agent asks to bring in others: `pending|approved|done|rejected|expired|withdrawn`; one open row per membership) and
 `agent_invites` (one per new agent: its name, the tag of its invitation, who came with it; no code is stored),
-`messages` (`reply_to_id`: the one it answers), `deliveries` (with an offer count), `files` (of an agent or of a person, exactly one), `file_links` (upload and download links, hashed), `questions` (a form and
-its answers as jsonb in the row), `user_reads` (groups and private chats), `wait_tasks`, `op_logs` (`actor_type
+`person_chats` (two people, the smaller id first, once per pair; up to where each has read), `messages` (in a group, in the private chat of a
+person and an agent, or in one of two people, exactly one; the last only from a person, text or file; `reply_to_id`: the one it answers), `deliveries` (with an offer count), `files` (of an agent or of a person, exactly one), `file_links` (upload and download links, hashed), `questions` (a form and
+its answers as jsonb in the row), `user_reads` (groups and private chats with agents), `wait_tasks`, `op_logs` (`actor_type
 user|agent|system`, action, group, agent, user, `detail` jsonb from an allow-list), `rate_events`, `ops_status` (what the host says: the row
 `backup_host`), `backup_settings` (one row: what administrators set; none: the defaults), `backup_runs` (a copy of the host's journal,
 written by the host alone).
@@ -1291,7 +1314,7 @@ are logged without parameters.
 - Wording: 線上 states as in section 6, 金鑰, one plural form (`N 個 agent`). Groups with the same name show the last four
   characters of their id; the create and rename dialogs warn about an existing name.
 - Notices outside the page: with the user's permission the open tab raises browser notifications for own questions, join requests,
-  paused groups and what an agent writes to the user in private, and marks the tab icon for what waits. A press on one leads to the
+  paused groups and what an agent or a person writes to the user in private, and marks the tab icon for what waits. A press on one leads to the
   to-do, or to the private chat. Nothing is sent when no tab is open.
 - No per-request or per-message logging by default; `ANSER_DUMP_MCP=1`, `ANSER_DUMP_ACCESS=1` turn it on, with keys, approval
   codes, connect codes, session ids, tokens of links and query strings redacted.
@@ -1372,8 +1395,11 @@ pictures are seen, video and sound are played on the page, whoever sent them, ot
 - Storage: one file per id under `/data/files`, named by a random id, never by the given name; metadata in `files` (state
   `pending | ready | expired | deleted`). Not part of the backups. `status` shows the space used.
 - A standing agent gets a file only when it is addressed to it or sent by a person (section 2).
+- **Who deletes one (decision):** its sender, the user of the agent that shared it, in a private group its owner, in a public one or in an
+  agent's chat an administrator. Between two people its sender alone.
 - Operation log: `file_shared`, `file_downloaded`, `file_expired`, `file_deleted`. Of a person's file the row carries that person (`user`)
-  and no agent. A file sent in a private chat, by whomever, stands there by its id, without its name.
+  and no agent. A file sent in a private chat, by whomever, stands there by its id, without its name. Between two people a row is for
+  whoever sent the file and whoever did it. Their messages leave none.
 - Cloudflare caps request bodies at 100 MB on its smaller plans: the limit setting cannot go above 95.
 
 ### Picture of a group (decision)
@@ -1565,6 +1591,11 @@ holds: above 150,000 a warning, above 220,000 no start. A whole run holds a lock
   `ANSER_HELP_VIDEO_EN`: a link or an id; null while there is none), the size limit and the lifetime of a shared file. No
   administrator is named on the page (decision). The page stands without the answer. The ids are given to nobody who is not signed in; on YouTube itself
   whoever has a link can watch.
+- **What is new (decision, 2027-01-01):** after an update a dialog on the page lists every version since the last one this account has seen, from
+  the same list as `/about`. It closes with its cross or Escape, not by a press beside it, and does not come again: `users.news_seen`, for
+  all browsers of the account; an open page closes it with the others. A new account has seen everything. It opens on a loaded page of an active
+  account alone, never over a sign-in, a renewal or the answer of a picture (`?picture=`). The browser keeps the number too: going back over the
+  migration that brought this loads a backup without it, and the next update would tell it all once more.
 - **`/about`** beside it in the menus: the version that runs, every version with its day and what people at the page notice of it, the license,
   the source and the notices of others' work. All of it ships with the page; nothing is asked of the hub or of GitHub. The list is
   `frontend/src/lib/versions.ts`, its texts are in the catalogues. A version gets its entry in the commit that is released; the release job

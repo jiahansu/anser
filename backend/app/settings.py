@@ -84,6 +84,8 @@ class Settings(BaseSettings):
     messages_per_minute: int = Field(30, ge=1)
     # What one person may write in private to somebody else's public session.
     private_messages_per_hour: int = Field(30, ge=1)
+    # Private chats with people that one person may begin.
+    new_chats_per_hour: int = Field(20, ge=1)
     group_hourly_limit: int = Field(200, ge=1)
     max_open_questions: int = Field(5, ge=1)
     # A standing agent: per asked person.

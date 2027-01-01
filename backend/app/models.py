@@ -213,6 +213,8 @@ class User(Uuid7Mixin, CreatedMixin, Base):
     picture_from: Mapped[str | None]
     # When it was last asked for there. Null: ask at the next sign-in. Without `picture_from`: a no (services/user_pictures.py).
     picture_asked_at: Mapped[datetime | None]
+    # The newest version whose news this person has seen (section 8, `/me/news`). Null: none yet, as of a new account.
+    news_seen: Mapped[str | None]
 
 
 class UserPicture(Base):
@@ -537,8 +539,32 @@ class AgentInvite(Uuid7Mixin, Base):
     used_at: Mapped[datetime | None]
 
 
+class PersonChat(Uuid7Mixin, CreatedMixin, Base):
+    """The private chat of two people (section 4): one row, whoever wrote first."""
+
+    __tablename__ = "person_chats"
+    __table_args__ = (
+        CheckConstraint("low_id < high_id", name="order"),
+        UniqueConstraint("low_id", "high_id"),
+        Index("ix_person_chats_high_id", "high_id"),
+    )
+
+    low_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    high_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    # How far each of them has read. Not in `user_reads`: the other one is told.
+    low_read_id: Mapped[UUID | None]
+    high_read_id: Mapped[UUID | None]
+
+    def other(self, user_id: UUID) -> UUID:
+        return self.high_id if user_id == self.low_id else self.low_id
+
+    def read_by(self, user_id: UUID) -> UUID | None:
+        return self.low_read_id if user_id == self.low_id else self.high_read_id
+
+
 class Message(Uuid7Mixin, CreatedMixin, Base):
-    """Either in a group (`group_id`) or in the private chat of an agent and one user (`chat_agent_id`, `chat_user_id`)."""
+    """In one of three places: a group (`group_id`), the private chat of an agent and one user (`chat_agent_id`,
+    `chat_user_id`), or that of two people (`person_chat_id`), where no agent reads or writes."""
 
     __tablename__ = "messages"
     __table_args__ = (
@@ -546,7 +572,14 @@ class Message(Uuid7Mixin, CreatedMixin, Base):
         one_of("audience", Audience),
         one_of("sender_type", ActorType),
         CheckConstraint(
-            "(group_id IS NULL) = (chat_agent_id IS NOT NULL) AND (chat_agent_id IS NULL) = (chat_user_id IS NULL)", name="place"
+            "num_nonnulls(group_id, chat_agent_id, person_chat_id) = 1 AND (chat_agent_id IS NULL) = (chat_user_id IS NULL)",
+            name="place",
+        ),
+        CheckConstraint(
+            "person_chat_id IS NULL OR (sender_type = 'user' AND to_user_id IS NOT NULL AND to_user_id <> sender_user_id "
+            "AND audience = 'direct' AND kind IN ('message', 'file') AND sender_agent_id IS NULL AND to_agent_id IS NULL "
+            "AND question_id IS NULL)",
+            name="between_people",
         ),
         # By design agents always learn who wrote.
         CheckConstraint(
@@ -555,6 +588,7 @@ class Message(Uuid7Mixin, CreatedMixin, Base):
         ),
         Index("ix_messages_group_id_id", "group_id", "id"),
         Index("ix_messages_chat_user_id_chat_agent_id_id", "chat_user_id", "chat_agent_id", "id"),
+        Index("ix_messages_person_chat_id_id", "person_chat_id", "id", postgresql_where=text("person_chat_id IS NOT NULL")),
         Index("ix_messages_sender_agent_id_id", "sender_agent_id", "id"),
         Index("ix_messages_sender_user_id", "sender_user_id", postgresql_where=text("sender_user_id IS NOT NULL")),
         # The hourly limit counts exactly these.
@@ -581,6 +615,7 @@ class Message(Uuid7Mixin, CreatedMixin, Base):
     group_id: Mapped[UUID | None] = mapped_column(ForeignKey("groups.id"))
     chat_agent_id: Mapped[UUID | None] = mapped_column(ForeignKey("agents.id"))
     chat_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    person_chat_id: Mapped[UUID | None] = mapped_column(ForeignKey("person_chats.id"))
     kind: Mapped[str]
     audience: Mapped[str]
     sender_type: Mapped[str]

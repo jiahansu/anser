@@ -43,6 +43,7 @@ INSTALLED: dict[str, str] = {
     "0012_second_identity.py": "94f46a4cd547dbd467ec4faf10c93e20761a80f6ecbcb8f5f8fc2e82f78f5cf8",
     "0013_agent_invites.py": "dbf5c2ab9e45ca5ddc191ba668620fcd065d5eb16ab5ae4784ceba47b8d1e2d6",
     "0014_user_pictures.py": "c609206e1b214f44aef969125a08cf6d663a528daf90fab1cfe8b022d9eac2d0",
+    "0015_person_chats.py": "7af4747c1f7d4e3e7243d725c9ab4d2266f728f8bb749d469cb4d779ee2e3723",
 }
 
 type Migrate = Callable[..., subprocess.CompletedProcess[str]]
@@ -558,6 +559,52 @@ def test_invitations_come_and_go_without_a_trace(migrate: tuple[str, Migrate]) -
         assert asyncio.run(_everything(url)) == before
         with pytest.raises(asyncpg.NotNullViolationError):
             asyncio.run(_run(url, "INSERT INTO groups (public_id, name) VALUES ('g-2', 'By this release')"))
+
+
+def test_private_chats_of_people_come_and_go_without_a_trace(migrate: tuple[str, Migrate]) -> None:
+    """0015 on a database in use. Whoever signed in before has seen the news of then, and the release before goes on writing."""
+    url, _ = migrate
+    _alembic(url, "upgrade", "0003")
+    asyncio.run(_with_hermes(url))
+    _alembic(url, "upgrade", "0014")
+    said = (
+        "INSERT INTO messages (group_id, kind, audience, sender_type, sender_name, body) SELECT id, 'system', 'group', 'system', "
+        "'Anser', 'one' FROM groups"
+    )
+    asyncio.run(_run(url, said + "; UPDATE users SET last_login_at = now() WHERE email = 'ann@example.com'"))
+    before = asyncio.run(_everything(url))
+    between = (
+        "INSERT INTO person_chats (low_id, high_id) SELECT min(id::text)::uuid, max(id::text)::uuid FROM users; "
+        "INSERT INTO messages (person_chat_id, kind, audience, sender_type, sender_name, sender_email, sender_user_id, "
+        "to_user_id, body) SELECT id, 'message', 'direct', 'user', 'x', 'x@example.com', low_id, high_id, 'psst' FROM person_chats"
+    )
+    for _ in range(2):
+        _alembic(url, "upgrade", "0015")
+        after = asyncio.run(_everything(url))
+        assert after.pop("person_chats") == []
+        same = before.keys() - {"messages", "users", "alembic_version"}
+        assert after.keys() == before.keys() and {t: after[t] for t in same} == {t: before[t] for t in same}
+        for table, column, values in (
+            ("messages", "person_chat_id", [None]),
+            ("users", "news_seen", [None, None, _before_the_news()]),
+        ):
+            rows = [json.loads(row) for row in after[table]]
+            assert sorted((row.pop(column) for row in rows), key=str) == sorted(values, key=str)
+            assert sorted(rows, key=str) == sorted((json.loads(row) for row in before[table]), key=str)
+        asyncio.run(_run(url, between))
+        # As the release before writes it, which knows no third place.
+        asyncio.run(
+            _run(url, said + "; DELETE FROM messages WHERE id = (SELECT max(id::text)::uuid FROM messages WHERE body = 'one')")
+        )
+        _down(url, "0014")
+        assert asyncio.run(_everything(url)) == before
+
+
+def _before_the_news() -> str:
+    """The release before the one that shows the news. 0015 has its number: another one in between changes it there."""
+    versions = (BACKEND.parent / "frontend/src/lib/versions.ts").read_text(encoding="utf-8")
+    numbers = re.findall(r"version: '([\d.]+)'", versions)
+    return numbers[numbers.index("1.3.0") + 1]
 
 
 async def test_backup_settings_hold_only_what_the_host_can_read(db: Database) -> None:

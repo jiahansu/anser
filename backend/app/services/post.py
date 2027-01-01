@@ -18,6 +18,7 @@ from app.models import (
     Group,
     Message,
     MessageKind,
+    PersonChat,
     User,
 )
 from app.services import access
@@ -48,6 +49,9 @@ class Chat:
     user_id: UUID
 
 
+type Place = Group | Chat | PersonChat
+
+
 @dataclass(frozen=True, slots=True)
 class Target:
     """The one receiver of a direct message."""
@@ -60,7 +64,7 @@ class Target:
 async def post(
     session: AsyncSession,
     *,
-    place: Group | Chat,
+    place: Place,
     sender: Sender,
     kind: MessageKind,
     body: str,
@@ -77,6 +81,7 @@ async def post(
         group_id=place.id if isinstance(place, Group) else None,
         chat_agent_id=place.agent.id if isinstance(place, Chat) else None,
         chat_user_id=place.user_id if isinstance(place, Chat) else None,
+        person_chat_id=place.id if isinstance(place, PersonChat) else None,
         kind=kind,
         audience=Audience.DIRECT if to else Audience.GROUP,
         sender_type=sender.type,
@@ -108,12 +113,16 @@ async def post(
     return message
 
 
-async def hint_message(session: AsyncSession, place: Group | Chat, message_id: UUID) -> None:
-    if isinstance(place, Group):
-        watching = await access.people_of(session, place)
-        await send_hint(session, HintType.MESSAGE, id=message_id, group_id=place.public_id, users=watching)
-    else:
-        await send_hint(session, HintType.MESSAGE, id=message_id, agent_id=place.agent.public_id, users=[place.user_id])
+async def hint_message(session: AsyncSession, place: Place, message_id: UUID) -> None:
+    match place:
+        case Group():
+            watching = await access.people_of(session, place)
+            await send_hint(session, HintType.MESSAGE, id=message_id, group_id=place.public_id, users=watching)
+        case Chat():
+            await send_hint(session, HintType.MESSAGE, id=message_id, agent_id=place.agent.public_id, users=[place.user_id])
+        case PersonChat():
+            for one in (place.low_id, place.high_id):
+                await send_hint(session, HintType.MESSAGE, id=message_id, person_id=place.other(one), users=[one])
 
 
 def by(user: User | None) -> dict[str, str | None]:

@@ -39,6 +39,7 @@
     "OWNER_STAYS": "所有者不能离开群组：请先把群组交给别人。",
     "MORE_WOULD_STAY": "还没改回私人：改回后 {names} 也能看到这个群组。请再看一次名单。",
     "PERSON_NOT_FOUND": "这个人已不在群组里。",
+    "PERSON_DISABLED": "对方的账号已停用，不能再发消息。",
     "ANNOUNCEMENT_CHANGED": "你编辑的时候，有人修改了公告。没有发布，请先看看现在的公告。",
     "NOT_A_MEMBER": "这个 agent 不在群组里。",
     "AGENT_NOT_FOUND": "找不到这个 agent。",

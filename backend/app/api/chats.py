@@ -53,6 +53,7 @@ async def chats(request: Request, me: Me, session: Session) -> ChatsOut:
             for id in activity.chats
             if id in partners
         ],
+        people=await shapes.person_chats(session, activity),
     )
 
 

@@ -25,6 +25,7 @@ EVERYBODY = {
     "services/sharing.py": "an agent became public, or is not any more",
     "services/group_people.py": "a group became public, or is not any more",
     "services/user_pictures.py": "somebody has another picture: never who",
+    "services/users.py": "who can be written to in private: everybody sees the active accounts",
 }
 
 

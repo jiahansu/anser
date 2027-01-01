@@ -773,15 +773,15 @@ async def test_every_user_has_a_private_chat_of_their_own(world: World, hub: Eve
         ]
         assert [{v.message.body for v in page.items} for page in pages[:3]] == [texts_seen] * 3
         assert {v.message.body for v in pages[3].items} == texts_seen - {"to Ann"}
-    assert (await world.do(history.newest_ids, ann.id))[1] == {helper.id: reply.message.id}
-    assert (await world.do(history.newest_ids, boss.id))[1] == {}
-    assert (await world.do(reads.unread_counts, ann.id))[1] == {helper.id: 1}
-    assert (await world.do(reads.unread_counts, bob.id))[1] == {}
+    assert (await world.do(history.newest_ids, ann.id)).agents == {helper.id: reply.message.id}
+    assert (await world.do(history.newest_ids, boss.id)).agents == {}
+    assert (await world.do(reads.unread_counts, ann.id))[helper.id] == 1
+    assert helper.id not in await world.do(reads.unread_counts, bob.id)
     row = await world.do(messages.private_agent, bob.id, helper.public_id)
     async with refused(Code.MESSAGE_NOT_FOUND):
         await world.do(reads.mark, bob.id, reply.message.id, agent=row)
     await world.do(reads.mark, ann.id, reply.message.id, agent=row)
-    assert (await world.do(reads.unread_counts, ann.id))[1] == {}
+    assert helper.id not in await world.do(reads.unread_counts, ann.id)
 
 
 async def test_name_and_email_are_those_of_the_account_at_that_time(world: World) -> None:

@@ -3,7 +3,7 @@
 from typing import Any
 
 from app import clock
-from app.models import File, FileState, Group, User
+from app.models import File, FileState, Group, Message, User
 from app.services import media
 
 # For agents, next to such a message. Short: several may come in one result.
@@ -24,11 +24,13 @@ def state_of(file: File) -> FileState:
     return FileState(file.state)
 
 
-def may_delete(user: User, file: File, shared_by: User | None, group: Group | None) -> bool:
+def may_delete(user: User, file: File, shared_by: User | None, group: Group | None, message: Message) -> bool:
     """Of somebody who reads its message: whoever sent it, or is the user of the agent that did (`shared_by`). Of others in a
-    private group its owner, elsewhere administrators."""
+    private group its owner, between two people nobody, elsewhere administrators."""
     if user.id == file.user_id or (shared_by is not None and shared_by.id == user.id):
         return True
+    if message.person_chat_id:
+        return False
     return user.is_admin if group is None or group.public else group.owner_id == user.id
 
 

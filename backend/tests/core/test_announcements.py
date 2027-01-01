@@ -309,10 +309,10 @@ async def test_an_agents_changes_count_like_its_messages(
 async def test_people_see_that_there_is_a_new_one(world: World) -> None:
     ann, bob = await world.user("ann"), await world.user("bob")
     group = await world.group(ann)
-    before = (await world.do(reads.unread_counts, bob.id))[0]
+    before = await world.do(reads.unread_counts, bob.id)
     await by_user(world, ann, group)
-    assert (before, (await world.do(reads.unread_counts, bob.id))[0]) == ({}, {group.id: 1})
-    assert (await world.do(reads.unread_counts, ann.id))[0] == {}
+    assert (before, await world.do(reads.unread_counts, bob.id)) == ({}, {group.id: 1})
+    assert await world.do(reads.unread_counts, ann.id) == {}
 
 
 # --- what a joining agent is told ---

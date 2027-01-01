@@ -32,7 +32,6 @@ from app.models import (
     OpsStatus,
     RequestKind,
     User,
-    UserIdentity,
     UserStatus,
 )
 from app.services import (
@@ -115,17 +114,6 @@ async def _known(session: AsyncSession, group: Group) -> set[UUID]:
 async def invited(session: AsyncSession, group: Group) -> list[GroupInvitation]:
     query = select(GroupInvitation).where(GroupInvitation.group_id == group.id)
     return list(await session.scalars(query.order_by(GroupInvitation.id)))
-
-
-async def find_people(session: AsyncSession, user_id: UUID, text: str) -> list[User]:
-    """Active accounts by name or address, for inviting: colleagues on one hub. From two characters on."""
-    text = checks.repair(text).strip()
-    if len(text) < 2:
-        return []
-    signs_in = select(UserIdentity.user_id).where(or_(UserIdentity.email == text.lower(), UserIdentity.upn == text.lower()))
-    named = or_(User.display_name.icontains(text, autoescape=True), User.email.icontains(text, autoescape=True))
-    query = select(User).where(User.status == UserStatus.ACTIVE, User.id != user_id, or_(named, User.id.in_(signs_in)))
-    return list(await session.scalars(query.order_by(func.lower(User.display_name), User.id).limit(20)))
 
 
 # --- the owner decides ---

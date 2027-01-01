@@ -47,6 +47,8 @@ class Code(StrEnum):
     MORE_WOULD_STAY = "MORE_WOULD_STAY"
     # Not, or no more, one of the people of the group.
     PERSON_NOT_FOUND = "PERSON_NOT_FOUND"
+    # The other one of a private chat.
+    PERSON_DISABLED = "PERSON_DISABLED"
     # messages
     TARGET_NOT_FOUND = "TARGET_NOT_FOUND"
     INVALID_TARGET = "INVALID_TARGET"

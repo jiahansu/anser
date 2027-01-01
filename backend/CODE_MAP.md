@@ -19,6 +19,7 @@
   - `wording.py` — refusals for the page: facts beside the code; the codes a page can get and those it cannot; no sentence
   - `auth.py` — sign-in; `openid.py` — OpenID Connect client; `microsoft.py`, `google.py` — its two providers; the visit for a person's picture
   - `chats.py` — also to-do, joins (the tapped code), questions
+  - `people.py` — the list of people, and the private chat of two
   - `files.py` — shared files: announce one from the page, download, preview, early deletion
   - `records.py` — search, operation log
   - `backup.py` — the backups, with their JSON
@@ -52,7 +53,7 @@
   - `sharing.py` — public agents: on and off, into and out of groups; `public.py` — the flag and what the agent is told
   - `origin.py` — `from` and `to` of every message an agent sees
   - `leads.py` — what the lead of a group (an agent) owes its owner (a person); setting a lead: `groups.py`
-  - `people.py` — which person an agent may write to; accounts by address, addresses of an account
+  - `people.py` — the list of people; which person an agent may write to; accounts by address, addresses of an account
   - `user_pictures.py` — the picture of a person: whose, from which provider, when it is looked for again, when it goes
   - `domains.py` — e-mail domains that need no approval: the administrators' list; the rule at a first sign-in is in `users.py`
   - `names.py` — free and reserved agent names; `aliases.py` — a person names an agent

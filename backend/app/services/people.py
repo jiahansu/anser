@@ -1,6 +1,8 @@
-"""Which person an agent may write to (sections 2 and 4)."""
+"""Accounts by name or address; which person an agent may write to (sections 2 and 4)."""
 
-from sqlalchemy import or_, select
+from uuid import UUID
+
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import Code, DomainError
@@ -11,6 +13,19 @@ from app.services import access, checks, leads
 def is_person(to: str) -> bool:
     """`user` or an e-mail address; no agent can have such a name."""
     return to.lower() == "user" or checks.is_email(to)
+
+
+async def find(session: AsyncSession, user_id: UUID, text: str = "", *, writable: bool = False, limit: int = 20) -> list[User]:
+    """Active accounts but the caller's, by name or address, sorted by name: colleagues on one hub. `writable`: only those that
+    one can write to in private. No agent gets this list."""
+    query = select(User).where(User.status == UserStatus.ACTIVE, User.id != user_id)
+    if writable:
+        query = query.where(access.writes_to(access.Person(user_id)))
+    if text := checks.repair(text).strip():
+        signs_in = select(UserIdentity.user_id).where(or_(UserIdentity.email == text.lower(), UserIdentity.upn == text.lower()))
+        named = or_(User.display_name.icontains(text, autoescape=True), User.email.icontains(text, autoescape=True))
+        query = query.where(or_(named, User.id.in_(signs_in)))
+    return list(await session.scalars(query.order_by(func.lower(User.display_name), User.id).limit(limit)))
 
 
 async def by_address(session: AsyncSession, address: str) -> User | None:

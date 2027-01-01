@@ -10,6 +10,7 @@ from datetime import timedelta
 from uuid import UUID
 
 from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock
@@ -26,8 +27,10 @@ from app.models import (
     MemberStatus,
     Message,
     MessageKind,
+    PersonChat,
     Presence,
     User,
+    UserStatus,
 )
 from app.services import (
     access,
@@ -44,7 +47,7 @@ from app.services import (
     presence,
     replies,
 )
-from app.services.post import Chat, Sender, Target
+from app.services.post import Chat, Place, Sender, Target
 from app.settings import get_settings
 
 AGENT_KINDS = (MessageKind.MESSAGE, MessageKind.PROGRESS)
@@ -406,6 +409,39 @@ async def send_letters_directly(
     return [await _post(session, Chat(agent, user_id), sender, letter, recipients=[agent], to=to) for letter in letters]
 
 
+async def send_to_person(
+    session: AsyncSession, user_id: UUID, person_id: UUID, text: str, *, reply_to: UUID | None = None
+) -> Message:
+    letter = Letter(MessageKind.MESSAGE, checks.text(text))
+    return (await send_letters_to_person(session, user_id, person_id, [letter], reply_to=reply_to))[0]
+
+
+async def send_letters_to_person(
+    session: AsyncSession, user_id: UUID, person_id: UUID, letters: Sequence[Letter], *, reply_to: UUID | None = None
+) -> list[Message]:
+    """In the private chat of two people, which the first message begins. No agent gets any of it, and no group's hourly count
+    starts anew. `reply_to`: as in `send_letters_by_user`."""
+    other, chat = await access.find_person(session, access.Person(user_id), person_id)
+    chat = chat or await _begin_chat(session, user_id, other)
+    # Its messages commit in the order of their ids: a page that asks for what is newer misses none.
+    await session.refresh(chat, with_for_update={"key_share": True})
+    await session.refresh(other)
+    if other.status != UserStatus.ACTIVE:
+        raise DomainError(Code.PERSON_DISABLED, "The account of this person is disabled; the chat can only be read.")
+    letters = _answering(letters, await replies.answered(session, reply_to, Message.person_chat_id == chat.id))
+    sender = post.from_user(await session.get_one(User, user_id))
+    to = Target(other.display_name, user_id=other.id)
+    return [await _post(session, chat, sender, letter, to=to) for letter in letters]
+
+
+async def _begin_chat(session: AsyncSession, user_id: UUID, other: User) -> PersonChat:
+    await limits.hit(session, f"chats:{user_id}", get_settings().new_chats_per_hour, timedelta(hours=1))
+    low, high = sorted((user_id, other.id))
+    # Both may begin it in the same moment.
+    await session.execute(insert(PersonChat).values(low_id=low, high_id=high).on_conflict_do_nothing())
+    return (await session.scalars(select(PersonChat).where(PersonChat.low_id == low, PersonChat.high_id == high))).one()
+
+
 async def private_agent(session: AsyncSession, user_id: UUID, agent_ref: str) -> Agent:
     """For everything about a private chat: a user has one with each of its own agents, with every public agent and with the lead
     of a group of theirs, and keeps to read what there is of one when that is over, also of an agent that it does not see any
@@ -508,7 +544,7 @@ async def _send_privately(session: AsyncSession, agent_id: UUID, to: str, letter
 
 async def _post(
     session: AsyncSession,
-    place: Group | Chat,
+    place: Place,
     sender: Sender,
     letter: Letter,
     *,

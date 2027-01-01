@@ -391,8 +391,9 @@ async def test_administrators_see_at_once_whom_the_rule_let_in(world: World, hub
     member = await world.user("member")
     with hub.browser(boss.id, active=True) as for_boss, hub.browser(member.id, active=True) as for_member:
         ann = await world.do(users.sign_in_microsoft, claims("ann@example.org"))
-        assert ann.status == "active" and types(await drain(for_boss)) == {"todo"}
-        assert await drain(for_member) == []
+        assert ann.status == "active" and types(await drain(for_boss)) == {"todo", "person"}
+        # Somebody more to write to, and nothing else.
+        assert types(await drain(for_member)) == {"person"}
 
 
 async def test_what_is_dropped_from_a_claim_is_dropped_before_the_rule(world: World, tenant: str) -> None:
@@ -458,8 +459,10 @@ async def test_adding_lets_in_who_waits_for_that_domain(world: World, hub: Event
         added = await world.do(domains.add, boss.id, " Example.ORG ")
         # Her page moves on by itself: the hint, and the stream ends so that the next one has the new rights.
         assert types(await drain(for_ann)) == {"me"} and for_ann._closed
-        assert types(await drain(for_boss)) == {"todo"} == types(await drain(for_chief))
-        assert await drain(for_sub) == [] == await drain(for_member) and not for_sub._closed
+        assert types(await drain(for_boss)) == {"todo", "person"} == types(await drain(for_chief))
+        # Somebody more to write to, and nothing else.
+        assert types(await drain(for_member)) == {"person"}
+        assert await drain(for_sub) == [] and not for_sub._closed
     assert (added.row.domain, added.row.added_by_id, added.approved) == ("example.org", boss.id, 2)
     for user in (ann, bob):
         now = await world.reload(user)

@@ -53,6 +53,8 @@ class HintType(StrEnum):
     ME = "me"
     # Somebody has another picture or none any more. `id`: the one that is gone.
     FACE = "face"
+    # Of a private chat of two people: how far the other one has read, or that they can be written to or not any more.
+    PERSON = "person"
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,10 +65,11 @@ class Hint:
     id: str | None = None
     group_id: str | None = None
     agent_id: str | None = None
+    person_id: str | None = None
 
     @property
     def data(self) -> dict[str, str]:
-        fields = {"id": self.id, "group_id": self.group_id, "agent_id": self.agent_id}
+        fields = {"id": self.id, "group_id": self.group_id, "agent_id": self.agent_id, "person_id": self.person_id}
         return {k: v for k, v in fields.items() if v is not None}
 
 
@@ -86,8 +89,10 @@ async def send_hint(
     id: str | UUID | None = None,
     group_id: str | None = None,
     agent_id: str | None = None,
+    person_id: UUID | None = None,
 ) -> None:
     payload: dict[str, Any] = {"t": kind, "i": str(id) if id else None, "g": group_id, "a": agent_id}
+    payload["p"] = str(person_id) if person_id else None
     pieces = ["*"] if users is EVERYONE else batched(sorted(map(str, users)), _USERS_PER_HINT, strict=False)  # type: ignore[arg-type]
     for piece in pieces:
         body = payload | {"u": piece}
@@ -281,7 +286,7 @@ class EventHub:
 
     def _on_hint(self, _connection: object, _pid: int, _channel: str, payload: object) -> None:
         data = json.loads(str(payload))
-        hint = Hint(HintType(data["t"]), data["i"], data["g"], data["a"])
+        hint = Hint(HintType(data["t"]), data["i"], data["g"], data["a"], data.get("p"))
         for stream in self._streams:
             if stream.wants(hint.type, data["u"]):
                 stream.push(hint)

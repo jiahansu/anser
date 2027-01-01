@@ -583,7 +583,7 @@ async def test_it_writes_to_any_active_user(world: World) -> None:
     sent = await world.send(agent, None, "Ann asks me to remind you of the meeting", to=bob.email)
     assert (sent.message.chat_user_id, sent.message.to_user_id) == (bob.id, bob.id)
     # Bob sees it as any unread message.
-    assert (await world.do(reads.unread_counts, bob.id))[1] == {agent.id: 1}
+    assert (await world.do(reads.unread_counts, bob.id))[agent.id] == 1
 
 
 async def test_its_questions_are_counted_per_person(world: World, settings: Settings) -> None:

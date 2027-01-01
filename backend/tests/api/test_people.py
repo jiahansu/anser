@@ -172,17 +172,22 @@ async def test_invitations_have_a_limit(
 
 
 async def test_finding_a_colleague(browser: OpenBrowser, world: World, ann: User) -> None:
-    """By name or address, from two letters on: colleagues of one company."""
-    for name, status in (("bob", "active"), ("bobby", "active"), ("bobo", "disabled"), ("bobina", "pending")):
+    """By name or address: colleagues of one company."""
+    await world.user("bob", signed_in=True)
+    for name, status in (("bobby", "active"), ("bobo", "disabled"), ("bobina", "pending"), ("rob", "rejected")):
         await world.user(name, status=UserStatus(status))
+    await world.user("carl", signed_in=True)
     page = await browser(ann)
 
-    async def found(text: str) -> list[str]:
-        return [one["name"] for one in (await page.get("/people", q=text))["items"]]
+    async def found(text: str, **more: object) -> list[str]:
+        return [one["name"] for one in (await page.get("/people", q=text, **more))["items"]]
 
     assert await found("bo") == ["Bob", "Bobby"] and await found("BOBBY@") == ["Bobby"]
-    # One letter, nothing, oneself, a wildcard.
-    assert [await found(text) for text in ("b", "", " b ", "ann", "%%")] == [[], [], [], [], []]
+    # Nothing: everybody. Oneself, a wildcard: nobody.
+    assert [await found(text) for text in ("", " b ", "ann", "%%")] == [["Bob", "Bobby", "Carl"], ["Bob", "Bobby"], [], []]
+    assert await found("", limit=2) == ["Bob", "Bobby"]
+    # To write to in private: who never signed in would not read it.
+    assert await found("", writable=True) == ["Bob", "Carl"] and await found("bo", writable=True) == ["Bob"]
     await (await browser(None)).refused(401, "AUTH_REQUIRED", "GET", "/people", q="bo")
 
 

@@ -30,6 +30,7 @@ from app.models import (
     MemberStatus,
     Message,
     OpLog,
+    PersonChat,
     Question,
     RequestKind,
     User,
@@ -196,8 +197,22 @@ def _shares_group(viewer: Person) -> ColumnElement[bool]:
     return Agent.id.in_(select(Membership.agent_id).where(active))
 
 
+def person_chats(viewer: Person) -> Select[UUID]:
+    """The private chats with other people: of these two alone. No administrator and no agent has a way in."""
+    return select(PersonChat.id).where(or_(PersonChat.low_id == viewer.user_id, PersonChat.high_id == viewer.user_id))
+
+
+def writes_to(viewer: Person) -> ColumnElement[bool]:
+    """Of a user: anybody may begin a private chat with them. Whoever never signed in would not read it."""
+    return and_(User.status == UserStatus.ACTIVE, User.last_login_at.is_not(None), User.id != viewer.user_id)
+
+
 def reads_message(viewer: Person) -> ColumnElement[bool]:
-    return or_(Message.chat_user_id == viewer.user_id, Message.group_id.in_(visible_groups(viewer)))
+    return or_(
+        Message.chat_user_id == viewer.user_id,
+        Message.group_id.in_(visible_groups(viewer)),
+        Message.person_chat_id.in_(person_chats(viewer)),
+    )
 
 
 def says_out(agent_public_id: str | ColumnElement[str]) -> ColumnElement[bool]:
@@ -207,10 +222,11 @@ def says_out(agent_public_id: str | ColumnElement[str]) -> ColumnElement[bool]:
 
 
 def reaches(agent: Agent) -> ColumnElement[bool]:
-    """Of a message in an agent's inbox: of a private group nothing once it is out, but that it is."""
+    """Of a message in an agent's inbox: of a private group nothing once it is out, but that it is. Never one between people."""
     here = _in(agent.id, MemberStatus.ACTIVE)
     hidden = select(Group.id).where(~Group.public, ~here)
-    return or_(Message.group_id.is_(None), Message.group_id.not_in(hidden), says_out(agent.public_id))
+    in_group = and_(Message.group_id.is_not(None), Message.group_id.not_in(hidden))
+    return or_(Message.chat_agent_id == agent.id, in_group, says_out(agent.public_id))
 
 
 def reads_question(viewer: Person) -> ColumnElement[bool]:
@@ -406,6 +422,18 @@ async def find_chat_partner(session: AsyncSession, viewer: Person, ref: str) -> 
     if row is None:
         raise agent_not_found()
     return row[0], bool(row[1])
+
+
+async def find_person(session: AsyncSession, viewer: Person, user_id: UUID) -> tuple[User, PersonChat | None]:
+    """Somebody to write to in private, or the other one of a chat that is there; and that chat."""
+    low, high = sorted((viewer.user_id, user_id))
+    theirs = and_(PersonChat.low_id == low, PersonChat.high_id == high)
+    query = select(User, PersonChat).outerjoin(PersonChat, theirs)
+    query = query.where(User.id == user_id, or_(writes_to(viewer), PersonChat.id.is_not(None)))
+    row = (await session.execute(query)).first()
+    if row is None:
+        raise DomainError(Code.USER_NOT_FOUND, "There is no such user.")
+    return row[0], row[1]
 
 
 async def find_standing(session: AsyncSession, admin: Person, ref: str) -> Agent:

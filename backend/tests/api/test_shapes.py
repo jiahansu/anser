@@ -18,7 +18,7 @@ from app.api.http import METHODS
 from app.errors import Code
 from app.mcp_server.texts import ARGUMENTS
 from app.models import UserStatus
-from app.services import checks, connect_codes, forms, key_file, members, questions, recognition
+from app.services import attachments, checks, connect_codes, forms, key_file, members, messages, questions, recognition
 from app.services.identity import Credentials
 from app.settings import Settings
 from tests.api import contract
@@ -378,7 +378,7 @@ async def test_a_bit_of_everything_has_the_declared_shape(
 ) -> None:
     monkeypatch.setattr(settings, "group_hourly_limit", 3)
     monkeypatch.setattr(settings, "auth_microsoft_secret_expires", clock.now().date() + timedelta(days=10))
-    boss_user, ann_user = await world.user("boss", admin=True), await world.user("ann")
+    boss_user, ann_user = await world.user("boss", admin=True), await world.user("ann", signed_in=True)
     await world.user("pat", status=UserStatus.PENDING)
     boss, ann = await browser(boss_user), await browser(ann_user)
     await world.backup_ran(clock.now() - timedelta(hours=30), bytes=2**40, added=0, mended=1, generation="000001_20261226-033004")
@@ -401,6 +401,8 @@ async def test_a_bit_of_everything_has_the_declared_shape(
     await ann.post(f"/agents/{lead.public_id}/direct", {"text": "in private"})
     await ann.post(f"/agents/{helper.public_id}/direct", {"text": "to the public one, in private"})
     await world.send(lead, None, "back in private", to="user")
+    await world.do(messages.send_to_person, ann_user.id, boss_user.id, "to a person")
+    await world.do(attachments.send_to_person, boss_user, ann_user.id, [await world.hold(boss_user)], "and back")
 
     # Questions in every state.
     asked = await world.do(questions.ask, lead.id, "Open?", group_ref=gid, options=["A", "B"])
@@ -467,6 +469,10 @@ async def test_a_bit_of_everything_has_the_declared_shape(
             )
             await read(reader, f"/agents/{agent.public_id}/messages")
         await read(reader, f"/agents/{helper.public_id}/direct")
+        someone = boss_user if reader is ann else ann_user
+        await read(reader, "/people", writable="true")
+        await read(reader, f"/people/{someone.id}")
+        await read(reader, f"/people/{someone.id}/direct")
     await boss.get("/admin/users")
     assert (await boss.get("/admin/domains"))["items"] == [listed["domain"]]
     await boss.patch("/admin/backup", {"every": "week"})
@@ -508,4 +514,5 @@ async def test_a_bit_of_everything_has_the_declared_shape(
     assert (await ann.get(f"/groups/{gone.public_id}"))["deleted"]
     assert (await ann.get("/questions", status="closed"))["items"][0]["id"] == closed.public_id
     assert asked.public_id in str(todo["questions"]) and len((await ann.get("/chats"))["directs"]) == 2
+    assert [chat["unread"] for chat in (await ann.get("/chats"))["people"]] == [1]
     assert {a["kind"] for a in (await ann.get("/agents", ended="true"))["items"]} == {"session", "standing"}

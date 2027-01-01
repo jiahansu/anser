@@ -188,6 +188,7 @@ async def test_adding_lets_the_waiting_in_and_tells_them(live_app: FastAPI, sess
         # Her waiting page moves on by itself; the stream ends, and the next one has the new rights.
         assert await hers.hint() == ("me", {})
         assert await hers.hint() is None
+        assert await for_boss.hint() == ("person", {"person_id": str(pat_user.id)})
         assert await for_boss.hint() == ("todo", {})
         assert await his.quiet() and await for_boss.quiet()
     assert (await pat.get("/me"))["status"] == "active" and await pat.get("/chats")

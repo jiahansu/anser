@@ -18,6 +18,10 @@ class NewName(Body):
     display_name: str
 
 
+class News(Body):
+    version: str
+
+
 class NewUser(Body):
     email: str
     display_name: str | None = None
@@ -42,6 +46,12 @@ async def me(user: SignedIn, session: Session) -> MeOut:
 @router.patch("/me", status_code=204)
 async def rename_me(user: SignedIn, body: NewName, session: Session) -> None:
     await users.set_display_name(session, user.id, body.display_name)
+
+
+@router.put("/me/news", status_code=204)
+async def see_news(me: Me, body: News, session: Session) -> None:
+    """What is new up to this version was shown to the caller."""
+    await users.see_news(session, me.id, body.version)
 
 
 @router.delete("/me/picture", status_code=204)

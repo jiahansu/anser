@@ -63,7 +63,7 @@ class Scene:
 
     @classmethod
     async def of(cls, world: World) -> "Scene":
-        ann, cat, dan, bob, eve = [await world.user(name) for name in ("ann", "cat", "dan", "bob", "eve")]
+        ann, cat, dan, bob, eve = [await world.user(name, signed_in=True) for name in ("ann", "cat", "dan", "bob", "eve")]
         boss = await world.user("boss", admin=True)
         group = await world.group(bob, "Open")
         agents = {}
