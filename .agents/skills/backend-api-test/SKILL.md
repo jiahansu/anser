@@ -125,7 +125,8 @@ A module has `ITEM = "NN name"`, `STEPS = [(id, title, function), ...]`, optiona
 
 Plan first: append the sub-item to its major item in `doc/backend_api_test_plan.md` (numbers are never reused), name
 the routes, tools, refusal codes and event types it covers in backticks, then write the step with the same id. A new
-route, tool, `Code` or `Event` without a sub-item fails `coverage_check.py`, and so fails the run. A code that no
+route, tool, `Code` or `Event` without a sub-item fails `coverage_check.py`, and so fails the run and the backend's tests
+(`tests/access/test_wire.py`). A module with a list of routes of its own checks it in `route_problems()`. A code that no
 request can bring about goes into `OUT_OF_REACH` with its reason and into the plan's section 5.
 
 `API_TEST_DUMP_REFUSALS=<file>` (off by default) appends every refusal of a browser route and every held event to

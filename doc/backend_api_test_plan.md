@@ -17,7 +17,7 @@ The skill `.agents/skills/backend-api-test/` runs them; `deploy/remote.sh code` 
   letters) and asserts only on those. What all share (to-do lists, counts of "others") is asserted as "mine is in it".
 - **Coverage is checked, not claimed.** `coverage_check.py` reads the routes, tools, refusal codes and the event types of
   system messages out of the code and fails when one has no sub-item here, or when a run did not really send it in a
-  sub-item that passed.
+  sub-item that passed. So it does when a list by which items 15 and 18 walk the routes lacks one. The backend's own tests run it.
 - **Codes and facts, no page wording.** The backend never learns the page's language (`architecture.md`, section 15):
   a sub-item asserts a code and its facts, never a sentence meant for a person. Every code that `/api` answers during a
   run is held against the list the page has texts for (`ERROR_CODES` of `frontend/src/api/types.ts`, every catalogue);

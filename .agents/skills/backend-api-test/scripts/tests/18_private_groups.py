@@ -159,6 +159,50 @@ _NOTHING = {
 }  # fmt: skip
 
 
+_TEXT = {"text": "hello"}
+# Every route that names a group, an agent, a question or a file, as somebody outside calls it.
+CALLS: dict[str, list[tuple[str, object]]] = {
+    "GET /api/groups/{gid}": [("/groups/{gid}", None)],
+    "PATCH /api/groups/{gid}": [("/groups/{gid}", {"name": "Mine"}), ("/groups/{gid}", {"public": True}), ("/groups/{open}", {"lead_agent_id": "{aid}"})],
+    "DELETE /api/groups/{gid}": [("/groups/{gid}", None)],
+    "PUT /api/groups/{gid}/picture": [("/groups/{gid}/picture", {})],
+    "GET /api/groups/{gid}/pictures/{name}": [("/groups/{gid}/pictures/{picture}", None)],
+    "GET /api/groups/{gid}/messages": [("/groups/{gid}/messages", None), ("/groups/{open}/messages?around={message}", None)],
+    "POST /api/groups/{gid}/messages": [("/groups/{gid}/messages", _TEXT), ("/groups/{open}/messages", _TEXT | {"to_agent_id": "{aid}"})],
+    "POST /api/groups/{gid}/files": [("/groups/{open}/files", {"file_ids": ["{fid}"]})],
+    "PUT /api/groups/{gid}/announcement": [("/groups/{gid}/announcement", {"text": "x", "replaces": None})],
+    "POST /api/groups/{gid}/read": [("/groups/{gid}/read", {"message_id": "{message}"})],
+    "POST /api/groups/{gid}/people": [("/groups/{gid}/people", {"email": "{email}"})],
+    "DELETE /api/groups/{gid}/people/{uid}": [("/groups/{gid}/people/{ann}", None)],
+    "DELETE /api/groups/{gid}/invitations/{invitation_id}": [("/groups/{gid}/invitations/{invitation}", None)],
+    "POST /api/groups/{gid}/members": [("/groups/{gid}/members", {"agent_id": "{aid}"})],
+    "DELETE /api/groups/{gid}/members/{aid}": [("/groups/{gid}/members/{aid}", None)],
+    "POST /api/groups/{gid}/members/{aid}/kick": [("/groups/{gid}/members/{aid}/kick", None)],
+    "GET /api/agents/{aid}": [("/agents/{aid}", None)],
+    "GET /api/agents/{aid}/messages": [("/agents/{aid}/messages", None)],
+    "PATCH /api/agents/{aid}": [("/agents/{aid}", {"alias": "mine"}), ("/agents/{aid}", {"icon": "moon"})],
+    "PUT /api/agents/{aid}/picture": [("/agents/{aid}/picture", {})],
+    "GET /api/agents/{aid}/pictures/{name}": [("/agents/{aid}/pictures/{face}", None)],
+    "POST /api/agents/{aid}/remove": [("/agents/{aid}/remove", None)],
+    "GET /api/agents/{aid}/direct": [("/agents/{aid}/direct", None)],
+    "GET /api/agents/{aid}/direct/names": [("/agents/{aid}/direct/names", None)],
+    "POST /api/agents/{aid}/direct": [("/agents/{aid}/direct", _TEXT)],
+    "POST /api/agents/{aid}/direct/files": [("/agents/{aid}/direct/files", {"file_ids": ["{fid}"]})],
+    "POST /api/agents/{aid}/direct/read": [("/agents/{aid}/direct/read", {"message_id": "{message}"})],
+    "GET /api/questions/{qid}": [("/questions/{qid}", None)],
+    "POST /api/questions/{qid}/answer": [("/questions/{qid}/answer", {"text": "A"})],
+    "GET /api/files/{fid}": [("/files/{fid}", None)],
+    "GET /api/files/{fid}/picture": [("/files/{fid}/picture", None)],
+    "GET /api/files/{fid}/play": [("/files/{fid}/play", None)],
+    "DELETE /api/files/{fid}": [("/files/{fid}", None)],
+}  # fmt: skip
+
+
+def route_problems() -> list[str]:
+    named = {name for name in coverage_check.routes() if re.search(r"^\S+ /api/(groups|agents|questions|files)/\{", name)}
+    return [f"CALLS has no call for `{name}`" for name in sorted(named - set(CALLS))] + [f"the code has no route `{name}`" for name in sorted(set(CALLS) - named)]
+
+
 def t18_1() -> str:
     made = ann().do("POST", "/groups", {"name": hub.name("m18-first")}, 201)
     gid = made["id"]
@@ -189,47 +233,10 @@ def t18_2() -> str:
         "message": ann().get(f"/groups/{gid}/messages")["items"][0]["id"], "invitation": detail["invited"][0]["id"],
         "open": elsewhere(), "ann": ann().id, "email": cat().email,
     }  # fmt: skip
-    text = {"text": "hello"}
-    calls: dict[str, list[tuple[str, object]]] = {
-        "GET /api/groups/{gid}": [("/groups/{gid}", None)],
-        "PATCH /api/groups/{gid}": [("/groups/{gid}", {"name": "Mine"}), ("/groups/{gid}", {"public": True}), ("/groups/{open}", {"lead_agent_id": "{aid}"})],
-        "DELETE /api/groups/{gid}": [("/groups/{gid}", None)],
-        "PUT /api/groups/{gid}/picture": [("/groups/{gid}/picture", {})],
-        "GET /api/groups/{gid}/pictures/{name}": [("/groups/{gid}/pictures/{picture}", None)],
-        "GET /api/groups/{gid}/messages": [("/groups/{gid}/messages", None), ("/groups/{open}/messages?around={message}", None)],
-        "POST /api/groups/{gid}/messages": [("/groups/{gid}/messages", text), ("/groups/{open}/messages", text | {"to_agent_id": "{aid}"})],
-        "POST /api/groups/{gid}/files": [("/groups/{open}/files", {"file_ids": ["{fid}"]})],
-        "PUT /api/groups/{gid}/announcement": [("/groups/{gid}/announcement", {"text": "x", "replaces": None})],
-        "POST /api/groups/{gid}/read": [("/groups/{gid}/read", {"message_id": "{message}"})],
-        "POST /api/groups/{gid}/people": [("/groups/{gid}/people", {"email": "{email}"})],
-        "DELETE /api/groups/{gid}/people/{uid}": [("/groups/{gid}/people/{ann}", None)],
-        "DELETE /api/groups/{gid}/invitations/{invitation_id}": [("/groups/{gid}/invitations/{invitation}", None)],
-        "POST /api/groups/{gid}/members": [("/groups/{gid}/members", {"agent_id": "{aid}"})],
-        "DELETE /api/groups/{gid}/members/{aid}": [("/groups/{gid}/members/{aid}", None)],
-        "POST /api/groups/{gid}/members/{aid}/kick": [("/groups/{gid}/members/{aid}/kick", None)],
-        "GET /api/agents/{aid}": [("/agents/{aid}", None)],
-        "GET /api/agents/{aid}/messages": [("/agents/{aid}/messages", None)],
-        "PATCH /api/agents/{aid}": [("/agents/{aid}", {"alias": "mine"}), ("/agents/{aid}", {"icon": "moon"})],
-        "PUT /api/agents/{aid}/picture": [("/agents/{aid}/picture", {})],
-        "GET /api/agents/{aid}/pictures/{name}": [("/agents/{aid}/pictures/{face}", None)],
-        "POST /api/agents/{aid}/remove": [("/agents/{aid}/remove", None)],
-        "GET /api/agents/{aid}/direct": [("/agents/{aid}/direct", None)],
-        "GET /api/agents/{aid}/direct/names": [("/agents/{aid}/direct/names", None)],
-        "POST /api/agents/{aid}/direct": [("/agents/{aid}/direct", text)],
-        "POST /api/agents/{aid}/direct/files": [("/agents/{aid}/direct/files", {"file_ids": ["{fid}"]})],
-        "POST /api/agents/{aid}/direct/read": [("/agents/{aid}/direct/read", {"message_id": "{message}"})],
-        "GET /api/questions/{qid}": [("/questions/{qid}", None)],
-        "POST /api/questions/{qid}/answer": [("/questions/{qid}/answer", {"text": "A"})],
-        "GET /api/files/{fid}": [("/files/{fid}", None)],
-        "GET /api/files/{fid}/picture": [("/files/{fid}/picture", None)],
-        "GET /api/files/{fid}/play": [("/files/{fid}/play", None)],
-        "DELETE /api/files/{fid}": [("/files/{fid}", None)],
-    }  # fmt: skip
-    of_groups = {r for r in coverage_check.routes() if re.search(r"^\S+ /api/(groups|agents|questions|files)/\{", r)}
-    eq(set(calls), of_groups, "every route that names a group, an agent, a question or a file has a call here")
+    eq(route_problems(), [], "every route that names a group, an agent, a question or a file has a call here")
     before = json.dumps([ann().get(f"/groups/{gid}"), ann().get(f"/groups/{gid}/messages"), ann().get(f"/ops?group={gid}")])
     for who in outsiders():
-        for route, asks in calls.items():
+        for route, asks in CALLS.items():
             for path, body in asks:
                 same(who, route.split(" ")[0], path, body, names, f"{who.name}: {route} is answered as if there were nothing")
         for path in ("/groups", "/chats", "/todo", "/agents?ended=true", "/ops?limit=200", "/standing-agents", f"/search?q={WORD}", "/questions"):
@@ -242,7 +249,7 @@ def t18_2() -> str:
                 eq((got.status, got.text), (none.status, none.text), f"{who.name}: GET {path}?{query.split('=')[0]}= as for an unknown one")
     after = json.dumps([ann().get(f"/groups/{gid}"), ann().get(f"/groups/{gid}/messages"), ann().get(f"/ops?group={gid}")])
     eq(after, before, "and nothing in it changed")
-    return f"{len(calls)} routes, two people outside (one an administrator): the hidden is answered as the missing"
+    return f"{len(CALLS)} routes, two people outside (one an administrator): the hidden is answered as the missing"
 
 
 def t18_3() -> str:

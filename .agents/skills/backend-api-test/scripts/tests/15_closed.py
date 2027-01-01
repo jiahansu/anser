@@ -6,6 +6,7 @@ it appears.
 
 import contextlib
 import json
+import re
 import uuid
 
 import coverage_check
@@ -29,6 +30,13 @@ OPEN = {"GET /api/auth/options", "GET /api/auth/microsoft/start", "GET /api/auth
         "GET /api/auth/google/start", "GET /api/auth/google/callback", "POST /api/auth/logout", "GET /api/agent/wake"}  # fmt: skip
 # What an account that is not active may still use (section 9).
 OWN_ACCOUNT = {"GET /api/me", "PATCH /api/me", "GET /api/events"}
+
+
+def route_problems() -> list[str]:
+    routes = [name for name in coverage_check.routes() if " /api/" in name]
+    return [f"SAMPLE has no value for `{key}` of `{name}`" for name in routes for key in re.findall(r"\{\w+\}", name) if key not in SAMPLE] + [
+        f"the code has no route `{name}`" for name in sorted((OPEN | OWN_ACCOUNT) - set(routes))
+    ]
 
 
 def api_routes() -> list[tuple[str, str, str]]:
