@@ -676,6 +676,42 @@ async def test_a_new_key_ends_the_tasks(world: World, fake_clock: FakeClock) -> 
         await world.do(waits.poll_task, opened.task_id)
 
 
+@pytest.mark.parametrize(
+    ("call", "mail", "later"),
+    [
+        (waits.poll_task, True, 0),
+        (waits.poll_task, True, 5),
+        (waits.poll_task, False, 5),
+        (waits.cancel_task, False, 0),
+        (waits.cancel_task, True, 5),
+    ],
+)
+async def test_a_new_key_while_a_poll_waits(
+    world: World, fake_clock: FakeClock, settings: Settings, monkeypatch: pytest.MonkeyPatch, call, mail: bool, later: int
+) -> None:
+    """The approval takes the row away in the middle of it: no such task, and no "Internal server error". `later`: the poll
+    would also note when it came."""
+    monkeypatch.setattr(settings, "coalesce_seconds", 0)
+    ann = await world.user()
+    group = await world.group(ann)
+    a, b = await world.agent(ann, group, name="a"), await world.agent(ann, group, name="b", session_id="s", brand="codex")
+    opened = await open_task(world, await caller(world, b))
+    await world.ask_again(ann, Credentials(session_id="s", brand="codex"))
+    [card] = await world.do(joins.pending_for, ann.id)
+    if mail:
+        await world.send(a, group, "hi")
+    fake_clock.advance(seconds=later)
+    async with world.db.transaction() as session:
+        code = (await session.get_one(Membership, card.membership.id)).code
+        await joins.approve(session, ann.id, card.membership.id, code or "")
+        await session.flush()
+        asked = asyncio.create_task(world.do(call, opened.task_id))
+        await asyncio.sleep(0.3)
+        assert not asked.done()
+    async with refused(Code.UNKNOWN_TASK):
+        await asyncio.wait_for(asked, 3)
+
+
 async def test_a_task_waits_to_be_recognised(world: World, fake_clock: FakeClock) -> None:
     ann = await world.user()
     group = await world.group(ann)

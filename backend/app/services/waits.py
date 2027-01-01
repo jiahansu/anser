@@ -338,16 +338,19 @@ async def poll_task(session: AsyncSession, task_id: str, source: str | None = No
         # Of one that listens all night no other call says where it is.
         await whereabouts.note(session, agent, source, poll=True)
         seen = await look(session, agent.id, task.created_at, listen_seconds=_live_for().total_seconds())
-        if task.polled_at is None or task.polled_at <= now - _live_for() / LIVE_POLLS:
-            task.polled_at = now
         settled = seen.oldest_new is not None and now - seen.oldest_new >= timedelta(seconds=get_settings().coalesce_seconds)
         if seen.again or settled or task.expires_at <= now:
             await lock_agent(session, agent.id)
-            await session.refresh(task)
-            # Removed while this poll waited for the lock.
+            # Removed, or let in with a new key, while this poll waited for the lock.
+            task, agent, owner = await _find_task(session, task_id)
             _ensure_usable(task, agent, owner)
             if task.status == TaskStatus.WORKING:
                 batch = await _complete(session, task)
+        if task.polled_at is None or task.polled_at <= now - _live_for() / LIVE_POLLS:
+            # After the agent's lock, in the order of an approval. Not by the attribute: a new key may be taking the row away.
+            mark = update(WaitTask).where(WaitTask.id == task.id).values(polled_at=now).returning(WaitTask.id)
+            if await session.scalar(mark.execution_options(synchronize_session=False)) is None:
+                raise _unknown_task()
     elif task.status == TaskStatus.COMPLETED and not await _empty(session, task) and task.inbox_nos:
         batch = await inbox.reread(session, agent.id, task.inbox_nos, task.more)
     return _view(task_id, task, caller, batch)
@@ -357,7 +360,7 @@ async def cancel_task(session: AsyncSession, task_id: str) -> TaskView:
     """A task that is already finished stays as it is."""
     task, agent, _ = await _find_task(session, task_id)
     await lock_agent(session, agent.id)
-    await session.refresh(task)
+    task, agent, _ = await _find_task(session, task_id)
     if task.status == TaskStatus.WORKING:
         task.status = TaskStatus.CANCELLED
         task.reason = "cancelled"
