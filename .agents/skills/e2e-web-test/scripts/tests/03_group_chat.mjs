@@ -889,6 +889,15 @@ export default {
         await page.keyboard.press("Enter");
         await expect(bubble(page, `算了 ${s.tag}`)).toBeVisible();
         assert(!("mentions" in (await mine.tool("check_messages")).messages.find((one) => one.text === `算了 ${s.tag}`)), "nobody is meant, no word of it");
+
+        // Typed on in the moment of sending: the field is free at once.
+        await text.pressSequentially(`好的 ${s.tag}\n然後呢`);
+        await expect(text).toHaveValue("然後呢");
+        await expect(bubble(page, `好的 ${s.tag}`)).toBeVisible();
+        await text.press("Enter");
+        await expect(bubble(page, "然後呢")).toBeVisible();
+        const both = (await mine.tool("check_messages")).messages.map((one) => one.text);
+        assert(both.includes(`好的 ${s.tag}`) && both.includes("然後呢"), `both arrive whole: ${both}`);
       },
     },
   ],

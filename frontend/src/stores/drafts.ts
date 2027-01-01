@@ -17,8 +17,17 @@ export interface Draft {
   reply?: QuotedOut
   /** Who was picked behind an `@`. Whose `@name` is not in the text any more does not count (`lib/mentions.ts`). */
   named?: Mention[]
+  /** Out of the box and on its way: until the hub has it, it is as good as unsent. */
+  going?: Pick<Draft, 'text' | 'named'>
   /** Whom it was for before the reply turned it to one agent: back to that afterwards. */
   before?: Pick<Draft, 'to' | 'toName'>
+}
+
+/** What the hub does not have yet: the text on its way, and below it what was written since. */
+export function unsent({ text, named, going }: Draft): Pick<Draft, 'text' | 'named'> {
+  if (!going) return { text, named }
+  const all = [...(going.named ?? []), ...(named ?? [])]
+  return { text: text ? `${going.text}\n${text}` : going.text, named: all.length ? all : undefined }
 }
 
 /** Where `keep` puts them: the tab's own storage, gone with the tab. */
@@ -98,9 +107,10 @@ export const useDrafts = defineStore('drafts', () => {
       for the page that says the group is not there. */
   function lose(gid: string): void {
     const announcement = messages.get(`announcement:${gid}`)
-    const own = [messages.get(`g:${gid}`)?.text, announcement?.text === announcement?.began ? '' : announcement?.text]
+    const draft = messages.get(`g:${gid}`)
+    const { text: mine, named } = draft ? unsent(draft) : {}
+    const own = [mine, announcement?.text === announcement?.began ? '' : announcement?.text]
     for (const [id, { group }] of ended) if (group?.id === gid) ended.delete(id)
-    const named = messages.get(`g:${gid}`)?.named
     const questions = [...places].flatMap(([id, place]) => (place === gid ? id : []))
     for (const id of questions) own.push(answers.get(id), ...(forms.get(id)?.answers.map((entry) => entry.own_words) ?? []))
     const text = own.flatMap((part) => part?.trim() || []).join('\n\n')
@@ -138,7 +148,7 @@ export const useDrafts = defineStore('drafts', () => {
     const where = [...places].filter(([id]) => [...half, ...texts].some(([held]) => held === id))
     const kept = {
       owner,
-      messages: all ? [...messages].filter(([, draft]) => draft.text.trim() || draft.lost?.length || draft.reply) : [],
+      messages: all ? [...messages].map(([key, { going, ...draft }]) => [key, { ...draft, ...unsent({ ...draft, going }) }] as const).filter(([, draft]) => draft.text.trim() || draft.lost?.length || draft.reply) : [],
       answers: texts,
       ...(half.length ? { forms: half } : {}),
       ...(where.length ? { places: where } : {}),

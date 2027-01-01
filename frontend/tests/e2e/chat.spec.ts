@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { announced, API, atRest, bubble, choose, colleague, composer, deaf, dialog, expect, info, list, main, offered, openInfo, test, updated } from './app.ts'
 
 const text = (page: Parameters<typeof composer>[0]) => composer(page).getByLabel('訊息內容')
@@ -171,6 +172,137 @@ test('a word in the making is sent also where the browser ends it only after the
   await expect(bubble(page, 'ㄇㄨ')).toHaveCount(1)
   await expect(text(page)).toHaveValue('')
   await expect(send).toBeDisabled()
+})
+
+/** The next message that is sent waits for `free`; what the hub says of it then may be something else. */
+async function held(page: Page) {
+  let free = () => {}
+  const gate = new Promise<void>((resolve) => (free = resolve))
+  const sent: string[] = []
+  await page.route('**/api/groups/*/messages', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    sent.push((route.request().postDataJSON() as { text: string }).text)
+    await gate
+    await route.continue()
+  })
+  return { free, sent }
+}
+const press = (page: Page) => composer(page).getByRole('button', { name: '廣播' }).click()
+const compose = async (page: Page) => {
+  const keys = await page.context().newCDPSession(page)
+  return {
+    signs: (signs: string) => keys.send('Input.imeSetComposition', { text: signs, selectionStart: signs.length, selectionEnd: signs.length }),
+    word: (word: string) => keys.send('Input.insertText', { text: word }),
+  }
+}
+
+test('what is written while a message is on its way is the next one, letter by letter', async ({ page, browserName }) => {
+  await page.goto(`/g/${API}`)
+  const { free, sent } = await held(page)
+  await text(page).pressSequentially('好的')
+  await press(page)
+  await expect(text(page)).toHaveValue('')
+  await expect(text(page)).toBeFocused()
+  await text(page).pressSequentially('sec')
+  const word = browserName === 'chromium' ? await compose(page) : null
+  await word?.signs('ㄎㄢ')
+  free()
+  await expect(bubble(page, '好的')).toHaveCount(1)
+  await word?.word('看')
+  await text(page).pressSequentially('ond')
+  await expect(text(page)).toHaveValue(word ? 'sec看ond' : 'second')
+  await press(page)
+  await expect(text(page)).toHaveValue('')
+  expect(sent).toEqual(['好的', word ? 'sec看ond' : 'second'])
+})
+
+test('refused, a message stands again before what was written since, also with a word in the making', async ({ page, mock, browserName }) => {
+  await page.goto(`/g/${API}`)
+  const { free } = await held(page)
+  await text(page).fill('不要弄丟')
+  await press(page)
+  await expect(text(page)).toHaveValue('')
+  await text(page).pressSequentially('next')
+  const word = browserName === 'chromium' ? await compose(page) : null
+  await word?.signs('ㄎㄢ')
+  await mock.set({ down: true })
+  free()
+  await expect(composer(page).getByRole('alert')).toContainText('服務暫時無法使用')
+  await word?.word('看')
+  await expect(text(page)).toHaveValue(word ? '不要弄丟\nnext看' : '不要弄丟\nnext')
+  await mock.set({ down: false })
+  await press(page)
+  await expect(bubble(page, '不要弄丟')).toContainText('next')
+  await expect(text(page)).toHaveValue('')
+})
+
+test('left with a message on its way: back in the chat nothing else is sent until it is there, and refused it is in the box', async ({ page, mock }) => {
+  await page.goto(`/g/${API}`)
+  const { free, sent } = await held(page)
+  await text(page).fill('不要弄丟')
+  await press(page)
+  await expect(text(page)).toHaveValue('')
+  const other = (await mock.do<'groupNamed', { id: string }>('groupNamed', '資料標註')).id
+  const go = (id: string) => page.evaluate((to) => (history.pushState({}, '', to), dispatchEvent(new PopStateEvent('popstate', { state: {} }))), `/g/${id}`)
+  await go(other)
+  await expect(main(page)).toContainText('資料標註')
+  await go(API)
+  await text(page).fill('next')
+  await expect(composer(page).getByRole('button', { name: '廣播' })).toBeDisabled()
+  await mock.set({ down: true })
+  free()
+  await expect(text(page)).toHaveValue('不要弄丟\nnext')
+  await expect(composer(page).getByRole('button', { name: '廣播' })).toBeEnabled()
+  expect(sent).toEqual(['不要弄丟'])
+})
+
+test('refused before the word in the making has ended, it is all still there', async ({ page, mock }) => {
+  await page.goto(`/g/${API}`)
+  await text(page).evaluate((box: HTMLTextAreaElement) => {
+    box.focus()
+    box.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    box.value = 'ㄇㄨ'
+    box.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }))
+  })
+  const end = () => text(page).evaluate((box) => void box.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })))
+  const { free } = await held(page)
+  await composer(page).getByRole('button', { name: '廣播' }).evaluate((el: HTMLElement) => el.click())
+  await end()
+  await expect(text(page)).toHaveValue('')
+  await mock.set({ down: true })
+  free()
+  await expect(composer(page).getByRole('alert')).toContainText('服務暫時無法使用')
+  await expect(text(page)).toHaveValue('ㄇㄨ')
+})
+
+test('the session ends with a message on its way: signed in again, it is in the box', async ({ page, mock }) => {
+  await page.goto(`/g/${API}`)
+  const { free } = await held(page)
+  await text(page).fill('不要弄丟')
+  await press(page)
+  await text(page).pressSequentially('next')
+  const renewed = page.waitForRequest((one) => one.url().includes('/api/auth/microsoft/start?'))
+  await mock.do('endSessions')
+  free()
+  await renewed
+  await expect(text(page)).toHaveValue('不要弄丟\nnext')
+  await expect(bubble(page, '不要弄丟')).toHaveCount(0)
+})
+
+test('taken out of the group with a message on its way, its words are still to be had', async ({ page, mock }) => {
+  const id = async (name: string) => (await mock.user(`${name}@example.com`)).id
+  const wu = (await mock.do<'addUser', { id: string }>('addUser', 'wu@example.com', 'wu', 'active')).id
+  const made = await mock.do<'createGroup', { id: string }>('createGroup', wu, '短期專案')
+  await mock.do('invite', wu, made.id, 'lin@example.com')
+  await page.goto(`/g/${made.id}`)
+  const { free } = await held(page)
+  await text(page).fill('不要弄丟')
+  await press(page)
+  await text(page).pressSequentially('next')
+  await mock.do('removePerson', wu, made.id, await id('lin'))
+  await expect(main(page).locator('.unsent')).toHaveText('不要弄丟\nnext')
+  free()
+  await expect(main(page).locator('.unsent')).toHaveText('不要弄丟\nnext')
 })
 
 test('a failed send keeps the text and says why', async ({ page, mock }) => {

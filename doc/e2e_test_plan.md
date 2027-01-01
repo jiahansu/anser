@@ -523,7 +523,8 @@ ana types `@` and the beginning of the name of ben's agent. Expect: a list over 
 and sends nothing. `@` and ben's address, a press on ben: his name, the focus stays in the text field. There both names have a colour of their own. Sent: both names are marked, in ana's own message none
 as her own. Both agents have the message, each with `mentions`: the agent's id and ben's address. For ben the group says 「有人提到你」 in the list;
 opened, his name is a `<mark>` and the words in the list are gone. A name that was picked and deleted again, all of it by one key, undone
-with Ctrl+Z (it is back, coloured) and deleted again: the agents read no `mentions`.
+with Ctrl+Z (it is back, coloured) and deleted again: the agents read no `mentions`. Typed on in the moment of sending: the field holds what was
+typed since, letter by letter, and both messages arrive whole.
 
 ### 04 Questions to a person
 

@@ -14,7 +14,7 @@ import { MOST } from '../lib/people.ts'
 import { onTouch } from '../lib/press.ts'
 import { toast } from '../lib/toast.ts'
 import { useDirectory } from '../stores/directory.ts'
-import { useDrafts } from '../stores/drafts.ts'
+import { unsent, useDrafts } from '../stores/drafts.ts'
 import { useOutbox, type Refused } from '../stores/outbox.ts'
 import { useThreads, type ThreadKey } from '../stores/threads.ts'
 import AppIcon from './AppIcon.vue'
@@ -51,7 +51,7 @@ const box = ref<HTMLTextAreaElement>()
 const picker = ref<HTMLInputElement>()
 /** A text without files. */
 const posting = ref(false)
-const sending = computed(() => posting.value || !!parcel.value.phase)
+const sending = computed(() => posting.value || !!draft.value.going || !!parcel.value.phase)
 const error = ref('')
 /** What an input method has in the box before its word is chosen. The draft has it only then. Null: none at work. */
 const composed = ref<string | null>(null)
@@ -162,11 +162,15 @@ function call(one: Mention): void {
     area.focus()
   }
   const text = area.value
-  const rest = text.slice(area.selectionStart)
+  const end = area.selectionStart
+  const rest = text.slice(end)
   // Without what was typed of it: directly before another name both would be one word. After the text, whose watcher would take all
   // behind this place for deleted.
   const named = withPick(draft.value.named ?? [], one, `${text.slice(0, at)} ${rest}`, at)
-  draft.value.text = `${text.slice(0, at)}@${one.name}${/^\s/.test(rest) ? '' : ' '}${rest}`
+  const put = `@${one.name}${/^[^\S\n]/.test(rest) ? '' : ' '}`
+  // By the browser's own way, as in `take`: its undo and redo go over it.
+  area.setSelectionRange(at, end)
+  if (!document.execCommand?.('insertText', false, put)) draft.value.text = `${text.slice(0, at)}${put}${rest}`
   draft.value.named = named
   // The same letters mean somebody else now.
   lost.clear()
@@ -196,7 +200,7 @@ watch(
 const written = computed(() => composed.value ?? draft.value.text)
 const marks = computed(() => (draft.value.named?.length ? places(written.value, draft.value.named, known.value) : []))
 /** The name that is about to lose a letter where the browser does not let that be stopped. */
-let torn: (Place & { text: string }) | undefined
+let torn: (Place & { text: string; sure: boolean }) | undefined
 let taking = false
 /** At the last key something was selected. An input method selects its own word before it changes it. */
 let ranged = false
@@ -223,30 +227,32 @@ function onBefore(event: Event): void {
   // An input method at work is left alone. But the keyboards of some phones take up a word that stands there as one in the making.
   if (isComposing || composed.value !== null || inputType === 'insertCompositionText') {
     const name = ranged ? undefined : struck(marks.value, area.selectionEnd, ahead)
-    if (name) torn = { ...name, text: area.value }
+    if (name) torn = { ...name, text: area.value, sure: !!kind }
     return
   }
   if (!kind || caret !== area.selectionEnd) return
-  // A whole word goes with the blank before it.
-  const blank = kind === 'Word' ? (ahead ? /^\s*/.exec(area.value.slice(caret))! : /\s*$/.exec(area.value.slice(0, caret))!)[0].length : 0
+  // A whole word goes with the blank before it, not with the end of a line.
+  const blank = kind === 'Word' ? (ahead ? /^[^\S\n]*/.exec(area.value.slice(caret))! : /[^\S\n]*$/.exec(area.value.slice(0, caret))!)[0].length : 0
   const name = struck(marks.value, ahead ? caret + blank : caret - blank, ahead)
   if (!name) return
   if (event.cancelable) {
     event.preventDefault()
     take(Math.min(name.at, caret), Math.max(name.end, caret))
-  } else torn = { ...name, text: area.value }
+  } else torn = { ...name, text: area.value, sure: true }
 }
 /** It lost one, and nothing else has changed: the rest of it goes too. */
 function onTorn(): void {
   if (!torn) return
-  const { at, end, text } = torn
+  const { at, end, text, sure } = torn
   torn = undefined
   const now = box.value!.value
   const till = end - (text.length - now.length)
   if (till <= at || till >= end || now.slice(0, at) !== text.slice(0, at) || now.slice(till) !== text.slice(end)) return
   let same = at
   while (same < till && now[same] === text[same]) same++
-  if (text.slice(0, end).endsWith(now.slice(same, till))) take(at, till)
+  // A keyboard may also put a shorter word there: a deletion for sure is only that of one sign, as one sees it.
+  const one = () => [...new Intl.Segmenter('en').segment(text.slice(same, same + end - till))].length === 1
+  if ((sure || one()) && text.slice(0, end).endsWith(now.slice(same, till))) take(at, till)
 }
 /** While the list is open the box is one that chooses from it, though the focus stays where one types. */
 const listed = computed(() =>
@@ -273,10 +279,23 @@ function onInput(event: Event): void {
   const named = /^(history|insertFrom(Paste|Drop|Yank))/.test((event as InputEvent).inputType) && lost.get(draft.value.text)
   if (named) draft.value.named = named
   if (!taking) onTorn()
+  if ((event as InputEvent).inputType === 'historyUndo') {
+    // A name that is back stands there selected: the next letter would take it again.
+    const { selectionStart: from, selectionEnd: to } = box.value!
+    if (marks.value.some(({ at, end }) => at === from && end === to)) box.value!.setSelectionRange(to, to)
+  }
   look()
 }
+/** What the box is to hold once an input method is done: until then the browser keeps its own text there. */
+let after: (() => void) | undefined
+function settle(): void {
+  after?.()
+  after = undefined
+}
+onBeforeUnmount(settle)
 function onComposed(): void {
   composed.value = null
+  settle()
   look()
 }
 function onKey(event: KeyboardEvent): void {
@@ -380,36 +399,66 @@ async function send(): Promise<void> {
   // Not what an input method has begun since the press.
   const text = making ?? draft.value.text.trim()
   const files = !!parcel.value.items.length
-  if ((!text && !files) || sending.value || gone.value || length.value.over) return
+  if ((!text && !files) || sending.value || after || gone.value || length.value.over) return
   error.value = ''
   // All of it as it is now: with files this takes a while, and another chat may be open at its end.
   const { threadKey } = props
   const place = partner.value ?? props.group
   const mine = draft.value
+  const clear = () => {
+    mine.text = ''
+    delete mine.named
+    lost.clear()
+  }
+  /** The box is free for the next message. */
+  const go = () => {
+    const there = new Set(marks.value.map(({ index }) => index))
+    mine.going = { text: mine.text, named: mine.named?.filter((_, k) => there.has(k)) }
+    clear()
+  }
+  const back = () => {
+    const { text, named } = unsent(mine)
+    delete mine.going
+    mine.text = text
+    if (named) mine.named = named
+  }
+  /** Not out of another place where somebody went on meanwhile. */
+  const stay = () => {
+    const at = document.activeElement
+    if (!at || at === document.body || form.value?.contains(at)) box.value?.focus()
+  }
   const reply = mine.reply?.id
   const all = everyone.value
   const name = target.value
   if (files) announce(t('composer.files.sending'))
   try {
-    const sent = await post(text)
+    const posted = post(text)
+    // With files the box is closed until they are there.
+    if (!files && making === null) {
+      go()
+      stay()
+    } else if (!files) after = go
+    const sent = await posted
     if (!sent) return announce(t('composer.files.stopped'))
-    mine.text = ''
+    delete mine.going
+    if (files) clear()
+    else if (after) after = clear
     delete mine.lost
-    delete mine.named
-    lost.clear()
     // Meanwhile another message may have been chosen to reply to: that is the next one.
     if (mine.reply?.id === reply) drafts.settle(threadKey)
     for (const message of sent) threads.add(threadKey, message)
     announce(all ? t('composer.sent.all') : t('composer.sent.one', { name }))
   } catch (reason) {
-    if (!files) error.value = errorText(reason)
-    else if (left) void toast(t('composer.files.failed', { name: place?.name }))
+    if (!files) {
+      error.value = errorText(reason)
+      if (after) after = undefined
+      else if (composed.value !== null && !left) after = back
+      else back()
+    } else if (left) void toast(t('composer.files.failed', { name: place?.name }))
   } finally {
     posting.value = false
     await nextTick()
-    // Not out of another place where somebody went on meanwhile.
-    const at = document.activeElement
-    if ((!files || typing || !onTouch()) && (!at || at === document.body || form.value?.contains(at))) box.value?.focus()
+    if (!files || typing || !onTouch()) stay()
   }
 }
 </script>

@@ -397,7 +397,7 @@ test('the text field keeps the size of its text, and the layer has it too', asyn
   expect([own.fontSize, own.lineHeight]).toEqual(['16px', '24px'])
   expect(await field(page).evaluate((el) => getComputedStyle(el).color === getComputedStyle(document.body).color)).toBe(true)
   expect((await field(page).boundingBox())!.height).toBe(48)
-  expect(await composer(page).locator('.marks .words').evaluate(set)).toEqual(own)
+  expect(await composer(page).locator('.marks .words').first().evaluate(set)).toEqual(own)
   expect(await called(page).evaluate(set)).toEqual(own)
 })
 
@@ -409,6 +409,15 @@ test('the colour of a name can be read, and goes where the system has its own co
   const over = [0, 1, 2].map((k) => tint![k]! * tint![3]! + 255 * (1 - tint![3]!))
   const light = (rgb: number[]) => [0.2126, 0.7152, 0.0722].reduce((sum, part, k) => sum + part * ((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))(rgb[k]! / 255), 0)
   expect((light(over) + 0.05) / (light(blue!) + 0.05)).toBeGreaterThan(4.5)
+  // Selected, the words have the system's colours: the box alone shows them then.
+  const layer = composer(page).locator('.marks')
+  await field(page).press('ControlOrMeta+a')
+  await expect(layer).toBeHidden()
+  await field(page).press('ArrowRight')
+  await expect(layer).toBeVisible()
+  await field(page).press('ControlOrMeta+a')
+  await field(page).evaluate((el) => el.blur())
+  await expect(layer).toBeVisible()
   test.skip(browserName !== 'chromium', 'only there the page can be shown in the colours of the system')
   await page.emulateMedia({ forcedColors: 'active' })
   await expect(composer(page).locator('.marks')).toBeHidden()
@@ -453,6 +462,77 @@ test('one key takes the whole name, undone it is back and still picked, done aga
   const request = page.waitForRequest((one) => one.method() === 'POST' && one.url().endsWith('/messages'))
   await send(page)
   expect((await request).postDataJSON()).toMatchObject({ text: whole, mentions: [agent.id] })
+})
+
+test('undone, a name stands behind the caret: the next letter goes after it', async ({ page }) => {
+  await page.goto(`/g/${API}`)
+  await field(page).pressSequentially('請 @che')
+  await option(page, /chen@example\.com/).click()
+  await field(page).press('Backspace')
+  await field(page).press('Backspace')
+  await expect(field(page)).toHaveValue('請 ')
+  await field(page).press('ControlOrMeta+z')
+  await expect(called(page)).toHaveText(['@chen'])
+  await field(page).pressSequentially('，看')
+  await expect(field(page)).toHaveValue('請 @chen，看')
+  await expect(called(page)).toHaveText(['@chen'])
+})
+
+test('a pick can be undone and done again, and nothing stands there twice', async ({ page }) => {
+  await page.goto(`/g/${API}`)
+  await field(page).pressSequentially('hello ')
+  await field(page).pressSequentially('@che')
+  await option(page, /chen@example\.com/).click()
+  await field(page).pressSequentially('world')
+  const whole = 'hello @chen world'
+  await expect(field(page)).toHaveValue(whole)
+  for (let n = 1; n < 8; n++) {
+    for (let k = 0; k < n; k++) await field(page).press('ControlOrMeta+z')
+    expect(whole.startsWith((await field(page).inputValue()).replace(/@c?h?e?$/, ''))).toBe(true)
+    for (let k = 0; k < n; k++) await field(page).press('ControlOrMeta+Shift+z')
+    await expect(field(page)).toHaveValue(whole)
+  }
+  await expect(called(page)).toHaveText(['@chen'])
+})
+
+test('picked at the end of a line, the name has its blank there; a key for a whole word stays in its line', async ({ page }) => {
+  await page.goto(`/g/${API}`)
+  await field(page).fill('first \n\nlast')
+  const caret = (at: number) => field(page).evaluate((el, k) => (el as HTMLTextAreaElement).setSelectionRange(k, k), at)
+  await caret(6)
+  await field(page).pressSequentially('@che')
+  await option(page, /chen@example\.com/).click()
+  await field(page).pressSequentially('look')
+  await expect(field(page)).toHaveValue('first @chen look\n\nlast')
+  for (let n = 0; n < 5; n++) await field(page).press('Backspace')
+  await expect(field(page)).toHaveValue('first @chen\n\nlast')
+  // What the key does there itself is not the same in every browser; it is what it does beside any other word.
+  const word = process.platform === 'darwin' ? 'Alt+Backspace' : 'Control+Backspace'
+  const at = async (words: string) => {
+    await field(page).fill(words)
+    await caret(words.length)
+    await field(page).press(word)
+    return field(page).inputValue()
+  }
+  const plain = await at('first @zhen\n\n')
+  expect(await at('first @chen\n\n')).toBe(plain.replace('zhen', 'chen'))
+})
+
+test('a message with a name that was refused is back with it, and the name is still picked', async ({ page, mock }) => {
+  const { id } = await mock.user('chen@example.com')
+  await page.goto(`/g/${API}`)
+  await field(page).pressSequentially('@che')
+  await option(page, /chen@example\.com/).click()
+  await field(page).pressSequentially('one')
+  await mock.set({ down: true })
+  await send(page)
+  await expect(composer(page).getByRole('alert')).toBeVisible()
+  await expect(field(page)).toHaveValue('@chen one')
+  await expect(called(page)).toHaveText(['@chen'])
+  await mock.set({ down: false })
+  const request = page.waitForRequest((one) => one.method() === 'POST' && one.url().endsWith('/messages'))
+  await send(page)
+  expect((await request).postDataJSON()).toMatchObject({ text: '@chen one', mentions: [id] })
 })
 
 test('of a part that is selected only that goes, and the rest is no name any more', async ({ page }) => {
@@ -548,4 +628,12 @@ test('beside a name an input method writes and takes its own letters; a keyboard
   await expect(field(page)).toHaveValue('@chen')
   await compose('che', { replacementStart: 1, replacementEnd: 5 })
   await expect(field(page)).toHaveValue('')
+
+  // A shorter word of the keyboard in its place is the word that was meant.
+  await compose('')
+  await field(page).pressSequentially('@che')
+  await option(page, /chen@example\.com/).click()
+  await field(page).press('Backspace')
+  await compose('ch', { replacementStart: 1, replacementEnd: 5 })
+  await expect(field(page)).toHaveValue('@ch')
 })

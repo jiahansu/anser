@@ -712,9 +712,12 @@ the host, or reaches the backups, can read the database.
 - **The list** opens behind an `@` that begins a word, not in an address, and narrows with what is typed of a name or an address, another `@` in it too. While it is open the arrow keys,
   Enter and Escape are its own, but not while an input method is at work. Who is chosen stays so when more people arrive from the hub. It stands over the conversation, never over the text field.
 - **While it is written** a name that was picked is coloured, on a tint: those that will be marked, never one typed by hand. A layer over the
-  text field draws the names alone (`NameMarks.vue`): the field keeps its own text, so a layer that does not fit is left out and no word is lost. One key takes a
-  whole name: back from its end, forward from its start, either from its middle; the blank that came with it goes first. Undone it is back at once, and still
-  picked. With something selected the key is the browser's, and what is left of a name is plain text. Nothing is done to what an input method is making.
+  text field draws the names alone (`NameMarks.vue`): the field keeps its own text, so no word is lost where the layer is left out: when a name does
+  not lie where the field has it, and while something is selected, for the system colours that itself. One key takes a
+  whole name: back from its end, forward from its start, either from its middle; the blank that came with it goes first, a line break is none. Undone it is back at once, still
+  picked, and the caret behind it. With something selected the key is the browser's, and what is left of a name is plain text. Nothing is done to what an input method is
+  making, but the keyboards of some phones take up a name that stands there as a word in the making: its last letter deleted so, all of it goes; a shorter word put in
+  its place stays.
 - **Where it is read** the name is marked; the reader's own also bold, underlined and as `<mark>`. What stands in a name is no Markdown, also above a reply. Copied it is the text as
   written.
 - **Who is called by name** and sees the group gets a browser notification, and the group says 「有人提到你」 in the list until that message
@@ -1372,6 +1375,8 @@ are logged without parameters.
   one thing everywhere. A text that sends somebody to an icon shows it beside its name.
 - The button that sends a message is off while there is nothing to send: blanks alone, and no file chosen. What an input method has not
   finished yet counts as written at the press; what it begins after that, while a file is looked at, does not go along.
+- A message without files leaves the text field at the press: what is typed on is the next one. Until the hub has it, it counts as unsent: refused, it stands again
+  before what was typed since, with its names; so it does after the session ended and the user signed in again, and in what is kept of a group that went out of sight.
 - Wording: 線上 states as in section 6, 金鑰, one plural form (`N 個 agent`). Groups with the same name show the last four
   characters of their id; the create and rename dialogs warn about an existing name.
 - Notices outside the page: with the user's permission the open tab raises browser notifications for own questions, join requests,
