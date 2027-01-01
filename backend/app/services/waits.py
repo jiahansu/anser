@@ -97,11 +97,17 @@ async def start(session: AsyncSession, agent_id: UUID) -> int | None:
 
 
 async def drop_tasks(session: AsyncSession, agent: Agent) -> None:
-    """The agent was removed or got a new key: tasks of older keys are gone, and whoever polls one learns nothing.
+    """The agent got a new key: tasks of older keys are gone, and whoever polls one learns nothing.
 
     The agent must be locked. Also ends a call that is held with the old key.
     """
     await session.execute(delete(WaitTask).where(WaitTask.agent_id == agent.id, WaitTask.key_epoch != agent.key_epoch))
+    await end_held(session, agent)
+
+
+async def end_held(session: AsyncSession, agent: Agent) -> None:
+    """Its key is dead: a held call ends. After a removal the tasks stay, so that `poll_task` tells of it: of one that is gone
+    Claude Code says nothing for 5 minutes. The agent must be locked."""
     agent.wait_seq += 1
     agent.listen_until = None
     await session.flush()

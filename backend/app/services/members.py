@@ -147,7 +147,7 @@ async def remove_agent(session: AsyncSession, user_id: UUID, agent_ref: str) -> 
         await identity.retire(session, agent)
         await public.end(session, agent)
         identity.revoke_key(agent)
-        await waits.drop_tasks(session, agent)
+        await waits.end_held(session, agent)
         await presence.stop_listening(session, agent)
         await questions.close_all(session, agent)
         oplog.record(

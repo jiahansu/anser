@@ -165,12 +165,14 @@ async def test_a_finished_task_is_emptied(
     # The message itself is not lost.
     assert (await cli.call("check_messages", agent_key=agent.key)).texts == ["secret plan B"]
 
-    # Removed by its user: the tasks are gone with the key.
+    # Removed by its user: every task ends with the word of it alone, however often it is asked for.
     third = await start_task(cli, agent_key=agent.key, last_seen=10**6)
     await world.do(members.remove_agent, ann.id, agent.public_id)
-    gone = await cli.rpc("tasks/get", {"taskId": third["taskId"]})
-    assert gone["error"]["code"] == -32602 and "no such task" in gone["error"]["message"]
-    assert (await cli.rpc("tasks/get", {"taskId": first["taskId"]}))["error"]["code"] == -32602
+    for task in (third, first, third):
+        ended = await cli.poll(task["taskId"])
+        result = told(ended["result"])
+        assert ended["status"] == "completed" and result.error and result["code"] == "AGENT_REMOVED"
+        assert agent.key not in json.dumps(ended) and "secret plan" not in json.dumps(ended)
     await cli.refused("INVALID_KEY", "wait_for_messages", agent_key=agent.key)
 
 

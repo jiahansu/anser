@@ -131,6 +131,36 @@ async def test_public_and_lead_do_not_come_back(world: World, ann: User, group: 
     assert (await world.row(again)).public
 
 
+async def test_the_wait_of_before_and_the_one_for_the_approval(
+    world: World, ann: User, group: Group, fake_clock: FakeClock
+) -> None:
+    """Both are polled at once: the one hears of the removal, the other waits for the approval."""
+    agent = await world.agent(ann, group, session_id=HERE.session_id, brand=HERE.brand)
+    await world.drain(agent)
+    before = await waiting(world, agent)
+    await world.do(members.remove_agent, ann.id, agent.public_id)
+    asked = await world.request(ann, group, "bot", HERE)
+    now = await waiting(world, holding(asked))
+    for _ in range(2):
+        async with refused(Code.AGENT_REMOVED):
+            await world.do(waits.poll_task, before)
+        assert (await world.do(waits.poll_task, now)).status == "working"
+    await world.approve(ann.id, await world.join_id(asked))
+    fake_clock.advance(seconds=5)
+    done = await world.do(waits.poll_task, now)
+    assert done.status == "completed" and done.batch and 'approved by "Ann"' in done.batch.items[0].text
+    # It is no removed agent any more, and the old id learns nothing of it.
+    async with refused(Code.UNKNOWN_TASK):
+        await world.do(waits.poll_task, before)
+
+
+async def waiting(world: World, agent: TestAgent) -> str:
+    """The id of the task that this key's wait runs as."""
+    opened = await world.do(waits.open_task, await world.do(calls.begin, agent.creds, limited_ok=True, waiting=True))
+    assert isinstance(opened, waits.TaskView)
+    return opened.task_id
+
+
 async def test_until_the_approval_it_is_removed(world: World, ann: User, group: Group, gone: TestAgent) -> None:
     asked = await world.request(ann, group, "bot", HERE)
     assert asked.caller.limited and asked.caller.code == asked.code and asked.caller.public_id == gone.public_id

@@ -217,11 +217,14 @@ def t7_8() -> str:
     first = result_of(agent.poll_until_done(done_task["taskId"]))
     live = agent.start_task(last_seen=first.last_no)
     ann().do("POST", f"/agents/{agent.id}/remove", None, 204)
-    for task in (live, done_task):
-        error = agent.rpc("tasks/get", {"taskId": task["taskId"]}).rpc_error
-        eq(error["code"], -32602, "after removal the task is unknown: its id is worth nothing")
+    for task in (live, done_task, live):
+        ended = agent.poll(task["taskId"])
+        got = result_of(ended)
+        eq((ended["status"], got.error, got.code), ("completed", True, "AGENT_REMOVED"), f"its next poll says why: {got.body}")
+        expect("7.8 mail" not in str(ended) and agent.key not in str(ended), "and nothing else: no text, no key")
+    asserted("AGENT_REMOVED")
     agent.refused("INVALID_KEY", "wait_for_messages")
-    return "removing the agent ends its tasks: tasks/get answers -32602, the key INVALID_KEY"
+    return "removing the agent ends its tasks at the next poll: completed with AGENT_REMOVED and nothing else; the key INVALID_KEY"
 
 
 def t7_9() -> str:

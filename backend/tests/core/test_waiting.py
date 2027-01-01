@@ -398,6 +398,35 @@ async def test_removal_ends_the_wait(world: World, hub: EventHub) -> None:
         await hold(world.db, hub, opened_by, 1)
 
 
+async def test_a_task_hears_of_the_removal(world: World, fake_clock: FakeClock, settings: Settings) -> None:
+    """Its client polls on, and is told at the next poll, also days later."""
+    ann = await world.user()
+    group = await world.group(ann)
+    a, b = await world.agent(ann, group, name="a"), await world.agent(ann, group, name="b")
+    await world.drain(b)
+    first = await open_task(world, await caller(world, b))
+    await world.send(a, group, "read by nobody any more")
+    fake_clock.advance(seconds=5)
+    assert (await world.do(waits.poll_task, first.task_id)).batch  # and nobody confirmed it
+    second = await open_task(world, await caller(world, b))
+    await world.do(members.remove_agent, ann.id, b.public_id)
+    # What came is not given out again either.
+    for task in (first, second, second):
+        async with refused(Code.AGENT_REMOVED) as told:
+            await world.do(waits.poll_task, task.task_id)
+        assert "Join again only if your user asks" in told.error.message
+    assert await presence(world, b) == Presence.OFFLINE
+    fake_clock.advance(days=settings.task_ttl_days, minutes=-1)
+    await world.do(waits.sweep_tasks)
+    async with refused(Code.AGENT_REMOVED):
+        await world.do(waits.poll_task, second.task_id)
+    for _ in range(2):  # it runs out, and an hour later it goes
+        fake_clock.advance(minutes=settings.task_keep_minutes + 2)
+        await world.do(waits.sweep_tasks)
+    async with refused(Code.UNKNOWN_TASK):
+        await world.do(waits.poll_task, second.task_id)
+
+
 async def shown_listening(world: World, agent: TestAgent, task: asyncio.Task[Waited]) -> None:
     """Looked for, not at one moment: the wait writes it after it began, and again with every tick."""
     while await presence(world, agent) != Presence.LISTENING:
@@ -612,12 +641,10 @@ async def test_a_new_key_ends_the_tasks(world: World, fake_clock: FakeClock) -> 
     opened = await open_task(world, renewed)
     done = await world.do(waits.poll_task, opened.task_id)
     assert done.caller.agent_key == asked.caller.agent_key != b.key
-    # Removal does the same.
-    again = await open_task(world, await world.do(calls.begin, mine, waiting=True))
+    # A removal: nothing but the word of it (`test_a_task_hears_of_the_removal`).
     await world.do(members.remove_agent, ann.id, b.public_id)
-    async with refused(Code.UNKNOWN_TASK):
-        await world.do(waits.poll_task, again.task_id)
-    assert (await world.do(lambda s: s.scalars(select(WaitTask)))).all() == []
+    async with refused(Code.AGENT_REMOVED):
+        await world.do(waits.poll_task, opened.task_id)
 
 
 async def test_a_task_waits_to_be_recognised(world: World, fake_clock: FakeClock) -> None:
