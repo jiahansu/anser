@@ -39,7 +39,9 @@ FAMILY = "\U0001f468\u200d\U0001f469\u200d\U0001f467\u200d\U0001f466"
         ),
         *("claude@mac", "@web", "me @ home", "a@b", "#1 (new) [x] {y} 50%", "front/end"),
         *(CODER, f"{CODER} web", ENGLAND, FAMILY, "\u2764\ufe0f\u200d\U0001f525", "\U0001f469\U0001f3fd\u200d\U0001f4bb"),
-        *("\U0001f642\u200d\u2194\ufe0f", "\U0001f1f9\U0001f1fc tw", "1\ufe0f\u20e3"),
+        *("\U0001f642\u200d\u2194\ufe0f", "\U0001f1f9\U0001f1fc tw", "1\ufe0f\u20e3", "\u2460 \u2500"),
+        # How the sign before it is drawn: an emoji, a Han character of a family's name.
+        *("\u2708\ufe0e", "\u845b\U000e0100\u57ce"),
         # Younger than the tables of this Python.
         *("\U0001fae9 late", "\U0001fac6"),
     ],
@@ -55,6 +57,13 @@ def test_any_sign_that_is_seen(name: str) -> None:
         *(
             (one, "unseen")
             for one in ("a\u200db", "\u200d", "\U0001f468\u200d", "\u200d\U0001f468", "\U0001f468\u200db", "a\u200cb")
+        ),
+        *(
+            (one, "unseen")
+            for one in (
+                *("docs\ufe00", "docs\U000e0100", "docs\ufe0f", "1\ufe0f", "\u845b\U000e0100\U000e0101", "\u2708\ufe0f\ufe0f"),
+                *("\u2460\u200d\u2461", "\u2500\u200d\u2500", "a\u034fb"),
+            )
         ),
         *(
             (one, "unseen")
@@ -86,11 +95,13 @@ def test_a_group_may_be_called_as_the_hub() -> None:
 
 
 def test_a_persons_name_is_as_it_was() -> None:
-    assert checks.display_name("Mei O\u2019Brien") == "Mei O\u2019Brien"
+    for fine in ("Mei O\u2019Brien", "\u845b\U000e0100\u57ce"):
+        assert checks.display_name(fine) == fine
     for name, why in (
         ('Mei "M"', "quotes"),
         ("「Mei」", "quotes"),
         (f"Mei {CODER}", "unseen"),
+        ("Mei\ufe00", "unseen"),
         ("", "empty"),
         ("x" * 41, "long"),
     ):
@@ -101,7 +112,7 @@ def test_a_persons_name_is_as_it_was() -> None:
 
 def test_no_half_of_a_sign() -> None:
     """`-2` behind a name of full length takes the place of its last characters."""
-    for sign in (CODER, ENGLAND, FAMILY):
+    for sign in (CODER, ENGLAND, FAMILY, "1\ufe0f\u20e3"):
         for room in range(len(sign) + 3):
             kept = checks.cut(f"x{sign}", room)
             assert f"x{sign}".startswith(kept) and len(kept) <= room
@@ -236,7 +247,9 @@ SHELL = (
 def test_a_name_is_text_in_a_shell(name: str, tmp_path: Path) -> None:
     """The line that an agent types into the terminal of a new one: in single quotes, in double ones, and as `shlex` has it."""
     assert checks.agent_name(name) == name
-    line = texts.invitation("g-222222222222", "ann@example.com", name, "ic_" + "a" * 20, "10:15")
+    address = "o'n`touch`$home!{ab}?*|&~#%=^/@example.com"
+    assert checks.is_email(address)
+    line = texts.invitation("g-222222222222", address, name, "ic_" + "a" * 20, "10:15")
     for words in (f"'{line}'", f'"{line}"', shlex.quote(line)):
         for shell in ("sh", "bash", "zsh"):
             try:
@@ -250,7 +263,7 @@ def test_a_name_is_text_in_a_shell(name: str, tmp_path: Path) -> None:
 
 
 async def test_an_invited_agent_gets_the_name_it_was_invited_with(world: World) -> None:
-    ann = await world.user()
+    ann = await world.user("o'n$eil")
     group = await world.group(ann)
     dev = await world.agent(ann, group, name="dev")
     wanted = ["Ann's web", "$(touch x)", CODER]
@@ -268,7 +281,11 @@ async def test_an_invited_agent_gets_the_name_it_was_invited_with(world: World) 
     for one in given:
         creds = Credentials(brand="claude-code")
         code = one["paste"].partition("connect_code ")[2].partition(" ")[0]
-        joined = await world.do(invites.join, creds, email=ann.email, code=code, group_ref=group.public_id)
+        address = one["paste"].partition("user_email ")[2].partition(",")[0]
+        assert address == "o_n_eil@example.com"
+        async with refused(Code.INVALID_CONNECT_CODE):
+            await world.do(invites.join, creds, email="o_n_eel@example.com", code=code, group_ref=group.public_id)
+        joined = await world.do(invites.join, creds, email=address, code=code, group_ref=group.public_id)
         assert joined.name == one["name"]
     assert {m.name for m in await world.do(directory.members, group.id)} == {"dev", *wanted}
 

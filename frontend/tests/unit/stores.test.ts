@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
-import type { ChatsOut, MeOut, MessageOut, MessagePage, SignInWay } from '../../src/api/types.ts'
+import type { AgentLook, ChatsOut, MeOut, MessageOut, MessagePage, SignInWay } from '../../src/api/types.ts'
 import { useChats } from '../../src/stores/chats.ts'
 import { useDirectory } from '../../src/stores/directory.ts'
 import { useDrafts } from '../../src/stores/drafts.ts'
@@ -9,7 +9,7 @@ import { forgetGroup } from '../../src/stores/forget.ts'
 import { useLive } from '../../src/stores/live.ts'
 import { browser, useSession } from '../../src/stores/session.ts'
 import { mergeMessages, useThreads } from '../../src/stores/threads.ts'
-import { agent, fakeFetch, file, group, message, own, person, Reply, todo } from './samples.ts'
+import { agent, fakeFetch, file, group, message, own, person, Reply, sender, todo } from './samples.ts'
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5))
 beforeEach(() => setActivePinia(createPinia()))
@@ -597,6 +597,35 @@ describe('live hints', () => {
     expect(threads.thread('g:g-1').items[0]!.file?.state).toBe('deleted')
     // A message nobody has on screen costs nothing more.
     expect(await hinted('m-elsewhere')).toEqual(['GET /groups/g-1/messages?limit=50'])
+  })
+  it('take what an agent wears from its messages, also far back, once this user does not see it any more', async () => {
+    const look: AgentLook = { icon: 'rocket', color: 'navy', picture: null }
+    const all = Array.from({ length: 120 }, (_, n) => message({ sender: sender({ id: n % 2 ? 'a-1' : 'a-2', look }) }))
+    let seen = true
+    const { calls } = fakeFetch({
+      'GET /me': () => me,
+      'GET /chats': noChats,
+      'GET /todo': () => todo(),
+      'GET /agents/a-1/direct': server(all, 50),
+      'GET /agents/a-1': () => (seen ? agent('a-1', { look }) : new Reply(404, { error: { code: 'AGENT_NOT_FOUND', message: 'gone' } })),
+      'GET /agents/a-2': () => agent('a-2', { look }),
+    })
+    const [threads, live] = [useThreads(), useLive()]
+    await useSession().load()
+    await threads.refresh('d:a-1')
+    await threads.older('d:a-1')
+    const wearing = (id: string) => threads.thread('d:a-1').items.filter(({ sender }) => sender.id === id && sender.look).length
+    expect([wearing('a-1'), wearing('a-2')]).toEqual([50, 50])
+    // It comes or goes: no message is read again.
+    const read = () => calls.filter((call) => call.includes('/direct')).length
+    const before = read()
+    live.handle({ type: 'agent', agent_id: 'a-1' })
+    await settle()
+    expect([wearing('a-1'), read()]).toEqual([50, before])
+    seen = false
+    for (const [n, one] of all.entries()) if (n % 2) all[n] = { ...one, sender: sender({ id: 'a-1' }) }
+    live.handle({ type: 'agent', agent_id: 'a-1' })
+    await vi.waitFor(() => expect([wearing('a-1'), wearing('a-2')]).toEqual([0, 50]))
   })
   it('reach the files far back when somebody else may delete them: a new owner, made public or private', async () => {
     const ref = { id: 'g-1', name: 'One' }

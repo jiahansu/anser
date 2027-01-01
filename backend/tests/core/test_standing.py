@@ -340,7 +340,7 @@ async def test_nobody_looks_like_a_public_agent(world: World) -> None:
     early = await world.agent(boss, group, name="Her mes")
     accented = await world.agent(boss, group, name="Hermès")
     hermes = await world.standing(boss, name="Hermes")
-    for n, name in enumerate(("Hermes.", "Her mes", "\u041d\u0415rmes", "\uff28ermes", "H-e-r-m-e-s", "Hermes\ufe0f")):
+    for n, name in enumerate(("Hermes.", "Her mes", "\u041d\u0415rmes", "\uff28ermes", "H-e-r-m-e-s")):
         assert (await world.agent(boss, await world.group(boss, f"G{n}"), name=name)).name == f"{name}-2"
     # Who had it in a group before gives it up when the public agent comes.
     await world.do(sharing.add_to_group, boss.id, group.public_id, hermes.public_id)

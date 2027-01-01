@@ -69,11 +69,20 @@ _FLAG_TAGS = tuple("".join(chr(0xE0000 + ord(letter)) for letter in land) + "\U0
 _EMPTY_LINES = re.compile(r"\n(?:[^\S\n]*\n){2,}")
 # A sign of several, drawn as one: a flag of these lands, and pictures with a joiner between them.
 _FLAGS = re.compile(f"(?<={_BLACK_FLAG})(?:{'|'.join(_FLAG_TAGS)})")
-_PICTURE = (
-    "(?:[\u203c\u2049\u2122\u2139\u2190-\u21ff\u2300-\u27bf\u2900-\u297f\u2b00-\u2bff\u3030\u303d\u3297\u3299]"
-    "|[\U0001f000-\U0001faff])\ufe0f?"
+_EMOJIS = (  # below U+1F000 what Unicode calls Extended_Pictographic: no circled digit and no line of a box
+    "\xa9\xae\u203c\u2049\u2122\u2139\u2194-\u2199\u21a9\u21aa\u231a\u231b\u2328\u2388\u23cf\u23e9-\u23f3\u23f8-\u23fa\u24c2\u25aa\u25ab"
+    "\u25b6\u25c0\u25fb-\u25fe\u2600-\u2605\u2607-\u2612\u2614-\u2685\u2690-\u2705\u2708-\u2712\u2714\u2716\u271d\u2721\u2728\u2733\u2734"
+    "\u2744\u2747\u274c\u274e\u2753-\u2755\u2757\u2763-\u2767\u2795-\u2797\u27a1\u27b0\u27bf\u2934\u2935\u2b05-\u2b07\u2b1b\u2b1c\u2b50\u2b55"
+    "\u3030\u303d\u3297\u3299\U0001f000-\U0001faff"
 )
+_PICTURE = f"[{_EMOJIS}]\ufe0f?"
 _JOINED = re.compile(f"{_PICTURE}(?:\u200d{_PICTURE})+")
+# One selector is seen: behind an emoji, in a keycap, and behind a Han or a Mongolian letter that has variants.
+_HAN = "\u2e80-\u2fdf\u3005\u3007\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003ffff"
+_CHOSEN = re.compile(
+    f"(?<=[{_EMOJIS}])[\ufe0e\ufe0f]|(?<=[0-9#*])\ufe0f(?=\u20e3)|(?<=[{_HAN}])[\ufe00-\ufe02\U000e0100-\U000e01ef]"
+    "|(?<=[\u1820-\u18aa])[\u180b-\u180d\u180f]"
+)
 # Drawn almost alike, and a phone types the curly ones by itself: in `look` they are one sign.
 _SINGLE = "`\u00b4\u02b9\u02bb\u02bc\u02bd\u02c8\u02ca\u02cb\u2018\u2019\u201a\u201b\u2032\u2035\uff07"
 DOUBLE = "\u02ba\u201c\u201d\u201e\u201f\u2033\u2036\uff02"
@@ -229,8 +238,13 @@ def _kind(sign: str) -> str:
 
 
 def _unseen(value: str) -> bool:
+    value = _CHOSEN.sub("", value)
     kinds = [_kind(c) for c in value]
-    hidden = _BLANK.intersection(value) or any(k in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp") for k in kinds)
+    hidden = (
+        _BLANK.intersection(value)
+        or _SELECTORS.search(value)
+        or any(k in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp") for k in kinds)
+    )
     return bool(hidden) or all(k[0] in "MZ" for k in kinds)  # marks alone stand on nothing
 
 

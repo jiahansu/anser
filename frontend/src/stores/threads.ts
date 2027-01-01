@@ -203,11 +203,11 @@ export const useThreads = defineStore('threads', () => {
     return new Set(page.items.map((message) => message.id))
   }
 
-  /** Read again where an ordinary refresh does not reach them. Not the whole thread: the reader keeps the place. */
-  async function refreshFar(changed: (message: MessageOut) => boolean): Promise<void> {
+  /** Read again where an ordinary refresh does not reach them, or `all`. Not the whole thread: the reader keeps the place. */
+  async function refreshFar(changed: (message: MessageOut) => boolean, all = false): Promise<void> {
     await Promise.all(
       [...threads].map(async ([key, state]) => {
-        const far = state.loaded ? (state.later ? state.items : state.items.slice(0, -PAGE)) : []
+        const far = state.loaded ? (all || state.later ? state.items : state.items.slice(0, -PAGE)) : []
         const due = new Set(far.filter(changed).map(({ id }) => id))
         for (const id of due) for (const read of await patch(key, state, id)) due.delete(read)
       }),
@@ -221,6 +221,10 @@ export const useThreads = defineStore('threads', () => {
       const text = JSON.stringify(message)
       return !before.length || before.some((name) => text.includes(`/${name}"`))
     })
+
+  /** The agents that wear something beside what they wrote. */
+  const dressed = () => new Set([...threads.values()].flatMap(({ items }) => items.flatMap(({ sender }) => (sender.type === 'agent' && sender.id && sender.look ? sender.id : []))))
+  const refreshLook = (aid: string) => refreshFar(({ sender }) => sender.id === aid && !!sender.look, true)
 
   /** The state of a file changed. */
   async function refreshFile(fid: string): Promise<void> {
@@ -312,5 +316,5 @@ export const useThreads = defineStore('threads', () => {
     stale.clear()
   }
 
-  return { threads, starting, thread, refresh, refreshQuestion, refreshMessage, refreshFile, refreshFiles, refreshFaces, older, newer, around, latest, add, onArrival, shows, lose, reset }
+  return { threads, starting, thread, refresh, refreshQuestion, refreshMessage, refreshFile, refreshFiles, refreshFaces, dressed, refreshLook, older, newer, around, latest, add, onArrival, shows, lose, reset }
 })

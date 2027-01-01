@@ -53,6 +53,16 @@ export const useLive = defineStore('live', () => {
     directory.reloadAgents(id).forEach(quiet)
   }
 
+  /** Of an agent that this user does not see any more, what it wears goes from its messages too: only the hub knows, for it is in
+      no list then. */
+  async function refreshLooks(gid?: string, aid?: string): Promise<void> {
+    await Promise.allSettled([...directory.reloadGroups(gid), ...directory.reloadAgents(aid)])
+    for (const id of threads.dressed()) {
+      if (!directory.agent(id)) await directory.loadAgent(id).catch(() => {})
+      if (!directory.agent(id)) await threads.refreshLook(id)
+    }
+  }
+
   function refreshPeople(id?: string): void {
     directory.reloadPeople(id).forEach(quiet)
   }
@@ -84,14 +94,12 @@ export const useLive = defineStore('live', () => {
       case 'group':
         quiet(chats.load())
         quiet(chats.loadTodo())
-        refreshGroups(hint.group_id ?? hint.id)
-        refreshAgents()
+        quiet(refreshLooks(hint.group_id ?? hint.id))
         break
       case 'agent':
         quiet(chats.load())
         quiet(chats.loadTodo())
-        refreshGroups(hint.group_id)
-        refreshAgents(hint.agent_id ?? hint.id)
+        quiet(refreshLooks(hint.group_id, hint.agent_id ?? hint.id))
         break
       case 'join':
         quiet(chats.loadTodo())

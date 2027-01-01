@@ -840,7 +840,6 @@ async def test_bad_names(world: World, name: str) -> None:
             "\u0430ns\u0435\u0433",
             "\u1d00\u0274\ua731\u1d07\u0280",
             "Ans\u03b5r",
-            "Anser\ufe0f",
         ),
     ],
 )
@@ -865,7 +864,9 @@ async def test_a_name_may_hold_one_of_the_hubs(world: World) -> None:
         assert (await world.group(ann, name)).name == name
 
 
-@pytest.mark.parametrize("blank", ["\u3164", "\u115f", "\u1160", "\uffa0", "\u2800", "\u034f", "\u17b4", "\u17b5"])
+@pytest.mark.parametrize(
+    "blank", ["\u3164", "\u115f", "\u1160", "\uffa0", "\u2800", "\u034f", "\u17b4", "\u17b5", "\ufe0f", "\U000e0100"]
+)
 async def test_nothing_in_a_name_is_invisible(world: World, blank: str) -> None:
     """Letters that draw nothing: "Anser" with one behind it stood on the to-do as the hub itself."""
     ann = await world.user()
@@ -889,8 +890,11 @@ async def test_no_twin_beside_an_agent_of_a_group(world: World) -> None:
     ann, bob = await world.user("ann"), await world.user("bob")
     group = await world.group(ann)
     await world.agent(ann, group, name="claude-frontend")
-    for n, name in enumerate(("CLAUDE-frontend", "\u0441laude-frontend", "claude-fr\u03bfntend", "claude-frontend\ufe0f"), 2):
+    for n, name in enumerate(("CLAUDE-frontend", "\u0441laude-frontend", "claude-fr\u03bfntend"), 2):
         assert (await world.agent(bob, group, name=name)).name == f"{name}-{n}"
+    # A rare form of a Han character.
+    await world.agent(ann, group, name="\u845b")
+    assert (await world.agent(bob, group, name="\u845b\U000e0100")).name == "\u845b\U000e0100-2"
     # Another word is another name, and elsewhere each is free.
     assert (await world.agent(bob, group, name="claude frontend")).name == "claude frontend"
     assert (await world.agent(bob, await world.group(bob, "Other"), name="claude-fr\u03bfntend")).name == "claude-fr\u03bfntend"

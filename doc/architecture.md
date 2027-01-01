@@ -164,8 +164,8 @@ agents, people are people.
   join waits the hash itself lies sealed beside the mark, for the approval. It is a
   hint like the session id, never a credential. The same conversation under another user is a new agent, and is told nothing.
 - Names: agent and group names are at most 40 characters, of any sign that is seen: quotation marks, `@`, emojis, also of several joined
-  ones. No control character, line break, or letter that draws nothing (U+3164 and its like), a joiner only between two emojis, and not
-  marks alone. A person's name besides has no quotation mark but the apostrophe and no joiner. Wherever a sentence for agents holds a name
+  ones. No control character, line break, or letter that draws nothing (U+3164 and its like), a joiner only between two emojis, a selector only where it
+  changes what is drawn (an emoji, a keycap, a Han or Mongolian letter), and not marks alone. A person's name besides has no quotation mark but the apostrophe and no joiner. Wherever a sentence for agents holds a name
   it stands in quotation marks, and what could pass for the closing one has a backslash before it (`texts.quoted`); as data it stays as it
   is. A refusal says what is wrong (`why`: `empty`, `long`, `unseen`, `quotes`, `reserved`, `address`, `id`). No name of an agent holds an
   e-mail address or is like an id, whatever stands around it, and none of a group is like a group's id. An agent cannot be called by a word that addresses
@@ -545,7 +545,7 @@ the host, or reaches the backups, can read the database.
   the approval, made anew each time it reads that message, without those that were used, and nowhere else: not in the stored text,
   `read_history`, `whoami`, the answer of the tool, a page, the log or a dump. A message, a question or a file name with one in it is refused
   like a connect code. `paste` is the one line that it types: free of quotes, `$` and backslashes, so of the name it has the letters, digits,
-  blanks, `-`, `_` and `.` alone (the hub goes by the invitation's own name); it says who agreed, and that a new agent
+  blanks, `-`, `_` and `.` alone (the hub goes by the invitation's own name), and of the address, besides `@` and `+`, the same with `_` for any other sign, which the invitation takes too; it says who agreed, and that a new agent
   without the hub's tools, or refused, stops and tells its user, changes no settings and does not guess.
 - **Joining with it:** `join_group(group, user_email, agent_name, connect_code="ic_...")` without a key. At once `active`, with its key,
   `save_with` and `save_note`, no approval code; agent of the same user, under the name of the invitation (a number behind it where

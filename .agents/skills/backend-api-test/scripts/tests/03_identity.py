@@ -455,6 +455,8 @@ def t3_10() -> str:
         "\u3164",
         "\u2800",
         "\ufe0f",
+        # A selector behind what has no second form.
+        "web\ufe00",
     ):
         Agent("claude", tasks=False).refused("INVALID_INPUT", "join_group", group=gid, user_email=user.email, agent_name=wrong)
     forty = Agent("claude", tasks=False).call("join_group", group=gid, user_email=user.email, agent_name="n" * 40)

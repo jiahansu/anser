@@ -36,7 +36,7 @@ from app.services.joins import JoinResult
 from app.services.oplog import Action
 from app.services.post import Chat
 from app.settings import get_settings
-from app.texts import Event, quoted
+from app.texts import Event, plain_address, quoted
 
 MAX_AGENTS = 5
 MAX_REASON = 300
@@ -349,7 +349,8 @@ async def _fits(session: AsyncSession, row: Row[*Found], email: str, group_ref: 
     _, _, _, user, group = row
     wanted = checks.tidy(group_ref)
     named = wanted.lower() == group.public_id or checks.look(wanted) == checks.look(group.name)
-    return named and email in await people.addresses_of(session, user)
+    addresses = await people.addresses_of(session, user)
+    return named and (email in addresses or email in map(plain_address, addresses))
 
 
 def _result(agent: Agent, member: Membership, group: Group) -> JoinResult:

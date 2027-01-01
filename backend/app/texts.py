@@ -177,6 +177,11 @@ def plain(name: str) -> str:
     return " ".join(_BARE.sub(" ", unicodedata.normalize("NFC", name).replace("'", "").replace("\u2019", "")).split()) or "agent"
 
 
+def plain_address(address: str) -> str:
+    """The same of an e-mail address, which may hold an apostrophe, a backtick or `$`. An invitation is taken with it, too."""
+    return re.sub(r"[^A-Za-z0-9.@+_-]", "_", address)
+
+
 def _agent(e: dict[str, Any], id_key: str = "agent_id", name_key: str = "name") -> str:
     return f"agent {e[id_key]} ({quoted(e[name_key])})"
 
@@ -404,10 +409,10 @@ def for_agents(event: dict[str, Any]) -> str:
 
 
 def invitation(group_id: str, address: str, name: str, code: str, until: str) -> str:
-    """What the agent that asked types into the terminal of a new one: one line, and of the name nothing that a shell reads as
-    more than text, whatever stands around it: the hub goes by the invitation's own name. The new agent reads it as its first
-    message, so it says who agreed, and what to do without tools."""
-    name = plain(name)
+    """What the agent that asked types into the terminal of a new one: one line, and of the name and the address nothing that a
+    shell reads as more than text, whatever stands around it: the hub goes by the invitation's own name. The new agent reads it
+    as its first message, so it says who agreed, and what to do without tools."""
+    name, address = plain(name), plain_address(address)
     return (
         f"Join the agent group on the hub (MCP server anser, 雁書): call its tool join_group with group {group_id}, user_email "
         f"{address}, agent_name {name}, connect_code {code} (Claude Code: session_id too). The connect_code is an invitation: "
