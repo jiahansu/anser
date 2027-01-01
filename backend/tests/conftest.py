@@ -5,9 +5,10 @@ create databases.
 """
 
 import asyncio
+import gc
 import os
 import subprocess
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Generator, Iterator
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -27,6 +28,8 @@ from tests.support import FakeClock, World
 BACKEND = Path(__file__).parent.parent
 _SERVER = "ANSER_TEST_DATABASE_URL"
 _PROJECT = f"anser-dev-backend-{os.getpid()}"
+_TESTS_PER_COLLECTION = 25
+_ran = 0
 
 
 def _compose(*args: str) -> str:
@@ -43,6 +46,22 @@ def pytest_configure(config: pytest.Config) -> None:
     config.add_cleanup(lambda: _compose("down", "--volumes"))
     _compose("up", "--detach", "--wait")
     os.environ[_SERVER] = f"postgresql://anser:test@{_compose('port', 'db', '5432')}/anser"
+
+
+# Late in a run a worker holds a million objects, and on a slow machine one full collection stops it for seconds, in the middle
+# of what a test measures. So none comes by itself: they are made between tests, and what is left is not looked through again.
+gc.set_threshold(*gc.get_threshold()[:2], 1 << 30)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol() -> Generator[None, object, object]:
+    global _ran
+    done = yield
+    _ran += 1
+    if _ran % _TESTS_PER_COLLECTION == 0:
+        gc.collect()
+        gc.freeze()
+    return done
 
 
 @pytest.fixture(scope="session")
