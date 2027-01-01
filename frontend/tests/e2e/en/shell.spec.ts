@@ -36,10 +36,10 @@ test.describe('nobody is signed in', () => {
 
 test('the main menu and the titles are English, the count with them', async ({ page, mock, phone }) => {
   await page.goto('/chats')
-  // The bar of a phone has no room for these two: they are in the account menu.
-  await expect(rail(page).getByRole('link')).toHaveCount(phone ? 5 : 7)
-  for (const name of ['Help', 'About']) await expect(rail(page).getByRole('link', { name, exact: true })).toBeVisible({ visible: !phone })
-  for (const name of ['Chats', 'Agents', 'Log', 'Account']) await expect(rail(page).getByRole('link', { name, exact: true })).toBeVisible()
+  // The bar of a phone has no room for these three: they are in the account menu.
+  await expect(rail(page).getByRole('link')).toHaveCount(phone ? 5 : 8)
+  for (const name of ['Log', 'Help', 'About']) await expect(rail(page).getByRole('link', { name, exact: true })).toBeVisible({ visible: !phone })
+  for (const name of ['Chats', 'People', 'Agents', 'Account']) await expect(rail(page).getByRole('link', { name, exact: true })).toBeVisible()
   // The number is seen, the sentence around it is heard.
   await expect(rail(page).getByRole('link', { name: /^To-do\s*, 7 waiting$/ })).toBeVisible()
   await expect(rail(page).locator('.count')).toHaveText('7')
@@ -50,8 +50,13 @@ test('the main menu and the titles are English, the count with them', async ({ p
   await rail(page).getByRole('link', { name: 'Agents', exact: true }).click()
   await expect(page).toHaveTitle('(7) Agents | Anser')
   if (!phone) await expect(main(page)).toHaveText('Pick an agent from the list to see its messages in the groups you can see.')
-  await rail(page).getByRole('link', { name: 'Log', exact: true }).click()
+  await rail(page).getByRole('link', { name: 'People', exact: true }).click()
+  await expect(page).toHaveTitle('(7) People | Anser')
+  if (!phone) await expect(main(page)).toHaveText('Pick a person to write to in private.')
+  if (phone) await rail(page).getByRole('link', { name: 'Account', exact: true }).click()
+  await (phone ? list(page) : rail(page)).getByRole('link', { name: phone ? 'Activity log' : 'Log', exact: true }).click()
   await expect(page).toHaveTitle('(7) Activity log | Anser')
+  if (phone) await main(page).getByRole('button', { name: 'Back' }).click()
   await rail(page).getByRole('link', { name: /^To-do/ }).click()
   await expect(page).toHaveTitle('(7) To-do | Anser')
 

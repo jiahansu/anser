@@ -208,9 +208,9 @@ export default {
         equal(await sideways(page), [], "what reaches outside the window");
         await back(page, "返回上一頁").tap();
         await expect(list(page).getByRole("link", { name: "個人資料" })).toBeVisible();
-        await rail(page).getByRole("link", { name: "紀錄" }).tap();
+        await list(page).getByRole("link", { name: "操作紀錄" }).tap();
         await expect(main(page).getByRole("heading", { level: 1, name: "操作紀錄" })).toBeVisible();
-        await expect(rail(page)).toBeVisible();
+        await expect(rail(page)).toBeHidden();
         equal(await sideways(page), [], "what reaches outside the window");
       },
     },

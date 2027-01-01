@@ -2,6 +2,7 @@
     that is not there. Walked by `../screens.spec.ts`. */
 import type { Locator, Page } from '@playwright/test'
 import { API, dialog, expect, info, list, main, type Mock, more, opened, tr } from '../app.ts'
+import { VERSIONS } from '../../../src/lib/versions.ts'
 import { groupPath, type Screen } from './shared.ts'
 
 const GROUP = 'API v2 遷移'
@@ -13,6 +14,25 @@ export async function colleagues(mock: Mock, inside: string[] = []): Promise<voi
   for (const name of ['wu', 'tsai', 'hsu', 'liu', 'huang', 'kuo']) await mock.do('addUser', `${name}@example.com`, name, 'active')
   for (const name of inside) await mock.do('invite', await lin(mock), API, `${name}@example.com`)
 }
+/** The same with a first sign-in behind them: whoever can be written to in private. */
+export async function writing(mock: Mock): Promise<void> {
+  await colleagues(mock)
+  for (const name of ['wu', 'tsai', 'hsu', 'liu', 'huang', 'kuo']) await mock.do('signIn', `${name}@example.com`)
+}
+/** A private chat between lin and hsu, the end of it unread by lin; what lin wrote is read by hsu. */
+export async function lunch(mock: Mock): Promise<{ me: string; hsu: string }> {
+  await writing(mock)
+  const [me, hsu] = await Promise.all(['lin', 'hsu'].map(async (name) => (await mock.do<'userByEmail', { id: string }>('userByEmail', `${name}@example.com`)).id)) as [string, string]
+  const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  await mock.do('sendToPerson', hsu, me, '下午的示範你會在嗎？', null, null, at(42))
+  const { id } = await mock.do<'sendToPerson', { id: string }>('sendToPerson', me, hsu, '會，我三點到。投影片放在 docs/demo.md。', null, null, at(40))
+  await mock.do('readPerson', hsu, me, id)
+  await mock.do('readPerson', me, hsu, id)
+  await mock.do('sendToPerson', hsu, me, '好，我先看一遍。', null, null, at(5))
+  return { me, hsu }
+}
+const chat = async (mock: Mock) => `/p/${(await mock.do<'userByEmail', { id: string }>('userByEmail', 'hsu@example.com')).id}`
+
 /** Two people write in the public group, so its owner has them on the list. */
 async function known(mock: Mock): Promise<void> {
   await colleagues(mock)
@@ -145,6 +165,29 @@ export const screens: Screen[] = [
     await mock.do('removePerson', owner!.id, API, chen!.id)
     await expect(main(page).getByText(tr('group.unsent'))).toBeVisible()
   } },
+  { name: 'people-list', path: '/people', before: writing },
+  { name: 'people-list-none', path: '/people', before: writing, after: async (page) => {
+    await list(page).getByRole('searchbox').fill('zz')
+    await expect(list(page).getByText(tr('person.list.none'))).toBeVisible()
+  } },
+  { name: 'person', path: chat, before: async (mock) => void (await lunch(mock)) },
+  { name: 'person-empty', path: chat, before: writing },
+  { name: 'person-disabled', path: chat, before: async (mock) => {
+    const { me, hsu } = await lunch(mock)
+    await mock.do('decideUser', me, hsu, 'disable')
+  } },
+  { name: 'chats-people', path: '/chats', before: async (mock) => void (await lunch(mock)) },
+  { name: 'chats-search-people', path: '/chats', before: writing, after: async (page) => {
+    await list(page).getByRole('searchbox').fill('hs')
+    await expect(list(page).getByRole('link', { name: /hsu/ })).toBeVisible()
+  } },
+  { name: 'group-people-chat', path: `/g/${API}/info`, before: async (mock) => {
+    await mock.do('addUser', 'maximiliane.oberhuber-lindenthal@subsidiary.example.com', 'Maximiliane Oberhuber-Lindenthal', 'active')
+    await mock.do('signIn', 'maximiliane.oberhuber-lindenthal@subsidiary.example.com')
+    await mock.do('invite', await lin(mock), API, 'maximiliane.oberhuber-lindenthal@subsidiary.example.com')
+  } },
+  { name: 'news-one', path: '/chats', before: (mock) => mock.do('setNewsSeen', 'lin@example.com', VERSIONS[1]!.version), after: (page) => opened(page, tr('about.notes.heading')) },
+  { name: 'news-several', path: '/chats', before: (mock) => mock.do('setNewsSeen', 'lin@example.com', '1.0.0'), after: (page) => opened(page, tr('about.notes.heading')) },
   { name: 'direct-hidden', path: '/chats', before: hideFromChen, after: async (page) => {
     await list(page).getByRole('link', { name: 'codex-測試' }).click()
     await expect(main(page).getByText(tr('direct.hidden', { name: 'codex-測試' }))).toBeVisible()

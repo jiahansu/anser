@@ -70,9 +70,11 @@ async def test_who_is_not_there(browser: OpenBrowser, world: World, ann: User) -
 
 async def test_who_of_a_group_can_be_written_to(browser: OpenBrowser, world: World, ann: User, bob: User) -> None:
     group = await world.group(ann, "Plans", bob, await world.user("never"), private=True)
-    for reader, expected in ((ann, {"Ann": False, "Bob": True, "Never": False}), (bob, {"Ann": True, "Bob": False, "Never": False})):
+    for reader, other in ((ann, "Bob"), (bob, "Ann")):
         found = await (await browser(reader)).get(f"/groups/{group.public_id}")
-        assert {one["name"]: one["writable"] for one in found["people"]} == expected
+        assert {one["name"]: one["writable"] for one in found["people"]} == {
+            name: name == other for name in ("Ann", "Bob", "Never")
+        }
 
 
 async def test_a_disabled_account_can_be_read(browser: OpenBrowser, world: World, ann: User, bob: User) -> None:

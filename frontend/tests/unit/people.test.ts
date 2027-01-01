@@ -94,7 +94,7 @@ describe('the dialog after an update', () => {
     const { root, asked } = await shown(before!.version)
     expect(text(root.querySelector('h2'))).toBe('更新內容')
     expect(versions(root)).toEqual([current.version])
-    expect([...root.querySelectorAll('li')].map(text)).toEqual(current.notes.map((key) => t(key)))
+    expect([...root.querySelectorAll('li li')].map(text)).toEqual(current.notes.map((key) => t(key)))
     expect(asked.calls).toEqual([])
     root.querySelector('button')!.click()
     await settle()
@@ -222,7 +222,7 @@ describe('the list of people', () => {
     const root = await mount(ChatListPane)
     for (const [typed, found] of [['', ['/p/u-3']], ['hsu', ['/p/u-3']], ['example.com', ['/p/u-2', '/p/u-3']]] as const) {
       await type(root, typed)
-      expect([...root.querySelectorAll('li a')].map((link) => link.getAttribute('href'))).toEqual(found)
+      expect([...root.querySelectorAll('li a[href^="/p/"]')].map((link) => link.getAttribute('href'))).toEqual(found)
     }
   })
   it.each(LOCALES)('says who sees a private chat, in %s', async (language) => {
