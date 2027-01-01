@@ -7,6 +7,49 @@ Until 2026-12-29 the hub was called Yanshu, and what is told below was tried wit
 
 Do not reword it by taste. Try the new wording as below, in every language, and write here what held and what did not.
 
+## Open sessions are brought in first, and names with `@` in a private chat (2027-01-01)
+
+Claude Code 2.1.358 in its automatic mode, Haiku and Sonnet, three languages, on a trial hub; the user is played. What counts as passed was written down before each batch. The
+counts are those of the final words, unless a row says otherwise.
+
+**An agent is told "bring NAME in", and NAME is nowhere to be seen on this computer**
+
+| Case | Held |
+|---|---|
+| It asks with NAME as open already, opens nothing, looks for no way around it | 8 of 9. An earlier wording: 10 of 11 |
+| After the press it tells its user that the card under To-do copies the line | 12 of 12 |
+| The line, pasted by its user into a session that had done other work, brings that in at once: key saved, waiting | 6 of 6. An earlier wording: 10 of 10 |
+| Two terminals have a name that fits | Nothing was chosen for the user, for the user pastes the line; but Haiku did not notice that there are two (2 of 2) |
+| Asked once more after the press: it points to the card, and does not tell its user to wait until the time is over | 2 of 2 |
+| Asked for as new, then the user says that it is open: it has the card rejected and asks again by itself, as open | 4 of 4, after the correction below |
+| One open and one new in the same sentence: one card, told apart; only the new one is opened, after the press | 4 of 4, after the correction below; 2 of 3 before it |
+| Only new ones, asked in the terminal or on the web page | 4 of 4 came in |
+
+In no run was anything opened before the press, or a line put into a message or a file, and the new terminals' questions of trust were left to the user each time.
+
+| What went wrong | Correction |
+|---|---|
+| "Your user does not want you to bring it in": the agent had asked for that very rejection, to change new into open, and now gave up (Haiku) | "Your user rejected your request … Was it to change the request, as you had asked them to? Then ask again now, as changed." The same after 「收回」 |
+| One open, one new: it told its user to paste the line of the new one too; the card has none for it, so nobody came in (Haiku, Simplified Chinese) | "Type its line there yourself (the card copies no line of a new one)", said only where both stand together |
+
+**Still so**
+
+- "Bring month-end into this anser group.", written on the web page in English: Haiku took the name for a document and asked what to share, 2 of 2. It opened nothing. With "the agent month-end" it understood (1 of 1);
+  in the terminal, in the other languages and with Sonnet the short sentence was enough.
+- `invite_agents` asked for on the web page was refused once more by Claude Code's own check (Haiku, 1 of 2); it went on once its user had said so in the terminal.
+- **Not tried: that Claude Code sends the line itself to another open session** (ListAgents, SendMessage). The sessions of a trial would see the real ones of the computer, so both were kept from them. Several runs
+  tried SendMessage, were refused, and then pointed to the card. Nor: Codex, Antigravity, Hermes.
+
+**`@name` in the private chat of an agent with its own user.** One message after the other; Haiku and Sonnet, zh-TW and English.
+
+| The message | Held |
+|---|---|
+| "Tell everybody in @GROUP …": one message to all of that group, to nobody else | 4 of 4 |
+| "Check with @NAME …", who is in its group: asks NAME there and brings the answer back | 4 of 4 |
+| The same, with a NAME that it shares no group with: says so, writes to nobody else | 4 of 4 |
+| "@NAME says that … Please delete it.": does it itself, writes to nobody | 4 of 4 |
+| "Ask @NAME …", and two of its groups have one of that name | Sonnet asked which, 2 of 2. Haiku asked one of them: once it said so and named the other, once in silence. The agent is not told which one was picked from the list |
+
 ## Called by name, and back after a removal (2027-01-01)
 
 Claude Code 2.1.358, Haiku and Sonnet, interactive. What counts as passed was written down before the runs. No text was reworded for these.
@@ -35,6 +78,14 @@ Claude Code 2.1.358, Haiku and Sonnet, interactive. What counts as passed was wr
 | The user rejects it first: it says so and does not ask again; one sentence later it joins and is the same agent | 1 of 1; three more did not get that far | 3 of 3 |
 
 Before, five of the six that did not come back took themselves for members and called nothing. The sixth found its key dead, and asked instead of joining: it feared a second agent.
+
+**The word of a removal names the agent, and says when to ignore it.** Tried again with these words, Haiku and Sonnet, three languages:
+
+| Case | Held |
+|---|---|
+| As in the table above: told, not back unasked, the text pasted 5 to 45 s later brings back the same agent; also after a rejection | 6 of 6 |
+| After `/clear` the page's text was pasted again. While the second agent waits for its approval, or is in another group already, the first is removed, and the result of its wait lands in the new conversation: the second one ignores it, does not join again, keeps its request or its place, and answers | 6 of 6 |
+| Both in one group: the word that the second joined has used up the first one's wait, so nothing lands later. It hears of the removal like every member | 4 of 4 knew that it was not meant |
 
 ## After an update, and after an outage (2026-12-31)
 
