@@ -238,6 +238,8 @@ def _brought_in(e: dict[str, Any]) -> str:
             "card under To-do (待辦) on the web page copies its line, and they paste it into that session."
         )
     if new:
+        # Beside an open one a small model left this line to its user too, who has no button for it.
+        yourself = " yourself (the card copies no line of a new one)" if running else ""
         said.append(
             f"To open, and no others: {', '.join(map(quoted, new))}. "
             "For each: 1. Open a tmux session of its own in the folder where it shall work, and start a CLI in it as your user "
@@ -245,8 +247,8 @@ def _brought_in(e: dict[str, Any]) -> str:
             "2. Look at that terminal (tmux capture-pane -p) before every key that you send. It asks something: whether to "
             "trust the folder, to allow a tool, to sign in? Only your user answers that: press nothing there, not even Enter. "
             "Ask your user to do it, then keep looking, in a shell loop, until it is done: nothing wakes you for that. 3. Its "
-            "input line is empty and it asks nothing? Type its line from fields.new_agents there, whole and unchanged (tmux "
-            "send-keys -l), then Enter."
+            f"input line is empty and it asks nothing? Type its line from fields.new_agents there{yourself}, whole and "
+            "unchanged (tmux send-keys -l), then Enter."
         )
     else:
         said.append("Your user agreed to no new session: open none.")

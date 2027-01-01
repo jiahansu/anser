@@ -416,6 +416,7 @@ async def test_a_session_that_runs(world: World, ann: User, group: Group, dev: T
     await world.do(invites.approve, ann.id, view.request.id)
     [told] = (await world.take(dev)).items
     assert 'Running already: "ledger". Open nothing for them.' in told.text and 'To open, and no others: "tests".' in told.text
+    assert "there yourself (the card copies no line of a new one), whole" in told.text
     given = {one["name"]: one for one in told.fields["new_agents"]}
     assert {name: one["session"] for name, one in given.items()} == {"ledger": "running", "tests": "new"}
     line = await world.do(invites.line, ann.id, view.request.id, runs)
@@ -463,7 +464,7 @@ async def test_an_approval_from_before(world: World, ann: User, group: Group, de
     event = await world.do(lambda s: s.scalar(select(Message.event).order_by(Message.id.desc()).limit(1)))
     assert event.pop("running") == []
     told = for_agents(event)
-    assert 'To open, and no others: "tests", "docs".' in told and "Running already" not in told
+    assert 'To open, and no others: "tests", "docs".' in told and "Running already" not in told and "the card" not in told
 
 
 async def test_the_same_request_again(world: World, ann: User, group: Group, dev: TestAgent) -> None:
