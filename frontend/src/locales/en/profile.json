@@ -26,7 +26,7 @@
     },
     "notices": {
       "heading": "Browser notifications",
-      "about": "While this tab is open but you are not looking at it, the browser notifies you when an agent asks you something or writes to you in private, when something waits for your approval, or when a group is paused.",
+      "about": "While this tab is open but you are not looking at it, the browser notifies you when an agent asks you something or waits for your approval, when an agent or a person writes to you in private, when somebody mentions you in a group, or when a group is paused.",
       "limits": "With the tab closed there are no notifications: the system sends no email and nothing to a device that does not have this page open. When something waits for you, the tab icon gets a red dot, and that needs no notifications.",
       "unsupported": "This browser does not support notifications.",
       "denied": "The browser blocks notifications from this site. To turn them on, first allow them for this site in the browser settings.",

@@ -45,9 +45,8 @@ interface Row {
 }
 /** Of a public one the hub tells its owner alone who would stay; the others read whose it is. */
 const rows = computed<Row[]>(() => {
-  const { owner, public: open } = props.group
-  // Whoever owns one has signed in.
-  const people = open && !stay.value.length ? (owner ? [{ ...owner, writable: owner.id !== session.me?.id }] : []) : stay.value
+  const { owner, owner_writable, public: open } = props.group
+  const people = open && !stay.value.length ? (owner ? [{ ...owner, writable: owner_writable }] : []) : stay.value
   return [...people.map((user) => ({ key: user.id, user, writable: user.writable })), ...waiting.value.map((one) => ({ key: one.id, invited: one }))]
 })
 const parts = computed(() => (rows.value.length > SHOWN ? [rows.value.slice(0, SHOWN), rows.value.slice(SHOWN)] : [rows.value]))

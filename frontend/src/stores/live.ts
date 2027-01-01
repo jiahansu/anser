@@ -57,6 +57,17 @@ export const useLive = defineStore('live', () => {
     directory.reloadPeople(id).forEach(quiet)
   }
 
+  /** The details of groups say it too. A read mark comes as the same hint, and changes nothing there. */
+  async function refreshWritable(id: string): Promise<void> {
+    const chat = () => chats.chats?.people.find(({ person }) => person.id === id)
+    if (chat()) await chats.load()
+    const now = chat()
+    for (const [gid, group] of directory.groups) {
+      const shown = group.owner?.id === id ? group.owner_writable : group.people?.find((person) => person.id === id)?.writable
+      if (shown !== undefined && shown !== (now && !now.disabled)) refreshGroups(gid)
+    }
+  }
+
   function handle(hint: Hint): void {
     // Everything but /me answers 403 until the account is active.
     if (hint.type !== 'me' && !session.active) return
@@ -98,7 +109,7 @@ export const useLive = defineStore('live', () => {
         break
       case 'person':
         // Read by them, or an account that can be written to from now on, or no more.
-        if (chats.chats?.people.some(({ person }) => person.id === hint.person_id)) quiet(chats.load())
+        if (hint.person_id) quiet(refreshWritable(hint.person_id))
         refreshPeople(hint.person_id)
         break
       case 'face':

@@ -130,12 +130,17 @@ def t19_3() -> str:
             shown = json.dumps(who.get(path))
             expect(WORD not in shown and first["id"] not in shown, f"{who.name}: GET {path} says nothing of it")
         who.refused("POST", f"/people/{ann().id}/direct", {"text": "x", "reply_to": first["id"]}, 404, "MESSAGE_NOT_FOUND")
-    for agent in agents():
+    # Written while both agents are there.
+    both = agents()
+    for writer, other in ((ann(), cat()), (cat(), ann())):
+        write(writer, other, f"19.3 {WORD} once more")
+    for agent in both:
         waiting = agent.ok("check_messages")
         expect(WORD not in json.dumps(waiting.body) and not waiting.get("messages"), "no agent of the two gets it")
         for more in ({"with": "user"}, {"with": ann().email}, {"with": cat().email}):
             expect(WORD not in json.dumps(agent.call("read_history", **more).body), f"nor reads it: read_history {more}")
-    expect(WORD not in json.dumps(ann().get(f"/agents/{agents()[0].id}/messages")), "nor is it in what an agent received")
+    for user, agent in zip((ann(), cat()), both, strict=True):
+        expect(WORD not in json.dumps(user.get(f"/agents/{agent.id}/messages")), "nor is it in what an agent received")
     return "two people outside (one an administrator) and the agents of the two: nothing of it in any list, search, log or inbox"
 
 
@@ -165,7 +170,7 @@ def t19_4() -> str:
 
 
 def t19_5() -> str:
-    """Bob has begun none yet. Only here: afterwards he can begin no more for an hour."""
+    """Bob has begun none yet. Only here: afterwards he can begin no more for an hour. The accounts are those of the other items."""
     begun = [p["id"] for p in bob().get("/people?writable=true&limit=200")["items"]]
     expect(len(begun) > NEW_CHATS, f"more than {NEW_CHATS} accounts that signed in: {len(begun)}")
     for uid in begun[:NEW_CHATS]:

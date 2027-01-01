@@ -43,7 +43,10 @@ INSTALLED: dict[str, str] = {
     "0012_second_identity.py": "94f46a4cd547dbd467ec4faf10c93e20761a80f6ecbcb8f5f8fc2e82f78f5cf8",
     "0013_agent_invites.py": "dbf5c2ab9e45ca5ddc191ba668620fcd065d5eb16ab5ae4784ceba47b8d1e2d6",
     "0014_user_pictures.py": "c609206e1b214f44aef969125a08cf6d663a528daf90fab1cfe8b022d9eac2d0",
-    "0015_person_chats.py": "84a9dbd2e0396248f81f343b67c2c2539e7cb4e57038ea0b10277f327db1b8ca",
+    "0015_person_chats.py": "4142335d39cfdbfccb21fc67e63c5aca9d7fe41c8c93ddc6bd63dd22f418dd19",
+    "0016_messages_of_people.py": "4dc5facf1e2aa14d1e7a1579bf3f26bfeb46ed99534826c4851984e61248a1d6",
+    "0017_messages_looked_at.py": "c0d6b329f95ac163f42f78ce785fd18664fc65835c1b233cee0cb2899cbef867",
+    "0018_agent_looks.py": "a5beaf16dc1da7b978ed73d4be5c99e86ea790b555fef953061dd68c24f69cbd",
 }
 
 type Migrate = Callable[..., subprocess.CompletedProcess[str]]
@@ -561,8 +564,9 @@ def test_invitations_come_and_go_without_a_trace(migrate: tuple[str, Migrate]) -
             asyncio.run(_run(url, "INSERT INTO groups (public_id, name) VALUES ('g-2', 'By this release')"))
 
 
-def test_private_chats_of_people_come_and_go_without_a_trace(migrate: tuple[str, Migrate]) -> None:
-    """0015 on a database in use. Whoever signed in before has seen the news of then, and the release before goes on writing."""
+def test_private_chats_names_and_avatars_come_and_go_without_a_trace(migrate: tuple[str, Migrate]) -> None:
+    """0015 to 0018 on a database in use. Whoever was in before has seen the news of then, and the release before goes on
+    writing."""
     url, _ = migrate
     _alembic(url, "upgrade", "0003")
     asyncio.run(_with_hermes(url))
@@ -571,7 +575,11 @@ def test_private_chats_of_people_come_and_go_without_a_trace(migrate: tuple[str,
         "INSERT INTO messages (group_id, kind, audience, sender_type, sender_name, body) SELECT id, 'system', 'group', 'system', "
         "'Anser', 'one' FROM groups"
     )
-    asyncio.run(_run(url, said + "; UPDATE users SET last_login_at = now() WHERE email = 'ann@example.com'"))
+    waits = (
+        "INSERT INTO users (email, display_name, status, is_admin, connect_tag, last_login_at) "
+        "VALUES ('new@example.com', 'New', 'pending', false, 'new', now())"
+    )
+    asyncio.run(_run(url, f"{said}; {waits}; UPDATE users SET last_login_at = now() WHERE email = 'ann@example.com'"))
     before = asyncio.run(_everything(url))
     between = (
         "INSERT INTO person_chats (low_id, high_id) SELECT min(id::text)::uuid, max(id::text)::uuid FROM users; "
@@ -579,26 +587,87 @@ def test_private_chats_of_people_come_and_go_without_a_trace(migrate: tuple[str,
         "to_user_id, body) SELECT id, 'message', 'direct', 'user', 'x', 'x@example.com', low_id, high_id, 'psst' "
         "FROM person_chats"
     )
+    # A reply goes with what it answers; one to a message that stays keeps its key.
+    replies = (
+        "UPDATE messages SET reply_to_id = id WHERE person_chat_id IS NOT NULL; UPDATE messages SET mentions = '[]'; "
+        "UPDATE agents SET icon = 'moon', color = 'navy', picture = 'p'; "
+        "INSERT INTO agent_pictures (agent_id, image) SELECT id, 'x' FROM agents"
+    )
+    added = {
+        "messages": {"person_chat_id": [None], "mentions": [None]},
+        "users": {"news_seen": [None, None, None, _before_the_news()]},
+        "agents": {"icon": [None] * 3, "color": ["slate"] * 3, "picture": [None] * 3},
+    }
     for _ in range(2):
-        _alembic(url, "upgrade", "0015")
+        _alembic(url, "upgrade", "0018")
         after = asyncio.run(_everything(url))
-        assert after.pop("person_chats") == []
-        same = before.keys() - {"messages", "users", "alembic_version"}
+        assert after.pop("person_chats") == after.pop("agent_pictures") == []
+        same = before.keys() - {*added, "alembic_version"}
         assert after.keys() == before.keys() and {t: after[t] for t in same} == {t: before[t] for t in same}
-        for table, column, values in (
-            ("messages", "person_chat_id", [None]),
-            ("users", "news_seen", [None, None, _before_the_news()]),
-        ):
+        for table, columns in added.items():
             rows = [json.loads(row) for row in after[table]]
-            assert sorted((row.pop(column) for row in rows), key=str) == sorted(values, key=str)
+            for column, values in columns.items():
+                assert sorted((row.pop(column) for row in rows), key=str) == sorted(values, key=str)
             assert sorted(rows, key=str) == sorted((json.loads(row) for row in before[table]), key=str)
-        asyncio.run(_run(url, between))
+        assert asyncio.run(_loose(url)) == []
+        asyncio.run(_run(url, f"{between}; {replies}"))
         # As the release before writes it, which knows no third place.
         asyncio.run(
             _run(url, said + "; DELETE FROM messages WHERE id = (SELECT max(id::text)::uuid FROM messages WHERE body = 'one')")
         )
         _down(url, "0014")
-        assert asyncio.run(_everything(url)) == before
+        assert asyncio.run(_everything(url)) == before and asyncio.run(_loose(url)) == []
+
+
+async def _loose(url: str) -> list[str]:
+    """Rules that hold for new rows alone."""
+    connection = await asyncpg.connect(url)
+    rows = await connection.fetch("SELECT conname FROM pg_constraint WHERE NOT convalidated")
+    await connection.close()
+    return [row[0] for row in rows]
+
+
+@pytest.mark.parametrize("first", ["users", "messages", "agents"])
+def test_the_release_that_still_serves_goes_on_beside_it(migrate: tuple[str, Migrate], first: str) -> None:
+    """A page of it has read one table when the migration asks for it: whatever it asks for next it gets at once, and then the
+    migration goes on. Were two of them held together, one of the two sides would be ended as a deadlock."""
+    url, run = migrate
+    _alembic(url, "upgrade", "0003")
+    asyncio.run(_with_hermes(url))
+    _alembic(url, "upgrade", "0014")
+    tables = {
+        "users": "UPDATE users SET last_login_at = now() WHERE email = 'ann@example.com'",
+        "messages": "INSERT INTO messages (group_id, kind, audience, sender_type, sender_name, body) "
+        "SELECT id, 'system', 'group', 'system', 'Anser', 'meanwhile' FROM groups",
+        "agents": "UPDATE agents SET wait_seq = wait_seq + 1",
+    }
+
+    async def beside() -> None:
+        page, watch = await asyncpg.connect(url), await asyncpg.connect(url)
+        try:
+            await page.execute("SET lock_timeout = '5s'")
+            async with page.transaction():
+                await page.fetch(f"SELECT * FROM {first}")
+                migration = asyncio.create_task(asyncio.to_thread(run))
+                waits = "SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = $1::text::regclass"
+                for _ in range(600):
+                    if await watch.fetchval(waits, first):
+                        break
+                    assert not migration.done(), migration.result().stderr
+                    await asyncio.sleep(0.1)
+                else:
+                    raise AssertionError(f"the migration never asked for {first}")
+                for table, writes in tables.items():
+                    await page.fetch(f"SELECT * FROM {table}")
+                    await page.execute(writes)
+            done = await migration
+            assert done.returncode == 0, done.stderr
+        finally:
+            await page.close()
+            await watch.close()
+
+    asyncio.run(beside())
+    assert asyncio.run(_loose(url)) == []
 
 
 def _before_the_news() -> str:

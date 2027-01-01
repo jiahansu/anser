@@ -45,14 +45,18 @@ test.describe('an account that waits', () => {
 test('the main menu, the account menu and the titles', async ({ page, phone }) => {
   await page.goto('/chats')
   const rail = page.getByRole('navigation', { name: '主菜单' })
-  for (const name of ['对话', 'Agents', '记录', '账号']) await expect(rail.getByRole('link', { name, exact: true })).toBeVisible()
+  // On a phone the log stands under the account.
+  for (const name of ['对话', '用户', 'Agents', ...(phone ? [] : ['记录']), '账号']) await expect(rail.getByRole('link', { name, exact: true })).toBeVisible()
   await expect(rail.getByRole('link', { name: /^待办\s*，待处理 7$/ })).toBeVisible()
-  await rail.getByRole('link', { name: '记录', exact: true }).click()
+  if (phone) {
+    await rail.getByRole('link', { name: '账号', exact: true }).click()
+    await page.getByRole('region', { name: '账号菜单' }).getByRole('link', { name: '操作记录' }).click()
+  } else await rail.getByRole('link', { name: '记录', exact: true }).click()
   await expect(page).toHaveTitle('(7) 操作记录 | 雁书')
   await page.goto('/me')
   await expect(page).toHaveTitle('(7) 账号 | 雁书')
   const menu = page.getByRole('region', { name: '账号菜单' })
-  await expect(menu.getByRole('listitem')).toHaveText(['个人资料', '连接 agent', '使用说明', '关于', '用户管理', '常驻 agent', '备份'])
+  await expect(menu.getByRole('listitem')).toHaveText(['个人资料', '连接 agent', '操作记录', '使用说明', '关于', '用户管理', '常驻 agent', '备份'])
   if (!phone) await expect(main(page)).toHaveText('从菜单选一项。')
   await expect(menu.getByRole('button', { name: '退出登录' })).toBeVisible()
 })

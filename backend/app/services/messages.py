@@ -446,10 +446,11 @@ async def send_letters_to_person(
 
 
 async def _begin_chat(session: AsyncSession, user_id: UUID, other: User) -> PersonChat:
-    await limits.hit(session, f"chats:{user_id}", get_settings().new_chats_per_hour, timedelta(hours=1))
     low, high = sorted((user_id, other.id))
-    # Both may begin it in the same moment.
-    await session.execute(insert(PersonChat).values(low_id=low, high_id=high).on_conflict_do_nothing())
+    # Both may begin it in the same moment, or one of them on two devices: counted is who did, once. Refused, the row goes too.
+    row = insert(PersonChat).values(low_id=low, high_id=high).on_conflict_do_nothing().returning(PersonChat.id)
+    if await session.scalar(row):
+        await limits.hit(session, f"chats:{user_id}", get_settings().new_chats_per_hour, timedelta(hours=1))
     return (await session.scalars(select(PersonChat).where(PersonChat.low_id == low, PersonChat.high_id == high))).one()
 
 

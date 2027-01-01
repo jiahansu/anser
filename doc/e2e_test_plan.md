@@ -1380,9 +1380,9 @@ same; `GET /me` of neither carries a language; what the page asks the hub is ask
 names no language; with nothing stored the page is English again ("Main menu").
 
 #### 18.6 The switch on the profile page
-Expect in English: the account menu ("Profile", "Connect an agent", "Help"), the main menu Chats, To-do, Agents, Log, Help,
-Account, "Display name, shown to other users and to agents", the title `Profile | Anser` with the to-do count in
-front. 繁體中文 changes both menus (「個人資料」, 「連接 agent」, 「使用說明」; 對話, 待辦, 使用者, Agents, 紀錄, 使用說明, 帳號), heading, field and title at once, announces 「介面語言已改成繁體中文。」, loads no page and sends the
+Expect in English: the account menu ("Profile", "Connect an agent", "Activity log", "Help", "About"), the main menu Chats, To-do, People, Agents, Log, Help,
+About, Account, "Display name, shown to other users and to agents", the title `Profile | Anser` with the to-do count in
+front. 繁體中文 changes both menus (「個人資料」, 「連接 agent」, 「操作紀錄」, 「使用說明」, 「關於」; 對話, 待辦, 使用者, Agents, 紀錄, 使用說明, 關於, 帳號), heading, field and title at once, announces 「介面語言已改成繁體中文。」, loads no page and sends the
 hub nothing that names a language; English brings it back with "The interface is now in English."
 
 #### 18.7 An account that waits
@@ -1394,8 +1394,8 @@ approval."; the switch stands on this page and turns it to 「等待管理員核
 page on in the same page load and is announced: "Your account was approved. You are in."
 
 #### 18.8 `lang` and titles through the app
-With a request waiting. Expect on the chats, a group, the to-do, Agents, the log, the connect page, the search and the
-profile: `lang="en"` and the titles `Chats`, the group's name, `To-do`, `Agents`, `Activity log`, `Connect an agent`,
+With a request waiting. Expect on the chats, a group, the to-do, People, Agents, the log, the connect page, the search and the
+profile: `lang="en"` and the titles `Chats`, the group's name, `To-do`, `People`, `Agents`, `Activity log`, `Connect an agent`,
 `Search messages`, `Profile`, each as `(N) <name> | Anser`; the dialog "Create a group" with "Group name" under
 `lang="en"`. After the switch: `lang="zh-Hant-TW"` and 對話, 待辦, 使用者, Agents, 操作紀錄, 連接 agent, 搜尋訊息, 個人資料 on the
 same pages, each before `| 雁書`.
@@ -1805,7 +1805,8 @@ his name, below it 「只有你們兩人和能登入主機或拿到備份的人�
 Expect: a button beside ben and cho, none beside ana; it opens the chat, without 「傳給」; a chat without a message is in no list.
 
 #### 22.3 Reply, file, search
-Expect: a text file and words go as one message that answers ben's; he has all three, cannot delete the file; the search finds it once and opens the chat at it.
+Expect: a text file and words go as one message that answers ben's; he has all three, cannot delete the file; the search finds it once and opens the chat at it. A picture
+that ben sends is drawn for ana.
 
 #### 22.4 Nobody else
 Expect: for cho and for the administrator nothing of it in lists, to-do, log, search and their own chats with the two, 404 `MESSAGE_NOT_FOUND` by its id; ana's agent gets

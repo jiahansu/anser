@@ -117,6 +117,7 @@ function focusPane(pane: '.list' | '.info' | '.main', from = ''): void {
   if (target instanceof HTMLElement) target.focus()
 }
 
+const paneOf = ({ meta }: Pick<typeof route, 'meta'>) => (meta.view === 'list' ? '.list' : meta.view === 'info' ? '.info' : '.main')
 /* After every change of the main pane the focus lands on its heading. On a phone, coming back to a list, it lands on the
    entry the user came from. */
 let ready = false
@@ -129,7 +130,7 @@ const stopFocus = router.afterEach(async (to, from, failure) => {
     return
   }
   await nextTick()
-  requestAnimationFrame(() => focusPane(to.meta.view === 'list' ? '.list' : to.meta.view === 'info' ? '.info' : '.main', from.path))
+  requestAnimationFrame(() => focusPane(paneOf(to), from.path))
 })
 
 /* An admin decided while the page was open: the whole screen changes without any navigation. */
@@ -179,7 +180,8 @@ raiseNew(() => chats.chats && directNotices(chats.chats.directs))
 raiseNew(() => chats.chats && personNotices(chats.chats.people))
 /** Open from the start, it has nothing to give the focus back to. */
 function newsRead(): void {
-  if (document.activeElement === document.body) focusPane(route.meta.view === 'list' ? '.list' : '.main')
+  // Until then it holds the focus itself.
+  void nextTick(() => document.activeElement === document.body && focusPane(paneOf(route)))
 }
 /** Asked for by the user, for a newer page: everything that was being typed comes along. */
 let reloading = false
@@ -255,7 +257,7 @@ const toMain = () => root.value?.querySelector<HTMLElement>('main :is(h1, h2)')?
           <GroupInfoPane v-if="route.meta.info === 'group'" :key="gid" :gid="gid" />
           <AgentInfoPane v-else-if="route.meta.info === 'agent'" :key="aid" :aid="aid" />
         </div>
-        <NewsDialog @closed="newsRead" />
+        <NewsDialog :key="session.me!.id" @closed="newsRead" />
       </template>
     </div>
     <div class="sr-only" aria-live="polite">{{ announcement }}</div>

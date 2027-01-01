@@ -1,10 +1,12 @@
 <script setup lang="ts">
 /** Once after an update: what every version brought since the last one this account has seen. A new account has seen
-    everything. Not over the answer of a visit for a picture (`?picture=`, ProfilePage.vue): then at the next load. */
+    everything. Not over the answer of a visit for a picture (`?picture=`, ProfilePage.vue): then at the next load. Nor over
+    another dialog: once that is closed. */
 import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api/index.ts'
 import { t } from '../i18n/index.ts'
+import { dialogs } from '../lib/dialogs.ts'
 import { isLater, since, VERSIONS, type Release } from '../lib/versions.ts'
 import { useSession } from '../stores/session.ts'
 import AppDialog from './AppDialog.vue'
@@ -16,6 +18,7 @@ const router = useRouter()
 const session = useSession()
 const [{ version: current }] = VERSIONS
 const open = ref(false)
+const due = ref(false)
 const releases = shallowRef<Release[]>([])
 const me = session.me!.id
 
@@ -49,7 +52,12 @@ void router.isReady().then(() => {
   if (!seen) return see(current)
   releases.value = since(seen)
   if (!releases.value.length) see(seen)
-  else if (!route.query.picture) open.value = true
+  else if (!route.query.picture) due.value = true
+})
+watch([due, dialogs], () => {
+  if (!due.value || dialogs.value.length) return
+  due.value = false
+  open.value = true
 })
 /** Closed in another tab. */
 watch(

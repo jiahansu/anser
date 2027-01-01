@@ -98,10 +98,11 @@ export const useDirectory = defineStore('directory', () => {
     people.value = (await api.writablePeople('')).items
   })
   const loadPerson = (id: string) => once(`p:${id}`, async () => void persons.set(id, await api.person(id)), () => persons.delete(id))
-  /** The list if it was read, and the people read one by one, or of those only `id`. */
+  /** The list if it was read, and the people read one by one, or of those only `id`. Also whom the hub did not give: they may
+      be there now. */
   const reloadPeople = (id?: string): Promise<void>[] => [
     ...(people.value || loadPeople.busy() ? [loadPeople()] : []),
-    ...reached('p:', [...persons.keys()]).filter((key) => !id || key === id).map(loadPerson),
+    ...reached('p:', [...persons.keys(), ...[...failures.keys()].filter((key) => key.startsWith('p:')).map((key) => key.slice(2))]).filter((key) => !id || key === id).map(loadPerson),
   ]
 
   const listed = computed(

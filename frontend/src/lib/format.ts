@@ -7,7 +7,7 @@ import { visible } from './announcement.ts'
 import { faced, type Face } from './faces.ts'
 import { headOf, isFixed, lettered } from './forms.ts'
 import { parse, plain } from './markdown.ts'
-import { sought } from './sought.ts'
+import { isShared, sought } from './sought.ts'
 
 export { announcementText } from './announcement.ts'
 export { domainInput, ruleDomain, waitingAt } from './domains.ts'
@@ -442,7 +442,7 @@ export function directNotices(directs: DirectChat[]): Map<string, { title: strin
 /** The same of people: what the other one wrote last. */
 export function personNotices(people: DirectPerson[]): Map<string, { title: string; body: string; to: string }> {
   const told = people.filter(({ last_message: last }) => !last.mine)
-  return new Map(told.map(({ person, last_message: last }) => [`message:${last.id}`, { title: t('notices.raise.message', { agent: person.name }), body: bodyOf(last), to: `/p/${person.id}` }]))
+  return new Map(told.map(({ person, last_message: last }) => [`message:${last.id}`, { title: t('notices.raise.message', { agent: isShared(person, people) ? t('status.user.twin', { name: person.name, email: person.email }) : person.name }), body: bodyOf(last), to: `/p/${person.id}` }]))
 }
 
 /** What a screen reader hears when messages arrive in the open conversation. Own messages were already confirmed. */

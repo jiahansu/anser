@@ -129,6 +129,20 @@ async def test_a_new_chat_counts_against_the_limit(
         await say(world, ann, other)
 
 
+async def test_one_chat_begun_twice_at_once_counts_once(
+    world: World, ann: User, bob: User, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "new_chats_per_hour", 1)
+    sent = await asyncio.gather(*(say(world, ann, bob, f"{n}") for n in range(3)))
+    assert len({message.person_chat_id for message in sent}) == 1
+    cat = await world.user("cat", signed_in=True)
+    async with refused(Code.RATE_LIMITED):
+        await say(world, ann, cat)
+    # Nothing of what was refused is left: whoever begins it now is counted for it.
+    async with world.db.transaction() as session:
+        assert len((await session.scalars(select(PersonChat))).all()) == 1
+
+
 async def test_a_reply_answers_a_message_of_the_same_chat(world: World, ann: User, bob: User) -> None:
     cat = await world.user("cat", signed_in=True)
     first = await say(world, ann, bob, "Lunch?")

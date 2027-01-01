@@ -379,6 +379,7 @@ class InvitationOut(BaseModel):
 
 class GroupDetail(GroupOut):
     members: list[MemberOut]
+    owner_writable: bool  # as `writable` in `people`, which only the owner of a public group gets
     announcement: MessageOut | None  # of kind `announcement`; its id is the version
     # Of a public group: who would stay if it were made private now, for its owner alone.
     people: list[PersonOut] | None
@@ -899,6 +900,7 @@ class Activity:
         return GroupDetail(
             **self._fields(view),
             members=await members(session, group.id, viewer),
+            owner_writable=view.owner is not None and access.can_write_to(access.Person(viewer.id), view.owner),
             announcement=await one_message(session, held, viewer) if held and held.body else None,
             people=None if people is None else [_person(one, viewer) for one in people],
             guests=guests,

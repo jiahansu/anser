@@ -42,7 +42,7 @@ watch(() => props.uid, () => (marked = ''))
 <template>
   <PaneHeader :title="person?.name ?? t('common.label.user')" :back="{ to: '/chats', label: t('common.back.chats') }">
     <template v-if="person" #mark><AppAvatar :user="person" :size="36" /></template>
-    <template #subtitle><template v-if="person"><AppIcon name="lock" :size="15" class="lock" />{{ t('person.seen') }}</template><template v-else>{{ error ? t('common.state.notFound') : t('common.loading') }}</template></template>
+    <template #subtitle><template v-if="person"><span class="address">{{ person.email }}</span><AppIcon name="lock" :size="15" class="lock" />{{ t('person.seen') }}</template><template v-else>{{ error ? t('common.state.notFound') : t('common.loading') }}</template></template>
   </PaneHeader>
   <template v-if="person">
     <MessageList :key="uid" :thread-key="`p:${uid}`" :name="person.name" context="direct" :target="String(route.query.m ?? '')" :writable="!known!.disabled" :read-up-to="detail?.read_up_to" @seen="seen" @reply="composer?.answer($event)" />
@@ -59,6 +59,11 @@ watch(() => props.uid, () => (marked = ''))
 </template>
 
 <style scoped>
+/* Anybody can take any name: this is who it is. */
+.address {
+  display: block;
+  color: var(--ink);
+}
 .lock {
   margin-right: 0.25rem;
   vertical-align: -0.125em;

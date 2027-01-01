@@ -2,7 +2,7 @@
 // an update brought.
 "use strict";
 
-import { admin, assert, bubble, composer, dialog, equal, expect, info, list, main, rail, scenario, secondBrowser, signInAs } from "../lib/harness.mjs";
+import { admin, assert, bubble, composer, dialog, equal, expect, info, list, main, quarters, rail, scenario, secondBrowser, signInAs } from "../lib/harness.mjs";
 
 const s = scenario("22");
 let ana;
@@ -88,13 +88,14 @@ export default {
         await people.getByRole("link", { name: `私訊 ${cho.name}` }).click();
         await expect(main(page).getByRole("heading", { level: 2, name: cho.name })).toBeVisible();
         await expect(main(page)).toContainText(SEEN);
+        await expect(main(page)).toContainText(cho.email);
         await expect(composer(page).getByText("傳給")).toHaveCount(0);
         equal((await ana.web.get("/chats")).people.some((one) => one.person.id === cho.id), false, "a chat without a message is none");
       },
     },
     {
       id: "22.3",
-      name: "A reply, a file and a picture of one's own; the search leads back into the chat",
+      name: "A reply, a file and a picture; the search leads back into the chat",
       async fn(page) {
         const plan = `Plan ${s.tag}`;
         await write(ben, ana, `Which table ${s.tag}?`);
@@ -108,6 +109,16 @@ export default {
         await expect(bubble(page, plan)).toContainText("Which table");
         const sent = (await ben.web.get(`/people/${ana.id}/direct`)).items.find((one) => one.file);
         equal([sent.text, sent.reply_to.text, sent.file.can_delete], [plan, `Which table ${s.tag}?`, false], "what ben has");
+        const shot = `window.${s.tag}.png`;
+        await elsewhere(page, ben, `/p/${ana.id}`, async (his) => {
+          await main(his).locator("input[type=file]").first().setInputFiles({ ...quarters(), name: shot });
+          await composer(his).locator("button.send").click();
+          await expect(main(his).getByRole("button", { name: `放大 ${shot}` })).toBeVisible();
+        });
+        await main(page).getByRole("button", { name: `放大 ${shot}` }).click();
+        const drawn = dialog(page).getByRole("img", { name: shot });
+        await expect.poll(() => drawn.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+        await page.keyboard.press("Escape");
         await signInAs(page, ana, `/search?q=${encodeURIComponent(plan)}`);
         const hit = main(page).getByRole("link", { name: new RegExp(plan) });
         await expect(hit).toHaveCount(1);

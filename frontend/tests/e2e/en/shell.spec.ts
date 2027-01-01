@@ -83,7 +83,7 @@ test('the account menu names its pages, more of them for an admin, and a failed 
   await page.goto(phone ? '/me' : '/me/profile')
   const menu = page.getByRole('region', { name: 'Account menu' })
   await expect(menu.getByRole('heading', { name: 'Account', exact: true })).toBeVisible()
-  await expect(menu.getByRole('listitem')).toHaveText(['Profile', 'Connect an agent', 'Help', 'About', 'Users', 'Always-on agents', 'Backup'])
+  await expect(menu.getByRole('listitem')).toHaveText(['Profile', 'Connect an agent', 'Activity log', 'Help', 'About', 'Users', 'Always-on agents', 'Backup'])
 
   await page.route('**/api/auth/logout', (route) => route.fulfill({ status: 503, headers: { 'Retry-After': '10' }, json: { error: { code: 'UNAVAILABLE', message: 'The hub cannot be reached for a moment.' } } }))
   await menu.getByRole('button', { name: 'Sign out' }).click()
@@ -99,9 +99,9 @@ test('the account menu names its pages, more of them for an admin, and a failed 
 
 test.describe('somebody who is no admin', () => {
   test.use({ me: 'chen@example.com' })
-  test('finds four pages in the account menu', async ({ page }) => {
+  test('finds five pages in the account menu', async ({ page }) => {
     await page.goto('/me')
-    await expect(page.getByRole('region', { name: 'Account menu' }).getByRole('listitem')).toHaveText(['Profile', 'Connect an agent', 'Help', 'About'])
+    await expect(page.getByRole('region', { name: 'Account menu' }).getByRole('listitem')).toHaveText(['Profile', 'Connect an agent', 'Activity log', 'Help', 'About'])
   })
 })
 

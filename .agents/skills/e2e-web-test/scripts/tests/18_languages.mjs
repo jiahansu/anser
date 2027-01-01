@@ -287,11 +287,11 @@ export default {
       async fn(page) {
         await open(page, ana, "/me/profile");
         const menu = page.getByRole("region", { name: "Account menu" });
-        await expect(menu.getByRole("listitem")).toHaveText(["Profile", "Connect an agent", "Help", "About"]);
+        await expect(menu.getByRole("listitem")).toHaveText(["Profile", "Connect an agent", "Activity log", "Help", "About"]);
         await expect(main(page).getByRole("heading", { level: 2, name: "Profile" })).toBeVisible();
         await expect(main(page).getByLabel("Display name, shown to other users and to agents")).toHaveValue(ana.name);
         await expect(main(page)).toContainText("Email, the address an agent gives when it asks to join");
-        await tabs(rail(page), ["Chats", "To-do", "Agents", "Log", "Help", "About", "Account"]);
+        await tabs(rail(page), ["Chats", "To-do", "People", "Agents", "Log", "Help", "About", "Account"]);
         await titled(page, "Profile");
         await expect(languages(page)).toBeVisible();
         await noChinese(page, OTHERS);
@@ -303,7 +303,7 @@ export default {
         await choose(page, "en", "繁體中文");
         await expect(html(page)).toHaveAttribute("lang", "zh-Hant-TW");
         await heard(page, "介面語言已改成繁體中文。");
-        await expect(page.getByRole("region", { name: "帳號選單" }).getByRole("listitem")).toHaveText(["個人資料", "連接 agent", "使用說明", "關於"]);
+        await expect(page.getByRole("region", { name: "帳號選單" }).getByRole("listitem")).toHaveText(["個人資料", "連接 agent", "操作紀錄", "使用說明", "關於"]);
         await expect(main(page).getByRole("heading", { level: 2, name: "個人資料" })).toBeVisible();
         await expect(main(page).getByLabel("顯示名稱，其他使用者和 agent 會看到")).toHaveValue(ana.name);
         await tabs(page.getByRole("navigation", { name: "主選單" }), ["對話", "待辦", "使用者", "Agents", "紀錄", "使用說明", "關於", "帳號"]);
@@ -371,6 +371,7 @@ export default {
           ["/chats", "Chats", "對話"],
           [`/g/${group.id}`, group.name, group.name],
           ["/todo", "To-do", "待辦"],
+          ["/people", "People", "使用者"],
           ["/agents", "Agents", "Agents"],
           ["/log", "Activity log", "操作紀錄"],
           ["/me/connect", "Connect an agent", "連接 agent"],

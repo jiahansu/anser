@@ -28,6 +28,7 @@ test('from the main menu to a person, and what both write arrives at once', asyn
   await list(page).getByText('hsu@example.com').click({ position: { x: 4, y: 4 }, force: true })
   await expect(main(page).getByRole('heading', { level: 2, name: 'hsu' })).toBeFocused()
   await expect(main(page).getByText('只有你們兩人和能登入主機或拿到備份的人看得到')).toBeVisible()
+  await expect(main(page).locator('header').getByText('hsu@example.com')).toBeVisible()
   await field(page).fill('下午的示範你會在嗎？')
   await composer(page).getByRole('button', { name: '傳送' }).click()
   await expect(bubble(page, '下午的示範你會在嗎？')).toBeVisible()
@@ -126,6 +127,54 @@ test('after an update what is new is said once, and closed by its cross or Escap
   await page.reload()
   await settled(page)
   await expect(dialog(page)).toHaveCount(0)
+})
+
+test('what is new waits for no reader: nothing below it is read, and it comes again until it is closed', async ({ page, mock }) => {
+  const { me, hsu } = await lunch(mock)
+  await mock.do('setNewsSeen', 'lin@example.com', '1.0.0')
+  await page.goto(`/p/${hsu}`)
+  await opened(page, '更新內容')
+  await page.reload()
+  await opened(page, '更新內容')
+  const marks: string[] = []
+  page.on('request', (request) => request.url().endsWith('/direct/read') && marks.push(request.url()))
+  await mock.do('sendToPerson', hsu, me, '你看到了嗎？')
+  await expect(bubble(page, '你看到了嗎？')).toBeAttached()
+  await page.waitForTimeout(400)
+  expect(marks).toEqual([])
+  await page.keyboard.press('Escape')
+  await expect.poll(() => marks.length).toBe(1)
+})
+
+test('Escape closes the dialog on top alone', async ({ page, mock }) => {
+  await mock.do('setNewsSeen', 'lin@example.com', '1.0.0')
+  await page.goto(`/g/${API}`)
+  await opened(page, '更新內容')
+  // As a draft that was kept opens it by itself.
+  await main(page).getByRole('button', { name: /公告/ }).first().evaluate((button: HTMLElement) => button.click())
+  await expect(page.locator('ion-modal.show-modal')).toHaveCount(2)
+  await page.waitForTimeout(400)
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(400)
+  await expect(page.getByRole('heading', { level: 2, name: '更新內容', includeHidden: true })).toBeAttached()
+})
+
+test('nobody is told what is new before they are in', async ({ page, mock }) => {
+  await mock.do('setNewsSeen', 'wang@example.com', '1.0.0')
+  await mock.signIn('wang@example.com')
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: '等待管理員核准' })).toBeVisible()
+  await page.waitForTimeout(400)
+  await expect(dialog(page)).toHaveCount(0)
+})
+
+test('two people of one name: their addresses tell them apart', async ({ page, mock }) => {
+  const { me } = await lunch(mock)
+  const other = await mock.do('addUser', 'hsu@example.org', 'hsu', 'active')
+  await mock.do('sendToPerson', other.id, me, '我是另一個 hsu。')
+  await page.goto('/chats')
+  await expect(list(page).getByRole('link', { name: /^hsu/ })).toHaveCount(2)
+  for (const address of ['hsu@example.com', 'hsu@example.org']) await expect(list(page).getByRole('link', { name: /^hsu/ }).filter({ hasText: address })).toHaveCount(1)
 })
 
 test('every version that was missed is in it; a new account has seen them all', async ({ page, mock }) => {

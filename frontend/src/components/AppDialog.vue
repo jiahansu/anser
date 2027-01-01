@@ -25,15 +25,14 @@ function onShown(): void {
   const field = body.value?.querySelector<HTMLElement>('[autofocus], input:not([type=checkbox], [type=radio], [type=file]), textarea, select')
   ;(field ?? body.value?.querySelector<HTMLElement>('h2'))?.focus()
 }
+const self = Symbol()
 /** What a press beside it may not do, Ionic does not let Escape do either. */
 function onKey(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && !event.isComposing) open.value = false
+  if (event.key === 'Escape' && !event.isComposing && dialogs.value.at(-1) === self) open.value = false
 }
-let counted = false
 function count(now: boolean): void {
-  if (now === counted) return
-  counted = now
-  dialogs.value += now ? 1 : -1
+  if (now === dialogs.value.includes(self)) return
+  dialogs.value = now ? [...dialogs.value, self] : dialogs.value.filter((one) => one !== self)
   document.removeEventListener('keydown', onKey)
   if (now && props.firm) document.addEventListener('keydown', onKey)
 }

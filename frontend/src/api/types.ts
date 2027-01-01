@@ -652,6 +652,8 @@ export interface Stay {
 export interface GroupDetail extends GroupOut {
   /** Empty for a deleted group. */
   members: MemberOut[]
+  /** As `writable` in `people`: this user can write to the owner in private. */
+  owner_writable: boolean
   /** The version that holds: its author, time and text. Null: none was ever written, or the last one was removed. Changed by
       `PUT /groups/{gid}/announcement` `{text, replaces}`: `replaces` is the `id` the writer saw, null for none; an empty
       `text` removes it; 409 `ANNOUNCEMENT_CHANGED` when another one stands there by now. All versions, newest first:

@@ -26,7 +26,7 @@ import { agent, fakeFetch, file, formQuestion, group, message, person, question,
 
 const ME: MeOut = { id: 'u-1', email: 'lin@example.com', display_name: 'lin', status: 'active', is_admin: true, created_at: '2026-01-01T00:00:00Z', last_login_at: null, ways: [], unconfirmed: false, withdrawable: false, picture: null, picture_from: null, picture_ways: [], news_seen: null, admins: null }
 const member = (id: string, over: Partial<MemberOut> = {}): MemberOut => ({ ...agent(id), is_lead: false, brought_in: false, joined_at: '2026-01-01T00:00:00Z', ...over })
-const detail = (members: MemberOut[], over: Partial<GroupDetail> = {}): GroupDetail => ({ ...group('g-1', { name: 'Release', member_count: members.length, online_count: members.length }), members, announcement: null, people: [{ ...person('u-1', 'lin'), is_owner: true, writable: false, since: '2026-01-01T00:00:00Z' }], guests: null, invited: [], ...over })
+const detail = (members: MemberOut[], over: Partial<GroupDetail> = {}): GroupDetail => ({ ...group('g-1', { name: 'Release', member_count: members.length, online_count: members.length }), members, owner_writable: false, announcement: null, people: [{ ...person('u-1', 'lin'), is_owner: true, writable: false, since: '2026-01-01T00:00:00Z' }], guests: null, invited: [], ...over })
 
 let pinia: Pinia
 const shown: (() => void)[] = []

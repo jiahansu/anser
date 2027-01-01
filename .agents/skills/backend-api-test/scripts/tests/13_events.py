@@ -9,7 +9,7 @@ from lib.mcp import Agent
 
 ITEM = "13 Event stream"
 
-TYPES = {"chats", "message", "group", "agent", "join", "question", "todo", "me", "face"}
+TYPES = {"chats", "message", "group", "agent", "join", "question", "todo", "me", "person", "face"}
 
 
 @once
@@ -87,7 +87,7 @@ def t13_2() -> str:
         blob = json.dumps(got + seen_by_bob)
         expect("pineapple" not in blob and "13.2" not in blob and "ak_" not in blob, "hints carry ids, never content")
         for name, data in got:
-            expect(set(data) <= {"id", "group_id", "agent_id"}, f"data is refetch hints only: {name} {data}")
+            expect(set(data) <= {"id", "group_id", "agent_id", "person_id"}, f"data is refetch hints only: {name} {data}")
         # A private chat: only its user is told.
         talker.ok("send_message", to="user", text="13.2 for Ann alone")
         private = mine.read(4, until=lambda name, data: name == "message" and data.get("agent_id") == talker.id)

@@ -7,14 +7,14 @@ import ChatButton from '../components/ChatButton.vue'
 import FailedNote from '../components/FailedNote.vue'
 import { t } from '../i18n/index.ts'
 import { useKeptFocus } from '../lib/held.ts'
-import { MOST, usePeople } from '../lib/people.ts'
+import { usePeople } from '../lib/people.ts'
 import { sought } from '../lib/sought.ts'
 import { useDirectory } from '../stores/directory.ts'
 
 const directory = useDirectory()
 const query = ref('')
 const needle = computed(() => sought(query.value))
-const people = usePeople(() => needle.value)
+const { people, cut, waits, failure: unasked, retry } = usePeople(() => needle.value)
 const rows = ref<HTMLElement>()
 useKeptFocus(rows)
 const failure = ref<unknown>(null)
@@ -25,7 +25,9 @@ async function load(): Promise<void> {
 onMounted(load)
 const count = computed(() => {
   if (!directory.people) return failure.value ? '' : t('common.loading')
-  return t(!needle.value && people.value.length >= MOST ? 'person.list.first' : 'person.list.count', { n: people.value.length })
+  if (unasked.value) return ''
+  if (waits.value) return t('common.loading')
+  return t(cut.value ? 'person.list.first' : 'person.list.count', { n: people.value.length })
 })
 </script>
 
@@ -53,7 +55,8 @@ const count = computed(() => {
           <ChatButton :person="person" />
         </li>
       </ul>
-      <p v-if="directory.people && !people.length" class="pad muted">{{ needle ? t('person.list.none') : t('person.list.empty') }}</p>
+      <div v-if="unasked" class="pad"><FailedNote :text="errorText(unasked)" @retry="retry" /></div>
+      <p v-else-if="directory.people && !people.length && !waits" class="pad muted">{{ needle ? t('person.list.none') : t('person.list.empty') }}</p>
     </div>
   </section>
 </template>

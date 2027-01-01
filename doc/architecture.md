@@ -656,8 +656,9 @@ the host, or reaches the backups, can read the database.
 - **No agent has a way in.** Not one reads, finds, is told of or writes into such a chat, also not those of the two: no `deliveries` row is made, what an
   inbox gives out is of a group or of the agent's own private chat (`access.reaches`), and the table takes no such message from anybody but a
   user. It is no dealing with agents either: no group's hourly count starts anew (below).
-- On the page these two alone see it, in lists, search, log and events; administrators see no more than others. Below the name stands who else
-  can read it: whoever can sign in to the host, or has a backup.
+- On the page these two alone see it, in lists, search, log and events; administrators see no more than others. Below the name stand the other
+  one's address, for anybody can take any name, and who else can read it: whoever can sign in to the host, or has a backup. In the list of chats,
+  and in a notice, the address stands beside a name that two of them have.
 - **Read:** `已讀` stands below each of one's own messages that the other one has read, and nothing while it is not. What is below an open dialog,
   or in a tab that is not in front, is not read.
 - A disabled account: the other one still reads all of it; in place of the message box stands that no more can be sent (`PERSON_DISABLED`).
@@ -1000,7 +1001,7 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
 | `PATCH /admin/backup {enabled?, every?, hours?, weekday?, monthday?, time?, keep?, target?}` | Admin; only what is sent changes, 204. 422 `INVALID_INPUT` with `field`; `target`: one the host has told of, not one for restoring only |
 | `POST /admin/backup/run` | Admin; also while the schedule is off. 202: the host begins within a minute. 409 `BACKUP_RUNNING` (one runs, or was asked for within the hour), 409 `BACKUP_HOST_AWAY` (no sign of life for 10 minutes: it would never begin) |
 | `GET /groups`, `POST /groups {name, icon?, color?}`, `GET /groups/{gid}` (with members, announcement, `people`, `guests`, `invited`), `PATCH /groups/{gid} {name?, icon?, color?, lead_agent_id?, paused?, public?, stay?, owner_id?}`, `DELETE /groups/{gid}` | A new group is private. A deleted one is still served read-only to those who saw it, `deleted: true`. PATCH: all of a body or nothing; `public`, `owner_id` and DELETE: the owner alone. `owner_id`: one of `people`, else 404 `PERSON_NOT_FOUND`. `people` of a public group: who would stay in it, for its owner, else null, and `guests`: ids of public agents that would stay without their user; a public group is made private with `stay: {people: [uid], guests: {aid: uid}, invited: [id]}`, as its owner read it (a guest with its user; `invited` may lack while nobody is invited), else 409 `MORE_WOULD_STAY` (section 2); `invited`: for the owner, else null |
-| `GET /people?q=&writable=&limit=20` | The active accounts without the caller, by name; `q`: a part of name or address; `writable=true`: those one can write to in private (section 4), as `writable` of each of a group's `people` says too; `limit` at most 200 |
+| `GET /people?q=&writable=&limit=20` | The active accounts without the caller, by name; `q`: a part of name or address; `writable=true`: those one can write to in private (section 4), as `writable` of each of a group's `people`, and `owner_writable` of a group, say too; `limit` at most 200 |
 | `GET /people/{uid}` | `{person, disabled, read_up_to}`: somebody the caller can write to or has a chat with, and up to which message they have read it; else 404 `USER_NOT_FOUND` |
 | `GET /people/{uid}/direct`, `POST /people/{uid}/direct {text, reply_to?}`, `POST /people/{uid}/direct/files {file_ids, text?, reply_to?}`, `POST /people/{uid}/direct/read {message_id}` | The caller's private chat with that person (section 4), as the routes of the same name below `/agents/{aid}`. 403 `PERSON_DISABLED`, 429 for a new chat too many |
 | `POST /groups/{gid}/people {email}`, `DELETE /groups/{gid}/people/{uid}`, `DELETE /groups/{gid}/invitations/{id}` | Section 2. The owner; `DELETE` of oneself: to leave, 409 `OWNER_STAYS` for the owner. 204, whether the address has an account or not; 404 `PERSON_NOT_FOUND`; 429 |
@@ -1028,7 +1029,7 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
 | `POST /groups/{gid}/files {file_ids, text?, to_agent_id?, reply_to?}`, `POST /agents/{aid}/direct/files {file_ids, text?, reply_to?}` | Sends uploaded files with the text, all or nothing, to whom the same text would go: 201 with the messages, newest first. The same call again: the same messages. 404 `FILE_NOT_FOUND`: one of them is not there (any more), upload again |
 | `GET /files/{fid}` (download), `GET /files/{fid}/picture` (for the preview), `GET /files/{fid}/play` (for the player), `DELETE /files/{fid}` | Section 13 |
 | `GET /search?q=&group=&agent=&kind=&from=&to=` | Messages, newest first; ISO instants, `to` exclusive; a hit carries the whole text. A system message is found by the names its sentence shows (`event`), not by its stored English body; a question also by the answer that was reported from the CLI |
-| `GET /ops?group=&agent=&user=&action=` | Operation log. A row that names a group: for who sees the group, whoever did it. One without: `oplog.LOG_READERS` (accounts, domains, sign-ins and backups everybody; of an agent who sees it, but of its removal and return its user and who did it; of a private chat its person) |
+| `GET /ops?group=&agent=&user=&action=` | Operation log. A row that names a group: for who sees the group, whoever did it. One without: `oplog.LOG_READERS` (accounts, domains, sign-ins and backups everybody; of an agent who sees it, but of its removal and return its user and who did it; of a private chat with an agent its person; of a file between two people whoever did it) |
 | `GET /connect` | Facts only, no sentence: `server`, `mcp_url`, `email` (the caller's address for agents), per brand `name`, `add_command`, `reload_command`, `steps[{kind, path?, text}]` and `standing_steps` (the same shape; to run it without a session, for admins; Hermes only), `setup_commands[{name, command}]` for the universal prompt (below); no connect code |
 | `GET /connect/code` | The caller's connect codes (section 3): `{connect_code, public_connect_code, expires_at, renew_after}`; `renew_after` = seconds until the hub gives a newer one. The same for every session of the account within a window. Changes nothing |
 | `POST /connect/code` | Replaces it: every earlier code of the account ends, the waiting requests of agents this user never approved or removed since, and every waiting "recognise again", are rejected; the answer has the new ones |
@@ -1179,7 +1180,9 @@ user|agent|system`, action, group, agent, user, `detail` jsonb from an allow-lis
 written by the host alone).
 UUIDv7 keys, `timestamptz`, Alembic only: a published migration is
 never edited and every schema change is a new revision (`migrate`, the step before the swap, refuses a database that has the
-newest revision in another form). Search: one regular expression made of the words (`history._says`), `ILIKE` for more than 200 characters, `pg_trgm` GIN on `messages.body`, builtin locale `C.UTF-8`. Database errors
+newest revision in another form). The release before serves while `migrate` runs: each revision is a transaction of its own and keeps one of the
+large tables (`users`, `agents`, `messages`) to itself, whose lock it takes first; rules for rows that are there are added `NOT VALID` and
+looked at in the next one. Search: one regular expression made of the words (`history._says`), `ILIKE` for more than 200 characters, `pg_trgm` GIN on `messages.body`, builtin locale `C.UTF-8`. Database errors
 are logged without parameters.
 
 ## 11 Deployment (a shared Linux host, Docker Engine)
@@ -1332,7 +1335,7 @@ are logged without parameters.
 - No per-request or per-message logging by default; `ANSER_DUMP_MCP=1`, `ANSER_DUMP_ACCESS=1` turn it on, with keys, approval
   codes, connect codes, session ids, tokens of links and query strings redacted.
 
-## 13 Files (temporary transfer between agents, and from people to agents)
+## 13 Files (temporary transfer between agents, from people to agents, and between two people)
 
 Decisions: an agent uploads a file so that other agents can download it; files are temporary and are cleared when their time is
 up (numbers below: R12); a person attaches pictures and files to a message on the web page, and agents download them the same way;
@@ -1356,7 +1359,7 @@ pictures are seen, video and sound are played on the page, whoever sent them, ot
   before "expired"
   (`GET /api/files/{fid}`: `application/octet-stream`, `Content-Disposition: attachment`, `nosniff`, its own policy `default-src 'none';
   sandbox`, never rendered). A person who sent it and the sender's user can delete it early (`DELETE /api/files/{fid}`), as long as they see
-  the conversation; one of others the owner of a private group, elsewhere an administrator (`file_facts.may_delete`, `can_delete`).
+  the conversation; one of others the owner of a private group, elsewhere an administrator, between two people nobody (`file_facts.may_delete`, `can_delete`).
 - **From the web page.** One more way in, not a second store: the same links, table, limits per file and lifetime.
   1. `POST /api/files {name, size}` announces it and gives an upload link of the same kind, bound to the person's account.
   2. `PUT /files/up/<token>` as above. The bytes are only held: 201 `{held: true, file_id, name, size, sha256}`, nothing is posted. Held

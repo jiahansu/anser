@@ -88,7 +88,7 @@ async def seed_admin(session: AsyncSession) -> None:
         if came and await _unconfirmed(session, user):
             # Somebody waits with this address, and nothing shows that it is theirs: the account is for whoever proves it.
             await _put_out(session, user)
-            user.display_name, user.last_login_at = _name_from(email), None
+            user.display_name = _name_from(email)
         user.status = UserStatus.ACTIVE
         user.is_admin = True
         oplog.record(session, oplog.SYSTEM, Action.ADMIN_GRANTED, user_id=user.id, email=user.email)
@@ -285,6 +285,7 @@ async def _put_out(session: AsyncSession, user: User) -> None:
     await session.execute(delete(WebSession).where(WebSession.user_id == user.id))
     await user_pictures.drop(session, user.id)
     await connect_codes.end(session, user.id)
+    user.last_login_at = user.news_seen = None
 
 
 async def _start_over(session: AsyncSession, user: User, name: str | None, *, guest: bool) -> None:

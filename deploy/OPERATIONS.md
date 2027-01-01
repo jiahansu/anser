@@ -121,6 +121,10 @@ a logo of your own the id of the logo follows: `1a2b3c4-d5e6f7a`.
   INSERT INTO ops_status (name) VALUES ('pictures_refused') ON CONFLICT (name) DO UPDATE SET at = now();
   SQL
   ```
+- `rollback` over the update that brought private chats between people (1.3.0) follows it too. By `alembic downgrade 0014` by hand the groups keep
+  everything, but what people wrote to each other in private is deleted for good, with who was called by name, the icons and pictures of
+  agents and which news was seen (it is shown once more after the next update). Nobody can open the files of those chats any more; they
+  are cleared when their time is up. `alembic` makes no copy: first `remote.sh backup`.
 - **From 1.2.0 with `ANSER_PROFILE_PICTURES=true` to 1.2.2 or later:** since 1.2.2 a picture comes by itself after a sign-in, and 1.2.0 did not
   note who pressed "Show none". Their picture comes back: tell people to press it once more after the update, or run the lines above
   before it. 1.2.1 notes it.
@@ -708,7 +712,7 @@ In both cases, at the end: the wrong account is on **disabled** on the page "Use
 | `code`: "did not pass" | The newest run of these files failed: its `report.md` says where. Fix, commit, test again |
 | `code`: "Git LFS did not put the real files in place" | `git lfs install`, `git lfs pull`, then `code` again |
 | `code` or `setup`: "~/anser exists and is something else" | A folder of that name was there before us: move it away, or deploy from another account |
-| `up` ends with "The new version refused its settings, or its migration failed" | The old version is still serving; read the lines above. `validation error for Settings`: the next line names a value of `.env` (in small letters, without `ANSER_`) and says what is wrong with it; correct it and run `up`. `New upgrade operations detected`: a migration that is already installed was edited; put it back and add a new revision. Anything else: a fixed version is a new commit, test, `code` and `up` |
+| `up` ends with "The new version refused its settings, or its migration failed" | The old version is still serving; read the lines above. `validation error for Settings`: the next line names a value of `.env` (in small letters, without `ANSER_`) and says what is wrong with it; correct it and run `up`. `New upgrade operations detected`: a migration that is already installed was edited; put it back and add a new revision. Anything else: a fixed version is a new commit, test, `code` and `up`. Did it stop between two steps of the migration, the old version serves on, but would not start again after a restart of the machine: do not wait with `up`, or go back with `rollback` |
 | `up` ends with "Not every service became healthy ... To return to version" | The new version is half started: `remote.sh rollback`, then look at `remote.sh logs backend` |
 | `up` ends with "Not every service became healthy ... The version did not change" | The version ran before; a value in `.env` or something on the host is wrong (the lines above name the service). Correct it and run `up` again. `rollback` does not help |
 | "Another command is changing things on this host" | An `up`, `rollback`, `restore`, `restart`, `stop` or `backup` is at work; the message names it. Run yours again when it has ended |

@@ -13,26 +13,49 @@ const PAUSE_MS = 200
 /** `needle`: `sought`. */
 const isNamed = ({ name, email }: UserRef, needle: string) => [name, email].some((text) => sought(text).includes(needle))
 
+export interface Found {
+  people: ComputedRef<UserRef[]>
+  /** As many as the hub gives: there may be more. */
+  cut: ComputedRef<boolean>
+  /** The hub is asked, for more than the list has; until it answers the list's own are in `people`. */
+  waits: ComputedRef<boolean>
+  failure: ComputedRef<unknown>
+  retry: () => void
+}
 /** `needle`: `sought`; empty: all of them. The list is the directory's: whoever uses this has it read. */
-export function usePeople(needle: () => string): ComputedRef<UserRef[]> {
+export function usePeople(needle: () => string): Found {
   const directory = useDirectory()
-  const answer = shallowRef<{ asked: string; users: UserRef[] }>({ asked: '', users: [] })
+  const answer = shallowRef<{ asked: string; users: UserRef[] } | null>(null)
+  const failed = shallowRef<unknown>(null)
   const more = computed(() => (directory.people?.length ?? 0) >= MOST)
+  const open = computed(() => more.value && !!needle() && answer.value?.asked !== needle())
   let timer: ReturnType<typeof setTimeout> | undefined
+  async function ask(): Promise<void> {
+    const asked = needle()
+    failed.value = null
+    try {
+      const { items } = await api.writablePeople(asked)
+      if (needle() === asked) answer.value = { asked, users: items }
+    } catch (reason) {
+      if (needle() === asked) failed.value = reason
+    }
+  }
   watch([needle, more, () => directory.people], ([asked, many]) => {
     clearTimeout(timer)
-    if (!asked || !many) return
-    // A failure leaves what the list has.
-    timer = setTimeout(async () => {
-      const found = await api.writablePeople(asked).catch(() => null)
-      if (found && needle() === asked) answer.value = { asked, users: found.items }
-    }, PAUSE_MS)
+    failed.value = null
+    if (asked && many) timer = setTimeout(() => void ask(), PAUSE_MS)
   })
   onScopeDispose(() => clearTimeout(timer))
-  return computed(() => {
+  const people = computed(() => {
     const asked = needle()
-    const { users } = answer.value
-    const found = more.value && asked && answer.value.asked === asked ? users : (directory.people ?? []).filter((user) => isNamed(user, asked))
+    const found = more.value && asked && !open.value ? answer.value!.users : (directory.people ?? []).filter((user) => isNamed(user, asked))
     return [...found].sort((a, b) => byName(a.name, b.name))
   })
+  return {
+    people,
+    cut: computed(() => people.value.length >= MOST),
+    waits: computed(() => open.value && !failed.value),
+    failure: computed(() => (open.value ? failed.value : null)),
+    retry: () => void ask(),
+  }
 }

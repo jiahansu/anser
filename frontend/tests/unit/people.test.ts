@@ -11,6 +11,7 @@ import NewsDialog from '../../src/components/NewsDialog.vue'
 import { i18n, LOCALES, setLocale, t } from '../../src/i18n/index.ts'
 import { personNotices } from '../../src/lib/format.ts'
 import { MOST } from '../../src/lib/people.ts'
+import { dialogs } from '../../src/lib/dialogs.ts'
 import { isLater, since, VERSIONS } from '../../src/lib/versions.ts'
 import ChatListPane from '../../src/panes/ChatListPane.vue'
 import PeopleListPane from '../../src/panes/PeopleListPane.vue'
@@ -19,7 +20,7 @@ import { useDirectory } from '../../src/stores/directory.ts'
 import { useLive } from '../../src/stores/live.ts'
 import { useSession } from '../../src/stores/session.ts'
 import { useThreads } from '../../src/stores/threads.ts'
-import { fakeFetch, group, message, person, todo, user, type Route } from './samples.ts'
+import { fakeFetch, group, message, person, Reply, todo, user, type Route } from './samples.ts'
 
 /** Ionic draws the frame of a dialog, jsdom does not: what it says, and its cross. */
 vi.mock('../../src/components/AppDialog.vue', async () => {
@@ -120,6 +121,14 @@ describe('the dialog after an update', () => {
     const { root, asked } = await shown(before!.version, null, '/profile?picture=ready')
     expect([root.querySelector('[role=dialog]'), asked.calls]).toEqual([null, []])
   })
+  it('waits until another dialog is closed', async () => {
+    dialogs.value = [Symbol()]
+    const { root } = await shown(before!.version)
+    expect(root.querySelector('[role=dialog]')).toBeNull()
+    dialogs.value = []
+    await settle()
+    expect(versions(root)).toEqual([current.version])
+  })
   it('closes when it was closed in another tab', async () => {
     const { root } = await shown(before!.version)
     useSession().me = { ...me, news_seen: current.version }
@@ -141,6 +150,15 @@ describe('the stores', () => {
     ])
     store.clearUnread('p:u-3')
     expect(store.entries[0]!.unread).toBe(0)
+  })
+  it('tell two people of one name apart by their addresses', async () => {
+    const other = { ...person('u-4', 'Hsu '), email: 'somebody@example.org' }
+    const both = [hsu, other].map((one) => ({ person: one, disabled: false, last_message: between(one), unread: 0 }))
+    fakeFetch({ 'GET /chats': () => chats({ people: [...both, { ...both[0]!, person: chen }] }) })
+    await useChats().load()
+    const shown = useChats().entries.map(({ key, address }) => [key, address])
+    expect(Object.fromEntries(shown)).toEqual({ 'g:g-1': '', 'p:u-2': '', 'p:u-3': hsu.email, 'p:u-4': other.email })
+    expect([...personNotices(both).values()].map(({ title }) => title)).toEqual(['hsu（hsu@example.com）', 'Hsu （somebody@example.org）'].map((agent) => t('notices.raise.message', { agent })))
   })
   it('tell of what the other one wrote, never of one’s own', () => {
     const row = (last_message = between(hsu, { text: '午餐吃什麼？' })) => ({ person: hsu, disabled: false, last_message, unread: 0 })
@@ -178,6 +196,43 @@ describe('the stores', () => {
     await useDirectory().loadPeople()
     expect(await after({ type: 'person', person_id: 'u-9' })).toEqual(['/people'])
   })
+  it('read a group again when its details say something else about who can be written to, not for a read mark', async () => {
+    const row = (one: UserRef, writable: boolean) => ({ ...one, is_owner: false, writable, since: '2026-01-01T00:00:00Z' })
+    let disabled = false
+    const seen = fakeFetch({
+      'GET /me': () => me,
+      'GET /todo': () => todo(),
+      'GET /chats': () => chats({ people: [{ person: hsu, disabled, last_message: between(hsu), unread: 0 }] }),
+      'GET /groups/g-1': () => ({ ...group('g-1'), owner: person('u-9', 'dora'), owner_writable: false, members: [], people: [row(hsu, !disabled), row(chen, false)] }),
+      'GET /groups/g-2': () => ({ ...group('g-2'), owner: null, owner_writable: false, members: [], people: null }),
+    })
+    await useSession().load()
+    await useChats().load()
+    for (const id of ['g-1', 'g-2']) await useDirectory().loadGroup(id)
+    const after = async (person_id: string) => {
+      seen.calls.length = 0
+      useLive().handle({ type: 'person', person_id })
+      await settle()
+      return seen.calls.map((call) => call.replace('GET ', ''))
+    }
+    expect(await after('u-3')).toEqual(['/chats'])
+    for (const id of ['u-2', 'u-9']) expect(await after(id)).toEqual(['/groups/g-1'])
+    disabled = true
+    expect(await after('u-3')).toEqual(['/chats', '/groups/g-1'])
+    expect(await after('u-3')).toEqual(['/chats'])
+  })
+  it('read a person again whom the hub did not give the first time', async () => {
+    let there = false
+    fakeFetch({ 'GET /me': () => me, 'GET /todo': () => todo(), 'GET /chats': () => chats({ people: [] }), 'GET /people/u-3': () => (there ? { person: hsu, disabled: false, read_up_to: null } : new Reply(404, { error: { code: 'USER_NOT_FOUND', message: '' } })) })
+    await useSession().load()
+    const directory = useDirectory()
+    await directory.loadPerson('u-3').catch(() => {})
+    expect([directory.persons.size, directory.failures.size]).toEqual([0, 1])
+    there = true
+    useLive().handle({ type: 'person', person_id: 'u-3' })
+    await settle()
+    expect([directory.persons.size, directory.failures.size]).toEqual([1, 0])
+  })
 })
 
 describe('the list of people', () => {
@@ -210,6 +265,21 @@ describe('the list of people', () => {
     await type(root, 'hsu')
     await new Promise((resolve) => setTimeout(resolve, 250))
     expect([names(root), asked]).toEqual([['hsu'], ['', 'hsu']])
+  })
+  it('never says that nobody was found while it does not know', async () => {
+    const many = Array.from({ length: MOST }, (_, n) => person(`u-${n + 10}`, `person ${n}`))
+    let answers: Route = () => new Reply(500, { error: { code: 'INTERNAL', message: '' } })
+    fakeFetch({ 'GET /people': (url: URL, body) => (url.searchParams.get('q') ? answers(url, body) : { items: many, next: null }) })
+    const root = await mount(PeopleListPane)
+    const status = () => text(root.querySelector('[role=status]'))
+    await type(root, 'hsu')
+    expect([status(), root.querySelector('ul + p'), root.querySelector('ul + div')]).toEqual([t('common.loading'), null, null])
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    expect([status(), root.querySelector('ul + p')]).toEqual(['', null])
+    answers = () => ({ items: many.map((one) => ({ ...one, name: `hsu ${one.id}` })), next: null })
+    root.querySelector<HTMLElement>('ul + div button')!.click()
+    await settle()
+    expect([status(), names(root).length, root.querySelector('ul + div')]).toEqual([`先列出 ${MOST} 位，其他人用搜尋找`, MOST, null])
   })
   it('stands in the search of the chats too, each once', async () => {
     fakeFetch({

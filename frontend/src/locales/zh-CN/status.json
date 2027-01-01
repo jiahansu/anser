@@ -52,6 +52,9 @@
     "group": {
       "twin": "{name}（…{twin}）"
     },
+    "user": {
+      "twin": "{name}（{email}）"
+    },
     "file": {
       "ready": "{duration}后清除",
       "expired": "已过期，文件已清除",

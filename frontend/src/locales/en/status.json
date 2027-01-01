@@ -52,6 +52,9 @@
     "group": {
       "twin": "{name} (…{twin})"
     },
+    "user": {
+      "twin": "{name} ({email})"
+    },
     "file": {
       "ready": "cleared in {duration}",
       "expired": "expired, file cleared",

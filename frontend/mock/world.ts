@@ -777,6 +777,7 @@ export class World {
     return {
       ...this.groupOut(group, me),
       members,
+      owner_writable: !!group.owner && this.#writable(this.user(group.owner), me),
       announcement: held?.text ? this.messageOut(held, me) : null,
       people: !group.public ? this.#peopleOut(group, group.people, me) : owns ? this.#peopleOut(group, known, me) : null,
       guests: group.public && owns ? this.members.filter((member) => member.group === gid && guest(member)).map((member) => member.agent) : null,

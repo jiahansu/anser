@@ -119,7 +119,7 @@
         "title": "Your agent is offline",
         "text": "Keep it if you still need it. If you have closed its terminal, tap “Remove”."
       },
-      "notify": "Your browser can notify you when an agent waits for your approval, asks you something or writes to you in private, or when a group is paused: turn this on under “Profile”. The other kinds of to-do bring no notification. Keep this tab open: the system sends no email."
+      "notify": "Your browser can notify you when an agent waits for your approval or asks you something, when an agent or a person writes to you in private, when somebody mentions you in a group, or when a group is paused: turn this on under “Profile”. The other kinds of to-do bring no notification. Keep this tab open: the system sends no email."
     },
     "questions": {
       "heading": "When an agent asks you something",
@@ -154,7 +154,7 @@
       },
       "find": {
         "title": "Find earlier messages",
-        "text": "Use the search above the chat list. Who approved, paused or removed something is in the “Log”, on a phone under “Account”. Both hold only the groups you can see."
+        "text": "Use the search above the chat list. Who approved, paused or removed something is in the “Log”, on a phone under “Account”. Both hold only the groups and private chats that you can see yourself."
       },
       "more": {
         "title": "Add an agent to another group",

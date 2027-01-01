@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from sqlalchemy import insert, select
 
 from app.models import Delivery, File, Message, PersonChat, User
-from app.services import attachments, files, messages
+from app.services import attachments, files, groups, messages
 from tests.access.routes import RULES, Call, Route
 from tests.access.scene import MARK, NO_FILE, NO_QUESTION, Scene, marked
 from tests.access.test_hints import _all
@@ -134,8 +134,11 @@ async def test_the_lists_of_the_two_change(scene: Scene, browser: OpenBrowser) -
 
 
 async def _agents(scene: Scene) -> dict[str, TestAgent]:
-    """Those of the two first. One of ann's leads a group of hers."""
-    hers = await scene.world.agent(scene.ann, scene.open, name="hers")
+    """Those of the two first. Ann's leads a group of hers: a lead has a way of its own to the private chats of its owner."""
+    world = scene.world
+    own = await world.group(scene.ann, "Hers", private=True)
+    hers = await world.agent(scene.ann, own, scene.open, name="hers")
+    await world.do(groups.set_lead, scene.ann.id, own.public_id, hers.public_id)
     shared = {"served": scene.served, "robot": scene.robot, "bobs": scene.bobs}
     return {"ann's": hers, "cat's": scene.cats} | shared
 

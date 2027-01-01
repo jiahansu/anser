@@ -44,7 +44,8 @@ async def connect(engine: AsyncEngine) -> AsyncConnection:
 
 
 def run(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=Base.metadata)
+    # Each commits before the next begins: the release that still serves waits for one table at a time.
+    context.configure(connection=connection, target_metadata=Base.metadata, transaction_per_migration=True)
     with context.begin_transaction():
         context.run_migrations()
 

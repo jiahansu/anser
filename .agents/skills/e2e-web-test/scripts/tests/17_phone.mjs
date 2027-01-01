@@ -461,7 +461,7 @@ export default {
         await filmStandIn(page);
         await signInAs(page, ana, "/me");
         equal(await rail(page).getByRole("link").allInnerTexts().then((texts) => texts.map((text) => text.trim().split("\n")[0])), ["對話", "待辦", "使用者", "Agents", "帳號"], "the tabs: no sixth one");
-        await expect(list(page).getByRole("listitem")).toHaveText(["個人資料", "連接 agent", "使用說明", "關於"]);
+        await expect(list(page).getByRole("listitem")).toHaveText(["個人資料", "連接 agent", "操作紀錄", "使用說明", "關於"]);
         const entry = list(page).getByRole("link", { name: "使用說明" });
         await entry.tap();
         await expect(page).toHaveURL(/\/help$/);

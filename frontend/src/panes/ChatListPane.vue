@@ -42,7 +42,7 @@ const agents = computed(() => {
   const shown = new Set(entries.value.map((entry) => entry.key))
   return (directory.agents ?? []).filter((agent) => isCalled(agent, needle.value) && !shown.has(`d:${agent.id}`))
 })
-const named = usePeople(() => needle.value)
+const { people: named } = usePeople(() => needle.value)
 const people = computed(() => {
   const shown = new Set(entries.value.map((entry) => entry.key))
   return needle.value ? named.value.filter((person) => !shown.has(`p:${person.id}`)) : []
@@ -176,6 +176,7 @@ const openCreated = () => router.push(`/g/${created}`)
                 ><span class="grow named"><strong class="clip">{{ entry.name }}</strong><PublicBadge v-if="entry.public" /><span v-if="entry.open" class="tag public">{{ t('status.openGroup') }}</span><span v-if="entry.twin" class="tiny sub twin"><span aria-hidden="true">…{{ entry.twin }}</span><span class="sr-only">{{ t('chatList.twin', { id: entry.twin }) }}</span></span></span
                 ><span class="tiny sub">{{ listTime(entry.time, now) }}</span></span
               >
+              <span v-if="entry.address" class="small sub wrap">{{ entry.address }}</span>
               <span class="line small sub">
                 <span class="grow clip"><FaceText :say="(faces) => (entry.paused ? t('chatList.paused', { last: entry.last(faces) }) : entry.last(faces))" /></span>
                 <span v-if="entry.unread && entry.key !== current" class="badge"

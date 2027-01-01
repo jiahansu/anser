@@ -2542,7 +2542,7 @@ rollback() {
 ends() { if remote "$@" > "$WORK/${P##*-}.ends"; then echo well; else echo badly; fi; }
 # "up" that is killed on the host around its migration. The way back has to be the one from before it, whoever comes next.
 cut_off() {
-  local out r1 r2 dump again from
+  local out r1 r2 r3 dump again from
   linux_host cut_off cron docker-compose.yml:deploy/tests/compose.stub.yml "$WORK/cut_off-src" || return
   stub_source "$SRC"
   trap 'clean $P' EXIT
@@ -2581,6 +2581,19 @@ EOF
   again=$(h 'cat anser/rollback' | xargs); is "the way back is the one from before the migration" "release=$r1 dump=$dump schema=r1 tried=$r2" "$again"
   is "with the images of that version" "$r1 $r1" "$(label "$P-backend:previous") $(label "$P-web:previous")"
   out=$(remote rollback --yes); ran "rollback" 0 $? "$out"; is "the old version with its data" "$r1 r1 one" "$(now | xargs)"
+
+  # A migration of several steps, each kept once it is done: the second one fails.
+  r3=$(next_release 3 MIGRATE_FAILS)
+  root "cat > /etc/docker-before; chmod 755 /etc/docker-before" <<EOF
+#!/bin/sh
+case "\$1" in *'backend migrate'*) ;; *) exit 0 ;; esac
+/usr/local/libexec/docker/docker exec $(cid db) psql -qX -U anser -d anser -c "update alembic_version set version_num = 'r2'; update t set v = 'r2'"
+EOF
+  is "up, the migration stops between two steps" badly "$(ends up)"; root "rm /etc/docker-before"
+  is "the old version serves, and the way back is in its place" "$r1 r2 r2 rollback" "$(now)"
+  dump=$(h "sed -n 's/^dump=//p' anser/rollback")
+  is "up once more: it stops again" badly "$(ends up)"; is "the way back is still the dump from before the first step" "$dump" "$(h "sed -n 's/^dump=//p' anser/rollback")"
+  out=$(remote rollback --yes); ran "rollback" 0 $? "$out"; is "to the data from before the first step" "$r1 r1 one" "$(now | xargs)"
   unset -f killed now
   untouched
 }

@@ -199,7 +199,7 @@ async function toEnd(): Promise<void> {
 /** The newest message counts as read only when it is really in view, and nothing lies over it. */
 function report(): void {
   const newest = state.value.items.at(-1)
-  if (newest && !dialogs.value && !windowed.value && atEnd.value && document.visibilityState === 'visible' && scroller.value?.getClientRects().length) emit('seen', newest)
+  if (newest && !dialogs.value.length && !windowed.value && atEnd.value && document.visibilityState === 'visible' && scroller.value?.getClientRects().length) emit('seen', newest)
 }
 
 watch(dialogs, report)

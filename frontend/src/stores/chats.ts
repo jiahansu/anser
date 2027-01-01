@@ -9,7 +9,7 @@ import type { Face } from '../lib/faces.ts'
 import { preview, todoCount } from '../lib/format.ts'
 import type { GroupLook } from '../lib/groupLook.ts'
 import { current, sightChanged } from '../lib/lost.ts'
-import { sought } from '../lib/sought.ts'
+import { isShared, sought } from '../lib/sought.ts'
 import { useDirectory } from './directory.ts'
 import { useThreads } from './threads.ts'
 
@@ -19,6 +19,8 @@ export interface ChatEntry {
   name: string
   /** Last four characters of the id, for a group whose name another group has too. */
   twin: string
+  /** The e-mail address of a person whose name somebody else in the list has too. */
+  address: string
   /** Set for a group. */
   look: GroupLook | null
   /** Set for a private chat with an agent. */
@@ -112,6 +114,7 @@ export const useChats = defineStore('chats', () => {
       to: `/g/${group.id}`,
       name: group.name,
       twin: twin(group),
+      address: '',
       look: group,
       brand: null,
       worn: null,
@@ -128,6 +131,7 @@ export const useChats = defineStore('chats', () => {
       to: `/a/${agent.id}`,
       name: agent.name,
       twin: '',
+      address: '',
       look: null,
       brand: agent.brand,
       worn: agent.look,
@@ -144,6 +148,7 @@ export const useChats = defineStore('chats', () => {
       to: `/p/${person.id}`,
       name: person.name,
       twin: '',
+      address: isShared(person, chats.value!.people) ? person.email : '',
       look: null,
       brand: null,
       worn: null,
