@@ -157,9 +157,9 @@ def t19_4() -> str:
     cat().refused("DELETE", f"/files/{fid}", None, 403, "FORBIDDEN")
     ann().do("DELETE", f"/files/{fid}", None, 204)
     cat().refused("GET", f"/files/{fid}", None, 410, "FILE_EXPIRED")
-    for user in (ann(), cat()):
+    for user, actions in ((ann(), {"file_shared", "file_downloaded", "file_deleted"}), (cat(), {"file_downloaded"})):
         rows = [row for row in user.get("/ops?limit=200")["items"] if row["detail"].get("file_id") == fid]
-        expect({"file_shared", "file_deleted"} <= {row["action"] for row in rows}, f"both have it in their log: {[row['action'] for row in rows]}")
+        eq({row["action"] for row in rows}, actions, f"what the log of {user.name} says of it")
         expect(WORD not in json.dumps(rows), "without its name")
     return "a file between two people: for these two, its sender deletes it, the log names it by its id"
 
