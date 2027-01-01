@@ -14,6 +14,8 @@ const KEPT = 30
 const MOST_PIXELS = 64_000_000
 /** Of a canvas, on every device. */
 const LONGEST = 16_384
+/** The side of the largest preview. What is opened larger was seen in one. */
+const PREVIEW = 800
 
 /** The network or the hub was away: worth another try. */
 export class Away extends Error {}
@@ -82,12 +84,22 @@ export function drawStill(canvas: HTMLCanvasElement, blob: Blob, side: number): 
   return drawn
 }
 
+/** Nothing of it can be seen: of a file that breaks off before its first line Safari makes an empty picture, where others find
+    none. On a sheet of its own: one that is read is slow to show. */
+function blank(image: ImageBitmap, width: number, height: number): boolean {
+  const sheet = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d', { willReadFrequently: true })
+  sheet?.drawImage(image, 0, 0, width, height)
+  return !!sheet && !sheet.getImageData(0, 0, width, height).data.some((value, i) => i % 4 === 3 && value > 0)
+}
+
 async function draw(canvas: HTMLCanvasElement, blob: Blob, side: number): Promise<void> {
   if ((await pixels(blob)) > MOST_PIXELS) throw new RangeError()
   const image = await createImageBitmap(blob)
   const scale = Math.min(1, side / Math.sqrt(image.width * image.height), LONGEST / Math.max(image.width, image.height))
   canvas.width = Math.max(1, Math.round(image.width * scale))
   canvas.height = Math.max(1, Math.round(image.height * scale))
-  canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height)
+  const empty = side <= PREVIEW && blank(image, canvas.width, canvas.height)
+  if (!empty) canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height)
   image.close()
+  if (empty) throw new Error('blank')
 }

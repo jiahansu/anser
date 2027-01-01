@@ -90,7 +90,11 @@ test('with text at 200% an open announcement in a paused group takes nothing out
   await edit.hover()
   await page.mouse.wheel(0, 5000)
   await expect(send).toBeInViewport({ ratio: 0.99 })
-  const [chat, box] = [await main(page).locator('.scroller').boundingBox(), await composer(page).boundingBox()]
-  expect(chat!.height).toBeGreaterThan(100)
-  expect(chat!.y + chat!.height).toBeLessThanOrEqual(box!.y + 1)
+  // Both at one moment: the page may scroll still.
+  const [height, over] = await composer(page).evaluate((box) => {
+    const chat = box.parentElement!.querySelector('.scroller')!.getBoundingClientRect()
+    return [chat.height, chat.bottom - box.getBoundingClientRect().top]
+  })
+  expect(height).toBeGreaterThan(100)
+  expect(over).toBeLessThanOrEqual(1)
 })
