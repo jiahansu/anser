@@ -92,9 +92,10 @@ async def gone(session: AsyncSession, user_id: UUID, way: str, asked: datetime) 
 
 
 async def hide(session: AsyncSession, user_id: UUID) -> None:
-    """Its owner's wish."""
+    """Its owner's wish. The time stays: that tells it from an account that was never asked for one."""
     await lock_accounts(session)
     await drop(session, user_id)
+    await session.execute(update(User).where(User.id == user_id).values(picture_asked_at=clock.now()))
 
 
 async def drop(session: AsyncSession, user_id: UUID) -> None:

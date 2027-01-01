@@ -1414,7 +1414,8 @@ see it nor are told of it.
 - **Only who asks for it has one.** On the page of the account: "Use the picture from Microsoft 365", or from Google, whichever they sign in
   with. A request of our own page starts it, never an address: a link that somebody sent could show a face unasked. "Show none" deletes it
   at once; so does disabling the account. What a visit from before that brings, or the first of two, is worth nothing. Without one the
-  first letter of the name stands there. With both ways it is from the one that was pressed. Off again, the next start of the backend deletes
+  first letter of the name stands there. "Show none" leaves the time of that wish, by which the account differs from one that was never
+  asked for a picture. With both ways it is from the one that was pressed. Off again, the next start of the backend deletes
   all; so does a loaded dump, which does not know who has hidden theirs since.
 - **No sign-in depends on it.** What a sign-in asks of a provider is the same as without. The picture is a visit of its own, after
   the click: Microsoft is asked for `User.Read`, which shows the person's own profile alone and which an organization may refuse to

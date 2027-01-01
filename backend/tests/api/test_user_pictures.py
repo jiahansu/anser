@@ -246,6 +246,8 @@ async def test_taken_back_means_deleted_at_once_and_never_asked_for(hub: Hub, wa
     me = await browser.get("/me")
     assert (me["picture"], me["picture_from"], me["picture_ways"]) == (None, None, [way])
     assert await hub.kept() == [] and (await browser.http.get(address)).status_code == 404
+    # What tells it from an account that never had one.
+    assert (await hub.user()).picture_asked_at
     fake_clock.advance(days=30)
     await hub.sign_in(way, browser)
     assert len(hub.way) == 2 and hub.asked(way) == 1 and await shown(browser) is None
