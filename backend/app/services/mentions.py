@@ -30,7 +30,7 @@ def _letter(char: str) -> bool:
 
 def _goes_on(name: str, rest: str) -> bool:
     """Behind the name its word is not over: "@Annabel", and "@Ann-2", as the hub itself calls the next one."""
-    return _letter(rest[:1]) and _letter(name[-1]) or rest[:1] == "-" and _letter(rest[1:2])
+    return (_letter(rest[:1]) and _letter(name[-1])) or (rest[:1] == "-" and _letter(rest[1:2]))
 
 
 def said(text: str, name: str, start: int = 0) -> int:

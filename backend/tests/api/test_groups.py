@@ -366,7 +366,7 @@ async def test_a_reply(browser: OpenBrowser, world: World) -> None:
     assert said["reply_to"] is None
 
     sent = await bob.post(path, {"text": "That one.", "to_agent_id": a.public_id, "reply_to": said["id"]})
-    quoted = {"id": said["id"], "kind": "message", "sender": said["sender"], "mine": False, "text": "字" * 300}
+    quoted = {"id": said["id"], "kind": "message", "sender": said["sender"], "mine": False, "text": "字" * 300, "mentions": []}
     assert sent["reply_to"] == quoted | {"question": None, "file": None}
     # Whose it is depends on who looks. One level: what the answered one answers is not told.
     again = await ann.post(path, {"text": "And yours.", "reply_to": sent["id"]})

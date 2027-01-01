@@ -31,7 +31,7 @@ async def find(session: AsyncSession, user_id: UUID, text: str = "", *, writable
         signs_in = select(UserIdentity.user_id).where(or_(UserIdentity.email == text.lower(), UserIdentity.upn == text.lower()))
         named = or_(
             func.normalize(names.spelled(User.display_name), literal_column("NFKC")).icontains(text, autoescape=True),
-            User.email.icontains(text, autoescape=True)
+            User.email.icontains(text, autoescape=True),
         )
         query = query.where(or_(named, User.id.in_(signs_in)))
     return list(await session.scalars(query.order_by(func.lower(User.display_name), User.id).limit(limit)))

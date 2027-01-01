@@ -383,7 +383,7 @@ async def test_public_and_private_again(browser: OpenBrowser, world: World, ann:
     assert set(await names(mine, group)) == {"Ann", "Cat", "Bob", "Dan", "Eve"}
     assert await here(world, group) == {"anns", "eves", "dans"} and eves_agent
     # Its agents are told what one is told that joins a private group.
-    (said,) = [item.text for item in await world.drain(agent) if "is private from now on: Ann set it" in item.text]
+    (said,) = [item.text for item in await world.drain(agent) if 'is private from now on: "Ann" set it' in item.text]
     assert "This group is private: elsewhere tell nothing of it" in said
     await flo.refused(404, "GROUP_NOT_FOUND", "GET", path)
     # She was only asked something there: that question ends, and she is not in it.

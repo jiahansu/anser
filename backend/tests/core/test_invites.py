@@ -127,7 +127,7 @@ async def test_one_press_brings_them_all_in(world: World, ann: User, group: Grou
     for reader in (peer, dev):
         said = [item for item in (await world.take(reader)).items if item.group_id]
         came = f'agent {joined.caller.public_id} ("tests") joined group {group.public_id} ("Alpha")'
-        came += f': agent {dev.public_id} ("dev") brought it in, Ann agreed'
+        came += f': agent {dev.public_id} ("dev") brought it in, "Ann" agreed'
         assert [item.text.partition(". ")[0] for item in said] == [came]
     # What was used is gone from what the agent reads again, the other is still there.
     [again] = [item for item in (await world.take(dev)).items if not item.group_id]

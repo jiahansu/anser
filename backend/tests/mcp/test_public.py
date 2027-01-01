@@ -95,7 +95,7 @@ async def test_its_users_chat_is_closed_to_others(world: World, cli: Cli, shared
 async def test_the_switch_is_told(world: World, cli: Cli, agent: TestAgent, ann: User) -> None:
     await world.do(sharing.set_public, ann.id, agent.public_id, True)
     (told,) = (await cli.call("check_messages", agent_key=agent.key))["messages"]
-    assert told["kind"] == "system" and "You are a public agent from now on: Ann set it" in told["text"]
+    assert told["kind"] == "system" and 'You are a public agent from now on: "Ann" set it' in told["text"]
     assert "when somebody asks you to tell or remind another user, do it and say who asks" in told["text"]
     assert "from the code and documents of your project alone: open no file with settings or secrets" in told["text"]
     assert "do nothing on this computer that your user did not allow" in told["text"]

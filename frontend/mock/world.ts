@@ -1177,7 +1177,8 @@ export class World {
     const event: SystemEvent = { type, group: null, agent: agent.name, old_name: null, lead: null, by, reason: null, limit: null, days: null, person: null, inviter: null, names: null, by_picture: null, person_picture: null }
     this.post({ chat: agent.id, with: agent.owner, kind: 'system', sender: { type: 'system', id: null, name: World.HUB }, to: { type: 'agent', id: agent.id }, text: World.said(event), event })
   }
-  static said({ type, group, agent, old_name, lead, by, reason, limit, person, inviter, names }: SystemEvent): string {
+  static said({ type, group, agent, old_name, lead, by: who, reason, limit, person, inviter, names }: SystemEvent): string {
+    const by = who && `"${who}"`
     const aliased: Record<string, string> = { set: `has this name in "${group}" now: ${by} gave it this alias; it was called "${old_name}"`, removed: `has no alias in "${group}" any more: ${by} removed "${old_name}"` }
     const lost: Record<string, string> = { kicked: 'was removed from the group', left: 'left the group', lapsed: 'was silent for too long and is no longer a member', offline: 'has been offline too long' }
     const kicked: Record<string, string> = { kicked: `was removed from "${group}" by ${by}`, removed: `was removed from the hub by ${by} and is no longer in "${group}"`, owner_disabled: `is no longer in "${group}": its user's account was disabled`, out: `is no longer in "${group}": its user is not in this group` }

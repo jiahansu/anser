@@ -137,7 +137,7 @@ async def test_lead_is_announced_and_reachable(world: World) -> None:
     for agent in (a, b, c):
         [told] = await system_texts(world, agent)
         # F44: whose representative, and that its words are a colleague's. "Represents the user" read as "your user".
-        assert f'agent {a.public_id} ("a") is now the lead of group {group.public_id} ("Alpha"), appointed by Cat;' in told
+        assert f'agent {a.public_id} ("a") is now the lead of group {group.public_id} ("Alpha"), appointed by "Cat";' in told
         # No result names a group's lead with every wait: these words alone end the duties of the one before.
         assert "; no other agent is. " in told
         assert "coordinates the group for the group's owner" in told
@@ -157,7 +157,7 @@ async def test_lead_is_announced_and_reachable(world: World) -> None:
     mine = (await world.do(directory.own_groups, b.id))[0]
     assert (mine.lead_name, mine.lead_id, mine.is_lead, mine.name) == ("a", a.public_id, False, "b")
     await world.do(groups.set_lead, ann.id, group.public_id, None)
-    assert "has no lead any more: Ann cleared it" in (await system_texts(world, c))[-1]
+    assert 'has no lead any more: "Ann" cleared it' in (await system_texts(world, c))[-1]
     assert not (await world.reload(group)).lead_lost_at  # the user's own choice is no to-do
     outsider = await world.agent(ann, await world.group(ann, "Other"))
     async with refused(Code.NOT_A_MEMBER):
@@ -351,7 +351,7 @@ async def test_what_stays_allowed_while_paused(world: World, settings: Settings)
     await world.do(messages.send_by_user, bob.id, group.public_id, "bob is here too")
     await world.do(groups.set_paused, ann.id, group.public_id, True)
     await world.do(groups.set_paused, ann.id, group.public_id, True)
-    paused = [t for t in await system_texts(world, b) if "is paused: Ann paused it" in t]
+    paused = [t for t in await system_texts(world, b) if 'is paused: "Ann" paused it' in t]
     assert len(paused) == 1
     view = await world.do(directory.group_view, Person(ann.id), group.public_id)
     assert (view.group.pause_reason, view.paused_by.id) == ("user", ann.id)
@@ -383,7 +383,7 @@ async def test_what_stays_allowed_while_paused(world: World, settings: Settings)
     await world.go_offline(b)
     await world.do(groups.set_paused, bob.id, group.public_id, False)
     await world.send(a, group, "after")
-    assert "was resumed by Bob" in (await world.take(b)).items[0].text
+    assert 'was resumed by "Bob"' in (await world.take(b)).items[0].text
     assert (await world.reload(group)).pause_reason is None
 
 

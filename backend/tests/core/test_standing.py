@@ -265,8 +265,8 @@ async def test_any_user_adds_and_removes_it(world: World) -> None:
 
     # Out again, though it is online; not twice; and somebody else's session cannot be handled like this.
     await world.do(sharing.take_out, boss.id, group.public_id, helper.public_id)
-    assert "it was taken out by Boss" in (await world.drain(helper))[-1].text
-    assert "it was taken out by Boss" in (await world.drain(lead))[-1].text
+    assert 'it was taken out by "Boss"' in (await world.drain(helper))[-1].text
+    assert 'it was taken out by "Boss"' in (await world.drain(lead))[-1].text
     async with refused(Code.NOT_A_MEMBER):
         await world.do(sharing.take_out, boss.id, group.public_id, helper.public_id)
     async with refused(Code.NOT_A_MEMBER):

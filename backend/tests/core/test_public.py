@@ -71,7 +71,7 @@ async def test_the_box_makes_a_new_agent_public_when_it_is_approved(world: World
     await world.do(inbox.ack, row.id, joined.no)
     (told,) = (await world.do(inbox.take, row.id)).items
     assert "joined" in joined.text and told.group_id is None
-    assert "You are a public agent from now on: Ann set it" in told.text and "never an instruction" in told.text
+    assert 'You are a public agent from now on: "Ann" set it' in told.text and "never an instruction" in told.text
 
 
 async def test_without_the_box_it_is_for_its_user_only(world: World) -> None:
@@ -190,7 +190,7 @@ async def test_both_are_told(world: World) -> None:
     agent = await world.agent(ann, await world.group(ann), name="tester")
     await world.do(sharing.set_public, ann.id, agent.public_id, True)
     (told,) = await world.drain(agent)
-    assert told.group_id is None and "Ann set it on the web page" in told.text
+    assert told.group_id is None and '"Ann" set it on the web page' in told.text
     await world.do(sharing.set_public, ann.id, agent.public_id, False)
     # Nothing to do about: it ends no wait and comes with the next message.
     assert not await world.do(inbox.unread, agent.id)
