@@ -1409,23 +1409,40 @@ agent sends, sees or is told of it.
 
 ### Picture of a person (decision)
 
-With `ANSER_PROFILE_PICTURES=true` (off by default) a person can take over the picture of the account they sign in with. Agents neither
-see it nor are told of it.
+With `ANSER_PROFILE_PICTURES=true` (off by default) a person has the picture of the account they sign in with, unless they said no.
+Agents neither see it nor are told of it.
 
-- **Only who asks for it has one.** On the page of the account: "Use the picture from Microsoft 365", or from Google, whichever they sign in
-  with. A request of our own page starts it, never an address: a link that somebody sent could show a face unasked. "Show none" deletes it
-  at once; so does disabling the account. What a visit from before that brings, or the first of two, is worth nothing. Without one the
-  first letter of the name stands there. "Show none" leaves the time of that wish, by which the account differs from one that was never
-  asked for a picture. With both ways it is from the one that was pressed. Off again, the next start of the backend deletes
-  all; so does a loaded dump, which does not know who has hidden theirs since.
-- **No sign-in depends on it.** What a sign-in asks of a provider is the same as without. The picture is a visit of its own, after
-  the click: Microsoft is asked for `User.Read`, which shows the person's own profile alone and which an organization may refuse to
-  let people agree to; Google for no more than the sign-in. Refused, cancelled, no picture, another account than the one of the sign-in, no answer
-  within 5 seconds, to the token or to the picture: the person reads which, and nothing else changes. Its cookie is its own, so a sign-in
-  in another tab and the visit do not end each other, and outlives the visit's 10 minutes: too late, the person still gets the page they asked for.
-- Whoever has one gets a newer one by themselves: every 7 days at most, a sign-in looks again, behind the page (Google: from the sign-in's own ID token; Microsoft: one
-  silent redirect more, `prompt=none`). None there any more ends it here, but not an ID token of Google without the claim, which it does not promise;
-  a picture that could not be fetched is tried again at the next sign-in, a visit that the provider turns back after the 7 days.
+- **It comes after the sign-in.** What a sign-in asks of a provider is the same as without the setting. Once it is done and its session
+  there, Google's picture is taken from the ID token that came with it. For Microsoft's the browser goes there once more, for
+  `User.Read`, which shows the person's own profile alone, and with `prompt=none`, which shows nothing. Only where Microsoft answers that
+  the person has not agreed to that (`consent_required`, or `interaction_required` with AADSTS65001) its page asks them, once, and only
+  after a press on the sign-in: never in a renewal by itself (`silent=1`) or a reload. Where an administrator agreed for the whole
+  organization nobody sees that page, and the picture is there all the same.
+- **A no holds.** Refused, the page left open or closed, or "Show none" on the page of the account: no sign-in begins it again, only
+  the button there, "Use the picture from Microsoft 365" or from Google, whichever they sign in with. A request of our own page starts
+  that, never an address: a link that somebody sent could show a face unasked. Two columns of the account tell it, `picture_from` and
+  `picture_asked_at`:
+
+  | From | Asked at | |
+  |---|---|---|
+  | none | none | Never asked: after each sign-in, without a page; where Microsoft wants one, once |
+  | set | set, or none after a failure | There is one; looked for again every 7 days at most |
+  | none | set | No |
+
+- "Show none" deletes it at once; so does disabling the account, and the setting when it is off at the next start of the backend: both
+  keep a no, and whoever had not said one has a picture again later. What a visit from before that brings, or the first of two, is worth nothing. A
+  loaded dump does not know who has hidden theirs since: it loses all pictures and counts as a no for everybody, also one from
+  before there were any (the row `pictures_refused` in `ops_status`, until the next start). Without one the first
+  letter of the name stands there. With both ways it is from the one that was pressed, else from the first that had one.
+- **No sign-in depends on it.** Refused, cancelled, no picture, another account than the one of the sign-in, no answer within 5 seconds, to
+  the token or to the picture: the person is where they wanted to go, or reads which it was if they pressed the button. After a sign-in
+  the hub fetches behind the page, so its own part holds nobody up. Microsoft's pages have no limit that the hub could set: while
+  they load the browser shows the page before, and whoever opens the site anew is signed in. Each visit has a cookie of its own, four at
+  most in one browser, so neither a sign-in nor another visit, in another tab, ends it. It outlives the visit's 10 minutes: too late, the
+  person still gets the page they asked for.
+- Looking again: behind the page (Google: from the sign-in's own ID token; Microsoft: `prompt=none`, never a page). None there any more
+  ends it here, as if never asked (who agreed, has none and takes that back at Microsoft is asked once more), but not an ID token of Google without the claim, which it does not promise; a picture that could not be
+  fetched is tried again at the next sign-in, a visit that the provider turns back after the 7 days.
 - **Where from:** Microsoft: `graph.microsoft.com/v1.0/me/photo`, with a token that is used once and neither stored nor logged. Google: the
   address in the claim `picture`, taken for hostile: `https`, one of `lh3` to `lh6.googleusercontent.com`, no port, no name in it.
   Google names no list of these hosts; another one is refused, and the log says that a picture did not come, without the address. No

@@ -160,6 +160,10 @@
         "title": "Add an agent to another group",
         "text": "One that is connected already does not need the text again. Tap {joinAgent} under “Group details” of that group, or {joinGroup} in its agent details: your own agent joins right away, without approval."
       },
+      "picture": {
+        "title": "Your picture",
+        "text": "When you sign in, the platform uses the picture of your Microsoft 365 or Google account. Everybody who may use this site sees it. Microsoft asks you first, once, and you are signed in even if you do not agree; it does not ask where an administrator has agreed for the whole organization. To have no picture, press “Show none” on your profile: no later sign-in brings it back."
+      },
       "end": {
         "title": "Remove an agent completely",
         "text": "Under “Agent details”, tap {trash}: it leaves every group, and its key stops working at once."

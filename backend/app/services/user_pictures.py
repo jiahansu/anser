@@ -1,17 +1,21 @@
-"""The picture of a person, taken over from the account they sign in with, Microsoft or Google (section 9): on the person's own
-wish alone, then looked for again after later sign-ins (`api/auth.py`). Kept until it is another one there, its owner hides it,
-or the account ends."""
+"""The picture of a person, taken over from the account they sign in with, Microsoft or Google (section 9): after a sign-in,
+unless the person said no, then looked for again after later ones (`api/auth.py`). Kept until it is another one there, its
+owner hides it, or the account ends.
+
+`picture_from` and `picture_asked_at` say how it stands: neither, never asked; both, there is one; the time alone, the person was
+asked or hid it, and no sign-in begins it again."""
 
 from datetime import datetime, timedelta
+from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import case, delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock, ids
 from app.db import lock_accounts
 from app.events import EVERYONE, HintType, send_hint
-from app.models import GOOGLE, User, UserIdentity, UserPicture, UserStatus
+from app.models import GOOGLE, OpsStatus, User, UserIdentity, UserPicture, UserStatus
 from app.settings import get_settings
 
 # So often at most a sign-in looks for another one.
@@ -25,8 +29,16 @@ def offered() -> list[str]:
     return [way for way, there in ready.items() if there and settings.profile_pictures]
 
 
-# `asked`: when somebody went for a picture, `picture_asked_at` of the account. What comes back counts only while that is the
+# In `ops_status`: the database was without these columns, so a no in it is lost (deploy/host.sh, `unrepeat`).
+REFUSED = "pictures_refused"
+
+# `asked`: `picture_asked_at` of the account when somebody went for a picture. What comes back counts only while that is the
 # same: hidden, disabled or asked for anew since, and it is worth nothing.
+
+
+def never_asked(user: User) -> bool:
+    """This sign-in may take one over unbidden, as long as nothing is shown for it. It leaves no mark."""
+    return user.status == UserStatus.ACTIVE and user.picture_from is None and user.picture_asked_at is None
 
 
 def due(user: User, way: str) -> datetime | None:
@@ -47,7 +59,17 @@ async def ask(session: AsyncSession, user_id: UUID) -> datetime:
     return asked
 
 
-async def ask_again(session: AsyncSession, user_id: UUID, asked: datetime) -> None:
+async def ask_once(session: AsyncSession, user_id: UUID) -> datetime | None:
+    """`asked`, before the provider's page wants the person's word. None: they gave it before, or hid their picture."""
+    await lock_accounts(session)
+    user = await session.get(User, user_id, populate_existing=True)
+    if user is None or not never_asked(user):
+        return None
+    user.picture_asked_at = clock.now()
+    return user.picture_asked_at
+
+
+async def ask_again(session: AsyncSession, user_id: UUID, asked: datetime | None) -> None:
     """Something was in the way: the next sign-in tries again."""
     this = (User.id == user_id, User.picture_asked_at == asked)
     await session.execute(update(User).where(*this).values(picture_asked_at=None))
@@ -67,7 +89,7 @@ async def is_theirs(session: AsyncSession, user_id: UUID, tid: str, oid: str) ->
     return await session.scalar(query) is not None
 
 
-async def keep(session: AsyncSession, user_id: UUID, way: str, image: bytes, asked: datetime) -> bool:
+async def keep(session: AsyncSession, user_id: UUID, way: str, image: bytes, asked: datetime | None) -> bool:
     """`image`: from `pictures.redraw`. False: it came too late."""
     await lock_accounts(session)
     user = await session.get(User, user_id, populate_existing=True)
@@ -83,26 +105,32 @@ async def keep(session: AsyncSession, user_id: UUID, way: str, image: bytes, ask
     return True
 
 
-async def gone(session: AsyncSession, user_id: UUID, way: str, asked: datetime) -> None:
-    """There is none (any more) at Microsoft or Google: one from there goes, one from the other stays."""
+async def gone(session: AsyncSession, user_id: UUID, way: str, asked: datetime | None) -> None:
+    """There is none (any more) at Microsoft or Google: one from there goes, one from the other stays. As if never asked: one
+    that the person puts there later is found."""
     await lock_accounts(session)
-    this = (User.id == user_id, User.picture_from == way, User.picture_asked_at == asked)
+    this = (User.id == user_id, or_(User.picture_from == way, User.picture_from.is_(None)), User.picture_asked_at == asked)
     if await session.scalar(select(User.id).where(*this)):
         await drop(session, user_id)
+        await session.execute(update(User).where(User.id == user_id).values(picture_asked_at=None))
 
 
 async def hide(session: AsyncSession, user_id: UUID) -> None:
-    """Its owner's wish. The time stays: that tells it from an account that was never asked for one."""
+    """Its owner's wish: no sign-in brings it back."""
     await lock_accounts(session)
     await drop(session, user_id)
     await session.execute(update(User).where(User.id == user_id).values(picture_asked_at=clock.now()))
 
 
 async def drop(session: AsyncSession, user_id: UUID) -> None:
-    """At once: its address answers no more. And no sign-in brings it back. Under `lock_accounts`."""
+    """At once: its address answers no more, and what is on its way is worth nothing. Who said no has still said no. Under
+    `lock_accounts`."""
     before = await session.scalar(select(User.picture).where(User.id == user_id))
     await session.execute(delete(UserPicture).where(UserPicture.user_id == user_id))
-    await session.execute(update(User).where(User.id == user_id).values(_NONE))
+    no = User.picture_from.is_(None) & User.picture_asked_at.is_not(None)
+    await session.execute(
+        update(User).where(User.id == user_id).values(_NONE | {"picture_asked_at": case((no, clock.now()), else_=None)})
+    )
     if before:
         await _changed(session, user_id, before)
 
@@ -118,10 +146,16 @@ async def find(session: AsyncSession, name: str) -> bytes | None:
 
 
 async def tidy(session: AsyncSession) -> None:
-    """At start: where the settings do not offer it (any more), none is kept."""
+    """At start: where the settings do not offer it (any more), none is kept. Who said no has still said no; after `REFUSED` that
+    is everybody of that time who has none."""
+    if refused := await session.get(OpsStatus, REFUSED):
+        then = (User.created_at <= refused.at, User.picture_from.is_(None), User.picture_asked_at.is_(None))
+        await session.execute(update(User).where(*then).values(picture_asked_at=clock.now()))
+        await session.delete(refused)
     if not get_settings().profile_pictures:
         await session.execute(delete(UserPicture))
-        await session.execute(update(User).where(or_(*(getattr(User, name).is_not(None) for name in _NONE))).values(_NONE))
+        had = or_(User.picture.is_not(None), User.picture_from.is_not(None))
+        await session.execute(update(User).where(had).values(_NONE | {"picture_asked_at": None}))
 
 
-_NONE = {"picture": None, "picture_from": None, "picture_asked_at": None}
+_NONE: dict[str, Any] = {"picture": None, "picture_from": None}

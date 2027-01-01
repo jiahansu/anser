@@ -209,9 +209,9 @@ class User(Uuid7Mixin, CreatedMixin, Base):
     connect_from: Mapped[datetime] = mapped_column(default=lambda: clock.now(), server_default=func.now())
     # The name of the bytes in `user_pictures`, in their address: made anew for each picture, and nobody can guess one.
     picture: Mapped[str | None] = mapped_column(unique=True)
-    # The way to sign in whose picture the person chose; there is a choice as long as there is a picture.
+    # The way to sign in that it is from, as long as there is one.
     picture_from: Mapped[str | None]
-    # When it was last asked for there. Null: ask at the next sign-in.
+    # When it was last asked for there. Null: ask at the next sign-in. Without `picture_from`: a no (services/user_pictures.py).
     picture_asked_at: Mapped[datetime | None]
 
 
@@ -800,7 +800,7 @@ class RateEvent(Uuid7Mixin, CreatedMixin, Base):
 class OpsStatus(Base):
     """What the host tells the hub, one row per name. `backup_host`: the scheduler of the backups is alive, and what it knows
     (services/ops.py). `group_people`: the groups have their people; `groups_shut`: those that a restore
-    made private and the next start finishes (services/first_people.py)."""
+    made private and the next start finishes (services/first_people.py); `pictures_refused`: services/user_pictures.py."""
 
     __tablename__ = "ops_status"
 

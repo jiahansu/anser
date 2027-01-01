@@ -287,7 +287,7 @@ def _start(query: str, ip: str, by: str = "microsoft") -> hub.Response:
 
 
 def _login_cookie(answer: hub.Response, name: str = "anser_login") -> str:
-    cookie = next((c for c in answer.all("set-cookie") if c.startswith(f"{name}=")), "")
+    cookie = next((c for c in answer.all("set-cookie") if c.startswith(name)), "")
     expect(cookie, f"a sign-in that started sets its own short cookie: {answer.all('set-cookie')}")
     return cookie
 
@@ -750,7 +750,7 @@ def t2_27() -> str:
             eq((target.scheme, target.netloc, target.path), WAYS[by][0], "the provider's own page")
             eq((query["scope"], query["redirect_uri"]), (scope, f"{BASE}/api/auth/{by}/callback"), "no more than the picture needs")
             back = f"?state={query['state']}&error=access_denied" + ("&iss=https://accounts.google.com" if by == "google" else "")
-            mine = _login_cookie(asked, "anser_picture")
+            mine = _login_cookie(asked, "anser_picture_")
             eq(_finish(mine, back, hub.new_ip(), by, me.cookie), f"/me/profile?picture=refused&by={by}", "cancelled there: said, and nothing changed")
             eq(_finish(mine, back, hub.new_ip(), by, me.cookie), f"/me/profile?picture=failed&by={by}", "an answer works once")
         eq(me.get("/me")["picture"], None, "no picture came")
@@ -771,7 +771,7 @@ def t2_27() -> str:
         me.do("DELETE", "/me/picture", None, 204)
     finally:
         hub.shift(f"DELETE FROM user_identities WHERE oid IN ({', '.join(repr(oid) for _, oid in subject.values())})")
-    return "asked for by a click alone, at the provider of the sign-in; cancelled: said; the picture is for signed-in people and gone at once"
+    return "by the button: asked for at the provider of the sign-in; cancelled: said; the picture is for signed-in people and gone at once"
 
 
 STEPS = [

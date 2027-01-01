@@ -211,15 +211,19 @@ accounts of certain organizations, also with *External*: their domains in `ANSER
 
 ### People's pictures
 
-With `ANSER_PROFILE_PICTURES=true` in step 5 everybody can take over the picture of their Microsoft 365 or Google account, by a click of
-their own on the page of their account. Without the line nobody can, and the first letter of the name stands
-there. Signing in stays as it is, whatever becomes of a picture.
+With `ANSER_PROFILE_PICTURES=true` in step 5 everybody gets the picture of their Microsoft 365 or Google account when they sign in, and
+everybody who may use the site sees it. Without the line nobody does, and the first letter of the name stands
+there. Signing in works in any case, whatever becomes of a picture. Nobody has to have one: "Show none" on the page of the account
+deletes it at once, and it does not come back by itself.
 
-- **Microsoft** asks the person once whether the site may read their profile (`User.Read`; nothing to set up in Entra). Where the
-  organization lets nobody agree to that by themselves, Microsoft says that an administrator has to approve: Entra > App
-  registrations > API permissions > Add > Microsoft Graph > Delegated > `User.Read`, then "Grant admin consent". Without it people go
-  without a picture.
-- **Google** needs nothing more than above.
+- **Microsoft** asks each person once, after a sign-in, whether the site may read their profile (`User.Read`; nothing to set up in
+  Entra). Whoever cancels is signed in without a picture and is not asked again; the button on the page of the account stays.
+- **Agreed for the whole organization** (Entra > App registrations > API permissions > Add > Microsoft Graph > Delegated > `User.Read`, then
+  "Grant admin consent"): nobody is asked, and **everybody's picture is shown from their next sign-in on.** Tell people before, and how
+  to take theirs away ("Show none").
+- Where the organization lets nobody agree by themselves, and no administrator has, Microsoft's page says once that an administrator has
+  to approve. The way back to the site on that page leads in, without a picture.
+- **Google** asks nobody: its sign-in says where the picture is.
 - The pictures lie in the database and so in every backup; one that was deleted is gone for good once the last backup that holds it is.
 - To end it for all: take the line away and run `remote.sh up`: that start deletes them.
 

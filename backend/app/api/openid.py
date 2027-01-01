@@ -128,6 +128,10 @@ class Provider(ABC):
         """The answer to a silent sign-in that only says that a page would have to be shown."""
         return error in _NEEDS_A_CLICK
 
+    def wants_consent(self, error: str, description: str) -> bool:
+        """The answer to a silent visit for the picture that only says that the person was never asked for it."""
+        return False
+
     @abstractmethod
     def known_as(self, identity: UserIdentity) -> str | None:
         """`login_hint` for this person: no choice between several accounts."""

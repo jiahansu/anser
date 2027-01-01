@@ -2863,7 +2863,7 @@ alike() { # what, rows before, rows after, the only lines that may differ
 at_page() { node "$TESTS_DIR/together/page.mjs" "$url" "$me" "$@" 2>&1; }
 ago() { root "date -d '$1 days ago' +%F"; }
 # What a loaded dump gives out no second time ("unrepeat" in host.sh): keys to fetch, connect codes, browsers that are signed in.
-ONCE='agents: key_issued of [0-9]+|key_links: [0-9]+ gone|users: connect_epoch of 3, connect_from of 3|web_sessions: [0-9]+ gone'
+ONCE='agents: key_issued of [0-9]+|key_links: [0-9]+ gone|users: connect_epoch of 3, connect_from of 3(, picture_asked_at of 3)?|web_sessions: [0-9]+ gone'
 # A day of use, then the look of the scheduler at the time set on the page.
 day_at() { # days ago, time
   local said; said=$(life day); [ -z "$said" ] || { echo "$said"; return 1; }
@@ -2886,7 +2886,7 @@ together() {
   out=$(remote code && remote up); ran "the update" 0 $? "$out"; rows rows.new
   alike "the update" rows.old rows.new 'alembic_version: 1 (gone|more)|agents: approved_at of 1, user_id of 1|ops_status: 1 more|web_sessions: [0-9]+ gone' # a public agent has a user since 0004; the groups have their people, and everybody signs in again
   out=$(remote rollback --yes --open-all-groups); has "rollback" "ok +$before" "$out"; rows rows.back
-  alike "back" rows.old rows.back "$ONCE"
+  alike "back" rows.old rows.back "$ONCE|ops_status: 1 more" # that nobody's picture comes by itself
   echo "# again" >> "$SRC/.gitignore"; commit "$SRC" >/dev/null; tested "$SRC"
   out=$(remote code && remote up); ran "over again" 0 $? "$out"
   is "groups with pictures, an announcement, a file" "" "$(life dress)"

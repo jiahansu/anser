@@ -58,10 +58,10 @@ class Hub:
     def asked(self, way: str) -> int:
         return len((self.microsoft if way == "microsoft" else self.google).photo_requests)
 
-    async def follow(self, browser: Browser, place: str) -> str:
-        """The page of ours where it ends."""
+    async def follow(self, browser: Browser, place: str, until: str = "") -> str:
+        """The page of ours where it ends, or the first address with `until` in it."""
         self.way.clear()
-        while place.startswith(("/api/", "https://")):
+        while place.startswith(("/api/", "https://")) and not (until and until in place):
             self.way.append(place)
             if place.startswith("/api/"):
                 answer = await browser.http.get(place)
@@ -82,6 +82,30 @@ class Hub:
         assert (await browser.get("/me"))["email"] == "ann@example.com"
         return browser
 
+    async def without(self) -> Browser:
+        """Signed in with Microsoft, where there was none."""
+        browser = await self.sign_in()
+        self.microsoft.photo_requests.clear()
+        return browser
+
+    async def renew(self, browser: Browser, way: str = "microsoft") -> None:
+        """The page does it by itself when a session ran out: nobody pressed anything."""
+        start = await browser.http.get(f"/api/auth/{way}/start", params={"next": "/todo", "silent": "1"})
+        assert await self.follow(browser, start.headers["location"]) == "/todo"
+
+    async def halfway(self, until: str, browser: Browser | None = None) -> tuple[Browser, str]:
+        """A sign-in with Microsoft that got as far as that address."""
+        browser = browser or await self.site.open()
+        start = await browser.http.get("/api/auth/microsoft/start", params={"next": "/todo"})
+        place = await self.follow(browser, start.headers["location"], until)
+        assert until in place
+        return browser, place
+
+    @property
+    def pages(self) -> int:
+        """How often Microsoft asked the person."""
+        return self.microsoft.prompts.count("")
+
     async def ask(self, browser: Browser, way: str = "microsoft") -> str:
         """The button on the page of the account."""
         return await self.follow(browser, await self.leaving(browser, way))
@@ -92,8 +116,10 @@ class Hub:
         return to
 
     async def with_picture(self, way: str = "microsoft") -> Browser:
-        self.has(way, plain("red", (240, 240), "JPEG"))
+        """By the button: the sign-in before it found none."""
         browser = await self.sign_in(way)
+        self.microsoft.photo_requests.clear()
+        self.has(way, plain("red", (240, 240), "JPEG"))
         assert await self.ask(browser, way) == ended("done", way)
         return browser
 
@@ -140,15 +166,156 @@ def red(raw: bytes | None) -> bool:
 # --- the way it is meant to go ---
 
 
+OFFERED, QUIET = "state=picture-offered.", "state=picture-quiet."
+
+
 @BOTH
-async def test_a_sign_in_is_as_before_for_whoever_did_not_choose(hub: Hub, way: str) -> None:
+async def test_the_first_sign_in_brings_it(hub: Hub, way: str) -> None:
+    hub.has(way, plain("red", (240, 240), "JPEG"))
+    browser = await hub.sign_in(way)
+    # The sign-in itself asks for no more than it ever did, and is over before anything else begins.
+    assert set(query_of(hub.way[0])["scope"].split()) == {"openid", "profile", "email"}
+    me = await browser.get("/me")
+    assert me["picture_from"] == way and red(await shown(browser)) and hub.asked(way) == 1
+    if way == "google":
+        assert len(hub.way) == 2
+        return
+    # First without a page, then the one that asks.
+    assert hub.microsoft.prompts == ["select_account", "none", ""] and hub.microsoft.hints == ["ann@example.com"] * 2
+    assert QUIET in hub.way[2] and OFFERED in hub.way[4] and "User.Read" in query_of(hub.way[4])["scope"]
+
+
+async def test_who_agreed_before_or_whose_organization_did_sees_no_page(hub: Hub) -> None:
+    hub.microsoft.agreed = True
+    hub.has("microsoft", plain("red"))
+    browser = await hub.sign_in()
+    assert red(await shown(browser)) and hub.microsoft.prompts == ["select_account", "none"]
+
+
+async def test_a_renewal_by_itself_shows_no_page(hub: Hub) -> None:
+    hub.has("microsoft", plain("red"))
+    browser = await hub.site.open()
+    for _ in range(2):
+        await hub.renew(browser)
+    assert hub.microsoft.prompts == ["none"] * 4 and await shown(browser) is None
+    # The next press does; and where no page is needed, it comes without one.
+    await hub.sign_in(browser=browser)
+    assert hub.pages == 1 and red(await shown(browser))
+
+
+@BOTH
+async def test_a_renewal_brings_what_needs_no_page(hub: Hub, way: str) -> None:
     hub.microsoft.agreed = True
     hub.has(way, plain("red"))
-    browser = await hub.sign_in(way)
-    [page, back] = hub.way
-    assert set(query_of(page)["scope"].split()) == {"openid", "profile", "email"} and back.startswith(f"/api/auth/{way}/callback")
-    me = await browser.get("/me")
-    assert (me["picture"], me["picture_from"], me["picture_ways"]) == (None, None, [way]) and hub.asked(way) == 0
+    browser = await hub.site.open()
+    await hub.renew(browser, way)
+    assert red(await shown(browser))
+
+
+async def test_who_has_none_there_is_looked_for_again(hub: Hub) -> None:
+    """Without a page: they agreed. So one that they put there later is found."""
+    browser = await hub.sign_in()
+    assert await shown(browser) is None and hub.pages == 1
+    hub.has("microsoft", plain("red"))
+    await hub.sign_in(browser=browser)
+    assert red(await shown(browser)) and hub.pages == 1
+
+
+@pytest.mark.parametrize(
+    "said", [("access_denied", 65004), ("access_denied", 90094), ("consent_required", 65001), ("server_error", 90033)]
+)
+async def test_who_does_not_agree_is_signed_in_and_asked_once(hub: Hub, said: tuple[str, int], fake_clock: FakeClock) -> None:
+    """Cancelled, or an organization that lets nobody agree: where they wanted to go, without a picture."""
+    hub.microsoft.answer, hub.microsoft.said_no = False, said
+    hub.has("microsoft", plain("red"))
+    browser = await hub.sign_in()
+    assert hub.pages == 1 and await shown(browser) is None
+    for _ in range(2):
+        fake_clock.advance(days=30)
+        await hub.sign_in(browser=browser)
+        assert len(hub.way) == 2
+    await hub.renew(browser)
+    assert len(hub.way) == 2 and hub.pages == 1 and await shown(browser) is None
+    # They may have second thoughts.
+    hub.microsoft.answer = True
+    assert await hub.ask(browser) == ended("done")
+
+
+async def test_who_closes_the_page_is_signed_in_and_not_asked_again(hub: Hub) -> None:
+    hub.has("microsoft", plain("red"))
+    browser, page = await hub.halfway(OFFERED)
+    assert (await browser.get("/me"))["email"] == "ann@example.com" and await shown(browser) is None
+    await hub.sign_in(browser=browser)
+    assert len(hub.way) == 2 and hub.pages == 0
+    # Left open meanwhile, it still works.
+    assert await hub.follow(browser, page) == "/todo" and red(await shown(browser))
+
+
+async def test_microsoft_does_not_answer_the_first_visit(hub: Hub) -> None:
+    hub.has("microsoft", plain("red"))
+    browser, _ = await hub.halfway(QUIET)
+    assert (await browser.get("/me"))["email"] == "ann@example.com"
+    # Nobody was asked anything yet: the next sign-in tries again.
+    await hub.sign_in(browser=browser)
+    assert hub.pages == 1 and red(await shown(browser))
+
+
+@pytest.mark.parametrize(
+    "why", [("interaction_required", 50076), ("login_required", 50058), ("server_error", 90033), ("access_denied", 1)]
+)
+async def test_microsoft_turns_the_first_visit_back(hub: Hub, why: tuple[str, int]) -> None:
+    """Whatever it is but the missing consent: no page for it."""
+    hub.microsoft.not_agreed = why
+    hub.has("microsoft", plain("red"))
+    browser = await hub.sign_in()
+    assert hub.pages == 0 and await shown(browser) is None
+    hub.microsoft.not_agreed = ("consent_required", 65001)
+    await hub.sign_in(browser=browser)
+    assert hub.pages == 1 and red(await shown(browser))
+
+
+async def test_a_first_picture_that_does_not_come_is_fetched_later(hub: Hub, caplog: pytest.LogCaptureFixture) -> None:
+    hub.has("microsoft", plain("red"))
+    hub.microsoft.photo_status = 503
+    browser = await hub.sign_in()
+    assert await shown(browser) is None and "HTTPStatusError 503" in caplog.text and "@" not in caplog.text
+    hub.microsoft.photo_status = 200
+    await hub.sign_in(browser=browser)
+    assert red(await shown(browser)) and hub.pages == 1
+
+
+async def test_two_sign_ins_at_once_ask_once(hub: Hub) -> None:
+    hub.has("microsoft", plain("red"))
+    (one, first), (other, second) = [await hub.halfway(QUIET) for _ in range(2)]
+    assert OFFERED in await hub.follow(one, first, OFFERED)
+    assert await hub.follow(other, second, OFFERED) == "/todo"
+
+
+async def test_a_no_outlives_the_account_and_the_setting(hub: Hub, settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    hub.has("microsoft", plain("red"))
+    browser = await hub.sign_in()
+    await browser.delete("/me/picture")
+    boss, ann = await hub.world.user("boss", admin=True), await hub.user()
+    for step in ("disable", "enable"):
+        await hub.world.do(users.decide, boss.id, ann.id, step)
+    monkeypatch.setattr(settings, "profile_pictures", False)
+    await hub.world.do(user_pictures.tidy)
+    monkeypatch.setattr(settings, "profile_pictures", True)
+    browser = await hub.sign_in()
+    assert len(hub.way) == 2 and await shown(browser) is None
+    # Whoever never said it gets theirs again.
+    assert await hub.ask(browser) == ended("done")
+    for step in ("disable", "enable"):
+        await hub.world.do(users.decide, boss.id, ann.id, step)
+    assert await hub.kept() == []
+    assert red(await shown(await hub.sign_in()))
+
+
+async def test_a_no_while_microsoft_asks_counts(hub: Hub) -> None:
+    hub.has("microsoft", plain("red"))
+    browser, page = await hub.halfway(OFFERED)
+    await browser.delete("/me/picture")
+    assert await hub.follow(browser, page) == "/todo" and await shown(browser) is None and await hub.kept() == []
 
 
 @BOTH
@@ -510,7 +677,7 @@ async def test_the_address_at_google_goes_nowhere(hub: Hub) -> None:
 
 async def test_somebody_else_came_back(hub: Hub) -> None:
     """Two people at one computer, or two accounts of one person: the picture of the other is not asked for."""
-    browser = await hub.sign_in()
+    browser = await hub.without()
     await hub.sign_in("google", browser)
     hub.has("microsoft", plain("red"))
     hub.has("google", plain("red"))
@@ -522,7 +689,7 @@ async def test_somebody_else_came_back(hub: Hub) -> None:
 
 
 async def test_an_id_token_of_another_tenant_or_another_visit(hub: Hub) -> None:
-    browser = await hub.sign_in()
+    browser = await hub.without()
     for claims, word in (({"tid": OTHER_TENANT}, "other"), ({"nonce": "of-another-visit"}, "failed"), ({"oid": None}, "failed")):
         hub.microsoft.claims = claims
         assert await hub.ask(browser) == ended(word)
@@ -545,8 +712,8 @@ async def visit(hub: Hub, browser: Browser) -> str:
 
 
 async def test_a_visit_works_once_and_in_its_own_browser(hub: Hub, fake_clock: FakeClock) -> None:
+    browser = await hub.without()
     hub.has("microsoft", plain("red", (240, 240)))
-    browser = await hub.sign_in()
     held = await visit(hub, browser)
     # Without the cookie, and with a session of somebody else.
     assert await hub.follow(await hub.site.open(), held) == ended("failed")
@@ -579,7 +746,7 @@ async def test_a_sign_in_in_another_tab_does_not_end_the_quiet_visit(hub: Hub, f
             back = await client.get(start.headers["location"])
             leaves = await browser.http.get(path_of(back.headers["location"]))
             # A browser forgets a cookie by its own clock: this one has to outlive the visit's ten minutes.
-            (held,) = [one for one in leaves.headers.get_list("set-cookie") if one.startswith("anser_picture=")]
+            (held,) = [one for one in leaves.headers.get_list("set-cookie") if one.startswith("anser_picture_")]
             assert int(held.partition("Max-Age=")[2].split(";")[0]) > 3600
             return path_of((await client.get(leaves.headers["location"])).headers["location"])
 
@@ -592,6 +759,40 @@ async def test_a_sign_in_in_another_tab_does_not_end_the_quiet_visit(hub: Hub, f
     held = await quiet()
     fake_clock.advance(minutes=11)
     assert await hub.follow(browser, held) == "/g/g-mine" and hub.asked("microsoft") == before + 1
+
+
+async def test_two_visits_in_one_browser_end_where_each_was_going(hub: Hub) -> None:
+    """Two tabs: two sign-ins, or the button while Microsoft's page is open in the other one."""
+    browser = await hub.site.open()
+    hub.microsoft.agreed = True
+    hub.has("microsoft", plain("red"))
+
+    async def back(next: str) -> str:
+        start = await browser.http.get("/api/auth/microsoft/start", params={"next": next})
+        place = await hub.follow(browser, start.headers["location"], QUIET)
+        async with hub.site.client() as client:
+            return path_of((await client.get(place)).headers["location"])
+
+    first, second = await back("/g/g-one"), await back("/g/g-two")
+    assert await hub.follow(browser, first) == "/g/g-one" and await hub.follow(browser, second) == "/g/g-two"
+    assert red(await shown(browser)) and not [name for name in browser.http.cookies if name.startswith("anser_picture")]
+
+
+async def test_the_button_while_microsofts_page_is_open(hub: Hub) -> None:
+    hub.has("microsoft", plain("red"))
+    browser, page = await hub.halfway(OFFERED)
+    assert await hub.ask(browser) == ended("done")
+    assert await hub.follow(browser, page) == "/todo" and red(await shown(browser))
+
+
+async def test_visits_that_never_come_back_leave_few_cookies(hub: Hub) -> None:
+    """Else the browser's requests would grow until the web server refuses them all."""
+    browser = await hub.without()
+    for _ in range(7):
+        await hub.leaving(browser)
+    last = await hub.leaving(browser)
+    assert len([name for name in browser.http.cookies if name.startswith("anser_picture")]) == 4
+    assert await hub.follow(browser, last) == ended("none")
 
 
 async def test_a_visit_is_no_sign_in(hub: Hub) -> None:

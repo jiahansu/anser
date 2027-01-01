@@ -14,11 +14,13 @@ from uuid import uuid4
 
 import asyncpg
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 
 from app.db import Database
-from app.models import Base
+from app.models import Base, User
+from app.services import user_pictures
+from tests.core.test_restore import block
 
 BACKEND = Path(__file__).parents[2]
 VERSIONS = BACKEND / "migrations/versions"
@@ -322,6 +324,37 @@ def test_a_person_from_before_the_pictures_has_none(migrate: tuple[str, Migrate]
     assert after.returncode == 0, after.stderr
     asyncio.run(_run(url, old.format("cid")))
     assert asyncio.run(people()) == [(name, None, None, None, None) for name in ("ann", "bob", "cid")]
+
+
+def test_a_dump_from_before_the_pictures_counts_as_a_no(migrate: tuple[str, Migrate]) -> None:
+    """It has no column for a no, so whoever said one since would get their picture back by themselves. Also where a version from
+    before the pictures runs on it for a while; who comes then was never asked."""
+    url, run = migrate
+    old = (
+        "INSERT INTO users (email, display_name, status, is_admin, connect_tag) "
+        "VALUES ('{0}@example.com', '{0}', 'active', false, '{0}')"
+    )
+
+    async def start() -> dict[str, bool]:
+        db = Database(url.replace("postgresql://", "postgresql+asyncpg://", 1))
+        async with db.transaction() as session:
+            await user_pictures.tidy(session)
+        async with db.transaction() as session:
+            asked = {user.display_name: user_pictures.never_asked(user) for user in await session.scalars(select(User))}
+        await db.engine.dispose()
+        return asked
+
+    assert run().returncode == 0
+    asyncio.run(_run(url, old.format("ann") + "; UPDATE users SET picture_asked_at = now()"))
+    _down(url, "0013")
+    asyncio.run(_run(url, block()[0]))
+    asyncio.run(_run(url, old.format("bob")))
+    after = run()
+    assert after.returncode == 0, after.stderr
+    assert asyncio.run(start()) == {"ann": False, "bob": True}
+    # Once: who comes later is looked for like anybody.
+    asyncio.run(_run(url, old.format("cid")))
+    assert asyncio.run(start()) == {"ann": False, "bob": True, "cid": True}
 
 
 def test_files_of_people_and_the_way_back(migrate: tuple[str, Migrate]) -> None:

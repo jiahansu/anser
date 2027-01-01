@@ -99,6 +99,9 @@ class FakeMicrosoft:
     # Whether the hub may read the profile: None until the person is asked on Microsoft's page, where `answer` is what they say.
     agreed: bool | None = None
     answer: bool = True
+    # What a visit without a page is told where nobody has agreed yet, and what comes back from the page after a no.
+    not_agreed: tuple[str, int] = ("interaction_required", 65001)
+    said_no: tuple[str, int] = ("access_denied", 65004)
     photo: bytes | None = None
     # A picture only the directory has: no sizes to choose from.
     photo_sizes: bool = True
@@ -150,10 +153,10 @@ class FakeMicrosoft:
             self.hints.append(query.get("login_hint"))
             if not self.agreed:
                 if silent:
-                    return refuse("interaction_required", 65001)
+                    return refuse(*self.not_agreed)
                 self.agreed = self.answer
                 if not self.agreed:
-                    return refuse("access_denied", 65004)
+                    return refuse(*self.said_no)
         code = secrets.token_urlsafe(24)
         self._codes[code] = query
         return RedirectResponse(f"{query['redirect_uri']}?{urlencode({'code': code, 'state': query['state']})}", 302)

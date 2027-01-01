@@ -18,7 +18,7 @@ from joserfc.jwk import RSAKey
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock
-from app.api.openid import Provider, SignInFailed, Visitor, b64
+from app.api.openid import Provider, SignInFailed, Visitor, b64, refusal
 from app.models import User, UserIdentity
 from app.services import users
 from app.services.users import MicrosoftClaims
@@ -106,6 +106,11 @@ class Microsoft(Provider):
             guest=self._is_guest(claims),
         )
         return await users.sign_in_microsoft(session, found)
+
+    def wants_consent(self, error: str, description: str) -> bool:
+        """learn.microsoft.com/entra/identity-platform/reference-error-codes. Not every `interaction_required`: a second factor is
+        no reason for a page."""
+        return error == "consent_required" or refusal(error, description) == "interaction_required AADSTS65001"
 
     def known_as(self, identity: UserIdentity) -> str | None:
         return identity.upn or identity.email

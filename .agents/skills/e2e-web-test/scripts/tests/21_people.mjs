@@ -466,7 +466,7 @@ export default {
           await page.goto(`${BASE_URL}/me/profile`);
           const card = main(page).getByRole("region", { name: "大頭照" });
           await loaded(card);
-          await expect(card).toContainText("照片會存在這個平台和它的備份裡。");
+          await expect(card).toContainText("照片會存在這個平台和它的備份裡，登入時會更新，最多每週一次。");
           await card.getByRole("button", { name: "不顯示" }).click();
           await expect(card.locator(".said")).toHaveText("照片已經刪除，現在顯示名字的第一個字。");
           await expect(card.locator("img")).toHaveCount(0);

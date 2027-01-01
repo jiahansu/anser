@@ -148,13 +148,14 @@ async def test_an_invitation_does_not_come_back(world: World, dump: Callable[[],
 
 
 async def test_a_picture_of_a_person_does_not_come_back(world: World, dump: Callable[[], Awaitable[Load]]) -> None:
-    """Hidden after the dump was made, maybe: the dump knows nothing of that."""
-    ann = await world.user()
+    """Hidden after the dump was made, maybe: the dump knows nothing of that. So no sign-in brings one by itself, for nobody."""
+    ann, bob = await world.user(), await world.user("bob")
     asked = await world.do(user_pictures.ask, ann.id)
     assert await world.do(user_pictures.keep, ann.id, "microsoft", b"x", asked)
     await (await dump())()
-    account = await world.reload(ann)
-    assert (account.picture, account.picture_from, account.picture_asked_at) == (None, None, None)
+    for account in (await world.reload(ann), await world.reload(bob)):
+        assert (account.picture, account.picture_from) == (None, None) and account.picture_asked_at
+        assert not user_pictures.never_asked(account)
     async with world.db.transaction() as session:
         assert await session.scalar(select(func.count()).select_from(UserPicture)) == 0
 

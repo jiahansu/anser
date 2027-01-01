@@ -5,7 +5,7 @@
       "microsoft": "Microsoft 365",
       "use": "Use the picture from {way}",
       "drop": "Show none",
-      "kept": "The picture is kept on this platform and in its backups. “Show none” deletes it at once; it leaves the older backups when those are replaced.",
+      "kept": "The picture is kept on this platform and in its backups, and renewed when you sign in, at most once a week. “Show none” deletes it at once, and no sign-in brings it back; it leaves the older backups when those are replaced.",
       "done": "Your new picture is in place.",
       "gone": "The picture is deleted. The first letter of your name stands there now.",
       "refused": "You did not allow the platform to read the picture, so nothing was changed.",

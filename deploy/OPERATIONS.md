@@ -113,7 +113,17 @@ a logo of your own the id of the logo follows: `1a2b3c4-d5e6f7a`.
   joined to it again, by the same proof as the first time; whoever came since asks for an account again. Without a `rollback`, by
   `alembic downgrade 0011` by hand, no account goes, only the ways to sign in by Google.
 - `rollback` over the update that brought people's pictures (1.2.0) follows it too. By `alembic downgrade 0013` by hand only the pictures
-  go; after the next update everybody takes over their own again.
+  go, and with them every "Show none" and every refusal: after the next update the pictures come back by themselves, also to those people.
+  To prevent that, run this after the downgrade and before the next update. The first start of the new version then counts
+  everybody who has no picture as a no; the button on the page of their account stays. `rollback` and `restore` do it by themselves.
+  ```sh
+  ssh <host> docker exec -i anser-db-1 psql -X -v ON_ERROR_STOP=1 -U anser -d anser <<'SQL'
+  INSERT INTO ops_status (name) VALUES ('pictures_refused') ON CONFLICT (name) DO UPDATE SET at = now();
+  SQL
+  ```
+- **From 1.2.0 with `ANSER_PROFILE_PICTURES=true` to 1.2.2 or later:** since 1.2.2 a picture comes by itself after a sign-in, and 1.2.0 did not
+  note who pressed "Show none". Their picture comes back: tell people to press it once more after the update, or run the lines above
+  before it. 1.2.1 notes it.
 - `status` shows the version that runs, the test run that let it through, and the version `rollback` would return to. The host keeps
   the three releases that came last, the running one and the one before it.
 - **An earlier version.** Still on the host: `remote.sh up <id>`; no test is asked for again. No longer there: `git checkout <commit>`,

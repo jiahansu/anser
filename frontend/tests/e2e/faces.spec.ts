@@ -58,7 +58,7 @@ test('a picture comes with a click on the page of the account, and is gone with 
   await mock.set({ profilePictures: true })
   await page.reload()
   await expect(card(page).locator('.avatar')).toHaveAttribute('data-letter', 'L')
-  await expect(card(page)).toContainText('照片會存在這個平台和它的備份裡。')
+  await expect(card(page)).toContainText('照片會存在這個平台和它的備份裡，登入時會更新，最多每週一次。')
   await expect(none(page)).toHaveCount(0)
   await checkScreen(page)
 

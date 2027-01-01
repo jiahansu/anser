@@ -14,6 +14,7 @@ import { IN_TERMINAL } from '../i18n/connect.ts'
 import { list, t, type MessageKey } from '../i18n/index.ts'
 import { duration, fileSize } from '../lib/format.ts'
 import { useDirectory } from '../stores/directory.ts'
+import { useSession } from '../stores/session.ts'
 
 interface Item {
   title: MessageKey
@@ -85,6 +86,8 @@ const GROUPS: (Item & { limits?: true })[] = [
   { title: 'help.groups.more.title', text: 'help.groups.more.text' },
   { title: 'help.groups.end.title', text: 'help.groups.end.text' },
 ]
+/** Where the hub takes them over, and for whoever came a way that has one. */
+const PICTURE: Item = { title: 'help.groups.picture.title', text: 'help.groups.picture.text', to: 'profile' }
 const TROUBLE: Item[] = [
   { title: 'help.trouble.tools.title', text: 'help.trouble.tools.text' },
   { title: 'help.trouble.empty.title', text: 'help.trouble.empty.text' },
@@ -102,6 +105,7 @@ const TROUBLE: Item[] = [
 
 const route = useRoute()
 const directory = useDirectory()
+const session = useSession()
 const root = ref<HTMLElement>()
 const facts = shallowRef<HelpOut | null>(null)
 const failed = ref(false)
@@ -125,6 +129,7 @@ const anyFilm = computed(() => !!films.value && Object.values(films.value).some(
 const limits = computed(() =>
   facts.value ? t('help.groups.files.limits', { size: fileSize(facts.value.file_max_mb * 1024 * 1024), duration: duration(facts.value.file_ttl_hours * 3_600_000) }) : '',
 )
+const groups = computed<(Item & { limits?: true })[]>(() => (session.me?.picture_ways.length ? [...GROUPS, PICTURE] : GROUPS))
 const helpers = computed(() => (directory.agents ?? []).filter((agent) => agent.public).map((agent) => agent.name))
 
 /** The part a link led to, and how far the page was scrolled then. */
@@ -251,7 +256,7 @@ watch(
         <h2 id="groups" tabindex="-1">{{ t('help.groups.heading') }}</h2>
         <IconText keypath="help.groups.where" />
         <ul class="items">
-          <li v-for="item in GROUPS" :key="item.title">
+          <li v-for="item in groups" :key="item.title">
             <h3>{{ t(item.title) }}</h3>
             <IconText :keypath="item.text" />
             <p v-if="item.more">{{ t(item.more) }}</p>

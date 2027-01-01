@@ -837,11 +837,13 @@ DO $$ DECLARE ids text[]; said text; BEGIN
   UPDATE users SET connect_epoch = greatest(connect_epoch, extract(epoch FROM now())::int), connect_from = now();
   DELETE FROM web_sessions;
   DELETE FROM key_links;
-  -- Pictures of people: hidden since, maybe. Whoever wants theirs takes it over again.
+  -- Pictures of people: hidden since, maybe, and the dump does not know it. So no sign-in takes one over by itself; the button does.
   IF to_regclass('user_pictures') IS NOT NULL THEN
     DELETE FROM user_pictures;
-    UPDATE users SET picture = NULL, picture_from = NULL, picture_asked_at = NULL
-      WHERE num_nonnulls(picture, picture_from, picture_asked_at) > 0;
+    UPDATE users SET picture = NULL, picture_from = NULL, picture_asked_at = now();
+  ELSE
+    -- From before there were any: the first start that knows them reads this row (backend/app/services/user_pictures.py).
+    INSERT INTO ops_status (name, at) VALUES ('pictures_refused', now()) ON CONFLICT (name) DO UPDATE SET at = now();
   END IF;
   -- A dump from before private groups: the first start gives its groups their people.
   IF NOT EXISTS (SELECT FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'groups' AND column_name = 'public') THEN RETURN; END IF;

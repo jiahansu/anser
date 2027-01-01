@@ -158,6 +158,19 @@ test('what it says of the private chat holds on every width: with a public agent
   await expect(main(page).locator('.pane-head')).toContainText('只有你和能登入主機的人看得到')
 })
 
+test('about your picture: only where there can be one, with the way to the button', async ({ page, mock }) => {
+  const item = part(page, '群組、群主、暫停和檔案').getByRole('listitem').filter({ has: page.getByRole('heading', { name: '你的大頭照', exact: true }) })
+  await page.goto('/help')
+  await expect(part(page, '群組、群主、暫停和檔案')).toBeVisible()
+  await expect(item).toHaveCount(0)
+  await mock.set({ profilePictures: true })
+  await page.reload()
+  await expect(item).toContainText('不同意也能照常登入')
+  await item.getByRole('link', { name: '打開「個人資料」' }).click()
+  await expect(page).toHaveURL('/me/profile')
+  await expect(main(page).getByRole('region', { name: '大頭照' })).toBeVisible()
+})
+
 test('a sentence is copied as it stands', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/help')
