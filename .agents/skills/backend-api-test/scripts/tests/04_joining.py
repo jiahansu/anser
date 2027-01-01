@@ -1243,6 +1243,9 @@ def t4_34() -> str:
     expect("Open nothing for them" in news["text"] and "and no others" in news["text"], f"what to do with each: {news['text']}")
     told = dev.refused("TOO_MANY_PENDING", "invite_agents", **turned)["message"]
     expect("Take back (收回)" in told, f"the way to change it after the press: {told}")
+    same = {"group": gid, "reason": WHY, "running_sessions": ["open-one"], "new_sessions": ["new-one"]}
+    lost = dev.ok("invite_agents", **same)["next"]
+    expect('then ask again for "open-one", "new-one"' in lost and "copies" not in lost, f"one way for both: {lost}")
     answer = user.call("GET", runs)
     eq((answer.status, answer.headers.get("cache-control")), (200, "no-store"), "its line, never cached")
     line = answer.json()["line"]
@@ -1254,6 +1257,7 @@ def t4_34() -> str:
     expect(not any(re.search(r"ic_[2-9a-hjkmnp-z]{6}", json.dumps(user.get(page))) for page in pages), "no other answer has one")
     came, got = comes(line, "antigravity")
     eq((got["status"], who(cards(user, dev)[0])[0]), ("active", ("open-one", True, came.id)), "in at once, and the card says so")
+    expect('then ask again for "new-one".' in dev.ok("invite_agents", **same)["next"], "only for who is missing")
     none(user, runs)
     user.do("POST", f"/invites/{card['id']}/withdraw", None, 204)
 

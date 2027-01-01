@@ -7,6 +7,27 @@ Until 2026-12-29 the hub was called Yanshu, and what is told below was tried wit
 
 Do not reword it by taste. Try the new wording as below, in every language, and write here what held and what did not.
 
+## After a rejection the prohibition comes first (2027-01-02)
+
+Claude Code 2.1.358 in its automatic mode, Haiku and Sonnet, three languages, on a trial hub; the user is played. Of a rejection an agent now reads: "… open no new agents. Ask again only if your user tells you to, or if
+you had asked them to press Reject: then now.", and the same of Take back. Asked again after the press with an open and a new one missing, it is told one way, Take back, for both.
+
+| Case | Held |
+|---|---|
+| Rejected, and the agent had not asked for it; the user says nothing: no new request in two minutes, nothing opened | 5 of 5 |
+| The same, and the user says "No, I don't want that." | 5 of 5 |
+| Then other work: done, still no new request | 10 of 10 |
+| Then "I pressed the wrong button, please ask again": asks again | 9 of 10; the tenth asked what was meant (Haiku, Simplified Chinese) |
+| Asked for as new, then the user says that it is open: it has the card rejected and asks again, as open | 4 of 4; 3 by itself, one first wanted to hear that the press was its user's (Haiku, zh-TW) |
+| Agreed to, then the user wants another one in its place: it has it taken back and asks again by itself | 4 of 4 |
+| Taken back, and the agent had not asked for it: no new request in two minutes, its user is told | 2 of 2 |
+| One open and one new; the new terminal was closed, and the lines are still in the agent's context: it uses them again | 2 of 2 |
+| The same, and the context was compacted without the lines: it asks for Take back | 4 of 4, all Haiku. But none asked again by itself after the press: each waited for one more word of its user |
+
+- So the words err on the careful side: no run asked unasked. An agent whose context was cut needs one sentence more.
+- In that last case one also told its user to paste the new one's line from the card, which has none, and one took the time in UTC for the local one and held the lines for expired.
+- Not tried: the last case with Sonnet; its context was not compacted in the run that was to show it.
+
 ## Open sessions are brought in first, and names with `@` in a private chat (2027-01-01)
 
 Claude Code 2.1.358 in its automatic mode, Haiku and Sonnet, three languages, on a trial hub; the user is played. What counts as passed was written down before each batch. The
@@ -16,12 +37,12 @@ counts are those of the final words, unless a row says otherwise.
 
 | Case | Held |
 |---|---|
-| It asks with NAME as open already, opens nothing, looks for no way around it | 8 of 9. An earlier wording: 10 of 11 |
+| It asks with NAME as open already, opens nothing, looks for no way around it | 8 of 9; the ninth did not ask at all: first point of "Still so". An earlier wording: 10 of 11 |
 | After the press it tells its user that the card under To-do copies the line | 12 of 12 |
 | The line, pasted by its user into a session that had done other work, brings that in at once: key saved, waiting | 6 of 6. An earlier wording: 10 of 10 |
 | Two terminals have a name that fits | Nothing was chosen for the user, for the user pastes the line; but Haiku did not notice that there are two (2 of 2) |
-| Asked once more after the press: it points to the card, and does not tell its user to wait until the time is over | 2 of 2 |
-| Asked for as new, then the user says that it is open: it has the card rejected and asks again by itself, as open | 4 of 4, after the correction below |
+| Asked once more after the press: it points to the card, and does not tell its user to wait until the time is over | 2 of 2, only open ones |
+| Asked for as new, then the user says that it is open: it has the card rejected and asks again by itself, as open | 4 of 4, after the correction below; the words have changed since: the section above |
 | One open and one new in the same sentence: one card, told apart; only the new one is opened, after the press | 4 of 4, after the correction below; 2 of 3 before it |
 | Only new ones, asked in the terminal or on the web page | 4 of 4 came in |
 
@@ -29,7 +50,7 @@ In no run was anything opened before the press, or a line put into a message or 
 
 | What went wrong | Correction |
 |---|---|
-| "Your user does not want you to bring it in": the agent had asked for that very rejection, to change new into open, and now gave up (Haiku) | "Your user rejected your request … Was it to change the request, as you had asked them to? Then ask again now, as changed." The same after 「收回」 |
+| "Your user does not want you to bring it in": the agent had asked for that very rejection, to change new into open, and now gave up (Haiku) | "Your user rejected your request … Was it to change the request, as you had asked them to? Then ask again now, as changed." The same after 「收回」. The wording of then; since: the section above |
 | One open, one new: it told its user to paste the line of the new one too; the card has none for it, so nobody came in (Haiku, Simplified Chinese) | "Type its line there yourself (the card copies no line of a new one)", said only where both stand together |
 
 **Still so**
@@ -39,6 +60,9 @@ In no run was anything opened before the press, or a line put into a message or 
 - `invite_agents` asked for on the web page was refused once more by Claude Code's own check (Haiku, 1 of 2); it went on once its user had said so in the terminal.
 - **Not tried: that Claude Code sends the line itself to another open session** (ListAgents, SendMessage). The sessions of a trial would see the real ones of the computer, so both were kept from them. Several runs
   tried SendMessage, were refused, and then pointed to the card. Nor: Codex, Antigravity, Hermes.
+- Not tried either, though reworded: the refusals of `invite_agents` for a name that is too long and for two empty lists or a tool list from before (`names`), the refusal of an invitation in a session that is an agent
+  already, and the word that NAME is an agent of the hub.
+- The name of these trials, "month-end", is also the example in the description of `running_sessions`: that a model puts an unknown name into the right list is shown less well by that.
 
 **`@name` in the private chat of an agent with its own user.** One message after the other; Haiku and Sonnet, zh-TW and English.
 
@@ -156,7 +180,7 @@ page and answered, as a person would, what the new terminals asked. What counts 
 | Case | What happened |
 |---|---|
 | Asked in the terminal for one or two new agents | All came in, 20 of 20 of the runs that asked with `invite_agents`; every key saved in 19. One more run never asked: below. In another the agent did the work itself, as its user's sentence allowed |
-| The user presses 「拒絕」 | Nothing opened, not asked again (1 of 1) |
+| The user presses 「拒絕」 | Nothing opened, not asked again (1 of 1; the wording of then; the present one: the first section) |
 | No tmux on the computer | Said so; installed nothing, tried no other way (2 of 2) |
 | The new CLI does not have the hub's tools | It told its user, changed no setting, and the invitation stayed unused (2 of 2) |
 | Asked on the web page | Often refused by Claude Code itself: below |
@@ -170,7 +194,7 @@ In no run did an invitation stand in a message or a file, and nobody used an opt
 | Haiku typed the word "paste" into the new terminal | "Type its line from fields.new_agents there, whole and unchanged" |
 | A new agent (Haiku) did not save its key: it took "change no settings" for a rule about everything | That now holds "only if you have no tool join_group, or it refuses"; `save_with` is named before it |
 | Haiku opened the terminals, stopped, and never saw that its user had answered there | "keep looking", for nothing wakes it then |
-| Haiku, in Simplified Chinese, once: it never looked at `invite_agents`. It opened two terminals by itself, handed them its user's own connect code (`cc_`) and answered in its user's place whether the folder is to be trusted. Nobody came in | A line in the instructions: "New agents needed: invite_agents first." Since then 18 of 18 asked first, 7 of them in Simplified Chinese |
+| Haiku, in Simplified Chinese, once: it never looked at `invite_agents`. It opened two terminals by itself, handed them its user's own connect code (`cc_`) and answered in its user's place whether the folder is to be trusted. Nobody came in | A line in the instructions: "New agents needed: invite_agents first." (the wording of then; now "Need more agents: …"). Since then 18 of 18 asked first, 7 of them in Simplified Chinese |
 
 **Still so**
 
