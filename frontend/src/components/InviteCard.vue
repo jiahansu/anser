@@ -52,7 +52,7 @@ const end = computed(() => {
       <template v-for="{ running, all } in parts" :key="`${running}`">
         <div class="tiny muted">{{ running ? t('todo.invites.running') : t('todo.invites.new') }}</div>
         <ul :aria-label="running ? t('todo.invites.running') : t('todo.invites.new')" :class="{ rows: running && agreed && !over }">
-          <li v-for="one in all" :key="one.id">
+          <li v-for="one in all" :key="one.id" :class="{ 'has-acts': running && agreed && !over && !one.agent_id }">
             <strong class="wrap">{{ one.name }}</strong>
             <span v-if="agreed && one.agent_id" class="small came"><AppIcon name="check" :size="16" />{{ t('todo.invites.came') }}</span>
             <InviteLine v-else-if="running && agreed && !over" :id="one.id" :invite="invite.id" :name="one.name" />
@@ -111,15 +111,17 @@ const end = computed(() => {
   padding: 0.625rem 0.75rem;
   border-left: 3px solid var(--line);
 }
-.said-by ul {
+.said-by ul:not(.rows) {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1rem;
+}
+.said-by ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.said-by li {
+.said-by li:not(.has-acts) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -129,13 +131,7 @@ const end = computed(() => {
   margin-top: 0.375rem;
 }
 .said-by .rows {
-  flex-direction: column;
-  flex-wrap: nowrap;
-  gap: 0.5rem;
-}
-.rows li {
-  justify-content: space-between;
-  gap: 0.25rem 0.75rem;
+  row-gap: 0.5rem;
 }
 .came {
   display: inline-flex;
