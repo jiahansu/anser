@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { announced, API, atRest, bubble, choose, colleague, composer, deaf, dialog, expect, info, list, main, offered, openInfo, test, updated } from './app.ts'
+import { announced, API, atRest, bubble, choose, colleague, composer, deaf, dialog, expect, info, list, main, offered, openClipboard, openInfo, test, updated } from './app.ts'
 
 const text = (page: Parameters<typeof composer>[0]) => composer(page).getByLabel('訊息內容')
 const tabIcons = (page: Parameters<typeof composer>[0]) => page.locator('link[rel=icon]').evaluateAll((links) => links.map((link) => link.getAttribute('href')))
@@ -627,8 +627,8 @@ test('a name is not called taken by the group that was just made or renamed with
   await expect(pane.getByLabel('群組名稱')).toHaveCount(0)
 })
 
-test('group info: id, lead, kick, pause and resume', async ({ page, context, narrow, mock }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+test('group info: id, lead, kick, pause and resume', async ({ page, context, browserName, narrow, mock }) => {
+  await openClipboard(context, browserName)
   await page.goto(`/g/${API}`)
   const pane = await openInfo(page, narrow)
   await pane.getByRole('button', { name: '複製群組 ID' }).click()

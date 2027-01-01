@@ -5,7 +5,7 @@ if (process.argv.includes('test')) beforeBrowsers(isWhole(process.argv.slice(pro
 
 const port = Number(process.env.E2E_PORT ?? 4731)
 
-/** `E2E_BROWSER=webkit`: Safari's engine, for the specs written for both: group-picture and heic. */
+/** `E2E_BROWSER=webkit`: Safari's engine, for the specs written for both: group-picture, heic, chat and mentions. */
 const webkit = process.env.E2E_BROWSER === 'webkit'
 
 /** Every flow runs at every width; the build under test is the production one, with the mock behind it. The specs are
