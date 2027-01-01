@@ -3,7 +3,7 @@ import type { Browser, Page } from '@playwright/test'
 import { API, bubble, composer, expect, list, main, type Mock, test } from './app.ts'
 import { called, CALL } from './screens/mentions.ts'
 
-const field = (page: Page) => main(page).getByRole('textbox', { name: '訊息內容', exact: true })
+const field = (page: Page) => main(page).getByLabel('訊息內容', { exact: true })
 const names = (page: Page) => page.getByRole('listbox', { name: '可以提到的 agent 和使用者' })
 const option = (page: Page, name: string | RegExp) => names(page).getByRole('option', { name })
 const chosen = (page: Page) => names(page).getByRole('option', { selected: true })
@@ -113,7 +113,7 @@ test('a press picks; whose name is deleted again is not called; the list leaves 
 })
 
 test('marks in a name are letters, and copied it is plain text', async ({ page, mock }) => {
-  await called(mock)
+  await called(mock, 'codex *beta* `2`')
   await page.goto(`/g/${API}`)
   const mine = bubble(page, CALL)
   await expect(mine.locator('mark.name')).toHaveText('@lin')

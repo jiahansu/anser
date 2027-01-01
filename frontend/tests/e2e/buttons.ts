@@ -4,7 +4,7 @@
 export function uneven(): string[] {
   const found = new Set<string>()
   /** What a button is measured against: a card, a dialog, a part of a pane. */
-  const SCOPE = '.card, .program, .announcement, .dialog-foot, .dialog-body, .facts, .foot, .foot > .column, .members, .entries, .bubble, .box, .code-box, .note, .thread, .pane-body, .pane, .reply, .files > li'
+  const SCOPE = '.card, .program, .announcement, .dialog-foot, .dialog-body, .facts, .foot, .foot > .column, .members, .people, .entries, .bubble, .box, .code-box, .note, .thread, .pane-body, .pane, .reply, .files > li'
   /** Looks of their own, listed in frontend/AGENTS.md, "Buttons". */
   const OWN_LOOK = '.btn, .link-btn, .entry, .option, .original, .send, .still, .picture, .screen, .in-place, .dress, .line-btn'
   const near = (a: number, b: number) => Math.abs(a - b) <= 1
@@ -108,9 +108,10 @@ export function uneven(): string[] {
           continue
         }
         if (beside.every(({ node }) => text(node).closest('a:not(.entry, .who)'))) found.add(`only a link beside ${line.map(name).join(', ')}`)
-        // Before a "⋯" they are a column of that list; it is no part of it.
-        const column = place.closest('ul:has(> li > .more)') ?? scope
-        columns.set(column, [...(columns.get(column) ?? []), ...line.filter((el) => !el.matches('.more > .btn'))])
+        // Before a "⋯" they are a column of that list; it is no part of it. Of icons side by side the last one is in the column.
+        const column = place.closest('ul:has(> li > .more, > li > .does > .more)') ?? scope
+        const own = line.every(icon) ? [line.reduce((a, b) => (at(a).right > at(b).right ? a : b))] : line.filter((el) => !el.matches('.more > .btn'))
+        columns.set(column, [...(columns.get(column) ?? []), ...own])
         continue
       }
       // Nothing but buttons on this line: equal shares, and the whole width; icons stay squares, at the right, and so does a "⋯".

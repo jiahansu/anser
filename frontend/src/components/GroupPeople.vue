@@ -191,15 +191,17 @@ async function uninvite(one: InvitationOut): Promise<void> {
           <AppAvatar :user="row.user ?? row.invited!.email" :size="44" />
           <div v-if="row.user" class="grow wrap">
             <span class="name"><strong>{{ row.user.name }}{{ row.user.id === session.me?.id ? t('common.youSuffix') : '' }}</strong><span v-if="isOwner(group, row.user.id)" class="tag">{{ t('people.owner') }}</span></span>
-            <div class="small muted clip" :title="row.user.email">{{ row.user.email }}</div>
+            <div class="small muted clip mail" :title="row.user.email">{{ row.user.email }}</div>
           </div>
           <div v-else class="grow wrap">
             <!-- A long one breaks before its "@". -->
             <strong><template v-for="(half, i) in row.invited!.email.split(/(?=@)/)" :key="i"><wbr v-if="i" />{{ half }}</template></strong>
             <div class="small muted">{{ t('common.state.notUsing') }}</div>
           </div>
-          <ChatButton v-if="row.user && row.writable" :person="row.user" />
-          <MoreMenu v-if="mine && row.user && !isOwner(group, row.user.id)" :label="t('common.action.more', { name: row.user.name })" :items="actions(row.user)" />
+          <div v-if="row.user && (row.writable || (mine && !isOwner(group, row.user.id)))" class="does">
+            <ChatButton v-if="row.writable" :person="row.user" />
+            <MoreMenu v-if="mine && !isOwner(group, row.user.id)" :label="t('common.action.more', { name: row.user.name })" :items="actions(row.user)" />
+          </div>
           <MoreMenu
             v-else-if="mine && row.invited"
             :label="t('common.action.more', { name: row.invited.email })"
@@ -272,20 +274,38 @@ h3 {
   order: 0;
   flex-basis: 0;
 }
-.people .row:has(> .btn) {
+/* Where the longest word of a name has no room beside them, they stand below it, over the whole width. */
+.people .row:has(> .does) {
+  flex-wrap: wrap;
   column-gap: 0.5rem;
+}
+.people .row:has(> .does) > .grow {
+  flex: 9999 1 min-content;
+  overflow-wrap: break-word;
+}
+.does {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.does:has(> .btn) {
+  flex: 1 0 auto;
+}
+.does > .btn {
+  flex: 1;
+}
+/* An address is cut, it makes nothing wider. */
+.mail {
+  width: 0;
+  min-width: 100%;
 }
 .people .row > .avatar {
   margin-right: 0.25rem;
 }
-/* Large text: the button under the person, as wide as what is left. */
-@container pane (width < 15rem) {
-  .people .row:has(> .btn) {
-    flex-wrap: wrap;
-  }
-  .people .row > .btn {
-    flex: 1 0 100%;
-  }
+/* All names begin at one line. */
+.people .row:has(> .does) > .avatar {
+  margin-right: 0.5rem;
 }
 .name {
   display: flex;

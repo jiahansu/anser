@@ -15,8 +15,8 @@ export async function colleagues(mock: Mock, inside: string[] = []): Promise<voi
   for (const name of inside) await mock.do('invite', await lin(mock), API, `${name}@example.com`)
 }
 /** The same with a first sign-in behind them: whoever can be written to in private. */
-export async function writing(mock: Mock): Promise<void> {
-  await colleagues(mock)
+export async function writing(mock: Mock, inside: string[] = []): Promise<void> {
+  await colleagues(mock, inside)
   for (const name of ['wu', 'tsai', 'hsu', 'liu', 'huang', 'kuo']) await mock.do('signIn', `${name}@example.com`)
 }
 /** A private chat between lin and hsu, the end of it unread by lin; what lin wrote is read by hsu. */
@@ -165,19 +165,23 @@ export const screens: Screen[] = [
     await mock.do('removePerson', owner!.id, API, chen!.id)
     await expect(main(page).getByText(tr('group.unsent'))).toBeVisible()
   } },
-  { name: 'people-list', path: '/people', before: writing },
-  { name: 'people-list-none', path: '/people', before: writing, after: async (page) => {
+  { name: 'people-list', path: '/people', before: (mock) => writing(mock) },
+  { name: 'people-list-none', path: '/people', before: (mock) => writing(mock), after: async (page) => {
     await list(page).getByRole('searchbox').fill('zz')
     await expect(list(page).getByText(tr('person.list.none'))).toBeVisible()
   } },
   { name: 'person', path: chat, before: async (mock) => void (await lunch(mock)) },
-  { name: 'person-empty', path: chat, before: writing },
+  { name: 'person-empty', path: chat, before: (mock) => writing(mock) },
   { name: 'person-disabled', path: chat, before: async (mock) => {
     const { me, hsu } = await lunch(mock)
     await mock.do('decideUser', me, hsu, 'disable')
   } },
   { name: 'chats-people', path: '/chats', before: async (mock) => void (await lunch(mock)) },
-  { name: 'chats-search-people', path: '/chats', before: writing, after: async (page) => {
+  { name: 'chats-people-twins', path: '/chats', typed: ['明天換我報告。'], before: async (mock) => {
+    const { me } = await lunch(mock)
+    await mock.do('sendToPerson', (await mock.do<'addUser', { id: string }>('addUser', 'hsu@example.org', 'hsu', 'active')).id, me, '明天換我報告。')
+  } },
+  { name: 'chats-search-people', path: '/chats', before: (mock) => writing(mock), after: async (page) => {
     await list(page).getByRole('searchbox').fill('hs')
     await expect(list(page).getByRole('link', { name: /hsu/ })).toBeVisible()
   } },

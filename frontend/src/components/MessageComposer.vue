@@ -148,8 +148,10 @@ watch(
   },
   { flush: 'sync' },
 )
-/** What a screen reader has to know of the list while the focus stays in the box. */
-const listed = computed(() => (props.group ? { 'aria-autocomplete': 'list' as const, ...(names.value?.size ? { 'aria-controls': namesId, 'aria-activedescendant': names.value.activeId } : {}) } : {}))
+/** While the list is open the box is one that chooses from it, though the focus stays where one types. */
+const listed = computed(() =>
+  names.value?.size ? { role: 'combobox', 'aria-autocomplete': 'list' as const, 'aria-expanded': true, 'aria-controls': namesId, 'aria-activedescendant': names.value.activeId } : {},
+)
 /** With the list open these keys are its own. */
 function forNames(event: KeyboardEvent): boolean {
   if (!asked.value || !names.value?.size || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return false

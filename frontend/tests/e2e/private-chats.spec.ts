@@ -1,7 +1,7 @@
 /** People who write to each other in private: where one finds them, the chat, who sees it; and the dialog after an update. */
 import type { Browser, Page } from '@playwright/test'
 import { VERSIONS } from '../../src/lib/versions.ts'
-import { API, bubble, composer, dialog, expect, info, list, main, type Mock, opened, settled, test } from './app.ts'
+import { API, bubble, composer, dialog, expect, info, list, main, messageMenu, type Mock, opened, settled, test } from './app.ts'
 import { lunch, people, writing } from './screens/people.ts'
 
 const rail = (page: Page) => page.getByRole('navigation', { name: '主選單' })
@@ -66,11 +66,10 @@ test('the chat is for the two alone: by its address nobody else gets in', async 
   await expect(main(page).getByRole('alert')).toContainText('找不到這個帳號。')
 })
 
-test('an answer, a file and a search lead back into it', async ({ page, mock }) => {
+test('an answer, a file and a search lead back into it', async ({ page, mock, phone }) => {
   const { hsu } = await lunch(mock)
   await page.goto(`/p/${hsu}`)
-  await bubble(page, '好，我先看一遍。').hover()
-  await bubble(page, '好，我先看一遍。').getByRole('button', { name: /^回覆/ }).first().click()
+  await (await messageMenu(page, bubble(page, '好，我先看一遍。'), phone)).getByRole('menuitem', { name: '回覆', exact: true }).click()
   await main(page).locator('input[type=file]').first().setInputFiles({ name: 'demo.md', mimeType: 'text/markdown', buffer: Buffer.from('# demo') })
   await field(page).fill('這是最新版。')
   await composer(page).getByRole('button', { name: '傳送' }).click()
@@ -148,10 +147,10 @@ test('what is new waits for no reader: nothing below it is read, and it comes ag
 
 test('Escape closes the dialog on top alone', async ({ page, mock }) => {
   await mock.do('setNewsSeen', 'lin@example.com', '1.0.0')
-  await page.goto(`/g/${API}`)
+  await page.goto(`/g/${API}/info`)
   await opened(page, '更新內容')
   // As a draft that was kept opens it by itself.
-  await main(page).getByRole('button', { name: /公告/ }).first().evaluate((button: HTMLElement) => button.click())
+  await info(page).getByRole('button', { name: '寫公告' }).evaluate((button: HTMLElement) => button.click())
   await expect(page.locator('ion-modal.show-modal')).toHaveCount(2)
   await page.waitForTimeout(400)
   await page.keyboard.press('Escape')

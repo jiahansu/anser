@@ -277,11 +277,14 @@ async def test_the_first_administrator_is_nobody_unproven(
     await world.do(users.seed_admin)
     stranger = await come(world, UNSURE["google"])
     token = await world.do(web_sessions.create, stranger.id)
+    await world.do(users.see_news, stranger.id, "1.3.0")
     monkeypatch.setattr(settings, "admin_email", ANN)
     for _ in range(2):
         await world.do(users.seed_admin)
         now = await world.reload(stranger)
         assert (now.status, now.is_admin, now.last_login_at, now.display_name) == ("active", True, None, "ann")
+        # What the stranger has seen, the right one has not.
+        assert now.news_seen is None
     assert await world.do(web_sessions.find_user, token) is None and await ways(world, stranger) == ()
     async with refused(Code.ADDRESS_NOT_PROVEN):
         await come(world, UNSURE["google"])

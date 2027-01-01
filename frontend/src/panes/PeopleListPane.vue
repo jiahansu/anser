@@ -83,6 +83,7 @@ h1 {
 /* The one thing to do with a row: a press anywhere on it does it. */
 .entry {
   position: relative;
+  padding-right: 0.5rem;
 }
 .entry > .btn::after {
   content: '';
