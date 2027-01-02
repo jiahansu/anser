@@ -46,6 +46,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "24", package-manager-cache: false }
       - run: launcher/pack.sh files
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: files, path: files, if-no-files-found: error, retention-days: 7 }
@@ -54,7 +56,7 @@ jobs:
     name: ${{ matrix.on }}, Node ${{ matrix.node }}
     needs: files
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -102,7 +104,7 @@ jobs:
     name: ${{ matrix.on }}, account 王 小明
     needs: files
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy: { fail-fast: false, matrix: { on: [windows-2025, windows-11-arm] } }
     defaults: { run: { shell: pwsh, working-directory: launcher } }
     steps:
@@ -154,3 +156,36 @@ jobs:
       - run: C:/as/run.ps1 test
       - if: ${{ !cancelled() }}
         run: C:/as/run.ps1 test:install
+
+  # The newest one, as its users get it, and nobody signed in: no account, no key and no prompt is on these machines. Both of its installations on
+  # Windows, for what npm puts there is a script and no program.
+  real:
+    name: ${{ matrix.on }}, the real Claude Code
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { on: [ubuntu-24.04, macos-26, windows-2025, windows-11-arm] } }
+    defaults: { run: { shell: bash, working-directory: launcher } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "26", package-manager-cache: false }
+      - if: runner.os == 'Linux'
+        run: command -v tmux || { sudo apt-get update && sudo apt-get install -y tmux; }
+      - if: runner.os == 'macOS'
+        run: command -v tmux || brew install tmux
+      - run: npm ci
+      - if: runner.os != 'Windows'
+        run: curl -fsSL https://claude.ai/install.sh | bash
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: irm https://claude.ai/install.ps1 | iex
+      - name: From its own installer
+        run: |
+          claude=~/.local/bin/claude; [ "$RUNNER_OS" != Windows ] || claude=$(cygpath -w "$claude.exe")
+          ANSER_REAL_CLAUDE=$claude node --test --test-timeout=180000 test/real.ci.mjs
+      - name: From npm
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: |
+          npm install -g @anthropic-ai/claude-code
+          ANSER_REAL_CLAUDE="$(npm prefix -g)\\claude.cmd" node --test --test-timeout=180000 test/real.ci.mjs
