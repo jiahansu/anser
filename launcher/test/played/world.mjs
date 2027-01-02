@@ -57,6 +57,11 @@ export class World {
   /** A folder for the PATH with `claude` in it: the played one, and never the one of this computer. */
   bin() {
     const folder = this.project('bin')
+    if (process.platform === 'win32') {
+      writeFileSync(join(folder, 'claude.cmd'), `@"${process.execPath}" "${this.program}" %*\r\n`)
+      for (const name of ['codex', 'agy']) writeFileSync(join(folder, `${name}.cmd`), '@echo 1.2.3\r\n')
+      return folder
+    }
     copyFileSync(this.program, join(folder, 'claude'))
     chmodSync(join(folder, 'claude'), 0o755)
     for (const name of ['codex', 'agy']) writeFileSync(join(folder, name), '#!/bin/sh\necho 1.2.3\n', { mode: 0o755 })

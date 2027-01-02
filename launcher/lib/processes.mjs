@@ -15,7 +15,10 @@ const TOLERANCE_MS = 2000
  * @returns {Promise<{code: number | null, out: string, err: string}>} never rejects: null is "did not run or not in time" */
 export const ask = (program, args, { timeout = 10_000, env, cwd } = {}) =>
   new Promise((resolve) => {
-    execFile(program, args, { timeout, env, cwd, windowsHide: true, maxBuffer: 16 * 1024 * 1024, killSignal: 'SIGKILL' }, (error, out, err) => {
+    // What npm installs on Windows is a script, which only the shell there can start; words that it could take for its own are not given to it.
+    const shell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(program)
+    if (shell && !args.every((one) => /^[\w-]+$/.test(one))) return resolve({ code: null, out: '', err: '' })
+    execFile(shell ? `"${program}"` : program, args, { timeout, env, cwd, shell, windowsHide: true, maxBuffer: 16 * 1024 * 1024, killSignal: 'SIGKILL' }, (error, out, err) => {
       const code = error ? (typeof error.code === 'number' ? error.code : null) : 0
       resolve({ code, out: String(out), err: String(err) })
     })

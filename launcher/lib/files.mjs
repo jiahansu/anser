@@ -17,11 +17,18 @@ export function writeText(path, text) {
   } finally {
     closeSync(file)
   }
-  try {
-    renameSync(beside, path)
-  } catch (error) {
-    rmSync(beside, { force: true })
-    throw error
+  for (let round = 1; ; round += 1) {
+    try {
+      return renameSync(beside, path)
+    } catch (error) {
+      // On Windows a file that somebody reads at this moment, a scanner for one, cannot be replaced.
+      if (process.platform === 'win32' && round < 20 && ['EPERM', 'EACCES', 'EBUSY'].includes(code(error) ?? '')) {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
+        continue
+      }
+      rmSync(beside, { force: true })
+      throw error
+    }
   }
 }
 
