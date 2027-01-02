@@ -132,6 +132,17 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
   ['PATCH', /^\/admin\/standing-agents\/([^/]+)$/, admin(({ world, me, id, body }) => world.updateStanding(me.id, id, body))],
   ['POST', /^\/admin\/standing-agents\/([^/]+)\/rotate-key$/, admin(({ world, me, id }) => ({ agent_key: world.rotateKey(me.id, id) }))],
 
+  ['GET', /^\/launchers$/, ({ world, me }) => ({ items: world.launchers.list(me.id), next: null })],
+  ['PATCH', /^\/launchers\/([^/]+)$/, ({ world, me, id, body }) => world.launchers.rename(me.id, id, text(body.name))],
+  ['DELETE', /^\/launchers\/([^/]+)$/, ({ world, me, id, query }) => world.launchers.revoke(me.id, id, query.get('close') === 'true')],
+  ['POST', /^\/launchers\/([^/]+)\/approve$/, ({ world, me, id, body }) => world.launchers.approve(me.id, id, text(body.code))],
+  ['POST', /^\/launchers\/([^/]+)\/reject$/, ({ world, me, id }) => world.launchers.reject(me.id, id)],
+  ['POST', /^\/launchers\/([^/]+)\/restore$/, ({ world, me, id, body }) => world.launchers.restore(me.id, id, body.agent_ids as string[])],
+  ['POST', /^\/launchers\/([^/]+)\/take-back$/, ({ world, me, id }) => world.launchers.takeBack(me.id, id)],
+  ['POST', /^\/launchers\/([^/]+)\/start$/, ({ world, me, id, body }) => world.launchers.start(me.id, id, body)],
+  ['POST', /^\/launchers\/([^/]+)\/dismiss$/, ({ world, me, id, body }) => world.launchers.dismiss(me.id, id, body.agent_ids as string[])],
+  ['POST', /^\/runs\/([^/]+)\/stop$/, ({ world, me, id }) => world.launchers.stop(me.id, id)],
+
   ['GET', /^\/chats$/, ({ world, me }) => world.chats(me.id)],
   ['GET', /^\/todo$/, ({ world, me }) => world.todo(me.id)],
   ['GET', /^\/joins$/, ({ world, me }) => ({ items: world.todo(me.id).joins, next: null })],

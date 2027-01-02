@@ -3,15 +3,18 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { I18nT } from 'vue-i18n'
 import { ApiError, errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
-import type { GroupDetail, GroupOut, InviteOut, JoinOut, QuestionOut, UserOut } from '../api/types.ts'
+import type { CutOffOut, GroupDetail, GroupOut, InviteOut, JoinOut, PairingOut, QuestionOut, UserOut } from '../api/types.ts'
 import ActionRow from '../components/ActionRow.ts'
 import AppAvatar from '../components/AppAvatar.vue'
 import AppIcon from '../components/AppIcon.vue'
+import CodeBox from '../components/CodeBox.vue'
+import CutOffCard from '../components/CutOffCard.vue'
 import FaceText from '../components/FaceText.vue'
 import FailedNote from '../components/FailedNote.vue'
 import InviteCard from '../components/InviteCard.vue'
 import KickDialog, { type KickTarget } from '../components/KickDialog.vue'
 import OnlineStatus from '../components/OnlineStatus.vue'
+import PairingCard from '../components/PairingCard.vue'
 import PaneHeader from '../components/PaneHeader.vue'
 import PublicBadge from '../components/PublicBadge.vue'
 import QuestionCard from '../components/QuestionCard.vue'
@@ -33,7 +36,7 @@ const now = useNow()
 const todo = computed(() => chats.todo)
 const loadError = ref('')
 /** Result line per section, kept after its item is gone. */
-const said = reactive({ joins: '', invites: '', questions: '', users: '', groups: '', offline: '' })
+const said = reactive({ joins: '', invites: '', questions: '', users: '', groups: '', offline: '', cut: '' })
 /** The group that a result line names: the line goes with it. */
 const told = new Map<keyof typeof said, string | undefined>()
 /** The result line is about a rejected new agent, which only a holder of the connect code can have sent. */
@@ -117,6 +120,7 @@ function reject(join: JoinOut): Promise<void> {
 }
 async function understood(id: string, of: 'joins' | 'invites' = 'joins'): Promise<void> {
   rejected.delete(id)
+  turnedAway.delete(id)
   over.delete(id)
   await nextTick()
   ;(document.getElementById(`t-${of}`) ?? document.querySelector<HTMLElement>('.main .pane-head h2'))?.focus()
@@ -125,6 +129,37 @@ async function understood(id: string, of: 'joins' | 'invites' = 'joins'): Promis
 const times = (join: JoinOut) => t('todo.joins.times', { since: duration(now.value.getTime() - Date.parse(join.requested_at)), left: duration(Date.parse(join.expires_at) - now.value.getTime()) })
 /** Another network than the browser's is a warning; an unknown one is not. */
 const elsewhere = (join: JoinOut) => join.same_network === false
+
+/* --- computers --- */
+
+/** As with an agent: a wrong tap rejects, and that stays until it is read. */
+const turnedAway = reactive(new Map<string, { pairing: PairingOut; code: string }>())
+async function tapPairing(pairing: PairingOut, code: string): Promise<void> {
+  let wrong = false
+  const approve = () =>
+    api.approveLauncher(pairing.id, code).catch((reason: unknown) => {
+      if (!(reason instanceof ApiError) || reason.code !== 'WRONG_CODE') throw reason
+      wrong = true
+      turnedAway.set(pairing.id, { pairing, code })
+    })
+  await act('joins', pairing.id, approve, () => (wrong ? '' : t('computer.pair.done', { name: pairing.computer })))
+  if (wrong) document.getElementById(`rejected-${pairing.id}`)?.focus()
+}
+const turnAway = (pairing: PairingOut) => act('joins', pairing.id, () => api.rejectLauncher(pairing.id), t('computer.pair.rejected', { name: pairing.computer }))
+const onCut = (cut: CutOffOut, run: () => Promise<unknown>) => act('cut', cut.launcher.id, run, '')
+watch(
+  () => todo.value?.cut_off,
+  (now, before) => {
+    // Said only when they came back, not when the user let them go.
+    for (const was of before ?? []) if (!let_go.delete(was.launcher.id) && !now?.some(({ launcher }) => launcher.id === was.launcher.id)) said.cut = t('computer.cut.allBack', { computer: was.launcher.name })
+    if (now?.length) said.cut = ''
+  },
+)
+const let_go = new Set<string>()
+function letGo(cut: CutOffOut, ids: string[]): Promise<void> {
+  let_go.add(cut.launcher.id)
+  return onCut(cut, () => api.letGo(cut.launcher.id, ids))
+}
 
 /* --- an agent that wants to bring in others --- */
 
@@ -295,7 +330,7 @@ async function settle(done: string): Promise<void> {
 }
 
 const groupItems = computed(() => (todo.value ? todo.value.paused_groups.length + leadItems.value.length : 0))
-const nothing = computed(() => todo.value && !chats.count && !todo.value.invites.length && !over.size && !kept.size && !rejected.size && !Object.values(said).some(Boolean))
+const nothing = computed(() => todo.value && !chats.count && !todo.value.invites.length && !over.size && !kept.size && !rejected.size && !turnedAway.size && !Object.values(said).some(Boolean))
 </script>
 
 <template>
@@ -308,7 +343,7 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
       <template v-if="todo">
         <p v-if="nothing" class="card">{{ t('todo.nothing') }}</p>
 
-        <section v-if="todo.joins.length || asking.length || rejected.size || said.joins" class="card" aria-labelledby="t-joins">
+        <section v-if="todo.joins.length || todo.launchers.length || asking.length || rejected.size || turnedAway.size || said.joins" class="card" aria-labelledby="t-joins">
           <h3 id="t-joins" tabindex="-1">{{ t('todo.joins.title') }}</h3>
           <div v-for="[id, { join, code }] in rejected" :id="`rejected-${id}`" :key="`r:${id}`" class="stack item" tabindex="-1" role="alert">
             <div class="row">
@@ -367,22 +402,34 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
                 </I18nT>
               </li>
             </ul>
-            <!-- The names of the three buttons are the codes themselves; the group says whose they are and what a tap does. -->
-            <div class="code-box" role="group" :aria-labelledby="`ask-${join.id}`" :aria-describedby="`rule-${join.id}`">
-              <p :id="`ask-${join.id}`" class="ask">{{ ask(join) }}</p>
-              <ActionRow>
-                <button v-for="code in join.codes" :key="code" type="button" class="btn code" :disabled="busy.has(join.id)" @click="tap(join, code)">
-                  <span class="join-code">{{ code }}</span>
-                </button>
-              </ActionRow>
-              <p :id="`rule-${join.id}`" class="small">{{ t('todo.joins.rule') }}</p>
-            </div>
+            <CodeBox :ask="ask(join)" :codes="join.codes" :busy="busy.has(join.id)" @tap="(code) => tap(join, code)" />
             <div class="act decline">
               <button type="button" class="btn" :disabled="busy.has(join.id)" :aria-label="t('todo.joins.rejectAria', { name: join.agent.name })" @click="reject(join)">{{ t('common.action.reject') }}</button>
               <span class="small muted">{{ t('todo.joins.rejectHint') }}</span>
             </div>
             <p v-if="failed.get(join.id)" class="error small" role="alert">{{ failed.get(join.id) }}</p>
           </div>
+          <div v-for="[id, { pairing, code }] in turnedAway" :id="`rejected-${id}`" :key="`w:${id}`" class="stack item" tabindex="-1" role="alert">
+            <I18nT keypath="computer.pair.wrong" tag="p" class="note" scope="global">
+              <template #strong><strong>{{ t('todo.wrongCode.strong') }}</strong></template>
+              <template #code><span class="tapped">{{ code }}</span></template>
+              <template #name>{{ pairing.computer }}</template>
+            </I18nT>
+            <p class="small">{{ t('computer.pair.again') }}</p>
+            <button type="button" class="btn" @click="understood(id)">{{ t('common.action.gotIt') }}</button>
+          </div>
+          <PairingCard
+            v-for="pairing in todo.launchers"
+            :id="`item-${pairing.id}`"
+            :key="pairing.id"
+            class="item"
+            data-kind="launchers"
+            :pairing="pairing"
+            :busy="busy.has(pairing.id)"
+            :error="failed.get(pairing.id)"
+            @tap="(code) => tapPairing(pairing, code)"
+            @reject="turnAway(pairing)"
+          />
           <InviteCard
             v-for="invite in asking"
             :id="`item-${invite.id}`"
@@ -399,6 +446,24 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
           <I18nT v-if="said.joins && strangerRejected" keypath="todo.joins.stranger" tag="p" class="small" scope="global">
             <template #link><RouterLink :to="TO_CODE" class="link-btn inline">{{ t('todo.joins.strangerLink') }}</RouterLink></template>
           </I18nT>
+        </section>
+
+        <section v-if="todo.cut_off.length || said.cut" class="card" aria-labelledby="t-cut">
+          <h3 id="t-cut" tabindex="-1">{{ t('computer.cut.title') }}</h3>
+          <CutOffCard
+            v-for="cut in todo.cut_off"
+            :id="`item-${cut.launcher.id}`"
+            :key="cut.launcher.id"
+            class="item"
+            data-kind="cut_off"
+            :cut="cut"
+            :busy="busy.has(cut.launcher.id)"
+            :error="failed.get(cut.launcher.id)"
+            @restore="(ids) => onCut(cut, () => api.restoreAgents(cut.launcher.id, ids))"
+            @let-go="(ids) => letGo(cut, ids)"
+            @take-back="onCut(cut, () => api.takeBackRuns(cut.launcher.id))"
+          />
+          <p role="status" class="muted said">{{ said.cut }}</p>
         </section>
 
         <section v-if="coming.length || over.size || said.invites" class="card" aria-labelledby="t-invites">
@@ -562,33 +627,6 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
 .item + .item {
   padding-top: 0.875rem;
   border-top: 1px solid var(--line);
-}
-.code-box {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-  padding: 0.75rem;
-  border-radius: 10px;
-  background: var(--gold-tint);
-}
-.ask {
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-.code {
-  container-type: inline-size;
-  /* What it asks for beside the other two. */
-  contain-intrinsic-inline-size: 9rem;
-  min-height: 3.5rem;
-  padding: 0.25rem;
-  border: 2px solid var(--navy);
-}
-.join-code {
-  /* On one line even at 200% text on a phone: it is there to be compared. */
-  font-size: min(1.625rem, 17cqi);
-  white-space: nowrap;
-  line-height: 1.3;
-  letter-spacing: 0.05em;
 }
 .tapped {
   font-weight: 700;

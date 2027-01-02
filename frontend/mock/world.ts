@@ -12,6 +12,7 @@ import { said } from '../src/lib/mentions.ts'
 import { sought } from '../src/lib/sought.ts'
 import { isLater, VERSIONS } from '../src/lib/versions.ts'
 import { backupOut, backupWarnings, generation, installed, period, refusedField, run, type Backup } from './backup.ts'
+import { Launchers } from './launchers.ts'
 import { HILLS, person as painted, png, QUARTERS } from './picture.ts'
 import type {
   AdminWarning,
@@ -421,6 +422,7 @@ function playable(bytes: Buffer): Playable | null {
 const SEEN: Record<Presence, number> = { listening: 0, idle: 5, offline: 45 }
 
 export class World {
+  readonly launchers = new Launchers(this)
   users: UserOut[] = []
   sessions = new Map<string, string>()
   groups: Group[] = []
@@ -1070,7 +1072,7 @@ export class World {
       joins: this.joins.filter((join) => join.user === me && (!join.group || this.sees(this.group(join.group), me))).map(this.joinOut),
       invites: this.invites.filter((invite) => invite.user === me && this.#open(invite)).map(this.#inviteOut),
       questions: this.questions.filter((question) => question.status === 'open' && this.#askedMe(question, me)).map((question) => this.questionOut(question, me)),
-      offline_agents: offline.filter((agent) => agent.kind === 'session' && agent.owner === me).map((agent) => ({ ...this.agentOut(agent, me), session_linked: agent.linked })),
+      offline_agents: offline.filter((agent) => agent.kind === 'session' && agent.owner === me && !this.launchers.holds(me, agent.id)).map((agent) => ({ ...this.agentOut(agent, me), session_linked: agent.linked })),
       others_offline_count: offline.filter((agent) => agent.owner !== me).length,
       lead_offline_groups: groups(({ out }) => out.lead_offline),
       leaderless_groups: groups(({ group }) => group.leadLost),
@@ -1078,6 +1080,8 @@ export class World {
       unattended_groups: [],
       users: admin ? this.users.filter((user) => user.status === 'pending').map(this.userOut) : null,
       warnings: admin ? [...backupWarnings(this.backup), ...this.warnings] : null,
+      launchers: this.launchers.pairingsOf(me),
+      cut_off: this.launchers.cutOff(me),
     }
   }
 
@@ -2530,6 +2534,10 @@ export class World {
   seenFrom(name: string, source: string): void {
     Object.assign(this.named(name), { lastSource: source, lastSourceAt: new Date().toISOString() })
     this.#agentHint(this.named(name).id)
+  }
+  /** A call of `Launchers`, from a test. */
+  launcher(method: string, ...args: unknown[]): unknown {
+    return (this.launchers[method as keyof Launchers] as (...args: unknown[]) => unknown).apply(this.launchers, args)
   }
   /** Where an agent runs, as the hub learned it. No hint tells of it. */
   runsAt(name: string, facts: Partial<Pick<Agent, 'session' | 'linked' | 'host' | 'lastSource'>>): void {

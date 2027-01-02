@@ -15,6 +15,7 @@ import AccountPage from './pages/AccountPage.vue'
 import AgentInfoPane from './panes/AgentInfoPane.vue'
 import AgentListPane from './panes/AgentListPane.vue'
 import ChatListPane from './panes/ChatListPane.vue'
+import ComputerListPane from './panes/ComputerListPane.vue'
 import GroupInfoPane from './panes/GroupInfoPane.vue'
 import MeMenuPane from './panes/MeMenuPane.vue'
 import PeopleListPane from './panes/PeopleListPane.vue'
@@ -26,7 +27,7 @@ import { useOutbox } from './stores/outbox.ts'
 import { useSession } from './stores/session.ts'
 import { useThreads } from './stores/threads.ts'
 
-const LISTS = { chats: ChatListPane, people: PeopleListPane, agents: AgentListPane, me: MeMenuPane }
+const LISTS = { chats: ChatListPane, people: PeopleListPane, agents: AgentListPane, computers: ComputerListPane, me: MeMenuPane }
 
 const route = useRoute()
 const router = useRouter()

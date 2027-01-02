@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { errorText } from '../api/client.ts'
 import type { AgentOut, Brand } from '../api/types.ts'
+import AgentTabs from '../components/AgentTabs.vue'
 import AppAvatar from '../components/AppAvatar.vue'
 import ChatButton from '../components/ChatButton.vue'
 import FailedNote from '../components/FailedNote.vue'
@@ -93,6 +94,7 @@ const nothing = computed(() => {
         <h1 tabindex="-1">{{ t('common.page.agents') }}</h1>
         <IconButton to="/me/connect" icon="newAgent" :size="26" :label="t('agentList.connect')" />
       </div>
+      <AgentTabs />
       <label>
         <span class="sr-only">{{ t('agentList.search') }}</span>
         <input v-model="query" class="input search" type="search" autocomplete="off" :placeholder="t('agentList.search')" />

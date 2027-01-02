@@ -806,6 +806,130 @@ export interface TodoOut {
   /** Accounts to approve. Null for callers who are not admins, as is `warnings`. */
   users: UserOut[] | null
   warnings: AdminWarning[] | null
+  /** Computers of the caller that ask to be let in. */
+  launchers: PairingOut[]
+  /** One per computer, each counts as one; its agents are not in `offline_agents`. */
+  cut_off: CutOffOut[]
+}
+
+/* --- computers: the launcher on a computer of the caller, which opens agents there (contract, section 17). Its user alone sees any of it. --- */
+
+/** What became of one agent that was to be opened. `asked`: waits its turn. `sent`: the computer has it. `unsure`: and says nothing. `handed`: the agent
+    that asked opens it itself. */
+export type LaunchState = 'asked' | 'sent' | 'unsure' | 'open' | 'closing' | 'closed' | 'failed' | 'taken_back' | 'handed'
+
+export interface LaunchRun {
+  id: string
+  state: LaunchState
+  /** It is back: a sign of life of its wait since it was opened. */
+  listening: boolean
+  /** `failed` only: one of `LAUNCH_ERRORS`, or one that this page does not know. */
+  error: string | null
+  /** What its CLI asks its user, there on the computer: one of `WAITS_FOR`, or another word. */
+  waits_for: string | null
+  asked_at: string
+  opened_at: string | null
+}
+export const LAUNCH_ERRORS = [
+  'NOT_SEEN_HERE',
+  'FOLDER_GONE',
+  'FOLDER_NOT_ALLOWED',
+  'FOLDER_NOT_TRUSTED',
+  'CONVERSATION_GONE',
+  'CLI_MISSING',
+  'TMUX_MISSING',
+  'SKIPS_PERMISSIONS',
+  'NOT_ALLOWED_HERE',
+  'NOT_SUPPORTED',
+  'LIMIT',
+  'EXPIRED',
+  'ALREADY_OPEN',
+  'CANNOT_TELL',
+  'FAILED',
+] as const
+export const WAITS_FOR = ['trust', 'permission', 'question', 'resume', 'sign_in'] as const
+
+/** An agent of the caller as the launcher knows it. `cut`: open when the computer went down. `crashed`: ended without order.
+    `closed`: ended in order. `seen`: was open once. */
+export interface LaunchedAgent {
+  agent: AgentOut
+  state: 'open' | 'cut' | 'crashed' | 'closed' | 'seen'
+  since: string | null
+  /** The last name of its folder. */
+  folder: string | null
+  waits_for: string | null
+  /** The newest one, while it says more than `state`. */
+  run: LaunchRun | null
+}
+/** One that was asked for on this page and has not joined yet. */
+export interface LaunchedNew {
+  name: string
+  cli: Brand
+  group: GroupRef
+  folder: string | null
+  run: LaunchRun
+}
+export interface LauncherCli {
+  cli: Brand
+  version: string | null
+  resume: boolean
+  new: boolean
+  /** Its user's own default skips all permissions: `refused` until that is allowed on the computer itself. */
+  skips_permissions: 'no' | 'refused' | 'allowed'
+  models: string[]
+  efforts: string[]
+}
+export interface LauncherOut {
+  id: string
+  name: string
+  /** What the computer calls itself: a claim. */
+  computer: string
+  system: { os: string; version: string | null }
+  version: string
+  /** It called within the last minutes. */
+  online: boolean
+  last_seen_at: string | null
+  created_at: string
+  clis: LauncherCli[]
+  folders: { id: string; label: string }[]
+  /** Set on the computer, never here. */
+  settings: { resume: 'seen' | 'folders' | 'no'; new: 'no' | 'same-folder' | 'folders'; remote_control: boolean }
+  agents: LaunchedAgent[]
+  coming: LaunchedNew[]
+  /** The caller's session agents that no launcher can bring back: the hub does not know their conversation. */
+  unknown: AgentRef[]
+}
+/** Left out: as set on that computer. One of the two folders. */
+export interface NewLaunch {
+  group_id: string
+  cli: Brand
+  name: string
+  folder_id?: string
+  beside_agent_id?: string
+  remote_control?: boolean
+  model?: string
+  effort?: string
+}
+/** A computer that asks to be let in: as with `JoinOut`, three codes of which its terminal shows one. */
+export interface PairingOut {
+  id: string
+  computer: string
+  system: { os: string; version: string | null }
+  codes: string[]
+  requested_at: string
+  expires_at: string
+  same_network: boolean | null
+  source: string | null
+}
+/** A computer on which agents were cut off and are not back. */
+export interface CutOffOut {
+  launcher: { id: string; name: string }
+  /** When the launcher was there again. */
+  since: string
+  /** Counted and chosen. Also those that are back, until all are. */
+  agents: LaunchedAgent[]
+  /** Ended in order before: offered, not chosen. */
+  closed: LaunchedAgent[]
 }
 
 /* --- left column, records, setup --- */
@@ -1067,7 +1191,7 @@ export interface ConnectCodeOut {
 /** One SSE frame: `event: <type>`, `data: {"id"?, "group_id"?, "agent_id"?, "person_id"?}`. Hints to fetch again, never content. A comment
     line at least every 15 s: the page reopens a stream that was silent for 60 s. Over the limit of streams per user: 429.
     A message that changes in place (its file was deleted) is hinted like a new one: `message` with its `id`. */
-export const HINT_TYPES = ['chats', 'message', 'group', 'agent', 'join', 'question', 'todo', 'me', 'face', 'person'] as const
+export const HINT_TYPES = ['chats', 'message', 'group', 'agent', 'join', 'question', 'todo', 'me', 'face', 'person', 'launcher'] as const
 export type HintType = (typeof HINT_TYPES)[number]
 export interface Hint {
   type: HintType

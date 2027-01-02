@@ -12,6 +12,7 @@ import type chatList from '../locales/zh-TW/chatList.json'
 import type common from '../locales/zh-TW/common.json'
 import type components from '../locales/zh-TW/components.json'
 import type composer from '../locales/zh-TW/composer.json'
+import type computer from '../locales/zh-TW/computer.json'
 import type connect from '../locales/zh-TW/connect.json'
 import type direct from '../locales/zh-TW/direct.json'
 import type domains from '../locales/zh-TW/domains.json'
@@ -57,6 +58,7 @@ export type MessageSchema = typeof about &
   typeof common &
   typeof components &
   typeof composer &
+  typeof computer &
   typeof connect &
   typeof direct &
   typeof domains &

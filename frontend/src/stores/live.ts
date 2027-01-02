@@ -7,6 +7,7 @@ import { endMissed, endPicture } from '../lib/faces.ts'
 import { outdated } from '../lib/release.ts'
 import { useChats } from './chats.ts'
 import { useDirectory } from './directory.ts'
+import { useLaunchers } from './launchers.ts'
 import { useSession } from './session.ts'
 import { useThreads, type ThreadKey } from './threads.ts'
 
@@ -41,6 +42,7 @@ export const useLive = defineStore('live', () => {
   const chats = useChats()
   const threads = useThreads()
   const directory = useDirectory()
+  const launchers = useLaunchers()
 
   function refreshThreads(match: (key: ThreadKey) => boolean): void {
     for (const [key, state] of threads.threads) if ((state.loaded || threads.starting.has(key)) && match(key)) quiet(threads.refresh(key))
@@ -114,6 +116,9 @@ export const useLive = defineStore('live', () => {
         break
       case 'join':
         quiet(chats.loadTodo())
+        break
+      case 'launcher':
+        if (launchers.all) quiet(launchers.load())
         break
       case 'todo':
         accountHints.value++

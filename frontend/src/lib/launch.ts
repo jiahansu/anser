@@ -1,0 +1,49 @@
+/** How an agent on a computer is, in words: what the launcher told, and what the hub sees of it itself. */
+import { WAITS_FOR, type LaunchedAgent, type LaunchRun } from '../api/types.ts'
+import { t, tCode, type MessageKey } from '../i18n/index.ts'
+
+/** As long as this an agent that was opened may take until it waits for messages. */
+const SOON = 3 * 60_000
+const WAITING: LaunchRun['state'][] = ['asked', 'sent', 'unsure']
+
+export interface Standing {
+  text: string
+  /** `back`: done. `busy`: goes on by itself. `you`: its user has to do something. `off`: not open. */
+  kind: 'back' | 'busy' | 'you' | 'off'
+}
+/** On its way: a second press would do nothing. */
+export const isBusy = (run: LaunchRun | null) => !!run && (WAITING.includes(run.state) || run.state === 'closing')
+const asks = (waits: string): string => tCode('computer.waits', WAITS_FOR.find((one) => one === waits) ?? 'other') ?? t('computer.waits.other')
+
+/** `back`: the word for one that waits for messages again. */
+export function runStanding(run: LaunchRun, now: Date, back: MessageKey = 'status.presence.listening'): Standing | null {
+  if (run.listening) return { text: t(back), kind: 'back' }
+  if (run.waits_for && run.state !== 'closing') return { text: asks(run.waits_for), kind: 'you' }
+  switch (run.state) {
+    case 'asked':
+      return { text: t('computer.state.asked'), kind: 'busy' }
+    case 'sent':
+      return { text: t('computer.state.sent'), kind: 'busy' }
+    case 'unsure':
+      return { text: t('computer.state.unsure'), kind: 'busy' }
+    case 'closing':
+      return { text: t('computer.state.closing'), kind: 'busy' }
+    case 'failed':
+      return { text: (run.error && tCode('computer.error', run.error)) || t('computer.error.FAILED'), kind: 'you' }
+    case 'open':
+      return run.opened_at && now.getTime() - Date.parse(run.opened_at) > SOON ? { text: t('computer.state.late'), kind: 'you' } : { text: t('computer.state.open'), kind: 'busy' }
+    default:
+      return null
+  }
+}
+const STATES = { open: 'computer.state.running', cut: 'computer.state.cut', crashed: 'computer.state.crashed', closed: 'computer.state.closed', seen: 'computer.state.seen' } as const satisfies Record<LaunchedAgent['state'], MessageKey>
+export function standing(entry: LaunchedAgent, now: Date, back?: MessageKey): Standing {
+  const said = entry.run && runStanding(entry.run, now, back)
+  if (said) return said
+  if (entry.state === 'open' && entry.agent.presence === 'listening') return { text: t(back ?? 'status.presence.listening'), kind: 'back' }
+  if (entry.waits_for) return { text: asks(entry.waits_for), kind: 'you' }
+  return { text: t(STATES[entry.state] ?? STATES.seen), kind: entry.state === 'open' ? 'back' : 'off' }
+}
+/** A system as people call it; one that this page does not know by its own word. */
+const SYSTEMS: Record<string, string> = { macos: 'macOS', linux: 'Linux', windows: 'Windows' }
+export const systemName = ({ os, version }: { os: string; version: string | null }) => [SYSTEMS[os] ?? os, version].filter(Boolean).join(' ')

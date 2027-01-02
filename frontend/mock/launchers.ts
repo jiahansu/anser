@@ -1,0 +1,319 @@
+/** Computers of a user and the launcher on each (contract, section 17): its side is played here. Kept apart from `world.ts`, which hands calls on. */
+import type { AgentRef, Brand, CutOffOut, LaunchedAgent, LaunchRun, LauncherCli, LauncherOut, PairingOut } from '../src/api/types.ts'
+import { Refusal, type World } from './world.ts'
+
+const MINUTE = 60_000
+const ago = (minutes: number) => new Date(Date.now() - minutes * MINUTE).toISOString()
+const now = () => new Date().toISOString()
+let counted = 0
+const id = (letter: string) => `${letter}-${(++counted).toString(36).padStart(4, '2')}${Math.random().toString(36).slice(2, 6)}`
+
+interface Run {
+  id: string
+  /** Of an agent that is brought back; a new one has none until it has joined. */
+  agent: string | null
+  name: string
+  cli: Brand
+  group: string | null
+  folder: string | null
+  state: LaunchRun['state']
+  error: string | null
+  waits_for: string | null
+  asked_at: string
+  opened_at: string | null
+}
+interface Known {
+  state: LaunchedAgent['state']
+  since: string | null
+  folder: string | null
+  waits_for: string | null
+  /** It was cut off, and its user has not said that it may stay so. */
+  wanted: boolean
+}
+interface Computer {
+  id: string
+  owner: string
+  name: string
+  computer: string
+  system: LauncherOut['system']
+  online: boolean
+  seen: string
+  back: string
+  created_at: string
+  clis: LauncherCli[]
+  folders: LauncherOut['folders']
+  settings: LauncherOut['settings']
+  agents: Map<string, Known>
+  runs: Run[]
+}
+const OPEN = ['asked', 'sent', 'unsure', 'open', 'closing']
+const WAITING = ['asked', 'sent', 'unsure']
+const CLAUDE: LauncherCli = { cli: 'claude-code', version: '2.1.358', resume: true, new: true, skips_permissions: 'no', models: ['opus', 'sonnet', 'haiku', 'claude-opus-5-6', 'claude-sonnet-5-6'], efforts: ['low', 'medium', 'high', 'xhigh'] }
+const CODEX: LauncherCli = { cli: 'codex', version: '0.180.0', resume: true, new: true, skips_permissions: 'no', models: [], efforts: ['low', 'medium', 'high'] }
+
+export class Launchers {
+  computers: Computer[] = []
+  pairings: (PairingOut & { owner: string; code: string })[] = []
+  /** The computer answers by itself, a step at a time. A test turns it off and says each step (`said`). */
+  plays = true
+  readonly world: World
+  constructor(world: World) {
+    this.world = world
+  }
+
+  // --- what the page gets ---
+
+  #hint(owner: string): void {
+    this.world.hint('launcher', {}, [owner])
+    this.world.hint('todo', {}, [owner])
+  }
+  of(me: string, lid: string): Computer {
+    const found = this.computers.find((one) => one.id === lid && one.owner === me)
+    if (!found) throw new Refusal(404, 'LAUNCHER_NOT_FOUND', 'There is no such computer of yours.')
+    return found
+  }
+  #listens = (aid: string | null) => !!aid && this.world.agent(aid).presence === 'listening'
+  #run = (run: Run): LaunchRun => ({ id: run.id, state: run.state, listening: run.state === 'open' && this.#listens(run.agent), error: run.error, waits_for: run.waits_for, asked_at: run.asked_at, opened_at: run.opened_at })
+  #agent = (computer: Computer, aid: string): LaunchedAgent => {
+    const { state, since, folder, waits_for } = computer.agents.get(aid)!
+    const run = computer.runs.findLast((one) => one.agent === aid)
+    return { agent: this.world.agentOut(this.world.agent(aid), computer.owner), state, since, folder, waits_for, run: run && run.state !== 'closed' ? this.#run(run) : null }
+  }
+  #there = (computer: Computer) => [...computer.agents.keys()].filter((aid) => !this.world.agent(aid).removed)
+  list(me: string): LauncherOut[] {
+    return this.computers.filter((one) => one.owner === me).map((one) => this.out(one))
+  }
+  out(computer: Computer): LauncherOut {
+    const known = new Set(this.computers.flatMap((one) => [...one.agents.keys()]))
+    return {
+      id: computer.id,
+      name: computer.name,
+      computer: computer.computer,
+      system: computer.system,
+      version: '1.3.2',
+      online: computer.online,
+      last_seen_at: computer.online ? now() : computer.seen,
+      created_at: computer.created_at,
+      clis: computer.clis,
+      folders: computer.folders,
+      settings: computer.settings,
+      agents: this.#there(computer).map((aid) => this.#agent(computer, aid)),
+      coming: computer.runs.filter((run) => !run.agent && OPEN.concat('failed').includes(run.state)).map((run) => ({ name: run.name, cli: run.cli, group: this.world.groupRef(run.group!), folder: run.folder, run: this.#run(run) })),
+      unknown: this.world.agents
+        .filter((agent) => agent.owner === computer.owner && agent.kind === 'session' && agent.approved && !agent.removed && !agent.linked && !known.has(agent.id))
+        .map((agent): AgentRef => this.world.agentRef(agent.id)),
+    }
+  }
+  /** One card per computer that is there, until every agent that was cut off listens again or may stay away. */
+  cutOff(me: string): CutOffOut[] {
+    return this.computers
+      .filter((one) => one.owner === me && one.online)
+      .flatMap((one) => {
+        const there = this.#there(one)
+        const wanted = there.filter((aid) => one.agents.get(aid)!.wanted)
+        if (wanted.every(this.#listens)) return []
+        const closed = there.filter((aid) => one.agents.get(aid)!.state === 'closed' && !one.agents.get(aid)!.wanted)
+        return [{ launcher: { id: one.id, name: one.name }, since: one.back, agents: wanted.map((aid) => this.#agent(one, aid)), closed: closed.map((aid) => this.#agent(one, aid)) }]
+      })
+  }
+  /** Those stand on the card of their computer, not among the offline ones. */
+  holds = (me: string, aid: string) => this.computers.some((one) => one.owner === me && (one.agents.get(aid)?.wanted || one.agents.get(aid)?.state === 'open'))
+  pairingsOf = (me: string): PairingOut[] => this.pairings.filter((one) => one.owner === me).map(({ owner: _, code: __, ...out }) => out)
+
+  // --- what the page asks for ---
+
+  approve(me: string, lid: string, code: string): void {
+    const asked = this.#pairing(me, lid)
+    this.pairings = this.pairings.filter((one) => one !== asked)
+    this.#hint(me)
+    if (code !== asked.code) throw new Refusal(409, 'WRONG_CODE', 'This is not the code that the computer shows. The request was rejected.')
+    this.add(me, asked.computer, [], {}, asked.id)
+  }
+  reject(me: string, lid: string): void {
+    const asked = this.#pairing(me, lid)
+    this.pairings = this.pairings.filter((one) => one !== asked)
+    this.#hint(me)
+  }
+  #pairing(me: string, lid: string) {
+    const asked = this.pairings.find((one) => one.id === lid && one.owner === me)
+    if (!asked) throw new Refusal(404, 'LAUNCHER_NOT_FOUND', 'There is no such computer of yours.')
+    return asked
+  }
+  rename(me: string, lid: string, name: string): void {
+    this.of(me, lid).name = name.trim()
+    this.#hint(me)
+  }
+  revoke(me: string, lid: string, close: boolean): void {
+    const gone = this.of(me, lid)
+    if (close) for (const run of gone.runs) if (run.state === 'open' && run.agent) this.world.setPresence(this.world.agent(run.agent).name, 'offline')
+    this.computers = this.computers.filter((one) => one !== gone)
+    this.#hint(me)
+  }
+  restore(me: string, lid: string, aids: string[]): { runs: string[] } {
+    const computer = this.#away(this.of(me, lid))
+    const runs = aids.map((aid) => {
+      if (!computer.agents.has(aid)) throw new Refusal(404, 'AGENT_NOT_FOUND', 'There is no such agent.')
+      const open = computer.runs.find((run) => run.agent === aid && WAITING.includes(run.state))
+      if (open) return open.id
+      const agent = this.world.agent(aid)
+      return this.#ask(computer, { agent: aid, name: agent.name, cli: agent.brand, group: null, folder: computer.agents.get(aid)!.folder })
+    })
+    this.#hint(me)
+    this.#play(computer)
+    return { runs }
+  }
+  start(me: string, lid: string, body: Record<string, unknown>): { run: string } {
+    const computer = this.#away(this.of(me, lid))
+    const said = (key: string) => (typeof body[key] === 'string' ? (body[key] as string) : '')
+    const beside = said('beside_agent_id')
+    const folder = beside ? (computer.agents.get(beside)?.folder ?? null) : (computer.folders.find((one) => one.id === body.folder_id)?.label ?? null)
+    const run = this.#ask(computer, { agent: null, name: said('name'), cli: said('cli') as Brand, group: said('group_id'), folder })
+    this.#hint(me)
+    this.#play(computer)
+    return { run }
+  }
+  dismiss(me: string, lid: string, aids: string[]): void {
+    const computer = this.of(me, lid)
+    for (const aid of aids) if (computer.agents.has(aid)) computer.agents.get(aid)!.wanted = false
+    this.#hint(me)
+  }
+  takeBack(me: string, lid: string): void {
+    for (const run of this.of(me, lid).runs) if (run.state === 'asked') run.state = 'taken_back'
+    this.#hint(me)
+  }
+  stop(me: string, rid: string): void {
+    const computer = this.computers.find((one) => one.owner === me && one.runs.some((run) => run.id === rid))
+    if (!computer) throw new Refusal(404, 'LAUNCH_NOT_FOUND', 'There is no such start of yours.')
+    const run = computer.runs.find((one) => one.id === rid)!
+    run.state = 'closing'
+    this.#hint(me)
+    if (this.plays) setTimeout(() => this.#closed(computer, run), 900)
+  }
+  #away(computer: Computer): Computer {
+    if (!computer.online) throw new Refusal(409, 'LAUNCHER_AWAY', 'This computer is not connected.')
+    return computer
+  }
+  #ask(computer: Computer, facts: Pick<Run, 'agent' | 'name' | 'cli' | 'group' | 'folder'>): string {
+    const run: Run = { ...facts, id: id('r'), state: 'asked', error: null, waits_for: null, asked_at: now(), opened_at: null }
+    computer.runs.push(run)
+    return run.id
+  }
+
+  // --- the computer's side ---
+
+  #closed(computer: Computer, run: Run): void {
+    run.state = 'closed'
+    if (run.agent) {
+      Object.assign(computer.agents.get(run.agent)!, { state: 'closed', since: now() })
+      this.world.setPresence(this.world.agent(run.agent).name, 'offline')
+    }
+    this.#hint(computer.owner)
+  }
+  /** Two at a time, each a moment: asked, sent, open, and then it waits for messages. */
+  #play(computer: Computer): void {
+    if (!this.plays) return
+    const busy = computer.runs.filter((run) => run.state === 'sent').length
+    for (const run of computer.runs.filter((one) => one.state === 'asked').slice(0, Math.max(0, 2 - busy))) {
+      run.state = 'sent'
+      setTimeout(() => {
+        this.#opened(computer, run)
+        setTimeout(() => this.#back(computer, run), 1_200)
+        this.#play(computer)
+      }, 1_500)
+    }
+    this.#hint(computer.owner)
+  }
+  #opened(computer: Computer, run: Run): void {
+    Object.assign(run, { state: 'open', opened_at: now() })
+    if (run.agent) Object.assign(computer.agents.get(run.agent)!, { state: 'open', since: now() })
+    this.#hint(computer.owner)
+  }
+  #back(computer: Computer, run: Run): void {
+    if (!run.agent) {
+      const agent = this.world.addAgent(run.name, run.cli, this.world.user(computer.owner).email, 'listening', now(), computer.clis.find(({ cli }) => cli === run.cli)?.version ?? null)
+      Object.assign(agent, { approved: true, linked: true })
+      this.world.join(run.group!, agent)
+      run.agent = agent.id
+      computer.agents.set(agent.id, { state: 'open', since: now(), folder: run.folder, waits_for: null, wanted: false })
+    }
+    this.world.setPresence(this.world.agent(run.agent).name, 'listening')
+    this.#hint(computer.owner)
+  }
+  /** One step of one agent, for a test or a picture. `name`: of the agent, or of a new one. */
+  said(name: string, state: Run['state'] | 'listening', facts: Partial<Pick<Run, 'error' | 'waits_for'>> = {}): void {
+    for (const computer of this.computers) {
+      const run = computer.runs.findLast((one) => one.name === name)
+      if (!run) continue
+      if (state === 'open' || state === 'listening') this.#opened(computer, run)
+      else if (state === 'closed') this.#closed(computer, run)
+      else run.state = state
+      Object.assign(run, { error: null, waits_for: null }, facts)
+      if (state === 'listening') this.#back(computer, run)
+      this.#hint(computer.owner)
+    }
+  }
+  /** Two computers as a user has them, with a few agents more in the first group. `cut`: one of them was started again just now. */
+  scene(email: string, cut = false): string {
+    const owner = this.world.userByEmail(email)!.id
+    const group = this.world.groups[0]!.id
+    const bring = (name: string, brand: Brand, presence: 'listening' | 'offline') => {
+      const agent = this.world.addAgent(name, brand, email, presence, ago(presence === 'listening' ? 0 : 12), '2.1.358')
+      Object.assign(agent, { approved: true, linked: true })
+      this.world.join(group, agent)
+    }
+    bring('網站', 'claude-code', cut ? 'offline' : 'listening')
+    bring('資料整理', 'claude-code', cut ? 'offline' : 'listening')
+    bring('報表', 'codex', cut ? 'offline' : 'listening')
+    bring('簡報', 'claude-code', 'offline')
+    const at = cut ? 'cut' : 'open'
+    const lid = this.add(owner, 'MacBook-Pro', [['網站', 'website', at], ['資料整理', 'data-tools', at], ['報表', 'reports', at], ['簡報', 'slides', 'closed']])
+    const runs = this.of(owner, lid).runs
+    if (!cut) for (const name of ['網站', '資料整理', '報表']) runs.push({ id: id('r'), agent: this.world.named(name).id, name, cli: 'claude-code', group: null, folder: null, state: 'open', error: null, waits_for: null, asked_at: ago(40), opened_at: ago(39) })
+    this.add(owner, 'Mac-Studio', [['claude-文件', 'docs', 'closed']], { online: false, seen: ago(200), settings: { resume: 'folders', new: 'folders', remote_control: true }, folders: [{ id: 'f1', label: 'docs' }] })
+    return lid
+  }
+  add(owner: string, computer: string, agents: [name: string, folder: string, state: Known['state']][], facts: Partial<Computer> = {}, lid = id('l')): string {
+    this.computers.push({
+      id: lid,
+      owner,
+      name: computer,
+      computer,
+      system: { os: 'macos', version: '27.2' },
+      online: true,
+      seen: now(),
+      back: ago(2),
+      created_at: ago(60 * 24 * 3),
+      clis: [CLAUDE, CODEX],
+      folders: [],
+      settings: { resume: 'seen', new: 'same-folder', remote_control: true },
+      runs: [],
+      ...facts,
+      agents: new Map(agents.map(([name, folder, state]) => [this.world.named(name).id, { state, since: ago(state === 'closed' ? 300 : 12), folder, waits_for: null, wanted: state === 'cut' || state === 'crashed' }])),
+    })
+    this.#hint(owner)
+    return lid
+  }
+  /** From now on a test says each step. */
+  hold(): void {
+    this.plays = false
+  }
+  scenePair = (email: string) => this.pair(this.world.userByEmail(email)!.id, 'MacBook-Pro')
+  pair(owner: string, computer: string, sameNetwork: boolean | null = true): string {
+    const code = 'K7M-4QX'
+    const lid = id('l')
+    this.pairings.push({
+      id: lid,
+      owner,
+      code,
+      computer,
+      system: { os: 'macos', version: '27.2' },
+      codes: ['R2D-9WT', code, 'H5N-3VC'],
+      requested_at: ago(1),
+      expires_at: ago(-29),
+      same_network: sameNetwork,
+      source: sameNetwork ? null : '198.51.100.23',
+    })
+    this.#hint(owner)
+    return lid
+  }
+}

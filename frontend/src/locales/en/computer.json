@@ -1,0 +1,134 @@
+{
+  "computer": {
+    "tab": "Computers",
+    "tabs": "Agents and computers",
+    "aria": "List of computers",
+    "add": "Add a computer",
+    "empty": "No computers yet. Once one is connected, you can bring all its agents back from here after a restart.",
+    "online": "Connected",
+    "away": "Not connected, last seen {time}",
+    "open": "No agents open | {n} agent open | {n} agents open",
+    "line": "{state}, {agents}",
+    "state": {
+      "running": "Open",
+      "cut": "Cut off when the computer went down",
+      "crashed": "Ended unexpectedly",
+      "closed": "Closed",
+      "seen": "Not open",
+      "asked": "Waiting its turn",
+      "sent": "Opening…",
+      "unsure": "No answer from the computer yet",
+      "open": "Open, connecting…",
+      "late": "Open, not connected yet",
+      "back": "Back",
+      "closing": "Closing…"
+    },
+    "waits": {
+      "trust": "Waits for your answer on the computer: trust this folder?",
+      "permission": "Waits for your answer on the computer: allow an action?",
+      "question": "Waits for your answer to a question on the computer",
+      "resume": "Waits for your answer on the computer: how to resume?",
+      "sign_in": "Waits for you to sign in to its CLI on the computer",
+      "other": "Waits for your answer on the computer"
+    },
+    "error": {
+      "NOT_SEEN_HERE": "It was never open on this computer",
+      "FOLDER_GONE": "Its folder is gone",
+      "FOLDER_NOT_ALLOWED": "This computer does not allow that folder",
+      "FOLDER_NOT_TRUSTED": "Trust this folder on the computer first",
+      "CONVERSATION_GONE": "Its conversation was deleted",
+      "CLI_MISSING": "Its CLI was not found on the computer",
+      "TMUX_MISSING": "tmux is not installed on the computer",
+      "SKIPS_PERMISSIONS": "Its CLI is set to skip all permissions: allow that on the computer first",
+      "NOT_ALLOWED_HERE": "The settings of this computer do not allow it",
+      "NOT_SUPPORTED": "The version on the computer cannot do this yet",
+      "LIMIT": "Too many are open already, try again later",
+      "EXPIRED": "The computer did not answer in time, so it was not opened",
+      "ALREADY_OPEN": "It is open already",
+      "CANNOT_TELL": "It may or may not be open: check on the computer",
+      "FAILED": "It could not be opened"
+    },
+    "page": {
+      "back": "Back to the computers",
+      "region": "Contents of {name}",
+      "agents": "Agents on this computer",
+      "none": "None of your agents is on this computer yet.",
+      "coming": "Opening new ones",
+      "start": "Start",
+      "startAria": "Start {name}",
+      "stop": "Close its window",
+      "stopAria": "Close its window: {name}",
+      "rename": "Rename {name}",
+      "nameLabel": "Name of the computer",
+      "gone": "This computer was not found.",
+      "unknown": "{names} cannot be started from here yet: open it and ask it to call whoami with its session_id."
+    },
+    "rules": {
+      "title": "Settings of this computer",
+      "about": "They can only be changed on that computer",
+      "resume": "May be brought back",
+      "resumeWhat": {
+        "seen": "What was open here before",
+        "folders": "What is in allowed folders",
+        "no": "Nothing"
+      },
+      "new": "New ones may be opened",
+      "newWhat": {
+        "no": "Nowhere",
+        "same-folder": "In folders that have an agent already",
+        "folders": "In allowed folders"
+      },
+      "folders": "Allowed folders",
+      "remote": "Remote Control",
+      "on": "On",
+      "off": "Off",
+      "version": "Launcher version"
+    },
+    "remove": {
+      "action": "Remove this computer",
+      "title": "Remove “{name}”?",
+      "text": "After that, its agents cannot be opened or brought back from here. Agents and groups stay as they are.",
+      "close": "Also close the one opened from here | Also close the {n} opened from here",
+      "done": "“{name}” was removed."
+    },
+    "cut": {
+      "title": "Agents that were cut off",
+      "count": "{n} agent is not back | {n} agents are not back",
+      "choose": "Which to bring back",
+      "closed": "{n} closed before that | {n} closed before that",
+      "restore": "Bring back {n} agent | Bring back {n} agents",
+      "restoreAria": "Bring back {n} agent on {computer} | Bring back {n} agents on {computer}",
+      "restoreNone": "Bring back",
+      "letGo": "No need",
+      "letGoAria": "No need to bring back the agents on {computer}",
+      "progress": "{done} of {all} are back",
+      "takeBack": "Do not open the rest",
+      "allBack": "All agents on {computer} are back."
+    },
+    "pair": {
+      "wants": "{system}, wants to connect to Anser",
+      "about": "Once connected, you can open, bring back and close its agents from here.",
+      "ask": "Which approval code does the terminal of {name} show? Tap that one to let it connect.",
+      "done": "{name} is connected.",
+      "rejected": "{name} was rejected.",
+      "wrong": "{strong} {code} is not the approval code that the terminal of {name} shows, so it was not connected.",
+      "again": "If this is your computer, run setup on it again.",
+      "rejectAria": "Reject {name}"
+    },
+    "launch": {
+      "open": "Open a new one on a computer",
+      "title": "Open a new agent",
+      "computer": "Computer",
+      "folder": "Folder",
+      "more": "More settings",
+      "model": "Model",
+      "effort": "Effort",
+      "asSet": "As set there",
+      "remote": "Turn on Remote Control, to use it from a phone",
+      "action": "Open",
+      "started": "Opening {name} on {computer}. It joins by itself.",
+      "noFolder": "{computer} has no folder yet where a new agent may be opened."
+    },
+    "home": "Choose a computer on the left."
+  }
+}

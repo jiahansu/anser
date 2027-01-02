@@ -73,7 +73,7 @@ const BINARY = /\.(png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|eot|mp4|webm|pdf)$
 /** The names of the languages, each in its own words whatever language the page is in. */
 const NAME_OF_LANGUAGE = 'language.name.'
 /** Chinese messages of several Latin words and no Chinese character on purpose; any other was left untranslated. */
-const LATIN_IN_ZH = new Set(['agentInfo.copyWhat', 'agentInfo.connection.session', 'agentInfo.connection.copySession'])
+const LATIN_IN_ZH = new Set(['agentInfo.copyWhat', 'agentInfo.connection.session', 'agentInfo.connection.copySession', 'computer.rules.remote'])
 /** English outside ASCII: the typographic marks, which `theme/app.css` gives a Latin face. Any other character would be
     drawn a full character wide by the app's font. */
 const MARKS = '\u2018\u2019\u201C\u201D\u2026'

@@ -392,7 +392,9 @@ export function todoCount(todo: TodoOut): number {
     todo.leaderless_groups.length +
     todo.paused_groups.length +
     (todo.users?.length ?? 0) +
-    (todo.warnings?.length ?? 0)
+    (todo.warnings?.length ?? 0) +
+    todo.launchers.length +
+    todo.cut_off.length
   )
 }
 
