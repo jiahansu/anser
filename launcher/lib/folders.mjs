@@ -126,18 +126,19 @@ export class Folders {
     return { id: `f-${createHmac('sha256', this.secret).update(where).digest('hex').slice(0, 20)}`, label: labelOf(where), path: where }
   }
 
-  /** What was allowed: each folder and those right in it, as they were at the last look.
-   * @param {{path: string}[]} allowed @returns {{folders: Folder[], more: boolean}} */
-  all(allowed) {
+  /** What was allowed, as it was at the last look: first the folders that its user has named, then those right in them.
+   * @param {{path: string}[]} allowed @returns {Folder[]} */
+  every(allowed) {
     this.meet(allowed.map(({ path }) => path))
-    /** @type {Map<string, Folder>} */
-    const found = new Map()
-    for (const { path } of allowed) {
-      const seen = this.#seen.get(path)
-      if (!seen || seen.code) continue
-      for (const folder of [seen.real, ...seen.inside.map((name) => join(seen.real, name))].map((one) => this.#named(one))) found.set(folder.id, folder)
-    }
-    return { folders: [...found.values()].slice(0, MOST), more: found.size > MOST }
+    const seen = allowed.map(({ path }) => this.#seen.get(path)).filter((one) => one && !one.code).map((one) => /** @type {Seen} */ (one))
+    const all = [...seen.map((one) => one.real), ...seen.flatMap((one) => one.inside.map((name) => join(one.real, name)))]
+    return [...new Set(all)].map((one) => this.#named(one))
+  }
+
+  /** As many of them as the hub takes. @param {{path: string}[]} allowed @returns {{folders: Folder[], more: boolean}} */
+  all(allowed) {
+    const all = this.every(allowed)
+    return { folders: all.slice(0, MOST), more: all.length > MOST }
   }
 
   /** Is it one of them, by where it really lies now? @param {{path: string}[]} allowed @param {string} path @returns {Promise<boolean>} */

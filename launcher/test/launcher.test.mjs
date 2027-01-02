@@ -17,6 +17,8 @@ async function rebooted(t, signal = 'SIGKILL') {
   world.hub.know({ agent_id: 'a-one', session: one.session }, { agent_id: 'a-two', session: two.session }, { agent_id: 'a-away', session: randomUUID() })
   const before = world.launcher()
   await until(all(world, 'open', 'a-one', 'a-two'))
+  // In an orderly end the launcher may see them go, in a power cut not.
+  if (signal === 'SIGKILL') await before.end()
   await Promise.all([one, two, secret].map((each) => each.kill(signal)))
   await before.end()
   return { world, one, two, secret }
@@ -462,7 +464,7 @@ for (const close of [true, false]) {
 }
 
 /** Two projects of its user, one agent open in the first. */
-async function works(t, { antigravity = false, ...settings } = {}) {
+async function works(t, { antigravity = false, times = {}, ...settings } = {}) {
   const world = await World.make(t)
   const one = await world.openByHand('works/shop')
   world.project('works/web')
@@ -470,11 +472,11 @@ async function works(t, { antigravity = false, ...settings } = {}) {
   if (antigravity) world.antigravity()
   world.set({ new: 'folders', folders: [{ path: world.project('works') }], ...settings })
   world.hub.know({ agent_id: 'a-one', session: one.session })
-  const { launcher, log } = world.launcher()
+  const { launcher, log, end } = world.launcher(times)
   await until(() => world.hub.agent('a-one')?.state === 'open' && (world.home.settings().new !== 'folders' || world.hub.report.folders.length))
   const join = { group: 'g-abc123', address: 'someone@example.com', code: 'ic_aninvitation' }
   const start = (/** @type {string} */ run, /** @type {object} */ more = {}) => world.hub.ask({ run, do: 'start', cli: 'claude-code', name: 'web ✨', folder: world.hub.report.folders.find((each) => each.label === 'works/web')?.id, join, ...more })
-  return { world, one, launcher, log, start }
+  return { world, one, launcher, log, end, start }
 }
 
 test('a new agent where it may be, with model and effort from the list of its CLI, and its invitation is soon nowhere', async (t) => {
@@ -619,6 +621,170 @@ test('a new agent in Antigravity: its conversation is its own choice, and its in
   const back = world.agyOpened()[1]
   assert.deepEqual([back.args.slice(0, -1), back.cwd], [['--no-server', '--model', 'gem-4-neon', '--effort', 'low', '--conversation', now, '--prompt-interactive'], cwd])
   assert.ok(back.args.at(-1).includes(`whoami with session_id ${now}`) && world.agyIs(back.pid) === now)
+}, ofAgy)
+
+test('beside an agent only as long as it is there, or its folder is allowed', async (t) => {
+  const { world, start } = await works(t)
+  const away = await world.openByHand('private/taxes')
+  const inside = await world.openByHand('works/old')
+  world.hub.know(...world.hub.agents, { agent_id: 'a-away', session: away.session }, { agent_id: 'a-old', session: inside.session })
+  await until(all(world, 'open', 'a-away', 'a-old'))
+  const beside = async (/** @type {string} */ run, /** @type {string} */ agent) => {
+    start(run, { folder: undefined, beside: agent })
+    const one = await until(() => ['open', 'failed'].includes(world.hub.run(run)?.state) && world.hub.run(run))
+    return one.error ?? one.state
+  }
+  assert.equal(await beside('r-1', 'a-away'), 'open')
+  // By itself, as its user ends it.
+  for (const one of [away, inside]) {
+    rmSync(world.file(one.pid))
+    await one.kill('SIGKILL')
+  }
+  await until(all(world, 'closed', 'a-away', 'a-old'))
+  assert.equal(await beside('r-2', 'a-away'), 'FOLDER_NOT_ALLOWED')
+  assert.equal(await beside('r-3', 'a-old'), 'open')
+  world.set({ new: 'same-folder' })
+  assert.equal(await beside('r-4', 'a-old'), 'FOLDER_NOT_ALLOWED')
+  assert.equal(await beside('r-5', 'a-one'), 'open')
+})
+
+test('Remote Control is off on this computer: the hub cannot switch it on, and what was opened before comes back without it', async (t) => {
+  const { world, start } = await works(t)
+  const args = () => world.opened().at(-1).args
+  start('r-1', { remote_control: true })
+  await until(() => world.hub.run('r-1')?.state === 'open')
+  assert.ok(args().includes('--remote-control'))
+  world.hub.know(...world.hub.agents, { agent_id: 'a-new', session: args()[args().indexOf('--session-id') + 1] })
+  await until(() => world.hub.agent('a-new')?.run === 'r-1')
+  world.set({ remote_control: false })
+  world.hub.ask({ run: 'r-1', do: 'stop' })
+  await until(all(world, 'closed', 'a-new'))
+  world.hub.ask({ run: 'r-2', do: 'resume', agent_id: 'a-new' })
+  await until(() => world.hub.run('r-2')?.state === 'open')
+  assert.ok(args().includes('--resume') && !args().includes('--remote-control'))
+  start('r-3', { remote_control: true })
+  await until(() => world.hub.run('r-3')?.state === 'open')
+  assert.ok(args().includes('--session-id') && !args().includes('--remote-control'))
+  start('r-4', { remote_control: 'false' })
+  await until(() => world.hub.run('r-4')?.error === 'NOT_SUPPORTED')
+  // On again, and it is what its user chose for that agent.
+  world.set({ remote_control: true })
+  world.hub.ask({ run: 'r-2', do: 'stop' })
+  await until(all(world, 'closed', 'a-new'))
+  world.hub.ask({ run: 'r-5', do: 'resume', agent_id: 'a-new' })
+  await until(() => world.hub.run('r-5')?.state === 'open')
+  assert.ok(args().includes('--remote-control'))
+})
+
+test('more folders than the hub takes: those that its user has named are all there, and each of them can be chosen', async (t) => {
+  const { world, launcher, start } = await works(t)
+  for (let n = 0; n < 230; n += 1) world.project(`works/a${n}`)
+  const folders = ['works', 'works/zeta', 'elsewhere/big'].map((name) => ({ path: world.project(name) }))
+  world.project('elsewhere/big/last')
+  world.set({ folders })
+  const labels = () => world.hub.report.folders.map(({ label }) => label)
+  // Not before its next look at them otherwise.
+  for (const { path } of folders) await launcher.folders.now(path)
+  await launcher.look()
+  await until(() => world.hub.report.more_folders && labels().includes('works/zeta') && labels().includes('elsewhere/big'))
+  assert.equal(labels().length, 200)
+  assert.ok(!labels().includes('big/last'))
+  start('r-1', { folder: launcher.folders.one(join(world.folder, 'elsewhere', 'big', 'last')).id })
+  await until(() => world.hub.run('r-1')?.state === 'open')
+  assert.equal(world.opened()[0].cwd, join(world.folder, 'elsewhere', 'big', 'last'))
+})
+
+test('of two at once the first has the last place', async (t) => {
+  const { world, start } = await works(t, { max_running: 1 })
+  start('r-1')
+  start('r-2')
+  await until(() => world.hub.run('r-1')?.state === 'open' && world.hub.run('r-2')?.state === 'failed')
+  assert.equal(world.hub.run('r-2').error, 'LIMIT')
+})
+
+test('a model is known when the launcher has just started, and after one question without an answer', async (t) => {
+  const { world, launcher, end, start } = await works(t, { antigravity: unix })
+  await until(() => world.hub.report.clis.every(({ models }) => models.length))
+  // One question a day, and this one gets no answer.
+  const { now } = Date
+  t.after(() => (Date.now = now))
+  launcher.clis[0].offers = async () => null
+  Date.now = () => now() + 25 * 3600_000
+  await launcher.look()
+  // The poll that was open at the jump is as old as that.
+  const { polls } = world.hub
+  await until(() => world.hub.polls > polls + 1)
+  assert.equal(world.hub.report.clis[0].models.length, 2)
+  start('r-1', { model: 'opus' })
+  await until(() => world.hub.run('r-1')?.state === 'open')
+  Date.now = now
+  await end()
+  for (const run of ['r-2', 'r-3', 'r-4']) start(run, { model: 'opus', ...(run === 'r-4' && { folder: undefined, beside: 'a-one' }) })
+  world.launcher()
+  for (const run of ['r-2', 'r-3', 'r-4']) await until(() => world.hub.run(run)?.state === 'open', () => `${run}: ${JSON.stringify(world.hub.run(run))}`)
+})
+
+for (const antigravity of unix ? [false, true] : [false]) {
+  test(`a terminal that comes late still has its invitation (${antigravity ? 'Antigravity' : 'Claude Code'})`, async (t) => {
+    const { world, launcher, start } = await works(t, { antigravity })
+    const { place } = launcher
+    place.open = async (/** @type {any} */ what) => {
+      Reflect.deleteProperty(place, 'open')
+      setTimeout(() => void place.open(what), 800)
+      throw new Error('no answer')
+    }
+    start('r-1', antigravity ? { cli: 'antigravity' } : {})
+    await until(() => world.hub.run('r-1')?.state === 'failed')
+    assert.ok(existsSync(world.home.path('first-r-1.txt')))
+    await until(() => world.hub.run('r-1').state === 'open')
+    await until(() => existsSync(join(antigravity ? world.agyHome : world.claudeHome, 'told.txt')))
+    assert.ok(readFileSync(join(antigravity ? world.agyHome : world.claudeHome, 'told.txt'), 'utf8').includes('ic_aninvitation'))
+    if (!antigravity) await until(() => !existsSync(world.home.path('first-r-1.txt')))
+  })
+}
+
+for (const looked of [true, false]) {
+  test(`Antigravity was answered, and its user has begun another conversation before ${looked ? 'the next look' : 'the press that closes it'}: that one is left open`, async (t) => {
+    const { world, launcher, start } = await works(t, { antigravity: true, times: { look: 60_000 } })
+    world.agyBehave({ asks: 'Do you trust the contents of this project?' })
+    start('r-1', { cli: 'antigravity' })
+    await until(() => world.hub.run('r-1')?.waits_for === 'trust')
+    await sleep(300)
+    writeFileSync(join(world.agyHome, 'answered'), '')
+    const [{ pid }] = world.agyOpened()
+    const first = await until(() => existsSync(join(world.agyHome, `is-${pid}`)) && world.agyIs(pid))
+    process.kill(pid, 'SIGUSR2')
+    await until(() => world.agyIs(pid) !== first)
+    if (looked) {
+      await launcher.look()
+      await until(() => world.hub.run('r-1').state === 'closed')
+      world.hub.know(...world.hub.agents, { agent_id: 'a-agy', cli: 'antigravity', session: world.agyIs(pid) })
+      await until(all(world, 'open', 'a-agy'))
+      assert.equal(world.hub.agent('a-agy').run, undefined)
+    }
+    world.hub.ask({ run: 'r-1', do: 'stop' })
+    await until(() => world.hub.run('r-1').state === 'closed' && !world.hub.commands.length)
+    await sleep(300)
+    assert.ok(process.kill(pid, 0))
+  }, ofAgy)
+}
+
+test('Antigravity in a folder with other letters, and a launcher that knows no language', async (t) => {
+  const names = ['LANG', 'LC_ALL', 'LC_CTYPE']
+  const was = names.map((name) => process.env[name])
+  for (const name of names) delete process.env[name]
+  t.after(() => names.forEach((name, index) => was[index] !== undefined && (process.env[name] = was[index])))
+  const { world, launcher, start } = await works(t, { antigravity: true })
+  world.project('works/網站 é')
+  await launcher.folders.now(world.project('works'))
+  const { id } = await until(() => world.hub.report.folders.find((/** @type {any} */ { label }) => label === 'works/網站 é'), 'its folder')
+  start('r-1', { cli: 'antigravity', folder: id })
+  await until(() => world.hub.run('r-1')?.state === 'open')
+  world.hub.know(...world.hub.agents, { agent_id: 'a-agy', cli: 'antigravity', session: world.agyIs(world.agyOpened()[0].pid) })
+  await until(() => world.hub.agent('a-agy')?.run === 'r-1')
+  assert.deepEqual([world.hub.agent('a-agy').folder, world.hub.agent('a-agy').folder_id], ['works/網站 é', id])
+  start('r-2', { folder: undefined, beside: 'a-agy' })
+  await until(() => world.hub.run('r-2')?.state === 'open', () => JSON.stringify(world.hub.run('r-2')))
 }, ofAgy)
 
 /** An agent of Antigravity was open, then the computer went off. */

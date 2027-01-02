@@ -43,7 +43,7 @@ if (args[0] === '--version') {
     // It reads only now what it was given.
     setTimeout(() => {
       const file = /in the file (.+) : /.exec(args.at(-1) ?? '')?.[1]
-      if (file) writeFileSync(join(home, 'told.txt'), readFileSync(file, 'utf8'))
+      if (file && existsSync(file)) writeFileSync(join(home, 'told.txt'), readFileSync(file, 'utf8'))
     }, 700)
   }
   if (behave.asks) {
