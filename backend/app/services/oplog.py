@@ -34,6 +34,7 @@ class Action(StrEnum):
     ALIAS_REMOVED = "alias_removed"
     AGENT_ICON_CHANGED = "agent_icon_changed"
     AGENT_PICTURE_SET = "agent_picture_set"
+    AGENT_PURPOSE_CHANGED = "agent_purpose_changed"
     RECOGNISED = "recognised"
     GROUP_CREATED = "group_created"
     GROUP_RENAMED = "group_renamed"
@@ -145,6 +146,7 @@ LOG_READERS: dict[Action, LogReaders] = {
             Action.ALIAS_REMOVED,
             Action.AGENT_ICON_CHANGED,
             Action.AGENT_PICTURE_SET,
+            Action.AGENT_PURPOSE_CHANGED,
             Action.RECOGNISED,
             Action.STANDING_CREATED,
             Action.STANDING_RENAMED,

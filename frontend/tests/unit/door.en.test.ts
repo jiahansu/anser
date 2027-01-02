@@ -1334,7 +1334,7 @@ describe('the pane with an agent\'s data', () => {
     const root = await pane(agent('a-1', { name: 'codex-one', owner: person('u-1', 'lin'), client_version: '0.180.0', groups: [{ id: 'g-1', name: 'Group', called: 'codex-one' }, { id: 'g-2', name: 'Other', called: 'codex-one' }] }))
     expect([find(root, 'aside').getAttribute('aria-label'), text(find(root, '.pane-head h2'))]).toEqual(['Agent details', 'Agent details'])
     const labels = [...root.querySelectorAll('.facts .tiny')].map(text)
-    expect(labels).toEqual(['Agent ID, never changes', t('common.label.cli'), 'User', 'Public agent'])
+    expect(labels).toEqual(['Purpose', 'Agent ID, never changes', t('common.label.cli'), 'User', 'Public agent'])
     expect(text(find(root, '.facts > div:nth-last-child(3)'))).toBe('Userlin (you) lin@example.com')
     expect(text(find(root, '.facts > div:nth-last-child(2)'))).toBe('Public agent NoMake public')
     // How it connects: folded, the last of the facts (tests/unit/agentConnection.test.ts).

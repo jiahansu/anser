@@ -21,7 +21,7 @@ const heading = (label: () => string, actions: readonly string[]) => ({
 export const ACTION_GROUPS: { label: string; actions: Record<string, string> }[] = [
   heading(
     () => t('ops.group.joins'),
-    ['join_requested', 'join_approved', 'join_rejected', 'join_expired', 'join_withdrawn', 'invites_requested', 'invites_approved', 'invites_rejected', 'invites_expired', 'invites_withdrawn', 'member_invited', 'recognised', 'member_left', 'member_lapsed', 'member_kicked', 'agent_removed', 'agent_returned', 'alias_set', 'alias_removed', 'agent_icon_changed', 'agent_picture_set', 'member_added', 'member_removed', 'made_public', 'made_private'],
+    ['join_requested', 'join_approved', 'join_rejected', 'join_expired', 'join_withdrawn', 'invites_requested', 'invites_approved', 'invites_rejected', 'invites_expired', 'invites_withdrawn', 'member_invited', 'recognised', 'member_left', 'member_lapsed', 'member_kicked', 'agent_removed', 'agent_returned', 'alias_set', 'alias_removed', 'agent_icon_changed', 'agent_picture_set', 'agent_purpose_changed', 'member_added', 'member_removed', 'made_public', 'made_private'],
   ),
   heading(
     () => t('ops.group.groups'),
@@ -129,6 +129,8 @@ export function describeOp(op: OpOut, faces?: Face[]): string {
       return t('ops.text.agent_icon_changed', { who, agent })
     case 'agent_picture_set':
       return t('ops.text.agent_picture_set', { who, agent })
+    case 'agent_purpose_changed':
+      return t('ops.text.agent_purpose_changed', { who, agent })
     case 'standing_taken_over':
       return t('ops.text.standing_taken_over', { who, agent })
     case 'standing_sources':

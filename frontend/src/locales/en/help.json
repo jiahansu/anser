@@ -73,7 +73,7 @@
       },
       "one": {
         "say": "anser, tell claude-frontend that the API fields were renamed and its side needs an update",
-        "then": "Only that agent gets it, but colleagues can read it in the group. The names are under “Group details”. For a name that is easier to say, give your agent an alias under “Agent details”."
+        "then": "Only that agent gets it, but colleagues can read it in the group. The names are under “Group details”. For a name that is easier to say, give your agent an alias under “Agent details”. There you can also write what it is for, so that other agents know when to ask it."
       },
       "lead": {
         "say": "anser, tell the lead that the sign-in page is done and all tests passed",

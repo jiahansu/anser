@@ -409,5 +409,39 @@ export default {
         await expect(main(page).getByText(`${ana.name} 為 ${alpha.name} 上傳了圖片`)).toHaveCount(1);
       },
     },
+    {
+      id: "10.14",
+      name: "用途說明: its user writes it, a colleague and an agent read it, the search finds it; its user alone; cleared it is gone",
+      async fn(page) {
+        const words = `Month-end invoices ${s.tag}`;
+        const facts = info(page).locator(".facts");
+        for (const agent of [alpha, beta]) await agent.drain();
+        await signInAs(page, ben, `/agents/${alpha.id}/info`);
+        await expect(facts).toContainText("Agent ID");
+        await expect(facts.getByText("用途說明")).toHaveCount(0);
+        await signInAs(page, ana, `/agents/${alpha.id}/info`);
+        const pencil = facts.getByRole("button", { name: /^改用途說明：/ });
+        await expect(pencil).toHaveText("還沒寫");
+        await pencil.click();
+        await facts.getByRole("textbox", { name: "用途說明" }).fill(words);
+        await page.keyboard.press("Enter");
+        await expect(pencil).toHaveText(words);
+        await signInAs(page, ben, "/agents");
+        await expect(line(page, alpha)).toContainText(words);
+        await list(page).getByRole("searchbox").fill("month-end");
+        await expect(line(page, alpha)).toHaveCount(1);
+        await page.goto(`${BASE_URL}/g/${one.id}/info`);
+        await expect(info(page).getByText(words)).toBeVisible();
+        equal((await beta.tool("group_info", { group: one.id })).members.find((member) => member.id === alpha.id).purpose, words, "what an agent reads");
+        equal((await ben.web.refused("PATCH", `/agents/${alpha.id}`, { purpose: "mine" })).status, 403, "a colleague through the API");
+        for (const agent of [alpha, beta]) equal((await agent.tool("check_messages")).messages ?? [], [], "what the agents were told");
+        await page.goto(`${BASE_URL}/agents/${alpha.id}/info`);
+        await expect(facts.getByText(words)).toBeVisible();
+        await expect(pencil).toHaveCount(0);
+        // The open page follows.
+        await ana.web.patch(`/agents/${alpha.id}`, { purpose: null });
+        await expect(facts.getByText("用途說明")).toHaveCount(0);
+      },
+    },
   ],
 };

@@ -216,6 +216,8 @@ export const api = {
   /** Its own user or an admin. Null: without an alias again. 409 `NAME_TAKEN`, with who has it where one of its groups has
       the name; 409 `INVALID_TARGET` for one without a session, which has one name only; 429 after 20 in an hour. */
   setAlias: (aid: string, alias: string | null) => http.patch(`/agents/${enc(aid)}`, { alias }),
+  /** Its own user alone. Null: none. */
+  setPurpose: (aid: string, purpose: string | null) => http.patch(`/agents/${enc(aid)}`, { purpose }),
   agentMessages: (aid: string, cursor?: Cursor) => http.get<MessagePage>(`/agents/${enc(aid)}/messages`, paged(cursor)),
   direct: (aid: string, cursor?: Cursor) => http.get<MessagePage>(`/agents/${enc(aid)}/direct`, paged(cursor)),
   directNames: (aid: string) => http.get<Nameable>(`/agents/${enc(aid)}/direct/names`),

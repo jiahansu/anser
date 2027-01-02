@@ -17,6 +17,11 @@
       "removed": "已移除别名，恢复原名“{name}”",
       "unchanged": "没有变化，它本来就叫“{name}”"
     },
+    "purpose": {
+      "label": "用途说明",
+      "none": "还没写",
+      "changeAria": "修改用途说明：{text}"
+    },
     "called": "在这里叫“{name}”",
     "invitedBy": "带它进来的 agent",
     "public": {

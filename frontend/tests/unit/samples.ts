@@ -115,7 +115,7 @@ export function group(id: string, over: Partial<GroupOut> = {}): GroupOut {
   }
 }
 export function agent(id: string, over: Partial<AgentOut> = {}): AgentOut {
-  return { id, name: id, own_name: null, brand: 'codex', look: null, kind: 'session', public: false, client_version: null, owner: person('u-2', 'chen'), presence: 'listening', last_seen_at: null, groups: [{ id: 'g-1', name: 'Group', called: id }], ended: false, removed: false, ...over }
+  return { id, name: id, own_name: null, purpose: null, brand: 'codex', look: null, kind: 'session', public: false, client_version: null, owner: person('u-2', 'chen'), presence: 'listening', last_seen_at: null, groups: [{ id: 'g-1', name: 'Group', called: id }], ended: false, removed: false, ...over }
 }
 /** As the to-do of its user has it. */
 export const own = (id: string, over: Partial<OwnAgentOut> = {}): OwnAgentOut => ({ ...agent(id, over), session_linked: true, ...over })

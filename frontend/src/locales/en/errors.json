@@ -16,6 +16,7 @@
       "email": "This is not a valid email address.",
       "text": "The text cannot be empty.",
       "brand": "There is no agent of this kind.",
+      "purpose": "The purpose is too long. Use at most 200 characters.",
       "domain": "This domain cannot be used. Enter the part of an email address after the {'@'}, such as example.com or tw.example.com. Do not enter a whole email address, a URL or a wildcard, and do not start with {'@'} or a period.",
       "allowed_sources": "A source must be an IP address or a network, such as 203.0.113.7 or 203.0.113.0/24.",
       "name": {

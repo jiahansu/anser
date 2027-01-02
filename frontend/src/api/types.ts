@@ -609,6 +609,8 @@ export interface AgentOut {
   name: string
   /** With an alias: what it calls itself, which still reaches it. Null: no alias, `name` is its own. */
   own_name: string | null
+  /** What it is for, as its own user wrote it: one paragraph of at most 200 characters. Null: nobody did. */
+  purpose: string | null
   brand: Brand
   look: AgentLook | null
   /** `standing`: it runs without a session, started when something waits for it; made and managed by admins. */

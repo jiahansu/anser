@@ -133,6 +133,7 @@ is taken back, gets a row here in the same change. Rn = the label that `architec
 | 2027-01-02 | Where there is a launcher, a new agent that an agent asks for is opened by it; only without one, or where it is sure that nothing is open, by the agent itself | One way that works without tmux, and no agent opened twice | The agent always opens it |
 | 2027-01-02 | The user's words about model and effort go with the request; the launcher opens with them when they stand in the lists that it has sent | It is what users ask for most | Left to the agent |
 | 2027-01-02 | An administrator who removes somebody's agent closes nothing on that person's computer | What runs there is its user's | A removal by anybody closes it |
+| 2027-01-02 | An agent has, besides its name, a purpose: at most 200 characters that its own user alone writes, empty until then. Whoever sees the agent reads it, and the agents of its groups do | A name alone does not say what an agent is for, and a lead has to know whom to ask | The name alone |
 
 Decided and not built yet:
 

@@ -348,6 +348,7 @@ class AgentOut(BaseModel):
     id: str
     name: str
     own_name: str | None
+    purpose: str | None
     brand: str
     look: Look | None
     kind: str
@@ -1108,6 +1109,7 @@ def _agent_fields(view: AgentView) -> dict[str, Any]:
         "id": a.public_id,
         "name": view.called or a.name,
         "own_name": a.own_name if seen else None,
+        "purpose": a.purpose if seen else None,
         "brand": a.brand,
         "look": _look(a) if seen else None,
         "kind": a.kind,

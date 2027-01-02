@@ -209,6 +209,7 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
     if ('icon' in body || 'color' in body) world.setAgentLook(me.id, id, { icon: body.icon, color: body.color })
     if (body.alias !== undefined) world.setAlias(me.id, id, body.alias === null ? null : text(body.alias))
     if (body.public !== undefined) world.setPublic(me.id, id, body.public === true)
+    if (body.purpose !== undefined) world.setPurpose(me.id, id, body.purpose === null ? null : text(body.purpose))
   }],
   ['POST', /^\/agents\/([^/]+)\/remove$/, ({ world, me, id }) => world.removeAgent(me.id, id)],
   [

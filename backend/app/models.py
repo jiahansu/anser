@@ -450,6 +450,8 @@ class Agent(Uuid7Mixin, CreatedMixin, Base):
     icon: Mapped[str | None]
     color: Mapped[str] = mapped_column(default="slate", server_default="slate")
     picture: Mapped[str | None]
+    # What it is for, as its user wrote it (services/purposes.py).
+    purpose: Mapped[str | None]
 
 
 class AgentPicture(Base):

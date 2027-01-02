@@ -284,7 +284,7 @@ async function wentOut(): Promise<void> {
                 <AppAvatar :brand="member.brand" :worn="member.look" :owner="member.owner" :size="44" />
                 <span class="grow">
                   <span class="name"><strong class="wrap">{{ member.name }}</strong><LeadBadge v-if="member.is_lead" /><PublicBadge v-if="member.public" /><OwnName :agent="member" class="wrap" /></span>
-                  <span class="tiny muted wrap line">{{ about(member) }}</span>
+                  <span class="line"><span v-if="member.purpose" class="small clip">{{ member.purpose }}</span><span class="tiny muted wrap">{{ about(member) }}</span></span>
                   <OnlineStatus :agent="member" class="muted" />
                 </span>
               </RouterLink>
@@ -452,7 +452,8 @@ h3 {
   align-items: center;
   gap: 2px 0.5rem;
 }
-.line {
+.line,
+.line > * {
   display: block;
 }
 </style>

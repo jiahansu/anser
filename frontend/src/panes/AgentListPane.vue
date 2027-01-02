@@ -12,7 +12,7 @@ import OnlineStatus from '../components/OnlineStatus.vue'
 import OwnName from '../components/OwnName.vue'
 import { list, t } from '../i18n/index.ts'
 import { BRANDS } from '../lib/brand.ts'
-import { byPresence, isCalled, PRESENCE, PRESENCES } from '../lib/format.ts'
+import { byPresence, isMeant, PRESENCE, PRESENCES } from '../lib/format.ts'
 import { useKeptFocus } from '../lib/held.ts'
 import { sought } from '../lib/sought.ts'
 import { useChats } from '../stores/chats.ts'
@@ -61,7 +61,7 @@ function matching(agents: AgentOut[]): AgentOut[] {
         (!status.value || status.value === ENDED || agent.presence === status.value) &&
         (!brand.value || agent.brand === brand.value) &&
         (!owner.value || agent.owner.id === owner.value) &&
-        (!needle || isCalled(agent, needle) || [agent.id, ...agent.groups.map((group) => group.name)].some((text) => sought(text).includes(needle))),
+        (!needle || isMeant(agent, needle) || [agent.id, ...agent.groups.map((group) => group.name)].some((text) => sought(text).includes(needle))),
     )
     .sort(byPresence)
 }
@@ -138,6 +138,7 @@ const nothing = computed(() => {
                 <span class="lines">
                   <strong class="clip">{{ agent.name }}</strong>
                   <OwnName :agent="agent" class="sub clip" />
+                  <span v-if="agent.purpose" class="small sub clip">{{ agent.purpose }}</span>
                   <span class="tiny sub clip">{{ about(agent) }}</span>
                   <OnlineStatus v-if="!agent.ended" :agent="agent" class="sub" />
                 </span>
@@ -179,6 +180,18 @@ h1 {
 }
 .owner {
   grid-column: 1 / -1;
+}
+/* The narrowest phone: two rows, else the list has no room left under them. The longest choice has one for itself. */
+@media (width < 22rem) {
+  .filters {
+    grid-template-columns: 1fr 1fr;
+  }
+  .filters > :first-child {
+    grid-column: 1 / -1;
+  }
+  .owner {
+    grid-column: auto;
+  }
 }
 .entries {
   padding: 0 0.5rem 0.75rem;

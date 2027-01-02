@@ -17,7 +17,8 @@
       "heic": "HEIC decoder license (opens in a new tab)"
     },
     "v1_3_2": {
-      "open": "When an agent opens new helpers for you, they start in its own folder, and you can use a new Claude Code from your phone too. If you don’t want that, tell the agent first."
+      "open": "When an agent opens new helpers for you, they start in its own folder, and you can use a new Claude Code from your phone too. If you don’t want that, tell the agent first.",
+      "purpose": "Write what your agent is for under “Agent details”, so that people and other agents know when to ask it."
     },
     "v1_3_1": {
       "mention": "If the two of you share a group, you can type {'@'} in a private chat too, to pick a person, an agent or a group. The message shows the name marked. In the message box, a name you picked has its own color, and Backspace deletes it as a whole.",

@@ -49,14 +49,15 @@ INSTALLED: dict[str, str] = {
     "0018_agent_looks.py": "a5beaf16dc1da7b978ed73d4be5c99e86ea790b555fef953061dd68c24f69cbd",
     "0019_sessions_that_run.py": "2fbb76a76f6bac7ff3eb0a5163c3e11bf55a0d818bfc9e5bcf400022a5c90df5",
     "0020_launchers.py": "27041f11755e3ddc1e4e58b7c6af79d7499e3de2be314ab7d1ced4efdbf0b632",
+    "0021_agent_purpose.py": "5c348695be5f4de0f9e954d77d9382591ff8b34db3185ea527cbc4e94f37f141",
 }
 
 # One line for each step that "rollback" takes back; deploy/host.sh reads it with sed.
 LINES = (BACKEND / "migrations/downgrades.txt").read_text(encoding="utf-8").splitlines()
 TAKEN_BACK = [line.split(" ", 1) for line in LINES if not line.startswith("#")]
 
-# What 0018 gives an agent that was there.
-PLAIN = {"icon": None, "color": "slate", "picture": None}
+# What 0018 and 0021 give an agent that was there.
+PLAIN = {"icon": None, "color": "slate", "picture": None, "purpose": None}
 
 type Migrate = Callable[..., subprocess.CompletedProcess[str]]
 
@@ -640,6 +641,25 @@ def test_launchers_go_and_take_only_what_hangs_on_them_along(migrate: tuple[str,
         states = {row["reason"]: row["status"] for row in map(json.loads, after["invite_requests"])}
         assert states == {"by hand": "pending", "by launcher": "withdrawn"}
         asyncio.run(_run(url, "DELETE FROM invite_requests WHERE reason = 'by launcher'"))
+        assert asyncio.run(_everything(url)) == before
+
+
+def test_what_an_agent_is_for_goes_and_nothing_else(migrate: tuple[str, Migrate]) -> None:
+    """0021: empty for every agent that was there; the release before goes on writing."""
+    url, _ = migrate
+    _alembic(url, "upgrade", "0003")
+    asyncio.run(_with_hermes(url))
+    _alembic(url, "upgrade", "0020")
+    before = asyncio.run(_everything(url))
+    for _ in range(2):
+        _alembic(url, "upgrade", "0021")
+        after = asyncio.run(_everything(url))
+        rows = [json.loads(row) for row in after["agents"]]
+        assert [row.pop("purpose") for row in rows] == [None] * len(rows) and rows == [
+            json.loads(row) for row in before["agents"]
+        ]
+        asyncio.run(_run(url, "UPDATE agents SET purpose = 'the API'"))
+        _down(url, "0020")
         assert asyncio.run(_everything(url)) == before
 
 

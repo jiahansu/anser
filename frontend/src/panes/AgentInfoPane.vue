@@ -17,6 +17,7 @@ import OwnName from '../components/OwnName.vue'
 import PaneHeader from '../components/PaneHeader.vue'
 import PublicBadge from '../components/PublicBadge.vue'
 import PublicDialog from '../components/PublicDialog.vue'
+import PurposeInPlace from '../components/PurposeInPlace.vue'
 import RemoveDialog, { type RemoveTarget } from '../components/RemoveDialog.vue'
 import { ApiError } from '../api/client.ts'
 import { api } from '../api/index.ts'
@@ -123,6 +124,12 @@ const settle = () => nextTick(() => heading.value?.focus())
             <div class="wrap"><OwnName :agent="agent" /></div>
             <div><OnlineStatus :agent="agent" class="muted" /></div>
           </div>
+        </div>
+        <!-- Empty: nothing for anybody but the one who can write it. -->
+        <div v-if="joins || agent.purpose">
+          <div class="tiny muted">{{ t('agentInfo.purpose.label') }}</div>
+          <PurposeInPlace v-if="joins" :key="`p:${agent.id}`" :agent="agent" @saved="directory.agentChanged(agent)" />
+          <div v-else class="wrap">{{ agent.purpose }}</div>
         </div>
         <div>
           <div class="tiny muted">{{ t('agentInfo.id') }}</div>

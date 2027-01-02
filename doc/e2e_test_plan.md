@@ -997,6 +997,12 @@ Expect: 「CLI 圖示」 is checked at first, no colour to choose with it; 「�
 for ben there and at alpha's message from before; ben has no button, he and the administrator get 403 from the API; neither agent is told;
 after `icon: null` by the API ben's open chat shows the mark of the CLI again; the log says 「… 上傳了圖片」.
 
+#### 10.14 用途說明
+ana presses 「還沒寫」 under 「用途說明」 on alpha's details, writes a sentence and saves with Enter; ben looks; she clears it.
+Expect: before it ben's page has no such line; the sentence in the details, in the list and in the member list, for ben too, who has no
+pencil and gets 403 from the API; the search of the list finds alpha by a word of it; beta reads it in `group_info`; neither agent is told;
+cleared, it is gone from ben's open page.
+
 ### 11 Search
 
 Cast: ana, ben; two groups, one with 71 messages; a deleted group; ana's and ben's agents; words that occur nowhere else.

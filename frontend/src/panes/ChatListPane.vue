@@ -19,7 +19,7 @@ import type { GroupColor, GroupIcon } from '../api/types.ts'
 import { t } from '../i18n/index.ts'
 import { useNow } from '../lib/clock.ts'
 import type { Cut } from '../lib/cutting.ts'
-import { isCalled, listTime, todoPreview } from '../lib/format.ts'
+import { isMeant, listTime, todoPreview } from '../lib/format.ts'
 import { OWN, wearing } from '../lib/groupLook.ts'
 import { useKeptFocus } from '../lib/held.ts'
 import { usePeople } from '../lib/people.ts'
@@ -40,7 +40,7 @@ const entries = computed(() => chats.entries.filter((entry) => sought(entry.name
 const agents = computed(() => {
   if (!needle.value) return []
   const shown = new Set(entries.value.map((entry) => entry.key))
-  return (directory.agents ?? []).filter((agent) => isCalled(agent, needle.value) && !shown.has(`d:${agent.id}`))
+  return (directory.agents ?? []).filter((agent) => isMeant(agent, needle.value) && !shown.has(`d:${agent.id}`))
 })
 const { people: named } = usePeople(() => needle.value)
 const people = computed(() => {

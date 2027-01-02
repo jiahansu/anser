@@ -291,9 +291,9 @@ export const byPresence = (a: Pick<AgentOut, 'presence' | 'name'>, b: Pick<Agent
 /** Write to it in private: its own user, everybody to a public one, and a group's owner to its lead (`AgentDetail`). */
 export const canChat = (agent: Pick<AgentOut, 'owner' | 'public'> & { leads_for_you?: boolean }, me: string | undefined): boolean =>
   agent.public || agent.owner.id === me || !!agent.leads_for_you
-/** By its name or by what it calls itself. `needle`: `sought`. */
-export const isCalled = (agent: Pick<AgentOut, 'name' | 'own_name' | 'groups'>, needle: string) =>
-  [agent.name, agent.own_name ?? '', ...agent.groups.map((group) => group.called)].some((name) => sought(name).includes(needle))
+/** By its name, by what it calls itself or by what it is for. `needle`: `sought`. */
+export const isMeant = (agent: Pick<AgentOut, 'name' | 'own_name' | 'purpose' | 'groups'>, needle: string) =>
+  [agent.name, agent.own_name ?? '', agent.purpose ?? '', ...agent.groups.map((group) => group.called)].some((name) => sought(name).includes(needle))
 
 export function pauseReason(group: Pick<GroupOut, 'pause_reason' | 'paused_by'>, faces?: Face[]): string {
   if (group.pause_reason === 'limit') return t('status.pause.limit')

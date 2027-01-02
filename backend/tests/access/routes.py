@@ -197,6 +197,8 @@ RULES: dict[Route, Free | Lists | tuple[Call, ...]] = {
         Call("/agents/{worker}", {"alias": None}),
         Call("/agents/{agent}", {"icon": "code"}),
         Call("/agents/{worker}", {"icon": None}),
+        Call("/agents/{agent}", {"purpose": "mine"}),
+        Call("/agents/{worker}", {"purpose": None}),
     ),
     Route("PUT", "/api/agents/{aid}/picture"): (
         Call("/agents/{agent}/picture", plain()),

@@ -9,6 +9,7 @@ import { announcementText } from '../src/lib/announcement.ts'
 import { ruleDomain } from '../src/lib/domains.ts'
 import { isFixed, lettered, missing } from '../src/lib/forms.ts'
 import { said } from '../src/lib/mentions.ts'
+import { isLong, MAX_PURPOSE } from '../src/lib/purpose.ts'
 import { sought } from '../src/lib/sought.ts'
 import { isLater, VERSIONS } from '../src/lib/versions.ts'
 import { backupOut, backupWarnings, generation, installed, period, refusedField, run, type Backup } from './backup.ts'
@@ -135,6 +136,7 @@ interface Agent {
   /** Its alias once it has one; then `ownName` is what it calls itself. */
   name: string
   ownName: string | null
+  purpose: string | null
   brand: Brand
   icon: string | null
   color: string
@@ -589,6 +591,7 @@ export class World {
       id: agent.id,
       name: agent.name,
       own_name: agent.ownName,
+      purpose: agent.purpose,
       brand: agent.brand,
       look: this.#look(agent),
       kind: agent.kind,
@@ -606,7 +609,7 @@ export class World {
       of it. */
   #partner(agent: Agent, me: string): AgentOut {
     const out = this.agentOut(agent, me)
-    return this.seesAgent(agent, me) ? out : { ...out, look: null, own_name: null, client_version: null, presence: 'offline', last_seen_at: null, groups: [], ended: true, removed: false }
+    return this.seesAgent(agent, me) ? out : { ...out, look: null, own_name: null, purpose: null, client_version: null, presence: 'offline', last_seen_at: null, groups: [], ended: true, removed: false }
   }
   /** `GET /agents/{aid}`: its computer's name for everybody, the rest only for its own user and admins. */
   agentDetail(agent: Agent, me: string): AgentDetail {
@@ -1369,7 +1372,7 @@ export class World {
   /** Its own user alone; no message, and agents never see it. */
   #dressable(me: string, aid: string): Agent {
     const agent = this.agentFor(me, aid)
-    if (agent.owner !== me) throw new Refusal(403, 'FORBIDDEN', "Only the agent's own user can change what it looks like.")
+    if (agent.owner !== me) throw new Refusal(403, 'FORBIDDEN', "Only the agent's own user can change this.")
     if (agent.removed) throw new Refusal(409, 'AGENT_REMOVED', 'This agent was removed.')
     return agent
   }
@@ -1380,6 +1383,15 @@ export class World {
     if (wanted.icon === agent.icon && wanted.color === agent.color && wanted.picture === agent.picture) return
     Object.assign(agent, wanted)
     this.op(this.byUser(me), 'agent_icon_changed', { agent: aid })
+    this.#agentHint(aid)
+  }
+  setPurpose(me: string, aid: string, asked: string | null): void {
+    const purpose = (asked ?? '').trim().replace(/\s+/gu, ' ') || null
+    if (purpose && isLong(purpose)) throw new Refusal(422, 'INVALID_INPUT', 'The purpose is too long.', { field: 'purpose', limit: MAX_PURPOSE })
+    const agent = this.#dressable(me, aid)
+    if (agent.purpose === purpose) return
+    agent.purpose = purpose
+    this.op(this.byUser(me), 'agent_purpose_changed', { agent: aid })
     this.#agentHint(aid)
   }
   setAgentPicture(me: string, aid: string, image: Buffer): void {
@@ -1610,7 +1622,7 @@ export class World {
     this.#agentHint(agent.id)
     return { ...this.standingOut(agent, me, true), agent_key: newKey(agent) }
   }
-  #newAgent = (name: string, brand: Brand, owner: string): Agent => ({ id: `a-${pick(8)}`, name, ownName: null, brand, icon: null, color: 'slate', picture: null, version: null, kind: 'session', public: false, owner, approved: false, addedBy: null, disabled: false, presence: 'listening', seen: ago(0), acks: true, removed: false, session: null, linked: false, host: null, lastSource: null, lastSourceAt: null, allowedSources: [] })
+  #newAgent = (name: string, brand: Brand, owner: string): Agent => ({ id: `a-${pick(8)}`, name, ownName: null, purpose: null, brand, icon: null, color: 'slate', picture: null, version: null, kind: 'session', public: false, owner, approved: false, addedBy: null, disabled: false, presence: 'listening', seen: ago(0), acks: true, removed: false, session: null, linked: false, host: null, lastSource: null, lastSourceAt: null, allowedSources: [] })
   #standingName(asked: string, but?: Agent): string {
     const name = this.#checkName(asked, 'agent')
     if (this.#reserved(name, but)) throw new Refusal(409, 'NAME_TAKEN', 'Another agent without a session has this name.', { field: 'name' })
