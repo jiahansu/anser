@@ -138,6 +138,30 @@ test('a session is found by its agent and by its run', { skip: nowhere }, async 
   }
 })
 
+test('an agent is looked at and typed to in the terminal of its user, and goes on when they leave', { skip: nowhere }, async (t) => {
+  const world = await World.make(t)
+  if (tmux) world.set({ tmux })
+  const place = world.place()
+  const script = "process.stdin.on('data', (text) => console.log(`got <${String(text).trim()}> at ${process.stdout.columns}`)); console.log('\\x1b[31mred\\x1b[0m and 中文')"
+  const { pid, pane } = await place.open({ name: 'a-one', run: 'r-1', cwd: world.folder, command: [process.execPath, '-e', script] })
+  await until(() => place.screen(pane).then((text) => text.includes('中文')), 'its first line')
+  const at = typed(world, ['open', 'a-one'])
+  await at.sees(/red and 中文/)
+  at.type('hello')
+  await at.sees(/got <hello> at 300/)
+  at.press('C-b')
+  at.keys('d')
+  await at.sees(/exit 0/)
+  process.kill(pid, 0)
+  assert.match(await place.screen(pane), /got <hello>/)
+  // Once more, and it ends meanwhile.
+  const again = typed(world, ['open', 'r-1'])
+  await again.sees(/got <hello>/)
+  await place.close(pane)
+  await again.sees(/exit \d/)
+  assert.deepEqual(await place.list(), [])
+})
+
 test('its folder taken away by hand: it ends, and makes nothing again', async (t) => {
   const world = await World.make(t)
   const { done } = world.launcher()

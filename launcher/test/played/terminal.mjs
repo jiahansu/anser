@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { commandEnv, PROGRAM, tmux, until } from './world.mjs'
 
 const [{ spawn }, { default: headless }] = tmux ? [/** @type {any} */ ({}), /** @type {any} */ ({})] : await Promise.all([import('node-pty'), import('@xterm/headless')])
-const KEYS = { 'C-c': '\x03', 'C-d': '\x04' }
+const KEYS = { 'C-b': '\x02', 'C-c': '\x03', 'C-d': '\x04' }
 
 /** @typedef {import('./world.mjs').World} World */
 let count = 0
@@ -35,7 +35,7 @@ function inOwn(world, args, env) {
     const { active } = shown.buffer
     return Array.from({ length: active.length }, (_, row) => active.getLine(row).translateToString(true)).join('\n').trim() + left
   }
-  return { screen, sees: sees(screen), press: (/** @type {'C-c' | 'C-d'} */ key) => terminal.write(KEYS[key]), type: (/** @type {string} */ text) => terminal.write(`${text}\r`) }
+  return { screen, sees: sees(screen), press: (/** @type {keyof typeof KEYS} */ key) => terminal.write(KEYS[key]), keys: (/** @type {string} */ text) => terminal.write(text), type: (/** @type {string} */ text) => terminal.write(`${text}\r`) }
 }
 
 /** @param {World} world @param {string[]} args @param {NodeJS.ProcessEnv} env */
@@ -50,6 +50,7 @@ function inTmux(world, args, env) {
     screen,
     sees: sees(screen),
     press: (/** @type {string} */ key) => run('send-keys', '-t', name, key),
+    keys: (/** @type {string} */ text) => run('send-keys', '-t', name, text),
     type: (/** @type {string} */ text) => run('send-keys', '-t', name, text, 'Enter')
   }
 }
