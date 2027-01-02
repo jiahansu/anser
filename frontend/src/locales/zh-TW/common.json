@@ -91,6 +91,7 @@
     },
     "confirm": {
       "delete": "刪除「{name}」？"
-    }
+    },
+    "sentence": "{text}。"
   }
 }

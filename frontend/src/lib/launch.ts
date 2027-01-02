@@ -1,5 +1,5 @@
 /** How an agent on a computer is, in words: what the launcher told, and what the hub sees of it itself. */
-import { WAITS_FOR, type LaunchedAgent, type LaunchRun } from '../api/types.ts'
+import { WAITS_FOR, type LaunchedAgent, type LauncherOut, type LaunchRun } from '../api/types.ts'
 import { t, tCode, type MessageKey } from '../i18n/index.ts'
 
 /** As long as this an agent that was opened may take until it waits for messages. */
@@ -15,10 +15,14 @@ export interface Standing {
 }
 /** Typed in a terminal of that computer, it shows the window of what the launcher opened. */
 export const openLine = (id: string) => `anser-launcher open ${id}`
+/** Typed there, it lets new agents into one folder more. */
+export const allowLine = () => `anser-launcher allow <${t('computer.launch.folder')}>`
 /** On its way: a second press would do nothing. */
 export const isBusy = (run: LaunchRun | null) => !!run && (WAITING.includes(run.state) || run.state === 'closing')
 const asks = (waits: string): string => tCode('computer.waits', WAITS_FOR.find((one) => one === waits) ?? 'other') ?? t('computer.waits.other')
 
+/** Why an opening failed. */
+export const errorOf = (error: string | null): string => (error && tCode('computer.error', error)) || t('computer.error.FAILED')
 /** `back`: the word for one that waits for messages again. */
 export function runStanding(run: LaunchRun, now: Date, back: MessageKey = 'status.presence.listening'): Standing | null {
   if (run.listening) return { text: t(back), kind: 'back' }
@@ -33,7 +37,7 @@ export function runStanding(run: LaunchRun, now: Date, back: MessageKey = 'statu
     case 'closing':
       return { text: t('computer.state.closing'), kind: 'busy' }
     case 'failed':
-      return { text: (run.error && tCode('computer.error', run.error)) || t('computer.error.FAILED'), kind: 'you' }
+      return { text: errorOf(run.error), kind: 'you' }
     case 'open':
       return run.opened_at && now.getTime() - Date.parse(run.opened_at) > SOON ? { text: t('computer.state.late'), kind: 'you' } : { text: t('computer.state.open'), kind: 'busy' }
     default:
@@ -47,6 +51,12 @@ export function standing(entry: LaunchedAgent, now: Date, back?: MessageKey): St
   if (entry.state === 'open' && entry.agent.presence === 'listening') return { text: t(back ?? 'status.presence.listening'), kind: 'back' }
   if (entry.waits_for) return { text: asks(entry.waits_for), kind: 'you', waits: entry.waits_for }
   return { text: t(STATES[entry.state] ?? STATES.seen), kind: entry.state === 'open' ? 'back' : 'off' }
+}
+/** Why no new agent can be opened on this computer now. */
+export function noNewThere(one: LauncherOut): string | null {
+  if (!one.online) return t('computer.launch.away')
+  if (one.settings.new === 'no') return t('computer.launch.notAllowed')
+  return one.clis.some((cli) => cli.new) ? null : t('computer.launch.noCli')
 }
 /** A system as people call it; one that this page does not know by its own word. */
 const SYSTEMS: Record<string, string> = { macos: 'macOS', linux: 'Linux', windows: 'Windows' }

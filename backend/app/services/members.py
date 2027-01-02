@@ -12,7 +12,21 @@ from app.db import lock_agent, lock_groups_with_members, unavailable
 from app.errors import Code, DomainError
 from app.events import HintType, send_hint
 from app.models import Agent, AgentKind, Group, Membership, MemberStatus, User, UserStatus
-from app.services import access, checks, groups, identity, joins, oplog, post, presence, public, questions, receipts, waits
+from app.services import (
+    access,
+    checks,
+    groups,
+    identity,
+    joins,
+    launches,
+    oplog,
+    post,
+    presence,
+    public,
+    questions,
+    receipts,
+    waits,
+)
 from app.services.oplog import Action
 from app.texts import REASONS, Event
 
@@ -150,6 +164,8 @@ async def remove_agent(session: AsyncSession, user_id: UUID, agent_ref: str) -> 
         await waits.end_held(session, agent)
         await presence.stop_listening(session, agent)
         await questions.close_all(session, agent)
+        if agent.user_id == user_id:
+            await launches.close_removed(session, agent)
         oplog.record(
             session, oplog.by_user(user_id), Action.AGENT_REMOVED, agent_id=agent.id, user_id=agent.user_id, name=agent.name
         )

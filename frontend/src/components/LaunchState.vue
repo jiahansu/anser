@@ -1,17 +1,20 @@
 <script setup lang="ts">
 /** One line: how an agent on a computer is. The words say it, the mark repeats it. Where it waits for an answer the line opens
     what tells how to give one (`AnswerHere.vue`, its id is `panel`); a press anywhere on its `.row` does, too. */
+import { computed } from 'vue'
 import type { Standing } from '../lib/launch.ts'
 import AppIcon from './AppIcon.vue'
 
 const open = defineModel<boolean>('open', { default: false })
-defineProps<{ standing: Standing; panel?: string }>()
+const props = defineProps<{ standing: Standing; panel?: string }>()
+const opens = computed(() => !!props.standing.waits && !!props.panel)
+const toggle = computed(() => (opens.value ? { type: 'button', 'aria-expanded': open.value, 'aria-controls': props.panel, onClick: () => (open.value = !open.value) } : {}))
 </script>
 
 <template>
-  <component :is="standing.waits && panel ? 'button' : 'span'" class="state" :class="standing.kind" v-bind="standing.waits && panel ? { type: 'button', 'aria-expanded': open, 'aria-controls': panel, onClick: () => (open = !open) } : {}"
+  <component :is="opens ? 'button' : 'span'" class="state" :class="standing.kind" v-bind="toggle"
     ><span class="dot" aria-hidden="true" /><span>{{ standing.text }}</span
-    ><AppIcon v-if="standing.waits && panel" name="forward" :size="16" class="turn"
+    ><AppIcon v-if="opens" name="forward" :size="16" class="turn"
   /></component>
 </template>
 

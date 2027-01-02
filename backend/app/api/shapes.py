@@ -26,6 +26,7 @@ from app.models import (
     ApprovedDomain,
     FileState,
     Group,
+    Launcher,
     Message,
     MessageKind,
     OpLog,
@@ -39,11 +40,14 @@ from app.models import (
 from app.services import (
     access,
     announcements,
+    computers,
     directory,
     file_facts,
     group_people,
     history,
     invite_facts,
+    launcher_words,
+    launchers,
     leads,
     media,
     mentions,
@@ -475,6 +479,81 @@ class AdminWarning(BaseModel):
     at: datetime | None
 
 
+class SystemOut(BaseModel):
+    os: str
+    version: str | None
+
+
+class PairingOut(BaseModel):
+    """A computer that asks to be let in."""
+
+    id: UUID
+    computer: str
+    system: SystemOut
+    codes: list[str]
+    requested_at: datetime
+    expires_at: datetime
+    same_network: bool | None
+    source: str | None
+
+
+class LaunchRunOut(BaseModel):
+    id: str
+    state: str
+    listening: bool
+    error: str | None
+    waits_for: str | None
+    asked_at: datetime
+    opened_at: datetime | None
+
+
+class LaunchedAgentOut(BaseModel):
+    agent: AgentOut
+    state: str
+    since: datetime | None
+    folder: str | None
+    folder_id: str | None
+    waits_for: str | None
+    barred: str | None
+    run: LaunchRunOut | None
+
+
+class LaunchedNewOut(BaseModel):
+    name: str
+    cli: str
+    group: GroupRef
+    folder: str | None
+    run: LaunchRunOut
+
+
+class LauncherRef(BaseModel):
+    id: UUID
+    name: str
+
+
+class LauncherOut(LauncherRef):
+    computer: str
+    system: SystemOut
+    version: str
+    online: bool
+    last_seen_at: datetime | None
+    created_at: datetime
+    clis: list[launcher_words.Cli]
+    folders: list[launcher_words.Folder]
+    more_folders: bool
+    settings: launcher_words.Settings
+    agents: list[LaunchedAgentOut]
+    coming: list[LaunchedNewOut]
+    unknown: list[AgentRef]
+
+
+class CutOffOut(BaseModel):
+    launcher: LauncherRef
+    since: datetime
+    agents: list[LaunchedAgentOut]
+    closed: list[LaunchedAgentOut]
+
+
 class TodoOut(BaseModel):
     joins: list[JoinOut]
     invites: list[InviteOut]
@@ -488,6 +567,8 @@ class TodoOut(BaseModel):
     unattended_groups: list[GroupOut] = []
     users: list[UserOut] | None
     warnings: list[AdminWarning] | None
+    launchers: list[PairingOut]
+    cut_off: list[CutOffOut]
 
 
 class DirectChat(BaseModel):
@@ -838,6 +919,91 @@ def invite(view: InviteView) -> InviteOut:
         status=view.status,
         requested_at=request.created_at,
         expires_at=request.expires_at,
+    )
+
+
+def _system(one: Launcher) -> SystemOut:
+    return SystemOut(os=one.system, version=one.system_version)
+
+
+def pairing(view: launchers.PairingView) -> PairingOut:
+    one = view.launcher
+    assert one.expires_at is not None
+    return PairingOut(
+        id=one.id,
+        computer=one.computer,
+        system=_system(one),
+        codes=view.codes,
+        requested_at=one.created_at,
+        expires_at=one.expires_at,
+        same_network=view.same_network,
+        source=None if view.same_network else one.source_ip,
+    )
+
+
+def _launch(view: computers.RunView) -> LaunchRunOut:
+    run = view.run
+    return LaunchRunOut(
+        id=run.public_id,
+        state=run.state,
+        listening=view.back,
+        error=run.error,
+        waits_for=run.waits_for,
+        asked_at=run.asked_at,
+        opened_at=run.opened_at,
+    )
+
+
+def _launched(one: computers.AgentThere) -> LaunchedAgentOut:
+    row = one.row
+    return LaunchedAgentOut(
+        agent=agent(one.view),
+        state=row.state,
+        since=row.since,
+        folder=row.folder,
+        folder_id=row.folder_ref,
+        waits_for=row.waits_for,
+        barred=one.barred,
+        run=_launch(one.run) if one.run else None,
+    )
+
+
+def launcher(one: computers.Computer) -> LauncherOut:
+    row = one.launcher
+    return LauncherOut(
+        id=row.id,
+        name=row.name,
+        computer=row.computer,
+        system=_system(row),
+        version=row.version,
+        online=one.online,
+        last_seen_at=row.last_call_at,
+        created_at=row.decided_at or row.created_at,
+        clis=one.told.clis,
+        folders=one.told.folders,
+        more_folders=one.told.more_folders,
+        settings=one.told.settings,
+        agents=[_launched(entry) for entry in one.agents],
+        coming=[
+            LaunchedNewOut(
+                name=entry.run.run.name or "",
+                cli=entry.run.run.cli or "",
+                group=group_ref(entry.group),
+                folder=entry.run.run.folder,
+                run=_launch(entry.run),
+            )
+            for entry in one.coming
+        ],
+        unknown=[agent_ref(view.agent, _look(view.agent)) for view in one.unknown],
+    )
+
+
+def cut_off(card: computers.CutOff) -> CutOffOut:
+    return CutOffOut(
+        launcher=LauncherRef(id=card.launcher.id, name=card.launcher.name),
+        since=card.since,
+        agents=[_launched(entry) for entry in card.agents],
+        closed=[_launched(entry) for entry in card.closed],
     )
 
 

@@ -114,6 +114,10 @@
     "DOMAIN_OF_ANYBODY": "Anyone can get an email address in this domain, so everyone would get in without approval. It cannot be added.",
     "DOMAIN_NOT_FOUND": "This domain cannot be found. It may have been removed already.",
     "BACKUP_RUNNING": "A backup is already running, or waiting for the host to start it.",
-    "BACKUP_HOST_AWAY": "The backup job on the host gives no sign of life, so a backup would not start. Ask whoever runs the host to check it first."
+    "BACKUP_HOST_AWAY": "The backup job on the host gives no sign of life, so a backup would not start. Ask whoever runs the host to check it first.",
+    "LAUNCHER_NOT_FOUND": "This computer cannot be found. It may have been removed.",
+    "LAUNCHER_AWAY": "This computer is not connected. Nothing was opened.",
+    "LAUNCH_NOT_FOUND": "This start cannot be found. It may be over.",
+    "NOT_LAUNCHABLE": "This computer cannot open it from here."
   }
 }

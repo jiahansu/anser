@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 import pytest
 from fastapi import FastAPI
 
-from app import file_routes
+from app import file_routes, launcher_routes
 from app.api import build
 from app.db import Database
 from app.events import EventHub
@@ -21,6 +21,7 @@ def make_app(settings: Settings, db: Database, hub: EventHub) -> FastAPI:
     """As app/main.py does it, but with the database and the hub of the test."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.runtime = runtime = Runtime(settings, db, hub)
+    app.include_router(launcher_routes.build(runtime), prefix="/api")
     app.include_router(build(runtime), prefix="/api")
     app.include_router(file_routes.build(runtime), prefix="/files")
     return app

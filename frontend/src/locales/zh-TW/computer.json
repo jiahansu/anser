@@ -63,7 +63,6 @@
       "startAria": "啟動 {name}",
       "stop": "關閉視窗",
       "stopAria": "關閉視窗：{name}",
-      "rename": "改名：{name}",
       "nameLabel": "電腦名稱",
       "gone": "找不到這台電腦。",
       "unknown": "{names} 還不能從這裡啟動。下次打開時，貼上這一句：",
@@ -119,8 +118,7 @@
       "done": "{name} 已連上。",
       "rejected": "已拒絕 {name}。",
       "wrong": "{strong}你按的 {code} 不是 {name} 終端機上的確認碼，所以它沒有連上。",
-      "again": "如果這是你的電腦，請在它上面再執行一次 setup。",
-      "rejectAria": "拒絕 {name}"
+      "again": "如果這是你的電腦，請在它上面再執行一次 setup。"
     },
     "launch": {
       "open": "在電腦上開新的",
@@ -128,14 +126,23 @@
       "title": "開新的 agent",
       "computer": "電腦",
       "folder": "資料夾",
-      "more": "其他設定",
       "model": "模型",
       "effort": "思考強度",
       "asSet": "照電腦設定",
       "remote": "開 Remote Control，可以用手機操作",
       "action": "開啟",
       "started": "正在 {computer} 上開啟 {name}，開好會自己加入。",
-      "noFolder": "{computer} 還沒有可以開新 agent 的資料夾。"
+      "noFolder": "{computer} 還沒有可以用的資料夾。在那台電腦執行這一行：",
+      "used": "agent 用過的",
+      "folderOf": "{folder}（{names}）",
+      "cannot": "{computer}（{why}）",
+      "away": "沒有連線",
+      "notAllowed": "不准開新的",
+      "noCli": "沒有能開新 agent 的 CLI",
+      "moreFolders": "資料夾太多，這裡只列出一部分。",
+      "allow": "在那台電腦允許它：",
+      "older": "其他模型",
+      "missing": "找不到要的資料夾？"
     },
     "setup": {
       "ways": "安裝方式",
@@ -151,6 +158,12 @@
       "code": "它問連接碼時，貼上這個。",
       "approve": "終端機會顯示一組確認碼。到待辦按下同一組。"
     },
-    "home": "從左邊選一台電腦。"
+    "home": "從左邊選一台電腦。",
+    "newWhy": {
+      "skips_permissions": "會跳過權限確認，要先在電腦上允許",
+      "not_supported": "還不支援",
+      "no_hub": "還沒設定雁書",
+      "off": "電腦上關掉了"
+    }
   }
 }

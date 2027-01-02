@@ -225,7 +225,7 @@ const literal = (node: ts.Node): string | null =>
 /** Attributes whose value is never a text a person reads or hears. Every other attribute, and so every prop of a
     component of ours, is taken for text: one that is none is added here. */
 const NOT_TEXT = new Set(
-  'accept allow class decoding draggable icon id step style type name rel role tag is key ref keypath scope to href target context value autocomplete autocapitalize inputmode enterkeyhint spellcheck thread-key controlslist preload d fill stroke stroke-linecap stroke-linejoin aria-hidden aria-live aria-current aria-disabled aria-invalid aria-describedby aria-labelledby as translate lang aria-haspopup popover popovertarget'.split(
+  'accept allow class decoding draggable icon id step style type name rel role tag is key ref keypath scope to href target context value autocomplete autocapitalize inputmode enterkeyhint spellcheck thread-key controlslist preload d fill stroke stroke-linecap stroke-linejoin aria-hidden aria-live aria-controls aria-current aria-disabled aria-invalid aria-describedby aria-labelledby as translate lang aria-haspopup popover popovertarget'.split(
     ' ',
   ),
 )
@@ -376,7 +376,7 @@ describe('templates', () => {
 /* --- scripts --- */
 
 /** Literals of scripts that read like text and are none: names of products, what a CLI prints, a line for the console, the value of an attribute. */
-const NOT_OURS = new Set([...NAMES, 'Claude Code', 'Antigravity', 'Codex', 'Hermes', 'Gemini CLI', 'Cursor', 'GitHub Copilot', '0 plugin MCP servers', 'docker exec -it CONTAINER hermes', 'docker compose up -d', 'deploy/remote.sh status', 'deploy/remote.sh restore', 'deploy/remote.sh backup target', 'i18n: " " has no   text', 'Files', 'noopener noreferrer'])
+const NOT_OURS = new Set([...NAMES, 'Claude Code', 'Antigravity', 'Codex', 'Hermes', 'Gemini CLI', 'Cursor', 'GitHub Copilot', 'Linux', 'Windows', 'anser-launcher open  ', 'anser-launcher allow < >', '0 plugin MCP servers', 'docker exec -it CONTAINER hermes', 'docker compose up -d', 'deploy/remote.sh status', 'deploy/remote.sh restore', 'deploy/remote.sh backup target', 'i18n: " " has no   text', 'Files', 'noopener noreferrer'])
 /** Two words, or one word written as a label is. */
 const READS_AS_TEXT = (text: string) => /[A-Za-z]{2,} [A-Za-z]{2,}/.test(text) || /^[A-Z][a-z]{3,}$/.test(text)
 

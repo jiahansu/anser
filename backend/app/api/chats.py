@@ -72,6 +72,8 @@ async def todo_list(request: Request, me: Me, session: Session) -> TodoOut:
         paused_groups=activity.groups(found.paused_groups),
         users=await shapes.users(session, found.users) if me.is_admin else None,
         warnings=[shapes.warning(warning) for warning in found.warnings] if me.is_admin else None,
+        launchers=[shapes.pairing(view) for view in found.launchers],
+        cut_off=[shapes.cut_off(card) for card in found.cut_off],
     )
 
 

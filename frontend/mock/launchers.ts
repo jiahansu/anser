@@ -42,15 +42,31 @@ interface Computer {
   created_at: string
   clis: LauncherCli[]
   folders: LauncherOut['folders']
+  more?: boolean
   settings: LauncherOut['settings']
   agents: Map<string, Known>
   runs: Run[]
 }
+/** The same folder has one id on a computer, whoever names it. */
+const folderId = (label: string) => `f-${label}`
+const allowed = (...labels: string[]) => labels.map((label) => ({ id: folderId(label), label }))
 const OPEN = ['asked', 'sent', 'unsure', 'open', 'closing']
 const WAITING = ['asked', 'sent', 'unsure']
-const CLAUDE: LauncherCli = { cli: 'claude-code', version: '2.1.358', resume: true, new: true, skips_permissions: 'no', models: ['opus', 'sonnet', 'haiku', 'claude-opus-5-6', 'claude-sonnet-5-6'], efforts: ['low', 'medium', 'high', 'xhigh'] }
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
+const model = (id: string, label: string, efforts = EFFORTS, older = false) => ({ id, label, efforts, older })
+const CLAUDE: LauncherCli = {
+  cli: 'claude-code',
+  version: '2.1.358',
+  resume: true,
+  new: true,
+  new_why: null,
+  skips_permissions: 'no',
+  models: [model('claude-opus-5-6', 'Opus 5.6'), model('claude-fable-5-2', 'Fable 5.2'), model('claude-sonnet-5-6', 'Sonnet 5.6'), model('claude-haiku-5-5', 'Haiku 5.5'), model('claude-opus-5-5', 'Opus 5.5', EFFORTS, true), model('claude-haiku-4-5', 'Haiku 4.5', [], true)],
+  default_efforts: EFFORTS,
+}
 /** Seen there, and not opened from here. */
-const CODEX: LauncherCli = { cli: 'codex', version: '0.180.0', resume: false, new: false, skips_permissions: 'no', models: [], efforts: ['low', 'medium', 'high'] }
+const CODEX: LauncherCli = { cli: 'codex', version: '0.180.0', resume: false, new: false, new_why: 'not_supported', skips_permissions: 'no', models: [], default_efforts: [] }
+const ANTIGRAVITY: LauncherCli = { cli: 'antigravity', version: '1.1.21', resume: true, new: true, new_why: null, skips_permissions: 'no', models: [model('gemini-3-pro', 'Gemini 3 Pro', ['low', 'high']), model('gemini-3-flash', 'Gemini 3 Flash', [])], default_efforts: [] }
 
 export class Launchers {
   computers: Computer[] = []
@@ -78,7 +94,7 @@ export class Launchers {
   #agent = (computer: Computer, aid: string): LaunchedAgent => {
     const { state, since, folder, waits_for } = computer.agents.get(aid)!
     const run = computer.runs.findLast((one) => one.agent === aid)
-    return { agent: this.world.agentOut(this.world.agent(aid), computer.owner), state, since, folder, waits_for, barred: this.#barred(computer, aid), run: run && run.state !== 'closed' ? this.#run(run) : null }
+    return { agent: this.world.agentOut(this.world.agent(aid), computer.owner), state, since, folder, folder_id: folder && folderId(folder), waits_for, barred: this.#barred(computer, aid), run: run && run.state !== 'closed' ? this.#run(run) : null }
   }
   #barred(computer: Computer, aid: string): string | null {
     const cli = computer.clis.find((one) => one.cli === this.world.agent(aid).brand)
@@ -103,6 +119,7 @@ export class Launchers {
       created_at: computer.created_at,
       clis: computer.clis,
       folders: computer.folders,
+      more_folders: !!computer.more,
       settings: computer.settings,
       agents: this.#there(computer).map((aid) => this.#agent(computer, aid)),
       coming: computer.runs.filter((run) => !run.agent && OPEN.concat('failed').includes(run.state)).map((run) => ({ name: run.name, cli: run.cli, group: this.world.groupRef(run.group!), folder: run.folder, run: this.#run(run) })),
@@ -276,10 +293,16 @@ export class Launchers {
     bring('會議記錄', 'claude-code', 'offline')
     this.world.named('會議記錄').linked = false
     const at = cut ? 'cut' : 'open'
-    const lid = this.add(owner, 'MacBook-Pro', [['網站', 'website', at], ['資料整理', 'data-tools', at], ['報表', 'reports', at], ['簡報', 'slides', 'closed'], ['審稿', 'drafts', cut ? 'cut' : 'seen']])
+    const lid = this.add(
+      owner,
+      'MacBook-Pro',
+      [['網站', 'works/website', at], ['資料整理', 'works/data-tools', at], ['報表', 'works/reports', at], ['簡報', 'works/slides', 'closed'], ['審稿', 'Documents/drafts', cut ? 'cut' : 'seen']],
+      { settings: { resume: 'seen', new: 'folders', remote_control: true }, folders: allowed('works', 'works/website', 'works/data-tools', 'works/reports', 'works/slides', 'works/price-list', 'works/shop-app') },
+    )
     const runs = this.of(owner, lid).runs
     if (!cut) for (const name of ['網站', '資料整理', '報表']) runs.push({ id: id('r'), agent: this.world.named(name).id, name, cli: 'claude-code', group: null, folder: null, state: 'open', error: null, waits_for: null, asked_at: ago(40), opened_at: ago(39) })
-    this.add(owner, 'Mac-Studio', [['claude-文件', 'docs', 'closed']], { online: false, seen: ago(200), settings: { resume: 'folders', new: 'folders', remote_control: true }, folders: [{ id: 'f1', label: 'docs' }] })
+    this.add(owner, 'Mac-Studio', [['claude-文件', 'works/docs', 'closed']], { settings: { resume: 'folders', new: 'folders', remote_control: true }, folders: allowed('works', 'works/docs', 'works/manual'), clis: [ANTIGRAVITY, { ...CLAUDE, new: false, new_why: 'skips_permissions', skips_permissions: 'refused' }] })
+    this.add(owner, 'office-pc', [], { online: false, seen: ago(200), system: { os: 'windows', version: '11' } })
     return lid
   }
   add(owner: string, computer: string, agents: [name: string, folder: string, state: Known['state']][], facts: Partial<Computer> = {}, lid = id('l')): string {

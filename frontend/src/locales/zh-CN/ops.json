@@ -87,7 +87,13 @@
       "backup_on": "开启定期备份",
       "backup_off": "关闭定期备份",
       "backup_changed": "修改备份设置",
-      "backup_asked": "请求立即备份"
+      "backup_asked": "请求立即备份",
+      "launcher_paired": "加入电脑",
+      "launcher_revoked": "移除电脑",
+      "launch_asked": "要求启动 agent",
+      "launch_opened": "启动了 agent",
+      "launch_failed": "agent 没有启动成功",
+      "launch_closed": "关闭了 agent"
     },
     "unnamed": {
       "agent": "agent",
@@ -246,7 +252,16 @@
       "person_removed": "{who} 把 {user} 移出“{group}”",
       "person_left": "{user} 离开“{group}”",
       "invitation_withdrawn": "{who} 取消了一个加入“{group}”的邀请",
-      "invitation_expired": "加入“{group}”的一个邀请过期"
+      "invitation_expired": "加入“{group}”的一个邀请过期",
+      "launcher_paired": "{who} 加入电脑 {computer}，可以从网页启动上面的 agent",
+      "launcher_revoked": {
+        "user": "{who} 移除电脑 {computer}",
+        "uninstalled": "{computer} 上的 launcher 已卸载"
+      },
+      "launch_asked": "{who} 要求在 {computer} 启动 {agent}",
+      "launch_opened": "{agent} 在 {computer} 启动了",
+      "launch_failed": "{agent} 在 {computer} 没有启动成功：{why}",
+      "launch_closed": "{agent} 在 {computer} 关闭了"
     }
   }
 }

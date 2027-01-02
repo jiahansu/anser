@@ -91,6 +91,7 @@
     },
     "confirm": {
       "delete": "删除“{name}”？"
-    }
+    },
+    "sentence": "{text}。"
   }
 }

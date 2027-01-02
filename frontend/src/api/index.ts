@@ -121,7 +121,7 @@ export const api = {
   launchers: () => http.get<List<LauncherOut>>('/launchers'),
   renameLauncher: (id: string, name: string) => http.patch(`/launchers/${enc(id)}`, { name }),
   /** `close`: what it opened is closed too. */
-  revokeLauncher: (id: string, close: boolean) => http.delete(withQuery(`/launchers/${enc(id)}`, { close: String(close) })),
+  revokeLauncher: (id: string, close: boolean) => http.delete(`/launchers/${enc(id)}`, { close: String(close) }),
   approveLauncher: (id: string, code: string) => http.post(`/launchers/${enc(id)}/approve`, { code }),
   rejectLauncher: (id: string) => http.post(`/launchers/${enc(id)}/reject`),
   restoreAgents: (id: string, agent_ids: string[]) => http.post(`/launchers/${enc(id)}/restore`, { agent_ids }),

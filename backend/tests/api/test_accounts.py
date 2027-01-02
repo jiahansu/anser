@@ -161,10 +161,11 @@ async def test_every_route_asks_who_it_is(app: FastAPI, browser: OpenBrowser, wo
         if path in OPEN:
             continue
         checked += 1
-        if path == "/agent/wake":
+        if path.startswith("/agent/"):
             # A browser session is not a credential here.
             for anybody in (visitor, ann):
-                await anybody.refused(401, "KEY_REQUIRED", method, path)
+                answer = await anybody.http.request(method, f"/api{path}", json={} if method == "POST" else None)
+                assert answer.status_code == 401, (method, path, answer.text)
             continue
         await visitor.refused(401, "AUTH_REQUIRED", method, path)
         if path not in ("/me", "/events"):
@@ -178,7 +179,9 @@ async def test_every_route_asks_who_it_is(app: FastAPI, browser: OpenBrowser, wo
 
 async def test_every_change_needs_the_header(app: FastAPI, browser: OpenBrowser, world: World) -> None:
     boss = await browser(await world.user("boss", admin=True))
-    changes = [(method, path) for method, path in sorted(api_routes(app)) if method != "GET"]
+    # No browser has the key of what calls `/agent/`, and no cookie counts there.
+    routes = [(method, path) for method, path in sorted(api_routes(app)) if not path.startswith("/agent/")]
+    changes = [(method, path) for method, path in routes if method != "GET"]
     for value in (None, "0"):
         boss.http.headers.pop("x-anser", None)
         if value:

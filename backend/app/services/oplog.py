@@ -87,6 +87,12 @@ class Action(StrEnum):
     BACKUP_CHANGED = "backup_changed"
     BACKUP_ASKED = "backup_asked"
     SIGNED_IN = "signed_in"
+    LAUNCHER_PAIRED = "launcher_paired"
+    LAUNCHER_REVOKED = "launcher_revoked"
+    LAUNCH_ASKED = "launch_asked"
+    LAUNCH_OPENED = "launch_opened"
+    LAUNCH_FAILED = "launch_failed"
+    LAUNCH_CLOSED = "launch_closed"
     IDENTITY_ADDED = "identity_added"
     CONNECT_CODE_REPLACED = "connect_code_replaced"
     FILE_SHARED = "file_shared"
@@ -170,6 +176,12 @@ LOG_READERS: dict[Action, LogReaders] = {
             Action.FILE_DOWNLOADED,
             Action.FILE_EXPIRED,
             Action.FILE_DELETED,
+            Action.LAUNCHER_PAIRED,
+            Action.LAUNCHER_REVOKED,
+            Action.LAUNCH_ASKED,
+            Action.LAUNCH_OPENED,
+            Action.LAUNCH_FAILED,
+            Action.LAUNCH_CLOSED,
         ),
         LogReaders.PERSON,
     ),
@@ -233,6 +245,8 @@ DETAIL_KEYS = frozenset(
         "change",
         "from",
         "to",
+        "computer",
+        "error",
     }
 )
 

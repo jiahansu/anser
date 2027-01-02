@@ -99,6 +99,10 @@ export const ERROR_CODES = [
   'DOMAIN_NOT_FOUND',
   'BACKUP_RUNNING',
   'BACKUP_HOST_AWAY',
+  'LAUNCHER_NOT_FOUND',
+  'LAUNCHER_AWAY',
+  'LAUNCH_NOT_FOUND',
+  'NOT_LAUNCHABLE',
 ] as const
 
 /** `{"error": ErrorOut}`. The page words `code` with the facts beside it; a fact is there only when the refusal has it.
@@ -130,7 +134,7 @@ export interface ErrorOut {
   /** For its own user and admins: what they can take away there so that the name is free, its `alias`, or (`remove`) only the
       agent. */
   way_out?: 'alias' | 'remove'
-  /** What is wrong with a name: `long`, `reserved` … (`checks.py` of the backend). */
+  /** What is wrong with a name: `long`, `reserved` … (`checks.py` of the backend). `NOT_LAUNCHABLE`: a word of `LAUNCH_ERRORS`. */
   why?: string
   /** `MORE_WOULD_STAY`: of whom the owner has not read yet; of an invitation the address. */
   names?: string[]
@@ -847,6 +851,7 @@ export const LAUNCH_ERRORS = [
   'CANNOT_TELL',
   'FAILED',
 ] as const
+export const NEW_WHY = ['skips_permissions', 'not_supported', 'no_hub', 'off'] as const
 export const WAITS_FOR = ['trust', 'permission', 'question', 'resume', 'sign_in'] as const
 
 /** An agent of the caller as the launcher knows it. `cut`: open when the computer went down. `crashed`: ended without order.
@@ -855,8 +860,9 @@ export interface LaunchedAgent {
   agent: AgentOut
   state: 'open' | 'cut' | 'crashed' | 'closed' | 'seen'
   since: string | null
-  /** The last name of its folder. */
+  /** The last two names of its folder. By the id the same folder is known again on that computer: two may be called alike. */
   folder: string | null
+  folder_id: string | null
   waits_for: string | null
   /** Why it cannot be opened from here, as far as the computer told beforehand: a word of `LAUNCH_ERRORS`. Such a one stays among the
       offline ones of the to-do and is on no `CutOffOut`. */
@@ -872,15 +878,25 @@ export interface LaunchedNew {
   folder: string | null
   run: LaunchRun
 }
+export interface LauncherModel {
+  id: string
+  /** As the CLI itself calls it. */
+  label: string
+  efforts: string[]
+  older: boolean
+}
 export interface LauncherCli {
   cli: Brand
   version: string | null
   resume: boolean
   new: boolean
+  /** Why no new one can be opened with it: one of `NEW_WHY`. */
+  new_why: string | null
   /** Its user's own default skips all permissions: `refused` until that is allowed on the computer itself. */
   skips_permissions: 'no' | 'refused' | 'allowed'
-  models: string[]
-  efforts: string[]
+  models: LauncherModel[]
+  /** Of the model that is set on the computer. */
+  default_efforts: string[]
 }
 export interface LauncherOut {
   id: string
@@ -894,7 +910,9 @@ export interface LauncherOut {
   last_seen_at: string | null
   created_at: string
   clis: LauncherCli[]
+  /** Allowed there, each with what lies in it. `more_folders`: these are not all. */
   folders: { id: string; label: string }[]
+  more_folders: boolean
   /** Set on the computer, never here. */
   settings: { resume: 'seen' | 'folders' | 'no'; new: 'no' | 'same-folder' | 'folders'; remote_control: boolean }
   agents: LaunchedAgent[]

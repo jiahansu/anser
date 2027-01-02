@@ -398,7 +398,7 @@ h4 {
   background: var(--navy);
   color: var(--white);
 }
-.btn.primary:hover {
+.btn.primary:hover:not(:disabled) {
   background: var(--navy-raised);
 }
 .btn.danger {

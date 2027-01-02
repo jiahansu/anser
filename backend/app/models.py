@@ -601,7 +601,7 @@ class Launcher(Uuid7Mixin, CreatedMixin, Base):
     # As its user calls it; at first as the computer calls itself.
     name: Mapped[str]
     computer: Mapped[str]
-    # macos, linux, windows, or another word.
+    # macos, linux, windows, other.
     system: Mapped[str]
     system_version: Mapped[str | None]
     version: Mapped[str]
@@ -615,8 +615,6 @@ class Launcher(Uuid7Mixin, CreatedMixin, Base):
     # Of its last report: clis, folders, settings (services/launchers.py, `Told`).
     told: Mapped[dict[str, Any]] = mapped_column(default=dict, server_default=text("'{}'"))
     last_call_at: Mapped[datetime | None]
-    # Since when it calls without a gap: a computer that was started again is back since then.
-    back_at: Mapped[datetime | None]
     # Last announced to its user's pages.
     shown_online: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
 
@@ -633,15 +631,16 @@ class LauncherAgent(Base):
     state: Mapped[str]
     # By the computer's clock.
     since: Mapped[datetime | None]
-    # The last name of its path.
+    # The last two names of its path, and the launcher's id for it.
     folder: Mapped[str | None]
+    folder_ref: Mapped[str | None]
     waits_for: Mapped[str | None]
-    # By the hub's clock: since when it is told like this.
+    # By the hub's clock: since when it is told like this, and `agents.wait_seq` of then.
     told_at: Mapped[datetime]
-    # It was cut off then, and its user has neither got it back nor said that it may stay away.
-    missed_at: Mapped[datetime | None]
-    # `agents.wait_seq` at that moment, and when it waited for messages again after it.
-    missed_seq: Mapped[int | None] = mapped_column(BigInteger)
+    wait_seq: Mapped[int] = mapped_column(BigInteger)
+    # It was cut off, and its user has neither got it back nor said that it may stay away.
+    missed: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    # When a missed one waited for messages again.
     back_at: Mapped[datetime | None]
 
 

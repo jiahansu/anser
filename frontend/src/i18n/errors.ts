@@ -70,6 +70,11 @@ function worded(code: string, facts: Facts): string | undefined {
       if (status === 'active') return t('errors.USER_STATE.active')
       if (status === 'rejected') return t('errors.USER_STATE.rejected')
       return status === 'disabled' ? t('errors.USER_STATE.disabled') : t('errors.USER_STATE.other')
+    case 'NOT_LAUNCHABLE': {
+      const why = String(facts.why ?? '')
+      const said = CODE.test(why) && tCode('computer.error', why)
+      return said ? t('common.sentence', { text: said }) : t('errors.NOT_LAUNCHABLE')
+    }
     default:
       return tCode('errors', code)
   }

@@ -4,6 +4,7 @@ import type { OpOut } from '../api/types.ts'
 import { t, tCode, type MessageKey } from '../i18n/index.ts'
 import { targetName, whenText } from './backup.ts'
 import { faced, type Face } from './faces.ts'
+import { errorOf } from './launch.ts'
 import { wayName, wayOf } from './ways.ts'
 
 /** A heading of the filter with its actions. Worded when read, so that a list drawn from it follows the language. */
@@ -33,6 +34,7 @@ export const ACTION_GROUPS: { label: string; actions: Record<string, string> }[]
     ['signed_in', 'identity_added', 'connect_code_replaced', 'user_requested', 'user_added', 'user_withdrawn', 'user_approved', 'user_rejected', 'user_disabled', 'user_enabled', 'admin_granted', 'admin_revoked', 'domain_added', 'domain_removed'],
   ),
   heading(() => t('common.page.standing'), ['standing_created', 'standing_renamed', 'standing_disabled', 'standing_enabled', 'standing_taken_over', 'standing_sources', 'key_rotated']),
+  heading(() => t('computer.tab'), ['launcher_paired', 'launcher_revoked', 'launch_asked', 'launch_opened', 'launch_failed', 'launch_closed']),
   heading(() => t('common.page.backup'), ['backup_on', 'backup_off', 'backup_changed', 'backup_asked']),
 ]
 
@@ -236,6 +238,18 @@ export function describeOp(op: OpOut, faces?: Face[]): string {
       return t('ops.text.standing_disabled', { who, agent })
     case 'standing_enabled':
       return t('ops.text.standing_enabled', { who, agent })
+    case 'launcher_paired':
+      return t('ops.text.launcher_paired', { who, computer: text('name') })
+    case 'launcher_revoked':
+      return text('reason') === 'uninstalled' ? t('ops.text.launcher_revoked.uninstalled', { computer: text('name') }) : t('ops.text.launcher_revoked.user', { who, computer: text('name') })
+    case 'launch_asked':
+      return t('ops.text.launch_asked', { who, agent, computer: text('computer') })
+    case 'launch_opened':
+      return t('ops.text.launch_opened', { agent, computer: text('computer') })
+    case 'launch_failed':
+      return t('ops.text.launch_failed', { agent, computer: text('computer'), why: errorOf(text('error')) })
+    case 'launch_closed':
+      return t('ops.text.launch_closed', { agent, computer: text('computer') })
     case 'backup_on':
       return t('ops.text.backup_on', { who })
     case 'backup_off':

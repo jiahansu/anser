@@ -93,7 +93,7 @@ const NEW = { no: 'computer.rules.newWhat.no', 'same-folder': 'computer.rules.ne
           <div class="row top">
             <ComputerTile />
             <div class="grow">
-              <span class="row wrap-row name"><NameInPlace :shown="computer.name" :action="t('computer.page.rename', { name: computer.name })" :label="t('computer.page.nameLabel')" :initial="computer.name" :run="rename" /></span>
+              <span class="row wrap-row name"><NameInPlace :shown="computer.name" :action="t('common.action.renameOne', { name: computer.name })" :label="t('computer.page.nameLabel')" :initial="computer.name" :run="rename" /></span>
               <div class="small muted wrap">{{ systemName(computer.system) }}</div>
             </div>
             <IconButton class="danger" icon="trash" :label="t('computer.remove.action')" @click="removing = true" />

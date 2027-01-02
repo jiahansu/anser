@@ -114,6 +114,10 @@
     "DOMAIN_OF_ANYBODY": "誰都可以申請這個網域的 e-mail，加進來等於每個人都不用核准，所以不能新增。",
     "DOMAIN_NOT_FOUND": "找不到這個網域，可能已經被移除了。",
     "BACKUP_RUNNING": "已經有一個備份在進行，或正在等主機開始。",
-    "BACKUP_HOST_AWAY": "主機上的備份工作沒有動靜，按了也不會開始。請先請管理主機的人檢查。"
+    "BACKUP_HOST_AWAY": "主機上的備份工作沒有動靜，按了也不會開始。請先請管理主機的人檢查。",
+    "LAUNCHER_NOT_FOUND": "找不到這台電腦，可能已經移除了。",
+    "LAUNCHER_AWAY": "這台電腦沒有連線，什麼都沒有開。",
+    "LAUNCH_NOT_FOUND": "找不到這次啟動，可能已經結束了。",
+    "NOT_LAUNCHABLE": "這台電腦不能從這裡開啟它。"
   }
 }

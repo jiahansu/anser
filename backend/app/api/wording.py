@@ -83,6 +83,10 @@ PAGE_CODES = (
     Code.DOMAIN_NOT_FOUND,
     Code.BACKUP_RUNNING,
     Code.BACKUP_HOST_AWAY,
+    Code.LAUNCHER_NOT_FOUND,
+    Code.LAUNCHER_AWAY,
+    Code.LAUNCH_NOT_FOUND,
+    Code.NOT_LAUNCHABLE,
 )
 # Every other `Code`: no answer of `/api` carries it to a page. Agents and shells get them (MCP, the wake check, `/files`);
 # the last five end a sign-in, which the page words from `/login?error=` by a list of its own.
@@ -111,6 +115,11 @@ NOT_PAGE_CODES = (
     Code.TOO_MANY_QUESTIONS,
     Code.HASH_MISMATCH,
     Code.UNKNOWN_TASK,
+    # Of `/api/agent/launcher`.
+    Code.LAUNCHER_REVOKED,
+    Code.LAUNCHER_UNKNOWN,
+    Code.LAUNCHER_TOO_OLD,
+    Code.TOO_MANY_LAUNCHERS,
     Code.WRONG_TENANT,
     Code.IDENTITY_CONFLICT,
     Code.EMAIL_NOT_VERIFIED,

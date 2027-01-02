@@ -25,7 +25,12 @@ NOT_CALLED = {
     ("GET", "/questions"): "List<QuestionOut>",
 }
 # Taken, but not done yet: 202 without a body.
-ACCEPTED = {("POST", "/admin/backup/run")}
+ACCEPTED = {
+    ("POST", "/admin/backup/run"),
+    ("POST", "/launchers/{launcher_id}/restore"),
+    ("POST", "/launchers/{launcher_id}/start"),
+    ("POST", "/runs/{run_id}/stop"),
+}
 
 
 def cookie_name(base_url: str) -> str:

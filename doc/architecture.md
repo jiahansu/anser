@@ -1713,7 +1713,7 @@ opens no port. What it opened goes on without it.
 
 ### Calls of the launcher
 
-Under `/api/agent/launcher/` (Cloudflare's browser check is off for `/api/agent/` already). JSON, at most 128 KB; no cookie, no `X-Anser`.
+Under `/api/agent/launcher/` (Cloudflare's browser check is off for `/api/agent/` already). JSON, at most 256 KB; no cookie, no `X-Anser`.
 An unknown field is ignored, by both sides; an unknown word of a list counts as `other`, an unknown command is answered with
 `NOT_SUPPORTED`.
 
@@ -1749,17 +1749,28 @@ An unknown field is ignored, by both sides; an unknown word of a list counts as 
 
 ```
 {protocol, version, computer, system: {os: macos|linux|windows, version},
- clis: [{cli, version, resume: bool, new: bool, skips_permissions: no|refused|allowed, models: [], efforts: []}], folders: [{id, label}],
+ clis: [{cli, version, resume: bool, new: bool, new_why?, skips_permissions: no|refused|allowed,
+   models: [{id, label, efforts: [], older?: bool}], default_efforts: []}],
+ folders: [{id, label}], more_folders?: bool,
  settings: {resume: seen|folders|no, new: no|same-folder|folders, remote_control: bool}, gave_up: bool,
- agents: [{agent_id, state, since, folder, waits_for, run?}],
+ agents: [{agent_id, state, since, folder, folder_id, waits_for, run?}],
  runs: [{run, state: starting|open|closed|failed|unknown, error?, waits_for}]}
 ```
 
 - `skips_permissions`: whether this CLI would start without asking for permissions, by its user's own default, and if so, whether that was
   allowed on the computer (below). The page says beforehand which agents cannot be opened for it.
-- `models`, `efforts`: the words that this version of the CLI takes, at most 50 and 10, each of the letters `a-z 0-9 . - _ [ ]` and at most
-  60: short names (`opus`) and, where there is one, the whole id (`claude-opus-5-6`). The hub gives out only what stands there.
-- `computer`: as a host name in section 2. `folder`: the last name of the path, its label; a path is never sent.
+- `clis`: every CLI of the list above (`tag`) that is installed there. `new: false` says why: `skips_permissions`, `not_supported`,
+  `no_hub` (this hub is not set up in it), `off` (turned off on the computer); an unknown word counts as `not_supported`.
+- `models`: what this version of the CLI offers on this computer, asked of the CLI where it can tell, at most 50. `id` is the word it takes,
+  of the letters `a-z 0-9 . - _ [ ]`, at most 60; `label` its own name for it (`Opus 5.6`), at most 60 characters, shown as plain text;
+  `efforts` the words for how hard that model thinks, at most 10, none where it has none; `older` puts it below the others.
+  `default_efforts` are those of the model that is set on the computer. The hub gives out only what stands there.
+- `computer`: as a host name in section 2.
+- **A path is never sent.** `label` and `folder` are its last two names (`works/website`); of a folder right in the home folder the
+  last one alone. `folders`: each allowed folder and those right in it, without hidden ones, links and `node_modules`, at most 200;
+  `more_folders` says that there are more. The id of a folder is the launcher's own (`0-9 A-Z a-z . _ -`, at most 60), tells nothing of the
+  path, and is the same wherever the same folder is named: two folders may be called alike. Before a `start` the launcher looks again
+  whether the folder, by its real path, is still allowed.
 - `state` of an agent: `open`; `cut` (open at the last look, or ended within 2 minutes before the launcher's own last sign of life, unless
   that was stopped or updated; it stays `cut` until the agent is open again); `crashed` (ended without order while it ran); `closed` (ended
   in order while it ran, whoever ended it: that cannot be told apart); `seen` (was open once, how it ended is not known). A terminal in
@@ -1834,13 +1845,15 @@ One row per agent to be opened. At most one open run per agent over all computer
 
 ### New ones
 
-- **From the page:** a group of this user, a computer, a CLI, a folder (one allowed there, or that of an agent of theirs), a name, Remote
-  Control, model and effort (left out: as set on that computer). The run holds an invitation of its own, with the rules of section 3; no
+- **From the page:** a computer, a CLI, model and effort (left out: as set on that computer), a folder (that of an agent of theirs, or one
+  allowed there), a group of this user, a name, Remote Control. Each list follows what was chosen before it. A computer that is away or
+  opens no new ones, and a CLI that cannot, stand there with the reason and cannot be chosen; first chosen is the computer with the most
+  agents of that group. Beside the folders stands the line that allows another one: `anser-launcher allow <folder>`. The run holds an invitation of its own, with the rules of section 3; no
   agent asked for it, so it ends with its time, the account or a new connect code.
 - **`invite_agents` (section 3) goes to a launcher first:** where one of the same user is there, has the agent that asks as `open`, and may
   open new ones with that agent's CLI. What the user said of model and effort goes beside the name, in their words (`{name, as: "opus 5.6
-  xhigh"}`). The hub looks each of them up in the two lists, without regard to case and punctuation; a model also by the end of its id
-  (`opus 5.6` is `claude-opus-5-6`). Found all: the launcher's; one that is not known, or that fits two: that new one is the agent's to
+  xhigh"}`). The hub looks the model up among `models`, by `label` and `id`, without regard to case and punctuation, also by the end of its
+  id (`opus 5.6` is `claude-opus-5-6`), and the effort among those of that model. Found all: the launcher's; one that is not known, or that fits two: that new one is the agent's to
   open, as without a launcher, and it reads the words again beside its `paste`. The card then names the computer, the folder (that of the
   agent that asks), Remote Control, model and effort; the user can change them, or leave the opening to the agent. After the press the agent
   is told to open nothing, and the hub tells it how it ended:
@@ -1877,7 +1890,7 @@ without folders and ids of sessions, and names no group as its place: what has o
 ### Tables
 
 `launchers` (owner, hash of the key, `pending|active|revoked`, what it told last, last call), `launcher_agents` (per launcher and agent:
-state, since, folder's label, what it waits for, whether its user wants it back), `launch_runs` (launcher, agent or name and group, who
+state, since, folder's label and id, what it waits for, whether its user wants it back), `launch_runs` (launcher, agent or name and group, who
 pressed, the invitation it belongs to or its own tag, state, error, times). New tables only: a downgrade loses them and nothing else, and
 each computer has to be let in again. It first withdraws the open requests of section 3 that hang on a run, or that ask for closed agents
 alone: the older release would give `paste` for what a launcher may have opened. What is written into older tables (log actions, kinds of
@@ -1885,4 +1898,4 @@ system messages) has no constraint there; the older release shows neither or the
 that opens and at most one `stop`. Whether an invitation is the launcher's to open follows from its run; `agent_invites` stays as it is.
 After a dump is loaded, launchers that were revoked since are on the list of what to do again (section 11).
 
-Limits: `ANSER_LAUNCH_RUNS_PER_HOUR` (60) per user; the launcher has limits of its own.
+Limits: `ANSER_LAUNCHES_PER_HOUR` (60) per user: presses, each for any number of agents; the launcher has limits of its own.

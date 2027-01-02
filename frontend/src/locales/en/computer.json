@@ -63,7 +63,6 @@
       "startAria": "Start {name}",
       "stop": "Close its window",
       "stopAria": "Close its window: {name}",
-      "rename": "Rename {name}",
       "nameLabel": "Name of the computer",
       "gone": "This computer was not found.",
       "unknown": "{names} cannot be started from here yet. When you next open them, paste this:",
@@ -119,8 +118,7 @@
       "done": "{name} is connected.",
       "rejected": "{name} was rejected.",
       "wrong": "{strong} {code} is not the approval code that the terminal of {name} shows, so it was not connected.",
-      "again": "If this is your computer, run setup on it again.",
-      "rejectAria": "Reject {name}"
+      "again": "If this is your computer, run setup on it again."
     },
     "launch": {
       "open": "Open a new one on a computer",
@@ -128,14 +126,23 @@
       "title": "Open a new agent",
       "computer": "Computer",
       "folder": "Folder",
-      "more": "More settings",
       "model": "Model",
       "effort": "Effort",
       "asSet": "As set there",
       "remote": "Turn on Remote Control, to use it from a phone",
       "action": "Open",
       "started": "Opening {name} on {computer}. It joins by itself.",
-      "noFolder": "{computer} has no folder yet where a new agent may be opened."
+      "noFolder": "{computer} has no folder for a new agent yet. Run this line there:",
+      "used": "Used by agents",
+      "folderOf": "{folder} ({names})",
+      "cannot": "{computer} ({why})",
+      "away": "not connected",
+      "notAllowed": "new ones not allowed",
+      "noCli": "no CLI for new agents",
+      "moreFolders": "Too many folders: these are not all.",
+      "allow": "Allow it on that computer:",
+      "older": "Other models",
+      "missing": "Folder not in the list?"
     },
     "setup": {
       "ways": "Ways to install",
@@ -151,6 +158,12 @@
       "code": "When it asks for the connect code, paste this one.",
       "approve": "The terminal shows an approval code. Tap the same one on the to-do page."
     },
-    "home": "Choose a computer on the left."
+    "home": "Choose a computer on the left.",
+    "newWhy": {
+      "skips_permissions": "skips permissions: allow it on the computer first",
+      "not_supported": "not supported yet",
+      "no_hub": "Anser is not set up in it",
+      "off": "turned off on the computer"
+    }
   }
 }

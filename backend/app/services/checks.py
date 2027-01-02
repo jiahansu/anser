@@ -303,6 +303,11 @@ def _is_ours(name: str) -> bool:
     return _OURS.fullmatch(bare(plain)) is not None
 
 
+def computer_name(value: str) -> str:
+    """As its user calls it, for nobody else."""
+    return _label(value, "name")
+
+
 def agent_name(value: str, what: str = "name") -> str:
     value = _label(value, what)
     seen = look(value)

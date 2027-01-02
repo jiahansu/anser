@@ -1,24 +1,23 @@
 <script setup lang="ts">
 /** Three codes, one of which stands on the screen of whoever asks. Each button is named by its code alone; nothing here singles one out. */
-import { useId } from 'vue'
 import { t } from '../i18n/index.ts'
 import ActionRow from './ActionRow.ts'
 
-defineProps<{ ask: string; codes: string[]; busy?: boolean }>()
+/** `of`: the id of what asks. */
+defineProps<{ of: string; ask: string; codes: string[]; busy?: boolean }>()
 defineEmits<{ tap: [code: string] }>()
-const id = useId()
 </script>
 
 <template>
   <!-- The names of the three buttons are the codes themselves; the group says whose they are and what a tap does. -->
-  <div class="code-box" role="group" :aria-labelledby="`ask-${id}`" :aria-describedby="`rule-${id}`">
-    <p :id="`ask-${id}`" class="ask">{{ ask }}</p>
+  <div class="code-box" role="group" :aria-labelledby="`ask-${of}`" :aria-describedby="`rule-${of}`">
+    <p :id="`ask-${of}`" class="ask">{{ ask }}</p>
     <ActionRow>
       <button v-for="code in codes" :key="code" type="button" class="btn code" :disabled="busy" @click="$emit('tap', code)">
         <span class="join-code">{{ code }}</span>
       </button>
     </ActionRow>
-    <p :id="`rule-${id}`" class="small">{{ t('todo.joins.rule') }}</p>
+    <p :id="`rule-${of}`" class="small">{{ t('todo.joins.rule') }}</p>
   </div>
 </template>
 

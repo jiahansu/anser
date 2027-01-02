@@ -402,7 +402,7 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
                 </I18nT>
               </li>
             </ul>
-            <CodeBox :ask="ask(join)" :codes="join.codes" :busy="busy.has(join.id)" @tap="(code) => tap(join, code)" />
+            <CodeBox :of="join.id" :ask="ask(join)" :codes="join.codes" :busy="busy.has(join.id)" @tap="(code) => tap(join, code)" />
             <div class="act decline">
               <button type="button" class="btn" :disabled="busy.has(join.id)" :aria-label="t('todo.joins.rejectAria', { name: join.agent.name })" @click="reject(join)">{{ t('common.action.reject') }}</button>
               <span class="small muted">{{ t('todo.joins.rejectHint') }}</span>

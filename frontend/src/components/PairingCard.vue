@@ -30,8 +30,8 @@ const times = computed(() => ({ since: duration(now.value.getTime() - Date.parse
       <li><AppIcon name="log" :size="18" />{{ t('todo.joins.times', times) }}</li>
       <li v-if="!pairing.same_network" :class="{ warn: pairing.same_network === false }"><AppIcon name="info" :size="18" />{{ pairing.source ? t('todo.joins.network.from', { address: pairing.source }) : t('todo.joins.network.unknown') }}</li>
     </ul>
-    <CodeBox :ask="t('computer.pair.ask', { name: pairing.computer })" :codes="pairing.codes" :busy="busy" @tap="(code) => $emit('tap', code)" />
-    <button type="button" class="btn" :disabled="busy" :aria-label="t('computer.pair.rejectAria', { name: pairing.computer })" @click="$emit('reject')">{{ t('common.action.reject') }}</button>
+    <CodeBox :of="pairing.id" :ask="t('computer.pair.ask', { name: pairing.computer })" :codes="pairing.codes" :busy="busy" @tap="(code) => $emit('tap', code)" />
+    <button type="button" class="btn" :disabled="busy" :aria-label="t('todo.joins.rejectAria', { name: pairing.computer })" @click="$emit('reject')">{{ t('common.action.reject') }}</button>
     <p v-if="error" class="error small" role="alert">{{ error }}</p>
   </div>
 </template>

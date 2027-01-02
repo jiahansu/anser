@@ -114,6 +114,10 @@
     "DOMAIN_OF_ANYBODY": "任何人都能注册这个域名的邮箱，添加后等于谁都不用审批，所以不能添加。",
     "DOMAIN_NOT_FOUND": "找不到这个域名，可能已经被移除了。",
     "BACKUP_RUNNING": "已有备份正在进行，或正在等主机开始。",
-    "BACKUP_HOST_AWAY": "主机上的备份任务没有响应，点了也不会开始。请先让管理主机的人检查。"
+    "BACKUP_HOST_AWAY": "主机上的备份任务没有响应，点了也不会开始。请先让管理主机的人检查。",
+    "LAUNCHER_NOT_FOUND": "找不到这台电脑，可能已经移除了。",
+    "LAUNCHER_AWAY": "这台电脑没有连接，什么都没有开。",
+    "LAUNCH_NOT_FOUND": "找不到这次启动，可能已经结束了。",
+    "NOT_LAUNCHABLE": "这台电脑不能从这里打开它。"
   }
 }
