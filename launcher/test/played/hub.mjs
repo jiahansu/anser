@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { tagOf } from '../../lib/key.mjs'
 
 const WAITS = [null, 'trust', 'permission', 'question', 'resume', 'sign_in', 'other']
-const ERRORS = ['NOT_SEEN_HERE', 'FOLDER_GONE', 'FOLDER_NOT_ALLOWED', 'FOLDER_NOT_TRUSTED', 'CONVERSATION_GONE', 'CLI_MISSING', 'TMUX_MISSING', 'SKIPS_PERMISSIONS', 'NOT_ALLOWED_HERE',
+const ERRORS = ['NOT_SEEN_HERE', 'FOLDER_GONE', 'FOLDER_UNKNOWN', 'FOLDER_NOT_ALLOWED', 'FOLDER_NOT_TRUSTED', 'CONVERSATION_GONE', 'CLI_MISSING', 'TMUX_MISSING', 'SKIPS_PERMISSIONS', 'NOT_ALLOWED_HERE',
   'NOT_SUPPORTED', 'LIMIT', 'EXPIRED', 'ALREADY_OPEN', 'CANNOT_TELL', 'FAILED']
 
 /** The words of the contract (section 17), and nothing but them. @param {any} body @returns {string[]} */
@@ -13,7 +13,8 @@ function wrong({ clis, folders, settings, agents, runs, gave_up }) {
   /** @type {[string, boolean][]} */
   const rules = [
     ...agents.flatMap((one) => [[`waits_for ${one.waits_for}`, WAITS.includes(one.waits_for)], [`state ${one.state}`, ['open', 'cut', 'crashed', 'closed', 'seen'].includes(one.state)],
-      [`folder ${one.folder}`, typeof one.folder === 'string' && !/^[/\\]/.test(one.folder)], ['since', Number.isFinite(Date.parse(one.since))], ['run', !('run' in one) || typeof one.run === 'string'],
+      [`folder ${one.folder}`, one.folder === null ? 'why' in one && one.folder_id === null : typeof one.folder === 'string' && !/^[/\\]/.test(one.folder)],
+      [`why ${one.why}`, !('why' in one) || (one.state !== 'open' && ['CONVERSATION_GONE', 'FOLDER_GONE', 'FOLDER_UNKNOWN', 'OLD_SERVICE', 'NOT_SUPPORTED'].includes(one.why))], ['since', Number.isFinite(Date.parse(one.since))], ['run', !('run' in one) || typeof one.run === 'string'],
       ['cleared', !('cleared' in one) || (one.cleared === true && one.state === 'closed' && !('run' in one))], 
       ['returned', !('returned' in one) || (one.returned === true && one.state === 'open')], ['tag', ('tag' in one) === ('cleared' in one || 'returned' in one)]]),
     ...runs.flatMap((one) => [[`waits_for ${one.waits_for}`, WAITS.includes(one.waits_for)], [`state ${one.state}`, ['starting', 'open', 'closed', 'failed', 'unknown'].includes(one.state)],
@@ -34,8 +35,6 @@ export class PlayedHub {
   /** Every body that was sent, as it came: nothing in it may be what nobody asked for. */
   bodies = []
   reports = []
-  /** @type {string[]} */
-  asked = []
   polls = 0
   pairing = { status: 'active', account: 'someone@example.com' }
   /** An answer instead of every other one: {status, error, headers}. */
@@ -123,7 +122,6 @@ export class PlayedHub {
     const key = /^Bearer (lk_[A-Za-z0-9_-]{43})$/.exec(request.headers.authorization ?? '')?.[1]
     const route = `${request.method} ${request.url.replace('/api/agent/launcher/', '')}`
     this.bodies.push(text)
-    this.asked.push(`${new Date().toISOString()} ${route} ${key?.slice(-4)}`)
     const body = text ? JSON.parse(text) : undefined
     const refused = () => say(this.instead.status, this.instead.error && { error: this.instead.error }, this.instead.headers)
     if (!key) return say(401, { error: { code: 'LAUNCHER_UNKNOWN', message: '' } })

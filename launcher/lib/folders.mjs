@@ -2,8 +2,10 @@
 import { fork } from 'node:child_process'
 import { createHmac, randomBytes } from 'node:crypto'
 import { realpathSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { readJson, writeJson } from './files.mjs'
 import { node } from './install.mjs'
@@ -14,6 +16,8 @@ const MOST = 200
 const KEEP_MS = 5 * 60_000
 /** How long it is waited for. After that it goes on by itself: while macOS asks its user, a second one would only ask once more. */
 const LIMIT_MS = 10_000
+/** Whether folders are there is waited for no longer. */
+const THERE_MS = 2000
 
 /** @typedef {{id: string, label: string, path: string}} Folder */
 /** @typedef {{real: string, code: string, inside: string[]}} Seen `code`: empty, or why it cannot be read; `SLOW`: no answer yet */
@@ -103,6 +107,23 @@ export class Folders {
     const seen = await Promise.race([this.#look([path])[0], /** @type {Promise<Seen>} */ (late)])
     clearTimeout(timer)
     return seen
+  }
+
+  /** Whether each of them was there, by the last answer. @type {Map<string, boolean>} */
+  #there = new Map()
+  /** @type {Promise<void> | null} */
+  #asking = null
+  stat = stat
+
+  /** Are they there? Not read, and one after the other: a drive that is gone holds up one thread, and not all that there are.
+   * @param {string[]} paths @returns {Promise<Map<string, boolean>>} one that is missing here has not answered */
+  async there(paths) {
+    this.#asking ??= (async () => {
+      this.#there = new Map()
+      for (const path of new Set(paths)) this.#there.set(path, await this.stat(path).then(() => true, ({ code }) => code !== 'ENOENT' && code !== 'ENOTDIR'))
+    })().finally(() => (this.#asking = null))
+    await Promise.race([this.#asking, sleep(THERE_MS, undefined, { ref: false })])
+    return this.#there
   }
 
   /** Looked at soon, and nobody waits. @param {string[]} paths */

@@ -40,6 +40,9 @@ export function lookAround(settings) {
 /** What agents lack to have a terminal. */
 export const hint = () => (windows ? t('hint.windows') : process.platform === 'darwin' ? 'brew install tmux' : t('hint.linux'))
 
+/** What a path looks like. */
+export const example = windows ? 'C:\\works' : '~/works'
+
 /** As its user typed it. @param {string} path */
 export const typed = (path) => real(resolve(path.replace(/^~(?=[/\\]|$)/, homedir())))
 
@@ -72,10 +75,10 @@ async function guessed(home, clis) {
 }
 
 /** Linux: what runs for this account ends with its last sign-out, the agents too, unless it was asked for otherwise.
- * @param {import('./terminal.mjs').Terminal} terminal */
-export async function askLinger(terminal) {
+ * @param {import('./terminal.mjs').Terminal} terminal @param {boolean} [usual] what Enter means */
+export async function askLinger(terminal, usual = true) {
   if ((await lingers()) !== false) return
-  if (await terminal.yes(t('setup.linger'), true)) {
+  if (await terminal.yes(t('setup.linger'), usual)) {
     await linger().catch((error) => say(`${error.message}\n${t('setup.linger_failed', { command: `sudo loginctl enable-linger ${userInfo().username}` })}`))
   } else say(t('setup.linger_no'))
 }
@@ -121,7 +124,8 @@ export async function setup(home, terminal, { version, service, account }) {
 
   const was = (await service?.isThere()) ?? false
   const autostart = service !== null && (await terminal.yes(t('setup.autostart'), first || was, terminal.usual ? first || was : was))
-  if (autostart) await askLinger(terminal)
+  // It started by itself before, and was not wanted without a sign-in: that stays too.
+  if (autostart) await askLinger(terminal, !was)
   terminal.broken.throwIfAborted()
   return { autostart, settings }
 }
@@ -132,7 +136,6 @@ const undragged = (text) => /^(['"])(.+)\1$/.exec(text)?.[2] ?? (windows || exis
 /** @param {import('./terminal.mjs').Terminal} terminal @param {Settings} settings @param {boolean} guessed by us, not set by its user
  * @param {string[]} usual what Enter means: what is set, or a guess where nothing is yet */
 async function askFolders(terminal, settings, guessed, usual) {
-  const example = windows ? 'C:\\works' : '~/works'
   const before = settings.folders
   settings.folders = []
   /** @param {string} path */

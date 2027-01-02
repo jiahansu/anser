@@ -106,13 +106,14 @@ test('in Chinese when that is named, whatever letters the download is taken for'
   const wrong = await installer('http://hub.example.com', 'zh-TW')
   assert.notEqual(wrong.code, 0)
   assert.match(wrong.out.replace(/\s+/g, ''), /雁書的網址要用https:\/\/開頭，後面不要加別的：/)
-  const right = await installer(hub.address, 'zh-CN')
+  // PowerShell tells no small letters from capitals, and the program does.
+  const right = await installer(hub.address, windows ? 'zh-cn' : 'zh-CN')
   hub.letters = '; charset=utf-8'
   assert.equal(right.code, 0, right.out)
   assert.match(right.out, /请用户自己在终端运行这一行：/)
   assert.ok(/anser-launcher(\.cmd)?"? setup http/.test(right.last) && right.last.endsWith(hub.address), right.last)
   // It stays so, until somebody says otherwise.
-  assert.match((await ran(program, ['dance'])).out, /卸载小工具/)
+  assert.match((await ran(program, ['dance'])).out, /卸载启动器/)
   assert.equal((await ran(program, ['set', 'language', 'en'])).code, 0)
   assert.match((await ran(program, ['dance'])).out, /agents that are open stay open/)
 })
