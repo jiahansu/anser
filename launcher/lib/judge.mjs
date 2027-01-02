@@ -53,8 +53,8 @@ function next(old, mine, { now, first, last, stopped }) {
   if (unsure) return old ?? over(unsure.cli, unsure.id, unsure.cwd, 'seen', now)
   const left = mine.find((one) => one.process === 'gone')
   if (old?.state === 'open') {
-    // What the one before it left behind may still lie there.
-    const mark = left?.pid === old.pid
+    // What others before it left behind may still lie there.
+    const mark = mine.some((one) => one.process === 'gone' && one.pid === old.pid)
     const state = first ? (mark || !stopped ? 'cut' : 'seen') : mark ? 'crashed' : 'closed'
     return over(old.cli, old.session, old.cwd, state, now)
   }

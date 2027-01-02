@@ -26,7 +26,7 @@ export const ask = (program, args, { timeout = 10_000, env, cwd } = {}) =>
   })
 
 /** False only when the system says that there is no such process. @param {number} pid */
-function isThere(pid) {
+export function isThere(pid) {
   try {
     process.kill(pid, 0)
     return true

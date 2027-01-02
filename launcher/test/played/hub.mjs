@@ -69,6 +69,20 @@ export class PlayedHub {
     this.#wake()
   }
 
+  /** The mark of the last wish that the launcher has. @type {string | null} */
+  named = null
+
+  /** An agent called, and nobody sees it open. @param {{agent_id: string, call: string}[]} find */
+  seek(...find) {
+    this.find = find
+    this.#sought += 1
+    this.#wake()
+  }
+
+  /** @type {{agent_id: string, call: string}[]} */
+  find = []
+  #sought = 0
+
   know(...agents) {
     this.agents = agents
     this.#round += 1
@@ -119,12 +133,17 @@ export class PlayedHub {
       this.wrong.push(...wrong(body))
       this.reports.push(body)
       this.commands = this.commands.filter((command) => !body.runs.some((one) => one.run === command.run && (command.do !== 'stop' || one.state === 'closed')))
+      // Like the real one: until it is found, or open again.
+      const over = ({ agent_id, call }) => body.found?.some((one) => one.agent_id === agent_id && one.call === call) || body.agents.some((one) => one.agent_id === agent_id && one.state === 'open')
+      if (!this.asksForGood && this.find.some(over)) this.seek(...this.find.filter((one) => !over(one)))
       return say(200, {})
     }
     if (route !== 'POST poll') return say(404, { error: { code: 'NOT_FOUND', message: '' } })
     this.polls += 1
     const mark = `m${this.#round}`
-    if (body.list === mark && !this.commands.length) {
+    this.named = body.find
+    const sought = () => (this.find.length ? `f${this.#sought}` : null)
+    if (body.list === mark && !this.commands.length && body.find === sought()) {
       await new Promise((done) => {
         const end = () => {
           clearTimeout(timer)
@@ -138,6 +157,6 @@ export class PlayedHub {
     }
     if (this.instead) return refused()
     const agents = this.agents.map(({ agent_id, cli = 'claude-code', session }) => ({ agent_id, cli, tag: tagOf(key, cli, session) }))
-    return say(200, { ...(body.list !== mark && { list: { mark: this.oddMark ? 7 : mark, agents } }), commands: this.commands })
+    return say(200, { ...(body.find !== sought() && { find: { mark: sought(), calls: this.find } }), ...(body.list !== mark && { list: { mark: this.oddMark ? 7 : mark, agents } }), commands: this.commands })
   }
 }

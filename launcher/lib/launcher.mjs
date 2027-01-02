@@ -3,12 +3,13 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { isCall } from './calls.mjs'
 import { lock, readJson, unlock, writeJson, writeText } from './files.mjs'
 import { Folders } from './folders.mjs'
 import { computer, system } from './home.mjs'
 import { Patience, Refused } from './hub.mjs'
 import { judge } from './judge.mjs'
-import { lockName, tagOf } from './key.mjs'
+import { lockName, sessionHash, tagOf } from './key.mjs'
 import { below, identify, parents, self, startedFor } from './processes.mjs'
 
 /**
@@ -34,9 +35,12 @@ const YOUNG_MS = 5 * 60_000
 /** How long a terminal is looked for whose opening seemed to have failed. */
 const LOST_MS = 3600_000
 const DAY_MS = 24 * 3600_000
+/** What was found is said again only then. */
+const AGAIN_MS = 10 * 60_000
 /** A held poll is never this old, unless the computer slept. */
 const SLEPT_MS = 75_000
 
+const isAgent = (/** @type {unknown} */ id) => typeof id === 'string' && /^a-[a-z0-9]{1,32}$/.test(id)
 /** @param {RunState} state */
 const isOver = (state) => state === 'closed' || state === 'failed' || state === 'unknown'
 /** @param {Run} run */
@@ -92,6 +96,13 @@ export class Launcher {
   #offers = new Map()
   /** @type {Promise<void> | null} */
   #learning = null
+  /** In which conversations agents go on, not told yet. @type {{agent_id: string, call: string, session: string}[]} */
+  #found = []
+  /** When it was told. @type {Map<string, number>} */
+  #said = new Map()
+  /** @type {{mark: string | null, calls: {agent_id: string, call: string}[]}} */
+  #wanted = { mark: null, calls: [] }
+  #asked = new AbortController()
 
   /**
    * @param {{home: import('./home.mjs').Home, hub: import('./hub.mjs').Hub, clis: Cli[], others?: import('./other-cli.mjs').OtherCli[],
@@ -136,7 +147,7 @@ export class Launcher {
     until.addEventListener('abort', stop, { once: true })
     if (until.aborted) stop()
     await this.#pickUp()
-    const others = [this.#looks(end.signal, stop), this.#reports(end.signal)]
+    const others = [this.#looks(end.signal, stop), this.#reports(end.signal), this.#seeks(end.signal)]
     try {
       await this.#polls(end.signal)
     } finally {
@@ -266,7 +277,11 @@ export class Launcher {
         if (run.agent_id || !this.#cliOf(run)?.choosesId) this.#forget(run)
       } else if (there && run.do === 'resume' && !run.seen && run.state === 'open' && this.#cliOf(run)?.choosesId && !this.#cliOf(run)?.hasConversation(run.session ?? '')) this.#set(run, await this.#wrong(run))
       // Its conversation is there, so this one was begun by its user.
-      else if (there && there.id !== run.session && run.state === 'open') this.#set(run, { state: 'closed', waits_for: null, away: true })
+      else if (there && there.id !== run.session && run.state === 'open') {
+        this.#set(run, { state: 'closed', waits_for: null, away: true })
+        // The one that it was opened for is open nowhere now, also where nobody has seen it in between.
+        unlock(this.#lockOf(run.cli ?? '', run.session ?? ''), run.pid ?? 0)
+      }
       // It still asks something, or does again.
       else if (!there && run.state === 'open' && !run.seen) {
         const asks = this.#cliOf(run)?.asks(await this.place.screen(run.pane ?? '').catch(() => ''))
@@ -428,9 +443,11 @@ export class Launcher {
       try {
         const state = await this.state()
         const text = JSON.stringify(state)
-        if (text === this.#sent) continue
-        await this.hub.report(state)
+        const found = [...this.#found]
+        if (text === this.#sent && !found.length) continue
+        await this.hub.report({ ...state, ...(found.length && { found }) })
         this.#sent = text
+        this.#found.splice(0, found.length)
         trouble = ''
         patience.over()
         for (const { run, state: told } of state.runs) if (this.runs[run]) this.runs[run].told = told
@@ -450,6 +467,45 @@ export class Launcher {
     }
   }
 
+  /** The hub knows of some agents only the id of their last call, and not in which conversation they go on: looked for by that id alone, and for as
+   * long as the hub wants it, for it may be written down a little later. Without such a wish no conversation is read. @param {AbortSignal} end */
+  async #seeks(end) {
+    const cli = this.clis.find((one) => 'whoCalled' in one)
+    let last, round = 0
+    while (cli && !end.aborted) {
+      const asked = this.#asked.signal
+      const { calls } = this.#wanted
+      round = calls === last ? round + 1 : 0
+      last = calls
+      // Not why in a log: it could name a conversation.
+      if (calls.length) await cli.whoCalled(calls.map(({ call }) => call)).then((who) => calls === this.#wanted.calls && this.#find(cli.cli, calls, who), () => {})
+      await sleep(!calls.length ? 3600_000 : round ? this.times.look : 1000, undefined, { signal: AbortSignal.any([end, asked]) }).catch(() => {})
+    }
+  }
+
+  /** @param {string} cli @param {{agent_id: string, call: string}[]} calls @param {Map<string, string>} who */
+  #find(cli, calls, who) {
+    const now = Date.now()
+    for (const [key, at] of this.#said) if (now - at > AGAIN_MS) this.#said.delete(key)
+    for (const { agent_id, call } of calls) {
+      const id = who.get(call)
+      const one = id && { agent_id, call, session: sessionHash(cli, id) }
+      // Not taken by the hub, it is still wanted: no reason to say it again and again.
+      if (!one || this.#said.has(Object.values(one).join())) continue
+      this.#said.set(Object.values(one).join(), now)
+      this.#found.push(one)
+    }
+    if (this.#found.length) this.#tell()
+  }
+
+  /** @param {any} find all that it wants now */
+  #want(find) {
+    const calls = (Array.isArray(find.calls) ? find.calls : []).slice(0, 20).filter((/** @type {any} */ one) => isAgent(one?.agent_id) && isCall(one.call))
+    this.#wanted = { mark: typeof find.mark === 'string' ? find.mark : null, calls: calls.map((/** @type {any} */ { agent_id, call }) => ({ agent_id, call })) }
+    this.#asked.abort()
+    this.#asked = new AbortController()
+  }
+
   /** @param {AbortSignal} end */
   async #polls(end) {
     const patience = new Patience(this.times.chance, this.times.pace)
@@ -459,7 +515,7 @@ export class Launcher {
       let answer
       const asked = Date.now()
       try {
-        answer = await this.hub.poll(this.list.mark)
+        answer = await this.hub.poll(this.list.mark, this.#wanted.mark)
       } catch (error) {
         if (end.aborted) return
         if (!(error instanceof Refused)) throw error
@@ -486,9 +542,11 @@ export class Launcher {
       patience.over()
       const list = Array.isArray(answer.list?.agents)
       if (list) await this.#take(answer.list)
+      const find = Boolean(answer.find) && typeof answer.find === 'object'
+      if (find) this.#want(answer.find)
       const fresh = (Array.isArray(answer.commands) ? answer.commands : []).filter((/** @type {any} */ command) => this.#begin(command, came))
       // An answer at once that brings nothing new comes from a hub that waits for something else, or from two computers with one key.
-      nothing = now - asked < this.times.between && !list && !fresh.length ? Math.min(nothing + 1, 3) : 0
+      nothing = now - asked < this.times.between && !list && !find && !fresh.length ? Math.min(nothing + 1, 3) : 0
       const rest = asked + this.times.between * 2 ** nothing - Date.now()
       if (rest > 0) await sleep(rest, undefined, { signal: end }).catch(() => {})
     }
@@ -496,7 +554,7 @@ export class Launcher {
 
   /** @param {{mark: unknown, agents: any[]}} list */
   async #take({ mark, agents }) {
-    const fit = agents.filter((one) => /^a-[a-z0-9]{1,32}$/.test(one?.agent_id) && typeof one.cli === 'string' && /^[0-9a-f]{64}$/.test(one.tag))
+    const fit = agents.filter((one) => isAgent(one?.agent_id) && typeof one.cli === 'string' && /^[0-9a-f]{64}$/.test(one.tag))
     this.list = { mark: typeof mark === 'string' ? mark : null, agents: fit.map(({ agent_id, cli, tag }) => ({ agent_id, cli, tag })) }
     this.#note('list.json', this.list)
     await this.look().catch((error) => this.log(`look: ${error.message}`))

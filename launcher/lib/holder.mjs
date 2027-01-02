@@ -122,12 +122,25 @@ function hold({ file, name, run, cwd, command, line, env, cols, rows }) {
       }
     })
   })
-  terminal.onExit(() => {
+  let over = false
+  const ended = () => {
+    if (over) return
+    over = true
     rmSync(file, { force: true })
     server.close()
     for (const one of viewers) one.end()
     setTimeout(() => process.exit(), 200)
-  })
+  }
+  terminal.onExit(ended)
+  // On Windows that is never told of a program that ended before its terminal was connected.
+  setInterval(() => {
+    try {
+      process.kill(terminal.pid, 0)
+    } catch (error) {
+      // Its last words may be on their way.
+      if (/** @type {NodeJS.ErrnoException} */ (error).code === 'ESRCH') setTimeout(ended, 3000)
+    }
+  }, 2000)
   server.listen(pipe, () => {
     if (!windows) chmodSync(pipe, 0o600)
     writeFileSync(`${file}.new`, JSON.stringify({ name, run, pid: terminal.pid, holder: { pid: process.pid, start: null, by: Date.now() }, pipe, word }), { mode: 0o600 })
