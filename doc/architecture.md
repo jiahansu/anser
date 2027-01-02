@@ -548,8 +548,8 @@ the host, or reaches the backups, can read the database.
   that its user can go on with it from a phone (decision, 2027-01-02). Without a sign-in that allows it Claude Code starts as usual; with it,
   Anthropic keeps the conversation as long as it is connected. Other CLIs start as ever. It is told: no option that skips permissions; look at the terminal before every key; what a new CLI asks (the folder, a tool, a
   sign-in) its user answers, never the agent, not even with Enter, and it keeps looking until that is done, for nothing wakes it then;
-  a step that is refused is told to the user, not worked around. Claude Code's own check often refuses where the user asked on the web page
-  (`cli_trials.md`): its user then says in that terminal that it may go on.
+  a step that is refused is told to the user, not worked around. Claude Code's own check often refuses where the user asked on the web page,
+  and at times the command with `--remote-control` (`cli_trials.md`): its user then says in that terminal that it may go on.
 - **The invitation:** `ic_` + a tag of its own (8 random chars) + 12 chars of HMAC-SHA256(`ANSER_KEY_SECRET`, tag + the account's epoch at the
   press), in the alphabet of the ids. Never stored. The agent that asked gets it in `fields.new_agents: [{name, session, paste}]`
   (`session`: `running` or `new`) of its own copy of
