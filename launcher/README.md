@@ -42,7 +42,7 @@ anser-launcher set language zh-TW    # or zh-CN, en; auto: as the system is
 ```
 
 At the installation already: `--language zh-TW` behind the address, on Windows `-Language zh-TW`. The log and `--json` are always in English, and
-so is what a program reads on Windows instead of a terminal, as long as no language was chosen.
+so is what a program reads on Windows instead of a terminal.
 
 ### Where the program comes from
 
@@ -78,9 +78,6 @@ the newer one in its place.
   nothing, not even that there are any.
 - If you have allowed folders for new agents, it tells the hub the names of these and of the folders right inside them, so that you can choose
   one on the page. Only then.
-- An agent that you closed before the launcher came is listed too, if its conversation lies on this host. How it is found stands below. Where one
-  cannot be opened, the hub hears the reason in one word: its conversation or its folder is gone, its folder cannot be told for certain, or
-  nobody can tell whether it is open.
 - When you press for it on the page, it opens an agent's own conversation again, in a tmux window of its own, on
   Windows in a terminal that the launcher keeps without a window. To see it: `anser-launcher open <agent>`. Ctrl-b d leaves it, and it goes on.
 - When you press for a new agent, it opens one in a folder that you have allowed here (`anser-launcher allow <folder>`; `anser-launcher allow` alone
@@ -100,12 +97,8 @@ the newer one in its place.
 
 ## What it never does
 
-- It reads no conversation. It sees the names of their files, which are their ids, and when one was written to last:
-  `~/.claude/projects/*/*.jsonl` and `~/.gemini/antigravity-cli/conversations/*.db`. Which folder one belongs to, it takes from two lists: the
-  paths under `projects` in `~/.claude.json`, and in `~/.gemini/antigravity-cli/conversation_summaries.db` the columns `conversation_id` and
-  `workspace_uris`. That file also holds titles and texts: they are not asked for. A conversation that is no agent of yours is neither told
-  nor written down. In the terminals that it opened itself it looks at the screen for a question that an agent waits with, and tells the hub the
-  kind of it in one word.
+- It reads no conversation. It only sees that its file is there. In the terminals that it opened itself it looks at the screen for a question that an
+  agent waits with, and tells the hub the kind of it in one word.
 - It never sends a path, the id of a session, what stands on a screen, or what was said in a conversation.
 - It takes no command, no path and no free text from the hub: only which agent, the name of a new one, and words from lists that it made
   itself.
@@ -135,10 +128,6 @@ of Windows always does.
 - Windows, shut down and switched on again with its "fast startup": restoring after that has not been tried, only after a restart that was played.
 - On Windows a `claude` that is a script of your own is not opened: only `claude.exe`, and what npm installs.
 - On Windows Antigravity is not opened: who holds one of its conversations cannot be told there, so it could be opened twice.
-- The folder of an agent is not guessed. It cannot be told where several have the same name to Claude Code, or where a conversation of Antigravity
-  has more than one. Open it there yourself once, and from then on it is known.
-- The background service of Antigravity (`agy remote-control`) did not mark what it has open before version 1.5.30, and an update does not
-  replace one that runs. As long as such a one runs, no agent of Antigravity is brought back, and `anser-launcher` says what to do.
 - On Linux an agent gets what your shell exports, not what is set elsewhere for your desktop, as in `~/.config/environment.d`.
 - Behind a proxy it needs Node.js 24.14 or newer.
 - In WSL it lives only as long as a window of WSL is open, and does not start with the host.

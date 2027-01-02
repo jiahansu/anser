@@ -106,14 +106,13 @@ test('in Chinese when that is named, whatever letters the download is taken for'
   const wrong = await installer('http://hub.example.com', 'zh-TW')
   assert.notEqual(wrong.code, 0)
   assert.match(wrong.out.replace(/\s+/g, ''), /雁書的網址要用https:\/\/開頭，後面不要加別的：/)
-  // PowerShell tells no small letters from capitals, and the program does.
-  const right = await installer(hub.address, windows ? 'zh-cn' : 'zh-CN')
+  const right = await installer(hub.address, 'zh-CN')
   hub.letters = '; charset=utf-8'
   assert.equal(right.code, 0, right.out)
   assert.match(right.out, /请用户自己在终端运行这一行：/)
   assert.ok(/anser-launcher(\.cmd)?"? setup http/.test(right.last) && right.last.endsWith(hub.address), right.last)
   // It stays so, until somebody says otherwise.
-  assert.match((await ran(program, ['dance'])).out, /卸载启动器/)
+  assert.match((await ran(program, ['dance'])).out, /卸载小工具/)
   assert.equal((await ran(program, ['set', 'language', 'en'])).code, 0)
   assert.match((await ran(program, ['dance'])).out, /agents that are open stay open/)
 })
@@ -185,24 +184,8 @@ test('after a power cut its agents come back by one press, a new one is opened, 
   assert.deepEqual([realpathSync.native(call.cwd), call.args[call.args.indexOf('--resume') + 1]], [shop, SESSION])
   hub.ask({ run: 'r-3', do: 'start', cli: 'claude-code', name: 'web ✨', beside: 'a-one', join: { group: 'g-abc123', address: 'someone@example.com', code: 'ic_aninvitation' } })
   await is('r-3', 'open')
-  // For a while only: was one opened twice, or has a program that is none of them the number of one that has ended?
-  const byNumber = sessions().map(({ pid }) => pid).filter(alive)
-  const calls = readFileSync(join(played, 'calls.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
-  const ofOne = calls.filter(({ args }) => args.includes(SESSION)).length
-  const open = calls.slice(-2).map(({ pid }) => pid)
-  console.log(`THREE by number ${byNumber.length}, starts ${calls.length}, of a-one ${ofOne} (1 by hand, 2 by a press), of others ${calls.length - ofOne}, last two alive ${open.filter(alive).length}`)
-  if (byNumber.length !== 2 || calls.length !== 4) {
-    const now = () => byNumber.map((pid) => `${pid} ${alive(pid) ? 'there' : 'gone'}`).join(', ')
-    const before = now()
-    let who = ''
-    if (windows) {
-      const ask = `foreach ($p in ([wmisearcher]'select ProcessId, CreationDate, CommandLine from Win32_Process where ${byNumber.map((pid) => `ProcessId = ${pid}`).join(' or ')}').Get()) { [Console]::Out.WriteLine("  $($p.ProcessId) since $($p.CreationDate): $($p.CommandLine)") }`
-      try { who = execFileSync(powershell(), ['-NoProfile', '-NonInteractive', '-Command', ask], { encoding: 'utf8', timeout: 20_000 }) } catch (error) { who = String(error) }
-    }
-    console.log(['THREE ODD', `  starts: ${calls.map(({ pid, args }) => `${pid} ${args.includes(SESSION) ? 'a-one' : 'new'}`).join(', ')}`, `  first look: ${before}`, `  after the question: ${now()}`, ...who.trimEnd().split(/\r?\n/).map((line) => line.slice(0, 300)), `  session files: ${JSON.stringify(sessions().map(({ pid, sessionId, startedAt }) => ({ pid, sessionId, startedAt })))}`, `  now ${Date.now()}`, 'THREE END'].join('\n'))
-  }
-  assert.equal(calls.length, 4, 'opened more often than asked')
-  assert.equal(open.filter(alive).length, 2)
+  const open = sessions().map(({ pid }) => pid).filter(alive)
+  assert.equal(open.length, 2)
   for (const id of ['a-one', 'r-3']) assert.match((await ran(program, ['open', id])).out, /not a terminal|Only in a terminal/, id)
 
   // The next version: the same files but for its number.

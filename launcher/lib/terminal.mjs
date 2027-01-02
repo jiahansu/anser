@@ -44,8 +44,7 @@ export class Terminal {
     if (atTerminal()) {
       // As its own: what is typed is drawn anew at each Backspace, and the question with it.
       this.#input.setPrompt(text)
-      // Behind what was typed before it was asked.
-      this.#input.prompt(true)
+      this.#input.prompt()
     } else process.stderr.write(text)
     const { value, done } = await Promise.race([this.#lines.next(), this.#leaves])
     return done ? '' : value.trim()

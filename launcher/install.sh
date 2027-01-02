@@ -84,10 +84,10 @@ main() {
   trap 'rm -rf "$work"' EXIT
   files=${from:-$hub/launcher}
   get "$files/anser-launcher.sha256" "$work/sums" || die "$site cannot be reached, or has no launcher to give. Nothing was installed." \
-    "連不到 ${site}，或它沒有啟動器可以下載。沒有安裝任何東西。" "无法连接 ${site}，或它没有启动器可以下载。没有安装任何内容。"
+    "連不到 ${site}，或它沒有小程式可以下載。沒有安裝任何東西。" "无法连接 ${site}，或它没有小工具可以下载。没有安装任何内容。"
   # An older hub answers with its page, whatever it is asked for.
   grep -E '^[0-9a-f]{64} [ *]anser-launcher\.tar\.gz$' "$work/sums" > "$work/sum" || die \
-    "$site has no launcher to give yet: it is of an older version. Nothing was installed." "$site 的版本比較舊，還沒有啟動器可以下載。沒有安裝任何東西。" "$site 的版本较旧，还没有启动器可以下载。没有安装任何内容。"
+    "$site has no launcher to give yet: it is of an older version. Nothing was installed." "$site 的版本比較舊，還沒有小程式可以下載。沒有安裝任何東西。" "$site 的版本较旧，还没有小工具可以下载。没有安装任何内容。"
   get "$files/anser-launcher.tar.gz" "$work/anser-launcher.tar.gz" || die "$site does not give anser-launcher.tar.gz. Nothing was installed." \
     "從 $site 下載 anser-launcher.tar.gz 失敗。沒有安裝任何東西。" "从 $site 下载 anser-launcher.tar.gz 失败。没有安装任何内容。"
   (cd "$work" && if command -v sha256sum > /dev/null; then sha256sum -c sum; else shasum -a 256 -c sum; fi) > /dev/null 2>&1 ||
