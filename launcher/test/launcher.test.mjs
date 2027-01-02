@@ -5,6 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, sy
 import { basename, dirname, join } from 'node:path'
 import { test as plain } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { tagOf } from '../lib/key.mjs'
 import { none, ofAgy, ofTmux, tmux, unix, until, World } from './played/world.mjs'
 
 const test = (/** @type {string} */ name, /** @type {(t: import('node:test').TestContext) => Promise<void>} */ body, options = { skip: none }) => plain(name, options, body)
@@ -713,8 +714,8 @@ for (const how of ['by hand', 'from the page']) {
     const cleared = randomUUID()
     world.change(pid, { sessionId: cleared })
     await until(() => world.hub.agent(agent).state === 'closed')
-    const { since, cleared: said, run } = world.hub.agent(agent)
-    assert.deepEqual([said, run], [true, undefined])
+    const { since, cleared: said, run, tag } = world.hub.agent(agent)
+    assert.deepEqual([said, run, tag], [true, undefined, tagOf(world.home.key(), 'claude-code', session)])
     const { reports } = world.hub
     // The same in each report, until it is open again.
     world.hub.know(...world.hub.agents, { agent_id: 'a-other', session: randomUUID() })

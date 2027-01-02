@@ -445,7 +445,7 @@ export class Launcher {
         const { id: folder_id, label: folder } = this.folders.one(one.cwd)
         // What was open before the launcher came is not known to be so before the first look.
         const state = one.state === 'open' && !this.#looked.has(one.cli) ? 'seen' : one.state
-        return [{ agent_id, state, since, folder, folder_id, waits_for: one.waits_for ?? (run ? run.waits_for : null) ?? null, ...(run && { run: run.run }), ...(state === 'closed' && one.cleared && { cleared: true }) }]
+        return [{ agent_id, state, since, folder, folder_id, waits_for: one.waits_for ?? (run ? run.waits_for : null) ?? null, ...(run && { run: run.run }), ...(state === 'closed' && one.cleared && { cleared: true, tag: tagOf(this.hub.key, one.cli, one.session) }) }]
       }),
       runs: runs
         .filter((run) => !isOver(run.state) || run.told !== run.state)
