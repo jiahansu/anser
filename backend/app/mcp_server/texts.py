@@ -521,6 +521,8 @@ def save_note(minutes: int, *, old: str | None = None) -> str:
     )
 
 
+# By Claude Code, which did not say it: a launcher finds the agent in its conversation by it.
+WHOAMI_SESSION = "First call this again with session_id: what `printenv CLAUDE_CODE_SESSION_ID` prints now. "
 WHOAMI_SAVE = "First run save_with, as save_note says, unless your user or your CLI refused it before. "
 _ELSEWHERE = "No such file? Run it in the folder your CLI was started in, outside a sandbox. "
 # whoami with the key first, then group_info: only there stands a rule of the user that went with the context.
@@ -657,7 +659,9 @@ def handle(
 FOR_AGENT = "For the agent with this agent_id. Your own is another one? Ignore this result. You know of none? It is you."
 # First in `next`, which models follow: in `for_agent` a small one passed it over and answered, and the hub did not learn the
 # conversation's new id.
-CLEARED = "Conversation cleared? First call whoami with this agent_key and, in Claude Code, session_id. "
+CLEARED = (
+    "Conversation cleared? First run `printenv CLAUDE_CODE_SESSION_ID`, then whoami with this agent_key and that session_id. "
+)
 
 
 def already_waiting(since: datetime | None) -> str:

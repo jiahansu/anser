@@ -20,5 +20,7 @@ export const useLaunchers = defineStore('launchers', () => {
     }
     return null
   }
-  return { all, load, byId, open, holder }
+  /** It stands on one of them, with its presence. */
+  const knows = (aid?: string | null) => !!aid && !!all.value?.some(({ agents }) => agents.some(({ agent }) => agent.id === aid))
+  return { all, load, byId, open, holder, knows }
 })

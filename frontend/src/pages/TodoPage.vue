@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { I18nT } from 'vue-i18n'
 import { ApiError, errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
-import type { CutOffOut, GroupDetail, GroupOut, InviteChange, InviteOut, JoinOut, PairingOut, QuestionOut, UserOut } from '../api/types.ts'
+import type { CutOffOut, GroupDetail, GroupOut, InviteChange, InviteOut, JoinOut, OwnAgentOut, PairingOut, QuestionOut, UserOut } from '../api/types.ts'
 import ActionRow from '../components/ActionRow.ts'
 import AppAvatar from '../components/AppAvatar.vue'
 import AppIcon from '../components/AppIcon.vue'
@@ -13,6 +13,8 @@ import FaceText from '../components/FaceText.vue'
 import FailedNote from '../components/FailedNote.vue'
 import InviteCard from '../components/InviteCard.vue'
 import KickDialog, { type KickTarget } from '../components/KickDialog.vue'
+import LaunchState from '../components/LaunchState.vue'
+import MoreMenu from '../components/MoreMenu.vue'
 import OnlineStatus from '../components/OnlineStatus.vue'
 import PairingCard from '../components/PairingCard.vue'
 import PaneHeader from '../components/PaneHeader.vue'
@@ -24,10 +26,13 @@ import { brandLook } from '../lib/brand.ts'
 import { useNow } from '../lib/clock.ts'
 import { faceOf } from '../lib/faces.ts'
 import { agentNote, dateTime, duration, joinTarget, listTime, pauseReason, warningText } from '../lib/format.ts'
+import { runStanding } from '../lib/launch.ts'
+import { startable, useLaunching } from '../lib/launching.ts'
 import { onLost } from '../lib/lost.ts'
 import { useChats } from '../stores/chats.ts'
 import { useDirectory } from '../stores/directory.ts'
 import { useDrafts } from '../stores/drafts.ts'
+import { useLaunchers } from '../stores/launchers.ts'
 
 const chats = useChats()
 const directory = useDirectory()
@@ -320,6 +325,28 @@ function answered(question: QuestionOut): void {
 
 /* --- own agents --- */
 
+const launchers = useLaunchers()
+const starting = useLaunching()
+onMounted(() => void (launchers.all ?? launchers.load().catch(() => {})))
+/** On a computer that is there and can open it again. */
+function closedAt(aid: string) {
+  const there = launchers.holder(aid)
+  return there && startable(there.launcher, there.entry) ? there : null
+}
+/** After a press: how far it is, or why not. */
+function opening(aid: string) {
+  const run = launchers.holder(aid)?.entry.run
+  return run ? runStanding(run, now.value) : null
+}
+const away = (agent: OwnAgentOut) => [
+  { label: t('common.action.kick'), name: t('common.action.kickOne', { name: agent.name }), danger: true, run: () => void (kicking.value = { id: agent.id, name: agent.name, groups: agent.groups }) },
+  { label: t('common.action.remove'), name: t('common.action.removeOne', { name: agent.name }), danger: true, run: () => void (removing.value = { id: agent.id, name: agent.name, groups: agent.groups, linked: agent.session_linked }) },
+]
+async function start(aid: string): Promise<void> {
+  const { launcher, entry } = closedAt(aid)!
+  await starting.start(launcher, entry)
+}
+
 const kicking = ref<KickTarget | null>(null)
 const removing = ref<RemoveTarget | null>(null)
 /** The row and its buttons are gone: the focus goes to the heading of what is left, or of the page. */
@@ -587,13 +614,16 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
                 <AppAvatar :brand="agent.brand" :worn="agent.look" />
                 <div class="grow">
                   <strong class="wrap">{{ agent.name }}</strong>
-                  <div><OnlineStatus :agent="agent" class="muted" /></div>
+                  <div><LaunchState v-if="opening(agent.id)" :standing="opening(agent.id)!" /><OnlineStatus v-else :agent="agent" class="muted" /></div>
                   <div class="tiny muted wrap">{{ list(agent.groups.map((group) => chats.label(group))) }}</div>
+                  <p v-if="starting.failed.get(agent.id)" class="error small" role="alert">{{ starting.failed.get(agent.id) }}</p>
                 </div>
+                <MoreMenu v-if="closedAt(agent.id)" :label="t('common.action.more', { name: agent.name })" :items="away(agent)" />
               </div>
-              <ActionRow>
-                <button type="button" class="btn danger" :aria-label="t('common.action.kickOne', { name: agent.name })" @click="kicking = { id: agent.id, name: agent.name, groups: agent.groups }">{{ t('common.action.kick') }}</button>
-                <button type="button" class="btn danger" :aria-label="t('common.action.removeOne', { name: agent.name })" @click="removing = { id: agent.id, name: agent.name, groups: agent.groups, linked: agent.session_linked }">{{ t('common.action.remove') }}</button>
+              <!-- One that can be opened again: that first. -->
+              <button v-if="closedAt(agent.id)" type="button" class="btn" :disabled="starting.busy.has(agent.id)" :aria-label="t('computer.page.startAria', { name: agent.name })" @click="start(agent.id)">{{ t('computer.page.start') }}</button>
+              <ActionRow v-else>
+                <button v-for="one in away(agent)" :key="one.label" type="button" class="btn danger" :aria-label="one.name" @click="one.run">{{ one.label }}</button>
               </ActionRow>
             </div>
           </div>

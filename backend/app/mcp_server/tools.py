@@ -299,6 +299,8 @@ class Tools:
                 body["next"] = texts.WHOAMI_STANDING if caller.standing else texts.WHOAMI
                 if saving:
                     body["next"] = texts.WHOAMI_SAVE + body["next"]
+                if creds.brand == "claude-code" and not creds.session_id:
+                    body["next"] = texts.WHOAMI_SESSION + body["next"]
                 return results.success(results.shorten(body, "groups"), await _unread(session, caller))
 
         return await guarded(run())
@@ -571,7 +573,7 @@ class Tools:
             save: Literal["first", "last"] | None = None
             if saving:
                 save = "last" if (task or background) and not batch.more else "first"
-            body |= self._messages(caller, batch, checked, save, nowhere=nowhere, cleared=task)
+            body |= self._messages(caller, batch, checked, save, nowhere=nowhere, cleared=task and caller.brand == "claude-code")
         elif outcome == Ended.ALREADY_WAITING:
             body |= {"status": "already_waiting", "next": texts.already_waiting(since)}
         elif outcome == Ended.SHUTDOWN:
@@ -642,7 +644,7 @@ class Tools:
             leading=leading if batch.size + results.size(leading) <= inbox.MAX_BYTES else "",
             save=save,
             nowhere=nowhere,
-            # It comes by itself, into whatever conversation is open by then.
+            # Claude Code delivers it into whatever conversation is open by then.
             cleared=cleared,
             # News of the hub is no work, but for the invitations that it is to use.
             stuck=bool(spoken) or any("new_agents" in (item.fields or {}) for item in batch.items),

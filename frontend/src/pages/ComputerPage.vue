@@ -1,10 +1,9 @@
 <script setup lang="ts">
 /** One computer of the caller: its agents, what may be done there, and the way to remove it. */
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
-import type { LaunchedAgent } from '../api/types.ts'
 import ComingRow from '../components/ComingRow.vue'
 import ComputerTile from '../components/ComputerTile.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
@@ -21,7 +20,8 @@ import { byName, list, t } from '../i18n/index.ts'
 import { announce } from '../lib/a11y.ts'
 import { useNow } from '../lib/clock.ts'
 import { listTime } from '../lib/format.ts'
-import { isBusy, systemName } from '../lib/launch.ts'
+import { systemName } from '../lib/launch.ts'
+import { closable, startable, useLaunching } from '../lib/launching.ts'
 import { toast } from '../lib/toast.ts'
 import { useLaunchers } from '../stores/launchers.ts'
 
@@ -42,22 +42,7 @@ const subtitle = computed(() => computer.value && (computer.value.online ? t('co
 /** Open ones first, and where they stand does not change with every word of the computer. */
 const agents = computed(() => [...(computer.value?.agents ?? [])].sort((a, b) => Number(b.state === 'open') - Number(a.state === 'open') || byName(a.agent.name, b.agent.name)))
 const unknown = computed(() => list((computer.value?.unknown ?? []).map(({ name }) => name)))
-/** Nothing that is open or on its way needs a start. */
-const startable = (entry: LaunchedAgent) => !!computer.value?.online && !entry.barred && entry.state !== 'open' && !isBusy(entry.run)
-/** Only what was opened from here is closed from here. */
-const closable = (entry: LaunchedAgent) => (computer.value?.online && entry.state === 'open' && entry.run?.state === 'open' ? entry.run.id : '')
-const menu = (entry: LaunchedAgent) => [{ label: t('computer.page.stop'), name: t('computer.page.stopAria', { name: entry.agent.name }), danger: true, run: () => act(entry.agent.id, () => api.stopRun(closable(entry))) }]
-
-const busy = reactive(new Set<string>())
-const failed = reactive(new Map<string, string>())
-async function act(id: string, run: () => Promise<unknown>): Promise<void> {
-  if (busy.has(id)) return
-  busy.add(id)
-  failed.delete(id)
-  await run().catch((reason) => failed.set(id, errorText(reason)))
-  await launchers.load().catch(() => {})
-  busy.delete(id)
-}
+const { busy, failed, start, menu } = useLaunching()
 async function rename(name: string): Promise<void> {
   await api.renameLauncher(props.lid, name)
   await load()
@@ -65,7 +50,7 @@ async function rename(name: string): Promise<void> {
 
 const removing = ref(false)
 const closing = ref(false)
-const opened = computed(() => agents.value.filter(closable).length)
+const opened = computed(() => agents.value.filter((entry) => closable(computer.value!, entry)).length)
 async function remove(): Promise<void> {
   await api.revokeLauncher(props.lid, closing.value && opened.value > 0)
 }
@@ -109,9 +94,9 @@ const NEW = { no: 'computer.rules.newWhat.no', 'same-folder': 'computer.rules.ne
           <h3 id="c-agents" tabindex="-1">{{ t('computer.page.agents') }}</h3>
           <p v-if="!agents.length" class="muted">{{ t('computer.page.none') }}</p>
           <ul v-else class="rows">
-            <li v-for="entry in agents" :key="entry.agent.id" :class="{ 'has-acts': startable(entry) }">
-              <LaunchedRow :entry="entry"><MoreMenu v-if="closable(entry)" :label="t('common.action.more', { name: entry.agent.name })" :items="menu(entry)" /></LaunchedRow>
-              <button v-if="startable(entry)" type="button" class="btn" :disabled="busy.has(entry.agent.id)" :aria-label="t('computer.page.startAria', { name: entry.agent.name })" @click="act(entry.agent.id, () => api.restoreAgents(lid, [entry.agent.id]))">
+            <li v-for="entry in agents" :key="entry.agent.id" :class="{ 'has-acts': startable(computer, entry) }">
+              <LaunchedRow :entry="entry"><MoreMenu v-if="closable(computer, entry)" :label="t('common.action.more', { name: entry.agent.name })" :items="menu(computer, entry)" /></LaunchedRow>
+              <button v-if="startable(computer, entry)" type="button" class="btn" :disabled="busy.has(entry.agent.id)" :aria-label="t('computer.page.startAria', { name: entry.agent.name })" @click="start(computer, entry)">
                 {{ t('computer.page.start') }}
               </button>
               <p v-if="failed.get(entry.agent.id)" class="error small full" role="alert">{{ failed.get(entry.agent.id) }}</p>

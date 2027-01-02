@@ -11,6 +11,7 @@ import IconButton from '../components/IconButton.vue'
 import JoinGroupDialog from '../components/JoinGroupDialog.vue'
 import KickDialog, { type KickTarget } from '../components/KickDialog.vue'
 import NameInPlace from '../components/NameInPlace.vue'
+import OnComputer from '../components/OnComputer.vue'
 import OnlineStatus from '../components/OnlineStatus.vue'
 import OwnName from '../components/OwnName.vue'
 import PaneHeader from '../components/PaneHeader.vue'
@@ -148,6 +149,7 @@ const settle = () => nextTick(() => heading.value?.focus())
           </div>
           <button v-if="canPublish(agent, session.me)" type="button" class="btn" @click="switching = true">{{ agent.public ? t('agentInfo.public.off.action') : t('agentInfo.public.on.action') }}</button>
         </div>
+        <OnComputer v-if="mine" :key="`c:${agent.id}`" :aid="agent.id" />
         <!-- Another agent: closed again. -->
         <AgentConnection :key="agent.id" :agent="agent" />
       </div>

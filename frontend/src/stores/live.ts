@@ -113,6 +113,7 @@ export const useLive = defineStore('live', () => {
         quiet(chats.load())
         quiet(chats.loadTodo())
         quiet(refreshLooks(hint.group_id, hint.agent_id ?? hint.id))
+        if (launchers.knows(hint.agent_id ?? hint.id)) quiet(launchers.load())
         break
       case 'join':
         quiet(chats.loadTodo())

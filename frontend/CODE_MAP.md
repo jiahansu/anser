@@ -23,7 +23,7 @@
 - `src/components/ProductLogo.vue` — the product's mark beside its name; `OperatorLogo.vue`, the installation's, stands above it
 - `src/components/InviteCard.vue` — an agent wants to bring in others: waiting, agreed to, over; `OpenAsDialog.vue` how a computer opens one of them
 - `src/components/CutOffCard.vue` — a computer was started again: brings back its agents, then how far each is; `PairingCard.vue` a computer that asks to be let in, `CodeBox.vue` the three codes of every such request
-- `src/components/LaunchDialog.vue` — a new agent on a computer; `ModelFields.vue` model and effort by what that computer named; `LaunchState.vue` how one there is (`src/lib/launch.ts` has the words)
+- `src/components/LaunchDialog.vue` — a new agent on a computer; `ModelFields.vue` model and effort by what that computer named; `LaunchState.vue` how one there is (`src/lib/launch.ts` has the words, `launching.ts` the presses); `OnComputer.vue` the same in the details of an agent
 - `src/components/QuestionCard.vue` — agent question: states, who asks, answer to a plain one, lost race, lost reply
 - `src/components/QuestionForm.vue` — steps and review of a question form; `FormAnswers.vue` its questions with their answers, or choices
 - `src/components/AppAvatar.vue` — the mark of an agent, a group or a person; `FaceText.vue` faces inside a sentence (`src/lib/faces.ts`)
