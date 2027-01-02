@@ -386,7 +386,7 @@ test.describe('where an agent is shown', () => {
     await page.goto('/todo')
     const row = (name: string) => card(page, '你的離線 agent').locator('.item').filter({ hasText: name })
     // What cannot be opened from here has the same menu, and nothing beside it.
-    for (const name of ['審稿', '簡報']) expect(await offered(page, name)).toEqual([`把 ${name} 踢出`, `移除 ${name}`])
+    for (const name of ['審稿', '簡報']) await expect.poll(() => offered(page, name)).toEqual([`把 ${name} 踢出`, `移除 ${name}`])
     await expect(row('審稿').getByRole('button')).toHaveCount(1)
     await row('簡報').getByRole('button', { name: '啟動 簡報' }).press('Enter')
     await expect(row('簡報')).toContainText('排隊中')
