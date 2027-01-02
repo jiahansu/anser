@@ -1854,7 +1854,8 @@ already, by somebody else: `ALREADY_OPEN`. Not sure: `CANNOT_TELL`. Else: `FAILE
   anybody saw that it was cleared, and brings nothing while the command is under way. The opening failed: that task goes on as it was.
 - **Where no launcher saw it** (none there; its look comes up to 30 s later) the hub cannot tell, and the next message comes into the new conversation. That
   one is told to ignore it (section 4, `for_agent`); confirmed by nobody, it comes again when the agent is back. Opened by hand in another window meanwhile, the agent
-  hears that it waits already, until the old window is closed.
+  hears that it waits already, until the old window is closed. Tried with the real Claude Code (Haiku), once: sent right after `/clear`, before the launcher had looked, the
+  message came into the new conversation, which left it alone; restored, the agent got it again and answered it once.
 
 ### Runs
 
