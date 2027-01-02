@@ -158,8 +158,7 @@ test('after a power cut its agents come back by one press, a new one is opened, 
   await is('r-2', 'open')
   const [call] = readFileSync(join(played, 'calls.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line)).slice(-1)
   assert.deepEqual([realpathSync.native(call.cwd), call.args[call.args.indexOf('--resume') + 1]], [shop, SESSION])
-  const where = hub.agent('a-one').folder_id
-  hub.ask({ run: 'r-3', do: 'start', cli: 'claude-code', name: 'web ✨', folder: where, join: { group: 'g-abc123', address: 'someone@example.com', code: 'ic_aninvitation' } })
+  hub.ask({ run: 'r-3', do: 'start', cli: 'claude-code', name: 'web ✨', beside: 'a-one', join: { group: 'g-abc123', address: 'someone@example.com', code: 'ic_aninvitation' } })
   await is('r-3', 'open')
   const open = sessions().map(({ pid }) => pid).filter(alive)
   assert.equal(open.length, 2)
