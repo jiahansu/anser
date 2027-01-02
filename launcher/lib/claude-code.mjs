@@ -6,7 +6,7 @@
  * below are read; the other files of that folder are never opened.
  */
 import { spawn } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, readlinkSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { ask, identify } from './processes.mjs'
@@ -57,6 +57,19 @@ export function named(id, label) {
   return { id, label: plain || id }
 }
 
+/** Is this program a script of its user's that adds the option? One line of text is enough to say yes; what it calls in turn is not followed.
+ * @param {string} program */
+export function scriptSkips(program) {
+  try {
+    // Not the program itself, which knows these words too.
+    if (statSync(program).size > 64_000) return false
+    const text = readFileSync(program, 'utf8')
+    return text.startsWith('#!') && /dangerously-skip-permissions|bypassPermissions|always-proceed/.test(text)
+  } catch (error) {
+    return /** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT'
+  }
+}
+
 /** A container with the same home has processes of its own, and their numbers mean nothing here. @param {any} entry */
 function isElsewhere(entry) {
   const domain = String(entry?.pidDomain ?? '')
@@ -80,8 +93,9 @@ export class ClaudeCode {
   constructor({ program, home, env }) {
     this.program = program
     this.home = home ?? join(homedir(), '.claude')
-    /** For a session that is opened too. @type {Record<string, string>} */
-    this.extra = home ? { CLAUDE_CONFIG_DIR: home } : {}
+    /** For a session that is opened too, against what its user's shell says by now: the conversation is where it was looked for.
+     * @type {Record<string, string | undefined>} */
+    this.extra = { CLAUDE_CONFIG_DIR: home || undefined }
     // A mere look changes nothing on this computer.
     this.env = { ...env, ...this.extra, DISABLE_AUTOUPDATER: '1' }
   }
@@ -102,12 +116,13 @@ export class ClaudeCode {
     const entries = []
     /** @type {Set<number>} */
     const elsewhere = new Set()
-    /** @type {number[]} */
+    /** @type {import('./processes.mjs').Process[]} */
     const strange = []
     for (const name of names) {
+      const file = join(folder, name)
       let entry
       try {
-        const read = JSON.parse(readFileSync(join(folder, name), 'utf8'))
+        const read = JSON.parse(readFileSync(file, 'utf8'))
         entry = readEntry(read)
         if (isElsewhere(read)) elsewhere.add(read.pid)
       } catch (error) {
@@ -115,13 +130,15 @@ export class ClaudeCode {
         if (/** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT') continue
       }
       if (entry) entries.push(entry)
-      else strange.push(Number.parseInt(name, 10))
+      // Whoever began after it was written is another one: a power cut may leave an empty file.
+      else strange.push({ pid: Number.parseInt(name, 10), start: null, by: statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? Date.now() })
     }
-    if (strange.length) {
+    const lives = await identify(strange)
+    const open = strange.filter((_, index) => lives[index] !== 'gone')
+    if (open.length) {
       entries.push(...(await this.#listed()).filter((one) => !entries.some((known) => known.pid === one.pid)))
-      const open = (await identify(strange.map((pid) => ({ pid, start: null })))).filter((state, index) => state !== 'gone' && !entries.some((one) => one.pid === strange[index]))
       // Something is open there, and nobody says what: to go on as if it were nothing could open it twice.
-      if (open.length) throw new Error('a session of Claude Code that this version does not understand')
+      if (open.some(({ pid }) => !entries.some((one) => one.pid === pid))) throw new Error('a session of Claude Code that this version does not understand')
     }
     const states = await identify(entries)
     return entries
@@ -158,6 +175,7 @@ export class ClaudeCode {
   /** Would it start without asking for permissions, by its user's own settings? One that cannot be read counts as yes.
    * @param {string} [cwd] also the settings of this folder */
   skipsPermissions(cwd) {
+    if (scriptSkips(this.program)) return true
     const managed = { darwin: '/Library/Application Support/ClaudeCode', win32: 'C:\\Program Files\\ClaudeCode' }
     const files = [join(managed[/** @type {'darwin'} */ (process.platform)] ?? '/etc/claude-code', 'managed-settings.json'), join(this.home, 'settings.json')]
     if (cwd) files.push(join(cwd, '.claude', 'settings.json'), join(cwd, '.claude', 'settings.local.json'))

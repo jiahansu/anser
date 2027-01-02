@@ -4,7 +4,7 @@
  * @typedef {import('./claude-code.mjs').Session & {cli: string, tag: string}} Tagged
  * @typedef {'open' | 'cut' | 'crashed' | 'closed' | 'seen'} State
  * @typedef {{cli: string, session: string, cwd: string, state: State, since: number, pid?: number,
- *   waits_for?: import('./claude-code.mjs').WaitsFor}} Known
+ *   waits_for?: import('./claude-code.mjs').WaitsFor, pressed?: true}} Known `pressed`: closed because its user pressed for it
  * @typedef {{agent_id: string, cli: string, tag: string}} Listed
  */
 
@@ -59,7 +59,7 @@ function next(old, mine, { now, first, last, stopped }) {
     return over(old.cli, old.session, old.cwd, state, now)
   }
   if (old) {
-    const withIt = first && !stopped && (old.state === 'closed' || old.state === 'crashed') && last !== null && old.since >= last - SHUTDOWN_MS
+    const withIt = first && !stopped && !old.pressed && (old.state === 'closed' || old.state === 'crashed') && last !== null && old.since >= last - SHUTDOWN_MS
     return withIt ? { ...old, state: 'cut' } : old
   }
   return left && over(left.cli, left.id, left.cwd, 'cut', now)

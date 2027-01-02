@@ -13,13 +13,14 @@ It runs on your computer, under your account, without administrator rights. It c
 
 ## Install
 
-Node.js 24 or newer, and tmux. Then the line that your hub shows under 「電腦」 (Computers), on Mac and Linux:
+Node.js 24 or newer, and tmux 3.0 or newer. Then the line that your hub shows under 「電腦」 (Computers), on Mac and Linux:
 
 ```sh
 curl -fsSL https://github.com/jiahansu/anser/releases/latest/download/anser-launcher-install.sh | sh -s -- https://<your hub>
 ```
 
-It asks for the connect code of your hub, shows a code that you press there too, and asks what may be done on this computer.
+It asks for the connect code of your hub, shows a code that you press there too, and asks what may be done on this computer. Ctrl-C at any
+question changes nothing. Run it once more to change your answers.
 
 On Windows it can be installed and tells your hub which agents are open, but it cannot open them yet: there is no tmux.
 
@@ -27,13 +28,19 @@ On Windows it can be installed and tells your hub which agents are open, but it 
 
 - Every half minute it looks which sessions are open, and tells the hub about those that are agents of yours: which one, open or not, the
   last two names of its folder (`works/shop`). About other sessions it tells nothing, not even that there are any.
+- If you have allowed folders for new agents, it tells the hub the names of these and of the folders right inside them, so that you can choose
+  one on the page. Only then.
 - When you press for it on the page, it opens an agent's own conversation again, in a tmux window of its own. To see it:
   `anser-launcher open <agent>`. Ctrl-b d leaves it, and it goes on.
 - When you press for a new agent, it opens one in a folder that you have allowed here (`anser-launcher allow <folder>`), or where an agent of
   yours is already, with the model and effort that you chose from what the CLI itself offers. The agent joins your group with an invitation
   that works once. It lies in a file that only you can read, and is deleted when the agent has it.
-- It closes what it opened when you press for that, and nothing that you opened yourself.
-- An agent that it opens gets what your login shell exports, as in a terminal of yours. That is written down nowhere.
+- It closes what it opened when you press for that, and nothing that you opened yourself. What you closed by a press is not brought back after
+  a reboot, unless you press for it.
+- An agent that it opens gets what your login shell exports, as in a terminal of yours. That is written down nowhere. If the shell does not
+  answer, `anser-launcher doctor` says so.
+- If a proxy or a certificate of your company is set where you run the setup (`HTTPS_PROXY`, `NODE_EXTRA_CA_CERTS` and the like), it is kept in
+  the settings of the launcher, for it needs them to reach your hub. Only you can read that file.
 
 ## What it never does
 
@@ -50,7 +57,14 @@ What may be done is set on this computer and cannot be changed from the hub. `an
 ## After a reboot
 
 On a Mac and on Windows it starts when you sign in: nobody can open your agents before that. On Linux it starts with the computer, if you
-said yes to that at the setup (`loginctl enable-linger`).
+said yes to that at the setup (`loginctl enable-linger`). Without that, signing out of Linux also ends the agents that it opened.
+
+## Known limits
+
+- A script of yours named `claude` or `agy` that skips permissions counts as skipping them. What such a script calls in turn is not looked at.
+- In WSL it lives only as long as a window of WSL is open, and does not start with the computer.
+- A session that was opened by hand and still asks its first question is known by how it was started. If that cannot be seen, and you press for the
+  same agent at that moment, it could be opened a second time.
 
 ## Files
 

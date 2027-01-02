@@ -5,7 +5,7 @@
  * 3f7d0b97c36dc0dae3815ce3e64ed19836c8ed6b, MIT License, Copyright (c) 2026 Lovecast Inc. (licenses/orca.txt).
  */
 import { execFile } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 
 /** @typedef {{start: number, ticks?: string, ended: boolean}} Seen */
 
@@ -115,12 +115,36 @@ export async function self(pid = process.pid) {
   return { pid, start: now?.start ?? null, ...(now?.ticks !== undefined && { ticks: now.ticks }) }
 }
 
-/** Was it started by this one, or by what that one started? For a `claude` that is a script around the real one. @param {number} pid @param {number} by */
-export async function isUnder(pid, by) {
+/** How many steps it is below this one, 0 when it is the same; null: not below it. For a `claude` that is a script around the real one.
+ * @param {number} pid @param {number} by @returns {Promise<number | null>} */
+export async function below(pid, by) {
   for (let step = 0; step < 6 && pid > 1; step += 1) {
-    if (pid === by) return true
-    if (process.platform === 'win32') return false
+    if (pid === by) return step
+    if (process.platform === 'win32') return null
     pid = Number((await ask('/bin/ps', ['-o', 'ppid=', '-p', String(pid)])).out.trim())
   }
-  return false
+  return null
+}
+
+/** Processes that were started for this conversation: one that still asks something has told nobody else. Not tmux, nor a shell with a line of
+ * commands: their arguments name what they started once. @param {string} session @returns {Promise<number[]>} */
+export async function startedFor(session) {
+  /** @type {[number, string[]][]} */
+  let all = []
+  if (process.platform === 'linux') {
+    all = readdirSync('/proc').filter((name) => /^\d+$/.test(name)).map((name) => {
+      try {
+        return [Number(name), readFileSync(`/proc/${name}/cmdline`, 'utf8').split('\0')]
+      } catch {
+        return [Number(name), []]
+      }
+    })
+  } else if (process.platform === 'darwin') {
+    const { out } = await ask('/bin/ps', ['axww', '-o', 'pid=,command='])
+    all = out.split('\n').map((line) => /^\s*(\d+) (.*)$/.exec(line)).flatMap((match) => (match ? [[Number(match[1]), match[2].split(' ')]] : []))
+  }
+  return all.filter(([, words]) => {
+    const at = words.findIndex((one, index) => one === session && /^(--resume|-r|--session-id|--conversation)$/.test(words[index - 1]) || /^--(resume|session-id|conversation)=/.test(one) && one.endsWith(`=${session}`))
+    return at > 0 && !/(^|\/)tmux/.test(words[0]) && !words.slice(1, at).includes('-c')
+  }).map(([pid]) => pid)
 }

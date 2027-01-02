@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { Brake } from '../lib/brake.mjs'
-import { find } from '../lib/find.mjs'
+import { find, lastingPath } from '../lib/find.mjs'
 import { forWindows, launchAgent, quoted, unit } from '../lib/service.mjs'
 
 const WHAT = { name: 'anser-launcher-hub-example-com-123456', command: ['/opt/my node/bin/node', '/home/u/50% "odd" $HOME & <co>/anser-launcher.mjs', 'run', '--hub', 'https://hub.example.com'], log: '/home/u/a b/launcher.log', env: { ANSER_LAUNCHER_HOME: '/home/u/a & b' } }
@@ -58,13 +58,19 @@ test('the sixth fall within a quarter of an hour is not followed by a seventh', 
 })
 
 test('a program of the system is found as the terminal finds it', { skip: process.platform === 'win32' && 'other rights there' }, (t) => {
-  const path = folder(t)
+  const path = realpathSync(folder(t))
   mkdirSync(join(path, 'a', 'tool'), { recursive: true })
   mkdirSync(join(path, 'b'))
   writeFileSync(join(path, 'b', 'tool'), '', { mode: 0o755 })
   writeFileSync(join(path, 'tool'), '', { mode: 0o644 })
   assert.equal(find('tool', [join(path, 'a'), path, '', join(path, 'b')].join(':'), []), join(path, 'b', 'tool'))
   assert.equal(find('tool', path, []), null)
+  // fnm: a link of this one terminal, gone with the next reboot.
+  mkdirSync(join(path, 'fnm_multishells'))
+  symlinkSync(path, join(path, 'fnm_multishells', '12_34'))
+  const passing = join(path, 'fnm_multishells', '12_34', 'b')
+  assert.equal(find('tool', passing, []), join(path, 'b', 'tool'))
+  assert.equal(lastingPath(`${passing}:/usr/bin::/no/such`), `${join(path, 'b')}:/usr/bin::/no/such`)
 })
 
 test('the program put into its place, over an older one, and taken away', async (t) => {

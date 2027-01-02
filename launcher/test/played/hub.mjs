@@ -105,7 +105,7 @@ export class PlayedHub {
       this.paired = body
       this.keys = [...(this.keys ?? []), key]
       if (this.revokedKey === key) return say(401, { error: { code: 'LAUNCHER_REVOKED', message: '', close: false } })
-      if (body.connect_code !== 'cc_right') return say(403, { error: { code: 'CONNECT_CODE_INVALID', message: '' } })
+      if (body.connect_code !== 'cc_right') return say(403, { error: { code: 'INVALID_CONNECT_CODE', message: '' } })
       return say(200, { status: 'pending', launcher_id: 'l-1', approval_code: 'ABC-DEF' })
     }
     if (this.instead) return refused()

@@ -32,7 +32,7 @@ shift 3; eval "$1"`)
   const environment = new Environment({ settings: () => ((asked += 1), { path: '/usr/bin:/bin' }), shell: path })
   const env = await environment.now()
   assert.equal(env.PROJECT, "two\nlines; $(x) 'q'")
-  assert.equal(env.PATH, '/usr/bin:/bin:/own/tools')
+  assert.match(env.PATH, /^\/usr\/.*:\/own\/tools$/)
   assert.equal(env.CLAUDE_CODE_MAX, '5', 'set by its user on purpose')
   assert.deepEqual(['TERM', 'TMUX', 'SHLVL', 'SOME_TOKEN', 'CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'VSCODE_RESOLVING_ENVIRONMENT'].filter((name) => name in env), [])
   assert.match(readFileSync(join(folder, 'args'), 'utf8'), /^-i -l -c /)
@@ -56,4 +56,34 @@ test('a shell that hangs, or is none, costs its time and not the agent', options
   const soon = Date.now()
   assert.ok((await new Environment({ settings: () => ({}), shell: held.path }).now()).HOME)
   assert.ok(Date.now() - soon < 5000)
+})
+
+test('the PATH of a new window, also when that of the setup has the same folders in another order', options, async (t) => {
+  const { path } = shell(t, `case ":$PATH:" in *:/own/tools:*) ;; *) export PATH="/own/tools:$PATH" ;; esac\nshift 3; eval "$1"`)
+  const { PATH } = await new Environment({ settings: () => ({ path: '/usr/bin:/bin:/own/tools:/proj/.venv/bin' }), shell: path }).now()
+  assert.match(PATH, /^\/own\/tools:/)
+  assert.ok(!PATH.includes('.venv'))
+})
+
+test('asked without the Node.js that runs here: an update takes it away', options, async (t) => {
+  const { path } = shell(t, 'export TOKEN=abc\nshift 3; eval "$1"')
+  const was = process.execPath
+  t.after(() => (process.execPath = was))
+  process.execPath = '/gone/node'
+  assert.equal((await new Environment({ settings: () => ({}), shell: path }).now()).TOKEN, 'abc')
+})
+
+test('a shell that says nothing is told of, and is not asked for each agent', options, async (t) => {
+  const { path, folder } = shell(t, 'echo x >> "$here/asked"; exec sleep 30')
+  const told = []
+  const environment = new Environment({ settings: () => ({ path: '/p' }), shell: path, limit: 1500, told: (ok) => told.push(ok) })
+  for (let round = 0; round < 3; round += 1) assert.equal((await environment.now()).PATH, '/p')
+  assert.deepEqual([told, readFileSync(join(folder, 'asked'), 'utf8')], [[false], 'x\n'])
+  const good = shell(t, 'shift 3; eval "$1"')
+  await new Environment({ settings: () => ({}), shell: good.path, told: (ok) => told.push(ok) }).now()
+  assert.deepEqual(told, [false, true])
+})
+
+test('csh, which takes other options', { skip: !existsSync('/bin/tcsh') && 'no tcsh here' }, async () => {
+  assert.ok((await new Environment({ settings: () => ({}), shell: '/bin/tcsh' }).now()).HOME)
 })

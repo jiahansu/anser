@@ -5,7 +5,7 @@
  * at 3f7d0b97c36dc0dae3815ce3e64ed19836c8ed6b, MIT License, Copyright (c) 2026 Lovecast Inc. (licenses/orca.txt).
  */
 import { spawn } from 'node:child_process'
-import { existsSync, openSync, rmSync } from 'node:fs'
+import { existsSync, openSync, readFileSync, rmSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -63,12 +63,13 @@ ${more}
 /** systemd's own quoting: double quotes, backslashes, and \`%\` and \`$\` doubled against what it would put there. @param {string} text */
 export const quoted = (text) => `"${text.replace(/%/g, '%%').replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
 
-/** @param {What} what */
+/** Its own end of trying is for when the program is gone, and with it the one of `run`. @param {What} what */
 export function unit({ command, log, env }) {
   const [program, ...args] = command
   return `[Unit]
 Description=Anser: opens the agents of this account again
-StartLimitIntervalSec=0
+StartLimitIntervalSec=900
+StartLimitBurst=30
 
 [Service]
 ExecStart=${[quoted(program), ...args.map((one) => quoted(one).replace(/\$/g, '$$$$'))].join(' ')}
@@ -89,15 +90,19 @@ WantedBy=default.target
 /** A service manager that did not do what it was told: its own words, for the user. */
 export class ServiceError extends Error {}
 
-/** @param {string} program @param {string[]} args */
-async function must(program, args) {
-  const { code, out, err } = await ask(program, args, { timeout: 40_000 })
+/** @param {string} program @param {string[]} args @param {NodeJS.ProcessEnv} [env] */
+async function must(program, args, env) {
+  const { code, out, err } = await ask(program, args, { timeout: 40_000, env })
   if (code !== 0) throw new ServiceError(`${[program, ...args].join(' ')}: ${(err || out).trim().slice(0, 300) || `exit ${code}`}`)
   return out
 }
 
-/** @typedef {{file: string, isThere: () => Promise<boolean>, install: () => Promise<void>, start: () => Promise<void>, stop: () => Promise<void>, remove: () => Promise<void>}} Service
- * `install`: from the next sign-in on; `start`: now. `stop` and `remove` close no agent. */
+/** @typedef {{file: string, isThere: () => Promise<boolean>, isCurrent: () => Promise<boolean>, install: () => Promise<void>, start: () => Promise<void>, stop: () => Promise<void>, remove: () => Promise<void>}} Service
+ * `install`: from the next sign-in on, also over an older one; `isCurrent`: it would write the same again; `start`: now. `stop` and `remove`
+ * close no agent. */
+
+/** @param {string} file @param {string} text */
+const holds = (file, text) => existsSync(file) && readFileSync(file, 'utf8') === text
 
 /** @param {What} what @returns {Service} */
 function launchd(what) {
@@ -113,7 +118,12 @@ function launchd(what) {
   return {
     file,
     isThere: async () => existsSync(file),
-    install: async () => writeText(file, launchAgent(what)),
+    isCurrent: async () => holds(file, launchAgent(what)),
+    install: async () => {
+      // One that is loaded goes on with what it read before.
+      await stop()
+      writeText(file, launchAgent(what))
+    },
     start: async () => {
       if (await isLoaded()) await must('/bin/launchctl', ['kickstart', `${domain}/${what.name}`])
       else await must('/bin/launchctl', ['bootstrap', domain, file])
@@ -126,26 +136,41 @@ function launchd(what) {
   }
 }
 
-/** @param {What} what @returns {Service} */
-function systemd(what) {
+/** After `sudo -iu` nothing says where the user's manager is reached. */
+function bus() {
+  const own = `/run/user/${userInfo().uid}`
+  return process.env.XDG_RUNTIME_DIR || !existsSync(own) ? process.env : { ...process.env, XDG_RUNTIME_DIR: own }
+}
+
+/** @param {What} what @param {string} config where the manager looks, which is not always what a shell exports @param {boolean} answers @returns {Service} */
+function systemd(what, config, answers) {
   const name = `${what.name}.service`
-  const file = join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'systemd', 'user', name)
+  const folder = join(config, 'systemd', 'user')
+  const file = join(folder, name)
+  const env = bus()
+  const tell = (/** @type {string[]} */ ...args) => must('systemctl', ['--user', ...args], env)
   return {
     file,
     isThere: async () => existsSync(file),
+    isCurrent: async () => holds(file, unit(what)),
     install: async () => {
       writeText(file, unit(what))
-      await must('systemctl', ['--user', 'daemon-reload'])
-      await must('systemctl', ['--user', 'enable', name])
+      await tell('daemon-reload')
+      await tell('enable', name)
     },
-    start: async () => void (await must('systemctl', ['--user', 'start', name])),
-    stop: async () => void (await must('systemctl', ['--user', 'stop', name])),
+    start: async () => {
+      await ask('systemctl', ['--user', 'reset-failed', name], { env })
+      await tell('start', name)
+    },
+    stop: async () => void (answers && (await tell('stop', name))),
     remove: async () => {
       if (!existsSync(file)) return
-      await ask('systemctl', ['--user', 'disable', '--now', name], { timeout: 40_000 })
-      rmSync(file, { force: true })
-      await ask('systemctl', ['--user', 'daemon-reload'])
-      await ask('systemctl', ['--user', 'reset-failed', name])
+      if (answers) await ask('systemctl', ['--user', 'disable', '--now', name], { timeout: 40_000, env })
+      // Without an answer too: else it would be started for good, with nothing there any more.
+      for (const one of [file, join(folder, 'default.target.wants', name)]) rmSync(one, { force: true })
+      if (!answers) return
+      await ask('systemctl', ['--user', 'daemon-reload'], { env })
+      await ask('systemctl', ['--user', 'reset-failed', name], { env })
     }
   }
 }
@@ -158,11 +183,14 @@ export const forWindows = (text) => `"${text.replace(/(\\*)"/g, '$1$1\\"').repla
 /** Started at the sign-in, without a window; after a crash not before the next one. @param {What} what @returns {Service} */
 function runKey(what) {
   const reg = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'reg.exe')
-  const isThere = async () => (await ask(reg, ['query', RUN, '/v', what.name])).code === 0
+  const line = `conhost.exe --headless ${what.command.map(forWindows).join(' ')}`
+  const query = () => ask(reg, ['query', RUN, '/v', what.name])
+  const isThere = async () => (await query()).code === 0
   return {
     file: `${RUN}\\${what.name}`,
     isThere,
-    install: async () => void (await must(reg, ['add', RUN, '/v', what.name, '/t', 'REG_SZ', '/f', '/d', `conhost.exe --headless ${what.command.map(forWindows).join(' ')}`])),
+    isCurrent: async () => (await query()).out.includes(line),
+    install: async () => void (await must(reg, ['add', RUN, '/v', what.name, '/t', 'REG_SZ', '/f', '/d', line])),
     start: () => startDetached(what),
     stop: async () => {},
     remove: async () => {
@@ -176,8 +204,10 @@ export async function serviceFor(what) {
   if (process.platform === 'darwin') return launchd(what)
   if (process.platform === 'win32') return runKey(what)
   // A container or an older WSL has no manager for a user.
-  if (process.platform === 'linux' && (await ask('systemctl', ['--user', 'show-environment'])).code === 0) return systemd(what)
-  return null
+  if (process.platform !== 'linux') return null
+  const { code, out } = await ask('systemctl', ['--user', 'show-environment'], { env: bus() })
+  const service = systemd(what, /^XDG_CONFIG_HOME=(\/.+)$/m.exec(out)?.[1] ?? join(homedir(), '.config'), code === 0)
+  return code === 0 || (await service.isThere()) ? service : null
 }
 
 /** Linux: do this account's services run when nobody is signed in? @returns {Promise<boolean | null>} null: not a question here */
