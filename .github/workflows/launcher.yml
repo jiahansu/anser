@@ -56,7 +56,7 @@ jobs:
     name: ${{ matrix.on }}, Node ${{ matrix.node }}
     needs: files
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -75,7 +75,9 @@ jobs:
       - if: runner.os == 'macOS'
         run: command -v tmux || brew install tmux
       - run: npm ci
-      - run: npm test
+      # Each with an end of its own: what never ends keeps the next ones from nothing.
+      - timeout-minutes: 8
+        run: npm test
       # These machines keep UTC: a local time that is taken for it is seen only elsewhere.
       - name: Windows, far from UTC
         if: ${{ !cancelled() && runner.os == 'Windows' }}
@@ -83,6 +85,7 @@ jobs:
         run: tzutil /s "Taipei Standard Time"
       - name: The same, far from UTC
         if: ${{ !cancelled() }}
+        timeout-minutes: 8
         run: |
           [ "$RUNNER_OS" = Windows ] || export TZ=Asia/Taipei
           [ "$(node -p 'new Date(0).getHours()')" = 8 ]
@@ -92,10 +95,12 @@ jobs:
         with: { name: files, path: files }
       - name: Installed, looked at, removed
         if: ${{ !cancelled() }}
+        timeout-minutes: 8
         env: { ANSER_LAUNCHER_FILES: "${{ github.workspace }}/files" }
         run: npm run test:install
       - name: The same, from PowerShell 7
         if: ${{ !cancelled() && runner.os == 'Windows' }}
+        timeout-minutes: 8
         env: { ANSER_LAUNCHER_FILES: "${{ github.workspace }}/files", ANSER_LAUNCHER_SHELL: pwsh }
         run: npm run test:install
 
@@ -143,15 +148,22 @@ jobs:
           @'
           param([string]$Script)
           $how = @{
-              FilePath = (Get-Process -Id $PID).Path; Credential = Import-Clixml "$env:RUNNER_TEMP/account.xml"; LoadUserProfile = $true; Wait = $true; PassThru = $true
+              FilePath = (Get-Process -Id $PID).Path; Credential = Import-Clixml "$env:RUNNER_TEMP/account.xml"; LoadUserProfile = $true; PassThru = $true
               WorkingDirectory = (Get-Location).Path; RedirectStandardOutput = 'C:/as/out.txt'; RedirectStandardError = 'C:/as/err.txt'
               # No more than 1024 characters for another account: the PATH alone has more.
               ArgumentList = "-NoProfile -File C:/as/inside.ps1 -Files `"$env:GITHUB_WORKSPACE\files`" -Script $Script"
           }
           Set-Content -NoNewline -Encoding utf8 C:/as/path.txt $env:Path
-          $ran = Start-Process @how
+          $ran = Start-Process @how; $null = $ran.Handle
+          # Not "-Wait", which also waits for all that it leaves running.
+          $over = $ran.WaitForExit(480000)
+          if (-not $over) {
+              'Not over after 8 minutes. What runs:'
+              Get-CimInstance Win32_Process -Filter "name='node.exe'" | ForEach-Object { "  $($_.ProcessId) of $($_.ParentProcessId): $($_.CommandLine)" }
+              $null = taskkill /T /F /PID $ran.Id
+          }
           Get-Content -Encoding utf8 C:/as/who.txt, C:/as/out.txt, C:/as/said.txt, C:/as/err.txt -ErrorAction SilentlyContinue
-          exit $ran.ExitCode
+          exit ($over ? $ran.ExitCode : 1)
           '@ | Set-Content -Encoding utf8 C:/as/run.ps1
       - run: C:/as/run.ps1 test
       - if: ${{ !cancelled() }}
