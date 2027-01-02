@@ -78,9 +78,9 @@ export function putInPlace(from = here) {
   }
   mkdirSync(dirname(command()), { recursive: true })
   const file = join(to, 'anser-launcher.mjs')
-  // All in one line from the call on: at a removal the file is gone when it comes back.
+  // npm's own way: the shell has left the file before the program runs, which may take it away, and the program's exit code is the last word.
   const text = windows
-    ? [`@rem ${MARK}`, '@setlocal', `@set "ANSER_NODE=${forShell(node())}"`, '@if not exist "%ANSER_NODE%" set "ANSER_NODE=node"', '@"%ANSER_NODE%" "%~dp0..\\app\\anser-launcher.mjs" %* & exit /b', ''].join('\r\n')
+    ? [`@rem ${MARK}`, '@setlocal', `@set "ANSER_NODE=${forShell(node())}"`, '@if not exist "%ANSER_NODE%" set "ANSER_NODE=node"', '@endlocal & goto #_undefined_# 2>nul || title %COMSPEC% & "%ANSER_NODE%" "%~dp0..\\app\\anser-launcher.mjs" %*', ''].join('\r\n')
     : `#!/bin/sh\n# ${MARK}\nnode='${node().replace(/'/g, `'\\''`)}'\n[ -x "$node" ] || node=node\nexec "$node" '${file.replace(/'/g, `'\\''`)}' "$@"\n`
   writeFileSync(command(), text)
   chmodSync(command(), 0o755)

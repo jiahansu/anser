@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { Home } from '../lib/home.mjs'
@@ -143,7 +143,7 @@ test('an agent is looked at and typed to in the terminal of its user, and goes o
   const world = await World.make(t)
   if (tmux) world.set({ tmux })
   const place = world.place()
-  const script = "process.stdin.on('data', (text) => console.log(`got <${String(text).trim()}> at ${process.stdout.columns}`)); console.log('\\x1b[31mred\\x1b[0m and 中文')"
+  const script = "process.stdin.on('data', (text) => console.log(`got <${String(text).trim()}> at ${process.stdout.getWindowSize()[0]}`)); console.log('\\x1b[31mred\\x1b[0m and 中文')"
   const { pid, pane } = await place.open({ name: 'a-one', run: 'r-1', cwd: world.folder, command: [process.execPath, '-e', script] })
   await until(() => place.screen(pane).then((text) => text.includes('中文')), 'its first line')
   const at = typed(world, ['open', 'a-one'])
@@ -259,8 +259,9 @@ function release(world, version, hub = world.hub) {
   cpSync(dirname(PROGRAM), app, { recursive: true, filter: (path) => !/node_modules|[\\/]test/.test(path) })
   takePackages(dirname(PROGRAM), app)
   writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'anser-launcher', version, type: 'module' }))
-  // Another one, as of Git, takes `C:` for a computer.
-  execFileSync(windows ? inSystem('tar.exe') : 'tar', ['-czf', join(files, 'anser-launcher.tar.gz'), '-C', dirname(app), 'anser-launcher'])
+  // The one of Windows, for that of Git takes `C:` for a computer; with no folder in its words, whose letters it may not know.
+  execFileSync(windows ? inSystem('tar.exe') : 'tar', ['-czf', 'anser-launcher.tar.gz', 'anser-launcher'], { cwd: dirname(app) })
+  renameSync(join(dirname(app), 'anser-launcher.tar.gz'), join(files, 'anser-launcher.tar.gz'))
   writeFileSync(join(files, 'anser-launcher.sha256'), `${createHash('sha256').update(readFileSync(join(files, 'anser-launcher.tar.gz'))).digest('hex')}  anser-launcher.tar.gz\n`)
   for (const kind of ['sh', 'ps1']) cpSync(join(dirname(PROGRAM), `install.${kind}`), join(files, `anser-launcher-install.${kind}`))
   hub.files = files

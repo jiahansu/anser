@@ -185,11 +185,12 @@ const APPROVED = 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Startu
 export const forWindows = (text) => `"${text.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`
 
 /** What the sign-in starts. In UTF-8, as its first line tells the shell, whatever letters are in the folders. @param {What} what */
-export function startScript({ command, log, env }) {
+export function startScript({ command, env }) {
   const plain = (/** @type {string} */ text) => text.replaceAll('%', '%%')
   return [
     '@chcp 65001 >nul', ...Object.entries(env).map(([name, value]) => `@set "${name}=${plain(value)}"`),
-    `@${command.map((one) => plain(forWindows(one))).join(' ')} >> "${plain(log)}" 2>&1`, ''
+    // Left by the shell before the program runs (lib/install.mjs): an update writes it anew, and the shell would read on in the new one.
+    `@goto #_undefined_# 2>nul || title %COMSPEC% & ${command.map((one) => plain(forWindows(one))).join(' ')}`, ''
   ].join('\r\n')
 }
 
@@ -247,7 +248,8 @@ export const linger = () => must('loginctl', ['enable-linger'])
 
 /** Without a service: once, until the computer goes. @param {What} what @returns {Promise<void>} */
 export function startDetached({ command: [program, ...args], log, env }) {
-  const file = openSync(log, 'a', 0o600)
+  // On Windows it writes that file itself.
+  const file = process.platform === 'win32' ? 'ignore' : openSync(log, 'a', 0o600)
   // Not from the folder of this terminal: Windows would let nobody rename it, and a program is looked for there first.
   const child = spawn(program, args, { cwd: homedir(), detached: true, windowsHide: true, stdio: ['ignore', file, file], env: { ...plain(), ...env } })
   child.unref()

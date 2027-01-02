@@ -48,7 +48,7 @@ More than one hub is set up here? Then add --hub <address>.`
 
 /** @param {Home} home */
 const whatOf = (home) => ({
-  name: `anser-launcher-${home.name}`, command: [node(), program(), 'run', '--hub', home.hub], log: home.path('launcher.log'),
+  name: `anser-launcher-${home.name}`, command: [node(), program(), 'run', '--hub', home.hub, ...(process.platform === 'win32' ? ['--log'] : [])], log: home.path('launcher.log'),
   // A service has not what a shell exports, this folder neither.
   env: { ANSER_LAUNCHER_HOME: root(), ...home.settings().env }
 })
@@ -77,8 +77,22 @@ const meaning = (word, home) => ({
   EXPIRED: 'Nobody pressed in time. Run this again.'
 })[word] ?? 'It tries again by itself.'
 
+/** Windows starts it with nothing to write to, and would keep a file that its shell writes to from everybody else. @param {string} file */
+function sayTo(file) {
+  const write = (/** @type {string} */ line) => {
+    try {
+      appendFileSync(file, `${line}\n`)
+    } catch {
+      // Its folder is gone.
+    }
+  }
+  console.log = console.error = write
+  process.on('uncaughtExceptionMonitor', (error) => write(String(error?.stack ?? error)))
+}
+
 /** What a service starts. @param {Home} home */
 async function run(home) {
+  if (values.log) sayTo(home.path('launcher.log'))
   // Said and ended in order: what starts it again after a fall would do so for good.
   if (!home.isSetUp()) return console.error(`Not set up: ${called()} setup ${home.hub}`)
   const held = await lock(home.path('running.lock'), async (holder) => (await identify([holder]))[0], /** @type {import('./lib/processes.mjs').Process & {version: string}} */ ({ ...(await self()), version }))
@@ -88,9 +102,7 @@ async function run(home) {
   const end = new AbortController()
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(signal, () => end.abort())
   const settings = home.settings()
-  // Windows starts it without anything to write to.
-  const write = process.platform === 'win32' ? (/** @type {string} */ line) => appendFileSync(log, `${line}\n`) : console.error
-  const note = (/** @type {string} */ line) => write(`${new Date().toISOString()} ${line}`)
+  const note = (/** @type {string} */ line) => console.error(`${new Date().toISOString()} ${line}`)
   const brake = new Brake(home.path('starts.json'))
   // Before anything that can fall over.
   const goes = brake.begin(Date.now())
@@ -479,9 +491,9 @@ const COMMANDS = {
 
 const { positionals, values } = (() => {
   try {
-    return parseArgs({ allowPositionals: true, options: { json: { type: 'boolean' }, yes: { type: 'boolean' }, hub: { type: 'string' }, version: { type: 'boolean' }, 'from-github': { type: 'boolean' } } })
+    return parseArgs({ allowPositionals: true, options: { json: { type: 'boolean' }, yes: { type: 'boolean' }, hub: { type: 'string' }, version: { type: 'boolean' }, 'from-github': { type: 'boolean' }, log: { type: 'boolean' } } })
   } catch {
-    return { positionals: [], values: /** @type {{json?: boolean, yes?: boolean, hub?: string, version?: boolean, 'from-github'?: boolean}} */ ({}) }
+    return { positionals: [], values: /** @type {{json?: boolean, yes?: boolean, hub?: string, version?: boolean, 'from-github'?: boolean, log?: boolean}} */ ({}) }
   }
 })()
 const [name = '', ...words] = positionals

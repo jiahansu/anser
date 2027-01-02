@@ -54,7 +54,8 @@ async function unpacked(site, sum, work) {
   if (!archive || createHash('sha256').update(archive).digest('hex') !== sum) throw new Error(`${site}: ${ARCHIVE} is not the file that ${SUMS} names.`)
   const to = mkdtempSync(join(work, 'of-'))
   writeFileSync(join(to, ARCHIVE), archive)
-  const { code, err } = await ask(process.platform === 'win32' ? inSystem('tar.exe') : 'tar', ['-xzf', join(to, ARCHIVE), '-C', to], { timeout: 60_000 })
+  // By its bare name: on Windows tar knows only the letters of the system's code page.
+  const { code, err } = await ask(process.platform === 'win32' ? inSystem('tar.exe') : 'tar', ['-xzf', ARCHIVE], { timeout: 60_000, cwd: to })
   if (code !== 0) throw new Error(`tar: ${err.trim().slice(0, 200)}`)
   const folder = join(to, 'anser-launcher')
   return { site, folder, version: JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')).version }

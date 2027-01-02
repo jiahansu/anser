@@ -100,6 +100,13 @@ test('the program put into its place, over an older one, and taken away', async 
   writeFileSync(join(from, 'anser-launcher.mjs'), 'console.log("two")')
   putInPlace(from)
   assert.equal(say(), 'two')
+  // What it ends with is what its caller hears, also when it has taken itself away.
+  writeFileSync(join(from, 'anser-launcher.mjs'), 'import { rmSync } from "node:fs"; rmSync(process.argv[2]); process.exitCode = 7')
+  putInPlace(from)
+  const ends = process.platform === 'win32'
+    ? spawnSync('cmd.exe', ['/d', '/s', '/c', `""${command()}" "${command()}""`], { encoding: 'utf8', windowsVerbatimArguments: true }) : spawnSync(command(), [command()], { encoding: 'utf8' })
+  assert.deepEqual([ends.status, ends.stderr], [7, ''])
+  putInPlace(from)
   assert.ok(!existsSync(join(place(), 'lib', 'old.mjs')) && (process.platform === 'win32' || !existsSync(join(place(), 'node_modules'))) && !existsSync(`${place()}.old`))
   if (process.platform !== 'win32') assert.ok(statSync(command()).mode & 0o100)
   takeAway()
@@ -114,10 +121,10 @@ test('what a sign-in starts on Windows: read in UTF-8, each word as it was meant
   const home = join(folder(t), '王 小明 50% & co')
   mkdirSync(home)
   const script = join(home, 'say.mjs')
-  writeFileSync(script, 'console.log(JSON.stringify([process.argv.slice(2), process.env.ODD]))')
+  writeFileSync(script, 'import { writeFileSync } from "node:fs"; writeFileSync(new URL("said.txt", import.meta.url), JSON.stringify([process.argv.slice(2), process.env.ODD]))')
   const file = join(home, 'start.cmd')
   const words = ['a b', '100%', 'https://hub.example.com/a?b=c&d']
   writeFileSync(file, startScript({ name: 'x', command: [process.execPath, script, ...words], log: join(home, 'log.txt'), env: { ODD: 'x & 王 %y%' } }))
   execFileSync('cmd.exe', ['/d', '/s', '/c', `""${file}""`], { windowsVerbatimArguments: true })
-  assert.deepEqual(JSON.parse(readFileSync(join(home, 'log.txt'), 'utf8')), [words, 'x & 王 %y%'])
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'said.txt'), 'utf8')), [words, 'x & 王 %y%'])
 })

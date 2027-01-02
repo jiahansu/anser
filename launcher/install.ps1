@@ -50,8 +50,13 @@ function Install-Launcher([string]$Hub, [bool]$FromGitHub) {
         Get-ReleaseFile $files 'anser-launcher.tar.gz' $archive
         $sum = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($archive))).Replace('-', '').ToLowerInvariant()
         if ($named[0].Substring(0, 64) -ne $sum) { throw 'anser-launcher.tar.gz is not the file that anser-launcher.sha256 names. Nothing was installed.' }
-        & ([IO.Path]::Combine($env:SystemRoot, 'System32\tar.exe')) -xzf $archive -C $work
-        if ($LASTEXITCODE) { throw 'The archive could not be unpacked.' }
+        # By its bare name: tar knows only the letters of the system's code page.
+        $tar = [Diagnostics.ProcessStartInfo]::new([IO.Path]::Combine($env:SystemRoot, 'System32\tar.exe'), '-xzf anser-launcher.tar.gz')
+        $tar.WorkingDirectory = $work
+        $tar.UseShellExecute = $false
+        $ran = [Diagnostics.Process]::Start($tar)
+        $ran.WaitForExit()
+        if ($ran.ExitCode) { throw 'The archive could not be unpacked.' }
         $more = if ($FromGitHub) { @('--from-github') } else { @() }
         & $node.Source ([IO.Path]::Combine($work, 'anser-launcher\anser-launcher.mjs')) install @more
         if ($LASTEXITCODE) { throw 'It could not be put into its place.' }

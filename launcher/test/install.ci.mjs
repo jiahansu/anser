@@ -167,10 +167,12 @@ test('after a power cut its agents come back by one press, a new one is opened, 
   const next = join(tools, 'next')
   mkdirSync(next)
   const tar = windows ? join(process.env.SystemRoot ?? '', 'System32', 'tar.exe') : 'tar'
-  execFileSync(tar, ['-xzf', join(FILES, 'anser-launcher.tar.gz'), '-C', next])
+  // With no folder in its words: it may not know the letters.
+  copyFileSync(join(FILES, 'anser-launcher.tar.gz'), join(next, 'anser-launcher.tar.gz'))
+  execFileSync(tar, ['-xzf', 'anser-launcher.tar.gz'], { cwd: next })
   const file = join(next, 'anser-launcher', 'package.json')
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), version: '9.9.9' }))
-  execFileSync(tar, ['-czf', join(next, 'anser-launcher.tar.gz'), '-C', next, 'anser-launcher'])
+  execFileSync(tar, ['-czf', 'anser-launcher.tar.gz', 'anser-launcher'], { cwd: next })
   writeFileSync(join(next, 'anser-launcher.sha256'), `${createHash('sha256').update(readFileSync(join(next, 'anser-launcher.tar.gz'))).digest('hex')}  anser-launcher.tar.gz\n`)
   hub.files = next
   const update = await ran(program, ['update', '--yes'])
