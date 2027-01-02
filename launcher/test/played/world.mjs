@@ -346,7 +346,7 @@ export class World {
     } catch (error) {
       lives = String(error)
     }
-    console.error(['=== TOLD', new Date(now).toISOString(), `files ${files.join(' ')}`, `launcher: ${lives}`, ...shown, '--- asked of the hub', ...this.hub.asked.slice(-40), '=== END'].join('\n'))
+    console.error(['=== TOLD', new Date(now).toISOString(), `files ${files.join(' ')}`, `launcher: ${lives}`, ...shown, '--- ended by this test program', .../** @type {any} */ (globalThis).killed?.slice(-40) ?? [], '--- asked of the hub', ...this.hub.asked.slice(-40), '=== END'].join('\n'))
     const ago = (/** @type {number | undefined} */ at) => (at ? `${((now - at) / 1000).toFixed(1)}s` : 'not over')
     const held = own && existsSync(this.home.terminals) ? readdirSync(this.home.terminals) : []
     return [

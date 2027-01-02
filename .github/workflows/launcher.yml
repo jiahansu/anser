@@ -16,46 +16,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # For a while only, never in a release: one test again and again, and all tests until one fails, with what the launcher itself wrote.
-  one:
-    name: One test again and again, ${{ matrix.os }}, Node ${{ matrix.node }}, ${{ matrix.beside }} at once
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 50
+  # For a while only, never in a release: whom does a late end of a terminal hit?
+  late:
+    name: Late ends, ${{ matrix.what }}, machine ${{ matrix.machine }}
+    runs-on: windows-2025
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-2025, node: "26", beside: 2 }
-          - { os: windows-2025, node: "26", beside: 6 }
-          - { os: windows-2025, node: "24", beside: 6 }
-          - { os: windows-11-arm, node: "26", beside: 6 }
-    defaults: { run: { shell: bash, working-directory: launcher } }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: "${{ matrix.node }}", package-manager-cache: false }
-      - run: npm ci
-      - env: { BESIDE: "${{ matrix.beside }}" }
-        run: |
-          all=0; bad=0; begun=$SECONDS; mkdir -p out
-          while [ $((SECONDS - begun)) -lt 1500 ] && [ "$bad" -lt 6 ]; do
-            for one in $(seq "$BESIDE"); do
-              (timeout 120 node --test --test-force-exit --test-timeout=60000 --test-name-pattern='left beside one that is taken again' test/commands.test.mjs > "out/$one.txt" 2>&1 && grep -q '^ℹ pass [1-9]' "out/$one.txt" && echo ok > "out/$one.end" || echo bad > "out/$one.end") &
-            done
-            wait
-            for one in $(seq "$BESIDE"); do
-              all=$((all + 1)); [ "$(cat "out/$one.end")" = ok ] && continue
-              bad=$((bad + 1)); echo "== FAILED, run $all, after $((SECONDS - begun)) s"; head -c 20000 "out/$one.txt"
-            done
-          done
-          echo "== $all runs, $bad failed, $((SECONDS - begun)) s"
-          [ "$bad" = 0 ]
-  all:
-    name: All tests until one fails, machine ${{ matrix.machine }}
-    runs-on: windows-2025
-    timeout-minutes: 60
-    strategy: { fail-fast: false, matrix: { machine: [1, 2, 3, 4, 5] } }
+          - { machine: 1, what: three tests, beside: 4, pattern: "window is closed after the press|^behind a proxy|left beside one that is taken again" }
+          - { machine: 2, what: three tests, beside: 1, pattern: "window is closed after the press|^behind a proxy|left beside one that is taken again" }
+          - { machine: 3, what: the whole file, beside: 2, pattern: "." }
+          - { machine: 4, what: the whole file, beside: 1, pattern: "." }
     defaults: { run: { shell: bash, working-directory: launcher } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,15 +36,19 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: "26", package-manager-cache: false }
       - run: npm ci
-      - run: |
-          bad=0; begun=$SECONDS
-          for round in $(seq 1 30); do
-            [ $((SECONDS - begun)) -lt 2700 ] || break
-            zone=UTC; [ $((round % 2)) = 1 ] || zone="Taipei Standard Time"; tzutil //s "$zone"
-            timeout 480 node --test --test-force-exit --test-timeout=60000 test/*.test.mjs > said.txt 2>&1 && ok=1 || ok=
-            echo "== round $round, $zone, $(date -u +%T): $(grep -E '^ℹ (pass|fail|duration_ms)' said.txt | xargs)"
-            [ -z "$ok" ] || continue
-            bad=1; sed -n '/=== TOLD/,/=== END/p' said.txt | head -c 30000; sed -n '/failing tests/,$p' said.txt | head -n 80
-            break
+      - env: { BESIDE: "${{ matrix.beside }}", PATTERN: "${{ matrix.pattern }}" }
+        run: |
+          all=0; bad=0; begun=$SECONDS; mkdir -p out
+          while [ $((SECONDS - begun)) -lt 1500 ] && [ "$bad" -lt 5 ]; do
+            for one in $(seq "$BESIDE"); do
+              (timeout 400 node --test --test-force-exit --test-timeout=60000 --test-name-pattern="$PATTERN" test/commands.test.mjs > "out/$one.txt" 2>&1 && grep -q '^ℹ pass [1-9]' "out/$one.txt" && echo ok > "out/$one.end" || echo bad > "out/$one.end") &
+            done
+            wait
+            for one in $(seq "$BESIDE"); do
+              all=$((all + 1)); grep -hE '^LATE ENDS| HITS ' "out/$one.txt" | cut -c1-400 | sed "s/^/run $all: /"
+              [ "$(cat "out/$one.end")" = ok ] && continue
+              bad=$((bad + 1)); echo "== FAILED, run $all, after $((SECONDS - begun)) s"; grep -E '^✖' "out/$one.txt" | head -5; sed -n '/=== TOLD/,/=== END/p' "out/$one.txt" | head -c 16000; sed -n '/failing tests/,$p' "out/$one.txt" | head -c 5000
+            done
           done
+          echo "== $all runs, $bad failed, $((SECONDS - begun)) s"
           [ "$bad" = 0 ]

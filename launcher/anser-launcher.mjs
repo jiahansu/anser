@@ -85,12 +85,13 @@ function sayTo(file) {
 async function run(home) {
   if (values.log) sayTo(home.path('launcher.log'))
   // Said and ended in order: what starts it again after a fall would do so for good.
-  console.error(`${new Date().toISOString()} TRACE run ${process.pid}`)
-  process.on('exit', (code) => console.error(`${new Date().toISOString()} TRACE exit ${code}`))
+  const trace = (/** @type {string} */ what) => values.log && console.error(`${new Date().toISOString()} TRACE ${what}`)
+  trace(`run ${process.pid}`)
+  process.on('exit', (code) => trace(`exit ${code}`))
   if (!home.isSetUp()) return console.error(t('not_set_up', { command: setupLine(home.hub) }))
   const held = await lock(home.path('running.lock'), async (holder) => (await identify([holder]))[0], /** @type {import('./lib/processes.mjs').Process & {version: string}} */ ({ ...(await self()), version }))
   if (!held) throw new Error(t('runs.already'))
-  console.error(`${new Date().toISOString()} TRACE held`)
+  trace('held')
   const log = home.path('launcher.log')
   try {
     if (statSync(log).size > 1_000_000) truncateSync(log)
