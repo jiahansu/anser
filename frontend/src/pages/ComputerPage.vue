@@ -48,14 +48,19 @@ async function rename(name: string): Promise<void> {
   await load()
 }
 
+/** Of the one that is taken off: it may be gone from the list before the answer is here. */
+const leaving = ref<{ name: string; opened: number } | null>(null)
 const removing = ref(false)
+function askRemove(): void {
+  leaving.value = { name: computer.value!.name, opened: agents.value.filter((entry) => closable(computer.value!, entry)).length }
+  removing.value = true
+}
 const closing = ref(false)
-const opened = computed(() => agents.value.filter((entry) => closable(computer.value!, entry)).length)
 async function remove(): Promise<void> {
-  await api.revokeLauncher(props.lid, closing.value && opened.value > 0)
+  await api.revokeLauncher(props.lid, closing.value && leaving.value!.opened > 0)
 }
 async function removed(): Promise<void> {
-  const name = computer.value?.name ?? ''
+  const name = leaving.value!.name
   void toast(t('computer.remove.done', { name }))
   announce(t('computer.remove.done', { name }))
   await router.replace('/computers')
@@ -81,7 +86,7 @@ const NEW = { no: 'computer.rules.newWhat.no', 'same-folder': 'computer.rules.ne
               <span class="row wrap-row name"><NameInPlace :shown="computer.name" :action="t('common.action.renameOne', { name: computer.name })" :label="t('computer.page.nameLabel')" :initial="computer.name" :run="rename" /></span>
               <div class="small muted wrap">{{ systemName(computer.system) }}</div>
             </div>
-            <IconButton class="danger" icon="trash" :label="t('computer.remove.action')" @click="removing = true" />
+            <IconButton class="danger" icon="trash" :label="t('computer.remove.action')" @click="askRemove" />
           </div>
         </div>
 
@@ -125,9 +130,9 @@ const NEW = { no: 'computer.rules.newWhat.no', 'same-folder': 'computer.rules.ne
         </div>
       </template>
     </div>
-    <ConfirmDialog v-if="computer" v-model:open="removing" danger :title="t('computer.remove.title', { name: computer.name })" :action="t('common.action.remove')" :run="remove" @done="removed">
+    <ConfirmDialog v-if="leaving" v-model:open="removing" danger :title="t('computer.remove.title', { name: leaving.name })" :action="t('common.action.remove')" :run="remove" @done="removed">
       <p>{{ t('computer.remove.text') }}</p>
-      <label v-if="opened" class="check"><input v-model="closing" type="checkbox" />{{ t('computer.remove.close', { n: opened }) }}</label>
+      <label v-if="leaving.opened" class="check"><input v-model="closing" type="checkbox" />{{ t('computer.remove.close', { n: leaving.opened }) }}</label>
     </ConfirmDialog>
   </div>
 </template>
