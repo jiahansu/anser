@@ -450,14 +450,20 @@ class JoinOut(BaseModel):
     public: bool
 
 
-class InvitedRunOut(BaseModel):
-    """`proposed` until its user decides; `handed`: the agent that asked opens it."""
-
+class LaunchRunOut(BaseModel):
     id: str
-    launcher_id: UUID
     state: str
+    listening: bool
     error: str | None
     waits_for: str | None
+    asked_at: datetime
+    opened_at: datetime | None
+
+
+class InvitedRunOut(LaunchRunOut):
+    """`proposed` until its user decides; `handed`: the agent that asked opens it."""
+
+    launcher_id: UUID
     folder: str | None
     cli: str | None
     model: str | None
@@ -525,16 +531,6 @@ class PairingOut(BaseModel):
     expires_at: datetime
     same_network: bool | None
     source: str | None
-
-
-class LaunchRunOut(BaseModel):
-    id: str
-    state: str
-    listening: bool
-    error: str | None
-    waits_for: str | None
-    asked_at: datetime
-    opened_at: datetime | None
 
 
 class LaunchedAgentOut(BaseModel):
@@ -936,11 +932,8 @@ def join(view: JoinView) -> JoinOut:
 
 def _invited_run(run: LaunchRun) -> InvitedRunOut:
     return InvitedRunOut(
-        id=run.public_id,
+        **_run_facts(run, back=run.back_at is not None),
         launcher_id=run.launcher_id,
-        state=run.state,
-        error=run.error,
-        waits_for=run.waits_for,
         folder=run.folder,
         cli=run.cli,
         model=run.model,
@@ -948,6 +941,18 @@ def _invited_run(run: LaunchRun) -> InvitedRunOut:
         remote_control=run.remote_control,
         said=run.said if run.state == RunState.HANDED else None,
     )
+
+
+def _run_facts(run: LaunchRun, *, back: bool) -> dict[str, Any]:
+    return {
+        "id": run.public_id,
+        "state": run.state,
+        "listening": back,
+        "error": run.error,
+        "waits_for": run.waits_for,
+        "asked_at": run.asked_at,
+        "opened_at": run.opened_at,
+    }
 
 
 def invite(view: InviteView) -> InviteOut:
@@ -1000,15 +1005,7 @@ def pairing(view: launchers.PairingView) -> PairingOut:
 
 def _launch(view: computers.RunView) -> LaunchRunOut:
     run = view.run
-    return LaunchRunOut(
-        id=run.public_id,
-        state=run.state,
-        listening=view.back,
-        error=run.error,
-        waits_for=run.waits_for,
-        asked_at=run.asked_at,
-        opened_at=run.opened_at,
-    )
+    return LaunchRunOut(**_run_facts(run, back=view.back))
 
 
 def _launched(one: computers.AgentThere) -> LaunchedAgentOut:

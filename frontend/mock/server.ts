@@ -8,7 +8,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { readFileSync } from 'node:fs'
 import type { Connect, Plugin } from 'vite'
-import type { Brand, ConnectOut, FormAnswer, List, OpOut, SignInWay, Stay, UserOut } from '../src/api/types.ts'
+import type { Brand, ConnectOut, FormAnswer, InviteChange, List, OpOut, SignInWay, Stay, UserOut } from '../src/api/types.ts'
 import answer from './connect.json' with { type: 'json' }
 import { seed } from './seed.ts'
 import { pictureType, Refusal, type Stream, type World } from './world.ts'
@@ -149,7 +149,7 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
   ['POST', /^\/joins\/([^/]+)\/(approve|reject)$/, ({ world, me, id, sub, body }) => world.decideJoin(me.id, id, sub === 'approve', text(body.code))],
   ['GET', /^\/invites\/([^/]+)$/, ({ world, me, id }) => world.inviteFor(me.id, id)],
   ['GET', /^\/invites\/([^/]+)\/lines\/([^/]+)$/, ({ world, me, id, sub }) => world.inviteLine(me.id, id, sub)],
-  ['POST', /^\/invites\/([^/]+)\/(approve|reject|withdraw)$/, ({ world, me, id, sub }) => world.decideInvite(me.id, id, sub)],
+  ['POST', /^\/invites\/([^/]+)\/(approve|reject|withdraw)$/, ({ world, me, id, sub, body }) => world.decideInvite(me.id, id, sub, (body.changes ?? []) as InviteChange[])],
   ['GET', /^\/questions$/, ({ world, me }) => ({ items: world.todo(me.id).questions, next: null })],
   ['GET', /^\/questions\/([^/]+)$/, ({ world, me, id }) => world.askedOf(me.id, id)],
   ['POST', /^\/questions\/([^/]+)\/answer$/, ({ world, me, id, body }) => world.answer(me.id, id, given(body))],

@@ -1,5 +1,5 @@
 /** Computers of a user and the launcher on each (contract, section 17): its side is played here. Kept apart from `world.ts`, which hands calls on. */
-import type { AgentRef, Brand, CutOffOut, LaunchedAgent, LaunchRun, LauncherCli, LauncherOut, PairingOut } from '../src/api/types.ts'
+import type { AgentRef, Brand, CutOffOut, InviteChange, InvitedRun, LaunchedAgent, LaunchRun, LauncherCli, LauncherOut, PairingOut } from '../src/api/types.ts'
 import { Refusal, type World } from './world.ts'
 
 const MINUTE = 60_000
@@ -21,6 +21,8 @@ interface Run {
   waits_for: string | null
   asked_at: string
   opened_at: string | null
+  /** An agent asked for it: what its user said of model and effort, and what was found for it or chosen. */
+  asked?: Pick<InvitedRun, 'model' | 'effort' | 'remote_control' | 'said'>
 }
 interface Known {
   state: LaunchedAgent['state']
@@ -50,6 +52,13 @@ interface Computer {
 /** The same folder has one id on a computer, whoever names it. */
 const folderId = (label: string) => `f-${label}`
 const allowed = (...labels: string[]) => labels.map((label) => ({ id: folderId(label), label }))
+const bare = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '')
+/** Model and effort in a person's words. Null: this computer knows no such. */
+function understood(cli: LauncherCli, said: string): { model: string | null; effort: string | null } | null {
+  if (!said) return { model: null, effort: null }
+  for (const { id, label, efforts } of cli.models) for (const effort of [null, ...efforts]) if (bare(label + (effort ?? '')) === bare(said)) return { model: id, effort }
+  return null
+}
 const OPEN = ['asked', 'sent', 'unsure', 'open', 'closing']
 const WAITING = ['asked', 'sent', 'unsure']
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
@@ -93,7 +102,7 @@ export class Launchers {
   #run = (run: Run): LaunchRun => ({ id: run.id, state: run.state, listening: run.state === 'open' && this.#listens(run.agent), error: run.error, waits_for: run.waits_for, asked_at: run.asked_at, opened_at: run.opened_at })
   #agent = (computer: Computer, aid: string): LaunchedAgent => {
     const { state, since, folder, waits_for } = computer.agents.get(aid)!
-    const run = computer.runs.findLast((one) => one.agent === aid)
+    const run = computer.runs.findLast((one) => one.agent === aid && one.state !== 'proposed' && one.state !== 'taken_back')
     return { agent: this.world.agentOut(this.world.agent(aid), computer.owner), state, since, folder, folder_id: folder && folderId(folder), waits_for, barred: this.#barred(computer, aid), run: run && run.state !== 'closed' ? this.#run(run) : null }
   }
   #barred(computer: Computer, aid: string): string | null {
@@ -196,6 +205,48 @@ export class Launchers {
     this.#play(computer)
     return { run }
   }
+
+  // --- what an agent asks for ---
+
+  /** New ones beside the agent that asks, and closed ones of its computer; they begin when its user agrees. Null: nothing opens them here. */
+  propose(asker: string, group: string, names: string[], as: Record<string, string>, closed: string[]): { computer: string; fresh: Map<string, string>; closed: Map<string, string> } | null {
+    const computer = this.computers.find((one) => one.online && one.agents.get(asker)?.state === 'open')
+    const agent = this.world.agent(asker)
+    const cli = computer?.clis.find((one) => one.cli === agent.brand && one.new)
+    if (!computer || !cli) return null
+    const { folder } = computer.agents.get(asker)!
+    const fresh = names.map((name): [string, string] => {
+      const said = as[name] ?? ''
+      const found = understood(cli, said)
+      return [name, this.#ask(computer, { agent: null, name, cli: cli.cli, group, folder }, { state: found ? 'proposed' : 'handed', asked: { model: null, effort: null, ...found, remote_control: null, said: found ? null : said } })]
+    })
+    const again = closed.map((name): [string, string] => {
+      const one = this.world.named(name)
+      return [one.id, this.#ask(computer, { agent: one.id, name, cli: one.brand, group: null, folder: computer.agents.get(one.id)!.folder }, { state: 'proposed', asked: { model: null, effort: null, remote_control: null, said: null } })]
+    })
+    return { computer: computer.name, fresh: new Map(fresh), closed: new Map(again) }
+  }
+  #find(rid: string): [Computer, Run] {
+    for (const computer of this.computers) for (const run of computer.runs) if (run.id === rid) return [computer, run]
+    throw new Refusal(404, 'LAUNCH_NOT_FOUND', 'There is no such start of yours.')
+  }
+  invited(rid: string): InvitedRun {
+    const [computer, run] = this.#find(rid)
+    return { ...this.#run(run), launcher_id: computer.id, folder: run.folder, cli: run.cli, ...run.asked! }
+  }
+  /** Its user agreed, with what they changed for it. */
+  agreed(rid: string, change?: InviteChange): void {
+    const [computer, run] = this.#find(rid)
+    if (change) run.asked = { model: change.model ?? null, effort: change.effort ?? null, remote_control: change.remote_control ?? null, said: null }
+    if (run.state === 'proposed' || change) run.state = change?.by_agent ? 'handed' : 'asked'
+    this.#hint(computer.owner)
+    this.#play(computer)
+  }
+  notAgreed(rid: string): void {
+    const [, run] = this.#find(rid)
+    if (['proposed', 'handed', 'asked'].includes(run.state)) run.state = 'taken_back'
+  }
+
   dismiss(me: string, lid: string, aids: string[]): void {
     const computer = this.of(me, lid)
     for (const aid of aids) if (computer.agents.has(aid)) computer.agents.get(aid)!.wanted = false
@@ -217,8 +268,8 @@ export class Launchers {
     if (!computer.online) throw new Refusal(409, 'LAUNCHER_AWAY', 'This computer is not connected.')
     return computer
   }
-  #ask(computer: Computer, facts: Pick<Run, 'agent' | 'name' | 'cli' | 'group' | 'folder'>): string {
-    const run: Run = { ...facts, id: id('r'), state: 'asked', error: null, waits_for: null, asked_at: now(), opened_at: null }
+  #ask(computer: Computer, facts: Pick<Run, 'agent' | 'name' | 'cli' | 'group' | 'folder'>, asked: Partial<Run> = {}): string {
+    const run: Run = { ...facts, id: id('r'), state: 'asked', error: null, waits_for: null, asked_at: now(), opened_at: null, ...asked }
     computer.runs.push(run)
     return run.id
   }
@@ -254,13 +305,17 @@ export class Launchers {
   }
   #back(computer: Computer, run: Run): void {
     if (!run.agent) {
-      const agent = this.world.addAgent(run.name, run.cli, this.world.user(computer.owner).email, 'listening', now(), computer.clis.find(({ cli }) => cli === run.cli)?.version ?? null)
-      Object.assign(agent, { approved: true, linked: true })
-      this.world.join(run.group!, agent)
-      run.agent = agent.id
-      computer.agents.set(agent.id, { state: 'open', since: now(), folder: run.folder, waits_for: null, wanted: false })
+      if (run.asked) run.agent = this.world.comeInvited(run.name, run.cli)
+      else {
+        const agent = this.world.addAgent(run.name, run.cli, this.world.user(computer.owner).email, 'listening', now(), computer.clis.find(({ cli }) => cli === run.cli)?.version ?? null)
+        Object.assign(agent, { approved: true, linked: true })
+        this.world.join(run.group!, agent)
+        run.agent = agent.id
+      }
+      computer.agents.set(run.agent, { state: 'open', since: now(), folder: run.folder, waits_for: null, wanted: false })
     }
     this.world.setPresence(this.world.agent(run.agent).name, 'listening')
+    this.world.settleInvites()
     this.#hint(computer.owner)
   }
   /** One step of one agent, for a test or a picture. `name`: of the agent, or of a new one. */

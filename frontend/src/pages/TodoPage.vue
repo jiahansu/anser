@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { I18nT } from 'vue-i18n'
 import { ApiError, errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
-import type { CutOffOut, GroupDetail, GroupOut, InviteOut, JoinOut, PairingOut, QuestionOut, UserOut } from '../api/types.ts'
+import type { CutOffOut, GroupDetail, GroupOut, InviteChange, InviteOut, JoinOut, PairingOut, QuestionOut, UserOut } from '../api/types.ts'
 import ActionRow from '../components/ActionRow.ts'
 import AppAvatar from '../components/AppAvatar.vue'
 import AppIcon from '../components/AppIcon.vue'
@@ -171,10 +171,10 @@ const asking = computed(() => todo.value?.invites.filter((invite) => invite.stat
 /** The user agreed, and not all have come. */
 const coming = computed(() => todo.value?.invites.filter((invite) => invite.status !== 'pending') ?? [])
 /** The card itself says what comes now, so it gets the focus instead of a result line. */
-async function approveInvite(invite: InviteOut): Promise<void> {
+async function approveInvite(invite: InviteOut, changes: InviteChange[]): Promise<void> {
   // Of an earlier request: it would stand there as if it were said of this one.
   said.invites = ''
-  await act('joins', invite.id, () => api.approveInvite(invite.id), '', invite.group.id)
+  await act('joins', invite.id, () => api.approveInvite(invite.id, changes), '', invite.group.id)
   if (!failed.has(invite.id)) document.getElementById(`item-${invite.id}`)?.focus()
 }
 function endInvite(section: 'joins' | 'invites', invite: InviteOut, run: (id: string) => Promise<unknown>, done: string): Promise<void> {
@@ -199,7 +199,7 @@ watch(
       if (invite.status === 'rejected') continue
       if (invite.status !== 'done') over.set(was.id, { invite, how: invite.status === 'withdrawn' ? 'withdrawn' : was.status === 'pending' ? 'undecided' : 'late' })
       else {
-        said.invites = t('todo.invites.all', { names: list(invite.invited.map((one) => one.name)), group: invite.group.name })
+        said.invites = t('todo.invites.all', { names: list([...invite.invited.map((one) => one.name), ...invite.closed.map((one) => one.agent.name)]), group: invite.group.name })
         told.set('invites', invite.group.id)
       }
     }
@@ -439,7 +439,7 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
             :invite="invite"
             :busy="busy.has(invite.id)"
             :error="failed.get(invite.id)"
-            @approve="approveInvite(invite)"
+            @approve="(changes) => approveInvite(invite, changes)"
             @reject="endInvite('joins', invite, api.rejectInvite, t('todo.invites.rejected', { name: invite.agent.name }))"
           />
           <p role="status" class="muted said">{{ said.joins }}</p>

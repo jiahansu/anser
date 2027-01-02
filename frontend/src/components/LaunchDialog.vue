@@ -15,6 +15,7 @@ import ActionRow from './ActionRow.ts'
 import AppDialog from './AppDialog.vue'
 import CopyButton from './CopyButton.vue'
 import FoldBox from './FoldBox.vue'
+import ModelFields from './ModelFields.vue'
 
 const open = defineModel<boolean>('open', { required: true })
 /** Without one it is asked for. */
@@ -58,8 +59,6 @@ const folders = computed(() => {
 const allowed = computed(() => allowLine())
 const clis = computed(() => computer.value?.clis ?? [])
 const chosen = computed(() => clis.value.find((one) => one.cli === cli.value))
-const models = computed(() => ({ newer: chosen.value?.models.filter(({ older }) => !older) ?? [], older: chosen.value?.models.filter(({ older }) => older) ?? [] }))
-const efforts = computed(() => (model.value ? chosen.value?.models.find(({ id }) => id === model.value)?.efforts : chosen.value?.default_efforts) ?? [])
 /** One that is there and opens no new ones says why. */
 const cliName = (one: LauncherCli) => {
   const label = brandLook(one.cli).label
@@ -82,7 +81,6 @@ watch([open, lid], () => {
   remote.value = computer.value?.settings.remote_control ?? true
 })
 watch([open, lid, cli], () => (model.value = effort.value = ''))
-watch(efforts, (now) => now.includes(effort.value) || (effort.value = ''))
 
 async function start(): Promise<void> {
   if (busy.value || !computer.value) return
@@ -126,23 +124,7 @@ watch(
           <option v-for="one in clis" :key="one.cli" :value="one.cli" :disabled="!one.new">{{ cliName(one) }}</option>
         </select></label
       >
-      <div v-if="chosen?.models.length || efforts.length" class="pair-of">
-        <label v-if="chosen?.models.length" class="field"
-          >{{ t('computer.launch.model') }}<select v-model="model" class="input">
-            <option value="">{{ t('computer.launch.asSet') }}</option>
-            <option v-for="one in models.newer" :key="one.id" :value="one.id">{{ one.label }}</option>
-            <optgroup v-if="models.older.length" :label="t('computer.launch.older')">
-              <option v-for="one in models.older" :key="one.id" :value="one.id">{{ one.label }}</option>
-            </optgroup>
-          </select></label
-        >
-        <label v-if="efforts.length" class="field"
-          >{{ t('computer.launch.effort') }}<select v-model="effort" class="input">
-            <option value="">{{ t('computer.launch.asSet') }}</option>
-            <option v-for="one in efforts" :key="one" :value="one">{{ one }}</option>
-          </select></label
-        >
-      </div>
+      <ModelFields v-model:model="model" v-model:effort="effort" :cli="chosen" />
       <div class="stack tight">
         <label v-if="folder" class="field"
           >{{ t('computer.launch.folder') }}<select v-model="folder" class="input">
@@ -187,10 +169,5 @@ watch(
 .code {
   padding-inline: 0.625rem;
   font-size: 0.8125rem;
-}
-.pair-of {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
-  gap: 0.875rem;
 }
 </style>

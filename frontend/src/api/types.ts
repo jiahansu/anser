@@ -826,12 +826,8 @@ export interface TodoOut {
 /** What became of one agent that was to be opened. `asked`: waits its turn. `sent`: the computer has it. `unsure`: and says nothing. `handed`: the agent
     that asked opens it itself. */
 /** What an agent asked for and a launcher opens. `proposed` until its user decides; `handed`: the agent that asked opens it. */
-export interface InvitedRun {
-  id: string
+export interface InvitedRun extends LaunchRun {
   launcher_id: string
-  state: 'proposed' | LaunchState
-  error: string | null
-  waits_for: string | null
   folder: string | null
   cli: string | null
   /** Null: as set on that computer. */
@@ -851,7 +847,7 @@ export interface InviteChange {
   remote_control?: boolean | null
 }
 
-export type LaunchState = 'asked' | 'sent' | 'unsure' | 'open' | 'closing' | 'closed' | 'failed' | 'taken_back' | 'handed'
+export type LaunchState = 'proposed' | 'asked' | 'sent' | 'unsure' | 'open' | 'closing' | 'closed' | 'failed' | 'taken_back' | 'handed'
 
 export interface LaunchRun {
   id: string

@@ -568,7 +568,7 @@ class Tools:
             save: Literal["first", "last"] | None = None
             if saving:
                 save = "last" if (task or background) and not batch.more else "first"
-            body |= self._messages(caller, batch, checked, save, nowhere=nowhere)
+            body |= self._messages(caller, batch, checked, save, nowhere=nowhere, cleared=task)
         elif outcome == Ended.ALREADY_WAITING:
             body |= {"status": "already_waiting", "next": texts.already_waiting(since)}
         elif outcome == Ended.SHUTDOWN:
@@ -620,7 +620,7 @@ class Tools:
         return {"save_with": offer.command, "save_note": texts.save_note(self.settings.key_link_minutes, old=offer.old)}
 
     def _messages(
-        self, caller: Caller, batch: Batch, checked: bool, save: Literal["first", "last"] | None, *, nowhere: bool
+        self, caller: Caller, batch: Batch, checked: bool, save: Literal["first", "last"] | None, *, nowhere: bool, cleared: bool
     ) -> Body:
         last = batch.items[-1].no
         spoken = [item for item in batch.items if item.kind != MessageKind.SYSTEM]
@@ -639,6 +639,8 @@ class Tools:
             leading=leading if batch.size + results.size(leading) <= inbox.MAX_BYTES else "",
             save=save,
             nowhere=nowhere,
+            # It comes by itself, into whatever conversation is open by then.
+            cleared=cleared,
             # News of the hub is no work, but for the invitations that it is to use.
             stuck=bool(spoken) or any("new_agents" in (item.fields or {}) for item in batch.items),
         )
