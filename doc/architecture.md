@@ -1748,6 +1748,7 @@ Without a well-formed key no body is read: 401 `LAUNCHER_UNKNOWN`. An unknown fi
   newest call, and answers `report` with `find: [{agent_id, call}]`, at most 20, until it is found or open. The launcher looks for these
   ids, and for nothing else, in the Claude Code conversations that are open on its computer, and says `found: [{agent_id, call, session}]`
   in the next `report`; `session` = lower-case hex of SHA-256(`claude-code:<session id>`). In none of them, or in two: it says nothing.
+  It reads no conversation unasked. Those that are no agents are searched too; nothing of them is kept, logged or sent.
   The hub takes it for the newest call of an agent of this user, and not where another agent is in that conversation. No model is asked:
   one that was cleared is right to be wary of a result that wants it to run commands.
 - **What does not match is not told:** the launcher neither sends nor counts nor writes down sessions that are no agents of this user.

@@ -148,6 +148,10 @@
         "title": "It waits for your answer on the computer",
         "text": "For example, whether to trust a folder. Tap that line to see how to answer: in the Claude app on your phone, or with one command on that computer. This site never answers for you."
       },
+      "clear": {
+        "title": "After /clear in Claude Code",
+        "text": "It stays the same agent. Only when this site cannot find it, the program looks for one id in the Claude Code conversations that are open on that computer, including those that never joined Anser. What they say is not written down and never leaves that computer."
+      },
       "rules": {
         "title": "That computer decides what is possible",
         "text": "In which folders new ones may be opened, and whether with Remote Control, can only be changed on that computer. This site only closes what was opened from here."

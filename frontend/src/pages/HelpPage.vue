@@ -86,6 +86,7 @@ const COMPUTERS: Item[] = [
   { title: 'help.computers.back.title', text: 'help.computers.back.text', more: 'help.computers.back.closed' },
   { title: 'computer.launch.title', text: 'help.computers.new.text' },
   { title: 'help.computers.wait.title', text: 'help.computers.wait.text' },
+  { title: 'help.computers.clear.title', text: 'help.computers.clear.text' },
   { title: 'help.computers.rules.title', text: 'help.computers.rules.text' },
 ]
 const GROUPS: (Item & { limits?: true })[] = [
