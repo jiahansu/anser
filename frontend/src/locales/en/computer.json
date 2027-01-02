@@ -51,7 +51,7 @@
       "LIMIT": "Too many are open already, try again later",
       "EXPIRED": "The computer did not answer in time, so it was not opened",
       "ALREADY_OPEN": "It is open already",
-      "CANNOT_TELL": "It may or may not be open: check on the computer",
+      "CANNOT_TELL": "It may or may not be open: try again in a few minutes, or check on the computer",
       "FAILED": "It could not be opened"
     },
     "page": {
