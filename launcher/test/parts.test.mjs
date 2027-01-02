@@ -229,15 +229,22 @@ test('a folder by an id that tells nothing, two names, and what lies right insid
   const home = { path: (/** @type {string} */ name) => join(path, 'config', name) }
   const folders = new Folders(home)
   const allowed = [{ path: join(path, 'works') }, { path: join(path, 'gone') }]
-  const { folders: all, more } = await folders.all(allowed)
+  const seen = async (/** @type {{path: string}[]} */ which) => {
+    await Promise.all(which.map((one) => folders.now(one.path)))
+    return folders.all(which)
+  }
+  const { folders: all, more } = await seen(allowed)
   assert.deepEqual([all.map(({ label }) => label), more], [[`${basename(path)}/works`, 'works/shop'], false])
   assert.equal(new Folders(home).one(join(path, 'works', 'shop')).id, all[1].id, 'the same after a restart')
   assert.match(all[1].id, /^f-[0-9a-f]{20}$/)
   assert.notEqual(new Folders({ path: (name) => join(path, 'config2', name) }).one(all[1].path).id, all[1].id, 'another computer, another id')
-  assert.deepEqual(['works', 'works/shop', 'works/shop/deep', 'private', 'works/link', '.'].map((one) => folders.reaches(allowed, join(path, one))), [true, true, false, false, false, false])
+  const reached = await Promise.all(['works', 'works/shop', 'works/shop/deep', 'private', 'works/link', '.'].map((one) => folders.reaches(allowed, join(path, one))))
+  assert.deepEqual(reached, [true, true, false, false, false, false])
   assert.equal(labelOf(join(realpathSync(homedir()), 'shop')), 'shop')
+  assert.equal(labelOf(realpathSync(homedir())), '~', 'else the name of the account')
+  folders.end()
   for (let round = 0; round < 210; round += 1) mkdirSync(join(path, 'many', `${round}`), { recursive: true })
-  const many = await folders.all([{ path: join(path, 'many') }])
+  const many = await seen([{ path: join(path, 'many') }])
   assert.deepEqual([many.folders.length, many.more], [200, true])
 })
 

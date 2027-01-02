@@ -2,7 +2,7 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync, chmodSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { find } from './find.mjs'
 import { root } from './home.mjs'
@@ -25,10 +25,11 @@ export const program = () => join(here, 'anser-launcher.mjs')
 /** What a terminal calls it by: the name alone where that is found. */
 export const called = () => (find('anser-launcher', process.env.PATH, []) === command() ? 'anser-launcher' : /\s/.test(command()) ? `"${command()}"` : command())
 
-/** The name that stays when Node.js is updated: the real path has the version in it. */
+/** The name that stays when Node.js is updated: the real path has the version in it. Also when it has just been updated under this process. */
 export function node() {
-  const found = find('node')
-  return found && realpathSync(found) === realpathSync(process.execPath) ? found : process.execPath
+  const real = (/** @type {string} */ path) => (existsSync(path) ? realpathSync(path) : path)
+  const names = [find('node'), isAbsolute(process.argv0) ? process.argv0 : null].filter((one) => one !== null)
+  return names.find((one) => real(one) !== one && real(one) === real(process.execPath)) ?? (existsSync(process.execPath) ? process.execPath : (names.find(existsSync) ?? process.execPath))
 }
 
 /** From where it was unpacked into its place. What runs from there goes on: it has read its files. @param {string} [from] */
@@ -46,7 +47,7 @@ export function putInPlace(from = here) {
   }
   mkdirSync(dirname(command()), { recursive: true })
   const file = join(to, 'anser-launcher.mjs')
-  const text = windows ? `@rem ${MARK}\r\n@"${node()}" "${file}" %*\r\n` : `#!/bin/sh\n# ${MARK}\nexec '${node().replace(/'/g, `'\\''`)}' '${file.replace(/'/g, `'\\''`)}' "$@"\n`
+  const text = windows ? `@rem ${MARK}\r\n@"${node()}" "${file}" %*\r\n` : `#!/bin/sh\n# ${MARK}\nnode='${node().replace(/'/g, `'\\''`)}'\n[ -x "$node" ] || node=node\nexec "$node" '${file.replace(/'/g, `'\\''`)}' "$@"\n`
   writeFileSync(command(), text)
   chmodSync(command(), 0o755)
 }

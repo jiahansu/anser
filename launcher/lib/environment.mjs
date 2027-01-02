@@ -6,12 +6,18 @@ import { spawn } from 'node:child_process'
 import { homedir, userInfo } from 'node:os'
 
 const KEEP_MS = 10 * 60_000
-const LIMIT_MS = 10_000
+/** One that did not answer is asked again sooner, but not for each of many agents. */
+const AGAIN_MS = 60_000
+/** Right after a reboot the network that its files wait for may not be there yet. */
+const LIMIT_MS = 30_000
 const MARK = '<<anser>>'
 
 /** What a program needs to find its way at all. Nothing else is handed on from the launcher's own: it may have been started by an agent, and
  * would tell the next one that it is that one. */
 const PLAIN = /^(HOME|USER|LOGNAME|SHELL|TMPDIR|TZ|SSH_AUTH_SOCK|DBUS_SESSION_BUS_ADDRESS|DISPLAY|WAYLAND_DISPLAY|XDG_.+|LC_.+|__CF_USER_TEXT_ENCODING)$/
+/** What a new terminal window begins with. With the PATH of the setup a file that adds a folder only where it is missing would add nothing, and the
+ * order would be another one. */
+const BARE = process.platform === 'darwin' ? '/usr/bin:/bin:/usr/sbin:/sbin' : '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
 /** What belongs to one terminal or one conversation. */
 const OWN = /^(TMUX|TMUX_PANE|STY|TERM|TERM_PROGRAM|TERM_PROGRAM_VERSION|TERM_SESSION_ID|COLUMNS|LINES|SHLVL|PWD|OLDPWD|_|WINDOWID|VSCODE_RESOLVING_ENVIRONMENT|CLAUDECODE|CLAUDE_CODE_SESSION_ID|CLAUDE_CODE_ENTRYPOINT|CODEX_THREAD_ID|ANSER_LAUNCHER_.+)$/i
 
@@ -34,20 +40,21 @@ export function plainEnv({ path, lang }) {
 export class Environment {
   /** @type {Promise<Record<string, string>> | null} */
   #known = null
-  #at = 0
+  #until = 0
 
-  /** @param {{settings: () => {path?: string, lang?: string}, shell?: string | null, limit?: number, log?: (line: string) => void}} options */
-  constructor({ settings, shell = userInfo().shell, limit = LIMIT_MS, log = () => {} }) {
+  /** `told`: whether the shell answered, each time. @param {{settings: () => {path?: string, lang?: string}, shell?: string | null, limit?: number, told?: (ok: boolean) => void, log?: (line: string) => void}} options */
+  constructor({ settings, shell = userInfo().shell, limit = LIMIT_MS, told = () => {}, log = () => {} }) {
     this.settings = settings
     this.shell = shell
     this.limit = limit
+    this.told = told
     this.log = log
   }
 
   /** @returns {Promise<Record<string, string>>} */
   now() {
-    if (!this.#known || Date.now() - this.#at > KEEP_MS) {
-      this.#at = Date.now()
+    if (!this.#known || Date.now() > this.#until) {
+      this.#until = Date.now() + KEEP_MS
       this.#known = this.#ask()
     }
     return this.#known
@@ -56,10 +63,11 @@ export class Environment {
   async #ask() {
     const plain = plainEnv(this.settings())
     if (process.platform === 'win32' || !this.shell) return plain
-    const told = await shellEnv(this.shell, plain, this.limit)
+    const told = await shellEnv(this.shell, { ...plain, PATH: BARE }, this.limit)
+    this.told(Boolean(told))
     if (!told) {
       this.log(`environment: ${this.shell} did not tell it; agents get only what the launcher knows`)
-      this.#known = null
+      this.#until = Date.now() + AGAIN_MS
       return plain
     }
     return { ...plain, ...only(told, (name) => !OWN.test(name)) }
@@ -69,10 +77,12 @@ export class Environment {
 /** As a new terminal window does it: a login shell that reads all its files. @param {string} shell @param {Record<string, string>} env
  * @param {number} limit @returns {Promise<NodeJS.ProcessEnv | null>} */
 function shellEnv(shell, env, limit) {
-  const script = `process.stdout.write("${MARK}" + JSON.stringify(process.env) + "${MARK}")`
+  // Not with Node.js: an update takes away the one that runs here. csh takes `-l` only alone.
+  const script = `printf '${MARK}'; /usr/bin/env -0; printf '${MARK}'`
+  const args = [...(/csh$/.test(shell) ? ['-i'] : ['-i', '-l']), '-c', script]
   return new Promise((resolve) => {
     // In a group of its own, without a terminal: what its files may start ends with it. Many files leave out their slow parts for this name.
-    const child = spawn(shell, ['-i', '-l', '-c', `'${process.execPath.replace(/'/g, `'\\''`)}' -e '${script}'`], {
+    const child = spawn(shell, args, {
       cwd: homedir(), env: { ...env, VSCODE_RESOLVING_ENVIRONMENT: '1' }, detached: true, stdio: ['ignore', 'pipe', 'ignore']
     })
     let out = ''
@@ -87,11 +97,8 @@ function shellEnv(shell, env, limit) {
           // All of it is over.
         }
       }
-      try {
-        resolve(JSON.parse(out.split(MARK)[1]))
-      } catch {
-        resolve(null)
-      }
+      const [, all, after] = out.split(MARK)
+      resolve(after === undefined || !all ? null : Object.fromEntries(all.split('\0').filter(Boolean).map((one) => [one.slice(0, one.indexOf('=')), one.slice(one.indexOf('=') + 1)])))
     }
     const timer = setTimeout(end, limit)
     child.stdout.setEncoding('utf8').on('data', (part) => {

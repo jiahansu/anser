@@ -397,8 +397,8 @@ test('broken off in the middle of a start: looked at, never done again', async (
   world.hub.reports = []
   world.hub.ask({ run: 'r-2', do: 'resume', agent_id: 'a-two' })
   world.launcher()
-  await until(() => world.hub.run('r-1')?.state === 'open' && world.hub.run('r-2')?.state === 'unknown')
-  assert.equal(world.hub.run('r-2').error, 'CANNOT_TELL')
+  await until(() => world.hub.run('r-1')?.state === 'open' && world.hub.run('r-2')?.state === 'failed')
+  assert.equal(world.hub.run('r-2').error, 'FAILED', 'tmux says that nothing of it is open')
   assert.equal(world.opened().length, 1)
   world.hub.ask({ run: 'r-1', do: 'stop' })
   await until(() => world.hub.run('r-1').state === 'closed' && !world.pidOf(one.session))
@@ -456,7 +456,7 @@ async function works(t, { antigravity = false, ...settings } = {}) {
   world.set({ new: 'folders', folders: [{ path: world.project('works') }], ...settings })
   world.hub.know({ agent_id: 'a-one', session: one.session })
   const { launcher, log } = world.launcher()
-  await until(() => world.hub.agent('a-one')?.state === 'open')
+  await until(() => world.hub.agent('a-one')?.state === 'open' && (world.home.settings().new !== 'folders' || world.hub.report.folders.length))
   const join = { group: 'g-abc123', address: 'someone@example.com', code: 'ic_aninvitation' }
   const start = (/** @type {string} */ run, /** @type {object} */ more = {}) => world.hub.ask({ run, do: 'start', cli: 'claude-code', name: 'web ✨', folder: world.hub.report.folders.find((each) => each.label === 'works/web')?.id, join, ...more })
   return { world, one, launcher, log, start }
@@ -658,7 +658,7 @@ test('one CLI that cannot be looked at keeps no other from being brought back', 
     return sessions()
   }
   await until(all(world, 'cut', 'a-one'))
-  assert.equal(world.hub.agent('a-agy').state, 'open', 'not known is not "closed"')
+  assert.equal(world.hub.agent('a-agy').state, 'seen', 'not known: neither "closed" nor still "open"')
   await sleep(600)
   const said = log.filter((line) => line.includes('antigravity: lsof did not answer')).length
   assert.ok(said >= 1 && said <= 2, `said ${said} times`)

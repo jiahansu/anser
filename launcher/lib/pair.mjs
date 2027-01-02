@@ -40,15 +40,17 @@ export async function pair(home, { code, version, show, until, every = 3000 }) {
   for (;;) {
     /** @type {{status: string, account?: string}} */
     let now = { status: 'pending' }
+    let wait = every
     try {
       now = await hub.pairing()
     } catch (error) {
       if (!(error instanceof Refused)) throw error
       if (error.kind !== 'again') throw new NotLetIn(error.word)
+      wait = Math.max(every, error.after ?? 0)
     }
     if (now.status === 'active') return now.account ?? ''
     if (now.status !== 'pending') throw new NotLetIn(now.status.toUpperCase())
-    await sleep(every, undefined, { signal: until })
+    await sleep(wait, undefined, { signal: until })
   }
 }
 
