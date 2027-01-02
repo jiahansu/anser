@@ -416,7 +416,7 @@ export function todoPreview(todo: TodoOut): string {
   const question = todo.questions[0]
   if (question) return t('notices.preview.question', { agent: question.agent.name, text: questionLine(question) })
   const cut = todo.cut_off[0]
-  if (cut) return t('notices.preview.cutOff', { computer: cut.launcher.name, n: missing(cut, new Date()) })
+  if (cut) return t('notices.preview.cutOff', { computer: cut.launcher.name, n: missing(cut) })
   if (todo.users?.length) return t('notices.preview.users', { n: todo.users.length })
   if (todo.warnings?.length) return t(WARNED[todo.warnings[0]!.kind])
   if (todo.paused_groups[0]) return t('notices.preview.paused', { name: todo.paused_groups[0].name })

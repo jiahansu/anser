@@ -34,6 +34,7 @@
     "answer": {
       "phone": "On your phone: open its conversation in the Claude app (Remote Control must be on).",
       "here": "On that computer: type this line in a terminal.",
+      "own": "On that computer: answer in the window where you opened it.",
       "copy": "this command"
     },
     "error": {

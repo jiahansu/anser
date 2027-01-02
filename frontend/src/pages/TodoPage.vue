@@ -26,7 +26,7 @@ import { brandLook } from '../lib/brand.ts'
 import { useNow } from '../lib/clock.ts'
 import { faceOf } from '../lib/faces.ts'
 import { agentNote, dateTime, duration, joinTarget, listTime, pauseReason, warningText } from '../lib/format.ts'
-import { runStanding } from '../lib/launch.ts'
+import { isBack, runStanding } from '../lib/launch.ts'
 import { startable, useLaunching } from '../lib/launching.ts'
 import { onLost } from '../lib/lost.ts'
 import { useChats } from '../stores/chats.ts'
@@ -154,10 +154,16 @@ const turnAway = (pairing: PairingOut) => act('joins', pairing.id, () => api.rej
 const onCut = (cut: CutOffOut, run: () => Promise<unknown>) => act('cut', cut.launcher.id, run, '')
 watch(
   () => todo.value?.cut_off,
-  (now, before) => {
-    // Said only when they came back, not when the user let them go.
-    for (const was of before ?? []) if (!let_go.delete(was.launcher.id) && !now?.some(({ launcher }) => launcher.id === was.launcher.id)) said.cut = t('computer.cut.allBack', { computer: was.launcher.name })
+  async (now, before) => {
     if (now?.length) said.cut = ''
+    for (const was of before ?? []) {
+      if (let_go.delete(was.launcher.id) || !now || now.some(({ launcher }) => launcher.id === was.launcher.id)) continue
+      // The card goes as well with a computer that has no connection, or with an agent that is removed.
+      await launchers.load().catch(() => {})
+      const there = launchers.byId(was.launcher.id)
+      const back = was.agents.every(({ agent }) => there?.agents.some((entry) => entry.agent.id === agent.id && isBack(entry)))
+      if (there?.online && back && !todo.value?.cut_off.length) said.cut = t('computer.cut.allBack', { computer: there.name })
+    }
   },
 )
 const let_go = new Set<string>()
@@ -336,7 +342,7 @@ function closedAt(aid: string) {
 /** After a press: how far it is, or why not. */
 function opening(aid: string) {
   const run = launchers.holder(aid)?.entry.run
-  return run ? runStanding(run, now.value) : null
+  return run && !run.listening ? runStanding(run, now.value) : null
 }
 const anyClosed = computed(() => !!todo.value?.offline_agents.some(({ id }) => closedAt(id)))
 const away = (agent: OwnAgentOut) => [

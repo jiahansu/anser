@@ -356,14 +356,14 @@ def _all(names: list[str]) -> str:
     return ", ".join(map(quoted, names))
 
 
-def invites_agreed(running: list[str], new: list[str], until: str) -> str:
-    """`running`, `new`: who has not come and is not opened by a launcher. Taken back, a line that was copied a moment ago works
-    no more: one way for all."""
+def invites_agreed(running: list[str], new: bool, missing: list[str], until: str) -> str:
+    """`running`, `new`: who has not come and is not opened by a launcher. `missing`: all who have not come. Taken back, a line
+    that was copied a moment ago works no more, and what a launcher opens is closed: one way for all."""
     if not running and not new:
         return "Your user agreed to this already, and the hub's program on this computer opens them: call wait_for_messages."
     way = f"ask your user to paste the line of {_all(running)} into that session: the card under To-do (待辦) copies it."
     if new:
-        way = f"ask your user to press Take back (收回) under To-do (待辦), then ask again for {_all(running + new)}."
+        way = f"ask your user to press Take back (收回) under To-do (待辦), then ask again for {_all(missing)}."
     return (
         f"Your user agreed to this already. The message that said so has a line for each, good until {until} UTC. It is gone "
         f"from your context? Then {way}"

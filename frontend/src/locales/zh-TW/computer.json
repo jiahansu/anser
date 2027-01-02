@@ -34,6 +34,7 @@
     "answer": {
       "phone": "用手機：在 Claude app 裡打開它的對話（它要有開 Remote Control）。",
       "here": "在那台電腦：終端機輸入這一行。",
+      "own": "在那台電腦：回到你打開它的視窗回答。",
       "copy": "這一行"
     },
     "error": {

@@ -26,7 +26,7 @@ const asks = (waits: string): string => tCode('computer.waits', WAITS_FOR.find((
 export const errorOf = (error: string | null): string => (error && tCode('computer.error', error)) || t('computer.error.FAILED')
 /** `back`: the word for one that waits for messages again. */
 export function runStanding(run: LaunchRun, now: Date, back: MessageKey = 'status.presence.listening'): Standing | null {
-  if (run.listening) return { text: t(back), kind: 'back' }
+  if (run.listening && run.state !== 'closing') return { text: t(back), kind: 'back' }
   if (run.waits_for && run.state !== 'closing') return { text: asks(run.waits_for), kind: 'you', waits: run.waits_for }
   switch (run.state) {
     case 'asked':
@@ -46,15 +46,23 @@ export function runStanding(run: LaunchRun, now: Date, back: MessageKey = 'statu
   }
 }
 const STATES = { open: 'computer.state.running', cut: 'computer.state.cut', crashed: 'computer.state.crashed', closed: 'computer.state.closed', seen: 'computer.state.seen' } as const satisfies Record<LaunchedAgent['state'], MessageKey>
+/** It waited for messages once since it was opened again or was told to be cut off, here or elsewhere. */
+export const isBack = ({ back, run }: LaunchedAgent) => back || !!run?.listening
+/** `back`: the word for one that is back, wherever that is; without it the line is about this computer. A run that is over its
+    beginning says nothing more: from then on it counts how the agent is now. */
 export function standing(entry: LaunchedAgent, now: Date, back?: MessageKey): Standing {
-  const said = entry.run && runStanding(entry.run, now, back)
-  if (said) return said
-  if (entry.state === 'open' && entry.agent.presence === 'listening') return { text: t(back ?? 'status.presence.listening'), kind: 'back' }
-  if (entry.waits_for) return { text: asks(entry.waits_for), kind: 'you', waits: entry.waits_for }
-  return { text: t(STATES[entry.state] ?? STATES.seen), kind: entry.state === 'open' ? 'back' : 'off' }
+  const { run, state } = entry
+  const begins = run && (!run.listening || run.state === 'closing')
+  if (!begins && state === 'open' && entry.agent.presence === 'listening') return { text: t(back ?? 'status.presence.listening'), kind: 'back' }
+  const waits = run?.state === 'closing' ? null : (run?.waits_for ?? entry.waits_for)
+  if (waits) return { text: asks(waits), kind: 'you', waits }
+  if (back && isBack(entry)) return { text: t(back), kind: 'back' }
+  return (begins && runStanding(run, now)) || { text: t(STATES[state] ?? STATES.seen), kind: state === 'open' ? 'back' : 'off' }
 }
+/** The agent whose window the launcher can show there: only one that it opened. */
+export const windowOf = ({ agent, run }: LaunchedAgent): string | null => (run && run.state !== 'failed' && run.state !== 'closed' ? agent.id : null)
 /** How many of those that were cut off are not back. */
-export const missing = (cut: CutOffOut, now: Date): number => cut.agents.filter((entry) => standing(entry, now).kind !== 'back').length
+export const missing = (cut: CutOffOut): number => cut.agents.filter((entry) => !isBack(entry)).length
 /** Why no new agent can be opened on this computer now. */
 export function noNewThere(one: LauncherOut): string | null {
   if (!one.online) return t('computer.launch.away')

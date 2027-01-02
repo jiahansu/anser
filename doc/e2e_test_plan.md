@@ -1853,7 +1853,7 @@ codes; the press on the one of its terminal: the card is gone, `GET pair` says `
 
 #### 23.2 After a reboot
 With the to-do open. Expect: 「3 個 agent 沒有回來」 by itself; 「恢復」: two `resume`, 「正在開啟…」, the third only when they are there; it waits for an answer, which the
-line says; once all wait for messages the card goes by itself.
+line says; once all wait for messages the card goes by itself, and the page says that they are back.
 
 #### 23.3 The page of a computer
 Expect: 「關閉視窗」 gives a `stop`, 「啟動」 a `resume` of the same agent. `/clear`: 「已關閉」, one call from the new conversation, and it is the same agent, open, with
@@ -1948,7 +1948,7 @@ For the languages (major item 18):
 | Screen readers, contrast, 200% text, every width of every screen | Measured per screen against the mock | `frontend/tests/e2e/screens.spec.ts` (axe, 44 px targets) |
 | Where buttons stand: widths, columns, order, what happens without room | Measured per screen against the mock, both languages; also that an icon alone has its name as tooltip and 44 px | `frontend/tests/e2e/screens.spec.ts` by the rules of `tests/e2e/buttons.ts`; `buttons.spec.ts` |
 | People of a group: names that fold away, words for each kind of address, late answers of a group that is gone, open dialogs and filters when a right or a group goes, every width | Measured per screen against the mock | `frontend/tests/e2e/private-groups.spec.ts`, `private-groups-changes.spec.ts`, `tests/e2e/screens/people.ts`, `tests/unit/forget.test.ts` |
-| Every state of a run, what a computer does not allow, several computers, changes on the card before the press, every width | Measured per screen against the mock; what the hub decides: backend API test 20 | `frontend/tests/e2e/computers.spec.ts`, `tests/e2e/screens/computers.ts` |
+| Every state of a run, what a computer does not allow, several computers, one that goes away while something is open, changes on the card before the press, every width | Measured per screen against the mock; what the hub decides: backend API test 20 | `frontend/tests/e2e/computers.spec.ts`, `tests/e2e/screens/computers.ts` |
 | The launcher itself: what it finds, opens and closes on macOS, Linux and Windows | A program of its own | `launcher/` |
 | Every route, tool, hint and log row for somebody outside | No screen asks for them | `backend/tests/access` |
 | Tablet width (two panes) | The same components; widths are swept in the frontend suite | `frontend/tests/e2e` |

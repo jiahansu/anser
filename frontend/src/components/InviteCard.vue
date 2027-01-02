@@ -61,12 +61,13 @@ onMounted(() => props.invite.computer && !launchers.all && void launchers.load()
 /** CLI, model and effort, in the words of that computer. What its user said and the computer does not know stands alone: it may name another CLI. */
 function as(one: New): string {
   const run = one.run!
-  const { cli, model, effort } = { ...run, ...changes.get(one.id) }
+  const { cli, model, effort, remote_control } = { ...run, ...changes.get(one.id) }
   const label = computerOf(run)?.clis.find((there) => there.cli === cli)?.models.find(({ id }) => id === model)?.label ?? model
   const said = changes.has(one.id) ? null : run.said
   const words = said ?? [brandLook(cli).label, label, effort].filter(Boolean).join(' · ')
   if (byAgent(one)) return t('todo.invites.byAgentAs', { name: agent.value, words })
-  return label || effort ? words : `${words} · ${t('computer.launch.asSet')}`
+  const remote = cli === 'claude-code' && (remote_control ?? true) && computerOf(run)?.settings.remote_control
+  return [words, !label && !effort && t('computer.launch.asSet'), remote && t('computer.rules.remote')].filter(Boolean).join(' · ')
 }
 /** After the press: how it is there. */
 const standing = (run: InvitedRun | null) => (run && run.state !== 'proposed' && run.state !== 'handed' ? runStanding(run, now.value, 'computer.state.back') : null)

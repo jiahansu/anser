@@ -86,6 +86,29 @@ test.describe('after a reboot', () => {
     await cut.getByRole('button', { name: '恢復 1 個：MacBook-Pro' }).click()
     await said(mock, '報表', 'listening')
     await expect(cut).toHaveCount(0)
+    await expect(card(page, '中斷的 agent').getByRole('status')).toHaveText('MacBook-Pro 上的 agent 都回來了。')
+  })
+
+  test('that all are back is said only when they are: not when the computer goes, nor when one was removed', async ({ page, mock }) => {
+    await computers(mock, true)
+    await page.goto('/todo')
+    const cut = item(page, 'cut_off')
+    await expect(cut).toContainText('3 個 agent 沒有回來')
+    const gone = async (run: () => Promise<unknown>) => {
+      const read = page.waitForResponse((response) => response.url().endsWith('/api/launchers'))
+      await run()
+      await expect(cut).toHaveCount(0)
+      await read
+      await expect(main(page)).not.toContainText('都回來了')
+    }
+    await gone(() => mock.do('launcher', 'turn', 'MacBook-Pro', { online: false }))
+    await mock.do('launcher', 'turn', 'MacBook-Pro', { online: true })
+    await expect(cut).toContainText('3 個 agent 沒有回來')
+    await cut.getByRole('button', { name: '恢復 3 個：MacBook-Pro' }).click()
+    await expect(cut).toContainText('已恢復 0 個，共 3 個')
+    for (const name of ['資料整理', '報表']) await said(mock, name, 'listening')
+    await expect(cut).toContainText('已恢復 2 個，共 3 個')
+    await gone(async () => mock.do('removeAgent', (await mock.user(LIN)).id, (await mock.agent('網站')).id))
   })
 
   test('what failed says why and can be tried again; none of them is wanted back', async ({ page, mock }) => {
@@ -123,6 +146,23 @@ test.describe('on the page of a computer', () => {
     await expect(row('審稿').getByRole('button')).toHaveCount(0)
     // The hub does not know its conversation: what helps is said, with the words to paste.
     await expect(card(page, '這台電腦上的 agent')).toContainText('會議記錄 還不能從這裡啟動。下次打開時，貼上這一句：')
+  })
+
+  test('one that came back and asks something later says so; the line is only for a window that was opened from here', async ({ page, mock }) => {
+    const lid = await computers(mock)
+    await said(mock, '網站', 'open', { waits_for: 'permission' })
+    await mock.do('setPresence', '網站', 'offline')
+    await mock.do('launcher', 'byHand', 'MacBook-Pro', '報表', 'permission')
+    await page.goto(`/computers/${lid}`)
+    const row = (name: string) => card(page, '這台電腦上的 agent').getByRole('listitem').filter({ hasText: name })
+    for (const name of ['網站', '報表']) await row(name).getByRole('button', { name: '在電腦上等你回答：要不要允許一個動作' }).click()
+    await expect(row('網站').locator('code')).toHaveText(`anser-launcher open ${(await mock.agent('網站')).id}`)
+    await expect(row('報表')).toContainText('在那台電腦：回到你打開它的視窗回答。')
+    await expect(row('報表')).toContainText('用手機：')
+    await expect(row('報表').locator('code')).toHaveCount(0)
+    const details = page.getByRole('complementary', { name: 'Agent 資料' })
+    await page.goto(`/agents/${(await mock.agent('網站')).id}/info`)
+    await expect(details.getByRole('button', { name: '在電腦上等你回答：要不要允許一個動作' })).toBeVisible()
   })
 
   test('it gets another name, and is removed with what was opened from here', async ({ page, mock }) => {
@@ -182,6 +222,52 @@ test.describe('a new agent on a computer', () => {
     expect(sent).toEqual([{ group_id: API, cli: 'claude-code', name: '價目表', folder_id: 'f-works/price-list', remote_control: false, model: 'claude-sonnet-5-6', effort: 'high' }])
   })
 
+  test('what was chosen stays when the group is chosen after it', async ({ page, mock }) => {
+    await computers(mock)
+    const sent = asked(page, '/start')
+    await page.goto('/agents')
+    await launch(page)
+    const field = (name: string) => dialog(page).getByRole(name === '名稱' ? 'textbox' : 'combobox', { name, exact: true })
+    await field('電腦').selectOption('MacBook-Pro')
+    await field('模型').selectOption({ label: 'Sonnet 5.6' })
+    await field('思考強度').selectOption('high')
+    await field('資料夾').selectOption({ label: 'works/price-list' })
+    await dialog(page).getByRole('checkbox').uncheck()
+    await field('要加入的群組').selectOption({ label: 'API v2 遷移' })
+    await field('名稱').fill('價目表')
+    await dialog(page).getByRole('button', { name: '開啟', exact: true }).click()
+    await expect(dialog(page)).toHaveCount(0)
+    expect(sent).toEqual([{ group_id: API, cli: 'claude-code', name: '價目表', folder_id: 'f-works/price-list', remote_control: false, model: 'claude-sonnet-5-6', effort: 'high' }])
+  })
+
+  test('the window follows its computer: a folder that is allowed there appears, and one that goes away keeps what was chosen', async ({ page, mock }) => {
+    await mock.do('launcher', 'add', (await mock.user(LIN)).id, 'MacBook-Pro', [], { settings: { resume: 'seen', new: 'folders', remote_control: true } })
+    await page.goto(`/g/${API}/info`)
+    await launch(page)
+    const field = (name: string) => dialog(page).getByRole(name === '名稱' ? 'textbox' : 'combobox', { name, exact: true })
+    const press = dialog(page).getByRole('button', { name: '開啟', exact: true })
+    await field('名稱').fill('價目表')
+    await field('思考強度').selectOption('high')
+    await expect(dialog(page)).toContainText('MacBook-Pro 還沒有可以用的資料夾')
+    await expect(press).toBeDisabled()
+    await mock.do('launcher', 'turn', 'MacBook-Pro', { folders: [{ id: 'f-1', label: 'works/website' }, { id: 'f-2', label: 'works/price-list' }] })
+    await expect(field('資料夾')).toHaveValue('f-1')
+    await expect(press).toBeEnabled()
+    await field('資料夾').selectOption('f-2')
+
+    await mock.do('launcher', 'turn', 'MacBook-Pro', { online: false })
+    await expect(press).toBeDisabled()
+    await expect(dialog(page).getByRole('status')).toHaveText('MacBook-Pro（沒有連線）')
+    await mock.do('launcher', 'turn', 'MacBook-Pro', { online: true })
+    await expect(press).toBeEnabled()
+    for (const [name, value] of [['資料夾', 'f-2'], ['思考強度', 'high'], ['名稱', '價目表']] as const) await expect(field(name)).toHaveValue(value)
+    // The folder that was chosen is allowed no more: no other one is taken for it.
+    await mock.do('launcher', 'turn', 'MacBook-Pro', { folders: [{ id: 'f-1', label: 'works/website' }] })
+    await expect(press).toBeDisabled()
+    await field('資料夾').selectOption('f-1')
+    await expect(press).toBeEnabled()
+  })
+
   test('what is off on the computer stays off, and no folder of a closed agent is offered but an allowed one', async ({ page, mock }) => {
     await computers(mock)
     await mock.do('launcher', 'set', 'MacBook-Pro', { new: 'same-folder', remote_control: false })
@@ -208,7 +294,7 @@ test.describe('an agent asks for others, and its computer opens them', () => {
     await page.goto('/todo')
     const asking = item(page, 'invites')
     await expect(asking).toContainText('Claude Code，想帶 4 個 agent 進「API v2 遷移」')
-    await expect(asking.getByRole('list', { name: '要開的' }).getByRole('listitem')).toHaveText(['測試Claude Code · Opus 5.6 · xhigh', '說明文件Claude Code · 照電腦設定', '翻譯由 網站 自己開：gpt 7 high'])
+    await expect(asking.getByRole('list', { name: '要開的' }).getByRole('listitem')).toHaveText(['測試Claude Code · Opus 5.6 · xhigh · Remote Control', '說明文件Claude Code · 照電腦設定 · Remote Control', '翻譯由 網站 自己開：gpt 7 high'])
     await expect(asking.getByRole('list', { name: '要重新打開的' }).getByRole('listitem')).toHaveText(['簡報'])
     await expect(asking).toContainText('新的會開在 MacBook-Pro 的 works/website。')
 
@@ -216,6 +302,10 @@ test.describe('an agent asks for others, and its computer opens them', () => {
     await expect(dialog(page).getByLabel('由誰開')).toHaveValue('agent')
     await dialog(page).getByLabel('由誰開').selectOption('MacBook-Pro')
     await dialog(page).getByLabel('模型').selectOption({ label: 'Sonnet 5.6' })
+    await dialog(page).getByRole('button', { name: '儲存' }).click()
+    await expect(asking.getByRole('listitem').filter({ hasText: '翻譯' })).toHaveText('翻譯Claude Code · Sonnet 5.6 · Remote Control')
+    await asking.getByRole('button', { name: '怎麼開 翻譯' }).click()
+    await dialog(page).getByRole('checkbox').uncheck()
     await dialog(page).getByRole('button', { name: '儲存' }).click()
     await expect(asking.getByRole('listitem').filter({ hasText: '翻譯' })).toHaveText('翻譯Claude Code · Sonnet 5.6')
     // Put away again without a word: nothing changes.
@@ -242,7 +332,7 @@ test.describe('an agent asks for others, and its computer opens them', () => {
     expect(sent).toEqual([
       {
         changes: [
-          { invite_id: expect.any(String), by_agent: false, cli: 'claude-code', model: 'claude-sonnet-5-6', effort: null, remote_control: true },
+          { invite_id: expect.any(String), by_agent: false, cli: 'claude-code', model: 'claude-sonnet-5-6', effort: null, remote_control: false },
           { invite_id: expect.any(String), by_agent: false, cli: 'antigravity', model: 'gemini-3-pro', effort: 'high' },
         ],
       },
@@ -313,5 +403,19 @@ test.describe('where an agent is shown', () => {
     await page.goto(`/agents/${(await mock.agent('opencode-重構')).id}/info`)
     await expect(details).toContainText('opencode-重構')
     await expect(details).not.toContainText('MacBook-Pro')
+  })
+
+  test('whoever removes an agent of theirs that was opened from here reads that its window closes', async ({ page, mock }) => {
+    await computers(mock)
+    const closes = '它在 MacBook-Pro 上的視窗也會關閉，對話會留在那台電腦。'
+    for (const [name, said] of [['網站', true], ['簡報', false]] as const) {
+      await page.goto(`/agents/${(await mock.agent(name)).id}/info`)
+      const read = page.waitForResponse((response) => response.url().endsWith('/api/launchers'))
+      await page.reload()
+      await read
+      await page.getByRole('complementary', { name: 'Agent 資料' }).getByRole('button', { name: '移除這個 agent' }).click()
+      await expect(dialog(page)).toContainText('它會馬上離開所有群組')
+      await (said ? expect(dialog(page)).toContainText(closes) : expect(dialog(page)).not.toContainText('視窗也會關閉'))
+    }
   })
 })

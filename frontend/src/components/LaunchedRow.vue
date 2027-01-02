@@ -4,7 +4,7 @@ import { computed, ref, useId } from 'vue'
 import type { LaunchedAgent } from '../api/types.ts'
 import { tCode } from '../i18n/index.ts'
 import { useNow } from '../lib/clock.ts'
-import { standing } from '../lib/launch.ts'
+import { standing, windowOf } from '../lib/launch.ts'
 import AnswerHere from './AnswerHere.vue'
 import AppAvatar from './AppAvatar.vue'
 import LaunchState from './LaunchState.vue'
@@ -26,7 +26,7 @@ const how = computed(() => standing(props.entry, now.value))
     </div>
     <slot />
   </div>
-  <AnswerHere v-if="how.waits && open" :id="panel" class="full" :what="entry.agent.id" :brand="entry.agent.brand" :waits="how.waits" />
+  <AnswerHere v-if="how.waits && open" :id="panel" class="full" :what="windowOf(entry)" :brand="entry.agent.brand" :waits="how.waits" />
 </template>
 
 <style scoped>

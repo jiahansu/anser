@@ -580,7 +580,7 @@ the host, or reaches the backups, can read the database.
   `TOO_MANY_PENDING`, which names what the user presses to change it: Reject, after the press Take back; what it is told of that press
   forbids to ask again unasked, and says that it may where it had asked for the press itself). Asked for again after the press, by an agent that lost
   the message, one way is named for all who have not come: the card's line where only open ones are missing, else Take back, for a
-  line copied before that works no more. Further
+  line copied before that works no more and what a launcher opens is closed by it. Further
   `ANSER_AGENT_INVITES_PER_AGENT` (5) an hour; per user `ANSER_AGENT_INVITES_PENDING` (5) waiting and `ANSER_AGENT_INVITES_PER_HOUR`
   (20). A public agent and one without a session: `USE_WEB_UI`, for they do what strangers ask. One that turns public ends its request.
 - **On the page:** the waiting card counts as a to-do. Agreed to, it stands under a heading of its own, 「帶進來的 agent」, uncounted, with who has
@@ -1875,7 +1875,7 @@ One row per agent to be opened. At most one open run per agent over all computer
 
 - One card per computer on its user's to-do, which counts as one: when the launcher is there and an agent that was `cut` or `crashed` is not
   back: since that was told it has neither waited nor called, and no other computer that is there has it `open`. It names them, each can be taken out, and one press brings back the rest. Those `closed` stand below, folded and not chosen.
-- It goes when all are back or removed, whoever opened them, or with 「不用了」, for those that it names; cut once more, they are on a new one.
+- It goes when all are back or removed (the page says that they are back only when they are), whoever opened them, or with 「不用了」, for those that it names; cut once more, they are on a new one.
 - No card for a computer that is away: after 3 minutes without a call.
 - **An agent that a launcher knows as `open`, `cut` or `crashed` is not in "offline" as well,** also while its computer is away; it is again
   when that has been away for 7 days, or after 「不用了」. The others stay there, with 「啟動」 where a launcher that is there knows them; so
@@ -1884,7 +1884,9 @@ One row per agent to be opened. At most one open run per agent over all computer
 ### New ones
 
 - **From the page:** a computer, a CLI, model and effort (left out: as set on that computer), a folder (that of an agent of theirs that is open there or
-  was cut off, or one allowed there), a group of this user, a name, Remote Control (off there: it cannot be ticked, and the page says so). Each list follows what was chosen before it. A computer that is away or
+  was cut off, or one allowed there), a group of this user, a name, Remote Control (off there: it cannot be ticked, and the page says so). Each list follows what was chosen before it;
+  what the user chose stays, whatever is chosen after it and whatever comes from the computer, as long as it is there. Went away
+  meanwhile: nothing can be pressed until it is back. A computer that is away or
   opens no new ones, and a CLI that cannot, stand there with the reason and cannot be chosen; first chosen is the computer with the most
   agents of that group. Beside the folders stands the line that allows another one: `anser-launcher allow <folder>`. The run holds an invitation of its own, with the rules of section 3; no
   agent asked for it, so it ends with its time, the account or a new connect code.
@@ -1893,7 +1895,7 @@ One row per agent to be opened. At most one open run per agent over all computer
   xhigh"}`). The hub looks the model up among `models`, by `label` and `id`, without regard to case and punctuation, also by the end of its
   id (`opus 5.6` is `claude-opus-5-6`), and the effort among those of that model. Found: the launcher's; not known, or it fits two: that new one is the agent's to
   open, as without a launcher, and it reads the words again beside its `paste`. The card then names the computer, the folder (that of the
-  agent that asks), Remote Control, and for each new one CLI, model and effort; the user can change them (a CLI that opens new ones
+  agent that asks), and for each new one CLI, model, effort and Remote Control; the user can change them (a CLI that opens new ones
   there), or leave the opening to the agent (any CLI there). Until the press it is `proposed`, and no launcher hears of it. After it the agent
   is told to open nothing, and the hub tells it how it ended. When the user takes the request back (「收回」), what was opened and has not
   joined is closed; when its time is over it stays open:
@@ -1902,7 +1904,7 @@ One row per agent to be opened. At most one open run per agent over all computer
 |---|---|
 | `failed`, and sure that nothing is open; or still `asked` when the launcher has not called for 2 minutes, or nothing of its queue has moved for 2 minutes: waiting behind others that are being opened is no reason | The same press counts: the run is `handed`, and in the same transaction the agent is told to open it itself and gets `paste`, as without a launcher. As long as the run is anything else, `paste` is not given for it. But `FOLDER_NOT_TRUSTED`: its user is asked first, for the agent would meet the same question |
 | `unsure`, `CANNOT_TELL`, `FAILED` | Nobody opens anything. When the time is over the invitation is dead, and the user is told |
-| `open`, and the CLI asks something | Not failed: the page says where the user answers |
+| `open`, and the CLI asks something | Not failed: the page says where the user answers, also of an agent that was back before: in the Claude app, and with `anser-launcher open <id>` there; of one that its user opened, in the window where they did |
 
 - **An agent that is closed** (`closed_agents`): an agent asks for others of its own user that are offline and were seen on the computer
   where it is open itself; only those that share a group with it, by id or by the name there. The same card, press and limits; after it a

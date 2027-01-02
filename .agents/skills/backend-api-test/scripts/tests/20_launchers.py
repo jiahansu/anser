@@ -445,6 +445,8 @@ def t20_6() -> str:
     [news] = asker.ok("check_messages")["messages"]
     eq(list(lines(news)), ["beta"], f"a line for the one that it opens itself: {news['text']}")
     eq(news["fields"]["new_agents"][0]["your_user_chose"], "Codex", "in the CLI that its user chose")
+    again = asker.ok("invite_agents", group=group(), reason="the release needs them", new_sessions=["alpha", "beta", "gamma"])["next"]
+    expect('ask again for "alpha", "beta", "gamma".' in again, f"Take back would close those as well that the computer opens: {again}")
     first, second = held.result(20)
     eq([(c["name"], c["beside"], c["model"], c["effort"]) for c in (first, second)], [
         ("alpha", asker.id, "claude-opus-5-6", "xhigh"), ("gamma", asker.id, "claude-opus-5-6", "high"),

@@ -313,7 +313,7 @@ describe('questions and to-do', () => {
     list.lead_offline_groups = [night]
     expect(f.todoPreview(list)).toBe('Night 的群主離線了')
     const there = { folder: null, folder_id: null, waits_for: null, run: null, since: null, barred: null, back: false }
-    list.cut_off = [{ launcher: { id: 'l-1', name: 'MacBook' }, since: night.paused_at!, closed: [], agents: [{ ...there, agent: own('a-2'), state: 'cut' }, { ...there, agent: own('a-3', { presence: 'listening' }), state: 'open' }] }]
+    list.cut_off = [{ launcher: { id: 'l-1', name: 'MacBook' }, since: night.paused_at!, closed: [], agents: [{ ...there, agent: own('a-2'), state: 'cut' }, { ...there, agent: own('a-3', { presence: 'listening' }), state: 'open', back: true }] }]
     expect([f.todoCount({ ...list, lead_offline_groups: [], offline_agents: [] }), f.todoPreview(list)]).toEqual([1, 'MacBook：1 個 agent 沒有回來'])
     list.launchers = [{ id: 'l-2', computer: 'Studio', system: { os: 'macos', version: null }, codes: [], requested_at: '', expires_at: '', same_network: null, source: null }]
     expect(f.todoPreview(list)).toBe('Studio 想連上雁書')

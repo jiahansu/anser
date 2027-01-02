@@ -102,6 +102,8 @@ describe('operation log', () => {
     // Of an earlier version: not written any more, still read.
     expect(describeOp(op({ action: 'warning_dismissed' }))).toBe('lin 略過「Group」很久沒有人發言的提醒')
     expect(describeOp(op({ action: 'group_renamed', detail: { old_name: 'A', name: 'B' } }))).toBe('lin 把「A」改名為「B」')
+    // Closed ones that are not in the group are not named there.
+    expect(describeOp(op({ action: 'invites_requested', agent: one, detail: { names: '' } }))).toBe('one 想帶 agent 進「Group」')
     expect(describeOp(op({ action: 'lead_lost', agent: one, detail: { reason: 'offline' } }))).toBe('「Group」沒有群主了：one 離線太久')
     expect(describeOp(op({ action: 'lead_lost', agent: one, detail: { reason: 'kicked' } }))).toBe('「Group」沒有群主了：one 被移出群組')
     expect(describeOp(op({ action: 'alias_set', group: null, agent: one, detail: { old_name: 'codex-1', name: 'one' } }))).toBe('lin 為 codex-1 取了別名「one」')

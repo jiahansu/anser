@@ -21,6 +21,8 @@ interface Run {
   waits_for: string | null
   asked_at: string
   opened_at: string | null
+  /** It waited for messages once since. */
+  back?: boolean
   /** An agent asked for it: what its user said of model and effort, and what was found for it or chosen. */
   asked?: Pick<InvitedRun, 'model' | 'effort' | 'remote_control' | 'said'>
 }
@@ -98,12 +100,13 @@ export class Launchers {
     if (!found) throw new Refusal(404, 'LAUNCHER_NOT_FOUND', 'There is no such computer of yours.')
     return found
   }
+  #isBack = (computer: Computer, aid: string) => this.#listens(aid) || !!computer.runs.findLast((one) => one.agent === aid)?.back
   #listens = (aid: string | null) => !!aid && this.world.agent(aid).presence === 'listening'
-  #run = (run: Run): LaunchRun => ({ id: run.id, state: run.state, listening: run.state === 'open' && this.#listens(run.agent), error: run.error, waits_for: run.waits_for, asked_at: run.asked_at, opened_at: run.opened_at })
+  #run = (run: Run): LaunchRun => ({ id: run.id, state: run.state, listening: !!run.back, error: run.error, waits_for: run.waits_for, asked_at: run.asked_at, opened_at: run.opened_at })
   #agent = (computer: Computer, aid: string): LaunchedAgent => {
     const { state, since, folder, waits_for } = computer.agents.get(aid)!
     const run = computer.runs.findLast((one) => one.agent === aid && one.state !== 'proposed' && one.state !== 'taken_back')
-    return { agent: this.world.agentOut(this.world.agent(aid), computer.owner), state, since, folder, folder_id: folder && folderId(folder), waits_for, barred: this.#barred(computer, aid), back: this.#listens(aid), run: run && run.state !== 'closed' ? this.#run(run) : null }
+    return { agent: this.world.agentOut(this.world.agent(aid), computer.owner), state, since, folder, folder_id: folder && folderId(folder), waits_for, barred: this.#barred(computer, aid), back: this.#isBack(computer, aid), run: run && run.state !== 'closed' ? this.#run(run) : null }
   }
   #barred(computer: Computer, aid: string): string | null {
     const cli = computer.clis.find((one) => one.cli === this.world.agent(aid).brand)
@@ -144,7 +147,7 @@ export class Launchers {
       .flatMap((one) => {
         const there = this.#there(one).filter((aid) => !this.#barred(one, aid))
         const wanted = there.filter((aid) => one.agents.get(aid)!.wanted)
-        if (wanted.every(this.#listens)) return []
+        if (wanted.every((aid) => this.#isBack(one, aid))) return []
         const closed = there.filter((aid) => one.agents.get(aid)!.state === 'closed' && !one.agents.get(aid)!.wanted)
         return [{ launcher: { id: one.id, name: one.name }, since: one.back, agents: wanted.map((aid) => this.#agent(one, aid)), closed: closed.map((aid) => this.#agent(one, aid)) }]
       })
@@ -317,6 +320,7 @@ export class Launchers {
       }
       computer.agents.set(run.agent, { state: 'open', since: now(), folder: run.folder, waits_for: null, wanted: false })
     }
+    run.back = true
     this.world.setPresence(this.world.agent(run.agent).name, 'listening')
     this.world.settleInvites()
     this.#hint(computer.owner)
@@ -358,7 +362,7 @@ export class Launchers {
       { settings: { resume: 'seen', new: 'folders', remote_control: true }, folders: allowed('works', 'works/website', 'works/data-tools', 'works/reports', 'works/slides', 'works/price-list', 'works/shop-app') },
     )
     const runs = this.of(owner, lid).runs
-    if (!cut) for (const name of ['網站', '資料整理', '報表']) runs.push({ id: id('r'), agent: this.world.named(name).id, name, cli: 'claude-code', group: null, folder: null, state: 'open', error: null, waits_for: null, asked_at: ago(40), opened_at: ago(39) })
+    if (!cut) for (const name of ['網站', '資料整理', '報表']) runs.push({ id: id('r'), agent: this.world.named(name).id, name, cli: 'claude-code', group: null, folder: null, state: 'open', error: null, waits_for: null, asked_at: ago(40), opened_at: ago(39), back: true })
     this.add(owner, 'Mac-Studio', [['claude-文件', 'works/docs', 'closed']], { settings: { resume: 'folders', new: 'folders', remote_control: true }, folders: allowed('works', 'works/docs', 'works/manual'), clis: [ANTIGRAVITY, { ...CLAUDE, new: false, new_why: 'skips_permissions', skips_permissions: 'refused' }] })
     this.add(owner, 'office-pc', [], { online: false, seen: ago(200), system: { os: 'windows', version: '11' } })
     return lid
@@ -386,16 +390,29 @@ export class Launchers {
   }
   /** Antigravity as well is installed on that computer. */
   withAntigravity(computer: string): void {
-    const one = this.computers.find(({ name }) => name === computer)!
+    const one = this.#named(computer)
     one.clis = [CLAUDE, ANTIGRAVITY, CODEX]
     this.#hint(one.owner)
   }
-  /** From now on a test says each step. */
   set(name: string, settings: Partial<LauncherOut['settings']>): void {
-    const computer = this.computers.find((one) => one.name === name)!
-    computer.settings = { ...computer.settings, ...settings }
+    this.turn(name, { settings: { ...this.#named(name).settings, ...settings } })
+  }
+  /** Something else of the computer is different now. */
+  turn(name: string, facts: Partial<Pick<Computer, 'online' | 'folders' | 'settings'>>): void {
+    const computer = Object.assign(this.#named(name), facts)
     this.#hint(computer.owner)
   }
+  /** Its user opened this agent there themselves, and it waits for an answer. */
+  byHand(computer: string, name: string, waits_for: string): void {
+    const one = this.#named(computer)
+    const aid = this.world.named(name).id
+    one.runs = one.runs.filter(({ agent }) => agent !== aid)
+    Object.assign(one.agents.get(aid)!, { state: 'open', waits_for })
+    this.world.setPresence(name, 'offline')
+    this.#hint(one.owner)
+  }
+  #named = (name: string): Computer => this.computers.find((one) => one.name === name)!
+  /** From now on a test says each step. */
   hold(): void {
     this.plays = false
   }

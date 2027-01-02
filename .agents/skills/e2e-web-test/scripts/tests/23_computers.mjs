@@ -108,6 +108,7 @@ export default {
         await desk.up(by(last.agent_id), last.run);
         waits(by(last.agent_id));
         await expect(cut).toHaveCount(0, { timeout: 20_000 });
+        await expect(main(page).getByText(/上的 agent 都回來了。$/)).toBeVisible();
       },
     },
     {

@@ -8,6 +8,7 @@ import pytest
 
 from app import launcher_routes
 from app.errors import Code, DomainError
+from app.mcp_server.tools import agreed_already
 from app.models import Agent, RunState
 from app.services import invite_runs, invites, members, sharing
 from app.services.identity import Credentials
@@ -112,6 +113,21 @@ async def test_it_is_opened_as_chosen_on_the_card(desk: Desk, api: TestAgent) ->
     [line] = last.fields["new_agents"]
     assert (line["name"], line["your_user_chose"]) == ("notes", "high") and "as" not in line
     assert "tmux" in last.text and '"tests": open nothing' in last.text
+
+
+async def test_what_take_back_would_close_is_asked_for_again_too(desk: Desk, api: TestAgent) -> None:
+    """The agent lost the message with the line of the one that it opens itself."""
+    request = await ask(desk, api, "tests", "notes")
+    notes = (await card(desk, request))["invited"][1]["id"]
+    await press(desk, request, {"invite_id": notes, "by_agent": True})
+    [command] = await desk.launcher.poll()
+
+    async def reads() -> str:
+        return agreed_already(await desk.world.do(invites.ask, api.id, desk.group.public_id, ["tests", "notes"], WHY))
+
+    assert 'ask again for "tests", "notes".' in await reads()
+    await comes(desk, command["join"], "tests")
+    assert 'ask again for "notes".' in await reads()
 
 
 async def test_another_cli_is_chosen_on_the_card(desk: Desk, api: TestAgent) -> None:
