@@ -1711,7 +1711,7 @@ opens no port. What it opened goes on without it.
 - `pair` takes the user's **connect code** (section 3), one that is not for a public agent, and no invitation; wrong ones count like a join
   without proof. It opens a card on that user's to-do, with three codes of which the terminal shows one, for `ANSER_JOIN_TTL_MINUTES`. The
   card says what it allows: this hub may open agents on that computer.
-- The same key again: the same request or the same launcher, never a second one. At most `ANSER_LAUNCHERS_PER_USER` (10), counted at the
+- The same key again: the same request or the same launcher, never a second one. With the connect code of another user a request that waits goes to them. At most `ANSER_LAUNCHERS_PER_USER` (10), counted at the
   request and again at the approval: 409 `TOO_MANY_LAUNCHERS`, and the request stays.
 - The approval is answered with the address of the account, so that the terminal can say who will be able to open agents there.
 - **Its key ends** when its user revokes it on the page, or the launcher ends it itself (`DELETE pair`, at an uninstallation). The dialog of

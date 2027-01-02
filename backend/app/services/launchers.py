@@ -71,13 +71,17 @@ def check_protocol(number: int) -> None:
 
 
 async def pair(session: AsyncSession, key: str | None, hello: Hello, address: str | None) -> Launcher:
-    """The same key again: the same request or the same launcher."""
+    """The same key again: the same request or the same launcher. Only a request that waits goes to another user with their
+    connect code: a setup that was broken off leaves its key on the computer."""
     check_protocol(hello.protocol)
     key_hash = hash_of(key)
-    if (known := await _asked_before(session, key_hash)) is not None:
+    known = await _asked_before(session, key_hash)
+    if known is not None and known.status == LauncherStatus.ACTIVE:
         return known
     source = joins.source_of(address)
     user = await connect_codes.holder(session, hello.connect_code, None)
+    if known is not None and (user is None or user.id == known.user_id):
+        return known
     public = connect_codes.wish(user, hello.connect_code) if user else None
     if user is None or public is None:
         raise await joins.refused(session, source, _code_refused(hello.connect_code))
@@ -87,7 +91,8 @@ async def pair(session: AsyncSession, key: str | None, hello: Hello, address: st
             "This connect code is for a public agent. Clear the box for that on the page, and use the code that it shows then.",
         )
     await advisory_lock(session, f"joins:{user.id}")
-    if (known := await _asked_before(session, key_hash)) is not None:
+    known = await _asked_before(session, key_hash)
+    if known is not None and (known.status == LauncherStatus.ACTIVE or known.user_id == user.id):
         return known
     settings = get_settings()
     await _room_for_one(session, user.id)
@@ -103,6 +108,10 @@ async def pair(session: AsyncSession, key: str | None, hello: Hello, address: st
     if launcher is None:
         launcher = Launcher(key_hash=key_hash, user_id=user.id, name=computer, computer=computer, system="", version="")
         session.add(launcher)
+    elif launcher.status == LauncherStatus.PENDING:
+        await hint(session, launcher)  # its card goes
+    elif launcher.status == LauncherStatus.ACTIVE:
+        return launcher  # let in just now
     launcher.user_id, launcher.status = user.id, LauncherStatus.PENDING
     launcher.name, launcher.computer, launcher.source_ip = computer, computer, address
     _is_now(launcher, hello)

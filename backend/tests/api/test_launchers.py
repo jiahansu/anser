@@ -77,6 +77,24 @@ async def test_a_computer_is_let_in_with_the_code_of_its_terminal(
     assert [one["name"] for one in (await ann.get("/launchers"))["items"]] == ["The big one", "web.local", "web.local 2"]
 
 
+async def test_a_waiting_request_goes_to_whose_code_came_last(world: World, browser: OpenBrowser, launcher: NewLauncher) -> None:
+    """A setup that was broken off leaves its key on the computer. Else somebody else would let in who sits there now."""
+    ann, bob = await world.user(), await world.user("bob")
+    first, second = await browser(ann), await browser(bob)
+    one = launcher()
+    asked = await one.pair(await world.connect_code(ann))
+    # A code that is nobody's moves nothing.
+    assert await one.pair("cc_" + "x" * 30) == asked and len((await first.get("/todo"))["launchers"]) == 1
+    again = await one.pair(await world.connect_code(bob))
+    assert again["approval_code"] != asked["approval_code"] and (await first.get("/todo"))["launchers"] == []
+    for page, code in ((first, asked["approval_code"]), (first, again["approval_code"])):
+        await page.refused(404, "LAUNCHER_NOT_FOUND", "POST", f"/launchers/{asked['launcher_id']}/approve", {"code": code})
+    await second.post(f"/launchers/{again['launcher_id']}/approve", {"code": again["approval_code"]})
+    # Once it is let in it stays with that user until it leaves.
+    assert (await one.pair(await world.connect_code(ann)))["status"] == "active"
+    assert (await one.ok("GET", "pair"))["account"] == "bob@example.com"
+
+
 async def test_a_wrong_tap_or_no_tap_lets_nobody_in(
     world: World, browser: OpenBrowser, launcher: NewLauncher, fake_clock: FakeClock
 ) -> None:
