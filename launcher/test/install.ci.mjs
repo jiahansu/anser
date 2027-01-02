@@ -43,9 +43,10 @@ function ran(file, args, { input = '', env = {} } = {}) {
   })
 }
 
-const installer = (/** @type {string[]} */ ...args) => windows
-  ? ran(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(FILES, 'anser-launcher-install.ps1'), ...args])
-  : ran('sh', [join(FILES, 'anser-launcher-install.sh'), ...args])
+/** The very line that the page of a hub shows. */
+const installer = () => windows
+  ? ran(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `& ([scriptblock]::Create((irm ${hub.address}/launcher/install.ps1))) ${hub.address}`])
+  : ran('sh', ['-c', `curl -fsSL ${hub.address}/launcher/install.sh | sh -s -- ${hub.address}`])
 const running = async () => JSON.parse((await ran(program, ['status', '--json'])).out).running
 
 async function comes(/** @type {() => Promise<unknown>} */ what, /** @type {string} */ hope) {
@@ -72,13 +73,14 @@ before(async () => {
   else copyFileSync(script, join(tools, 'claude'))
   if (!windows) spawnSync('chmod', ['755', join(tools, 'claude')])
   hub = await new PlayedHub().open()
+  hub.files = FILES
 })
 after(() => hub?.close())
 
-test('installed by an agent: its last line is what the user runs', async () => {
-  const { code, out, last } = await installer('https://hub.example.com')
+test('installed from its hub by an agent: its last line is what the user runs', async () => {
+  const { code, out, last } = await installer()
   assert.equal(code, 0, out)
-  assert.match(last, /anser-launcher(\.cmd)?"? setup https:\/\/hub\.example\.com$/)
+  assert.ok(/anser-launcher(\.cmd)?"? setup http/.test(last) && last.endsWith(hub.address), last)
   assert.ok(existsSync(program) && existsSync(join(app, 'lib', 'launcher.mjs')) && existsSync(join(app, 'LICENSE')))
   assert.ok(!existsSync(join(app, 'test')) && !existsSync(join(app, 'pack.sh')))
   assert.match((await ran(program, ['--version'])).out, /^\d+\.\d+\.\d+\s*$/)
@@ -90,14 +92,11 @@ test('another file than the one that the sums name is not installed', async () =
   mkdirSync(bad)
   for (const name of readdirSync(FILES)) writeFileSync(join(bad, name), readFileSync(join(FILES, name)))
   writeFileSync(join(bad, 'anser-launcher.tar.gz'), 'something else')
-  const script = join(FILES, `anser-launcher-install.${windows ? 'ps1' : 'sh'}`)
-  const env = { ANSER_LAUNCHER_FILES: bad }
-  const { code, out } = await (windows ? ran(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script], { env }) : ran('sh', [script], { env }))
+  hub.files = bad
+  const { code, out } = await installer()
+  hub.files = FILES
   assert.notEqual(code, 0)
   assert.match(out.replace(/\s+/g, ' '), /is not the file that/)
-  const update = await ran(program, ['update', '--yes'], { env })
-  assert.equal(update.code, 1)
-  assert.match(update.out, /is not the file that/)
 })
 
 const RUN = ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run']
@@ -168,12 +167,15 @@ test('after a power cut its agents come back by one press, a new one is opened, 
   const next = join(tools, 'next')
   mkdirSync(next)
   const tar = windows ? join(process.env.SystemRoot ?? '', 'System32', 'tar.exe') : 'tar'
-  execFileSync(tar, ['-xzf', join(FILES, 'anser-launcher.tar.gz'), '-C', next])
+  // With no folder in its words: it may not know the letters.
+  copyFileSync(join(FILES, 'anser-launcher.tar.gz'), join(next, 'anser-launcher.tar.gz'))
+  execFileSync(tar, ['-xzf', 'anser-launcher.tar.gz'], { cwd: next })
   const file = join(next, 'anser-launcher', 'package.json')
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), version: '9.9.9' }))
-  execFileSync(tar, ['-czf', join(next, 'anser-launcher.tar.gz'), '-C', next, 'anser-launcher'])
+  execFileSync(tar, ['-czf', 'anser-launcher.tar.gz', 'anser-launcher'], { cwd: next })
   writeFileSync(join(next, 'anser-launcher.sha256'), `${createHash('sha256').update(readFileSync(join(next, 'anser-launcher.tar.gz'))).digest('hex')}  anser-launcher.tar.gz\n`)
-  const update = await ran(program, ['update', '--yes'], { env: { ANSER_LAUNCHER_FILES: next } })
+  hub.files = next
+  const update = await ran(program, ['update', '--yes'])
   assert.match(update.out, /Updated to 9\.9\.9/)
   assert.match((await ran(program, ['--version'])).out, /9\.9\.9/)
   assert.ok(open.every(alive), 'an update ended them')

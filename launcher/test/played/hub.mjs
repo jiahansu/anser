@@ -1,5 +1,7 @@
 /** Plays the hub after section 17 of the contract: one account, one launcher. */
+import { existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { join } from 'node:path'
 import { tagOf } from '../../lib/key.mjs'
 
 const WAITS = [null, 'trust', 'permission', 'question', 'resume', 'sign_in', 'other']
@@ -34,6 +36,10 @@ export class PlayedHub {
   pairing = { status: 'active', account: 'someone@example.com' }
   /** An answer instead of every other one: {status, error, headers}. */
   instead = null
+  /** The folder with the files of a release that it gives; null: it is older than the launcher. @type {string | null} */
+  files = null
+  /** What was asked for beside the web API. @type {string[]} */
+  fetched = []
   #held = new Set()
   #round = 0
 
@@ -101,7 +107,17 @@ export class PlayedHub {
     for (const end of this.#held) end()
   }
 
+  /** The launcher, to anybody. A hub from before it answers with its page, whatever it is asked for. @param {string} url @param {import('node:http').ServerResponse} response */
+  #give(url, response) {
+    this.fetched.push(url)
+    const name = { '/launcher/install.sh': 'anser-launcher-install.sh', '/launcher/install.ps1': 'anser-launcher-install.ps1', '/launcher/anser-launcher.tar.gz': 'anser-launcher.tar.gz', '/launcher/anser-launcher.sha256': 'anser-launcher.sha256' }[url]
+    if (!this.files) return response.writeHead(200, { 'Content-Type': 'text/html' }).end('<!doctype html>\n<title>Anser</title>\n')
+    if (!name || !existsSync(join(this.files, name))) return response.writeHead(404, { 'Content-Type': 'text/html' }).end('<h1>404</h1>')
+    response.writeHead(200, { 'Content-Type': name.includes('install') ? 'text/plain; charset=utf-8' : 'application/octet-stream', 'Cache-Control': 'no-store' }).end(readFileSync(join(this.files, name)))
+  }
+
   async #answer(request, response) {
+    if (!request.url.startsWith('/api/')) return this.#give(request.url, response)
     let text = ''
     for await (const part of request) text += part
     const say = (status, body, headers = {}) => {

@@ -31,7 +31,10 @@ export class Calls {
       throw error
     }
     try {
-      const { size } = await file.stat()
+      const is = await file.stat()
+      // Windows opens a folder too, with nothing in it.
+      if (!is.isFile()) throw new Error('no file')
+      const { size } = is
       const wanted = calls.map((call) => {
         const before = this.#seen.get(`${path} ${call}`)
         // Shorter than before: it is another one.

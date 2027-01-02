@@ -23,10 +23,12 @@
 - `lib/terminal.mjs` — asks at the terminal; broken off is no answer
 - `lib/service.mjs` — started at the sign-in: launchd, systemd, Windows
 - `lib/brake.mjs` — an end to starting again and again
-- `lib/install.mjs` — the program in its place; updates
-- `install.sh`, `install.ps1` — fetch, check the sum, call `install`
+- `lib/install.mjs` — the program in its place
+- `lib/source.mjs` — where a version comes from: the hubs, or GitHub
+- `install.sh`, `install.ps1` — fetch from the hub, check the sum, call `install`
 - `test/played/` — hub, CLI and computer that the tests play with
 - `test/promises.test.mjs` — what README and contract promise, where it once did not hold
 - `test/install.ci.mjs` — a real installation, from the setup to the removal; on machines of a CI only
 - `test/real.ci.mjs` — the real Claude Code, not signed in; where `ANSER_REAL_CLAUDE` names one
-- `pack.sh` — the files of a release
+- `pack.sh` — the files of a release, and of the image of a hub
+- `newer.sh` — a changed launcher has a higher version than the last release
