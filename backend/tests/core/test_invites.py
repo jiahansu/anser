@@ -105,7 +105,7 @@ async def test_one_press_brings_them_all_in(world: World, ann: User, group: Grou
     await world.do(invites.approve, ann.id, view.request.id)
     [told] = (await world.take(dev)).items
     assert told.kind == "system" and told.group_id is None and '"tests", "docs"' in told.text and "tmux" in told.text
-    assert "Only your user answers that" in told.text and not CODE.search(told.text)
+    assert "only your user answers" in told.text and not CODE.search(told.text)
     given = told.fields["new_agents"]
     assert [one["name"] for one in given] == ["tests", "docs"]
     for one in given:

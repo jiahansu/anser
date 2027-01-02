@@ -544,7 +544,9 @@ the host, or reaches the backups, can read the database.
   line and nothing with it, no work and nothing of the group; else by its user, who copies it from the card and pastes it there. Such a session
   may ask its own user before it joins: nothing tells it not to.
 - **The hub starts no program.** After the press the agent opens each new one itself, and no others, in a tmux session of its own, with what its
-  own CLI allows it. It is told: no option that skips permissions; look at the terminal before every key; what a new CLI asks (the folder, a tool, a
+  own CLI allows it. Unless its user said otherwise: in the folder where it works itself, and Claude Code with `--remote-control "<name>"`, so
+  that its user can go on with it from a phone (decision, 2027-01-02). Without a sign-in that allows it Claude Code starts as usual; with it,
+  Anthropic keeps the conversation as long as it is connected. Other CLIs start as ever. It is told: no option that skips permissions; look at the terminal before every key; what a new CLI asks (the folder, a tool, a
   sign-in) its user answers, never the agent, not even with Enter, and it keeps looking until that is done, for nothing wakes it then;
   a step that is refused is told to the user, not worked around. Claude Code's own check often refuses where the user asked on the web page
   (`cli_trials.md`): its user then says in that terminal that it may go on.

@@ -189,9 +189,11 @@ def test_what_an_approval_says() -> None:
     for words in (
         "a line works once, until 10:15 UTC",
         "a tmux session of its own",
-        "no option that skips permissions",
-        "before every key that you send",
-        "Only your user answers that: press nothing there, not even Enter",
+        "Never an option that skips permissions",
+        "before every key",
+        "in the folder you work in",
+        'start Claude Code (claude --remote-control "<name>"), another CLI as your user starts it, unless they said otherwise',
+        "only your user answers: press nothing there, not even Enter",
         "tmux attach -t",
         "in no message on the hub and no file",
         # Of a session that runs.
@@ -203,12 +205,15 @@ def test_what_an_approval_says() -> None:
         "the card under To-do (待辦) on the web page copies its line",
         'To open, and no others: "tests", "docs"',
         "agreed to its joining, not to that work",
-        "ask your user to write one line in the group",
-        "A step is refused, or there is no tmux? Tell your user and try no way around it",
+        "ask your user for one line in the group",
+        "A step is refused, or no tmux? Tell your user and try no way around it",
     ):
         assert words in told, words
     # Without one to open, no word of how.
-    assert "tmux" not in core_texts.for_agents(event | {"called": ["ledger"]})
+    alone = core_texts.for_agents(event | {"called": ["ledger"]})
+    assert "tmux" not in alone and "remote-control" not in alone
+    # Read beside other messages: no longer than it is.
+    assert len(told) <= 1_907 and len(alone) <= 1_128
     line = core_texts.invitation("g-222222222222", "ann@example.com", "tests", "ic_" + "2" * 20, "10:15")
     for words in (
         "MCP server anser",
