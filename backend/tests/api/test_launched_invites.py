@@ -135,7 +135,7 @@ async def test_another_cli_is_chosen_on_the_card(desk: Desk, api: TestAgent) -> 
     # The agent is told of a CLI only where it is not its own.
     *_, last = await desk.world.drain(api)
     assert [(line["name"], line.get("as")) for line in last.fields["new_agents"]] == [("notes", "Codex"), ("docs", None)]
-    assert "`as` beside a line: CLI" in last.text
+    assert "`as` beside a line: the CLI" in last.text
     # What surely did not open there is the agent's, in the same CLI.
     await desk.launcher.says(command["run"], "failed", "FOLDER_GONE")
     *_, last = await desk.world.drain(api)

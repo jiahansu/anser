@@ -242,6 +242,12 @@ def _brought_in(e: dict[str, Any]) -> str:
             f"fields.new_agents has a line (`paste`) for each who {'you bring in and ' if others else ''}has not come; a line "
             f"works once, until {e['until']} UTC."
         )
+    if e.get("said"):
+        # Else they see two orders, ask which counts, or follow the older one (`doc/cli_trials.md`).
+        said.append(
+            "`as` beside a line: the CLI, model and effort that your user chose on the card, after they spoke to you. Open it "
+            "so, also where they had told you otherwise; do not ask again."
+        )
     if others:
         said.append(
             f"The hub's program on this computer opens {_all(others)}: open nothing for them. A message says so if you shall "
@@ -260,15 +266,11 @@ def _brought_in(e: dict[str, Any]) -> str:
     if new:
         # Beside an open one a small model left this line to its user too, who has no button for it.
         yourself = " yourself (the card copies no line of a new one)" if running else ""
-        # Chosen there against what was said in the terminal: two of two asked which.
-        agreed = (
-            "; `as` beside a line: CLI, model, effort as agreed on the card, the last word of your user" if e.get("said") else ""
-        )
         said.append(
             f"To open, and no others: {_all(new)}. "
             'For each: 1. In a tmux session of its own, in the folder you work in, run claude --remote-control "<name>", which '
             "your user can use from a phone (another CLI: as they start it), unless told otherwise (folder, no Remote Control"
-            f"{agreed}). "
+            f"{', `as`' if e.get('said') else ''}). "
             "Never an option that skips permissions. Tell them at once how to look in: tmux attach -t <name>. 2. Look at that "
             "terminal (tmux capture-pane -p) before every key. What it asks (trust the folder, allow a tool, sign in) only "
             "your user answers: press nothing there, not even Enter. Ask them, and keep looking in a shell loop until it is "
