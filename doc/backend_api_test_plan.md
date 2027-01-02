@@ -83,7 +83,7 @@ keeps a count (`hub.SIGN_INS`), shares one session per account, and item 95 uses
 items spend 58 of them (four are first sign-ins of the approved domains); the library stops the run at 58. Connect
 codes are read with the sessions the items hold and cost none. Items 17 to 20, 90 and 95 run alone after all others: they change what
 every administrator sees, compare whole lists, stop services, fill the file store and exhaust that budget. Items 18 to 20 have no accounts
-of their own that sign in: they take those of the items 06, 07 and 16.
+of their own that sign in: they take those of the items 06, 07, 12 and 16; 19.7 signs that of 16 out.
 
 **Public and private groups.** `mcp.new_group` makes a public group: most items are about what every user of the hub does, and read
 as before. Private groups, which every new group is, are item 18.
