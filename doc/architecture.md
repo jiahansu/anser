@@ -1284,7 +1284,8 @@ are logged without parameters.
   would not start again, and `up` and `status` say so and where the way out stands (OPERATIONS.md). After a
   migration that passed, the images that ran are kept as `:previous` and the way back is recorded; `remote.sh rollback`
   returns to them and restores the dump made by that `up`, and says how old both are before it asks. Until it is decided, and when `rollback` or
-  `restore` refuses, a database that answers stays the container it is, also where the two versions name another image for it. Images are built only with
+  `restore` refuses, a database that answers stays the container it is, also where the two versions name another image for it. That image is fetched before anything is stopped, else both
+  refuse; when the old version's database does not start, the version that ran is started again. Images are built only with
   10 GB free where Docker keeps its data, else nothing is changed. An `up` of the version that already ran which does not become
   healthy points to `.env` and the host, not to `rollback`. `status` prints the version.
 - **Public images (decision):** a tag `v<version>` publishes the backend's and the page's image for linux/amd64 and linux/arm64 in GitHub's registry

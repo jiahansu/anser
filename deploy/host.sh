@@ -786,6 +786,12 @@ start_db() { # fails early when the server keeps crashing, as with a damaged vol
 see_db() {
   [ "$(docker inspect -f '{{.State.Health.Status}}' "$(compose ps -q --status running db)" 2>/dev/null)" = healthy ] || start_db
 }
+# Before anything is stopped: this release's image of the database is here, or comes now. Somebody may have cleaned it away.
+get_db() {
+  local image
+  image=$(compose config --images | grep -E '(^|/)postgres:')
+  docker image inspect "$image" > /dev/null 2>&1 || docker pull -q "$image" > /dev/null
+}
 sql() { compose exec -T db psql -qX -v ON_ERROR_STOP=1 -U anser -d postgres -c "$1"; }
 
 # Dumped and read back inside the container, so only a complete archive leaves it.
@@ -1054,6 +1060,7 @@ restore() { # [<generation> | newest | stage | opened | <dump>] [--from <destina
       die "It is encrypted and its key is not on this machine: remote.sh restore $generation --identity <key file>"
   fi
   [ -z "$look" ] || return 0
+  get_db || die "The database's image of version $VERSION is not on this host and cannot be downloaded (above). Nothing was changed."
   echo "$P" > "$DIR/project"
   running=$(compose ps -q --status running --status restarting backend)
   if [ -n "$fresh" ]; then
@@ -1416,6 +1423,7 @@ rollback() { # [--yes] [--open-all-groups]
     return
   fi
 
+  get_db || die "The database's image of version $to is not on this host and cannot be downloaded (above). Nothing was changed."
   # Under their own name again, so that every later command finds them.
   docker tag "$P-backend:previous" "$P-backend:$to"
   docker tag "$P-web:previous" "$P-web:$to"
@@ -1433,7 +1441,12 @@ rollback() { # [--yes] [--open-all-groups]
     esac
   fi
   # Decided: now with the image of that version.
-  start_db || die "The database does not start. OPERATIONS.md, 'The database does not start'"
+  if ! start_db; then
+    [ -z "$tried" ] || [ ! -d "$DIR/releases/$tried" ] || use_release "$tried"
+    ! start_db || ! compose start backend ||
+      die "The database does not start with the image of version $to. Its data is as it was, and ${tried:-the version that ran} goes on: remote.sh status"
+    die "The database does not start. OPERATIONS.md, 'The database does not start'"
+  fi
   if [ -n "$lost" ]; then
     echo "The data goes back to $dump, made $made."
     load_dump "$BACKUPS/$dump"

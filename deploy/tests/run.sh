@@ -760,6 +760,8 @@ strangers() {
     $1 " " $2 " " $3 " " $4 == "volume create --label com.docker.compose.project=" p && $5 ~ "^" p "_db_damaged_" && NF == 5 { next }
     /^volume rm / { if (NF != 3 || $3 !~ "^" p "_db(_damaged_[0-9_]+)?$") print; next }
     $1 " " $2 " " $3 " " $4 == "run --rm --label com.docker.compose.project=" p && $0 ~ " --network none -v " p "_db:/from:ro -v " p "_db_damaged_[0-9_]+:/to " { next }
+    # An image belongs to no project: this one is only brought here, as Compose would.
+    /^pull / { if (NF != 3 || $2 != "-q" || $3 !~ /(^|\/)postgres:[^ ]+$/) print "not expected: " $0; next }
     # The seal, where no database runs yet: the same without files or network, and it reads only what comes in.
     index($0, "run --rm -i --network none --label com.docker.compose.project=" p " --label com.docker.compose.project.working_dir=") == 1 &&
       substr($0, 1, index($0, " --entrypoint perl ")) !~ / (-v|--volume|--mount|--privileged)[ =]/ { next }
@@ -2494,7 +2496,9 @@ release() {
 }
 
 rollback() {
-  local out r1 r3 dump pin at
+  local out r1 r3 r4 dump pin at
+  all_are() { docker inspect -f '{{.Id}} {{.State.StartedAt}} {{.State.Status}}' "$(cid backend)" "$(cid web)" "$(cid db)"; }
+  db_line() { h "sed -i 's|^    image: .*postgres:.*|    $2|' anser/releases/$1/docker-compose.yml"; } # release, what stands there now
   linux_host rollback cron docker-compose.yml:deploy/tests/compose.stub.yml "$WORK/rollback-src" || return
   stub_source "$SRC"
   trap 'clean $P' EXIT
@@ -2536,6 +2540,21 @@ rollback() {
   is "rollback: the data from before the update" "one r1" "$(db 'select v, version_num from t, alembic_version' | tr '|' ' ')"
   is "rollback: a safety copy of what was replaced" 1 "$(h "find anser/backups -name 'anser_restore_*' | wc -l")"
   out=$(remote up); ran "up after a rollback" 0 $? "$out"; has "does not start the version that was left" "^Version $r1, running: $r1" "$out"
+
+  # The way back from a version that serves, when the old version's image of the database cannot be had, or does not start.
+  dump=$(h 'ls anser/backups | grep ^anser_restore_'); r4=$(next_release 4); out=$(remote up); ran "a version that serves" 0 $? "$out"; at=$(all_are)
+  db_line "$r1" 'image: localhost:9/postgres:gone'
+  out=$(remote rollback); has "its image of the database is gone: asked only, it says what it would do" "Back to version $r1" "$out"
+  out=$(remote rollback --yes); is "rollback: refused" 1 $?; has "" "The database's image of version $r1 is not on this host and cannot be downloaded.*Nothing was changed" "$out"
+  is "nothing was stopped or made anew, and the way back is still there" "$at $r4 one release=$r1" "$(all_are) $(label "$(cid backend)") $(db 'select v from t') $(h 'grep ^release= anser/rollback')"
+  db_line "$r4" 'image: localhost:9/postgres:gone'
+  out=$(remote restore "$dump" --yes); is "restore, when the image cannot be had: refused" 1 $?; has "" "The database's image of version $r4 is not on this host.*Nothing was changed" "$out"
+  is "the same" "$at one" "$(all_are) $(db 'select v from t')"; db_line "$r4" "image: docker.io/library/$pin"
+  db_line "$r1" "image: $pin\\n    command: [\"false\"]"
+  out=$(remote rollback --yes); is "the old version's database does not start: no rollback" 1 $?; has "and it says what goes on" "does not start with the image of version $r1\\. Its data is as it was, and $r4 goes on" "$out"
+  is "the version that served serves again" "yes $r4 docker.io/library/$pin one" "$(healthy backend 30) $(label "$(cid backend)") $(docker inspect -f '{{.Config.Image}}' "$(cid db)") $(db 'select v from t')"
+  h "sed -i '/^    command: ..false..$/d' anser/releases/$r1/docker-compose.yml"
+  out=$(remote rollback --yes); ran "and with a database that starts, rollback" 0 $? "$out"; is "goes back" "$r1 $pin one" "$(label "$(cid backend)") $(docker inspect -f '{{.Config.Image}}' "$(cid db)") $(db 'select v from t')"
   untouched
 
   # Leaving the host for good, as OPERATIONS.md says ("A shared host"): by the project's name, and by nothing wider.
