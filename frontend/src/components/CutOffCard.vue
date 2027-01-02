@@ -4,7 +4,7 @@ import { computed, reactive, ref, useId, watch } from 'vue'
 import type { CutOffOut, LaunchedAgent } from '../api/types.ts'
 import { t } from '../i18n/index.ts'
 import { useNow } from '../lib/clock.ts'
-import { isBusy, standing } from '../lib/launch.ts'
+import { isBusy, missing, standing } from '../lib/launch.ts'
 import ActionRow from './ActionRow.ts'
 import AnswerHere from './AnswerHere.vue'
 import AppAvatar from './AppAvatar.vue'
@@ -26,12 +26,11 @@ watch(
   () => picked.clear(),
 )
 const how = (entry: LaunchedAgent) => standing(entry, now.value, 'computer.state.back')
-const back = (entry: LaunchedAgent) => how(entry).kind === 'back'
 /** Can be asked for: not there, and not on its way. Open and only late is not asked for again: it is there. */
 const open = (entry: LaunchedAgent) => entry.state !== 'open' && !isBusy(entry.run)
 const isPicked = (entry: LaunchedAgent, usual: boolean) => open(entry) && (picked.get(entry.agent.id) ?? usual)
 const wanted = computed(() => [...props.cut.agents.filter((entry) => isPicked(entry, true)), ...props.cut.closed.filter((entry) => isPicked(entry, false))].map(({ agent }) => agent.id))
-const missing = computed(() => props.cut.agents.filter((entry) => !back(entry)).length)
+const left = computed(() => missing(props.cut, now.value))
 /** Pressed: from now on it is about how far they are. */
 const begun = computed(() => props.cut.agents.some(({ run }) => run))
 const queued = computed(() => [...props.cut.agents, ...props.cut.closed].some(({ run }) => run?.state === 'asked'))
@@ -49,7 +48,7 @@ const name = computed(() => props.cut.launcher.name)
       <ComputerTile />
       <div class="grow wrap">
         <strong>{{ name }}</strong>
-        <div class="small muted" role="status">{{ begun ? t('computer.cut.progress', { done: cut.agents.length - missing, all: cut.agents.length }) : t('computer.cut.count', { n: missing }) }}</div>
+        <div class="small muted" role="status">{{ begun ? t('computer.cut.progress', { done: cut.agents.length - left, all: cut.agents.length }) : t('computer.cut.count', { n: left }) }}</div>
       </div>
     </div>
     <template v-for="{ usual, entries } in groups" :key="`${usual}`">

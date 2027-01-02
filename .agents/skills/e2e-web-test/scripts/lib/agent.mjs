@@ -31,7 +31,7 @@ const ENVELOPE = "io.modelcontextprotocol/";
 const AGY = "antigravity.google/";
 
 const PROFILES = {
-  claude: { client: "claude-code", agent: "claude-code/2.1.358 (cli)", version: MODERN, tasks: true, meta: () => ({ "claudecode/toolUseId": `toolu_${randomUUID().slice(0, 8)}` }) },
+  claude: { client: "claude-code", agent: "claude-code/2.1.358 (cli)", version: MODERN, tasks: true, meta: () => ({ "claudecode/toolUseId": `toolu_${randomUUID().replaceAll("-", "").slice(0, 24)}` }) },
   codex: { client: "codex-mcp-client", agent: "codex-mcp-client/0.180.0 (Mac OS)", version: OLDER, meta: (s) => ({ sessionId: s, threadId: `thread-of-${s}` }) },
   antigravity: {
     client: "antigravity-client",
@@ -103,7 +103,10 @@ export class Agent {
     /** Highest inbox number this agent has read; passed as `last_seen` to confirm. */
     this.seen = 0;
     this.inbox = [];
+    /** What its conversation holds: the id of each tool call (Claude Code). */
+    this.calls = new Set();
     this.aborts = new Set();
+    this.closed = 0;
   }
 
   // --- wire ---
@@ -117,6 +120,7 @@ export class Agent {
       "mcp-protocol-version": profile.version,
     };
     const meta = { ...profile.meta(this.session) };
+    if (meta["claudecode/toolUseId"]) this.calls.add(meta["claudecode/toolUseId"]);
     if (profile.version === MODERN) {
       headers["mcp-method"] = method;
       const named = params.name ?? params.taskId;
@@ -345,10 +349,12 @@ export class Agent {
     }
     this.task = result.taskId;
     const end = Date.now() + timeout;
+    const { closed } = this;
     let pace = result.pollIntervalMs ?? 2000;
     for (;;) {
       if (Date.now() > end) throw new Error(`${this.name}: the wait task did not end within ${timeout} ms`);
       await sleep(Math.min(pace, 1000));
+      if (closed !== this.closed) throw new Error("closed");
       let polled;
       try {
         polled = await this.#result("tasks/get", { taskId: this.task });
@@ -417,7 +423,9 @@ export class Agent {
   }
 
   /** Ends calls that are still held, so that the process can exit. */
+  /** Its terminal is gone, and with it what it waited for. */
   close() {
+    this.closed++;
     for (const abort of this.aborts) abort.abort(new Error("closed"));
     this.aborts.clear();
   }

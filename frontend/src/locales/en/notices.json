@@ -18,7 +18,9 @@
       "paused": "{name} is paused and waiting for you to confirm",
       "leaderless": "{name} has no lead",
       "leadOffline": "The lead of {name} is offline",
-      "offline": "{n} of your agents is offline | {n} of your agents are offline"
+      "offline": "{n} of your agents is offline | {n} of your agents are offline",
+      "computer": "{computer} wants to connect to Anser",
+      "cutOff": "{computer}: {n} agent is not back | {computer}: {n} agents are not back"
     },
     "raise": {
       "join": "An agent is waiting for your approval",

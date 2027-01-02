@@ -312,6 +312,12 @@ describe('questions and to-do', () => {
     expect([f.todoCount(list), f.todoPreview(list)]).toEqual([1, '你有 1 個 agent 離線'])
     list.lead_offline_groups = [night]
     expect(f.todoPreview(list)).toBe('Night 的群主離線了')
+    const there = { folder: null, folder_id: null, waits_for: null, run: null, since: null, barred: null }
+    list.cut_off = [{ launcher: { id: 'l-1', name: 'MacBook' }, since: night.paused_at!, closed: [], agents: [{ ...there, agent: own('a-2'), state: 'cut' }, { ...there, agent: own('a-3', { presence: 'listening' }), state: 'open' }] }]
+    expect([f.todoCount({ ...list, lead_offline_groups: [], offline_agents: [] }), f.todoPreview(list)]).toEqual([1, 'MacBook：1 個 agent 沒有回來'])
+    list.launchers = [{ id: 'l-2', computer: 'Studio', system: { os: 'macos', version: null }, codes: [], requested_at: '', expires_at: '', same_network: null, source: null }]
+    expect(f.todoPreview(list)).toBe('Studio 想連上雁書')
+    Object.assign(list, { launchers: [], cut_off: [] })
     list.paused_groups = [night]
     expect(f.todoPreview(list)).toBe('Night 已暫停，等你確認')
     for (const [kind, said] of [['backup_old', '備份太久沒有成功'], ['backup_off', '定期備份已關閉'], ['backup_untested', '備份的還原測試沒有成功'], ['backup_same_disk', '備份和資料庫在同一個磁碟上'], ['backup_gone', '有備份不見了'], ['signin_secret', 'Microsoft 登入的密碼快到期']] as const) {

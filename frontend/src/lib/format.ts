@@ -6,6 +6,7 @@ import { byName, list, t, tCode, type MessageKey } from '../i18n/index.ts'
 import { visible } from './announcement.ts'
 import { faced, type Face } from './faces.ts'
 import { headOf, isFixed, lettered } from './forms.ts'
+import { missing } from './launch.ts'
 import { plain } from './markdown.ts'
 import { drawn } from './mentions.ts'
 import { isShared, sought } from './sought.ts'
@@ -411,8 +412,11 @@ export function todoPreview(todo: TodoOut): string {
   if (join) return joinLine(join)
   const invite = asking(todo)[0]
   if (invite) return inviteLine(invite)
+  if (todo.launchers[0]) return t('notices.preview.computer', { computer: todo.launchers[0].computer })
   const question = todo.questions[0]
   if (question) return t('notices.preview.question', { agent: question.agent.name, text: questionLine(question) })
+  const cut = todo.cut_off[0]
+  if (cut) return t('notices.preview.cutOff', { computer: cut.launcher.name, n: missing(cut, new Date()) })
   if (todo.users?.length) return t('notices.preview.users', { n: todo.users.length })
   if (todo.warnings?.length) return t(WARNED[todo.warnings[0]!.kind])
   if (todo.paused_groups[0]) return t('notices.preview.paused', { name: todo.paused_groups[0].name })

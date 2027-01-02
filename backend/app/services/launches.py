@@ -16,14 +16,13 @@ from app.db import advisory_lock
 from app.errors import Code, DomainError
 from app.events import wake_agents
 from app.models import Agent, AgentInvite, Group, Launcher, LauncherAgent, LauncherStatus, LaunchRun, RunKind, RunState, User
-from app.services import access, checks, invite_facts, joins, launchers, limits, oplog, people
+from app.services import access, checks, invite_facts, joins, launchers, limits, oplog, people, waits
 from app.services.access import Person
 from app.services.launcher_words import Cli, RunSaid, State
 from app.services.launchers import OPENING
 from app.services.oplog import Action
 from app.settings import get_settings
 
-# A second press for the same agent finds these.
 # As many are opened at a time: each one reads its whole conversation.
 _AT_A_TIME = 2
 # The next one begins at the latest when one has been open for this long.
@@ -326,7 +325,9 @@ async def give(session: AsyncSession, launcher: Launcher) -> Given:
             _fail(session, launcher, run, why, await _name(session, run))
             continue
         run.state, run.sent_at, run.given_at, run.heard_at = RunState.SENT, now, now, None
-        run.wait_seq = await session.scalar(select(Agent.wait_seq).where(Agent.id == run.agent_id)) if run.agent_id else None
+        if run.agent_id:
+            run.wait_seq = await session.scalar(select(Agent.wait_seq).where(Agent.id == run.agent_id))
+            await waits.nobody_polls(session, run.agent_id)
         commands.append(await _command(session, run))
         under_way += 1
     await session.flush()

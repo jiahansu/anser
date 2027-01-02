@@ -14,6 +14,7 @@ from app import launcher_routes
 from app.errors import Code, DomainError
 from app.models import Agent, User
 from app.services import calls, connect_codes, groups, invites, members, oplog
+from app.services import waits as waiting
 from app.services.identity import Credentials
 from app.settings import Settings
 from tests.api.conftest import OpenBrowser
@@ -362,6 +363,31 @@ async def test_who_is_there_already_is_not_opened(desk: Desk) -> None:
     [command] = await desk.launcher.poll()
     assert command["agent_id"] == desk.agents[2].public_id
     assert (await run_by_name(desk, "api")).error == "ALREADY_OPEN"
+
+
+async def test_one_that_was_just_closed_is_opened_again_and_waits_anew(desk: Desk, fake_clock: FakeClock) -> None:
+    """The last poll of its task is seconds old. It counts neither as a wait from after the end, however long the others there
+    have been as they are, nor as one that makes the next wait a second one."""
+    world, one, docs = desk.world, desk.launcher, desk.agents[1]
+
+    async def waits_as_a_task() -> object:
+        caller = await world.do(calls.begin, Credentials(agent_key=docs.key), waiting=True)
+        return await world.do(waiting.open_task, caller)
+
+    for session in one.sessions:
+        session.state = "open"
+    await one.report()
+    fake_clock.advance(minutes=1)
+    assert isinstance(await waits_as_a_task(), waiting.TaskView)
+    assert isinstance(await waits_as_a_task(), waiting.AlreadyWaiting)
+    fake_clock.advance(seconds=1)
+    one.sessions[1].state = "closed"
+    await one.report()
+    await desk.restore(docs)
+    [command] = await one.poll()
+    assert (command["do"], command["agent_id"]) == ("resume", docs.public_id)
+    assert (await desk.runs())["docs"]["state"] == "sent"
+    assert isinstance(await waits_as_a_task(), waiting.TaskView)
 
 
 async def test_the_rest_can_be_taken_back(desk: Desk) -> None:

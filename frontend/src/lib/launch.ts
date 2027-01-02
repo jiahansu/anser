@@ -1,5 +1,5 @@
 /** How an agent on a computer is, in words: what the launcher told, and what the hub sees of it itself. */
-import { WAITS_FOR, type LaunchedAgent, type LauncherOut, type LaunchRun } from '../api/types.ts'
+import { WAITS_FOR, type CutOffOut, type LaunchedAgent, type LauncherOut, type LaunchRun } from '../api/types.ts'
 import { t, tCode, type MessageKey } from '../i18n/index.ts'
 
 /** As long as this an agent that was opened may take until it waits for messages. */
@@ -52,6 +52,8 @@ export function standing(entry: LaunchedAgent, now: Date, back?: MessageKey): St
   if (entry.waits_for) return { text: asks(entry.waits_for), kind: 'you', waits: entry.waits_for }
   return { text: t(STATES[entry.state] ?? STATES.seen), kind: entry.state === 'open' ? 'back' : 'off' }
 }
+/** How many of those that were cut off are not back. */
+export const missing = (cut: CutOffOut, now: Date): number => cut.agents.filter((entry) => standing(entry, now).kind !== 'back').length
 /** Why no new agent can be opened on this computer now. */
 export function noNewThere(one: LauncherOut): string | null {
   if (!one.online) return t('computer.launch.away')

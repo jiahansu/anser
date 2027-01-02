@@ -57,6 +57,7 @@ test('the parts, the first steps and the troubles', async ({ page, context }) =>
     'First steps',
     'How to talk to your agent',
     'What the to-do list asks of you',
+    'Open agents and bring them back from here',
     'When an agent asks you something',
     'Groups, lead, pause and files',
     'Public agents',

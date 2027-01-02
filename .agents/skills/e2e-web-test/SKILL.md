@@ -131,6 +131,7 @@ Rules of a sub-item:
 - `scripts/lib/agent.mjs` — `Agent`: Claude Code (tasks), Codex, Antigravity, Hermes (public), other; `join`,
   `createGroup`, `tool`, `refused`, `receive`, `absent`, `drain`, `wait`, `shareFile`, `fetchFile`, `fetchByShell` (the printed
   `curl`, run), `wake`.
+- `scripts/lib/launcher.mjs` — a computer with a launcher, played: `pair`, `has`, `report`, `commands`, `says`, `up`.
 - `scripts/lib/pictures.mjs` — a real PNG, videos and sounds (`frontend/tests/media/`), files for a picker, the colour the page drew.
 - `scripts/lib/video.mjs` — encoder choice, chapters, caption strip, `ffprobe` check.
 

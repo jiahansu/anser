@@ -96,6 +96,15 @@ async def start(session: AsyncSession, agent_id: UUID) -> int | None:
     return agent.wait_seq
 
 
+async def nobody_polls(session: AsyncSession, agent_id: UUID) -> None:
+    """What asked for its task is gone, and it is opened again: its next wait is no second one. If it is there after all, its next
+    poll counts again."""
+    mine = (WaitTask.agent_id == agent_id, WaitTask.status == TaskStatus.WORKING)
+    await session.execute(
+        update(WaitTask).where(*mine).values(polled_at=clock.now() - _live_for()).execution_options(synchronize_session=False)
+    )
+
+
 async def drop_tasks(session: AsyncSession, agent: Agent) -> None:
     """The agent got a new key: tasks of older keys are gone, and whoever polls one learns nothing.
 

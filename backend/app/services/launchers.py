@@ -444,7 +444,7 @@ def waited_since(seq: ColumnElement[int], since: ColumnElement[Any]) -> ColumnEl
     """Of an agent: it waits for messages, and this is no wait from before. The held call of a computer that went off looks alive
     for minutes: only a newer one counts. A task goes on over an interruption: somebody asked for it since."""
     asked = exists().where(WaitTask.agent_id == Agent.id, WaitTask.status == TaskStatus.WORKING, WaitTask.polled_at > since)
-    return and_(Agent.listen_until > clock.now(), or_(Agent.wait_seq > seq, asked.correlate(Agent)))
+    return and_(Agent.listen_until > clock.now(), or_(Agent.wait_seq > seq, asked.correlate_except(WaitTask)))
 
 
 async def settle(session: AsyncSession) -> set[UUID]:

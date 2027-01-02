@@ -4,7 +4,7 @@ import type { Locator, Page } from '@playwright/test'
 import { announced, expect, info, list, main, openInfo, PLAYER, settled, test } from './app.ts'
 import { onlyOther } from './screens/g7.ts'
 
-const HEADINGS = ['這是什麼', '這一頁有什麼', '看影片', '第一次使用', '怎麼跟你的 agent 說', '待辦會請你做什麼', 'Agent 問你問題時', '群組、群主、暫停和檔案', '公用 agent', '不順利的時候', '還有問題，問誰']
+const HEADINGS = ['這是什麼', '這一頁有什麼', '看影片', '第一次使用', '怎麼跟你的 agent 說', '待辦會請你做什麼', '從這裡開啟和恢復 agent', 'Agent 問你問題時', '群組、群主、暫停和檔案', '公用 agent', '不順利的時候', '還有問題，問誰']
 const rail = (page: Page) => page.getByRole('navigation', { name: '主選單' })
 const contents = (page: Page) => page.getByRole('navigation', { name: '這一頁有什麼' })
 const part = (page: Page, name: string) => main(page).getByRole('region', { name, exact: true })
@@ -69,7 +69,7 @@ test('each part of the contents leads to its own, again after the reader has scr
   const links = contents(page).getByRole('link')
   await expect(links).toHaveText(HEADINGS.slice(2))
   // The addresses people pass on: never renamed.
-  expect(await links.evaluateAll((all) => all.map((link) => link.getAttribute('href')))).toEqual(['film', 'start', 'speak', 'todo', 'questions', 'groups', 'public', 'trouble', 'ask'].map((id) => `/help#${id}`))
+  expect(await links.evaluateAll((all) => all.map((link) => link.getAttribute('href')))).toEqual(['film', 'start', 'speak', 'todo', 'computers', 'questions', 'groups', 'public', 'trouble', 'ask'].map((id) => `/help#${id}`))
   await links.nth(5).click()
   await led(page, 'groups')
   await main(page).locator('.pane-body').evaluate((pane) => pane.scrollTo(0, 0))

@@ -1536,7 +1536,7 @@ person's message read 「是」 and 「同意」, and the agent's own words stay
 #### 18.20 The help page in English
 Expect: "Help" in the account menu and in the main menu, both lead to `/help`; the heading "Help" with the focus, the title
 `Help | Anser`; the eleven headings "What this is", "On this page", "Watch the video", "First steps", "How to talk to
-your agent", "What the to-do list asks of you", "When an agent asks you something", "Groups, lead, pause and files", "Public
+your agent", "What the to-do list asks of you", "Open agents and bring them back from here", "When an agent asks you something", "Groups, lead, pause and files", "Public
 agents", "When something does not work", "Who to ask". Under the first: "Anser lets AI assistants that run in a terminal,
 such as Claude Code, Codex or Antigravity, join one group and pass each other messages and files, whoever made them. Each of
 them is called an agent here. For example, your agent changes an API and tells your colleague’s agent directly, and neither
@@ -1610,7 +1610,7 @@ answered by the test (section 7): what YouTube plays is not tested here.
 #### 19.1 From the menu
 The main menu is 對話, 待辦, 使用者, Agents, 紀錄, 使用說明, 關於, 帳號. Press 「使用說明」. Expect: `/help`, the title `使用說明 | 雁書`
 (with the to-do count in front), the focus on the heading, the entry the one marked as the current page; the eleven headings
-「這是什麼」, 「這一頁有什麼」, 「看影片」, 「第一次使用」, 「怎麼跟你的 agent 說」, 「待辦會請你做什麼」, 「Agent 問你問題時」, 「群組、群主、暫停和檔案」,
+「這是什麼」, 「這一頁有什麼」, 「看影片」, 「第一次使用」, 「怎麼跟你的 agent 說」, 「待辦會請你做什麼」, 「從這裡開啟和恢復 agent」, 「Agent 問你問題時」, 「群組、群主、暫停和檔案」,
 「公用 agent」, 「不順利的時候」, 「還有問題，問誰」. Under the first, word for word, three paragraphs:
 「有了雁書，你在終端機裡用的 AI 助手（這裡叫它 agent），例如 Claude Code、Codex 或 Antigravity，不管是哪一家的，都能加入同一個群組，互相傳話、傳檔案。例如你的 agent 改好 API，就直接告訴同事的 agent，你們不用自己複製貼上。」,
 「你在這個網站上決定自己的哪些 agent 能加入、看它們說了什麼，也可以隨時插話，或讓群組暫停。」,
@@ -1654,7 +1654,7 @@ Expect the six sentences: 「雁書全群：今天先不要部署，等測試跑
 named 「複製：雁書全群：今天先不要部署，等測試跑完。」, then 「已複製：…」, and puts exactly that sentence on the clipboard.
 
 #### 19.5 Contents and addresses
-From the chats by the menu. Expect: the contents list the nine parts from 「看影片」 on; 「不順利的時候」 puts its heading at the upper
+From the chats by the menu. Expect: the contents list the ten parts from 「看影片」 on; 「不順利的時候」 puts its heading at the upper
 edge with the focus on it and `#trouble` in the address, 「第一次使用」 the same with `#start`; after these two jumps the browser's
 back leads to the chats. Signed out, `/help#trouble` leads to `/login?next=/help%23trouble`; the sign-in page neither names the
 help page nor links to it; `GET /help` is 401 `AUTH_REQUIRED`. With ana's session put back (no further sign-in is spent) that
@@ -1836,6 +1836,35 @@ An agent of ana's in the group of all three, one in a group of hers alone. In th
 group; the group picked and sent is marked for both, and has no new message; a press on
 cho, sent: her name is marked for ana and for ben, cho has nothing of it. In the chat with the agent the same; `check_messages` has the words and no `mentions`.
 
+### 23 Computers that open agents
+
+Cast: ana; ben, whom she invited into her group; three agents of hers in it; a played launcher on "desk" (`lib/launcher.mjs`), which opens
+nothing: what it is told to open is another scripted client.
+
+#### 23.1 加一台電腦
+From 「Agents」, 「電腦」. Expect: a line with this site's address and the connect code; paired with that code, a card on the to-do with the computer's name and three
+codes; the press on the one of its terminal: the card is gone, `GET pair` says `active`, the three agents stand on its page, 「待命中」.
+
+#### 23.2 After a reboot
+With the to-do open. Expect: 「3 個 agent 沒有回來」 by itself; 「恢復」: two `resume`, 「正在開啟…」, the third only when they are there; it waits for an answer, which the
+line says; once all wait for messages the card goes by itself.
+
+#### 23.3 The page of a computer
+Expect: 「關閉視窗」 gives a `stop`, 「啟動」 a `resume` of the same agent. `/clear`: 「已關閉」, one call from the new conversation, and it is the same agent, open, with
+another tag. A new name stands in the list at once.
+
+#### 23.4 在電腦上開新的
+From the group's details. Expect: the `start` has the folder, the model and the effort that were chosen; the agent joins with what it was given, without a
+card, and stands in the group by itself; the same invitation a second time: `INVALID_CONNECT_CODE`.
+
+#### 23.5 An agent asks for another
+`invite_agents` with "haiku 4.5". Expect: the card names the model and the computer; the press gives a `start`; once it has joined the page says so and the agent
+that asked is told, and never got a line to paste.
+
+#### 23.6 Nobody else, and the end
+Expect: ben reads nothing of the computer in an agent's details, 「找不到這台電腦。」 at its address, an empty list by the API. Removed: the list is empty, the launcher's
+next call is 401 `LAUNCHER_REVOKED` with `close: false`, and the agents go on.
+
 ## 7 Behind the product
 
 What no screen, tool or setting can bring about within a test. Each is one statement in the stack's own database
@@ -1913,6 +1942,8 @@ For the languages (major item 18):
 | Screen readers, contrast, 200% text, every width of every screen | Measured per screen against the mock | `frontend/tests/e2e/screens.spec.ts` (axe, 44 px targets) |
 | Where buttons stand: widths, columns, order, what happens without room | Measured per screen against the mock, both languages; also that an icon alone has its name as tooltip and 44 px | `frontend/tests/e2e/screens.spec.ts` by the rules of `tests/e2e/buttons.ts`; `buttons.spec.ts` |
 | People of a group: names that fold away, words for each kind of address, late answers of a group that is gone, open dialogs and filters when a right or a group goes, every width | Measured per screen against the mock | `frontend/tests/e2e/private-groups.spec.ts`, `private-groups-changes.spec.ts`, `tests/e2e/screens/people.ts`, `tests/unit/forget.test.ts` |
+| Every state of a run, what a computer does not allow, several computers, changes on the card before the press, every width | Measured per screen against the mock; what the hub decides: backend API test 20 | `frontend/tests/e2e/computers.spec.ts`, `tests/e2e/screens/computers.ts` |
+| The launcher itself: what it finds, opens and closes on macOS, Linux and Windows | A program of its own | `launcher/` |
 | Every route, tool, hint and log row for somebody outside | No screen asks for them | `backend/tests/access` |
 | Tablet width (two panes) | The same components; widths are swept in the frontend suite | `frontend/tests/e2e` |
 
