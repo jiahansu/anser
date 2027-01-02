@@ -29,7 +29,7 @@ The Windows version has been tried on test machines only, and not yet with a Cla
 work there, please tell us: https://github.com/jiahansu/anser/issues
 
 It asks for the connect code of your hub, shows a code that you press there too, and asks what may be done on this computer. Ctrl-C at any
-question changes nothing. Run it once more to change your answers.
+question changes nothing. Run it once more to change your answers: Enter keeps what is set.
 
 ### Where the program comes from
 
@@ -67,9 +67,10 @@ the newer one in its place.
   one on the page. Only then.
 - When you press for it on the page, it opens an agent's own conversation again, in a tmux window of its own, on
   Windows in a terminal that the launcher keeps without a window. To see it: `anser-launcher open <agent>`. Ctrl-b d leaves it, and it goes on.
-- When you press for a new agent, it opens one in a folder that you have allowed here (`anser-launcher allow <folder>`), or where an agent of
-  yours is already, with the model and effort that you chose from what the CLI itself offers. The agent joins your group with an invitation
-  that works once. It lies in a file that only you can read, and is deleted when the agent has it.
+- When you press for a new agent, it opens one in a folder that you have allowed here (`anser-launcher allow <folder>`), or beside an agent of
+  yours that is open, or was when the computer went off. Beside one that you have closed: only in a folder that is allowed. It gets the model
+  and effort that you chose from what the CLI itself offers. The agent joins your group with an invitation that works once. It lies in a file
+  that only you can read, and is deleted when the agent has it, at the latest half an hour later.
 - It closes what it opened when you press for that, and nothing that you opened yourself. What you closed by a press is not brought back after
   a reboot, unless you press for it.
 - An agent that it opens gets what your login shell exports, as in a terminal of yours. That is written down nowhere. If the shell does not
@@ -87,7 +88,8 @@ the newer one in its place.
 - It never opens a conversation twice. If it cannot tell whether one is open, it does not open it.
 - It closes nothing without your press, also when you have opened the same conversation yourself.
 
-What may be done is set on this computer and cannot be changed from the hub. `anser-launcher` alone lists all commands.
+What is set on this computer is the limit: the hub can ask for less, never for more. With `anser-launcher set remote-control off` no agent is
+opened with Remote Control, whatever is chosen on the page. `anser-launcher` alone lists all commands.
 
 ## When it looks into your conversations
 
@@ -114,6 +116,8 @@ of Windows always does.
 - A script of yours named `claude` or `agy` that skips permissions counts as skipping them. What such a script calls in turn is not looked at.
 - On Windows a `claude` that is a script of your own is not opened: only `claude.exe`, and what npm installs.
 - On Windows Antigravity is not opened: who holds one of its conversations cannot be told there, so it could be opened twice.
+- On Linux an agent gets what your shell exports, not what is set elsewhere for your desktop, as in `~/.config/environment.d`.
+- Behind a proxy it needs Node.js 24.14 or newer.
 - In WSL it lives only as long as a window of WSL is open, and does not start with the computer.
 - Antigravity does not keep model and effort with a conversation. What you chose on the page for an agent is used again; one that you opened
   yourself comes back with the model of your settings.

@@ -35,7 +35,7 @@ function inOwn(world, args, env) {
     const { active } = shown.buffer
     return Array.from({ length: active.length }, (_, row) => active.getLine(row).translateToString(true)).join('\n').trim() + left
   }
-  return { screen, sees: sees(screen), press: (/** @type {keyof typeof KEYS} */ key) => terminal.write(KEYS[key]), keys: (/** @type {string} */ text) => terminal.write(text), type: (/** @type {string} */ text) => terminal.write(`${text}\r`) }
+  return { screen, sees: sees(screen), close: async () => terminal.kill(), press: (/** @type {keyof typeof KEYS} */ key) => terminal.write(KEYS[key]), keys: (/** @type {string} */ text) => terminal.write(text), type: (/** @type {string} */ text) => terminal.write(`${text}\r`) }
 }
 
 /** @param {World} world @param {string[]} args @param {NodeJS.ProcessEnv} env */
@@ -49,6 +49,8 @@ function inTmux(world, args, env) {
   return {
     screen,
     sees: sees(screen),
+    /** As when its window is closed. */
+    close: async () => run('kill-session', '-t', name),
     press: (/** @type {string} */ key) => run('send-keys', '-t', name, key),
     keys: (/** @type {string} */ text) => run('send-keys', '-t', name, text),
     type: (/** @type {string} */ text) => run('send-keys', '-t', name, text, 'Enter')
