@@ -31,6 +31,7 @@ _BRAND_WORDS = (
     ("grok", "cursor"),
     ("copilot", "copilot"),
 )
+CALL_ID = re.compile(r"toolu_[A-Za-z0-9]{8,64}")
 _PRODUCT = re.compile(r"([\w.-]{1,40})/([\w.+-]{1,40})")
 _AGY = "antigravity.google/"
 # These clients send their session id with every call: next to the same key another id, or none, is another conversation.
@@ -67,6 +68,12 @@ def session_from_meta(brand: str, meta: Mapping[str, Any] | None) -> str | None:
     return None
 
 
+def call_from_meta(brand: str, meta: Mapping[str, Any] | None) -> str | None:
+    """Claude Code names no conversation, but the call itself, with an id that it also writes into that conversation."""
+    value = (meta or {}).get("claudecode/toolUseId") if brand == "claude-code" else None
+    return value if isinstance(value, str) and CALL_ID.fullmatch(value) else None
+
+
 def bearer_key(authorization: str | None) -> str | None:
     """The key in an `Authorization` header, for `Credentials.header_key`."""
     scheme, _, token = (authorization or "").strip().partition(" ")
@@ -77,12 +84,13 @@ def bearer_key(authorization: str | None) -> str | None:
 class Credentials:
     """`agent_key`: the tool argument. `header_key`: from the Authorization header, for standing agents only.
 
-    `client_ip`: where the call came from, as far as the proxy can be trusted.
+    `call`: `call_from_meta`. `client_ip`: where the call came from, as far as the proxy can be trusted.
     """
 
     agent_key: str | None = field(default=None, repr=False)
     header_key: str | None = field(default=None, repr=False)
     session_id: str | None = field(default=None, repr=False)
+    call: str | None = None
     brand: str = "other"
     client_version: str | None = None
     client_ip: str | None = None
@@ -520,6 +528,11 @@ async def bind(session: AsyncSession, agent: Agent, creds: Credentials) -> Agent
         raise forked()
     if wanted is None:
         return agent
+    return await move(session, agent, wanted, fixed=not _SESSION_ON_WIRE.isdisjoint((creds.brand, agent.brand)))
+
+
+async def move(session: AsyncSession, agent: Agent, wanted: bytes, *, fixed: bool = False) -> Agent:
+    """It goes on in this conversation. `fixed`: once it has one it keeps it."""
     await lock_session(session, wanted)
     other = await by_session(session, wanted)
     if other is not None and other.id == agent.id:
@@ -533,7 +546,7 @@ async def bind(session: AsyncSession, agent: Agent, creds: Credentials) -> Agent
         raise forked()
     locked = await lock_agents(session, [agent.id, *([other.id] if other else [])])
     agent = locked[agent.id]
-    if agent.session_hash not in (None, wanted) and not _SESSION_ON_WIRE.isdisjoint((creds.brand, agent.brand)):
+    if fixed and agent.session_hash not in (None, wanted):
         raise forked()
     if other is not None:
         unbind(locked[other.id])

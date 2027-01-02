@@ -19,6 +19,7 @@ from starlette.requests import ClientDisconnect
 
 from app.db import is_unavailable, unavailable
 from app.errors import Code, DomainError
+from app.events import wake_agents
 from app.models import LauncherStatus, User
 from app.runtime import Runtime
 from app.services import invite_runs, invites, launchers, launches, people
@@ -139,7 +140,16 @@ def build(runtime: Runtime) -> APIRouter:
             waiting = await invite_runs.due(session, launcher.id)
         for request_id in waiting:
             await invites.follow(db, request_id)
-        return {}
+        moved = False
+        for one in state.found:
+            async with db.transaction() as session:
+                moved |= await launchers.found(session, launcher, one)
+        async with db.transaction() as session:
+            if moved:
+                # The list is another one.
+                await wake_agents(session, [launcher.id])
+            find = await launchers.searched(session, launcher)
+        return {"find": find} if find else {}
 
     @router.post("/poll")
     async def poll(request: Request) -> dict[str, Any]:

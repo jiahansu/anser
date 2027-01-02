@@ -1,4 +1,4 @@
-"""Who is calling, read from one MCP request (section 2). Nothing of `_meta` is kept: it carries local paths."""
+"""Who is calling, read from one MCP request (section 2). Of `_meta` nothing is kept but the ids: it carries local paths."""
 
 from typing import Any
 
@@ -28,6 +28,7 @@ def credentials(ctx: Request, agent_key: str | None, session_id: str | None = No
         # What the client itself says is better than what the model typed.
         session_id=identity.session_from_meta(brand, ctx.meta) or typed or None,
         brand=brand,
+        call=identity.call_from_meta(brand, ctx.meta),
         client_version=identity.version_of(brand, (client.name, client.version) if client else None, agent),
         client_ip=client_ip(ctx),
     )

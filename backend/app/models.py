@@ -642,8 +642,17 @@ class LauncherAgent(Base):
     missed: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     # When a missed one waited for messages again.
     back_at: Mapped[datetime | None]
-    # When the agent itself told last in which conversation it is, while the launcher said that the one the hub knows is over.
-    named_at: Mapped[datetime | None]
+
+
+class AgentCall(Base):
+    """The newest tool call of an agent whose conversation no launcher of its user sees open: the CLI's own id of that call. It
+    stands in that conversation alone, so a launcher finds by it where the agent goes on."""
+
+    __tablename__ = "agent_calls"
+
+    agent_id: Mapped[UUID] = mapped_column(ForeignKey("agents.id"), primary_key=True)
+    call: Mapped[str]
+    called_at: Mapped[datetime]
 
 
 class LaunchRun(Uuid7Mixin, Base):

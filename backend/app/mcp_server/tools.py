@@ -39,7 +39,6 @@ from app.services import (
     invites,
     joins,
     key_file,
-    launchers,
     leads,
     media,
     members,
@@ -300,11 +299,8 @@ class Tools:
                 body["next"] = texts.WHOAMI_STANDING if caller.standing else texts.WHOAMI
                 if saving:
                     body["next"] = texts.WHOAMI_SAVE + body["next"]
-                if creds.brand == "claude-code":
-                    if creds.session_id:
-                        await launchers.named(session, caller.agent_id)
-                    else:
-                        body["next"] = texts.WHOAMI_SESSION + body["next"]
+                if creds.brand == "claude-code" and not creds.session_id:
+                    body["next"] = texts.WHOAMI_SESSION + body["next"]
                 return results.success(results.shorten(body, "groups"), await _unread(session, caller))
 
         return await guarded(run())
@@ -551,7 +547,7 @@ class Tools:
             )
         batch = batch or Batch()
         own: Sequence[directory.OwnGroup] = []
-        nowhere = moved = False
+        nowhere = False
         unread = None
         try:
             async with self.db.transaction() as session:
@@ -559,7 +555,6 @@ class Tools:
                     own = await directory.own_groups(session, caller.agent_id)
                     nowhere = not caller.approved and not own
                 unread = await _unread(session, caller, [item.no for item in batch.items])
-                moved = await _moved(session, caller)
         except DomainError:
             # The batch is marked as shown already: it goes out, with less around it, rather than being lost.
             if not batch.items:
@@ -596,8 +591,7 @@ class Tools:
             body |= {"status": "nothing", "next": texts.expired(self.settings.task_ttl_days)}
         else:
             body |= {"status": "nothing"} | (still or {"next": texts.CHECKED if checked else texts.WAIT_AGAIN})
-        body |= _identity(caller) | saving
-        return results.success(results.fit(_where_first(body) if moved else body), unread)
+        return results.success(results.fit(body | _identity(caller) | saving), unread)
 
     async def _still_open(self, caller: Caller, held: float) -> Body | None:
         """The newest open question to the agent's own user. With `print` once more when it was asked just before this wait."""
@@ -871,8 +865,6 @@ class Tools:
             try:
                 async with self.db.transaction() as session:
                     body = await work(session, caller)
-                    if await _moved(session, caller):
-                        body = _where_first(body)
                     return results.success(body, await _unread(session, caller))
             except DomainError as error:
                 return results.refusal(error, await self._unread_or_none(caller))
@@ -886,16 +878,6 @@ class Tools:
                 return await _unread(session, caller)
         except DomainError:
             return None
-
-
-async def _moved(session: AsyncSession, caller: Caller) -> bool:
-    return caller.brand == "claude-code" and not caller.standing and await launchers.moved(session, caller.agent_id)
-
-
-def _where_first(body: Body) -> Body:
-    """Its conversation was cleared: first it says in which one it is. A full result goes without: the next one has it."""
-    told = body | {"next": (texts.MOVED + body.get("next", "")).strip()}
-    return told if results.fits(told) else body
 
 
 async def guarded[T](work: Coroutine[Any, Any, T]) -> T | CallToolResult:

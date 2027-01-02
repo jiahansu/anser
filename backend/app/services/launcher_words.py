@@ -22,6 +22,8 @@ ERRORS = (
 # Why no new one can be opened with a CLI that is there.
 NEW_WHY = ("skips_permissions", "not_supported", "no_hub", "off")
 MAX_AGENTS = 500
+# Calls that a launcher looks for at one time.
+FIND_AT_ONCE = 20
 _MAX_LABEL = 100
 _ID = re.compile(r"[0-9A-Za-z._-]{1,60}")
 _WORD = re.compile(r"[a-z0-9._\[\]-]{1,60}")
@@ -218,6 +220,14 @@ class RunSaid(_Said):
     waits_for: WaitsFor = None
 
 
+class Found(_Said):
+    """The conversation in which an agent's call stands: SHA-256 of `claude-code:<session id>`, as the hub keeps it."""
+
+    agent_id: Ref
+    call: Annotated[str, Field(max_length=100)]
+    session: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
 class State(Told):
     """`POST report`: all of it, as it is now."""
 
@@ -227,6 +237,7 @@ class State(Told):
     system: System = System()
     agents: Annotated[list[AgentSaid], _first(MAX_AGENTS)] = []
     runs: Annotated[list[RunSaid], _first(MAX_AGENTS)] = []
+    found: Annotated[list[Found], _first(FIND_AT_ONCE)] = []
 
 
 class Poll(_Said):

@@ -274,7 +274,7 @@ class Agent:
     def _meta(self) -> dict[str, Any]:
         meta: dict[str, Any] = {}
         if self.kind == "claude":
-            meta["claudecode/toolUseId"] = f"toolu_{uuid.uuid4().hex[:12]}"
+            self.call_id = meta["claudecode/toolUseId"] = f"toolu_{uuid.uuid4().hex[:12]}"
         if self.kind == "codex" and self.session:
             meta |= {"sessionId": self.session, "threadId": f"thread-of-{self.session}"}
         if self.kind == "antigravity" and self.session:

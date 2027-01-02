@@ -39,6 +39,8 @@ class Session:
     state: str = "open"
     waits_for: str | None = None
     since: str = field(default_factory=lambda: clock.now().isoformat())
+    # The tool calls that stand in it.
+    calls: set[str] = field(default_factory=set)
 
 
 class FakeLauncher:
@@ -53,6 +55,7 @@ class FakeLauncher:
         self.folders = [{"id": "f-site", "label": "works/site"}, {"id": "f-docs", "label": "works/docs"}]
         self.settings: dict[str, Any] = {"resume": "seen", "new": "folders", "remote_control": True}
         self.runs: dict[str, dict[str, Any]] = {}
+        self.find: list[dict[str, str]] = []
 
     async def call(self, method: str, path: str, body: object = None, *, key: str | None = None) -> httpx2.Response:
         headers = {"Authorization": f"Bearer {key or self.key}"}
@@ -124,7 +127,23 @@ class FakeLauncher:
         }
 
     async def report(self, **other: Any) -> None:
-        assert await self.ok("POST", "report", self.state() | other) == {}
+        answer = await self.ok("POST", "report", self.state() | other)
+        assert set(answer) <= {"find"}
+        self.find = answer.get("find", [])
+
+    async def looks(self) -> None:
+        """What a report was answered with, in the conversations that are open there."""
+        await self.report()
+        found = [
+            wanted | {"session": hashlib.sha256(f"{one.cli}:{one.id}".encode()).hexdigest()}
+            for wanted in self.find
+            for one in self.sessions
+            if one.state == "open" and wanted["call"] in one.calls
+        ]
+        if found:
+            await self.report(found=found)
+            await self.poll()
+            await self.report()
 
     async def poll(self) -> list[dict[str, Any]]:
         answer = await self.ok("POST", "poll", {"protocol": 1, "list": self.mark})

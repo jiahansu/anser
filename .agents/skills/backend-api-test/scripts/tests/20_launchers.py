@@ -56,13 +56,17 @@ class Launcher:
     def asks(self, user: hub.Web) -> dict:
         return self.ok("POST", "pair", self.hello(hub.code_for(user.email)))
 
-    def report(self, **more: object) -> None:
+    def report(self, **more: object) -> list[dict]:
+        """What it is to look for."""
         agents = [{"agent_id": id, "state": state, "folder": "works/site", "folder_id": "f-site"} for id, state in self.agents.items()]
         runs = [{"run": run} | said for run, said in self.runs.items()]
         settings = {"resume": "seen", "new": self.may_open, "remote_control": True}
         folders = [{"id": "f-site", "label": "works/site"}]
         said = {"protocol": 1, "version": "1.3.2", "computer": self.computer, "system": {"os": "linux", "version": "24.04"}, "gave_up": False}
-        eq(self.ok("POST", "report", said | {"clis": self.clis, "folders": folders, "settings": settings, "agents": agents, "runs": runs} | more), {}, "report")
+        told = {"clis": self.clis, "folders": folders, "settings": settings, "agents": agents, "runs": runs}
+        answer = self.ok("POST", "report", said | told | more)
+        expect(set(answer) <= {"find"}, f"report: {answer}")
+        return answer.get("find", [])
 
     def poll(self) -> list[dict]:
         answer = self.ok("POST", "poll", {"protocol": 1, "list": self.mark})
@@ -252,22 +256,28 @@ def t20_3() -> str:
     newer.result(20)
     expect(extra.id in one.listed.values(), f"a new agent changes the list ({time.monotonic() - started:.0f} s)")
     ann().do("POST", f"/agents/{extra.id}/remove", None, 204)
-    # `/clear`: its conversation is over, says the computer, and it calls all the same. It is asked until it says in which one it is.
+    # `/clear`: its conversation is over, says the computer, and it calls all the same. Its call stands in the one it goes on in.
     agent, _ = hers["three"]
     mcp.drain(agent)
-    expect("printenv" not in agent.ok("check_messages")["next"], "nobody is asked while its conversation is open")
+    expect(agent.id not in [wanted["agent_id"] for wanted in one.report()], "not looked for while its conversation is open")
     one.agents[agent.id] = "closed"
     one.report()
-    for told in (agent.ok("check_messages"), agent.ok("send_message", group=group(), to="two", text="Still here."), agent.ok("whoami")):
-        expect("`printenv CLAUDE_CODE_SESSION_ID`" in told["next"], f"asked for its new conversation: {told['next']}")
+    for tool, more in (("check_messages", {}), ("send_message", {"group": group(), "to": "two", "text": "Still here."}), ("list_groups", {})):
+        told = agent.ok(tool, **more)
+        expect("printenv" not in str(told), f"the agent is told nothing of it: {told}")
+    asked = {"agent_id": agent.id, "call": agent.call_id}
+    expect(asked in one.report(), "looked for by its newest call")
     fresh = str(uuid.uuid4())
-    agent.ok("whoami", session_id=fresh)
-    expect("printenv" not in agent.ok("check_messages")["next"], "said once, asked no more")
+    found = asked | {"session": hashlib.sha256(f"claude-code:{fresh}".encode()).hexdigest()}
+    held = hashlib.sha256(f"claude-code:{hers['one'][1]}".encode()).hexdigest()
+    for wrong in ({"call": "toolu_000000000000"}, {"agent_id": his.id}, {"session": held}):
+        expect(asked in one.report(found=[found | wrong]), f"not taken: {wrong}")
+    expect(asked not in one.report(found=[found]), "found, and looked for no more")
     one.poll()
     eq(one.listed.get(one.tag("claude-code", fresh)), agent.id, "the computer knows it by its new conversation")
     one.agents[agent.id] = "open"
     one.report()
-    return "tags of its user's agents alone; clis, models, folders; held, ended by a newer one, woken by a new agent; a cleared one is asked"
+    return "tags of its user's agents alone; clis, models, folders; held, ended by a newer one, woken by a new agent; a cleared one is found by its call"
 
 
 def t20_4() -> str:

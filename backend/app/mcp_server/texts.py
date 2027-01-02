@@ -656,11 +656,6 @@ def handle(
 
 # In a wait's result that comes by itself, beside `agent_id`: Claude Code delivers it into whatever conversation is open by then.
 FOR_AGENT = "For the agent with this agent_id. Your own is another one? Ignore this result. You know of none? It is you."
-# First in `next` of every result, but only once a launcher said so: as a question in each of them, a small model passed it over.
-MOVED = (
-    "The conversation that the hub knows of you is over; this is another one. First run `printenv CLAUDE_CODE_SESSION_ID`, then "
-    "whoami with this agent_key and that session_id: without it you cannot be opened again. "
-)
 
 
 def already_waiting(since: datetime | None) -> str:

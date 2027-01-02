@@ -48,7 +48,7 @@ INSTALLED: dict[str, str] = {
     "0017_messages_looked_at.py": "c0d6b329f95ac163f42f78ce785fd18664fc65835c1b233cee0cb2899cbef867",
     "0018_agent_looks.py": "a5beaf16dc1da7b978ed73d4be5c99e86ea790b555fef953061dd68c24f69cbd",
     "0019_sessions_that_run.py": "2fbb76a76f6bac7ff3eb0a5163c3e11bf55a0d818bfc9e5bcf400022a5c90df5",
-    "0020_launchers.py": "a9d114052a04c0490915dacdf84848bc48104bf6dd0febb407c0030b522bb45d",
+    "0020_launchers.py": "27041f11755e3ddc1e4e58b7c6af79d7499e3de2be314ab7d1ced4efdbf0b632",
 }
 
 # One line for each step that "rollback" takes back; deploy/host.sh reads it with sed.

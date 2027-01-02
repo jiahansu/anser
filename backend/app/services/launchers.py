@@ -8,17 +8,29 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, delete, exists, func, or_, select, update
+from sqlalchemy import ColumnElement, and_, delete, exists, func, literal, or_, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock, ids
 from app.db import advisory_lock
 from app.errors import Code, DomainError
 from app.events import HintType, send_hint
-from app.models import Agent, AgentKind, Launcher, LauncherAgent, LauncherStatus, LaunchRun, RunState, TaskStatus, User, WaitTask
+from app.models import (
+    Agent,
+    AgentCall,
+    AgentKind,
+    Launcher,
+    LauncherAgent,
+    LauncherStatus,
+    RunState,
+    TaskStatus,
+    User,
+    WaitTask,
+)
 from app.services import access, checks, connect_codes, identity, joins, limits, oplog, whereabouts
 from app.services.access import Person
-from app.services.launcher_words import CLIS, MAX_AGENTS, AgentSaid, Hello, State, Told
+from app.services.launcher_words import CLIS, FIND_AT_ONCE, MAX_AGENTS, AgentSaid, Found, Hello, State, Told
 from app.services.oplog import Action
 from app.settings import get_settings
 
@@ -367,26 +379,62 @@ def _agent_is_now(session: AsyncSession, launcher: Launcher, agent: Agent, row: 
 # --- who goes on in another conversation ---
 
 
-async def moved(session: AsyncSession, agent_id: UUID) -> bool:
-    """Of an agent that calls: its computer says that the conversation the hub knows is over, and it has not told since in which
-    one it is. Not while one is being opened for it: its computer says so a moment later."""
-    opening = exists().where(LaunchRun.agent_id == agent_id, LaunchRun.state.in_(OPENING))
-    query = (
-        select(LauncherAgent.agent_id)
-        .join(Launcher, Launcher.id == LauncherAgent.launcher_id)
-        .where(LauncherAgent.agent_id == agent_id, LauncherAgent.state == "closed", ~opening)
-        .where(or_(LauncherAgent.named_at.is_(None), LauncherAgent.named_at < LauncherAgent.told_at))
-        .where(Launcher.status == LauncherStatus.ACTIVE, Launcher.last_call_at > clock.now() - AWAY)
+# Claude Code alone: the others name their conversation with every call (`identity.session_from_meta`), and it never changes.
+_FOUND_BY_CALL = "claude-code"
+
+
+def _there() -> ColumnElement[bool]:
+    return and_(Launcher.status == LauncherStatus.ACTIVE, Launcher.last_call_at > clock.now() - AWAY)
+
+
+def _seen_open(agent_id: ColumnElement[UUID]) -> ColumnElement[bool]:
+    """A launcher sees the conversation that the hub knows."""
+    rows = exists().where(LauncherAgent.agent_id == agent_id, LauncherAgent.state == "open")
+    return rows.where(Launcher.id == LauncherAgent.launcher_id, _there())
+
+
+async def note_call(session: AsyncSession, agent: Agent, call: str) -> None:
+    """It calls, and no launcher sees its conversation open: cleared, or the hub never knew which one it is. Noted only while
+    there is somebody to look for it."""
+    if agent.brand != _FOUND_BY_CALL or agent.approved_at is None:
+        return
+    asks = and_(exists().where(Launcher.user_id == agent.user_id, _there()), ~_seen_open(literal(agent.id)))
+    if not await session.scalar(select(asks)):
+        return
+    new = insert(AgentCall).values(agent_id=agent.id, call=call, called_at=clock.now())
+    await session.execute(
+        new.on_conflict_do_update(
+            index_elements=[AgentCall.agent_id], set_={"call": new.excluded.call, "called_at": new.excluded.called_at}
+        )
     )
-    return await session.scalar(query.limit(1)) is not None
 
 
-async def named(session: AsyncSession, agent_id: UUID) -> None:
-    """It told its session id. The same as before: it is open where the launcher does not see it, and is not asked again."""
-    rows = select(LauncherAgent).where(LauncherAgent.agent_id == agent_id, LauncherAgent.state == "closed")
-    for row in await session.scalars(rows.order_by(LauncherAgent.launcher_id).with_for_update()):
-        row.named_at = clock.now()
-    await session.flush()
+async def searched(session: AsyncSession, launcher: Launcher) -> list[dict[str, str]]:
+    """Whose conversation it is to look for, by the newest call of each."""
+    query = (
+        select(Agent.public_id, AgentCall.call)
+        .join(AgentCall, AgentCall.agent_id == Agent.id)
+        .where(Agent.user_id == launcher.user_id, Agent.brand == _FOUND_BY_CALL, _openable(), ~_seen_open(Agent.id))
+        .order_by(AgentCall.called_at.desc(), Agent.id)
+        .limit(FIND_AT_ONCE)
+    )
+    return [{"agent_id": agent_id, "call": call} for agent_id, call in await session.execute(query)]
+
+
+async def found(session: AsyncSession, launcher: Launcher, said: Found) -> bool:
+    """The agent goes on in that conversation: from now on the hub knows it by that one. For its newest call alone: an older one
+    may stand where it was before. Takes agent locks: in a transaction of its own."""
+    [agent] = await access.own_agents(session, Person(launcher.user_id), [said.agent_id]) or [None]
+    asked = agent and await session.scalar(select(AgentCall.call).where(AgentCall.agent_id == agent.id))
+    if agent is None or asked != said.call or agent.brand != _FOUND_BY_CALL or agent.removed_at is not None:
+        return False
+    try:
+        await identity.move(session, agent, bytes.fromhex(said.session))
+    except DomainError:
+        # Another agent is in that conversation.
+        return False
+    await session.execute(delete(AgentCall).where(AgentCall.agent_id == agent.id))
+    return True
 
 
 # --- who is back ---

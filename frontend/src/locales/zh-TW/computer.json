@@ -66,7 +66,6 @@
       "nameLabel": "電腦名稱",
       "gone": "找不到這台電腦。",
       "unknown": "{names} 還不能從這裡啟動。下次打開時，貼上這一句：",
-      "unknownSay": "請帶著 session_id 呼叫雁書的 whoami。",
       "unknownCopy": "這一句"
     },
     "rules": {

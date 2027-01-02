@@ -1229,7 +1229,7 @@ person and an agent, or in one of two people, exactly one; the last only from a 
 its answers as jsonb in the row), `user_reads` (groups and private chats with agents), `wait_tasks`, `op_logs` (`actor_type
 user|agent|system`, action, group, agent, user, `detail` jsonb from an allow-list), `rate_events`, `ops_status` (what the host says: the row
 `backup_host`), `launchers` (`pending|active|rejected|expired|revoked`; the hash of its key, what it told last as jsonb), `launcher_agents` (what it
-told of each agent of its user), `launch_runs` (an agent to be opened, `resume|start`; one opening row per agent; the tag of its
+told of each agent of its user), `agent_calls` (the newest call of an agent in a conversation that no launcher sees), `launch_runs` (an agent to be opened, `resume|start`; one opening row per agent; the tag of its
 invitation, no code; section 17), `backup_settings` (one row: what administrators set; none: the defaults), `backup_runs` (a copy of the host's journal,
 written by the host alone).
 UUIDv7 keys, `timestamptz`, Alembic only: a published migration is
@@ -1723,7 +1723,7 @@ Without a well-formed key no body is read: 401 `LAUNCHER_UNKNOWN`. An unknown fi
 | `POST pair` | `{protocol, connect_code, computer, system, version}` | `{status, launcher_id, approval_code?, expires_at?}` |
 | `GET pair` | | `{status: pending\|active\|rejected\|expired, launcher_id, account?, ...}`; asked every 3 s, never held. `rejected`, also by a new connect code, and `expired`: the same key may ask again with `POST pair` |
 | `POST poll` | `{protocol, list: mark\|null}` | Held up to 45 s: `{list?, commands}` |
-| `POST report` | What is so now, below | `{}` at once |
+| `POST report` | What is so now, below | `{find?}` at once |
 | `DELETE pair` | | 204: its own key is dead |
 
 - **`poll`** comes back when there is a command or the list has changed, else empty after 45 s; then it is called again at once. A newer one
@@ -1735,17 +1735,21 @@ Without a well-formed key no body is read: 401 `LAUNCHER_UNKNOWN`. An unknown fi
 
 - The session agents of this user that are approved, not removed, and whose session the hub still knows (section 2: `ANSER_KEY_IDLE_DAYS`),
   at most 500, those seen last first. The page names those of the others that are out of a launcher's reach for that reason, and what helps:
-  a call of `whoami` with the session id.
+  any call of theirs while they are open there (`find`, below).
 - `tag` = lower-case hex of HMAC-SHA256(key: the 32 bytes of SHA-256(`lk_...`), which the hub keeps; message: the 32 bytes of
   SHA-256(`<cli>:<session id>`), which it keeps too), `cli` being `claude-code`, `codex` or `antigravity`. So no session id leaves the hub
   or the computer, the sealed one (section 2) is not opened for this, and no two launchers see the same tag. To test with: `lk_` and 43
   times `A`, `claude-code:7c9e6679-7425-40de-944b-e07fc1f90ae7` => `21a87663b20ceec8bac705bb8ce14c694624ef8693e9c9aef5d57ee253140164`.
 - **A conversation is an agent only by its own tag,** never by the process or the terminal it is in: after `/clear` or `/resume` another one
-  goes on there, maybe a private one. The hub's tag moves only when the agent calls with its key and the new session id. Claude Code hands
-  the result of a wait to whatever conversation is open by then, so an agent goes on after `/clear`: the launcher says `closed`, and the
-  key still calls. Then, and only then, `next` of every result asks for `whoami` with the session id, until the agent has told one after
-  that `closed`; the same as before counts too (it is open where the launcher does not look). Not while the launcher is away, nor while a
-  run opens that agent.
+  goes on there, maybe a private one. The hub's tag moves only when the agent calls with its key and the new session id, or is found:
+- **Found by its call.** Claude Code hands the result of a wait to whatever conversation is open by then, so an agent goes on after
+  `/clear`, and its calls name no conversation. But each carries an id (`_meta["claudecode/toolUseId"]`, `toolu_...`) that Claude Code
+  also writes into that conversation. While no launcher of its user sees an agent `open` and one is there, the hub keeps the id of its
+  newest call, and answers `report` with `find: [{agent_id, call}]`, at most 20, until it is found or open. The launcher looks for these
+  ids, and for nothing else, in the Claude Code conversations that are open on its computer, and says `found: [{agent_id, call, session}]`
+  in the next `report`; `session` = lower-case hex of SHA-256(`claude-code:<session id>`). In none of them, or in two: it says nothing.
+  The hub takes it for the newest call of an agent of this user, and not where another agent is in that conversation. No model is asked:
+  one that was cleared is right to be wary of a result that wants it to run commands.
 - **What does not match is not told:** the launcher neither sends nor counts nor writes down sessions that are no agents of this user.
 - **Not in the list is no order.** An agent that is missing there, an answer 404 or an unknown launcher never close anything.
 
@@ -1758,7 +1762,8 @@ Without a well-formed key no body is read: 401 `LAUNCHER_UNKNOWN`. An unknown fi
  folders: [{id, label}], more_folders?: bool,
  settings: {resume: seen|folders|no, new: no|same-folder|folders, remote_control: bool}, gave_up: bool,
  agents: [{agent_id, state, since, folder, folder_id, waits_for, run?}],
- runs: [{run, state: starting|open|closed|failed|unknown, error?, waits_for}]}
+ runs: [{run, state: starting|open|closed|failed|unknown, error?, waits_for}],
+ found?: [{agent_id, call, session}]}
 ```
 
 - `skips_permissions`: whether this CLI would start without asking for permissions, by its user's own default, and if so, whether that was
@@ -1771,13 +1776,15 @@ Without a well-formed key no body is read: 401 `LAUNCHER_UNKNOWN`. An unknown fi
   `default_efforts` are those of the model that is set on the computer. The hub gives out only what stands there.
 - `computer`: as a host name in section 2.
 - **A path is never sent.** `label` and `folder` are its last two names (`works/website`); of a folder right in the home folder the
-  last one alone. `folders`: each allowed folder and those right in it, without hidden ones, links and `node_modules`, at most 200;
+  last one alone, and the home folder itself is `~`. `folders`: each allowed folder and those right in it, without hidden ones, links and
+  `node_modules`, at most 200, and none unless `settings.new` is `folders`;
   `more_folders` says that there are more. The id of a folder is the launcher's own (`0-9 A-Z a-z . _ -`, at most 60), tells nothing of the
   path, and is the same wherever the same folder is named: two folders may be called alike. Before a `start` the launcher looks again
   whether the folder, by its real path, is still allowed.
 - `state` of an agent: `open`; `cut` (open at the last look, or ended within 2 minutes before the launcher's own last sign of life, unless
-  that was stopped or updated; it stays `cut` until the agent is open again); `crashed` (ended without order while it ran); `closed` (ended
-  in order while it ran, whoever ended it: that cannot be told apart); `seen` (was open once, how it ended is not known). A terminal in
+  that was stopped or updated, and never one that a `stop` closed; it stays `cut` until the agent is open again); `crashed` (ended without
+  order while it ran); `closed` (ended in order while it ran, whoever ended it: that cannot be told apart); `seen` (was open once, how it
+  ended is not known; also what was open, until a launcher that has just started has looked). A terminal in
   which another conversation goes on counts as `closed` for this agent, and nothing is told of that other one.
 - `waits_for`: `null`, `trust`, `permission`, `question`, `resume`, `sign_in`, `other`. Never the CLI's own words.
 - `runs`: every run that the hub gave out and has not heard the end of.
@@ -1902,8 +1909,8 @@ and names those that may be on this computer though the hub does not know their 
 ### Tables
 
 `launchers` (owner, hash of the key, `pending|active|revoked`, what it told last, last call), `launcher_agents` (per launcher and agent:
-state, since, folder's label and id, what it waits for, whether its user wants it back, when it told its conversation after that), `launch_runs` (launcher, agent or name and group, who
-pressed, the invitation it belongs to or its own tag, state, error, times). New tables only: a downgrade loses them and nothing else, and
+state, since, folder's label and id, what it waits for, whether its user wants it back), `agent_calls` (per agent, the id of its newest
+call while no launcher sees its conversation open), `launch_runs` (launcher, agent or name and group, who pressed, the invitation it belongs to or its own tag, state, error, times). New tables only: a downgrade loses them and nothing else, and
 each computer has to be let in again. It first withdraws the open requests of section 3 that hang on a run, or that ask for closed agents
 alone: the older release would give `paste` for what a launcher may have opened. What is written into older tables (log actions, kinds of
 system messages) has no constraint there; the older release shows neither or the stored English text. Commands have no table: a run has one

@@ -7,7 +7,6 @@ import shutil
 import time
 from pathlib import Path
 from typing import Any
-from uuid import UUID
 
 import httpx2
 import pytest
@@ -55,37 +54,36 @@ async def test_claude_code_says_in_which_conversation_it_is(
     assert texts.WHOAMI_SESSION not in (await clients.codex(url, http, "s").call("whoami", agent_key=peer.key))["next"]
 
 
-async def test_a_cleared_conversation_first_says_which_one_it_is(
-    world: World, url: str, http: httpx2.AsyncClient, group: Group, agent: TestAgent, peer: TestAgent,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:  # fmt: skip
-    """In every result until it does, whatever it called. When that is: `tests/api/test_launchers.py`."""
-    gone = {agent.id}
+async def test_a_call_of_claude_code_is_noted_by_its_id(
+    world: World, url: str, http: httpx2.AsyncClient, agent: TestAgent, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Of every tool, also of a wait that runs as a task, and with nothing said of it. What becomes of it:
+    `tests/api/test_launchers.py`."""
+    noted: list[str] = []
 
-    async def moved(_: AsyncSession, agent_id: UUID) -> bool:
-        return agent_id in gone
+    async def note(_: AsyncSession, of: Agent, call: str) -> None:
+        assert of.id == agent.id
+        noted.append(call)
 
-    async def named(_: AsyncSession, agent_id: UUID) -> None:
-        gone.discard(agent_id)
-
-    monkeypatch.setattr(launchers, "moved", moved)
-    monkeypatch.setattr(launchers, "named", named)
-    cli, key = clients.claude(url, http), {"agent_key": agent.key}
-    task = await cli.result("tools/call", {"name": "wait_for_messages", "arguments": key})
-    await world.send(peer, group, "are you there?")
-    await asyncio.sleep(0.1)
-    read = told((await cli.poll(task["taskId"]))["result"])
-    assert read.texts == ["are you there?"] and read["next"].startswith(f"{texts.MOVED}Handle these in order.")
-    assert "printenv CLAUDE_CODE_SESSION_ID" in texts.MOVED and "whoami with this agent_key and that session_id" in texts.MOVED
-    sent = await cli.call("send_message", **key, group="Alpha", to="peer", text="yes")
-    assert sent["sent"] is True and sent["next"].startswith(texts.MOVED.strip())
-    assert (await cli.call("check_messages", **key))["next"].startswith(texts.MOVED)
-    # Another agent is told nothing of it, and the key alone is no answer.
-    assert "printenv" not in (await clients.claude(url, http).call("check_messages", agent_key=peer.key))["next"]
-    await cli.call("whoami", **key)
-    assert gone
-    await cli.call("whoami", **key, session_id="0c4b2a50-3f0e-4c2e-9d53-5d1c7a2f6b11")
-    assert "printenv" not in (await cli.call("check_messages", **key))["next"]
+    monkeypatch.setattr(launchers, "note_call", note)
+    key = {"agent_key": agent.key}
+    for number, tool in enumerate(("whoami", "check_messages", "list_groups", "wait_for_messages")):
+        cli = clients.claude(url, http)
+        cli.meta = {"claudecode/toolUseId": f"toolu_01{number}aBcDeFg"}
+        await cli.result("tools/call", {"name": tool, "arguments": key})
+    assert noted == [f"toolu_01{number}aBcDeFg" for number in range(4)]
+    for meta in (
+        {},
+        {"claudecode/toolUseId": "toolu_../../x"},
+        {"claudecode/toolUseId": "toolu_" + "a" * 65},
+        {"claudecode/toolUseId": 7},
+    ):
+        cli.meta = meta
+        await cli.call("check_messages", **key)
+    other = clients.codex(url, http, "s")
+    other.meta |= {"claudecode/toolUseId": "toolu_019aBcDeFg"}
+    await other.call("check_messages", **key)
+    assert len(noted) == 4
 
 
 async def test_a_session_id_alone_is_no_credential(
