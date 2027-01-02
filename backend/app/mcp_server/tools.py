@@ -35,6 +35,7 @@ from app.services import (
     history,
     identity,
     inbox,
+    invite_runs,
     invites,
     joins,
     key_file,
@@ -327,6 +328,8 @@ class Tools:
                 body["people"] = [
                     results.person(one.user, owner=one.is_owner) for one in await group_people.of_group(session, view.group)
                 ]
+            if closed := await _closed(session, caller, [one.agent for one in found]):
+                body["note"] = closed
             return results.with_members(body, found, caller)
 
         return await self._act(credentials(ctx.request_context, agent_key), last_seen, work)
@@ -948,6 +951,12 @@ async def _announcement(session: AsyncSession, caller: Caller, group_id: UUID) -
     return found.for_agent(standing=caller.standing) if found else None
 
 
+async def _closed(session: AsyncSession, caller: Caller, among: Sequence[Agent]) -> str | None:
+    """Of these, its user's that a launcher can open again beside it, and how to ask for that."""
+    found = await invite_runs.closed_beside(session, await session.get_one(Agent, caller.agent_id), among)
+    return texts.closed_here([one.public_id for one in found[:_MAX_NAMES]]) if found else None
+
+
 async def _sent(session: AsyncSession, caller: Caller, sent: Sent) -> Body:
     message: Message = sent.message
     if sent.out:
@@ -963,15 +972,20 @@ async def _sent(session: AsyncSession, caller: Caller, sent: Sent) -> Body:
     elif not (message.to_agent_id or message.to_user_id):
         body["agents_reached"] = sent.recipients
     notes = []
+    again = None
     if message.to_user_id is None:
         away = {"offline": sent.offline, "not_listening": sent.not_listening}
         body |= {state: len(names) if closed else names[:_MAX_NAMES] for state, names in away.items() if names}
         if sent.offline or sent.not_listening:
             notes.append(texts.LATER)
+        if sent.offline and message.to_agent_id and not closed:
+            again = await _closed(session, caller, [target])
     elif message.group_id:
         notes.append(texts.IN_GROUP_TO_PERSON)
     if sent.duplicate:
         notes = [texts.REPEAT]
+    if again:
+        notes.append(again)
     if notes:
         body["note"] = " ".join(notes)
     if sent.paused_group:

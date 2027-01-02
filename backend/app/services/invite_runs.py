@@ -18,6 +18,7 @@ from app.errors import Code, DomainError
 from app.models import (
     Agent,
     AgentInvite,
+    AgentKind,
     Group,
     InviteRequest,
     InviteStatus,
@@ -149,6 +150,22 @@ async def closed_ones(session: AsyncSession, agent: Agent, refs: Collection[str]
         if known[0] not in found:
             found.append(known[0])
     return launcher, found
+
+
+async def closed_beside(session: AsyncSession, agent: Agent, among: Collection[Agent]) -> list[Agent]:
+    """Of these, which it shares a group with, those that `closed_ones` would take: for a hint where it finds one offline."""
+    mine = [one for one in among if one.user_id == agent.user_id and presence.of(one) == Presence.OFFLINE and not one.removed_at]
+    if not mine or agent.kind != AgentKind.SESSION or (there := await computer_of(session, agent)) is None:
+        return []
+    launcher, _ = there
+    told = launchers.told(launcher)
+    seen = select(LauncherAgent.agent_id).where(
+        LauncherAgent.launcher_id == launcher.id,
+        LauncherAgent.agent_id.in_([one.id for one in mine]),
+        LauncherAgent.state != "open",
+    )
+    known = set(await session.scalars(seen))
+    return [one for one in mine if one.id in known and not told.barred(one.brand)]
 
 
 def _ask_your_user(what: str) -> DomainError:

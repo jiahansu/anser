@@ -7,8 +7,8 @@ import pytest
 
 from app import launcher_routes
 from app.errors import Code, DomainError
-from app.models import RunState
-from app.services import invites, members
+from app.models import Agent, RunState
+from app.services import invite_runs, invites, members
 from app.services.identity import Credentials
 from app.services.launcher_words import Cli, understood
 from tests.api.launcher import CLAUDE, OPUS, Desk, as_agent, run_of, waits
@@ -254,6 +254,28 @@ async def test_which_closed_ones(desk: Desk, api: TestAgent) -> None:
     desk.launcher.sessions[0].state = "closed"
     await desk.launcher.report()
     assert "Ask your user" in await refused("web")
+
+
+async def test_who_finds_a_closed_one_learns_how_it_opens_again(desk: Desk, api: TestAgent) -> None:
+    """Only what it may ask for: of its own user, on the computer where it is open, and while that computer is there."""
+    world, one, (_, docs, web) = desk.world, desk.launcher, desk.agents
+    others = await world.agent(await world.user("bob"), desk.group, name="others", session_id="s-others")
+    await world.go_offline(others)
+
+    async def found(by: TestAgent = api) -> list[str]:
+        async with world.db.transaction() as session:
+            among = [await session.get_one(Agent, each.id) for each in (api, docs, web, others)]
+            return [each.name for each in await invite_runs.closed_beside(session, await session.get_one(Agent, by.id), among)]
+
+    assert await found() == ["docs", "web"] and await found(docs) == [] and await found(others) == []
+    await waits(world, docs)
+    assert await found() == ["web"]
+    one.sessions[2].state = "open"
+    await one.report()
+    assert await found() == []
+    one.sessions[2].state = "closed"
+    await one.report(settings={"resume": "no", "new": "no", "remote_control": True})
+    assert await found() == []
 
 
 async def test_a_press_while_the_computer_is_off(desk: Desk, api: TestAgent, fake_clock: FakeClock) -> None:

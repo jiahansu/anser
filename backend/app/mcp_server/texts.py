@@ -10,6 +10,7 @@ The wording is that of the trials with real CLIs (doc/cli_trials.md): what those
 needed.
 """
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Literal
 
@@ -552,6 +553,14 @@ def paused_now(*, public: bool) -> str:
 REPEAT = "The same message was sent before: nothing was sent again."
 # One note for `offline` and `not_listening`: the difference stands in group_info.
 LATER = "Offline or not listening: they get it later."
+
+
+def closed_here(ids: Sequence[str]) -> str:
+    """Said where an agent meets one of its user's that a launcher can open again: by itself it does not look for the tool."""
+    listed = ", ".join(f'"{one}"' for one in ids)
+    return f"Closed on this computer. Your user wants one open again? invite_agents(closed_agents=[{listed}])."
+
+
 IN_GROUP_TO_PERSON = "All who read the group see it on the web page; no agent gets it."
 
 # --- standing agents (section 2): what a run reads with its one conversation ---

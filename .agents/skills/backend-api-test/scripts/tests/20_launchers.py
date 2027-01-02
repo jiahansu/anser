@@ -403,6 +403,9 @@ def t20_7() -> str:
     one.report()
     mcp.drain(asker)
     asker.refused("INVALID_TARGET", "invite_agents", group=group(), reason="to go on", closed_agents=["nobody"])
+    how = f'invite_agents(closed_agents=["{other.id}"])'
+    for told_how in (asker.ok("group_info", group=group()), asker.ok("send_message", group=group(), to="two", text="How far are you?")):
+        expect(how in told_how["note"], f"who meets it reads how it opens again: {told_how['note']}")
     card = wants(asker, closed_agents=["two"])
     eq([(c["agent"]["id"], c["run"]["state"]) for c in card["closed"]], [(other.id, "proposed")], "the card names it")
     other.ok("leave_group", group=group())

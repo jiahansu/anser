@@ -1872,7 +1872,8 @@ One row per agent to be opened. At most one open run per agent over all computer
 - **An agent that is closed** (`closed_agents`): an agent asks for others of its own user that are offline and were seen on the computer
   where it is open itself; only those that share a group with it, by id or by the name there. The same card, press and limits; after it a
   `resume`. Back, it is put into the group of the one that asked, if it is not in it, and that one is told (`invites_ended`, `opened`). No
-  launcher there, or not such an agent: refused, with the word to ask its user.
+  launcher there, or not such an agent: refused, with the word to ask its user. Where an agent meets one that it may ask for
+  (`group_info`; `send_message` to it alone), `note` says how.
 - Public agents and those without a session ask for none of this (`USE_WEB_UI`).
 
 ### Who sees it
