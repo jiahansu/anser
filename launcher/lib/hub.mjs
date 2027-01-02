@@ -19,7 +19,6 @@ export class Refused extends Error {
 
 /** @param {string} text @returns {string} the address without a slash at its end; only https, but for a hub on this very computer */
 export function address(text) {
-  if (!URL.canParse(text.trim())) throw new Error(t('hub.https'))
   const url = new URL(text.trim())
   const here = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && here)) throw new Error(t('hub.https'))

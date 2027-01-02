@@ -26,7 +26,7 @@ test('at work with what only a shell exports: where its files lie, and whom to t
   const env = { ANSER_LAUNCHER_HOME: '', XDG_CONFIG_HOME: join(world.folder, '.cfg'), NODE_EXTRA_CA_CERTS: '/etc/co.pem', HTTPS_PROXY: 'http://u:p%1@proxy:1' }
   const setup = command(world, ['setup', world.hub.address, '--yes'], 'cc_right\n', env)
   assert.equal(await setup.done, 0, setup.out())
-  assert.match(setup.out(), /Runs, and starts with this host\./)
+  assert.match(setup.out(), /starts when you sign in/)
   const text = readFileSync(unit, 'utf8')
   for (const line of [`"ANSER_LAUNCHER_HOME=${world.folder}/.cfg/anser-launcher"`, '"NODE_EXTRA_CA_CERTS=/etc/co.pem"', '"HTTPS_PROXY=http://u:p%%1@proxy:1"']) assert.ok(text.includes(`Environment=${line}`), line)
   assert.ok(existsSync(link) && world.hub.report)
@@ -108,27 +108,6 @@ test('the end at the sign-out is told', options, async (t) => {
   const fine = command(world, ['doctor'])
   await fine.done
   assert.doesNotMatch(fine.out(), /sign out/)
-  const runs = command(world, ['status'])
-  await runs.done
-  assert.match(runs.out(), /Runs, and starts with this host\./)
-  await command(world, ['stop']).done
-  const stopped = command(world, ['status'])
-  await stopped.done
-  assert.match(stopped.out(), /Does not run, and starts when this host starts again\./)
-})
-
-test('only Enter at each question of a later setup: nothing runs without a sign-in that did not before', options, async (t) => {
-  const { world, bin } = await managed(t)
-  await command(world, ['autostart', 'on']).done
-  const at = typed(world, ['setup', world.hub.address])
-  await at.sees(/Enter key for 1/)
-  at.type('2')
-  await at.sees(/whenever you sign in/)
-  at.type('')
-  await at.sees(/nobody is signed in.*means n\]/)
-  at.type('')
-  await at.sees(/exit 0/)
-  assert.ok(!existsSync(join(bin, 'lingers')))
 })
 
 test('removed also where the manager cannot be reached', options, async (t) => {

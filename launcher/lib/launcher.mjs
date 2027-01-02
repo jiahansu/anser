@@ -14,7 +14,6 @@ import { Untold } from './windows.mjs'
 
 /**
  * @typedef {import('./judge.mjs').Known} Known
- * @typedef {Omit<Known, 'cwd'> & {folders: string[]}} Kept its conversation lies here, and belongs into one of these
  * @typedef {import('./judge.mjs').Tagged} Tagged
  * @typedef {import('./claude-code.mjs').ClaudeCode | import('./antigravity.mjs').Antigravity} Cli
  * @typedef {import('./claude-code.mjs').Session} Session
@@ -81,6 +80,8 @@ class Failed extends Error {
   }
 }
 
+const trace = (/** @type {string} */ what) => { if (process.argv.includes('--log')) console.error(`${new Date().toISOString()} TRACE ${what}`) }
+
 export class Launcher {
   #wake = new AbortController()
   #nap = new AbortController()
@@ -108,15 +109,6 @@ export class Launcher {
   #offers = new Map()
   /** @type {Promise<void> | null} */
   #learning = null
-  /** The conversations that lie here, by their tags. @type {Map<string, {ids: string[], key: string, all: Map<string, string>}>} */
-  #tags = new Map()
-  /** @type {Set<string>} */
-  #said = new Set()
-  /** Agents that are not open and cannot be opened as it is now, and why. Those that were never seen open here stand only here.
-   * @type {Record<string, {cli: string, cwd: string | null, since: number, why: string}>} */
-  #lacking = {}
-  /** CLIs of which one could be open unseen: nothing of theirs is brought back. @type {Set<string>} */
-  #blind = new Set()
 
   /**
    * @param {{home: import('./home.mjs').Home, hub: import('./hub.mjs').Hub, clis: Cli[], others?: import('./other-cli.mjs').OtherCli[],
@@ -160,7 +152,9 @@ export class Launcher {
     }
     until.addEventListener('abort', stop, { once: true })
     if (until.aborted) stop()
+    trace('work')
     await this.#pickUp()
+    trace('picked up')
     const others = [this.#looks(end.signal, stop), this.#reports(end.signal)]
     try {
       await this.#polls(end.signal)
@@ -182,12 +176,6 @@ export class Launcher {
     await this.hub.report(await this.state()).catch(() => {})
   }
 
-  /** @param {string} line */
-  #sayOnce(line) {
-    if (!this.#said.has(line)) this.log(line)
-    this.#said.add(line)
-  }
-
   /** A full disk is no reason to fall over; said once. @param {string} name @param {unknown} value @returns {boolean} it is written down */
   #note(name, value) {
     try {
@@ -198,16 +186,6 @@ export class Launcher {
       const word = /** @type {NodeJS.ErrnoException} */ (error).code ?? 'unknown'
       if (word !== this.#unwritten) this.log(`not written: ${/** @type {Error} */ (error).message}`)
       this.#unwritten = word
-      return false
-    }
-  }
-
-  /** On Windows nobody can take away what somebody reads at this moment. @param {string} name @returns {boolean} it is not there any more */
-  #strike(name) {
-    try {
-      rmSync(this.home.path(name), { force: true })
-      return true
-    } catch {
       return false
     }
   }
@@ -226,27 +204,15 @@ export class Launcher {
     const key = this.hub.key
     /** @type {Map<string, unknown>} */
     const dark = new Map()
+    trace('look')
     for (const cli of this.clis) {
+      trace(`sessions of ${cli.cli}`)
       try {
         for (const one of await cli.sessions()) sessions.push({ ...one, cli: cli.cli, tag: tagOf(key, cli.cli, one.id) })
       } catch (error) {
         dark.set(cli.cli, error)
       }
     }
-    const blind = new Set()
-    for (const cli of this.clis) if (cli.resumes && (await cli.hides().catch(() => true))) blind.add(cli.cli)
-    this.#blind = blind
-    // A list may come while it asks. From here on nothing is waited for: what is noted belongs to the list that it is noted with.
-    /** @type {Record<string, Kept>} */
-    let kept
-    let list
-    let there
-    do {
-      list = this.list
-      kept = {}
-      for (const cli of this.clis) if (!dark.has(cli.cli)) Object.assign(kept, await this.#kept(cli).catch((error) => this.#sayOnce(`conversations: ${error.message}`)))
-      there = await this.folders.there([...Object.values(this.agents).flatMap(({ state, cwd }) => (state === 'open' ? [] : cwd)), ...Object.values(kept).flatMap(({ folders }) => folders)])
-    } while (list !== this.list)
     const now = Date.now()
     /** @type {Record<string, Known>} */
     const after = {}
@@ -265,64 +231,22 @@ export class Launcher {
       }))
       this.#looked.add(name)
     }
-    const lacking = Object.fromEntries(Object.entries(this.#lacking).filter(([id, one]) => dark.has(one.cli) && !after[id]))
-    for (const [id, { folders, ...one }] of Object.entries(kept)) {
-      if (after[id]) continue
-      // Never guessed: of those that it could be, the one that is there.
-      const left = folders.filter((path) => there.get(path) !== false)
-      const cwd = (folders.length === 1 ? folders : left.length === 1 ? left : [])[0] ?? null
-      const why = this.#whyNever(one.cli) ?? (left.length === 1 ? null : folders.length && !left.length ? 'FOLDER_GONE' : 'FOLDER_UNKNOWN')
-      if (why || !cwd) lacking[id] = { cli: one.cli, cwd, since: one.since, why: why ?? 'FOLDER_UNKNOWN' }
-      else after[id] = { ...one, cwd }
-    }
-    for (const [id, one] of Object.entries(after)) {
-      const why = one.state !== 'open' && (this.#whyNot(one) ?? (there.get(one.cwd) === false ? 'FOLDER_GONE' : null))
-      if (why) lacking[id] = { cli: one.cli, cwd: one.cwd, since: one.since, why }
-    }
-    this.#lacking = lacking
     if (JSON.stringify(after) !== JSON.stringify(this.agents)) this.#note('seen.json', after)
     this.agents = after
     this.#sessions = sessions.filter((one) => one.process === 'alive')
     this.last = now
-    this.#note('last.json', { at: now, mark: this.list.mark ?? undefined, ...(this.#blind.size && { blind: [...this.#blind] }), lacking })
+    this.#note('last.json', { at: now, mark: this.list.mark ?? undefined })
     if (!dark.size) rmSync(this.home.path('stopped.json'), { force: true })
     // macOS asks its user once whether a program may read Documents and the like: now, while they sit here, and not after a reboot.
     const unread = Object.values(after).filter(({ state, cwd }) => state === 'open' && !this.#read.has(cwd)).map(({ cwd }) => cwd)
     for (const cwd of unread) this.#read.add(cwd)
     this.folders.meet(unread)
+    trace('sessions known')
     await this.#lookAtRuns()
+    trace('looked')
     this.#tell()
     this.#learning ??= this.#learn().catch((error) => this.log(`offers: ${error.message}`)).finally(() => (this.#learning = null))
     if (dark.size) throw new Error([...dark].map(([cli, error]) => `${cli}: ${/** @type {Error} */ (error).message}`).join('; '))
-  }
-
-  /** Agents that nobody has seen open here, and whose conversation lies here all the same: closed before the launcher came. Other conversations are
-   * neither told nor noted. @param {Cli} cli @returns {Promise<Record<string, Kept>>} */
-  async #kept(cli) {
-    /** @type {Record<string, Kept>} */
-    const all = {}
-    const missing = this.list.agents.filter((one) => one.cli === cli.cli && !this.agents[one.agent_id])
-    if (!missing.length) return all
-    const ids = cli.kept()
-    const { key } = this.hub
-    let of = this.#tags.get(cli.cli)
-    if (of?.ids !== ids || of.key !== key) this.#tags.set(cli.cli, (of = { ids, key, all: new Map(ids.map((id) => [tagOf(key, cli.cli, id), id])) }))
-    const found = missing.flatMap((one) => (of.all.has(one.tag) ? [{ ...one, session: /** @type {string} */ (of.all.get(one.tag)) }] : []))
-    for (const { agent_id, session } of found) {
-      const lies = await cli.lies(session)
-      if (lies) all[agent_id] = { cli: cli.cli, session, folders: lies.folders, state: 'seen', since: Math.round(lies.at) }
-    }
-    return all
-  }
-
-  /** Whether one of this CLI is open is not known, so none is opened. @param {string} name */
-  #whyNever(name) {
-    return this.clis.find((one) => one.cli === name)?.resumes === false ? 'NOT_SUPPORTED' : this.#blind.has(name) ? 'OLD_SERVICE' : null
-  }
-
-  /** What would be in the way of a press, as far as it is known before. @param {Known} one */
-  #whyNot({ cli, session }) {
-    return this.#whyNever(cli) ?? (this.clis.find((one) => one.cli === cli)?.hasConversation(session) === false ? 'CONVERSATION_GONE' : null)
   }
 
   /** Which models there are. Only after a look: such a call of the CLI clears away what a reboot has left behind. Again with another version, and
@@ -486,7 +410,9 @@ export class Launcher {
     try {
       const real = realpathSync(cli.program)
       const key = `${real} ${statSync(real).mtimeMs}`
+      trace(`version of ${cli.cli}?`)
       const known = this.#versions.get(key) ?? (await cli.version())
+      trace(`version of ${cli.cli}: ${known}`)
       if (known) this.#versions.set(key, known)
       return known ?? ''
     } catch {
@@ -522,20 +448,17 @@ export class Launcher {
       settings: { resume: settings.resume, new: settings.new, remote_control: settings.remote_control },
       gave_up: this.gaveUp,
       agents: this.list.agents.flatMap(({ agent_id }) => {
-        const lack = this.#lacking[agent_id]
-        /** @type {Omit<Known, 'cwd' | 'session'> & {cwd: string | null, session?: string} | null} */
-        const one = this.agents[agent_id] ?? (lack ? { ...lack, state: 'seen' } : null)
+        const one = this.agents[agent_id]
         if (!one) return []
         const run = one.state === 'open' && runs.find((each) => each.agent_id === agent_id && each.state === 'open' && (each.worker ?? each.pid) === one.pid)
         const since = new Date(one.since).toISOString()
-        const { id: folder_id, label: folder } = one.cwd === null ? { id: null, label: null } : this.folders.one(one.cwd)
+        const { id: folder_id, label: folder } = this.folders.one(one.cwd)
         // What was open before the launcher came is not known to be so before the first look.
         const state = one.state === 'open' && !this.#looked.has(one.cli) ? 'seen' : one.state
         const moved = state === 'closed' && one.cleared ? { cleared: true } : state === 'open' && one.returned ? { returned: true } : null
         return [{
           agent_id, state, since, folder, folder_id, waits_for: one.waits_for ?? (run ? run.waits_for : null) ?? null, ...(run && { run: run.run }),
-          ...(moved && one.session && { ...moved, tag: tagOf(this.hub.key, one.cli, one.session) }),
-          ...(state !== 'open' && lack && { why: lack.why })
+          ...(moved && { ...moved, tag: tagOf(this.hub.key, one.cli, one.session) })
         }]
       }),
       runs: runs
@@ -555,10 +478,13 @@ export class Launcher {
       }
       this.#dirty = false
       try {
+        trace('state?')
         const state = await this.state()
+        trace('state made')
         const text = JSON.stringify(state)
         if (text === this.#sent) continue
         await this.hub.report(state)
+        trace('reported')
         this.#sent = text
         trouble = ''
         patience.over()
@@ -583,13 +509,14 @@ export class Launcher {
   async #polls(end) {
     const patience = new Patience(this.times.chance, this.times.pace)
     let trouble = ''
-    let heard = false
     let nothing = 0
     while (!end.aborted) {
       let answer
       const asked = Date.now()
       try {
+        trace('poll')
         answer = await this.hub.poll(this.list.mark)
+        trace('polled')
       } catch (error) {
         if (end.aborted) return
         if (!(error instanceof Refused)) throw error
@@ -605,11 +532,10 @@ export class Launcher {
       const now = Date.now()
       // What was given out before the computer slept is as old as the question.
       const came = now - asked > SLEPT_MS ? asked : now
-      // Also what a launcher before this one has noted.
-      if (trouble || !heard) heard = this.#strike('trouble.json')
       if (trouble) {
         // Maybe another hub than before, from a backup: it is told everything again, and at once.
         trouble = ''
+        rmSync(this.home.path('trouble.json'), { force: true })
         this.#nap.abort()
         this.#nap = new AbortController()
         this.#tell(true)
@@ -863,15 +789,11 @@ export class Launcher {
     if (settings.resume === 'no') throw new Failed('NOT_ALLOWED_HERE')
     await this.look().catch(() => {})
     const agent = this.agents[run.agent_id ?? '']
-    const listed = this.list.agents.some((one) => one.agent_id === run.agent_id)
-    const why = this.#lacking[run.agent_id ?? '']?.why
-    if (!agent && listed && why) throw new Failed(why === 'OLD_SERVICE' ? 'CANNOT_TELL' : why)
-    if (!agent || !listed) throw new Failed('NOT_SEEN_HERE')
+    if (!agent || !this.list.agents.some((one) => one.agent_id === run.agent_id)) throw new Failed('NOT_SEEN_HERE')
     const cli = await this.#mayOpen(agent.cli, agent.cwd, settings)
     if (!cli.resumes) throw new Failed('NOT_SUPPORTED')
     if (settings.resume === 'folders' && !(await this.folders.reaches(settings.folders, agent.cwd))) throw new Failed('FOLDER_NOT_ALLOWED')
     if (!cli.hasConversation(agent.session)) throw new Failed('CONVERSATION_GONE')
-    if (this.#blind.has(cli.cli)) throw new Failed('CANNOT_TELL', 'an older background service of it may have it open')
     if (cli.skipsPermissions(agent.cwd) && settings.clis[cli.cli]?.skipped_permissions !== 'allowed') throw new Failed('SKIPS_PERMISSIONS')
     let holder = 'nobody knows by whom'
     const held = await lock(this.#lockOf(agent.cli, agent.session), async (one) => {

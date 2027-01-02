@@ -5,18 +5,16 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSyn
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, relative } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import { Antigravity } from '../../lib/antigravity.mjs'
 import { ClaudeCode } from '../../lib/claude-code.mjs'
 import { Environment } from '../../lib/environment.mjs'
-import { readJson } from '../../lib/files.mjs'
 import { find } from '../../lib/find.mjs'
 import { Home } from '../../lib/home.mjs'
 import { Hub } from '../../lib/hub.mjs'
 import { makeKey } from '../../lib/key.mjs'
 import { Launcher } from '../../lib/launcher.mjs'
 import { own, placeOf } from '../../lib/place.mjs'
-import { isThere } from '../../lib/processes.mjs'
 import { Tmux } from '../../lib/tmux.mjs'
 import { PlayedHub } from './hub.mjs'
 
@@ -109,35 +107,6 @@ export class World {
     world.home.keepKey(makeKey())
     world.set({ clis: { 'claude-code': { program: world.program } } })
     return world
-  }
-
-  /** What runs on the played computer, as far as it is asked. @type {() => Promise<[number, string[]][]>} */
-  running = async () => []
-
-  /** A conversation that was closed before anybody looked. @param {string} name of its folder @param {string} [session] */
-  closed(name, session = randomUUID()) {
-    const cwd = this.project(name)
-    const folder = join(this.claudeHome, 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'))
-    mkdirSync(folder, { recursive: true })
-    writeFileSync(join(folder, `${session}.jsonl`), '{}\n')
-    const file = join(this.claudeHome, '.claude.json')
-    const { projects = {} } = readJson(file, {})
-    writeFileSync(file, JSON.stringify({ projects: { ...projects, [cwd.replaceAll('\\', '/')]: {} } }))
-    return { session, cwd, file: join(folder, `${session}.jsonl`) }
-  }
-
-  /** The same of Antigravity. @param {string} name @param {string[]} [folders] in its list
-   * @param {boolean} [busy] another one of it writes there, and has not put it into the one file yet */
-  async agyClosed(name, folders, busy = false) {
-    const [cwd, session] = [this.project(name), randomUUID()]
-    mkdirSync(join(this.agyHome, 'conversations'), { recursive: true })
-    writeFileSync(join(this.agyHome, 'conversations', `${session}.db`), 'its messages')
-    const { DatabaseSync } = await import('node:sqlite')
-    const list = new DatabaseSync(join(this.agyHome, 'conversation_summaries.db'))
-    list.exec("PRAGMA journal_mode = WAL; CREATE TABLE IF NOT EXISTS conversation_summaries (conversation_id TEXT PRIMARY KEY, title TEXT, workspace_uris TEXT NOT NULL)")
-    list.prepare('INSERT INTO conversation_summaries VALUES (?, ?, ?)').run(session, 'a title', JSON.stringify((folders ?? [cwd]).map((one) => pathToFileURL(one).href)))
-    if (!busy) list.close()
-    return { session, cwd, list }
   }
 
   /** A folder for the PATH with `claude` in it: the played one, and never the one of this computer. */
@@ -292,13 +261,6 @@ export class World {
     writeFileSync(join(this.folder, '.gemini', 'config', 'mcp_config.json'), JSON.stringify({ mcpServers: { other: { command: 'x' }, anser: { serverUrl: `${hub}/mcp?wait=840` } } }))
   }
 
-  /** A process that goes on with it there. @param {string} session @param {string} cwd */
-  agyHolds(session, cwd) {
-    const child = spawn(process.execPath, [this.agy, '--conversation', session], { cwd, stdio: 'ignore' })
-    this.#children.add(child)
-    return child.pid
-  }
-
   /** Those of Antigravity. */
   agyOpened() {
     const file = join(this.agyHome, 'calls.jsonl')
@@ -318,7 +280,7 @@ export class World {
     const launcher = new Launcher({
       home,
       hub: new Hub(home.hub, home.key(), end.signal),
-      clis: [new ClaudeCode({ program: this.program, home: this.claudeHome, env }), ...(this.agy ? [new Antigravity({ program: this.agy, home: join(this.folder, '.gemini'), env, running: this.running })] : [])],
+      clis: [new ClaudeCode({ program: this.program, home: this.claudeHome, env }), ...(this.agy ? [new Antigravity({ program: this.agy, home: join(this.folder, '.gemini'), env })] : [])],
       place: this.place(program, home),
       environment: new Environment({ settings: () => this.env(), shell: this.shell ?? null }),
       version: '1.0.0',
@@ -369,17 +331,26 @@ export class World {
 
   #told() {
     const now = Date.now()
+    const files = existsSync(this.home.folder) ? readdirSync(this.home.folder) : []
+    const shown = files.filter((name) => /^(launcher\.log|running\.lock|(last|starts|seen|runs|trouble|shell|stopped|revoked)\.json)/.test(name)).map((name) => {
+      try {
+        return `--- ${name}\n${readFileSync(join(this.home.folder, name), 'utf8').slice(-6000)}`
+      } catch (error) {
+        return `--- ${name}: ${error.code}`
+      }
+    })
+    let lives = 'no lock'
+    try {
+      const { pid } = JSON.parse(readFileSync(this.home.path('running.lock'), 'utf8'))
+      lives = `${pid} is there: ${process.kill(pid, 0)}`
+    } catch (error) {
+      lives = String(error)
+    }
+    console.error(['=== TOLD', new Date(now).toISOString(), `files ${files.join(' ')}`, `launcher: ${lives}`, ...shown, '--- ended by this test program', .../** @type {any} */ (globalThis).killed?.slice(-40) ?? [], '--- asked of the hub', ...this.hub.asked.slice(-40), '=== END'].join('\n'))
     const ago = (/** @type {number | undefined} */ at) => (at ? `${((now - at) / 1000).toFixed(1)}s` : 'not over')
     const held = own && existsSync(this.home.terminals) ? readdirSync(this.home.terminals) : []
     return [
       '', ...this.#launchers.flatMap(({ launcher, log }) => [`runs ${JSON.stringify(launcher.runs)}`, `log ${JSON.stringify(log.slice(-10))}`]), `agents ${JSON.stringify([this.hub, ...this.#others.map(({ hub }) => hub)].map((hub) => hub.report?.agents.map((one) => `${one.agent_id} ${one.state}`)))}`, `sessions ${JSON.stringify(this.sessions().map(({ pid, sessionId, startedAt }) => [pid, sessionId.slice(0, 4), ago(startedAt)]))}`, `terminals ${held}`,
-      // Of those that run by themselves: all that they leave behind.
-      ...[this.home, ...this.#others.map(({ home }) => home)].flatMap((home) => ['launcher.log', 'running.lock', 'starts.json', 'last.json', 'shell.json', 'trouble.json'].flatMap((name) => {
-        if (!existsSync(home.path(name))) return []
-        const text = readFileSync(home.path(name), 'utf8').trim()
-        const pid = name === 'running.lock' && JSON.parse(text).pid
-        return `${name} ${text.replace(/\s*\n\s*/g, ' | ').slice(-3000)}${pid ? `: ${isThere(pid) ? 'is there' : 'is gone'}` : ''}`
-      })),
       `steps ago ${[...this.#steps.filter((one) => !one[2]), ...this.#steps.slice(-15)].map(([what, from, to, how]) => `${what} ${ago(from)}-${ago(to)} ${how ?? ''}`).join(', ')}`
     ].join('\n')
   }

@@ -24,6 +24,36 @@ function terminals() {
   return [from('node-pty'), from('@xterm/headless')]
 }
 
+/** For a while: whom does a late end hit? node-pty ends the number of its program some seconds after it is gone. @type {string[]} */
+export const killed = []
+const late = { all: 0, hit: 0 }
+if (process.platform === 'win32') {
+  const real = process.kill.bind(process)
+  process.kill = (pid, signal) => {
+    if (signal === 0) return real(pid, 0)
+    const pty = /windowsPtyAgent/.test(new Error().stack ?? '')
+    let who = ''
+    if (pty) {
+      late.all += 1
+      let there = false
+      try { there = real(pid, 0) } catch {}
+      if (there) {
+        late.hit += 1
+        // Asked at once it would hold up the played hub, which lives here too.
+        if (process.env.LATE_QUIET) who = 'somebody'
+        else try {
+          const ask = `foreach ($p in ([wmisearcher]'select CreationDate, CommandLine from Win32_Process where ProcessId = ${pid}').Get()) { [Console]::Out.WriteLine("$($p.CreationDate) $($p.CommandLine)") }`
+          who = execFileSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', ask], { encoding: 'utf8', timeout: 20_000 }).trim().slice(0, 400)
+        } catch (error) { who = `? ${error}`.slice(0, 200) }
+      }
+    }
+    killed.push(`${new Date().toISOString()} ${pid} ${signal ?? 'SIGTERM'} ${pty ? `by node-pty, ${who ? `HITS ${who}` : 'nobody there'}` : 'by a test'}`)
+    return real(pid, signal)
+  }
+  process.on('exit', () => { if (late.all) console.error(`LATE ENDS ${late.all}, hit somebody ${late.hit}\n${killed.filter((one) => one.includes('HITS')).join('\n')}`) })
+}
+/** @type {any} */ (globalThis).killed = killed
+
 const [{ spawn }, headless] = tmux ? [/** @type {any} */ ({}), /** @type {any} */ ({})] : terminals()
 const KEYS = { 'C-b': '\x02', 'C-c': '\x03', 'C-d': '\x04', BSpace: '\x7f' }
 
@@ -43,8 +73,6 @@ const sees = (screen) => (/** @type {RegExp} */ what) => until(() => what.test(s
 function inOwn(world, args, env) {
   const size = { cols: 300, rows: 100 }
   const terminal = spawn(process.execPath, [PROGRAM, ...args], { ...size, name: 'xterm-256color', cwd: world.folder, env })
-  // As lib/holder.mjs: else it ends what has this number 5 s after its end, and that may be a launcher of the next test.
-  if (terminal._agent) terminal._agent._getConsoleProcessList = async () => []
   const shown = new headless.Terminal({ ...size, allowProposedApi: true })
   let [over, left] = [false, '']
   terminal.onData((/** @type {string} */ text) => shown.write(text))
