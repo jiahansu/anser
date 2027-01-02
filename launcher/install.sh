@@ -40,7 +40,7 @@ get() { # <address> <to>; a hub gives them itself, GitHub sends on to where they
   case $1 in "$(github)"/*) sent=yes hops=5 ;; *) sent='' hops=0 ;; esac
   if command -v curl > /dev/null; then curl -fsS ${sent:+-L} --proto "=${1%%:*}" --tlsv1.2 -A anser-launcher -o "$2" "$1"
   elif command -v wget > /dev/null; then wget -q --max-redirect="$hops" -U anser-launcher -O "$2" "$1"
-  else die "Neither curl nor wget is here. Install one of them first." "這台電腦沒有 curl，也沒有 wget。請先安裝其中一個。" "这台电脑没有 curl，也没有 wget。请先安装其中一个。"; fi
+  else die "Neither curl nor wget is here. Install one of them first." "這台主機沒有 curl，也沒有 wget。請先安裝其中一個。" "这台主机没有 curl，也没有 wget。请先安装其中一个。"; fi
 }
 
 main() {

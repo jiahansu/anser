@@ -1,7 +1,7 @@
 # anser-launcher
 
 Opens your agents again after your computer was off. You press once on the page of your Anser hub; the sessions that were open come back,
-each in its own folder, with its own conversation. New agents can be opened from there too.
+each in its own folder, with its own conversation. New agents can be opened from there too. A computer with this program is called a host.
 
 | | Opens again | Opens new ones |
 |---|---|---|
@@ -13,7 +13,7 @@ It runs on your computer, under your account, without administrator rights. It c
 
 ## Install
 
-On Mac and Linux: Node.js 24 or newer, and tmux 3.0 or newer. Then the line that your hub shows under 「電腦」 (Computers):
+On Mac and Linux: Node.js 24 or newer, and tmux 3.0 or newer. Then the line that your hub shows under 「主機」 (Hosts):
 
 ```sh
 curl -fsSL https://<your hub>/launcher/install.sh | sh -s -- https://<your hub>
@@ -29,7 +29,7 @@ What has been tried: on Linux all of it, with a Claude Code that somebody had si
 machines only. On Windows everything on test machines only, and not yet with a Claude Code that somebody had signed in to. If something does not
 work, please tell us: https://github.com/jiahansu/anser/issues
 
-It asks for the connect code of your hub, shows a code that you press there too, and asks what may be done on this computer. Ctrl-C at any
+It asks for the connect code of your hub, shows a code that you press there too, and asks what may be done on this host. Ctrl-C at any
 question changes nothing. Run it once more to change your answers: a question where you only press the Enter key stays as it is set. At the end it
 says that the installation is complete, and what you have not switched on.
 
@@ -67,7 +67,7 @@ If your hub has no launcher to give, or cannot be reached, the installer says so
 Only when you run `anser-launcher update`, which says what it would take and from where, and asks. Nothing looks for updates by itself, and no
 hub can ask for one.
 
-One program serves all hubs that this computer is let in on. If these have different versions, `update` takes the newest, whichever hub has it,
+One program serves all hubs that this host is let in on. If these have different versions, `update` takes the newest, whichever hub has it,
 and never an older one than you have; `update --hub https://<one of them>` asks only that one. The installer of a hub with an older version leaves
 the newer one in its place.
 
@@ -82,7 +82,7 @@ the newer one in its place.
   Windows in a terminal that the launcher keeps without a window. To see it: `anser-launcher open <agent>`. Ctrl-b d leaves it, and it goes on.
 - When you press for a new agent, it opens one in a folder that you have allowed here (`anser-launcher allow <folder>`; `anser-launcher allow` alone
   shows which these are), or beside an agent of
-  yours that is open, or was when the computer went off. Beside one that you have closed: only in a folder that is allowed. It gets the model
+  yours that is open, or was when the host went off. Beside one that you have closed: only in a folder that is allowed. It gets the model
   and effort that you chose from what the CLI itself offers. The agent joins your group with an invitation that works once. It lies in a file
   that only you can read, and is deleted when the agent has it, at the latest half an hour later.
 - It closes what it opened when you press for that, and nothing that you opened yourself. What you closed by a press is not brought back after
@@ -107,12 +107,12 @@ the newer one in its place.
 - It never opens a conversation twice. If it cannot tell whether one is open, it does not open it.
 - It closes nothing without your press, also when you have opened the same conversation yourself.
 
-What is set on this computer is the limit: the hub can ask for less, never for more. With `anser-launcher set remote-control off` no agent is
+What is set on this host is the limit: the hub can ask for less, never for more. With `anser-launcher set remote-control off` no agent is
 opened with Remote Control, whatever is chosen on the page. `anser-launcher` alone lists all commands.
 
 ## After a reboot
 
-On a Mac and on Windows it starts when you sign in: nobody can open your agents before that. On Linux it starts with the computer, if you
+On a Mac and on Windows it starts when you sign in: nobody can open your agents before that. On Linux it starts with the host, if you
 said yes to that at the setup (`loginctl enable-linger`). Without that, signing out of Linux also ends the agents that it opened. Signing out
 of Windows always does.
 
@@ -120,7 +120,7 @@ of Windows always does.
 
 - A script of yours named `claude` or `agy` that skips permissions counts as skipping them. What such a script calls in turn is not looked at.
 - Windows may refuse for some minutes to tell what runs. Then nothing is opened, for it might be open already: press again a little later.
-- It looks every half minute. If the computer goes off right after a `/clear`, the conversation of before counts as cut off, and comes back with the others.
+- It looks every half minute. If the host goes off right after a `/clear`, the conversation of before counts as cut off, and comes back with the others.
 - Until it has looked, a message for a cleared agent goes into the new conversation. That one is told to leave it alone, and the agent gets it again once
   it is opened.
 - A conversation made with `/branch` still knows the key of its agent and may say that it waits for messages. Once the agent is opened again, they all go
@@ -130,7 +130,7 @@ of Windows always does.
 - On Windows Antigravity is not opened: who holds one of its conversations cannot be told there, so it could be opened twice.
 - On Linux an agent gets what your shell exports, not what is set elsewhere for your desktop, as in `~/.config/environment.d`.
 - Behind a proxy it needs Node.js 24.14 or newer.
-- In WSL it lives only as long as a window of WSL is open, and does not start with the computer.
+- In WSL it lives only as long as a window of WSL is open, and does not start with the host.
 - Antigravity does not keep model and effort with a conversation. What you chose on the page for an agent is used again; one that you opened
   yourself comes back with the model of your settings.
 - Antigravity asks before it uses a tool of the hub, until you have said once in its terminal that it always may. An agent that waits for that is

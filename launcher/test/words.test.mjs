@@ -10,7 +10,10 @@ const read = (/** @type {string} */ name) => readFileSync(new URL(`../${name}`, 
 const names = (/** @type {string} */ text, what = /\{(\w+)\}/g) => [...text.matchAll(what)].map(([, name]) => name).sort()
 const CHINESE = /[\u4e00-\u9fff]/
 /** Letters that only the other one has. */
-const OTHER = { 'zh-TW': /[这个开关电脑网页执连设书账码装启动载终许见们会请没]/, 'zh-CN': /[這個開關電腦網頁執連設書帳碼裝啟動載終許見們會請沒]/ }
+const OTHER = { 'zh-TW': /[这个开关电脑网页执连设书账码装启动载终许见们会请没机]/, 'zh-CN': /[這個開關電腦網頁執連設書帳碼裝啟動載終許見們會請沒機]/ }
+
+/** What the installer for Windows says: each message in its three languages. */
+const told = (/** @type {string} */ script) => [...script.matchAll(/\(Select-Text \$Speaks ((?:'(?:[^']|'')*' ?)+)/g)].map(([, words]) => [...words.matchAll(/'((?:[^']|'')*)'/g)].map(([, one]) => one.replace(/\\u([0-9a-f]{4})/g, (_, code) => String.fromCharCode(parseInt(code, 16)))))
 
 test('each language says the same things, with the same values in them', () => {
   const { en, ...others } = LANGUAGES
@@ -27,6 +30,11 @@ test('the two kinds of Chinese are not mixed, and each has the word of the page 
   for (const [language, other] of /** @type {const} */ ([['zh-TW', '小工具'], ['zh-CN', '小程式']])) {
     for (const [key, text] of Object.entries(LANGUAGES[language])) assert.ok(!OTHER[language].test(text) && !text.includes(other), `${language} ${key}: ${text}`)
   }
+})
+
+test('where the agents run is called a host, as on the page', () => {
+  const texts = [...Object.values(LANGUAGES).flatMap((words) => Object.values(words)), ...read('install.sh').split('\n').filter((line) => /\b(say|die) "/.test(line)), ...told(read('install.ps1')).flat()]
+  for (const text of texts) assert.doesNotMatch(text, /電腦|电脑|\bcomputers?\b/i)
 })
 
 test('every text is used, and none is written beside them', () => {
@@ -84,7 +92,7 @@ test('the installer for Mac and Linux: three languages for each message, the rig
 test('the installer for Windows: three languages for each message, and no letter that a download could garble', () => {
   const script = read('install.ps1')
   assert.doesNotMatch(script, /[^\x00-\x7f]/)
-  const calls = [...script.matchAll(/\(Select-Text \$Speaks ((?:'(?:[^']|'')*' ?)+)/g)].map(([, words]) => [...words.matchAll(/'((?:[^']|'')*)'/g)].map(([, one]) => one.replace(/\\u([0-9a-f]{4})/g, (_, code) => String.fromCharCode(parseInt(code, 16)))))
+  const calls = told(script)
   assert.ok(calls.length > 10)
   assert.equal(calls.length, script.match(/\(Select-Text /g)?.length)
   for (const [english, traditional, simplified] of calls) {
