@@ -208,7 +208,7 @@ export default {
   'end.not_let_in': '这台电脑没有连上，也不会启动任何程序。小工具还留着；如果要一起卸载，请运行：{command}',
   'end.done': '安装完成，这台电脑已经连上 {hub}。可以关闭这个终端了。',
   'end.done_not': '这台电脑已经连上 {hub}，但还不能打开 agent，原因在下面。',
-  'end.open': '下面这些还没有开放。需要时，再运行它下面那一行：',
+  'end.open': '下面这些目前没有开启。需要时，运行它下面那一行：',
   'end.folders': '在指定的文件夹打开新的 agent。现在只能在已有 agent 的文件夹打开。',
   'end.new': '打开新的 agent',
   'end.skipped': '打开 {cli}，因为它设成不询问权限',

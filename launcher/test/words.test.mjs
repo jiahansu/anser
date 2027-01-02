@@ -84,9 +84,9 @@ test('the installer for Mac and Linux: three languages for each message, the rig
 test('the installer for Windows: three languages for each message, and no letter that a download could garble', () => {
   const script = read('install.ps1')
   assert.doesNotMatch(script, /[^\x00-\x7f]/)
-  const calls = [...script.matchAll(/\(Select-Words ((?:'(?:[^']|'')*' ?)+)/g)].map(([, words]) => [...words.matchAll(/'((?:[^']|'')*)'/g)].map(([, one]) => one.replace(/\\u([0-9a-f]{4})/g, (_, code) => String.fromCharCode(parseInt(code, 16)))))
+  const calls = [...script.matchAll(/\(Select-Text \$Speaks ((?:'(?:[^']|'')*' ?)+)/g)].map(([, words]) => [...words.matchAll(/'((?:[^']|'')*)'/g)].map(([, one]) => one.replace(/\\u([0-9a-f]{4})/g, (_, code) => String.fromCharCode(parseInt(code, 16)))))
   assert.ok(calls.length > 10)
-  assert.equal(calls.length, script.match(/\(Select-Words/g)?.length)
+  assert.equal(calls.length, script.match(/\(Select-Text /g)?.length)
   for (const [english, traditional, simplified] of calls) {
     for (const text of [traditional, simplified]) {
       assert.match(text, CHINESE, english)

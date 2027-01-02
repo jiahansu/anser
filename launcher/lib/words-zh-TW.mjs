@@ -208,7 +208,7 @@ export default {
   'end.not_let_in': '這台電腦沒有連上，也不會啟動任何東西。程式還留著；要一起移除，請執行：{command}',
   'end.done': '安裝完成，這台電腦已經連上 {hub}。可以關掉這個終端機了。',
   'end.done_not': '這台電腦已經連上 {hub}，但還不能開啟 agent，原因在下面。',
-  'end.open': '下面這些還沒有開放。需要時，再執行它下面那一行：',
+  'end.open': '下面這些目前沒有開啟。需要時，執行它下面那一行：',
   'end.folders': '在指定的資料夾開新的 agent。現在只能在已經有 agent 的資料夾開。',
   'end.new': '開新的 agent',
   'end.skipped': '開啟 {cli}，因為它設成不詢問許可',
