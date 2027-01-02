@@ -24,7 +24,7 @@ SIGNATURES = {
     "list_groups": ([], []),
     "group_info": (["group"], []),
     "set_announcement": (["group", "text"], ["replaces"]),
-    "invite_agents": (["group", "reason"], ["running_sessions", "new_sessions"]),
+    "invite_agents": (["group", "reason"], ["running_sessions", "new_sessions", "closed_agents"]),
     "send_message": (["text", "to"], ["group", "kind", "client_msg_id"]),
     "ask_user": (["text"], ["group", "template", "options", "questions", "to"]),
     "resolve_question": (["question_id"], ["answer", "answers", "withdrawn"]),

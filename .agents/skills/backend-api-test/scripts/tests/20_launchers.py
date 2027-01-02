@@ -112,7 +112,8 @@ def cat() -> hub.Web:
 
 @once
 def bob() -> hub.Web:
-    return hub.person("m16-ann", "Ann Sixteen")
+    """Of item 12: no new sign-in, and nobody disables that account."""
+    return hub.person("m12-bob", "Bob Twelve")
 
 
 def outsiders() -> tuple[hub.Web, hub.Web]:
