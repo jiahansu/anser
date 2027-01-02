@@ -2,10 +2,14 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import http from 'node:http'
+import { createServer } from 'node:net'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { Home } from '../lib/home.mjs'
+import { makeKey } from '../lib/key.mjs'
 import { takePackages } from '../lib/packages.mjs'
 import { pair } from '../lib/pair.mjs'
 import { inSystem, powershell } from '../lib/windows.mjs'
@@ -74,11 +78,49 @@ test('what is set here, and what is not understood changes nothing', async (t) =
   assert.equal((await ran('status', '--hub', world.hub.address))[0], 0)
 })
 
-test('the same key as long as it lives, a new one after that', async (t) => {
+test('allowed by the line that the page shows, and not allowed any more: each says what it has done', async (t) => {
+  const world = await World.make(t)
+  const ran = async (/** @type {string[]} */ ...args) => {
+    const one = command(world, args)
+    return [await one.done, one.out()]
+  }
+  const works = world.project('works')
+  world.project('works/web')
+  const now = () => [world.home.settings().new, ...world.home.settings().folders.map(({ path }) => path)]
+  const [code, out] = await ran('allow', works)
+  assert.equal(code, 0)
+  assert.match(out, /may now be opened in the folders that you have allowed/)
+  assert.deepEqual(now(), ['folders', works])
+  for (const [folder, why] of [[join(works, 'web'), /stays allowed, for it lies in .*works\. To take that away: .* disallow/], [join(world.folder, 'wroks'), /was not allowed\. Nothing was changed/]]) {
+    const [code, out] = await ran('disallow', String(folder))
+    assert.equal(code, 1)
+    assert.match(out, /** @type {RegExp} */ (why))
+    assert.ok(out.includes(`Allowed:\n  ${works}`), out)
+  }
+  assert.deepEqual(now(), ['folders', works])
+  // Moved to another drive, with a link in its place: taken away by either name.
+  renameSync(works, join(world.folder, 'drive'))
+  symlinkSync(join(world.folder, 'drive'), works, 'junction')
+  const moved = world.home.settings()
+  for (const name of ['works', 'drive']) {
+    world.home.keep(moved)
+    const [code, out] = await ran('disallow', join(world.folder, name))
+    assert.equal(code, 0, out)
+    assert.match(out, /No folder is allowed now/)
+    assert.deepEqual(now(), ['folders'])
+  }
+  world.set({ new: 'no' })
+  assert.match((await ran('allow', join(world.folder, 'drive')))[1], /allows no new agents. To change that: .*set new folders/)
+  assert.equal(now()[0], 'no')
+})
+
+test('a new key lies beside the old one until all is answered, the same as long as it lives', async (t) => {
   const world = await World.make(t)
   const how = { code: 'cc_right', version: '1.0.0', show: () => {}, every: 10 }
-  const key = world.home.key()
+  const fresh = () => readFileSync(world.home.path('key.new'), 'utf8').trim()
+  const old = world.home.key()
   await pair(world.home, how)
+  const key = fresh()
   await pair(world.home, how)
   assert.deepEqual(world.hub.keys, [key, key])
   for (const status of ['rejected', 'expired']) {
@@ -86,15 +128,16 @@ test('the same key as long as it lives, a new one after that', async (t) => {
     await assert.rejects(pair(world.home, how), { word: status.toUpperCase() })
   }
   world.hub.pairing = { status: 'active', account: 'x' }
-  assert.equal(world.home.key(), key)
+  assert.equal(fresh(), key)
   world.hub.revokedKey = key
   await pair(world.home, how)
-  assert.notEqual(world.home.key(), key)
-  const second = world.home.key()
+  assert.notEqual(fresh(), key)
+  assert.equal(world.home.key(), old)
   writeFileSync(world.home.path('revoked.json'), '{}')
-  await pair(world.home, how)
-  assert.notEqual(world.home.key(), second)
-  assert.ok(!existsSync(world.home.path('revoked.json')))
+  const last = fresh()
+  world.home.takeKey()
+  assert.equal(world.home.key(), last)
+  assert.ok(!existsSync(world.home.path('revoked.json')) && !existsSync(world.home.path('key.new')))
 })
 
 test('at work as a service starts it: one at a time, and it goes when it is told to', async (t) => {
@@ -145,7 +188,7 @@ test('an agent is looked at and typed to in the terminal of its user, and goes o
   const world = await World.make(t)
   if (tmux) world.set({ tmux })
   const place = world.place()
-  const script = "process.stdin.on('data', (text) => console.log(`got <${String(text).trim()}> at ${process.stdout.getWindowSize()[0]}`)); console.log('\\x1b[31mred\\x1b[0m and 中文')"
+  const script = "process.stdin.on('data', (text) => console.log(`got <${String(text).trim()}> at ${size()}`)); const size = () => { process.stdout._refreshSize(); return process.stdout.columns }; console.log('\\x1b[31mred\\x1b[0m and 中文')"
   const { pid, pane } = await place.open({ name: 'a-one', run: 'r-1', cwd: world.folder, command: [process.execPath, '-e', script] })
   await until(() => place.screen(pane).then((text) => text.includes('中文')), 'its first line')
   const at = typed(world, ['open', 'a-one'])
@@ -232,6 +275,141 @@ test('set up once more: no code, what was set stays, and breaking off changes no
     assert.equal(await silent.done, 0, silent.out())
     assert.match(silent.out(), /does not start by itself/)
     assert.deepEqual(kept(), same)
+  }
+})
+
+test('not taken by the hub any more: broken off, all stays as it was; and for the moment only, no code is asked for', atTerminal, async (t) => {
+  const world = await World.make(t)
+  const works = world.project('works')
+  world.set({ new: 'folders', folders: [{ path: works }], account: 'someone@example.com' })
+  writeFileSync(world.home.path('seen.json'), '{}')
+  const key = world.home.key()
+  const all = () => Object.fromEntries(readdirSync(world.home.folder).filter((name) => name !== 'secret.json').map((name) => [name, readFileSync(world.home.path(name), 'utf8')]))
+  const was = all()
+  for (const code of ['OWNER_INACTIVE', 'USER_NOT_ACTIVE', 'LAUNCHER_TOO_OLD', 'NO_LAUNCHERS_HERE']) {
+    world.hub.says = { [key]: { status: 403, error: { code } } }
+    const one = command(world, ['setup', world.hub.address])
+    assert.equal(await one.done, 1)
+    assert.match(one.out(), new RegExp(`Not let in: ${code}\\. .*`))
+    assert.deepEqual(all(), was, code)
+  }
+  for (const code of ['LAUNCHER_UNKNOWN', 'LAUNCHER_REVOKED']) {
+    world.hub.says = { [key]: { status: 401, error: { code } } }
+    const off = typed(world, ['setup', world.hub.address])
+    await off.sees(/Connect code/)
+    off.press('C-c')
+    await off.sees(/exit 130/)
+    assert.match(off.screen(), /Nothing was changed/)
+    assert.deepEqual(all(), was, code)
+    // Let in anew, and then it is the account of somebody else: the new key goes, the old one stays.
+    world.hub.left = false
+    world.hub.pairing = { status: 'active', account: 'stranger@example.com' }
+    const no = typed(world, ['setup', world.hub.address])
+    await no.sees(/Connect code/)
+    no.type('cc_right')
+    await no.sees(/stranger@example\.com on .* Is that right\?/)
+    no.type('')
+    await no.sees(/exit 0/)
+    assert.match(no.screen(), /Nothing was changed/)
+    assert.deepEqual(all(), was, code)
+    assert.ok(world.hub.left && world.hub.forgot !== key)
+  }
+})
+
+test('the window is closed after the press on the page: the next setup asks whose account it is, and for no code', atTerminal, async (t) => {
+  const world = await World.make(t)
+  rmSync(world.home.folder, { recursive: true })
+  world.atEnd(() => command(world, ['stop', '--hub', world.hub.address]).done)
+  world.hub.pairing = { status: 'active', account: 'stranger@example.com' }
+  const first = typed(world, ['setup', world.hub.address])
+  await first.sees(/Connect code/)
+  first.type('cc_right')
+  await first.sees(/Is that right\?/)
+  await first.close()
+  await sleep(500)
+  const status = command(world, ['status'])
+  assert.equal(await status.done, 1)
+  assert.match(status.out(), /Not set up/)
+  const key = readFileSync(world.home.path('key.new'), 'utf8').trim()
+  const next = typed(world, ['setup', world.hub.address])
+  await next.sees(/stranger@example\.com on .* Is that right\?/)
+  assert.doesNotMatch(next.screen(), /Connect code|Enter keeps/)
+  next.type('y')
+  await next.sees(/Number \[1\]:/)
+  next.type('')
+  await next.sees(/Folder \(Enter: none/)
+  next.type('')
+  await next.sees(/whenever you sign in to this computer\? \[Y\/n\]|exit 0/)
+  if (!/exit 0/.test(next.screen())) next.type('n')
+  await next.sees(/exit 0/)
+  assert.equal(world.home.key(), key)
+  assert.ok(!existsSync(world.home.path('key.new')))
+})
+
+test('behind a proxy: that is the way to the hub, and one that nobody understands is named', { skip: !('setGlobalProxyFromEnv' in http) && 'this Node.js goes by none' }, async (t) => {
+  const world = await World.make(t)
+  let calls = 0
+  const proxy = createServer((socket) => {
+    calls += 1
+    socket.on('error', () => {}).destroy()
+  })
+  await new Promise((done) => proxy.listen(0, '127.0.0.1', () => done(undefined)))
+  t.after(() => proxy.close())
+  const { port } = /** @type {import('node:net').AddressInfo} */ (proxy.address())
+  const one = command(world, ['setup', world.hub.address], '', { HTTP_PROXY: `http://127.0.0.1:${port}`, NO_PROXY: '', no_proxy: '' })
+  assert.equal(await one.done, 1)
+  assert.match(one.out(), /NO_CONNECTION/)
+  assert.ok(calls)
+  const odd = command(world, ['status'], '', { HTTPS_PROXY: 'http://u:p%1@proxy:1' })
+  assert.equal(await odd.done, 0)
+  assert.match(odd.out(), /is not understood, and not used/)
+})
+
+test('a key that nobody let in, left beside one that is taken again, never takes its place', async (t) => {
+  const world = await World.make(t)
+  world.set({ account: 'someone@example.com' })
+  world.hub.pairing = { status: 'active', account: 'someone@example.com' }
+  const key = world.home.key()
+  const other = makeKey()
+  writeFileSync(world.home.path('key.new'), `${other}\n`)
+  world.hub.says = { [other]: { status: 401, error: { code: 'LAUNCHER_UNKNOWN' } } }
+  world.atEnd(() => command(world, ['stop']).done)
+  const setup = command(world, ['setup', world.hub.address, '--yes'])
+  assert.equal(await setup.done, 0, setup.out())
+  assert.equal(world.home.key(), key)
+  assert.ok(!existsSync(world.home.path('key.new')))
+  await until(() => world.hub.report)
+})
+
+test('an address that is none leaves nothing that is in the way later', async (t) => {
+  const world = await World.make(t)
+  const one = command(world, ['setup', 'http://127.0.0.1:9'], 'cc_right\n')
+  assert.equal(await one.done, 1)
+  assert.match(one.out(), /NO_CONNECTION/)
+  assert.equal(await command(world, ['status']).done, 0)
+})
+
+test('Enter at each question of a later setup changes nothing, whatever is open', atTerminal, async (t) => {
+  const world = await World.make(t)
+  world.atEnd(() => command(world, ['stop']).done)
+  world.hub.pairing = { status: 'active', account: 'someone@example.com' }
+  const { session } = await world.openByHand('works/shop')
+  world.project('works/merger')
+  world.hub.know({ agent_id: 'a-one', session })
+  const away = join(world.folder, 'away')
+  const clis = { 'claude-code': { program: world.program, home: world.claudeHome } }
+  for (const [what, folders] of /** @type {const} */ ([['same-folder', []], ['same-folder', [{ path: away }]], ['folders', [{ path: world.project('works') }, { path: away }]]])) {
+    world.set({ new: what, folders, clis })
+    const at = typed(world, ['setup', world.hub.address])
+    await at.sees(/Number \[1\]:/)
+    at.type('')
+    await at.sees(/for none:|Folder \(Enter: none/)
+    at.type('')
+    await at.sees(/whenever you sign in to this computer\?|exit 0/)
+    if (!/exit 0/.test(at.screen())) at.type('')
+    await at.sees(/exit 0/)
+    const now = world.home.settings()
+    assert.deepEqual([now.new, now.folders], [what, folders])
   }
 })
 

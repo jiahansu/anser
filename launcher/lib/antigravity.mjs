@@ -9,7 +9,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { again, efforts, named, scriptSkips } from './claude-code.mjs'
 import { call, commandOf } from './command.mjs'
-import { ask } from './processes.mjs'
+import { ask, read } from './processes.mjs'
 
 /** @typedef {import('./claude-code.mjs').Session} Session */
 
@@ -55,7 +55,8 @@ export class Antigravity {
       throw error
     }
     const held = process.platform === 'darwin' ? await this.#heldOnMac(folder) : process.platform === 'linux' ? this.#heldOnLinux(folder) : []
-    return held.map((one) => ({ ...one, start: null, waits_for: null, passing: false, process: /** @type {const} */ ('alive') }))
+    const since = held.length ? await read(held.map(({ pid }) => pid)) : new Map()
+    return held.map((one) => ({ ...one, start: since.get(one.pid)?.start ?? null, ticks: since.get(one.pid)?.ticks, waits_for: null, passing: false, process: /** @type {const} */ ('alive') }))
   }
 
   /** @param {string} folder */
@@ -70,8 +71,8 @@ export class Antigravity {
 
   /** @param {string[]} args @returns {Promise<{pid: number, name: string}[]>} */
   async #lsof(args) {
-    // It answers 1 also when nobody has such a file open.
-    const { code, out } = await ask('/usr/sbin/lsof', ['-w', '-F', 'pn', ...args])
+    // It answers 1 also when nobody has such a file open. A service has no language, and it would write 中 as `\xe4\xb8\xad`.
+    const { code, out } = await ask('/usr/sbin/lsof', ['-w', '-F', 'pn', ...args], { env: { LC_ALL: 'en_US.UTF-8' } })
     if (code !== 0 && code !== 1) throw new Error('lsof did not answer')
     let pid = 0
     return out.split('\n').flatMap((line) => {
@@ -202,6 +203,20 @@ export class Antigravity {
   /** @param {string} id */
   hasConversation(id) {
     return (statSync(join(this.home, 'antigravity-cli', 'conversations', `${id}.db`), { throwIfNoEntry: false })?.size ?? 0) > 0
+  }
+
+  /** Could a process that was started then have begun with this conversation? Not with one of before, nor with this one if it has begun another one
+   * first. Only when the files were made is looked at. @param {string} id @param {number} since @param {string[]} others held by other processes */
+  beganWith(id, since, others) {
+    const folder = join(this.home, 'antigravity-cli', 'conversations')
+    const born = (/** @type {string} */ one) => {
+      const is = statSync(join(folder, `${one}.db`), { throwIfNoEntry: false })
+      return is ? is.birthtimeMs || is.mtimeMs : Infinity
+    }
+    const own = born(id)
+    if (own < since) return false
+    const all = readdirSync(folder).filter((name) => name.endsWith('.db')).map((name) => name.slice(0, -3))
+    return !all.some((one) => one !== id && !others.includes(one) && born(one) >= since && born(one) < own)
   }
 
   /** While its conversation is open only its screen says that it waits for its user. @param {() => Promise<string>} screen

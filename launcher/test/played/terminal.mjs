@@ -1,8 +1,30 @@
 import { execFileSync } from 'node:child_process'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+import { takePackages } from '../../lib/packages.mjs'
 import { commandEnv, PROGRAM, tmux, until } from './world.mjs'
 
-const [{ spawn }, { default: headless }] = tmux ? [/** @type {any} */ ({}), /** @type {any} */ ({})] : await Promise.all([import('node-pty'), import('@xterm/headless')])
+/** On Windows the changed one: whoever looks for a pipe that takes anybody finds none of ours. What runs cannot be removed there, so it stays. */
+function terminals() {
+  const modules = join(dirname(PROGRAM), 'node_modules')
+  const to = join(modules, '.cache', `terminal-${createRequire(import.meta.url)('node-pty/package.json').version}`)
+  if (process.platform === 'win32' && !existsSync(to)) {
+    const fresh = mkdtempSync(join(modules, '.terminal-'))
+    takePackages(dirname(PROGRAM), fresh)
+    mkdirSync(dirname(to), { recursive: true })
+    try {
+      renameSync(fresh, to)
+    } catch (error) {
+      rmSync(fresh, { recursive: true, force: true })
+      if (!existsSync(to)) throw error
+    }
+  }
+  const from = createRequire(process.platform === 'win32' ? join(to, 'x.js') : import.meta.url)
+  return [from('node-pty'), from('@xterm/headless')]
+}
+
+const [{ spawn }, headless] = tmux ? [/** @type {any} */ ({}), /** @type {any} */ ({})] : terminals()
 const KEYS = { 'C-b': '\x02', 'C-c': '\x03', 'C-d': '\x04' }
 
 /** @typedef {import('./world.mjs').World} World */
@@ -35,7 +57,7 @@ function inOwn(world, args, env) {
     const { active } = shown.buffer
     return Array.from({ length: active.length }, (_, row) => active.getLine(row).translateToString(true)).join('\n').trim() + left
   }
-  return { screen, sees: sees(screen), press: (/** @type {keyof typeof KEYS} */ key) => terminal.write(KEYS[key]), keys: (/** @type {string} */ text) => terminal.write(text), type: (/** @type {string} */ text) => terminal.write(`${text}\r`) }
+  return { screen, sees: sees(screen), close: async () => terminal.kill(), press: (/** @type {keyof typeof KEYS} */ key) => terminal.write(KEYS[key]), keys: (/** @type {string} */ text) => terminal.write(text), type: (/** @type {string} */ text) => terminal.write(`${text}\r`) }
 }
 
 /** @param {World} world @param {string[]} args @param {NodeJS.ProcessEnv} env */
@@ -49,6 +71,8 @@ function inTmux(world, args, env) {
   return {
     screen,
     sees: sees(screen),
+    /** As when its window is closed. */
+    close: async () => run('kill-session', '-t', name),
     press: (/** @type {string} */ key) => run('send-keys', '-t', name, key),
     keys: (/** @type {string} */ text) => run('send-keys', '-t', name, text),
     type: (/** @type {string} */ text) => run('send-keys', '-t', name, text, 'Enter')

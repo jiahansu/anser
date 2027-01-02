@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { test } from 'node:test'
+import { promisify } from 'node:util'
 import { ClaudeCode } from '../lib/claude-code.mjs'
 import { lock, readJson, unlock, writeJson } from '../lib/files.mjs'
 import { Folders, labelOf } from '../lib/folders.mjs'
@@ -11,7 +12,8 @@ import { Home, nameOf } from '../lib/home.mjs'
 import { address, Hub, Patience, Refused } from '../lib/hub.mjs'
 import { judge } from '../lib/judge.mjs'
 import { isKey, lockName, makeKey, tagOf } from '../lib/key.mjs'
-import { identify, parents, self } from '../lib/processes.mjs'
+import { ask, below, identify, parents, self, startedFor } from '../lib/processes.mjs'
+import { plain, powershell } from '../lib/windows.mjs'
 import { PlayedHub } from './played/hub.mjs'
 
 const ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7'
@@ -88,7 +90,8 @@ test('a lock holds off others while its holder lives, and only then', async (t) 
 
 test('a number of before a reboot is told from whatever has it now, also where that is none of ours', async (t) => {
   // Each that runs here, of whichever account.
-  const all = [...(await parents()).keys()].filter((pid) => pid > 0).slice(0, 300)
+  const list = async () => (await promisify(execFile)(powershell(), ['-NoProfile', '-NonInteractive', '-Command', '[Diagnostics.Process]::GetProcesses() | % { $_.Id }'], { env: plain() })).stdout.trim().split(/\s+/).map(Number)
+  const all = (process.platform === 'win32' ? await list() : [...(await parents([process.pid])).keys()]).filter((pid) => pid > 0).slice(0, 300)
   assert.ok(all.length > 5)
   const old = await identify(all.map((pid) => ({ pid, start: Date.now() - 4000 * 24 * 3600_000 })))
   assert.deepEqual([...new Set(old)], ['gone'])
@@ -98,6 +101,61 @@ test('a number of before a reboot is told from whatever has it now, also where t
   // Some have just ended.
   const states = await identify(now.filter(({ start }) => start !== null))
   assert.ok(!states.includes('unknown') && states.filter((one) => one === 'alive').length > states.length / 2, states.join())
+})
+
+test('a PowerShell that hangs: asked once more, and then no answer, but never an end of the program', { skip: process.platform === 'win32' && 'played by a shell' }, async (t) => {
+  const system = folder(t)
+  const program = join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  mkdirSync(join(program, '..'), { recursive: true })
+  for (const [hangs, answer] of /** @type {const} */ ([[0, '["1 2"]'], [1, '["1 2"]'], [2, 'null']])) {
+    rmSync(join(system, 'started'), { force: true })
+    writeFileSync(program, `#!/bin/sh\necho >> '${system}/started'\nif [ $(wc -l < '${system}/started') -le ${hangs} ]; then exec sleep 20; fi\nwhile read line; do echo '1 2'; echo .; done\n`, { mode: 0o755 })
+    const script = `import { limit, tell } from ${JSON.stringify(new URL('../lib/windows.mjs', import.meta.url).href)}; limit.ms = 1000; console.log(JSON.stringify(await tell('starts', '1')))`
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, SystemRoot: system } })
+    let out = ''
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (part) => (out += part))
+    const code = await new Promise((done) => child.once('close', done))
+    assert.deepEqual([code, out.trim()], [0, answer], `${hangs} hang`)
+  }
+})
+
+test('what Windows says against a question is kept, and the next one is answered', { skip: process.platform === 'win32' && 'played by a shell' }, async (t) => {
+  const system = folder(t)
+  const program = join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  mkdirSync(join(program, '..'), { recursive: true })
+  writeFileSync(program, `#!/bin/sh\nwhile read one line; do echo '1 2'; if [ $one = with ]; then echo '! ${Buffer.from('Nicht\r\ngefunden ').toString('base64')}'; else echo .; fi; done\n`, { mode: 0o755 })
+  const script = `import { mustTell, tell } from ${JSON.stringify(new URL('../lib/windows.mjs', import.meta.url).href)}; console.log(JSON.stringify([await mustTell('with', 'x').catch((error) => error.message), await tell('with', 'x'), await tell('all', 'x')]))`
+  const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, SystemRoot: system } })
+  assert.deepEqual(JSON.parse(stdout), ['Nicht gefunden', null, ['1 2']])
+})
+
+test('on Windows a number whose time is refused is another account\'s, if it was told once; without any answer nothing is known', { skip: process.platform === 'win32' && 'played by a shell' }, async (t) => {
+  const system = folder(t)
+  const program = join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  mkdirSync(join(program, '..'), { recursive: true })
+  const now = Date.now()
+  for (const [says, answers] of /** @type {const} */ ([[`echo "${process.pid} -"`, ['gone', 'unknown', 'unknown']], [`echo "${process.pid} ${now}"`, ['alive', 'unknown', 'alive']], ['true', ['unknown', 'unknown', 'unknown']]])) {
+    writeFileSync(program, `#!/bin/sh\nwhile read line; do ${says}; echo .; done\n`, { mode: 0o755 })
+    const script = `Object.defineProperty(process, 'platform', { value: 'win32' }); const { identify } = await import(${JSON.stringify(new URL('../lib/processes.mjs', import.meta.url).href)})
+      const pid = ${process.pid}; console.log(JSON.stringify(await identify([{ pid, start: ${now} }, { pid, start: null }, { pid, start: null, by: ${now} }])))`
+    const { out, err } = await ask(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, SystemRoot: system } })
+    assert.deepEqual(out && JSON.parse(out), answers, `${says} ${err}`)
+  }
+})
+
+test('who started whom, and which were started for a conversation', async (t) => {
+  const id = '0dd5fc2f-3a1e-4d0c-9a53-9b1b0a3f7c11'
+  const wait = 'setTimeout(() => {}, 60_000)'
+  // Each starts the next one.
+  const code = `const c = require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(wait)}, 'x', '--resume', '${id}'], { stdio: 'ignore' }); console.log(c.pid); ${wait}`
+  const child = spawn(process.execPath, ['-e', code])
+  t.after(() => child.kill('SIGKILL'))
+  const grandchild = Number(await new Promise((done) => child.stdout.once('data', (text) => done(String(text)))))
+  t.after(() => process.kill(grandchild, 'SIGKILL'))
+  const all = await parents([grandchild, /** @type {number} */ (child.pid)])
+  assert.deepEqual([below(grandchild, grandchild, all), below(grandchild, child.pid ?? 0, all), below(grandchild, process.pid, all), below(child.pid ?? 0, process.pid, all), below(process.pid, grandchild, all)], [0, 1, 2, 1, null])
+  assert.deepEqual(await startedFor(id), [grandchild])
+  assert.deepEqual(await startedFor(id.replace('0', '1')), [])
 })
 
 test('a process is the one that it was only with its time', async () => {
@@ -147,6 +205,40 @@ test('what became of each agent', () => {
     ['the system does not tell, nor is it known from before', {}, [session({ process: 'unknown' })], {}, 'seen'],
     ['another conversation goes on in its terminal', was('open'), [session({ id: OTHER, tag: 't2' })], {}, 'closed']
   ]
+  // Said only when the process is certainly the one that it was open in.
+  const in5 = (/** @type {object} */ since) => ({ 'a-1': { ...was('open')['a-1'], ...since } })
+  const other = (/** @type {object} */ more) => [session({ id: OTHER, tag: 't2', start: null, ...more })]
+  for (const [what, before, sessions, more, cleared] of /** @type {[string, any, any[], object, boolean][]} */ ([
+    ['cleared', in5({ start: 1 }), other({ start: 1 }), {}, true],
+    ['cleared on Linux', in5({ start: null, ticks: '77', by: 1 }), other({ ticks: '77', by: 1 }), {}, true],
+    ['cleared on Windows', in5({ start: null, by: 9 }), other({ by: 9 }), {}, true],
+    ['cleared while the launcher was away', in5({ start: 1 }), other({ start: 1 }), { first: true }, true],
+    ['the number is that of another one now', in5({ start: 1 }), other({ start: 3001 }), {}, false],
+    ['the same, on Linux', in5({ ticks: '77', by: 1 }), other({ ticks: '78', by: 1 }), {}, false],
+    ['nobody noted since when it ran', in5({}), other({ start: 1, by: 9 }), {}, false],
+    ['it has ended by now', in5({ start: 1 }), other({ start: 1, process: 'gone' }), {}, false],
+    ['the system does not tell', in5({ start: 1 }), other({ start: 1, process: 'unknown' }), {}, false],
+    ['ended, and another one is open elsewhere', in5({ start: 1 }), other({ start: 1, pid: 6 }), {}, false],
+    ['open in another terminal too', in5({ start: 1 }), [...other({ start: 1 }), session({ pid: 6 })], {}, false],
+    ['it was closed before that', { 'a-1': { ...in5({ start: 1 })['a-1'], state: 'closed' } }, other({ start: 1 }), {}, false]
+  ])) assert.equal(judge(before, sessions, list, { ...at, ...more })['a-1']?.cleared ?? false, cleared, what)
+  const gone = judge(in5({ start: 1 }), other({ start: 1 }), list, at)
+  assert.deepEqual([gone['a-1'].state, gone['a-1'].since], ['closed', now])
+  assert.deepEqual(judge(gone, other({ start: 1 }), list, { ...at, now: now + 30_000 }), gone, 'the same, as often as it is looked at')
+  assert.equal(judge(gone, [], list, { ...at, now: now + 60_000, first: true, last: now + 1000 })['a-1'].state, 'closed', 'its user closed it: not brought back')
+  const back = (/** @type {any} */ before, /** @type {any[]} */ ...sessions) => {
+    const { state, cleared, returned } = judge(before, sessions, list, { ...at, now: now + 30_000 })['a-1']
+    return [state, cleared, returned]
+  }
+  const noted = JSON.parse(JSON.stringify(gone))
+  assert.deepEqual(back(noted, session({ start: 1 })), ['open', undefined, true], 'in the very process, also over a start of the launcher')
+  assert.deepEqual(back(noted, session({ start: 3001 })), ['open', undefined, undefined], 'its number is that of another one')
+  assert.deepEqual(back(noted, session({ pid: 8, start: 1 })), ['open', undefined, undefined], 'open again elsewhere')
+  assert.deepEqual(back(noted, session({ start: 1 }), session({ pid: 8 })), ['open', undefined, undefined], 'in both')
+  const returned = judge(noted, [session({ start: 1 })], list, at)
+  assert.deepEqual(back(returned, session({ start: 1 })), ['open', undefined, true], 'for as long as it is open there')
+  assert.deepEqual(back(returned, session({ pid: 8 })), ['open', undefined, undefined])
+  assert.deepEqual(back(returned, ...other({ start: 1 })), ['closed', true, undefined], 'cleared once more')
   const moved = { 'a-1': { ...was('cut')['a-1'], session: OTHER } }
   table.push(['its conversation is another one by now, which was never here', moved, [], {}, undefined], ['the same, and that one is open', moved, [session()], {}, 'open'])
   for (const [what, before, sessions, more, state] of table) assert.equal(judge(before, sessions, list, { ...at, ...more })['a-1']?.state, state, what)

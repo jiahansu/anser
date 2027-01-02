@@ -13,7 +13,9 @@ function wrong({ clis, folders, settings, agents, runs, gave_up }) {
   /** @type {[string, boolean][]} */
   const rules = [
     ...agents.flatMap((one) => [[`waits_for ${one.waits_for}`, WAITS.includes(one.waits_for)], [`state ${one.state}`, ['open', 'cut', 'crashed', 'closed', 'seen'].includes(one.state)],
-      [`folder ${one.folder}`, typeof one.folder === 'string' && !/^[/\\]/.test(one.folder)], ['since', Number.isFinite(Date.parse(one.since))], ['run', !('run' in one) || typeof one.run === 'string']]),
+      [`folder ${one.folder}`, typeof one.folder === 'string' && !/^[/\\]/.test(one.folder)], ['since', Number.isFinite(Date.parse(one.since))], ['run', !('run' in one) || typeof one.run === 'string'],
+      ['cleared', !('cleared' in one) || (one.cleared === true && one.state === 'closed' && !('run' in one))], 
+      ['returned', !('returned' in one) || (one.returned === true && one.state === 'open')], ['tag', ('tag' in one) === ('cleared' in one || 'returned' in one)]]),
     ...runs.flatMap((one) => [[`waits_for ${one.waits_for}`, WAITS.includes(one.waits_for)], [`state ${one.state}`, ['starting', 'open', 'closed', 'failed', 'unknown'].includes(one.state)],
       [`error ${one.error}`, !('error' in one) || ERRORS.includes(one.error)]]),
     ...clis.flatMap((one) => [[`new_why ${one.new_why}`, one.new ? !('new_why' in one) : ['skips_permissions', 'not_supported', 'no_hub', 'off'].includes(one.new_why)],
@@ -76,20 +78,6 @@ export class PlayedHub {
     this.#wake()
   }
 
-  /** The mark of the last wish that the launcher has. @type {string | null} */
-  named = null
-
-  /** An agent called, and nobody sees it open. @param {{agent_id: string, call: string}[]} find */
-  seek(...find) {
-    this.find = find
-    this.#sought += 1
-    this.#wake()
-  }
-
-  /** @type {{agent_id: string, call: string}[]} */
-  find = []
-  #sought = 0
-
   know(...agents) {
     this.agents = agents
     this.#round += 1
@@ -117,6 +105,9 @@ export class PlayedHub {
     response.writeHead(200, { 'Content-Type': name.includes('install') ? 'text/plain; charset=utf-8' : 'application/octet-stream', 'Cache-Control': 'no-store' }).end(readFileSync(join(this.files, name)))
   }
 
+  /** What it says to this key alone, whatever it is asked. @type {Record<string, {status: number, error: {code: string}}>} */
+  says = {}
+
   async #answer(request, response) {
     if (!request.url.startsWith('/api/')) return this.#give(request.url, response)
     let text = ''
@@ -131,6 +122,7 @@ export class PlayedHub {
     const body = text ? JSON.parse(text) : undefined
     const refused = () => say(this.instead.status, this.instead.error && { error: this.instead.error }, this.instead.headers)
     if (!key) return say(401, { error: { code: 'LAUNCHER_UNKNOWN', message: '' } })
+    if (this.says[key]) return say(this.says[key].status, { error: { message: '', ...this.says[key].error } })
     this.key = key
     if (route === 'POST pair') {
       this.paired = body
@@ -143,6 +135,7 @@ export class PlayedHub {
     if (route === 'GET pair') return say(200, { launcher_id: 'l-1', ...(typeof this.pairing === 'function' ? this.pairing() : this.pairing) })
     if (route === 'DELETE pair') {
       this.left = true
+      this.forgot = key
       return say(204)
     }
     if (route === 'POST report') {
@@ -150,17 +143,13 @@ export class PlayedHub {
       this.wrong.push(...wrong(body))
       this.reports.push(body)
       this.commands = this.commands.filter((command) => !body.runs.some((one) => one.run === command.run && (command.do !== 'stop' || one.state === 'closed')))
-      // Like the real one: until it is found, or open again.
-      const over = ({ agent_id, call }) => body.found?.some((one) => one.agent_id === agent_id && one.call === call) || body.agents.some((one) => one.agent_id === agent_id && one.state === 'open')
-      if (!this.asksForGood && this.find.some(over)) this.seek(...this.find.filter((one) => !over(one)))
       return say(200, {})
     }
     if (route !== 'POST poll') return say(404, { error: { code: 'NOT_FOUND', message: '' } })
     this.polls += 1
     const mark = `m${this.#round}`
-    this.named = body.find
-    const sought = () => (this.find.length ? `f${this.#sought}` : null)
-    if (body.list === mark && !this.commands.length && body.find === sought()) {
+    if (Object.keys(body).sort().join() !== 'list,protocol') this.wrong.push(`poll ${Object.keys(body)}`)
+    if (body.list === mark && !this.commands.length) {
       await new Promise((done) => {
         const end = () => {
           clearTimeout(timer)
@@ -174,6 +163,6 @@ export class PlayedHub {
     }
     if (this.instead) return refused()
     const agents = this.agents.map(({ agent_id, cli = 'claude-code', session }) => ({ agent_id, cli, tag: tagOf(key, cli, session) }))
-    return say(200, { ...(body.find !== sought() && { find: { mark: sought(), calls: this.find } }), ...(body.list !== mark && { list: { mark: this.oddMark ? 7 : mark, agents } }), commands: this.commands })
+    return say(200, { ...(body.list !== mark && { list: { mark: this.oddMark ? 7 : mark, agents } }), commands: this.commands })
   }
 }

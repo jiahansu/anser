@@ -29,6 +29,9 @@ export function nameOf(hub) {
   return `${plain}-${createHash('sha256').update(hub).digest('hex').slice(0, 6)}`
 }
 
+/** A key that is not this computer's yet: its user has not answered all questions. */
+export const FRESH = 'key.new'
+
 export class Home {
   /** @param {string} hub */
   constructor(hub) {
@@ -84,15 +87,24 @@ export class Home {
   }
 
   /** @returns {string} */
-  key() {
-    const key = readFileSync(this.path('key'), 'utf8').trim()
-    if (!isKey(key)) throw new Error(`${this.path('key')} holds no key of a launcher`)
+  key(name = 'key') {
+    const key = readFileSync(this.path(name), 'utf8').trim()
+    if (!isKey(key)) throw new Error(`${this.path(name)} holds no key of a launcher`)
     return key
   }
 
   /** @param {string} key */
-  keepKey(key) {
-    writeText(this.path('key'), `${key}\n`)
+  keepKey(key, name = 'key') {
+    writeText(this.path(name), `${key}\n`)
+  }
+
+  /** All is answered: from here on the new key is this computer's. */
+  takeKey() {
+    if (!existsSync(this.path(FRESH))) return
+    // What belonged to the old one: its list has other tags.
+    for (const name of ['revoked.json', 'list.json', 'trouble.json', 'runs.json']) rmSync(this.path(name), { force: true })
+    writeText(this.path('key'), readFileSync(this.path(FRESH), 'utf8'))
+    rmSync(this.path(FRESH))
   }
 
   /** What belongs to this hub, and nothing of another. */
