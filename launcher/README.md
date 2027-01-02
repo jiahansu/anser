@@ -52,7 +52,7 @@ question changes nothing. Run it once more to change your answers.
 
 ## What it never does
 
-- It never sends a path, the id of a session, or what stands on a screen.
+- It never sends a path, the id of a session, what stands on a screen, or what was said in a conversation.
 - It takes no command, no path and no free text from the hub: only which agent, the name of a new one, and words from lists that it made
   itself.
 - It answers no question for you, and never adds an option that skips permissions. If you have set a CLI to skip them, no agent is opened
@@ -61,6 +61,20 @@ question changes nothing. Run it once more to change your answers.
 - It closes nothing without your press, also when you have opened the same conversation yourself.
 
 What may be done is set on this computer and cannot be changed from the hub. `anser-launcher` alone lists all commands.
+
+## When it looks into your conversations
+
+Only in Claude Code, and only when the hub asks for an agent that it cannot find. After `/clear` an agent goes on in a new conversation, and
+neither the hub nor the launcher is told which one.
+
+- **When:** such an agent has called the hub, and no conversation that is open is known as its own; then every half minute until it is found or
+  the hub no longer asks. Else no conversation is read.
+- **What:** the hub names the id of that call (`toolu_...`). The launcher looks for this id in the files of the Claude Code conversations that
+  are open on this computer now, at most in the last 8 MB of each, and then in what is new. **Private conversations that have nothing to do
+  with the hub are searched too:** before the search nobody can tell which one it is.
+- **What becomes of it:** the text is compared with the id in memory. Nothing of it is kept, written down, logged or sent.
+- **What the hub hears:** if exactly one conversation made that call, a hash (SHA-256) of the id of that one. If none did, or two, nothing at
+  all, and nothing about the others.
 
 ## After a reboot
 

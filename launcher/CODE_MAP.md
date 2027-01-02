@@ -5,6 +5,7 @@
 - `lib/judge.mjs` — what became of each agent; pure
 - `lib/clis.mjs` — which CLI is which
 - `lib/claude-code.mjs`, `lib/antigravity.mjs` — what is known of each: its sessions, settings, models, how one is opened
+- `lib/calls.mjs` — in which open conversation a call was made; the only one that reads what stands in them
 - `lib/other-cli.mjs` — CLIs that are only named to the hub
 - `lib/processes.mjs` — is it still the same process
 - `lib/place.mjs` — where agents live on this system: one of the next two
