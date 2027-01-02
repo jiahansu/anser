@@ -422,9 +422,13 @@ def t20_6() -> str:
 
 def t20_7() -> str:
     one, _ = site()
-    (asker, _), (other, _) = agents()["one"], agents()["two"]
+    (asker, _), (other, _), (third, _) = agents()["one"], agents()["two"], agents()["three"]
     silent(other.id)
-    one.agents |= {asker.id: "open", other.id: "closed"}
+    one.agents |= {asker.id: "open", other.id: "closed", third.id: "cut"}
+    one.report()
+    both = asker.ok("group_info", group=group())["note"]
+    expect(other.id in both and third.id in both, f"all of its user's that are not open there: {both}")
+    one.agents[third.id] = "open"
     one.report()
     mcp.drain(asker)
     asker.refused("INVALID_TARGET", "invite_agents", group=group(), reason="to go on", closed_agents=["nobody"])

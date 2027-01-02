@@ -156,7 +156,7 @@
       "giveNext": "When it is installed, the agent gives you a command to run in a terminal.",
       "code": "When it asks for the connect code, paste this one.",
       "approve": "The terminal shows an approval code. Tap the same one on the to-do page.",
-      "untried": "The Windows version has not been tried with Claude Code signed in yet, nor with Antigravity. If something goes wrong, please tell us."
+      "untried": "The Windows version has not been tried with Claude Code signed in yet. If something goes wrong, please tell us. On Windows, Antigravity cannot be opened or brought back from here yet."
     },
     "home": "Choose a computer on the left.",
     "newWhy": {

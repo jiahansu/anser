@@ -156,7 +156,7 @@
       "giveNext": "装好后，它会给你一行命令，由你在终端执行。",
       "code": "它问连接码时，粘贴这个。",
       "approve": "终端会显示一组确认码。到待办按下同一组。",
-      "untried": "Windows 版还没有用登录后的 Claude Code 试过，也还没有用 Antigravity 试过。遇到问题，请告诉我们。"
+      "untried": "Windows 版还没有用登录后的 Claude Code 试过，遇到问题请告诉我们。Windows 上的 Antigravity 还不能从这里打开和恢复。"
     },
     "home": "从左边选一台电脑。",
     "newWhy": {

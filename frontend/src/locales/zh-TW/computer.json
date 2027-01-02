@@ -156,7 +156,7 @@
       "giveNext": "裝好後，它會給你一行指令，由你在終端機執行。",
       "code": "它問連接碼時，貼上這個。",
       "approve": "終端機會顯示一組確認碼。到待辦按下同一組。",
-      "untried": "Windows 版還沒有用登入後的 Claude Code 試過，也還沒有用 Antigravity 試過。遇到問題，請告訴我們。"
+      "untried": "Windows 版還沒有用登入後的 Claude Code 試過，遇到問題請告訴我們。Windows 上的 Antigravity 還不能從這裡開啟和恢復。"
     },
     "home": "從左邊選一台電腦。",
     "newWhy": {
