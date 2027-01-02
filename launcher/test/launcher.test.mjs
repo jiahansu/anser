@@ -287,8 +287,16 @@ test('a CLI that takes its time to end is waited for, and the hub is not asked w
   await until(() => world.hub.agent('a-one').run === 'r-1')
   const { polls } = world.hub
   world.hub.ask({ run: 'r-1', do: 'stop' })
+  const pid = world.pidOf(one.session)
   await until(() => world.hub.run('r-1').state === 'closed')
-  assert.ok(!world.pidOf(one.session))
+  const [closed, still] = [Date.now(), world.pidOf(one.session)]
+  let left = closed
+  while (world.pidOf(one.session) && Date.now() - closed < 9000) { await sleep(5); left = Date.now() }
+  const { existsSync: is, readFileSync: read } = await import('node:fs')
+  const said = [process.env.ANSER_PROBE ?? '', join(process.env.PLAYED_PROBE ?? '', 'probe.txt')].filter(is).flatMap((file) => read(file, 'utf8').split('\n')).filter((line) => line.includes(String(pid))).sort()
+  console.log(`PROBE pid ${pid} closed at ${closed}, still there: ${!!still}, gone after ${left - closed} ms`)
+  if (still || process.env.PROBE_ALL) console.log(said.join('\n'))
+  assert.ok(!still)
   assert.ok(world.hub.polls - polls <= 20, `${world.hub.polls - polls} polls`)
 })
 
