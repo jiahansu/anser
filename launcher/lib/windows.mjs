@@ -90,7 +90,11 @@ function next(own) {
   if (own.open) return
   const question = own.waiting.shift()
   if (!question) {
-    own.idle = setTimeout(() => own.child.stdin.end(), IDLE_MS).unref()
+    own.idle = setTimeout(() => {
+      // The next question is for another one.
+      if (shell === own) shell = null
+      own.child.stdin.end()
+    }, IDLE_MS).unref()
     return
   }
   own.open = question

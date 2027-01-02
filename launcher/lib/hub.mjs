@@ -82,9 +82,9 @@ export class Hub {
     return this.call('DELETE', 'pair')
   }
 
-  /** @param {string | null} list its mark */
-  poll(list) {
-    return this.call('POST', 'poll', { protocol: PROTOCOL, list }, HELD_MS + 20_000)
+  /** @param {string | null} list @param {string | null} [find] their marks */
+  poll(list, find = null) {
+    return this.call('POST', 'poll', { protocol: PROTOCOL, list, find }, HELD_MS + 20_000)
   }
 
   /** @param {Record<string, unknown>} state */

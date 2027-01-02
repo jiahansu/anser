@@ -210,6 +210,7 @@ function runKey(what) {
     isThere: async () => (await value(RUN)) !== null && Number((await value(APPROVED)) ?? 0) % 2 === 0,
     isCurrent: async () => (await value(RUN)) === line && existsSync(file) && readFileSync(file, 'utf8') === startScript(what),
     install: async () => {
+      if (line.length > 260) throw new Error(`Windows starts nothing with so long a path at the sign-in: ${file}`)
       mkdirSync(dirname(file), { recursive: true })
       writeText(file, startScript(what))
       await must(reg, ['add', `HKCU\\${RUN}`, '/v', what.name, '/t', 'REG_SZ', '/f', '/d', line])

@@ -124,6 +124,7 @@ test('what became of each agent', () => {
     ['ended by its user, then the launcher was updated', was('closed', now - 60_000), [], { first: true, stopped: true }, 'closed'],
     ['ended while the launcher looked on', was('open'), [], {}, 'closed'],
     ['went without order while the launcher looked on', was('open'), [session({ process: 'gone' })], {}, 'crashed'],
+    ['the same, and one before it has left its file too', was('open'), [session({ process: 'gone', pid: 4 }), session({ process: 'gone' })], {}, 'crashed'],
     ['ended in order, and one from before had left its file', was('open'), [session({ pid: 4, process: 'gone' })], {}, 'closed'],
     ['cut stays cut', was('cut'), [], {}, 'cut'],
     ['cut, a day and a boot later', was('cut', now - 86_400_000), [], { first: true }, 'cut'],
