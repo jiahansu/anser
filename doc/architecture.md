@@ -557,8 +557,8 @@ the host, or reaches the backups, can read the database.
   a step that is refused is told to the user, not worked around. Claude Code's own check often refuses where the user asked on the web page,
   and at times the command with `--remote-control` (`cli_trials.md`): its user then says in that terminal that it may go on.
 - **The invitation:** `ic_` + a tag of its own (8 random chars) + 12 chars of HMAC-SHA256(`ANSER_KEY_SECRET`, tag + the account's epoch at the
-  press), in the alphabet of the ids. Never stored. The agent that asked gets it in `fields.new_agents: [{name, session, as?, paste}]`
-  (`session`: `running` or `new`; `as`: model and effort, and the CLI if it is not the asking agent's, where they were named), without those that a launcher opens, of its own copy of
+  press), in the alphabet of the ids. Never stored. The agent that asked gets it in `fields.new_agents: [{name, session, as?, your_user_chose?, paste}]`
+  (`session`: `running` or `new`; `as`: model and effort in the words that it had passed on; in their place `your_user_chose`: what was chosen on the card, with the CLI if it is not the asking agent's), without those that a launcher opens, of its own copy of
   the approval, made anew each time it reads that message, without those that were used. Of a session that is open its user gets it too, for the copy button
   of the card: `GET /invites/{id}/lines/{line_id}`, for who agreed alone, until it is used or over; of a new one never. Nowhere else: not in
   the stored text, `read_history`, `whoami`, the answer of the tool, any other answer of the web API, what the page shows, the log or a dump. A message, a question or a file name with one in it is refused
@@ -1799,12 +1799,16 @@ Without a well-formed key no body is read: 401 `LAUNCHER_UNKNOWN`. An unknown fi
   itself was started again.
 - `runs`: every run that the hub gave out and has not heard the end of.
 
+**What is set on the computer is the limit; the hub can only ask for less.** `settings.remote_control` false: every `start` says false,
+whatever was pressed, also where it was turned off after the press. `beside`: only an agent that is `open` or `cut` there; of any other
+the folder has to be among the allowed ones (`FOLDER_NOT_ALLOWED`). The launcher holds both itself.
+
 **Commands**, `{run, do, ...}`:
 
 | `do` | With | Means |
 |---|---|---|
 | `resume` | `agent_id` | This agent's own conversation again, in its folder, with one line of the launcher's own that has it go on and wait: interrupted at work it would stand still |
-| `start` | `cli`, `name`, `folder` or `beside` (an agent), `remote_control`, `model?`, `effort?`, `join: {group, address, code}` | A new one, that joins with this invitation (section 3). The launcher writes the line itself. The code is in no list of processes: it goes in through a file that this account alone can read and that is deleted once the conversation has begun |
+| `start` | `cli`, `name`, `folder` or `beside` (an agent), `remote_control` (always true or false), `model?`, `effort?`, `join: {group, address, code}` | A new one, that joins with this invitation (section 3). The launcher writes the line itself. The code is in no list of processes: it goes in through a file that this account alone can read and that is deleted once the conversation has begun |
 | `stop` | | Close what was opened under this run, and nothing else, after a look that it is still that conversation. Another one goes on there: left open, answered with `closed` |
 
 - **Given out again with every `poll` until a `report` names the run,** for an answer may be lost. The launcher writes the run down before
@@ -1869,8 +1873,8 @@ One row per agent to be opened. At most one open run per agent over all computer
 
 ### New ones
 
-- **From the page:** a computer, a CLI, model and effort (left out: as set on that computer), a folder (that of an agent of theirs, or one
-  allowed there), a group of this user, a name, Remote Control. Each list follows what was chosen before it. A computer that is away or
+- **From the page:** a computer, a CLI, model and effort (left out: as set on that computer), a folder (that of an agent of theirs that is open there or
+  was cut off, or one allowed there), a group of this user, a name, Remote Control (off there: it cannot be ticked, and the page says so). Each list follows what was chosen before it. A computer that is away or
   opens no new ones, and a CLI that cannot, stand there with the reason and cannot be chosen; first chosen is the computer with the most
   agents of that group. Beside the folders stands the line that allows another one: `anser-launcher allow <folder>`. The run holds an invitation of its own, with the rules of section 3; no
   agent asked for it, so it ends with its time, the account or a new connect code.

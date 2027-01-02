@@ -8,7 +8,7 @@ that asked."""
 
 import contextlib
 import hmac
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any, NamedTuple
@@ -285,7 +285,7 @@ async def approve(session: AsyncSession, user_id: UUID, request_id: UUID, change
         "running": [one.invite.name for one in view.invited if one.invite.running],
         "by_computer": [one.invite.name for one in view.invited if one.opened],
         "closed": [one.name for one in view.closed],
-        "said": [one.invite.name for one in view.invited if invite_facts.said(one.run, agent) and not one.opened],
+        **_as_what([one for one in view.invited if not one.opened], agent),
         **post.by(user),
     }
     await _tell(session, view, agent, group, Event.INVITES_APPROVED, **facts)
@@ -364,7 +364,7 @@ async def follow(db: Database, request_id: UUID) -> None:
         became = await invite_runs.look(session, request)
         view = await invite_facts.view_of(session, row)
         facts = {"request_id": str(request.id), "until": f"{request.expires_at:%H:%M}", **post.by(user)}
-        facts["said"] = [one.invite.name for one in view.invited if invite_facts.said(one.run, agent)]
+        facts |= _as_what(view.invited, agent)
         if became.handed:
             await _tell(session, view, agent, group, Event.INVITES_APPROVED, called=became.handed, reason="handed", **facts)
         if became.opened:
@@ -645,6 +645,15 @@ async def _close(
         event = Event.INVITES_REJECTED if status == InviteStatus.REJECTED else Event.INVITES_ENDED
         await _tell(session, view, agent, group, event, missing=True, **({"reason": reason} if reason else {}))
     await _hint(session, request)
+
+
+def _as_what(invited: Iterable[Any], asker: Agent) -> dict[str, list[str]]:
+    """Of whom the lines say as what to open them: in the words that the agent passed on, or as their user chose on the page."""
+    told = [one for one in invited if invite_facts.said(one.run, asker)]
+    return {
+        "said": [one.invite.name for one in told if not invite_facts.chosen(one.run)],
+        "chosen": [one.invite.name for one in told if invite_facts.chosen(one.run)],
+    }
 
 
 async def _tell(

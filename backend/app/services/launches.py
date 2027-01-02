@@ -179,6 +179,9 @@ async def _folder(session: AsyncSession, launcher: Launcher, new: New) -> tuple[
     row = await session.get(LauncherAgent, (launcher.id, agent.id))
     if row is None or agent.user_id != launcher.user_id:
         raise _not_launchable("NOT_SEEN_HERE")
+    # Of one that is closed the folder alone counts: nobody agreed there to all folders where an agent ever was.
+    if row.state not in ("open", "cut") and row.folder_ref not in {one.id for one in told.folders}:
+        raise _not_launchable("FOLDER_NOT_ALLOWED")
     return row.folder, agent.id
 
 
@@ -317,7 +320,7 @@ async def give(session: AsyncSession, launcher: Launcher) -> Given:
             commands.append({"run": run.public_id, "do": "stop"})
             run.given_at = now
         elif run.state == RunState.SENT and run.heard_at is None and unheard:
-            commands.append(await _command(session, run))
+            commands.append(await _command(session, launcher, run))
             run.given_at = now
     under_way = sum(run.state in (RunState.SENT, RunState.OPEN) and run.waits_for is None and run.back_at is None for run in runs)
     for run in runs:
@@ -333,7 +336,7 @@ async def give(session: AsyncSession, launcher: Launcher) -> Given:
         if run.agent_id:
             run.wait_seq = await session.scalar(select(Agent.wait_seq).where(Agent.id == run.agent_id))
             await waits.nobody_polls(session, run.agent_id)
-        commands.append(await _command(session, run))
+        commands.append(await _command(session, launcher, run))
         under_way += 1
     await session.flush()
     if changed:
@@ -365,7 +368,7 @@ async def _hindered(session: AsyncSession, launcher: Launcher, run: LaunchRun) -
     return launchers.told(launcher).barred(agent.brand)
 
 
-async def _command(session: AsyncSession, run: LaunchRun) -> dict[str, Any]:
+async def _command(session: AsyncSession, launcher: Launcher, run: LaunchRun) -> dict[str, Any]:
     """Ids and words of fixed lists; the name is the one thing that somebody typed."""
     if run.kind == RunKind.RESUME:
         agent = await session.get_one(Agent, run.agent_id)
@@ -375,7 +378,8 @@ async def _command(session: AsyncSession, run: LaunchRun) -> dict[str, Any]:
     more = {
         "folder": run.folder_ref,
         "beside": beside.public_id if beside else None,
-        "remote_control": run.remote_control,
+        # What is set on the computer is the limit: from here it can only be less.
+        "remote_control": run.remote_control is not False and launchers.told(launcher).settings.remote_control,
         "model": run.model,
         "effort": run.effort,
     }

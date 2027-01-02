@@ -8,6 +8,7 @@ import { cliName } from '../lib/launch.ts'
 import ActionRow from './ActionRow.ts'
 import AppDialog from './AppDialog.vue'
 import ModelFields from './ModelFields.vue'
+import RemoteCheck from './RemoteCheck.vue'
 
 const open = defineModel<boolean>('open', { required: true })
 const props = defineProps<{ name: string; asker: string; id: string; run: InvitedRun; computer: LauncherOut; change?: InviteChange }>()
@@ -63,7 +64,7 @@ function choose(): void {
         </select></label
       >
       <ModelFields v-model:model="model" v-model:effort="effort" :cli="chosen" />
-      <label v-if="by === 'launcher' && cli === 'claude-code'" class="check"><input v-model="remote" type="checkbox" />{{ t('computer.launch.remote') }}</label>
+      <RemoteCheck v-if="by === 'launcher' && cli === 'claude-code'" v-model="remote" :computer="computer" />
       <ActionRow decision>
         <button type="button" class="btn" @click="open = false">{{ t('common.action.cancel') }}</button>
         <button type="submit" class="btn primary">{{ t('common.action.save') }}</button>

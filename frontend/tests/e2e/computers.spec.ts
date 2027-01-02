@@ -1,5 +1,6 @@
 /** Computers with a launcher: letting one in, bringing back what a reboot cut off, opening new agents, and what an agent asks for. */
 import type { Page } from '@playwright/test'
+import type { LauncherOut } from '../../src/api/types.ts'
 import { API, dialog, expect, main, offered, choose, test } from './app.ts'
 import { asks, computers, launch, said } from './screens/computers.ts'
 
@@ -179,6 +180,23 @@ test.describe('a new agent on a computer', () => {
     await dialog(page).getByRole('button', { name: '開啟', exact: true }).click()
     await expect(dialog(page)).toHaveCount(0)
     expect(sent).toEqual([{ group_id: API, cli: 'claude-code', name: '價目表', folder_id: 'f-works/price-list', remote_control: false, model: 'claude-sonnet-5-6', effort: 'high' }])
+  })
+
+  test('what is off on the computer stays off, and no folder of a closed agent is offered but an allowed one', async ({ page, mock }) => {
+    await computers(mock)
+    await mock.do('launcher', 'set', 'MacBook-Pro', { new: 'same-folder', remote_control: false })
+    await page.goto(`/g/${API}/info`)
+    await launch(page)
+    const remote = dialog(page).getByRole('checkbox', { name: /Remote Control/ })
+    await expect(remote).toBeDisabled()
+    await expect(remote).not.toBeChecked()
+    await expect(dialog(page)).toContainText('電腦上關掉了')
+    const { items } = (await (await mock.get('/api/launchers')).json()) as { items: LauncherOut[] }
+    const there = items.find((one) => one.name === 'MacBook-Pro')!.agents
+    const labels = (open: boolean) => [...new Set(there.filter((one) => ['open', 'cut'].includes(one.state) === open).map((one) => one.folder))]
+    const shown = await dialog(page).getByLabel('資料夾').getByRole('option').allTextContents()
+    expect(labels(false).length).toBeGreaterThan(0)
+    expect(shown.sort()).toEqual(labels(true).sort())
   })
 })
 

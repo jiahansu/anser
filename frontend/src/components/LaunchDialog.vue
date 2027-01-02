@@ -15,6 +15,7 @@ import AppDialog from './AppDialog.vue'
 import CopyButton from './CopyButton.vue'
 import FoldBox from './FoldBox.vue'
 import ModelFields from './ModelFields.vue'
+import RemoteCheck from './RemoteCheck.vue'
 
 const open = defineModel<boolean>('open', { required: true })
 /** Without one it is asked for. */
@@ -38,12 +39,13 @@ const error = ref('')
 
 const computer = computed(() => launchers.open.find((one) => one.id === lid.value) ?? null)
 const isHere = ({ agent }: LaunchedAgent) => agent.groups.some(({ id }) => id === group.value)
-/** Each folder once, by its id: first those with an agent, of this group before others. Two that are called alike say whose they are. */
+/** Each folder once, by its id: first those where an agent is open or was cut off, of this group before others; of one that is closed only an
+    allowed one. Two that are called alike say whose they are. */
 const folders = computed(() => {
   const at = computer.value
   const used = new Map<string, { value: string; label: string; names: string[] }>()
   for (const entry of [...(at?.agents ?? [])].sort((a, b) => Number(isHere(b)) - Number(isHere(a)) || byName(a.agent.name, b.agent.name))) {
-    if (!entry.folder) continue
+    if (!entry.folder || !['open', 'cut'].includes(entry.state)) continue
     const key = entry.folder_id ?? entry.agent.id
     const there = used.get(key)
     if (there) there.names.push(entry.agent.name)
@@ -146,7 +148,7 @@ watch(
         </select></label
       >
       <label class="field">{{ t('common.label.name') }}<input v-model="name" class="input" autocomplete="off" maxlength="40" required /></label>
-      <label v-if="cli === 'claude-code'" class="check"><input v-model="remote" type="checkbox" />{{ t('computer.launch.remote') }}</label>
+      <RemoteCheck v-if="cli === 'claude-code'" v-model="remote" :computer="computer" />
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <ActionRow decision>
         <button type="button" class="btn" @click="open = false">{{ t('common.action.cancel') }}</button>

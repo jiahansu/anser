@@ -549,6 +549,18 @@ async def test_what_ends_the_invitation_of_a_run(desk: Desk, fake_clock: FakeClo
     assert (await desk.computer())["coming"][-1]["run"]["error"] == "EXPIRED"
 
 
+@pytest.mark.parametrize(("there", "asked", "sent"), [(True, None, True), (True, False, False), (False, True, False)])
+async def test_remote_control_is_never_more_than_the_computer_allows(
+    desk: Desk, there: bool, asked: bool | None, sent: bool
+) -> None:
+    await desk.start(remote_control=asked)
+    # Also where it is turned off after the press.
+    desk.launcher.settings["remote_control"] = there
+    await desk.launcher.report()
+    [command] = await desk.launcher.poll()
+    assert command["remote_control"] is sent
+
+
 async def test_where_a_new_one_may_be_opened(desk: Desk, browser: OpenBrowser, launcher: NewLauncher) -> None:
     page, api = desk.page, desk.agents[0]
     at = f"/launchers/{desk.lid}/start"
@@ -559,7 +571,8 @@ async def test_where_a_new_one_may_be_opened(desk: Desk, browser: OpenBrowser, l
 
     await desk.start(folder_id=None, beside_agent_id=api.public_id)
     [command] = await desk.launcher.poll()
-    assert command["beside"] == api.public_id and not {"folder", "model", "effort", "remote_control"} & set(command)
+    assert command["beside"] == api.public_id and not {"folder", "model", "effort"} & set(command)
+    assert command["remote_control"] is True
     assert await why(folder_id="f-none") == "FOLDER_NOT_ALLOWED"
     assert await why(cli="codex", folder_id="f-site") == "NOT_SUPPORTED"
     await page.refused(422, "INVALID_INPUT", "POST", at, body)
@@ -574,6 +587,19 @@ async def test_where_a_new_one_may_be_opened(desk: Desk, browser: OpenBrowser, l
     theirs = await desk.world.agent(bob, desk.group, name="bobs", session_id="s-bobs")
     assert await why(beside_agent_id=theirs.public_id) == "NOT_SEEN_HERE"
     await (await browser(bob)).refused(404, "LAUNCHER_NOT_FOUND", "POST", at, body | {"folder_id": "f-site"})
+    # Of one that is closed only an allowed folder; where it was cut off it was open a moment ago.
+    session = desk.launcher.sessions[0]
+    for state, folder, refused in (
+        ("closed", "works/taxes", True),
+        ("closed", "works/site", False),
+        ("cut", "works/taxes", False),
+    ):
+        session.state, session.folder = state, folder
+        await desk.launcher.report()
+        if refused:
+            assert await why(beside_agent_id=api.public_id) == "FOLDER_NOT_ALLOWED"
+        else:
+            await desk.start(folder_id=None, beside_agent_id=api.public_id)
     desk.launcher.settings["new"] = "same-folder"
     await desk.launcher.report()
     assert await why(folder_id="f-site") == "NOT_ALLOWED_HERE"

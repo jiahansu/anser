@@ -36,6 +36,9 @@ class Launcher:
         self.runs: dict[str, dict] = {}
         self.clis = [CLAUDE, CODEX]
         self.may_open = "folders"
+        self.remote = True
+        # Agents in a folder that is not among the allowed ones.
+        self.elsewhere: set[str] = set()
 
     def call(self, method: str, path: str, body: object = None, key: str | None = "") -> hub.Response:
         headers = {"CF-Connecting-IP": self.ip} | ({} if key is None else {"Authorization": f"Bearer {key or self.key}"})
@@ -60,9 +63,10 @@ class Launcher:
         return self.ok("POST", "pair", self.hello(hub.code_for(user.email)))
 
     def report(self, **more: object) -> None:
-        agents = [{"agent_id": id, "state": state, "folder": "works/site", "folder_id": "f-site"} for id, state in self.agents.items()]
+        at = {id: "taxes" if id in self.elsewhere else "site" for id in self.agents}
+        agents = [{"agent_id": id, "state": state, "folder": f"works/{at[id]}", "folder_id": f"f-{at[id]}"} for id, state in self.agents.items()]
         runs = [{"run": run} | said for run, said in self.runs.items()]
-        settings = {"resume": "seen", "new": self.may_open, "remote_control": True}
+        settings = {"resume": "seen", "new": self.may_open, "remote_control": self.remote}
         folders = [{"id": "f-site", "label": "works/site"}]
         said = {"protocol": 1, "version": "1.3.2", "computer": self.computer, "system": {"os": "linux", "version": "24.04"}, "gave_up": False}
         told = {"clis": self.clis, "folders": folders, "settings": settings, "agents": agents, "runs": runs}
@@ -377,6 +381,16 @@ def t20_5() -> str:
     eq((seen["coming"], [a["run"]["id"] for a in seen["agents"] if a["agent"]["id"] == new.id]), ([], [run]), "no longer on its way: it stands among the agents")
     line = next(m for m in ann().get(f"/groups/{gid}/messages")["items"] if m["kind"] == "system")
     hub.held_event(line, "joined", agent="tests", by="Ann Six", inviter=None)
+    one.agents[new.id], one.elsewhere, one.remote = "closed", {new.id}, False
+    one.report()
+    beside = body | {"folder_id": None, "beside_agent_id": new.id}
+    eq(ann().refused("POST", at, beside, 409, "NOT_LAUNCHABLE")["why"], "FOLDER_NOT_ALLOWED", "where a closed one was")
+    press(at, body | {"name": "quiet", "remote_control": True})
+    [command] = one.poll()
+    eq(command["remote_control"], False, "off on the computer, whatever the page says")
+    one.says(command["run"], "open")
+    one.says(command["run"], "closed")
+    one.agents[new.id], one.elsewhere, one.remote = "open", set(), True
     one.may_open = "no"
     one.report()
     eq(ann().refused("POST", at, body, 409, "NOT_LAUNCHABLE")["why"], "NOT_ALLOWED_HERE", "where that computer allows none")
@@ -422,7 +436,7 @@ def t20_6() -> str:
     agree(card, wrong | {"effort": "high"}, beta)
     [news] = asker.ok("check_messages")["messages"]
     eq(list(lines(news)), ["beta"], f"a line for the one that it opens itself: {news['text']}")
-    eq(news["fields"]["new_agents"][0]["as"], "Codex", "in the CLI that its user chose")
+    eq(news["fields"]["new_agents"][0]["your_user_chose"], "Codex", "in the CLI that its user chose")
     first, second = held.result(20)
     eq([(c["name"], c["beside"], c["model"], c["effort"]) for c in (first, second)], [
         ("alpha", asker.id, "claude-opus-5-6", "xhigh"), ("gamma", asker.id, "claude-opus-5-6", "high"),
@@ -494,7 +508,7 @@ def t20_8() -> str:
     eq(one.poll(), [{"run": run, "do": "stop"}], "to be closed")
     one.says(run, "closed")
     eq(computer(ann(), lid)["coming"], [], "closed")
-    rows = [(r["action"], r["group"]) for r in ann().get("/ops?limit=50")["items"] if r["action"].startswith("launch")]
+    rows = [(r["action"], r["group"]) for r in ann().get("/ops?limit=200")["items"] if r["action"].startswith("launch")]
     for action in ("launcher_paired", "launch_asked", "launch_opened", "launch_failed", "launch_closed"):
         expect((action, None) in rows, f"{action} in the log of its user, without a group")
     for who in outsiders():

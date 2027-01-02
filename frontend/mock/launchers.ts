@@ -199,6 +199,7 @@ export class Launchers {
     const computer = this.#away(this.of(me, lid))
     const said = (key: string) => (typeof body[key] === 'string' ? (body[key] as string) : '')
     const beside = said('beside_agent_id')
+    if (beside && !['open', 'cut'].includes(computer.agents.get(beside)?.state ?? '')) throw new Refusal(409, 'NOT_LAUNCHABLE', 'That computer cannot open it from here.', { why: 'FOLDER_NOT_ALLOWED' })
     const folder = beside ? (computer.agents.get(beside)?.folder ?? null) : (computer.folders.find((one) => one.id === body.folder_id)?.label ?? null)
     const run = this.#ask(computer, { agent: null, name: said('name'), cli: said('cli') as Brand, group: said('group_id'), folder })
     this.#hint(me)
@@ -390,6 +391,11 @@ export class Launchers {
     this.#hint(one.owner)
   }
   /** From now on a test says each step. */
+  set(name: string, settings: Partial<LauncherOut['settings']>): void {
+    const computer = this.computers.find((one) => one.name === name)!
+    computer.settings = { ...computer.settings, ...settings }
+    this.#hint(computer.owner)
+  }
   hold(): void {
     this.plays = false
   }

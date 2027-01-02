@@ -109,7 +109,8 @@ async def test_it_is_opened_as_chosen_on_the_card(desk: Desk, api: TestAgent) ->
     )
     *_, last = await desk.world.drain(api)
     [line] = last.fields["new_agents"]
-    assert (line["name"], line["as"]) == ("notes", "high") and "tmux" in last.text and '"tests": open nothing' in last.text
+    assert (line["name"], line["your_user_chose"]) == ("notes", "high") and "as" not in line
+    assert "tmux" in last.text and '"tests": open nothing' in last.text
 
 
 async def test_another_cli_is_chosen_on_the_card(desk: Desk, api: TestAgent) -> None:
@@ -134,12 +135,17 @@ async def test_another_cli_is_chosen_on_the_card(desk: Desk, api: TestAgent) -> 
     assert [command[key] for key in ("name", "cli", "model", "effort")] == ["tests", "antigravity", "gemini-3-pro", "high"]
     # The agent is told of a CLI only where it is not its own.
     *_, last = await desk.world.drain(api)
-    assert [(line["name"], line.get("as")) for line in last.fields["new_agents"]] == [("notes", "Codex"), ("docs", None)]
-    assert "`as` beside a line: the CLI" in last.text
+    assert [(line["name"], line.get("your_user_chose")) for line in last.fields["new_agents"]] == [
+        ("notes", "Codex"),
+        ("docs", None),
+    ]
+    assert 'On the card your user changed how "notes" is opened' in last.text and "`as`" not in last.text
     # What surely did not open there is the agent's, in the same CLI.
     await desk.launcher.says(command["run"], "failed", "FOLDER_GONE")
     *_, last = await desk.world.drain(api)
-    assert [(line["name"], line["as"]) for line in last.fields["new_agents"]] == [("tests", "Antigravity gemini-3-pro high")]
+    [line] = last.fields["new_agents"]
+    assert (line["name"], line["your_user_chose"]) == ("tests", "Antigravity gemini-3-pro high")
+    assert 'changed how "tests" is opened' in last.text
 
 
 async def test_what_the_computer_does_not_know_is_for_the_agent(desk: Desk, api: TestAgent) -> None:
@@ -149,7 +155,7 @@ async def test_what_the_computer_does_not_know_is_for_the_agent(desk: Desk, api:
     await press(desk, request)
     *_, last = await desk.world.drain(api)
     [line] = last.fields["new_agents"]
-    assert line["as"] == "gpt something" and "`as` beside a line" in last.text
+    assert line["as"] == "gpt something" and "`as`)" in last.text and "On the card" not in last.text
     assert await desk.launcher.poll() == []
 
 

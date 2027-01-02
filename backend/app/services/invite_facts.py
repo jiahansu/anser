@@ -225,7 +225,7 @@ async def lines(session: AsyncSession, agent: Agent, event: dict[str, Any] | Non
             {
                 "name": one.invite.name,
                 "session": "running" if one.invite.running else "new",
-                **({"as": words} if (words := said(one.run, agent)) else {}),
+                **({"your_user_chose" if chosen(one.run) else "as": words} if (words := said(one.run, agent)) else {}),
                 "paste": await line(session, one.invite, request, group),
             }
             for one in (await view_of(session, row)).invited
@@ -241,6 +241,11 @@ def said(run: LaunchRun | None, asker: Agent) -> str | None:
         return None
     other = CLIS.get(run.cli or "") if run.cli != asker.brand else None
     return run.said or " ".join(filter(None, (other, run.model, run.effort))) or None
+
+
+def chosen(run: LaunchRun | None) -> bool:
+    """On the page, in place of the words that the agent passed on."""
+    return run is not None and run.said is None
 
 
 # --- who brought it in ---

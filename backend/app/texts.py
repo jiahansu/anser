@@ -242,11 +242,12 @@ def _brought_in(e: dict[str, Any]) -> str:
             f"fields.new_agents has a line (`paste`) for each who {'you bring in and ' if others else ''}has not come; a line "
             f"works once, until {e['until']} UTC."
         )
-    if e.get("said"):
+    if chosen := [name for name in e.get("chosen") or [] if name in e["called"]]:
         # Else they see two orders, ask which counts, or follow the older one (`doc/cli_trials.md`).
+        are = "is" if len(chosen) == 1 else "are"
         said.append(
-            "`as` beside a line: the CLI, model and effort that your user chose on the card, after they spoke to you. Open it "
-            "so, also where they had told you otherwise; do not ask again."
+            f"On the card your user changed how {_all(chosen)} {are} opened, after they had told you: `your_user_chose` beside "
+            "the line is what they want now. Open it so; do not ask again."
         )
     if others:
         said.append(
@@ -270,7 +271,7 @@ def _brought_in(e: dict[str, Any]) -> str:
             f"To open, and no others: {_all(new)}. "
             'For each: 1. In a tmux session of its own, in the folder you work in, run claude --remote-control "<name>", which '
             "your user can use from a phone (another CLI: as they start it), unless told otherwise (folder, no Remote Control"
-            f"{', `as`' if e.get('said') else ''}). "
+            f"{', `as`' if e.get('said') else ''}{', `your_user_chose`' if chosen else ''}). "
             "Never an option that skips permissions. Tell them at once how to look in: tmux attach -t <name>. 2. Look at that "
             "terminal (tmux capture-pane -p) before every key. What it asks (trust the folder, allow a tool, sign in) only "
             "your user answers: press nothing there, not even Enter. Ask them, and keep looking in a shell loop until it is "

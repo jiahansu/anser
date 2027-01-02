@@ -73,6 +73,10 @@ export const screens: Screen[] = [
     await top(page, 'invites')
   } },
   { name: 'dialog-launch', path: `/g/${API}/info`, before: (mock) => computers(mock), after: launch },
+  { name: 'dialog-launch-remote-off', path: `/g/${API}/info`, before: async (mock) => {
+    await computers(mock)
+    await mock.do('launcher', 'set', 'MacBook-Pro', { remote_control: false })
+  }, after: launch },
   { name: 'dialog-launch-no-folder', path: '/agents', before: async (mock) => {
     await mock.do('launcher', 'add', (await mock.user(LIN)).id, 'MacBook-Pro', [])
   }, after: launch },
