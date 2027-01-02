@@ -232,6 +232,31 @@ test('opened by hand and still at its first question: not opened beside it', asy
   await is(world, 'r-2', 'open')
 })
 
+test('what has just ended may still be listed: looked at again before it is said that nobody can tell, and the log says why', async (t) => {
+  const { world, open: [{ session }] } = await cut(t)
+  const { log } = world.launcher({ again: 10_000 })
+  await until(() => world.hub.agent('a-0')?.state === 'cut')
+  const ending = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)', 'x', '--resume', session], { stdio: 'ignore' })
+  t.after(() => ending.kill('SIGKILL'))
+  resume(world)
+  await until(() => world.hub.run('r-1')?.state === 'starting')
+  await sleep(800)
+  assert.equal(world.hub.run('r-1').state, 'starting')
+  ending.kill('SIGKILL')
+  await is(world, 'r-1', 'open')
+  assert.equal(world.opened().length, 1)
+  // One that stays is named.
+  const { world: other, open: [one] } = await cut(t)
+  const stays = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)', 'x', '--resume', one.session], { stdio: 'ignore' })
+  t.after(() => stays.kill('SIGKILL'))
+  const second = other.launcher()
+  await until(() => other.hub.agent('a-0')?.state === 'cut')
+  resume(other)
+  await until(() => other.hub.run('r-1')?.error === 'CANNOT_TELL')
+  assert.match(second.log.join('\n'), new RegExp(`^resume a-0: CANNOT_TELL: process ${stays.pid} was started for its conversation`, 'm'))
+  assert.deepEqual([log.filter((line) => line.includes('CANNOT')), other.opened().length], [[], 0])
+})
+
 test('a terminal that is found late holds its conversation against another hub too', async (t) => {
   const { world, open: [{ session }] } = await cut(t)
   const other = await world.second()

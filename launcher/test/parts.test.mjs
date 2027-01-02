@@ -11,7 +11,7 @@ import { Home, nameOf } from '../lib/home.mjs'
 import { address, Hub, Patience, Refused } from '../lib/hub.mjs'
 import { judge } from '../lib/judge.mjs'
 import { isKey, lockName, makeKey, tagOf } from '../lib/key.mjs'
-import { identify, parents, self } from '../lib/processes.mjs'
+import { ask, identify, parents, self } from '../lib/processes.mjs'
 import { PlayedHub } from './played/hub.mjs'
 
 const ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7'
@@ -113,6 +113,20 @@ test('a PowerShell that hangs: asked once more, and then no answer, but never an
     for (const stream of [child.stdout, child.stderr]) stream.on('data', (part) => (out += part))
     const code = await new Promise((done) => child.once('close', done))
     assert.deepEqual([code, out.trim()], [0, answer], `${hangs} hang`)
+  }
+})
+
+test('on Windows a number whose time is refused is another account\'s, if it was told once; without any answer nothing is known', { skip: process.platform === 'win32' && 'played by a shell' }, async (t) => {
+  const system = folder(t)
+  const program = join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  mkdirSync(join(program, '..'), { recursive: true })
+  const now = Date.now()
+  for (const [says, answers] of /** @type {const} */ ([[`echo "${process.pid} -"`, ['gone', 'unknown', 'unknown']], [`echo "${process.pid} ${now}"`, ['alive', 'unknown', 'alive']], ['true', ['unknown', 'unknown', 'unknown']]])) {
+    writeFileSync(program, `#!/bin/sh\nwhile read line; do ${says}; echo .; done\n`, { mode: 0o755 })
+    const script = `Object.defineProperty(process, 'platform', { value: 'win32' }); const { identify } = await import(${JSON.stringify(new URL('../lib/processes.mjs', import.meta.url).href)})
+      const pid = ${process.pid}; console.log(JSON.stringify(await identify([{ pid, start: ${now} }, { pid, start: null }, { pid, start: null, by: ${now} }])))`
+    const { out, err } = await ask(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, SystemRoot: system } })
+    assert.deepEqual(out && JSON.parse(out), answers, `${says} ${err}`)
   }
 })
 

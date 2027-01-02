@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { uptime } from 'node:os'
 import { tell, unpacked } from './windows.mjs'
 
-/** @typedef {{start: number, ticks?: string, ended: boolean}} Seen */
+/** @typedef {{start: number | null, ticks?: string, ended: boolean}} Seen `start` null: the system answers, and keeps that to itself */
 
 const TOLERANCE_MS = 2000
 /** The clock may have been set since. */
@@ -70,7 +70,7 @@ async function readMac(pids) {
 async function readWindows(pids) {
   const there = pids.filter(isThere)
   const lines = there.length ? ((await tell('starts', there.join(','))) ?? []) : []
-  return new Map(lines.map((line) => line.split(' ').map(Number)).map(([pid, start]) => [pid, { start, ended: false }]))
+  return new Map(lines.map((line) => line.split(' ')).map(([pid, start]) => [Number(pid), { start: start === '-' ? null : Number(start), ended: false }]))
 }
 
 /** @param {number[]} pids @returns {Promise<Map<number, Seen>>} what the system tells of them; one that is missing here is not known */
@@ -99,9 +99,12 @@ export async function identify(list) {
     if (!Number.isSafeInteger(pid) || pid <= 0) return 'unknown'
     if (!isThere(pid)) return 'gone'
     const now = seen.get(pid)
-    // Whatever has that number now: what ran before the computer came up does not run.
-    if (!now) return (start ?? by ?? Infinity) < boot ? 'gone' : 'unknown'
-    if (now.ended) return 'gone'
+    if (now?.ended) return 'gone'
+    if (!now || now.start === null) {
+      // Once it was told, and now it is refused: another account's. Else, whatever has that number: what ran before the computer came up does not
+      // run. Windows counts on from before a shutdown with its "fast startup".
+      return (now && start !== null) || (start ?? by ?? Infinity) < boot ? 'gone' : 'unknown'
+    }
     if (ticks !== undefined && now.ticks !== undefined) return ticks === now.ticks ? 'alive' : 'gone'
     if (start === null) return by === undefined ? 'unknown' : now.start <= by + TOLERANCE_MS ? 'alive' : 'gone'
     return Math.abs(now.start - start) <= TOLERANCE_MS ? 'alive' : 'gone'
