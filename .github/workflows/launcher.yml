@@ -12,16 +12,17 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: launcher-${{ github.ref }}
+  group: launcher-dump-${{ github.sha }}
   cancel-in-progress: true
 
+
 jobs:
-  # For a while only, never in a release: one test again and again, with all that Windows said.
-  repeat:
-    name: Again and again, ${{ matrix.on }}, machine ${{ matrix.machine }}
-    runs-on: ${{ matrix.on }}
-    timeout-minutes: 40
-    strategy: { fail-fast: false, matrix: { on: [windows-2025, windows-11-arm], machine: [1, 2, 3] } }
+  # For a while only, never in a release: all tests until one fails, in both time zones in turn, with all that Windows said.
+  dump:
+    name: All tests until one fails, machine ${{ matrix.machine }}
+    runs-on: windows-2025
+    timeout-minutes: 70
+    strategy: { fail-fast: false, matrix: { machine: [1, 2, 3, 4, 5] } }
     defaults: { run: { shell: bash, working-directory: launcher } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,17 +30,20 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: "26", package-manager-cache: false }
       - run: npm ci
-      - shell: pwsh
-        run: tzutil /s "Taipei Standard Time"
       - run: |
-          bad=0; one() {
-            mkdir -p "$RUNNER_TEMP/p$1"; ANSER_PROBE=$(cygpath -w "$RUNNER_TEMP/p$1/hub.txt") PLAYED_PROBE=$(cygpath -w "$RUNNER_TEMP/p$1") PROBE_ALL=$2 \
-              timeout 120 node --test --test-force-exit --test-timeout=60000 --test-name-pattern='takes its time to end' test/launcher.test.mjs > "$RUNNER_TEMP/said$1.txt" 2>&1; }
-          for round in $(seq 1 40); do
-            [ "$round" = 1 ] && all=1 || all=; n=4; pids=()
-            for k in $(seq 1 $n); do one "$round-$k" "$all" & pids+=($!); done
-            for k in $(seq 1 $n); do wait "${pids[$((k - 1))]}" || { bad=$((bad + 1)); echo "== FAILED round $round, $k"; grep -v '^#' "$RUNNER_TEMP/said$round-$k.txt" | head -n 90; }; done
-            [ "$round" != 1 ] || cat "$RUNNER_TEMP/said1-1.txt"
-            grep -h PROBE "$RUNNER_TEMP"/said"$round"-*.txt | cut -c1-160
+          bad=0; begun=$SECONDS
+          for round in $(seq 1 30); do
+            [ $((SECONDS - begun)) -lt 3300 ] || break
+            zone=UTC; [ $((round % 2)) = 1 ] || zone="Taipei Standard Time"; tzutil //s "$zone"
+            file="$RUNNER_TEMP/dump$round.txt"; ANSER_DUMP_PROCESSES=$(cygpath -w "$file"); export ANSER_DUMP_PROCESSES
+            timeout 480 node --test --test-force-exit --test-timeout=60000 test/*.test.mjs > said.txt 2>&1 && ok=1 || ok=
+            echo "== round $round, $zone, $(date -u +%T): $(grep -E '^ℹ (pass|fail|duration_ms)' said.txt | xargs)"
+            grep -hE "takes its time to end" said.txt | head -n 1
+            echo "kept to itself: $(grep -hE ' starts .* - ' "$file" | wc -l), refused: $(grep -hc 'starts refused' "$file"), gone while it was there: $(grep -hE ' gone .*there now: true' "$file" | wc -l)"
+            grep -hE ' gone .*there now: true' "$file" | head -n 20 | cut -c1-400
+            [ -z "$ok" ] || continue
+            bad=1; sed -n '/failing tests/,$p' said.txt | head -n 80
+            for pid in $(sed -nE 's/.* TEST pressed .* pid ([0-9]+) .*/\1/p' "$file"); do echo "== all of $pid"; grep -hE "(^| |\[|,|:|\")$pid([^0-9]|$)" "$file" | cut -c1-500; done
+            break
           done
-          echo "$bad of 160 failed"; [ "$bad" = 0 ]
+          [ "$bad" = 0 ]

@@ -7,14 +7,13 @@
 import { execFile } from 'node:child_process'
 import { appendFileSync, readdirSync, readFileSync } from 'node:fs'
 import { uptime } from 'node:os'
-import { mustTell, STEPS, tell, unpacked } from './windows.mjs'
+import { mustTell, STEPS, unpacked } from './windows.mjs'
 
 /** @typedef {{start: number | null, ticks?: string, ended: boolean}} Seen `start` null: the system answers, and keeps that to itself */
 
-/** For a while only. @param {string} text */
-export const probe = (text) => process.env.ANSER_PROBE && appendFileSync(process.env.ANSER_PROBE, `${Date.now()} ${process.pid} ${text}\n`)
-
 const TOLERANCE_MS = 2000
+/** Not for a release: what Windows said, and what was made of it. @param {any[]} what */
+export const dump = (...what) => process.env.ANSER_DUMP_PROCESSES && appendFileSync(process.env.ANSER_DUMP_PROCESSES, `${Date.now()} ${process.pid} ${what.map((one) => (typeof one === 'string' ? one : JSON.stringify(one))).join(' ')}\n`)
 /** The clock may have been set since. */
 const CLOCK_MS = 60_000
 
@@ -73,8 +72,8 @@ async function readMac(pids) {
 async function readWindows(pids) {
   const there = pids.filter(isThere)
   const asked = Date.now()
-  const lines = there.length ? ((await tell('starts', there.join(','))) ?? []) : []
-  probe(`asked ${pids} at ${asked} there ${there} said ${JSON.stringify(lines)} there now ${pids.filter(isThere)}`)
+  const lines = there.length ? await mustTell('starts', there.join(',')).catch((error) => (dump('starts refused', error.message), [])) : []
+  dump('starts', there, lines, `${Date.now() - asked}ms`, 'there after it:', there.filter(isThere))
   return new Map(lines.map((line) => line.split(' ')).map(([pid, start]) => [Number(pid), { start: start === '-' ? null : Number(start), ended: false }]))
 }
 
@@ -99,7 +98,7 @@ export async function read(pids) {
 export async function identify(list) {
   const seen = await read(list.map((one) => one.pid))
   const boot = Date.now() - uptime() * 1000 - CLOCK_MS
-  const verdicts = list.map(({ pid, start, ticks, by }) => {
+  const states = list.map(({ pid, start, ticks, by }) => {
     // 0 and less mean whole groups to the system.
     if (!Number.isSafeInteger(pid) || pid <= 0) return 'unknown'
     if (!isThere(pid)) return 'gone'
@@ -114,8 +113,8 @@ export async function identify(list) {
     if (start === null) return by === undefined ? 'unknown' : now.start <= by + TOLERANCE_MS ? 'alive' : 'gone'
     return Math.abs(now.start - start) <= TOLERANCE_MS ? 'alive' : 'gone'
   })
-  verdicts.forEach((one, index) => one === 'gone' && probe(`GONE ${JSON.stringify(list[index])} seen ${JSON.stringify(seen.get(list[index].pid) ?? null)} there ${isThere(list[index].pid)}`))
-  return verdicts
+  for (const [index, one] of list.entries()) if (states[index] === 'gone') dump('gone', one, 'seen', seen.get(one.pid) ?? 'nothing', 'there now:', isThere(one.pid))
+  return /** @type {('alive' | 'gone' | 'unknown')[]} */ (states)
 }
 
 /** What it is known by later. On Linux also the ticks: the start as a time moves when the clock is set. @param {number} [pid] @returns {Promise<Process>} */

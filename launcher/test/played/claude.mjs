@@ -41,13 +41,16 @@ if (args[0] === '--version') {
   const given = args.indexOf('--append-system-prompt-file')
   if (given >= 0) writeFileSync(join(home, 'told.txt'), readFileSync(args[given + 1], 'utf8'))
   const file = join(sessions, `${process.pid}.json`)
-  const say = (/** @type {string} */ text) => appendFileSync(join(process.env.PLAYED_PROBE ?? home, 'probe.txt'), `${Date.now()} ${process.pid} CLI ${text}\n`)
-  process.on('exit', (code) => say(`exit ${code}`))
-  const end = (/** @type {string} */ signal) => {
-    say(`told ${signal}`)
+  const dumps = behave.dump
+  const dump = (what) => dumps && appendFileSync(dumps, `${Date.now()} ${process.pid} CLI ${what}\n`)
+  dump('begins')
+  process.on('exit', (code) => dump(`exit ${code}, its file there: ${existsSync(file)}`))
+  process.on('uncaughtExceptionMonitor', (error) => dump(`throws ${error.message}`))
+  const end = (signal) => {
+    dump(`told to end by ${signal}`)
     setTimeout(() => {
-      say('ends')
       rmSync(file, { force: true })
+      dump('its file removed')
       process.exit(0)
     }, behave.ends_after ?? 0)
   }

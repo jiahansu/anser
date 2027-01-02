@@ -6,6 +6,7 @@ import { basename, dirname, join } from 'node:path'
 import { test as plain } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { tagOf } from '../lib/key.mjs'
+import { dump } from '../lib/processes.mjs'
 import { none, ofAgy, ofTmux, tmux, unix, until, World } from './played/world.mjs'
 
 const test = (/** @type {string} */ name, /** @type {(t: import('node:test').TestContext) => Promise<void>} */ body, options = { skip: none }) => plain(name, options, body)
@@ -282,21 +283,20 @@ test('a CLI that takes its time to end is waited for, and the hub is not asked w
   const { world, one } = await rebooted(t)
   world.launcher()
   await until(all(world, 'cut', 'a-one'))
-  world.behave({ ends_after: 1500 })
+  world.behave({ ends_after: 1500, dump: process.env.ANSER_DUMP_PROCESSES })
   world.hub.ask({ run: 'r-1', do: 'resume', agent_id: 'a-one' })
   await until(() => world.hub.agent('a-one').run === 'r-1')
   const { polls } = world.hub
   world.hub.ask({ run: 'r-1', do: 'stop' })
-  const pid = world.pidOf(one.session)
+  const pressed = Date.now()
   await until(() => world.hub.run('r-1').state === 'closed')
-  const [closed, still] = [Date.now(), world.pidOf(one.session)]
-  let left = closed
-  while (world.pidOf(one.session) && Date.now() - closed < 9000) { await sleep(5); left = Date.now() }
-  const { existsSync: is, readFileSync: read } = await import('node:fs')
-  const said = [process.env.ANSER_PROBE ?? '', join(process.env.PLAYED_PROBE ?? '', 'probe.txt')].filter(is).flatMap((file) => read(file, 'utf8').split('\n')).filter((line) => line.includes(String(pid))).sort()
-  console.log(`PROBE pid ${pid} closed at ${closed}, still there: ${!!still}, gone after ${left - closed} ms`)
-  if (still || process.env.PROBE_ALL) console.log(said.join('\n'))
-  assert.ok(!still)
+  const at = Date.now()
+  const left = world.pidOf(one.session)
+  if (left) {
+    await until(() => !world.pidOf(one.session))
+    dump('TEST pressed', pressed, 'closed told', at, 'pid', left, 'really ended', Date.now())
+  }
+  assert.ok(!left, `closed after ${at - pressed} ms, ended ${Date.now() - at} ms later`)
   assert.ok(world.hub.polls - polls <= 20, `${world.hub.polls - polls} polls`)
 })
 
