@@ -46,7 +46,7 @@ test.describe('a computer asks to be let in', () => {
     await expect(line).toContainText('anser-launcher-install.ps1')
     await main(page).getByRole('tab', { name: '自己安裝' }).press('ArrowRight')
     await expect(main(page).getByRole('tab', { name: '請 agent 幫忙' })).toBeFocused()
-    await expect(line).toContainText('被擋下來就告訴我，不要繞過')
+    await expect(line).toContainText('被擋下來就不要繞過，把這一行原樣給我')
     await expect(line).toContainText('anser-launcher-install.ps1')
     await expect(main(page)).toContainText('cc_')
   })

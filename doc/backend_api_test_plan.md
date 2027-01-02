@@ -287,7 +287,7 @@ Purpose: the Tasks extension (`io.modelcontextprotocol/tasks`) on protocol 2026-
 
 | § | Sub-item | Steps | Must be true |
 |---|---|---|---|
-| 7.1 | Task | `wait_for_messages` with the extension declared; `tasks/get`; a message | `resultType: task`, working, 7 days, poll 2 s, no key; presence listening; completes 1.5 s after the message; the result begins with `agent_id` and `for_agent` (whose it is, also for a cleared conversation) and restates the key |
+| 7.1 | Task | `wait_for_messages` with the extension declared; `tasks/get`; a message | `resultType: task`, working, 7 days, poll 2 s, no key; presence listening; completes 1.5 s after the message; the result begins with `agent_id` and `for_agent` (whose it is; a cleared conversation ignores it, a compacted one asks `whoami`) and restates the key |
 | 7.2 | Emptied on confirmation | Poll again; confirm; poll | The same result again; after `last_seen`: `already_delivered`, no key, no text |
 | 7.3 | One live wait | A second wait while the first is polled, by task and by held call | `already_waiting`, nothing created, the first untouched |
 | 7.4 | Replaced | No poll for three intervals, then a new wait | A new task; the old ends `replaced` without key |
