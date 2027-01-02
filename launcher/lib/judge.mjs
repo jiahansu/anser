@@ -4,8 +4,9 @@
  * @typedef {import('./claude-code.mjs').Session & {cli: string, tag: string}} Tagged
  * @typedef {'open' | 'cut' | 'crashed' | 'closed' | 'seen'} State
  * @typedef {{cli: string, session: string, cwd: string, state: State, since: number, pid?: number, start?: number | null, ticks?: string, by?: number,
- *   waits_for?: import('./claude-code.mjs').WaitsFor, pressed?: true, cleared?: true}} Known `pressed`: closed because its user pressed for it;
- *   `cleared`: closed because its user went on with another conversation in the same process (`/clear`, `/branch`, `/resume`)
+ *   waits_for?: import('./claude-code.mjs').WaitsFor, pressed?: true, cleared?: true, returned?: true}} Known `pressed`: closed because its user pressed for it;
+ *   `cleared`: closed because its user went on with another conversation in the same process (`/clear`, `/branch`, `/resume`), which stays noted;
+ *   `returned`: open again in that very process
  * @typedef {{agent_id: string, cli: string, tag: string}} Listed
  */
 
@@ -41,7 +42,8 @@ export function judge(before, sessions, list, at) {
   return after
 }
 
-/** The process that it was seen open in, by what its CLI says of it, number and start. Not certain is no: the hub then takes back what waits.
+/** The process that it was seen open in, by what its CLI says of it, number and start. Not certain is no: the hub takes back what waits there, or
+ * brings it there again.
  * @param {Known} old @param {Tagged} one */
 function isSame(old, one) {
   if (one.process !== 'alive' || one.pid !== old.pid) return false
@@ -56,14 +58,17 @@ function next(old, mine, all, { now, first, last, stopped }) {
   const here = living.find((one) => one.pid === old?.pid) ?? living[0]
   if (here) {
     const { cli, id: session, cwd, pid, start, ticks, by, waits_for } = here
-    return { cli, session, cwd, state: 'open', since: old?.state === 'open' ? old.since : now, pid, start, ticks, by, waits_for }
+    // Open elsewhere too: nobody knows which of them waits.
+    const returned = old && isSame(old, here) && (old.returned || (old.cleared && living.length === 1))
+    return { cli, session, cwd, state: 'open', since: old?.state === 'open' ? old.since : now, pid, start, ticks, by, waits_for, ...(returned && { returned }) }
   }
   const unsure = mine.find((one) => one.process === 'unknown')
   // Neither open nor ended: what was known stays.
   if (unsure) return old ?? over(unsure.cli, unsure.id, unsure.cwd, 'seen', now)
   const left = mine.find((one) => one.process === 'gone')
   if (old?.state === 'open' && all.some((one) => one.cli === old.cli && one.id !== old.session && isSame(old, one))) {
-    return { ...over(old.cli, old.session, old.cwd, 'closed', now), cleared: true }
+    const { pid, start, ticks, by } = old
+    return { ...over(old.cli, old.session, old.cwd, 'closed', now), pid, start, ticks, by, cleared: true }
   }
   if (old?.state === 'open') {
     // What others before it left behind may still lie there.

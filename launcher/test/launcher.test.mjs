@@ -726,10 +726,17 @@ for (const how of ['by hand', 'from the page']) {
     world.hub.reports = []
     world.launcher()
     await until(() => world.hub.agent(agent)?.cleared && world.hub.agent(agent).since === since)
+    // Back in the same window, and cleared once more.
+    world.change(pid, { sessionId: session })
+    await until(() => world.hub.agent(agent).returned)
+    assert.deepEqual([world.hub.agent(agent).state, world.hub.agent(agent).tag], ['open', tag])
+    world.change(pid, { sessionId: cleared })
+    await until(() => world.hub.agent(agent).cleared)
+    assert.notEqual(world.hub.agent(agent).since, since)
     const before = world.opened().length
     world.hub.ask({ run: 'r-1', do: 'resume', agent_id: agent })
     await until(() => world.hub.agent(agent).run === 'r-1' && world.hub.agent(agent).state === 'open')
-    assert.ok(!('cleared' in world.hub.agent(agent)))
+    assert.ok(!('cleared' in world.hub.agent(agent)) && !('returned' in world.hub.agent(agent)))
     const { args } = world.opened()[before]
     assert.equal(args[args.indexOf('--resume') + 1], session)
     assert.equal(world.pidOf(cleared), pid, 'the window of its user')

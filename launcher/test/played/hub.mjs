@@ -14,7 +14,8 @@ function wrong({ clis, folders, settings, agents, runs, gave_up }) {
   const rules = [
     ...agents.flatMap((one) => [[`waits_for ${one.waits_for}`, WAITS.includes(one.waits_for)], [`state ${one.state}`, ['open', 'cut', 'crashed', 'closed', 'seen'].includes(one.state)],
       [`folder ${one.folder}`, typeof one.folder === 'string' && !/^[/\\]/.test(one.folder)], ['since', Number.isFinite(Date.parse(one.since))], ['run', !('run' in one) || typeof one.run === 'string'],
-      ['cleared', !('cleared' in one) || (one.cleared === true && one.state === 'closed' && !('run' in one))], ['tag', ('tag' in one) === ('cleared' in one)]]),
+      ['cleared', !('cleared' in one) || (one.cleared === true && one.state === 'closed' && !('run' in one))], 
+      ['returned', !('returned' in one) || (one.returned === true && one.state === 'open')], ['tag', ('tag' in one) === ('cleared' in one || 'returned' in one)]]),
     ...runs.flatMap((one) => [[`waits_for ${one.waits_for}`, WAITS.includes(one.waits_for)], [`state ${one.state}`, ['starting', 'open', 'closed', 'failed', 'unknown'].includes(one.state)],
       [`error ${one.error}`, !('error' in one) || ERRORS.includes(one.error)]]),
     ...clis.flatMap((one) => [[`new_why ${one.new_why}`, one.new ? !('new_why' in one) : ['skips_permissions', 'not_supported', 'no_hub', 'off'].includes(one.new_why)],

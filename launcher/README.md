@@ -75,7 +75,8 @@ the newer one in its place.
 - It closes what it opened when you press for that, and nothing that you opened yourself. What you closed by a press is not brought back after
   a reboot, unless you press for it.
 - `/clear` closes an agent, and so do `/branch` and `/resume` with another conversation: what goes on in that window is a new conversation of yours,
-  which the launcher leaves alone. To open the agent again brings its own conversation back, in a terminal of its own.
+  which the launcher leaves alone. To open the agent again brings its own conversation back, in a terminal of its own. Or go back
+  to it in that window, with `/resume`.
 - An agent that it opens gets what your login shell exports, as in a terminal of yours. That is written down nowhere. If the shell does not
   answer, `anser-launcher doctor` says so.
 - If a proxy or a certificate of your company is set where you run the setup (`HTTPS_PROXY`, `NODE_EXTRA_CA_CERTS` and the like), it is kept in
