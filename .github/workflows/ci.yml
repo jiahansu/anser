@@ -1,6 +1,7 @@
 # What a stranger's change is held against. No secret, no deployment, nothing written: the token reads, and a pull request from a
 # fork runs as such (never pull_request_target). Actions are named by commit; the tag says which version that is.
 # "guard" speaks only once a commit is here, so in public: .githooks/setup is what stops it before.
+# GitHub lets no commit into main without every job below, by its name: renamed, added or taken out ⇒ the repository's ruleset too, else nothing gets in.
 name: ci
 on:
   push:
