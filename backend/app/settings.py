@@ -75,6 +75,8 @@ class Settings(BaseSettings):
     agent_invites_pending: int = Field(5, ge=1)
     agent_invites_per_agent: int = Field(5, ge=1)
     agent_invites_per_hour: int = Field(20, ge=1)
+    launchers_per_user: int = Field(10, ge=1)
+    launch_runs_per_hour: int = Field(60, ge=1)  # per user
     recognitions_per_agent: int = Field(5, ge=1)  # per hour
     invitations_per_hour: int = Field(60, ge=1)  # per user
     groups_per_agent: int = Field(10, ge=1)  # per hour

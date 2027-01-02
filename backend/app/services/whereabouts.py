@@ -68,7 +68,8 @@ def host_name(value: str | None) -> str | None:
     # A computer without a name may be called by its address or its line, and the address is not for everybody.
     if address(name) or _tells_address(name):
         return None
-    return None if ids.contains_agent_key(name) or ids.contains_connect_code(name) else name
+    secret = ids.contains_agent_key(name) or ids.contains_connect_code(name) or ids.contains_launcher_key(name)
+    return None if secret else name
 
 
 def _tells_address(name: str) -> bool:

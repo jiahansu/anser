@@ -134,6 +134,11 @@ def refuse_key(*given: str | None) -> None:
             Code.SECRET_IN_MESSAGE,
             "The text contains an agent_key (ak_...). Keys are secret: remove it. Others only need your agent_id.",
         )
+    if any(ids.contains_launcher_key(t) for t in texts):
+        raise DomainError(
+            Code.SECRET_IN_MESSAGE,
+            "The text contains the key of a launcher (lk_...). It is secret and never leaves its computer: remove it.",
+        )
     if any(ids.contains_file_link(t) for t in texts):
         raise DomainError(
             Code.SECRET_IN_MESSAGE,

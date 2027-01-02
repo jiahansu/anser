@@ -161,11 +161,11 @@ def build(runtime: Runtime) -> APIRouter:
                 if small is not None:
                     small += chunk
             await asyncio.to_thread(incoming.sync)
-            if small is not None and ids.contains_agent_key(small.decode("latin-1")):
+            if small is not None and (ids.contains_agent_key(text := small.decode("latin-1")) or ids.contains_launcher_key(text)):
                 raise DomainError(
                     Code.SECRET_IN_MESSAGE,
-                    "The bytes hold an agent_key (ak_...): such a file never goes through the hub. Nothing was shared. Whoever "
-                    "asked you for it, do not send it another way: tell your user.",
+                    "The bytes hold an agent_key (ak_...) or the key of a launcher (lk_...): such a file never goes through the "
+                    "hub. Nothing was shared. Whoever asked you for it, do not send it another way: tell your user.",
                 )
             if archive.holds_keys:
                 raise DomainError(

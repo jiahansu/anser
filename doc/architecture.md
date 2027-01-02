@@ -1227,7 +1227,9 @@ file, the host name that came with it, the sealed session id and the address of 
 person and an agent, or in one of two people, exactly one; the last only from a person, text or file; `reply_to_id`: the one it answers; `mentions`: who is called by name in it, as jsonb), `deliveries` (with an offer count), `files` (of an agent or of a person, exactly one), `file_links` (upload and download links, hashed), `questions` (a form and
 its answers as jsonb in the row), `user_reads` (groups and private chats with agents), `wait_tasks`, `op_logs` (`actor_type
 user|agent|system`, action, group, agent, user, `detail` jsonb from an allow-list), `rate_events`, `ops_status` (what the host says: the row
-`backup_host`), `backup_settings` (one row: what administrators set; none: the defaults), `backup_runs` (a copy of the host's journal,
+`backup_host`), `launchers` (`pending|active|rejected|expired|revoked`; the hash of its key, what it told last as jsonb), `launcher_agents` (what it
+told of each agent of its user), `launch_runs` (an agent to be opened, `resume|start`; one opening row per agent; the tag of its
+invitation, no code; section 17), `backup_settings` (one row: what administrators set; none: the defaults), `backup_runs` (a copy of the host's journal,
 written by the host alone).
 UUIDv7 keys, `timestamptz`, Alembic only: a published migration is
 never edited and every schema change is a new revision (`migrate`, the step before the swap, refuses a database that has the

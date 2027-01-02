@@ -48,6 +48,7 @@ INSTALLED: dict[str, str] = {
     "0017_messages_looked_at.py": "c0d6b329f95ac163f42f78ce785fd18664fc65835c1b233cee0cb2899cbef867",
     "0018_agent_looks.py": "a5beaf16dc1da7b978ed73d4be5c99e86ea790b555fef953061dd68c24f69cbd",
     "0019_sessions_that_run.py": "2fbb76a76f6bac7ff3eb0a5163c3e11bf55a0d818bfc9e5bcf400022a5c90df5",
+    "0020_launchers.py": "36a8b880291541423f1fad82efda5b9df67aafea4c514060f5183745ddf81226",
 }
 
 # One line for each step that "rollback" takes back; deploy/host.sh reads it with sed.
@@ -608,6 +609,36 @@ def test_sessions_that_run_come_and_go_without_a_trace(migrate: tuple[str, Migra
         _down(url, "0018")
         gone = "DELETE FROM agent_invites WHERE name = 'beside'; DELETE FROM invite_requests WHERE status = 'expired'"
         asyncio.run(_run(url, gone))
+        assert asyncio.run(_everything(url)) == before
+
+
+def test_launchers_go_and_take_only_what_hangs_on_them_along(migrate: tuple[str, Migrate]) -> None:
+    """0020: an invitation that a launcher may have used already is not given to an agent by the release before; any other is."""
+    url, _ = migrate
+    _alembic(url, "upgrade", "0003")
+    asyncio.run(_with_hermes(url))
+    _alembic(url, "upgrade", "0019")
+    another = "INSERT INTO memberships (group_id, agent_id, user_id, name, kind, status) "
+    another += "SELECT group_id, agent_id, user_id, 'other', kind, 'left' FROM memberships LIMIT 1"
+    wants = "INSERT INTO invite_requests (membership_id, user_id, reason, status, expires_at) "
+    wants += "SELECT id, user_id, '{0}', 'pending', now() FROM memberships WHERE {1} (name = 'other')"
+    asyncio.run(_run(url, f"{another}; {wants.format('by hand', 'NOT')}"))
+    before = asyncio.run(_everything(url))
+    for _ in range(2):
+        _alembic(url, "upgrade", "0020")
+        paired = "INSERT INTO launchers (user_id, key_hash, status, name, computer, system, version) "
+        paired += "SELECT user_id, 'x', 'active', 'web', 'web', 'linux', '1' FROM memberships LIMIT 1"
+        run = "INSERT INTO launch_runs (public_id, launcher_id, user_id, kind, agent_id, request_id, press, state) "
+        run += "SELECT 'r-1', l.id, l.user_id, 'resume', m.agent_id, r.id, uuidv7(), 'proposed' "
+        run += "FROM launchers l, memberships m JOIN invite_requests r ON r.membership_id = m.id WHERE r.reason = 'by launcher'"
+        told = "INSERT INTO launcher_agents (launcher_id, agent_id, state, told_at) SELECT launcher_id, agent_id, 'cut', now() "
+        asyncio.run(_run(url, f"{wants.format('by launcher', '')}; {paired}; {run}; {told} FROM launch_runs"))
+        _down(url, "0019")
+        after = asyncio.run(_everything(url))
+        assert not [table for table in after if table.startswith("launch")]
+        states = {row["reason"]: row["status"] for row in map(json.loads, after["invite_requests"])}
+        assert states == {"by hand": "pending", "by launcher": "withdrawn"}
+        asyncio.run(_run(url, "DELETE FROM invite_requests WHERE reason = 'by launcher'"))
         assert asyncio.run(_everything(url)) == before
 
 
