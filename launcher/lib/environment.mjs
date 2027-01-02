@@ -62,7 +62,10 @@ export class Environment {
 
   async #ask() {
     const plain = plainEnv(this.settings())
-    if (process.platform === 'win32' || !this.shell) return plain
+    if (process.platform === 'win32' || !this.shell) {
+      this.told(true)
+      return plain
+    }
     const told = await shellEnv(this.shell, { ...plain, PATH: BARE }, this.limit)
     this.told(Boolean(told))
     if (!told) {

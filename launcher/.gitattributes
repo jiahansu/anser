@@ -5,6 +5,8 @@
 /CODE_MAP.md export-ignore
 /tsconfig.json export-ignore
 /package-lock.json export-ignore
+/.npmrc export-ignore
+/lib/take-packages.mjs export-ignore
 # Read by Unix shells, wherever they were checked out.
 *.sh text eol=lf
 *.mjs text eol=lf

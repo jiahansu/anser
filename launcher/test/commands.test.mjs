@@ -2,13 +2,16 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { Home } from '../lib/home.mjs'
+import { takePackages } from '../lib/packages.mjs'
 import { pair } from '../lib/pair.mjs'
 import { typed } from './played/terminal.mjs'
-import { command, PROGRAM, tmux, until, World } from './played/world.mjs'
+import { command, none as nowhere, PROGRAM, tmux, until, World } from './played/world.mjs'
+
+const windows = process.platform === 'win32'
 
 test('let in with the connect code: shown what to press, told whose agents may come, and at work at once', async (t) => {
   const world = await World.make(t)
@@ -115,9 +118,9 @@ test('at work as a service starts it: one at a time, and it goes when it is told
   assert.ok(!readFileSync(world.home.path('last.json'), 'utf8').includes('null'))
 })
 
-test('a session is found by its agent and by its run', { skip: !tmux && 'no tmux here' }, async (t) => {
+test('a session is found by its agent and by its run', { skip: nowhere }, async (t) => {
   const world = await World.make(t)
-  world.set({ tmux })
+  if (tmux) world.set({ tmux })
   const open = (/** @type {string} */ id) => command(world, ['open', id])
   const none = open('a-one')
   assert.equal(await none.done, 1)
@@ -127,11 +130,11 @@ test('a session is found by its agent and by its run', { skip: !tmux && 'no tmux
     assert.ok(await place.open({ name, run: name === 'a-one' ? 'r-1' : name, cwd: world.folder, command: [process.execPath, '-e', 'setInterval(() => {}, 999);'] }))
   }
   assert.deepEqual((await place.list()).map((one) => `${one.name} ${one.run}`).sort(), ['a-one r-1', 'a-oneself a-oneself', 'r-3 r-3'])
-  // Without a terminal tmux does not show it, and says so: it was found.
+  // Without a terminal it is not shown, and that is said: it was found.
   for (const id of ['a-one', 'r-1', 'r-3']) {
     const found = open(id)
     assert.equal(await found.done, 1)
-    assert.match(found.out(), /not a terminal/, id)
+    assert.match(found.out(), /not a terminal|Only in a terminal/, id)
   }
 })
 
@@ -144,7 +147,7 @@ test('its folder taken away by hand: it ends, and makes nothing again', async (t
   assert.ok(!existsSync(world.home.folder))
 })
 
-const atTerminal = { skip: !tmux && 'no tmux here' }
+const atTerminal = { skip: nowhere }
 
 for (const [key, where] of [['C-c', 'the last question'], ['C-d', 'the last question'], ['C-c', 'the account'], ['C-c', 'the wait for the press']]) {
   test(`broken off with ${key} at ${where}: no answer, and nothing is left`, atTerminal, async (t) => {
@@ -217,7 +220,7 @@ test('the first question answered with no: taken back, and the program can be re
   at.type('')
   await at.sees(/exit 0/)
   assert.ok(!existsSync(world.home.folder) && world.hub.left)
-  const file = join(world.folder, '.local', 'bin', 'anser-launcher')
+  const file = windows ? join(world.folder, 'l', 'bin', 'anser-launcher.cmd') : join(world.folder, '.local', 'bin', 'anser-launcher')
   assert.ok(existsSync(file))
   const away = command(world, ['uninstall', '--yes'])
   assert.equal(await away.done, 0, away.out())
@@ -229,6 +232,7 @@ function release(world, version) {
   const files = world.project('files')
   const app = join(world.project('unpacked'), 'anser-launcher')
   cpSync(dirname(PROGRAM), app, { recursive: true, filter: (path) => !/node_modules|[\\/]test/.test(path) })
+  takePackages(dirname(PROGRAM), app)
   writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'anser-launcher', version, type: 'module' }))
   execFileSync('tar', ['-czf', join(files, 'anser-launcher.tar.gz'), '-C', dirname(app), 'anser-launcher'])
   writeFileSync(join(files, 'anser-launcher.sha256'), `${createHash('sha256').update(readFileSync(join(files, 'anser-launcher.tar.gz'))).digest('hex')}  anser-launcher.tar.gz\n`)
@@ -246,7 +250,7 @@ test('updated only when its user says so, and what ran is then the new one', atT
   await at.sees(/Update .* to 9\.9\.9\?/)
   at.press('C-c')
   await at.sees(/exit 130/)
-  const app = join(world.folder, '.local', 'share', 'anser-launcher')
+  const app = windows ? join(world.folder, 'l', 'app') : join(world.folder, '.local', 'share', 'anser-launcher')
   assert.ok(!existsSync(app))
   const yes = typed(world, ['update'], { ANSER_LAUNCHER_FILES, XDG_DATA_HOME: '' })
   await yes.sees(/Update .* to 9\.9\.9\?/)
@@ -279,13 +283,17 @@ test('not set up: said, and ended in order, so that nothing starts it again and 
 
 test('the last hub is removed, and agents of one removed before are still in reach', atTerminal, async (t) => {
   const world = await World.make(t)
-  world.set({ tmux })
-  const socket = join(world.folder, 'l', 'abcdef.tmux')
-  const old = (/** @type {string[]} */ ...args) => execFileSync(tmux ?? '', ['-S', socket, '-f', '/dev/null', ...args], { encoding: 'utf8' })
-  old('new-session', '-d', '-s', 'a-one', 'sleep', '600')
-  world.atEnd(async () => old('kill-server'))
+  if (tmux) world.set({ tmux })
+  // As if of another hub, by another name.
+  const gone = Object.assign(new Home('https://hub.example.com'), { socket: join(world.folder, 'l', 'abcdef.tmux'), terminals: join(world.folder, 'l', 'abcdef.terminals') })
+  const old = world.place(undefined, gone)
+  mkdirSync(gone.folder, { recursive: true })
+  await old.open({ name: 'a-one', run: 'r-1', cwd: world.folder, command: [process.execPath, '-e', 'setInterval(() => {}, 999);'] })
+  rmSync(gone.folder, { recursive: true })
+  const [{ pane }] = await old.list()
+  world.atEnd(() => old.close(pane))
   const last = command(world, ['uninstall', '--yes'])
   assert.equal(await last.done, 0, last.out())
   assert.ok(!existsSync(world.home.folder))
-  assert.match(old('list-sessions'), /a-one/)
+  assert.deepEqual((await old.list()).map(({ name }) => name), ['a-one'])
 })

@@ -9,7 +9,8 @@ import { spawn } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { ask, identify } from './processes.mjs'
+import { call, commandOf } from './command.mjs'
+import { identify } from './processes.mjs'
 
 /**
  * @typedef {'trust' | 'permission' | 'question' | 'resume' | 'sign_in' | 'other' | null} WaitsFor
@@ -28,7 +29,8 @@ const WAITS = { 'permission prompt': 'permission', 'sandbox request': 'permissio
  * @type {[RegExp, WaitsFor][]} */
 const SCREENS = [
   [/trust (this|the files in this) folder/i, 'trust'],
-  [/select login method|please run \/login|sign in to/i, 'sign_in'],
+  // Its very first screen: nobody has signed in on this computer yet.
+  [/select login method|please run \/login|sign in to|choose the text style/i, 'sign_in'],
   [/resume from summary|resume this conversation/i, 'resume']
 ]
 
@@ -100,6 +102,7 @@ export class ClaudeCode {
   /** @param {{program: string, home?: string, env?: NodeJS.ProcessEnv}} options */
   constructor({ program, home, env }) {
     this.program = program
+    this.command = commandOf(program)
     this.home = home ?? join(homedir(), '.claude')
     /** For a session that is opened too, against what its user's shell says by now: the conversation is where it was looked for.
      * @type {Record<string, string | undefined>} */
@@ -157,7 +160,7 @@ export class ClaudeCode {
 
   /** @returns {Promise<Omit<Session, 'process'>[]>} the documented way, slower */
   async #listed() {
-    const { code, out } = await ask(this.program, ['agents', '--json'], { env: this.env, timeout: 20_000 })
+    const { code, out } = await call(this.program, ['agents', '--json'], { env: this.env, timeout: 20_000 })
     if (code !== 0) throw new Error('claude agents --json did not answer')
     const list = JSON.parse(out)
     if (!Array.isArray(list)) throw new Error('claude agents --json: not a list')
@@ -166,7 +169,7 @@ export class ClaudeCode {
 
   /** @returns {Promise<string | null>} */
   async version() {
-    const { code, out } = await ask(this.program, ['--version'], { env: this.env })
+    const { code, out } = await call(this.program, ['--version'], { env: this.env })
     return code === 0 ? (/^\d+\.\d+\.\d+/.exec(out.trim())?.[0] ?? null) : null
   }
 
@@ -223,7 +226,8 @@ export class ClaudeCode {
   #ask() {
     return new Promise((resolve) => {
       const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--strict-mcp-config', '--no-session-persistence', '--tools', '']
-      const child = spawn(this.program, args, { env: this.env, cwd: homedir(), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
+      const [program, ...more] = this.command ?? [this.program]
+      const child = spawn(program, [...more, ...args], { env: this.env, cwd: homedir(), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
       const end = (/** @type {unknown} */ answer) => {
         clearTimeout(timer)
         child.kill()
@@ -287,9 +291,11 @@ export class ClaudeCode {
     return [...(remoteControl ? ['--remote-control'] : []), ...this.#hubArgs(hub, cwd), ...(effort ? ['--effort', effort] : []), '--resume', id, line]
   }
 
-  /** Its file says it. @param {() => Promise<string>} _screen @returns {Promise<WaitsFor>} */
-  async waits(_screen) {
-    return null
+  /** Its file says it, but for a sign-in that is over: that stands in its last lines, below what anybody has written there.
+   * @param {() => Promise<string>} screen @returns {Promise<WaitsFor>} */
+  async waits(screen) {
+    const last = (await screen()).split('\n').filter((line) => line.trim()).slice(-3)
+    return last.some((line) => /(^|\s)not logged in · (please )?run \/login\s*$/i.test(line)) ? 'sign_in' : null
   }
 
   /** @param {string} screen @returns {WaitsFor} */

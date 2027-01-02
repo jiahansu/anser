@@ -8,6 +8,7 @@ import { readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from 
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { again, efforts, named, scriptSkips } from './claude-code.mjs'
+import { call, commandOf } from './command.mjs'
 import { ask } from './processes.mjs'
 
 /** @typedef {import('./claude-code.mjs').Session} Session */
@@ -26,7 +27,8 @@ const inOrder = (words) => EFFORTS.filter((one) => words.includes(one))
 
 export class Antigravity {
   cli = 'antigravity'
-  resumes = true
+  /** Not on Windows: who holds a conversation there is not known here, so one could be opened twice. */
+  resumes = process.platform !== 'win32'
   /** The id of a new conversation is its own choice. It tells it first, and reads what it is given later. It also begins a new one, without a
    * word, when the one that it shall go on with is not there. */
   choosesId = true
@@ -36,6 +38,7 @@ export class Antigravity {
   /** @param {{program: string, home?: string, env?: NodeJS.ProcessEnv}} options */
   constructor({ program, home, env }) {
     this.program = program
+    this.command = commandOf(program)
     this.home = home ?? join(homedir(), '.gemini')
     // It replaces itself also when it is only asked for its version.
     this.env = { ...env, AGY_CLI_DISABLE_AUTO_UPDATE: 'true' }
@@ -99,7 +102,7 @@ export class Antigravity {
 
   /** @returns {Promise<string | null>} */
   async version() {
-    const { code, out } = await ask(this.program, ['--version'], { env: this.env })
+    const { code, out } = await call(this.program, ['--version'], { env: this.env })
     return code === 0 ? (/\d+\.\d+\.\d+/.exec(out)?.[0] ?? null) : null
   }
 
@@ -149,7 +152,7 @@ export class Antigravity {
    * What does not fit is left out.
    * @returns {Promise<import('./claude-code.mjs').Offers | null>} */
   async offers() {
-    const { code, out } = await ask(this.program, ['models'], { env: this.env, cwd: homedir(), timeout: 30_000 })
+    const { code, out } = await call(this.program, ['models'], { env: this.env, cwd: homedir(), timeout: 30_000 })
     if (code !== 0) return null
     /** @type {Map<string, import('./claude-code.mjs').Model>} */
     const models = new Map()

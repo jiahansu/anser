@@ -6,6 +6,7 @@
  */
 import { execFile } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
+import { tell, unpacked } from './windows.mjs'
 
 /** @typedef {{start: number, ticks?: string, ended: boolean}} Seen */
 
@@ -64,16 +65,8 @@ async function readMac(pids) {
 
 /** @param {number[]} pids @returns {Promise<Map<number, Seen>>} */
 async function readWindows(pids) {
-  /** @type {Map<number, Seen>} */
-  const found = new Map()
-  // No cmdlet and no WMI: a module and a service that have to come up first.
-  const script = `foreach ($i in ${pids.join(',')}) { try { $p = [Diagnostics.Process]::GetProcessById($i); [Console]::Out.WriteLine("$i $(([DateTimeOffset]$p.StartTime).ToUnixTimeMilliseconds())") } catch {} }`
-  const { out } = await ask('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { timeout: 20_000 })
-  for (const line of out.split(/\r?\n/)) {
-    const match = /^(\d+) (\d+)$/.exec(line.trim())
-    if (match) found.set(Number(match[1]), { start: Number(match[2]), ended: false })
-  }
-  return found
+  const lines = (await tell('starts', pids.join(','))) ?? []
+  return new Map(lines.map((line) => line.split(' ').map(Number)).map(([pid, start]) => [pid, { start, ended: false }]))
 }
 
 /** @param {number[]} pids @returns {Promise<Map<number, Seen>>} what the system tells of them; one that is missing here is not known */
@@ -112,16 +105,37 @@ export async function identify(list) {
 /** What it is known by later. On Linux also the ticks: the start as a time moves when the clock is set. @param {number} [pid] @returns {Promise<Process>} */
 export async function self(pid = process.pid) {
   const now = (await read([pid])).get(pid)
-  return { pid, start: now?.start ?? null, ...(now?.ticks !== undefined && { ticks: now.ticks }) }
+  return { pid, start: now?.start ?? null, ...(now?.ticks !== undefined && { ticks: now.ticks }), ...(!now && { by: Date.now() }) }
+}
+
+/** Who started whom, of all that run now. @returns {Promise<Map<number, number>>} empty when nobody says it */
+export async function parents() {
+  if (process.platform === 'linux') {
+    return new Map(readdirSync('/proc').filter((name) => /^\d+$/.test(name)).flatMap((name) => {
+      try {
+        const stat = readFileSync(`/proc/${name}/stat`, 'utf8')
+        return [[Number(name), Number(stat.slice(stat.lastIndexOf(') ') + 2).split(' ')[1])]]
+      } catch {
+        return []
+      }
+    }))
+  }
+  if (process.platform === 'win32') {
+    const all = ((await tell('all')) ?? []).map((line) => line.split(' ').map(Number))
+    const starts = new Map(all.map(([pid, , start]) => [pid, start]))
+    // The number of one that has ended stays with its children, and may be another's by now: that one is younger.
+    return new Map(all.filter(([, parent, start]) => (starts.get(parent) ?? Infinity) <= start).map(([pid, parent]) => [pid, parent]))
+  }
+  const { out } = await ask('/bin/ps', ['-A', '-o', 'pid=,ppid='])
+  return new Map(out.trim().split('\n').map((line) => line.trim().split(/\s+/).map(Number)).map(([pid, parent]) => [pid, parent]))
 }
 
 /** How many steps it is below this one, 0 when it is the same; null: not below it. For a `claude` that is a script around the real one.
- * @param {number} pid @param {number} by @returns {Promise<number | null>} */
-export async function below(pid, by) {
+ * @param {number} pid @param {number} by @param {Map<number, number>} all @returns {number | null} */
+export function below(pid, by, all) {
   for (let step = 0; step < 6 && pid > 1; step += 1) {
     if (pid === by) return step
-    if (process.platform === 'win32') return null
-    pid = Number((await ask('/bin/ps', ['-o', 'ppid=', '-p', String(pid)])).out.trim())
+    pid = all.get(pid) ?? 0
   }
   return null
 }
@@ -139,9 +153,11 @@ export async function startedFor(session) {
         return [Number(name), []]
       }
     })
-  } else if (process.platform === 'darwin') {
-    const { out } = await ask('/bin/ps', ['axww', '-o', 'pid=,command='])
-    all = out.split('\n').map((line) => /^\s*(\d+) (.*)$/.exec(line)).flatMap((match) => (match ? [[Number(match[1]), match[2].split(' ')]] : []))
+  } else {
+    const told = process.platform === 'win32' ? await tell('with', session) : (await ask('/bin/ps', ['axww', '-o', 'pid=,command='])).out.split('\n')
+    if (!told) throw new Error('not known what runs')
+    const lines = process.platform === 'win32' ? told.map((line) => line.replace(/ .*/, (text) => ` ${unpacked(text.trim()).replaceAll('"', '')}`)) : told
+    all = lines.map((line) => /^\s*(\d+) (.*)$/.exec(line)).flatMap((match) => (match ? [[Number(match[1]), match[2].split(' ')]] : []))
   }
   return all.filter(([, words]) => {
     const at = words.findIndex((one, index) => one === session && /^(--resume|-r|--session-id|--conversation)$/.test(words[index - 1]) || /^--(resume|session-id|conversation)=/.test(one) && one.endsWith(`=${session}`))

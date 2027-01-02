@@ -6,32 +6,40 @@ each in its own folder, with its own conversation. New agents can be opened from
 | | Opens again | Opens new ones |
 |---|---|---|
 | Claude Code | yes | yes |
-| Antigravity | yes | yes, once your hub is in its list: `agy mcp add anser https://<your hub>/mcp` |
+| Antigravity, on Mac and Linux | yes | yes, once your hub is in its list: `agy mcp add anser https://<your hub>/mcp` |
 | Codex | no | no |
 
 It runs on your computer, under your account, without administrator rights. It calls your hub, nobody can call it: no port is open.
 
 ## Install
 
-Node.js 24 or newer, and tmux 3.0 or newer. Then the line that your hub shows under 「電腦」 (Computers), on Mac and Linux:
+On Mac and Linux: Node.js 24 or newer, and tmux 3.0 or newer. Then the line that your hub shows under 「電腦」 (Computers):
 
 ```sh
 curl -fsSL https://github.com/jiahansu/anser/releases/latest/download/anser-launcher-install.sh | sh -s -- https://<your hub>
 ```
 
+On Windows: Windows 10 of 2019 or newer, and Node.js 24 or newer. In PowerShell:
+
+```powershell
+& ([scriptblock]::Create((irm https://github.com/jiahansu/anser/releases/latest/download/anser-launcher-install.ps1))) https://<your hub>
+```
+
+The Windows version has been tried on test machines only, and not yet with a Claude Code that somebody had signed in to. If something does not
+work there, please tell us: https://github.com/jiahansu/anser/issues
+
 It asks for the connect code of your hub, shows a code that you press there too, and asks what may be done on this computer. Ctrl-C at any
 question changes nothing. Run it once more to change your answers.
-
-On Windows it can be installed and tells your hub which agents are open, but it cannot open them yet: there is no tmux.
 
 ## What it does
 
 - Every half minute it looks which sessions are open, and tells the hub about those that are agents of yours: which one, open or not, the
-  last two names of its folder (`works/shop`). About other sessions it tells nothing, not even that there are any.
+  last two names of its folder (`works/shop`), and in one word what it waits for, as a permission or a sign-in. About other sessions it tells
+  nothing, not even that there are any.
 - If you have allowed folders for new agents, it tells the hub the names of these and of the folders right inside them, so that you can choose
   one on the page. Only then.
-- When you press for it on the page, it opens an agent's own conversation again, in a tmux window of its own. To see it:
-  `anser-launcher open <agent>`. Ctrl-b d leaves it, and it goes on.
+- When you press for it on the page, it opens an agent's own conversation again, in a tmux window of its own, on
+  Windows in a terminal that the launcher keeps without a window. To see it: `anser-launcher open <agent>`. Ctrl-b d leaves it, and it goes on.
 - When you press for a new agent, it opens one in a folder that you have allowed here (`anser-launcher allow <folder>`), or where an agent of
   yours is already, with the model and effort that you chose from what the CLI itself offers. The agent joins your group with an invitation
   that works once. It lies in a file that only you can read, and is deleted when the agent has it.
@@ -57,11 +65,14 @@ What may be done is set on this computer and cannot be changed from the hub. `an
 ## After a reboot
 
 On a Mac and on Windows it starts when you sign in: nobody can open your agents before that. On Linux it starts with the computer, if you
-said yes to that at the setup (`loginctl enable-linger`). Without that, signing out of Linux also ends the agents that it opened.
+said yes to that at the setup (`loginctl enable-linger`). Without that, signing out of Linux also ends the agents that it opened. Signing out
+of Windows always does.
 
 ## Known limits
 
 - A script of yours named `claude` or `agy` that skips permissions counts as skipping them. What such a script calls in turn is not looked at.
+- On Windows a `claude` that is a script of your own is not opened: only `claude.exe`, and what npm installs.
+- On Windows Antigravity is not opened: who holds one of its conversations cannot be told there, so it could be opened twice.
 - In WSL it lives only as long as a window of WSL is open, and does not start with the computer.
 - Antigravity does not keep model and effort with a conversation. What you chose on the page for an agent is used again; one that you opened
   yourself comes back with the model of your settings.
@@ -76,10 +87,12 @@ said yes to that at the setup (`loginctl enable-linger`). Without that, signing 
 |---|---|---|
 | Program | `~/.local/share/anser-launcher`, `~/.local/bin/anser-launcher` | `%LOCALAPPDATA%\anser-launcher` |
 | Settings, key, what it saw | `~/.config/anser-launcher` | `%LOCALAPPDATA%\anser-launcher` |
-| Started by | `~/Library/LaunchAgents/anser-launcher-*.plist`, or `~/.config/systemd/user/anser-launcher-*.service` | |
+| Started by | `~/Library/LaunchAgents/anser-launcher-*.plist`, or `~/.config/systemd/user/anser-launcher-*.service` | your account's `Run` key in the registry; its folder stands in your `Path` |
 
 `anser-launcher uninstall` removes all of it, and its key on the hub. Agents that are open stay open.
 
 ## License
 
 Apache License 2.0. Parts come from Orca, MIT License, Copyright (c) 2026 Lovecast Inc.: see `licenses/orca.txt`.
+For terminals on Windows it brings two packages along, both MIT License: node-pty of Microsoft (`licenses/node-pty.txt`) and @xterm/headless of
+the xterm.js authors (`licenses/xterm.txt`).

@@ -9,7 +9,7 @@ import { computer, system } from './home.mjs'
 import { Patience, Refused } from './hub.mjs'
 import { judge } from './judge.mjs'
 import { lockName, tagOf } from './key.mjs'
-import { below, identify, self, startedFor } from './processes.mjs'
+import { below, identify, parents, self, startedFor } from './processes.mjs'
 
 /**
  * @typedef {import('./judge.mjs').Known} Known
@@ -95,7 +95,7 @@ export class Launcher {
 
   /**
    * @param {{home: import('./home.mjs').Home, hub: import('./hub.mjs').Hub, clis: Cli[], others?: import('./other-cli.mjs').OtherCli[],
-   *   place: import('./tmux.mjs').Tmux, environment: import('./environment.mjs').Environment, version: string, log?: (line: string) => void,
+   *   place: import('./place.mjs').Place, environment: import('./environment.mjs').Environment, version: string, log?: (line: string) => void,
    *   times?: Partial<Times>}} parts
    */
   constructor({ home, hub, clis, others = [], place, environment, version, log = () => {}, times = {} }) {
@@ -282,9 +282,10 @@ export class Launcher {
     if (direct.length || run.worker) return direct.find((one) => one.id === run.session) ?? direct[0]
     // Another conversation too: one that goes on there is not to be taken for none. The nearest: what it starts in turn is further below.
     let found, steps = Infinity
+    const all = sessions.length ? await parents() : new Map()
     for (const one of sessions) {
       if (one.process !== 'alive' || (one.passing && one.id !== run.session) || ('cli' in one && run.cli && one.cli !== run.cli)) continue
-      const step = await below(one.pid, run.pid ?? 0)
+      const step = below(one.pid, run.pid ?? 0, all)
       if (step !== null && (one.id === run.session || step < steps)) [found, steps] = [one, one.id === run.session ? -1 : step]
     }
     if (found) run.worker = found.pid
@@ -378,9 +379,9 @@ export class Launcher {
       const version = await this.#versionOf(cli)
       if (version === null) continue
       const skips = !cli.skipsPermissions() ? 'no' : settings.clis[cli.cli]?.skipped_permissions === 'allowed' ? 'allowed' : 'refused'
-      const why = !this.place.isThere() ? 'not_supported' : settings.new === 'no' ? 'off' : skips === 'refused' ? 'skips_permissions' : cli.knows(this.home.hub) === false ? 'no_hub' : null
+      const why = !this.place.isThere() || !cli.resumes || !cli.command ? 'not_supported' : settings.new === 'no' ? 'off' : skips === 'refused' ? 'skips_permissions' : cli.knows(this.home.hub) === false ? 'no_hub' : null
       const { models = [], default_efforts = [] } = this.#offers.get(cli.cli) ?? {}
-      clis.push({ cli: cli.cli, version, resume: cli.resumes && settings.resume !== 'no' && this.place.isThere(), new: !why, ...(why && { new_why: why }), skips_permissions: skips, models, default_efforts })
+      clis.push({ cli: cli.cli, version, resume: cli.resumes && cli.command !== null && settings.resume !== 'no' && this.place.isThere(), new: !why, ...(why && { new_why: why }), skips_permissions: skips, models, default_efforts })
     }
     for (const cli of this.others) {
       const version = await this.#versionOf(cli)
@@ -606,6 +607,12 @@ export class Launcher {
     return join(this.home.locks, lockName(cli, session))
   }
 
+  /** @param {Cli} cli */
+  #commandOf(cli) {
+    if (!cli.resumes || !cli.command) throw new Failed('NOT_SUPPORTED')
+    return cli.command
+  }
+
   /** The CLI, if it may be opened at all. @param {string} name @param {string} cwd @param {import('./home.mjs').Settings} settings */
   async #mayOpen(name, cwd, settings) {
     const cli = this.clis.find((one) => one.cli === name)
@@ -651,7 +658,7 @@ export class Launcher {
     const first = this.#invitationOf(run)
     writeText(first, invitation(command.join, command.name, session))
     const args = cli.startArgs({ session: session ?? '', name: command.name, hub: this.home.hub, cwd, first, remoteControl, model, effort })
-    const opened = await this.place.open({ name: run.run, run: run.run, cwd, command: [cli.program, ...args], env })
+    const opened = await this.place.open({ name: run.run, run: run.run, cwd, command: [...this.#commandOf(cli), ...args], env })
     this.#set(run, { pane: opened.pane, ...(await self(opened.pid)) })
     const now = await this.#settle(run, cli)
     if (now.seen && !cli.choosesId) this.#forget(run)
@@ -714,7 +721,7 @@ export class Launcher {
       const offered = this.#offers.get(cli.cli)?.models ?? []
       // With one that is offered no more it would not start.
       const own = offered.length && model && !offered.some((one) => one.id === model) ? {} : { model, effort }
-      const command = [cli.program, ...cli.resumeArgs(agent.session, { remoteControl, ...own, hub: this.home.hub, cwd: agent.cwd })]
+      const command = [...this.#commandOf(cli), ...cli.resumeArgs(agent.session, { remoteControl, ...own, hub: this.home.hub, cwd: agent.cwd })]
       const opened = await this.place.open({ name, run: run.run, cwd: agent.cwd, command, env })
       const process = await self(opened.pid)
       // While it asks something first, no file says that this conversation is open: until then the lock is its own, for launchers of other hubs too.
@@ -753,11 +760,11 @@ export class Launcher {
     const own = terminals.filter((one) => one.name === name || one.name.startsWith(`${name}-`))
     const silent = (/** @type {{run: string, pid: number}} */ { run: id, pid }) => id && !sessions.some((one) => one.pid === (this.runs[id]?.worker ?? pid) && one.process === 'alive')
     if (own.some(silent)) throw new Failed('CANNOT_TELL')
-    for (const pid of await startedFor(agent.session)) {
-      // It goes on with another conversation by now. Else it still asks something, and no file says that this one is open.
-      const on = await Promise.all(sessions.filter((one) => one.process === 'alive').map((one) => below(one.pid, pid)))
-      if (on.every((steps) => steps === null)) throw new Failed('CANNOT_TELL')
-    }
+    const started = await startedFor(agent.session).catch(() => { throw new Failed('CANNOT_TELL') })
+    const all = started.length ? await parents() : new Map()
+    // It goes on with another conversation by now. Else it still asks something, and no file says that this one is open.
+    const on = (/** @type {number} */ pid) => sessions.some((one) => one.process === 'alive' && below(one.pid, pid, all) !== null)
+    if (!started.every(on)) throw new Failed('CANNOT_TELL')
     return own.length ? `${name}-${run.run}` : name
   }
 

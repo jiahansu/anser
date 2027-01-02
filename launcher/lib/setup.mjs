@@ -8,6 +8,7 @@ import { real } from './folders.mjs'
 import { Hub } from './hub.mjs'
 import { tagOf } from './key.mjs'
 import { pair } from './pair.mjs'
+import { own, placeOf } from './place.mjs'
 import { lingers, linger } from './service.mjs'
 
 /** @typedef {import('./home.mjs').Settings} Settings */
@@ -17,15 +18,12 @@ const say = (/** @type {string} */ text) => console.log(text)
 /** What a service does not know of itself, and without which it would not reach the hub where a company reads all traffic or has a proxy. */
 const NET = ['NODE_EXTRA_CA_CERTS', 'NODE_USE_SYSTEM_CA', 'NODE_USE_ENV_PROXY', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy']
 
-/** There is no terminal there that goes on by itself: nothing can be opened yet. */
-export const opens = process.platform !== 'win32'
-
 /** What is installed, as this terminal finds it: a service would not. @param {Settings} settings */
 export function lookAround(settings) {
   settings.path = lastingPath(process.env.PATH ?? '')
   settings.lang = process.env.LANG
   settings.env = Object.fromEntries(NET.flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])))
-  settings.tmux = (opens && find('tmux')) || undefined
+  settings.tmux = (!own && find('tmux')) || undefined
   for (const [cli, { program: name }] of Object.entries(CLIS)) {
     const program = find(name)
     if (program) settings.clis[cli] = { ...settings.clis[cli], program }
@@ -35,7 +33,7 @@ export function lookAround(settings) {
   if (settings.clis['claude-code']) settings.clis['claude-code'].home = process.env.CLAUDE_CONFIG_DIR || undefined
 }
 
-export const TMUX_HINT = process.platform === 'darwin' ? 'brew install tmux' : 'your package manager has it, for example: sudo apt install tmux'
+export const HINT = process.platform === 'win32' ? 'Windows 10 of 2019 or newer is needed' : process.platform === 'darwin' ? 'brew install tmux' : 'your package manager has it, for example: sudo apt install tmux'
 
 /** As its user typed it. @param {string} path */
 export const typed = (path) => real(resolve(path.replace(/^~(?=[/\\]|$)/, homedir())))
@@ -78,9 +76,9 @@ export async function setup(home, terminal, { version, service, account }) {
   const first = account === null
   const settings = home.settings()
   lookAround(settings)
-  if (!opens) say('On Windows the hub is told which agents are open here. They cannot be opened from there yet.')
-  else if (!settings.tmux) say(`tmux is missing: no agent can be opened until it is there. ${TMUX_HINT}`)
-  const found = Object.entries(settings.clis).map(([cli, { program }]) => `  ${cli.padEnd(12)} ${program}${opens ? (CLIS[cli]?.Cli ? '' : '  (cannot be opened yet)') : ''}`)
+  if (!placeOf(home, settings).isThere()) say(`${own ? 'This Windows is too old' : 'tmux is missing'}: no agent can be opened. ${HINT}`)
+  if (process.env.WSL_DISTRO_NAME) say('This is WSL: agents opened from the hub end when its last window is closed, and it does not start with the computer.')
+  const found = Object.entries(settings.clis).map(([cli, { program }]) => `  ${cli.padEnd(12)} ${program}${clisOf(settings).clis.some((one) => one.cli === cli && one.resumes && one.command) ? '' : '  (cannot be opened yet)'}`)
   say(found.length ? `Found:\n${found.join('\n')}` : 'None of the CLIs was found: claude, codex, agy. Install one, then run this again.')
 
   if (first) {
@@ -93,7 +91,7 @@ export async function setup(home, terminal, { version, service, account }) {
   settings.account = account ?? ''
 
   const { clis } = clisOf(settings)
-  if (opens && terminal.asks()) {
+  if (terminal.asks()) {
     const may = await terminal.pick('May the hub open new agents here too, when you press for it?', ['Yes', 'No: only open again what was open here'], settings.new === 'no' ? 1 : 0)
     if (may === 1) settings.new = 'no'
     else await askFolders(home, terminal, settings, clis)

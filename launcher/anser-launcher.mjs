@@ -11,12 +11,13 @@ import { lock, readJson, writeJson } from './lib/files.mjs'
 import { Home, root } from './lib/home.mjs'
 import { Hub, Refused } from './lib/hub.mjs'
 import { find } from './lib/find.mjs'
-import { called, command as commandFile, newest, node, place, program, putInPlace, takeAway } from './lib/install.mjs'
+import { called, command as commandFile, inPath, newest, node, place, program, putInPlace, takeAway } from './lib/install.mjs'
 import { Launcher } from './lib/launcher.mjs'
 import { NotLetIn } from './lib/pair.mjs'
 import { ask, identify, self } from './lib/processes.mjs'
 import { lingers, serviceFor, startDetached } from './lib/service.mjs'
-import { addFolder, askLinger, lookAround, opens, setup, TMUX_HINT, typed } from './lib/setup.mjs'
+import { nothingOpen, own, placeOf } from './lib/place.mjs'
+import { addFolder, askLinger, HINT, lookAround, setup, typed } from './lib/setup.mjs'
 import { BrokenOff, Terminal } from './lib/terminal.mjs'
 import { Tmux } from './lib/tmux.mjs'
 
@@ -45,12 +46,6 @@ const USE = `anser-launcher ${version}: opens your agents again after a reboot, 
 More than one hub is set up here? Then add --hub <address>.`
 
 /** @param {Home} home */
-function placeOf(home) {
-  const settings = home.settings()
-  return new Tmux({ program: settings.tmux ?? '', socket: home.socket, settings: home.path('tmux.conf'), env: plainEnv(settings) })
-}
-
-/** @param {Home} home */
 const whatOf = (home) => ({
   name: `anser-launcher-${home.name}`, command: [node(), program(), 'run', '--hub', home.hub], log: home.path('launcher.log'),
   // A service has not what a shell exports, this folder neither.
@@ -60,7 +55,10 @@ const whatOf = (home) => ({
 /** @param {Home} home @returns {Promise<{pid: number, version?: string} | null>} its process, while it runs */
 async function running(home) {
   const holder = readJson(home.path('running.lock'), /** @type {{pid: number, start: number | null, version?: string} | null} */ (null))
-  return holder && (await identify([holder]))[0] === 'alive' ? holder : null
+  const [state] = holder ? await identify([holder]) : ['gone']
+  // Never "it does not run" where that is not known.
+  if (state === 'unknown') throw new Error(`The system does not say whether the launcher runs (process ${holder?.pid}). Try again.`)
+  return state === 'alive' ? holder : null
 }
 
 /** What a word of the hub means for whoever sits here. @param {string} word @param {Home} home */
@@ -172,7 +170,7 @@ async function facts(home) {
   return {
     version, hub: home.hub, account: settings.account ?? null, set_up: home.isSetUp(), revoked: existsSync(home.path('revoked.json')),
     running: holder?.pid ?? null, runs_version: holder?.version ?? null, autostart: (await service?.isThere()) ?? false, service_current: (await service?.isCurrent()) ?? true,
-    ends_at_sign_out: (await lingers()) === false, shell_told: readJson(home.path('shell.json'), { ok: true }).ok, tmux_version: place.isThere() ? await place.version() : null,
+    ends_at_sign_out: (await lingers()) === false, shell_told: readJson(home.path('shell.json'), { ok: true }).ok, terminals: place.isThere() ? await place.version() : null,
     last_look: readJson(home.path('last.json'), { at: null }).at,
     trouble: readJson(home.path('trouble.json'), { word: null }).word, tmux: settings.tmux ?? null, clis: settings.clis,
     resume: settings.resume, new: settings.new, remote_control: settings.remote_control, folders: settings.folders,
@@ -188,9 +186,9 @@ async function status(home) {
   const now = await facts(home)
   if (values.json) return say(JSON.stringify(now, null, 1))
   const allowed = Object.keys(now.clis).filter((cli) => now.clis[cli].skipped_permissions === 'allowed').map((cli) => CLIS[cli]?.name ?? cli)
-  say(`${now.account ?? 'Nobody'} on ${now.hub} ${opens ? 'can open agents on this computer' : 'sees which agents are open on this computer'}.
+  say(`${now.account ?? 'Nobody'} on ${now.hub} can open agents on this computer.
 ${now.revoked ? 'Revoked on the hub' : now.running ? 'Runs' : 'Does not run'}${now.autostart ? ', and starts when you sign in' : ', and does not start by itself'}.${now.trouble ? `\nThe hub does not take it: ${now.trouble}. ${meaning(now.trouble, home)}` : ''}${now.shell_told ? '' : `\n${SILENT_SHELL}`}
-${opens ? `Open again: ${{ seen: 'what was seen here', folders: 'only in the folders below', no: 'nothing' }[now.resume]}. New ones: ${{ 'same-folder': 'where an agent of yours runs', folders: 'in the folders below', no: 'none' }[now.new]}.${allowed.length ? ` Also where ${allowed.join(' and ')} asks for no permission.` : ''}` : 'On Windows agents cannot be opened from the hub yet: it is told which are open.'}
+Open again: ${{ seen: 'what was seen here', folders: 'only in the folders below', no: 'nothing' }[now.resume]}. New ones: ${{ 'same-folder': 'where an agent of yours runs', folders: 'in the folders below', no: 'none' }[now.new]}.${allowed.length ? ` Also where ${allowed.join(' and ')} asks for no permission.` : ''}
 ${now.folders.map(({ path }) => `  ${path}\n`).join('')}${now.agents.length ? 'Agents seen here:' : 'No agent was seen here yet.'}`)
   for (const { agent_id, state, folder } of now.agents) say(`  ${agent_id.padEnd(14)} ${state.padEnd(8)} ${folder}${now.opened_here.some(({ name }) => name === agent_id) ? `   ${called()} open ${agent_id}` : ''}`)
 }
@@ -206,10 +204,9 @@ async function doctor(home) {
     [now.shell_told, 'your login shell tells what it exports', SILENT_SHELL],
     ...Object.entries(now.clis).map(([cli, { program }]) => /** @type {[boolean, string, string]} */ ([existsSync(program), `${cli}: ${program}`, `${called()} look-again`]))
   ]
-  if (opens) {
-    const { version: which = 'missing', old = false } = now.tmux_version ?? {}
-    checks.push([now.tmux_version !== null && !old, `tmux ${which}`, old ? 'tmux 3.0 or newer is needed.' : `${TMUX_HINT}; then: ${called()} look-again`])
-  }
+  const { version: which = 'missing', old = false } = now.terminals ?? {}
+  if (own) checks.push([now.terminals !== null, 'terminals of its own', HINT])
+  else checks.push([now.terminals !== null && !old, `tmux ${which}`, old ? 'tmux 3.0 or newer is needed.' : `${HINT}; then: ${called()} look-again`])
   if (now.runs_version !== null && now.runs_version !== version) checks.push([false, `${version} is installed, and ${now.runs_version} still runs`, `${called()} restart`])
   if (now.autostart && !now.service_current) checks.push([false, 'what starts it is of an older version, or names a Node.js that is gone', `${called()} restart`])
   if (!Object.keys(now.clis).some((cli) => CLIS[cli]?.Cli)) checks.push([false, 'Claude Code or Antigravity', `Install one; then: ${called()} look-again`])
@@ -221,7 +218,6 @@ async function doctor(home) {
   }
   for (const [good, what, fix] of checks) say(`${good ? 'ok     ' : 'MISSING'} ${what}${good ? '' : `\n          ${fix}`}`)
   if (now.autostart && now.ends_at_sign_out) say('note    agents opened from the hub end when you sign out\n          Not with: loginctl enable-linger')
-  if (!opens) say('note    on Windows agents cannot be opened from the hub yet: it is told which are open')
   if (checks.some(([good]) => !good)) process.exitCode = 1
 }
 
@@ -297,7 +293,7 @@ async function letIn(home, terminal) {
   else if (await fresh?.isThere()) await fresh?.remove()
   await start(home)
   // Until it has looked with the hub's list in hand, and its user's shell has answered.
-  for (let round = 0; round < 140 && !(readJson(was, { mark: null }).mark && (!opens || existsSync(now))); round += 1) await sleep(250)
+  for (let round = 0; round < 140 && !(readJson(was, { mark: null }).mark && existsSync(now)); round += 1) await sleep(250)
   say('')
   await status(home)
   say('\nDone. You can close this terminal.')
@@ -356,23 +352,25 @@ async function update(terminal) {
 /** @param {Home} home @param {Terminal} terminal */
 async function uninstall(home, terminal) {
   if (!values.yes && !(await terminal.yes(`Remove the launcher for ${home.hub} from this computer?`, false))) return say(`Nothing was removed. Without a question: ${called()} uninstall --yes`)
+  const { tmux } = home.settings()
   const place = placeOf(home)
   await takeBack(home)
   const open = (await place.list().catch(() => [])).filter(({ run }) => run)
-  if (!Home.all().length) await removeProgram(place)
-  if (open.length) say(`Still open: ${open.map(({ name }) => name).join(', ')}. To see one: ${place.program} -S '${home.socket}' attach -t ${open[0].name}`)
+  if (!Home.all().length) await removeProgram(tmux)
+  if (open.length) say(`Still open: ${open.map(({ name }) => name).join(', ')}.${place instanceof Tmux ? ` To see one: ${place.program} -S '${home.socket}' attach -t ${open[0].name}` : ' They end when you sign out.'}`)
   say('Removed.')
 }
 
-/** And its folder, unless agents are still open: what reaches them lies there, also of a hub that was removed before. @param {Tmux} [place] */
-async function removeProgram(place) {
+/** And its folder, unless agents are still open: what reaches them lies there, also of a hub that was removed before. @param {string} [tmux] */
+async function removeProgram(tmux) {
+  await inPath(false)
   takeAway()
-  const sockets = existsSync(root()) ? readdirSync(root()).filter((one) => one.endsWith('.tmux')).map((one) => join(root(), one)) : []
-  const program = place?.program || (find('tmux') ?? '')
-  const states = await Promise.all(sockets.map((socket) => new Tmux({ program, socket, settings: '', env: process.env }).list().catch(() => null)))
-  // Not known is not "none".
-  if (states.every((one) => one?.length === 0)) rmSync(root(), { recursive: true, force: true })
-  else for (const [index, socket] of sockets.entries()) if (states[index]?.length === 0) rmSync(socket, { force: true })
+  if (!(await nothingOpen(tmux))) return
+  try {
+    rmSync(root(), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  } catch (error) {
+    say(`${root()} could not be taken away whole (${/** @type {NodeJS.ErrnoException} */ (error).code}): delete it after the next sign-in.`)
+  }
 }
 
 /** The hub that is meant: the one that is named, else the only one. @returns {Home} */
@@ -457,6 +455,7 @@ const COMMANDS = {
   // The two below are the installer's.
   install: [0, async () => {
     putInPlace()
+    await inPath(true)
     await renew()
   }],
   next: [0, ([hub]) => say(`Installed: ${commandFile()}\nYour user runs this in a terminal of theirs:\n${called()} setup ${hub ?? '<address of the hub>'}`)]

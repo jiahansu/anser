@@ -53,7 +53,7 @@ if (args[0] === '--version') {
     mkdirSync(sessions, { recursive: true })
     const entry = { entrypoint: process.env.PLAYED_ENTRY ?? 'cli', pid: process.pid, sessionId: args[args.indexOf(args.includes('--session-id') ? '--session-id' : '--resume') + 1], cwd: process.cwd(), startedAt: Date.now() - Math.round(process.uptime() * 1000), procStart: startText(), version: '9.8.7', kind: 'interactive', status: 'idle' }
     writeFileSync(file, JSON.stringify(entry))
-    console.log('ready')
+    console.log(`ready\n${behave.says ?? ''}`)
   }
   if (behave.asks) {
     console.log(behave.asks)

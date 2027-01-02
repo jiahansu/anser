@@ -7,7 +7,12 @@
 - `lib/claude-code.mjs`, `lib/antigravity.mjs` — what is known of each: its sessions, settings, models, how one is opened
 - `lib/other-cli.mjs` — CLIs that are only named to the hub
 - `lib/processes.mjs` — is it still the same process
-- `lib/tmux.mjs` — where agents live on Mac and Linux
+- `lib/place.mjs` — where agents live on this system: one of the next two
+- `lib/tmux.mjs` — on Mac and Linux
+- `lib/holders.mjs`, `lib/holder.mjs` — on Windows: a process for each terminal, and who asks it
+- `lib/packages.mjs` — what of the two packages for that is taken along
+- `lib/windows.mjs` — what only Windows itself can tell, by one PowerShell
+- `lib/command.mjs` — how a program is started, also one that npm installed on Windows
 - `lib/environment.mjs` — what the login shell of the user exports, for the agents
 - `lib/home.mjs` — its folder per hub, settings
 - `lib/folders.mjs` — folders by id and label, never by path
@@ -21,5 +26,6 @@
 - `install.sh`, `install.ps1` — fetch, check the sum, call `install`
 - `test/played/` — hub, CLI and computer that the tests play with
 - `test/promises.test.mjs` — what README and contract promise, where it once did not hold
-- `test/install.ci.mjs` — a real installation; on machines of a CI only
+- `test/install.ci.mjs` — a real installation, from the setup to the removal; on machines of a CI only
+- `test/real.ci.mjs` — the real Claude Code, not signed in; where `ANSER_REAL_CLAUDE` names one
 - `pack.sh` — the files of a release

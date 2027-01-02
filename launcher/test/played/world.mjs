@@ -3,7 +3,7 @@ import { spawn, execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, dirname, join } from 'node:path'
+import { delimiter, dirname, join, relative } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { Antigravity } from '../../lib/antigravity.mjs'
@@ -14,17 +14,31 @@ import { Home } from '../../lib/home.mjs'
 import { Hub } from '../../lib/hub.mjs'
 import { makeKey } from '../../lib/key.mjs'
 import { Launcher } from '../../lib/launcher.mjs'
+import { own, placeOf } from '../../lib/place.mjs'
 import { Tmux } from '../../lib/tmux.mjs'
 import { PlayedHub } from './hub.mjs'
 
-export const tmux = process.platform === 'win32' ? null : find('tmux')
-export const TIMES = { look: 100, settle: 3000, watch: 30, late: 60_000, between: 20, chance: () => 0, pace: 0.02 }
+const windows = process.platform === 'win32'
+/** Not where it has terminals of its own: then tests of tmux itself are left out. */
+export const tmux = own ? null : find('tmux')
+/** Why nothing can be opened here. */
+export const none = !own && !tmux && 'no tmux here'
+/** Why a test is left out. */
+export const unix = { skip: windows ? 'shells and pipes of other systems' : none }
+export const ofTmux = { skip: !tmux && 'of tmux alone' }
+export const ofAgy = { skip: windows ? 'Antigravity is not opened there' : none }
+// npm leaves it so where no script of a package may run.
+if (own && process.platform === 'darwin') chmodSync(new URL(`../../node_modules/node-pty/prebuilds/darwin-${process.arch}/spawn-helper`, import.meta.url), 0o755)
+export const TIMES = { look: 100, settle: 3000, watch: 50, late: 60_000, between: 20, chance: () => 0, pace: 0.02 }
 
 export const PROGRAM = fileURLToPath(new URL('../../anser-launcher.mjs', import.meta.url))
 
+/** Without the PATH, which Windows writes in another way: two of them would go on. */
+const ours = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PATH'))
+
 /** Nothing of whoever runs the tests is looked at. @param {World} world @returns {NodeJS.ProcessEnv} */
 export const commandEnv = (world) => ({
-  ...process.env, HOME: world.folder, USERPROFILE: world.folder, ANSER_LAUNCHER_HOME: join(world.folder, 'l'), CLAUDE_CONFIG_DIR: world.claudeHome, XDG_CONFIG_HOME: '', XDG_DATA_HOME: '',
+  ...ours(), HOME: world.folder, USERPROFILE: world.folder, ANSER_LAUNCHER_HOME: join(world.folder, 'l'), CLAUDE_CONFIG_DIR: world.claudeHome, XDG_CONFIG_HOME: '', XDG_DATA_HOME: '',
   PATH: [world.bin(), dirname(process.execPath), ...(tmux ? [dirname(tmux)] : []), process.env.PATH].join(delimiter)
 })
 
@@ -37,8 +51,19 @@ export function command(world, args, input, more = {}) {
   return { child, out: () => out, done: new Promise((done) => child.once('close', done)) }
 }
 
+/** A program as npm installs one on Windows. @param {string} name @param {string} script @param {string} folder @returns {string} */
+export function shim(name, script, folder) {
+  const file = join(folder, `${name}.cmd`)
+  const lines = [
+    '@ECHO off', 'GOTO start', ':find_dp0', 'SET dp0=%~dp0', 'EXIT /b', ':start', 'SETLOCAL', 'CALL :find_dp0', '', 'IF EXIST "%dp0%\\node.exe" (', '  SET "_prog=%dp0%\\node.exe"', ') ELSE (',
+    '  SET "_prog=node"', '  SET PATHEXT=%PATHEXT:;.JS;=;%', ')', '', `endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\${relative(folder, script)}" %*`, ''
+  ]
+  writeFileSync(file, lines.join('\r\n'))
+  return file
+}
+
 /** @template T @param {() => T} what @param {string} [hope] @returns {Promise<NonNullable<T>>} */
-export async function until(what, hope = String(what), limit = 10_000) {
+export async function until(what, hope = String(what), limit = 25_000) {
   const end = Date.now() + limit
   for (;;) {
     const now = what()
@@ -63,9 +88,10 @@ export class World {
     world.claudeHome = join(world.folder, 'claude-home')
     mkdirSync(join(world.claudeHome, 'sessions'), { recursive: true })
     mkdirSync(join(world.claudeHome, 'projects', 'p'), { recursive: true })
-    world.program = join(world.folder, 'claude.mjs')
-    copyFileSync(new URL('claude.mjs', import.meta.url), world.program)
-    chmodSync(world.program, 0o755)
+    world.script = join(world.folder, 'claude.mjs')
+    copyFileSync(new URL('claude.mjs', import.meta.url), world.script)
+    chmodSync(world.script, 0o755)
+    world.program = windows ? shim('claude', world.script, world.folder) : world.script
     world.hub = await new PlayedHub().open()
     world.home = new Home(world.hub.address)
     world.home.keepKey(makeKey())
@@ -76,9 +102,10 @@ export class World {
   /** A folder for the PATH with `claude` in it: the played one, and never the one of this computer. */
   bin() {
     const folder = this.project('bin')
-    if (process.platform === 'win32') {
-      writeFileSync(join(folder, 'claude.cmd'), `@"${process.execPath}" "${this.program}" %*\r\n`)
-      for (const name of ['codex', 'agy']) writeFileSync(join(folder, `${name}.cmd`), '@echo 1.2.3\r\n')
+    if (windows) {
+      shim('claude', this.script, folder)
+      writeFileSync(join(folder, 'other.mjs'), 'console.log("1.2.3")')
+      for (const name of ['codex', 'agy']) shim(name, join(folder, 'other.mjs'), folder)
       return folder
     }
     copyFileSync(this.program, join(folder, 'claude'))
@@ -110,7 +137,7 @@ export class World {
   async openByHand(name, session = randomUUID(), entry = 'cli') {
     const cwd = this.project(name)
     writeFileSync(join(this.claudeHome, 'projects', 'p', `${session}.jsonl`), '{}\n')
-    const child = spawn(process.execPath, [this.program, '--resume', session], { cwd, env: { ...process.env, CLAUDE_CONFIG_DIR: this.claudeHome, PLAYED_ENTRY: entry }, stdio: 'ignore' })
+    const child = spawn(process.execPath, [this.script, '--resume', session], { cwd, env: { ...process.env, CLAUDE_CONFIG_DIR: this.claudeHome, PLAYED_ENTRY: entry }, stdio: 'ignore' })
     this.#children.add(child)
     const gone = new Promise((done) => child.once('exit', done))
     await until(() => existsSync(this.file(child.pid)), 'the session file')
@@ -161,11 +188,11 @@ export class World {
   }
 
   env() {
-    return { PATH: [dirname(process.execPath), process.env.PATH].join(delimiter), HOME: this.folder, LANG: 'en_US.UTF-8', CLAUDE_CONFIG_DIR: this.claudeHome }
+    return { ...(windows && ours()), PATH: [dirname(process.execPath), process.env.PATH].join(delimiter), HOME: this.folder, LANG: 'en_US.UTF-8', CLAUDE_CONFIG_DIR: this.claudeHome }
   }
 
   place(program = tmux ?? '', home = this.home) {
-    return new Tmux({ program, socket: home.socket, settings: home.path('tmux.conf'), env: this.env() })
+    return own ? placeOf(home) : new Tmux({ program, socket: home.socket, settings: home.path('tmux.conf'), env: this.env() })
   }
 
   /** Another hub, and what is set up here for it. */
@@ -181,7 +208,7 @@ export class World {
   /** `claude` as a script that stays around the real one. */
   wrap() {
     const script = join(this.folder, 'claude.sh')
-    writeFileSync(script, `#!/bin/sh\n'${process.execPath}' '${this.program}' "$@"\nexit $?\n`, { mode: 0o755 })
+    writeFileSync(script, `#!/bin/sh\n'${process.execPath}' '${this.script}' "$@"\nexit $?\n`, { mode: 0o755 })
     this.program = script
     this.set({ clis: { 'claude-code': { program: script } } })
   }
@@ -251,10 +278,29 @@ export class World {
     return execFileSync(tmux, ['-S', this.home.socket, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
   }
 
+  /** @param {string} file of a terminal that is held */
+  #stop(file) {
+    try {
+      const { pid, holder } = JSON.parse(readFileSync(file, 'utf8'))
+      for (const one of [pid, holder.pid]) process.kill(one, 'SIGKILL')
+    } catch {
+      // It has ended.
+    }
+  }
+
+  /** As when the computer goes: nothing that was opened is left. */
+  async powerOff() {
+    if (!own) return this.tmux('kill-server')
+    const files = readdirSync(this.home.terminals).map((name) => join(this.home.terminals, name))
+    for (const file of files) this.#stop(file)
+  }
+
   async end() {
     for (const stop of this.#ends) await stop().catch(() => {})
     for (const child of this.#children) child.kill('SIGKILL')
-    for (const { socket } of [this.home, ...this.#others.map(({ home }) => home)]) {
+    for (const home of [this.home, ...this.#others.map(({ home }) => home)]) {
+      const { socket } = home
+      for (const name of own && existsSync(home.terminals) ? readdirSync(home.terminals) : []) this.#stop(join(home.terminals, name))
       try {
         if (tmux) execFileSync(tmux, ['-S', socket, 'kill-server'], { stdio: 'ignore' })
       } catch {

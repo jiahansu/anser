@@ -2,11 +2,13 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { Brake } from '../lib/brake.mjs'
 import { find, lastingPath } from '../lib/find.mjs'
-import { forWindows, launchAgent, quoted, unit } from '../lib/service.mjs'
+import { takePackages } from '../lib/packages.mjs'
+import { forWindows, launchAgent, quoted, startScript, unit } from '../lib/service.mjs'
+import { PROGRAM } from './played/world.mjs'
 
 const WHAT = { name: 'anser-launcher-hub-example-com-123456', command: ['/opt/my node/bin/node', '/home/u/50% "odd" $HOME & <co>/anser-launcher.mjs', 'run', '--hub', 'https://hub.example.com'], log: '/home/u/a b/launcher.log', env: { ANSER_LAUNCHER_HOME: '/home/u/a & b' } }
 
@@ -74,7 +76,9 @@ test('a program of the system is found as the terminal finds it', { skip: proces
 })
 
 test('the program put into its place, over an older one, and taken away', async (t) => {
-  const home = folder(t)
+  // Letters that no old shell has in its own code page.
+  const home = join(folder(t), '王 小明')
+  mkdirSync(home)
   const names = /** @type {const} */ (['HOME', 'USERPROFILE', 'XDG_DATA_HOME', 'ANSER_LAUNCHER_HOME'])
   const was = names.map((name) => process.env[name])
   Object.assign(process.env, { HOME: home, USERPROFILE: home, ANSER_LAUNCHER_HOME: join(home, 'config') })
@@ -83,18 +87,20 @@ test('the program put into its place, over an older one, and taken away', async 
   const { command, place, putInPlace, takeAway } = await import('../lib/install.mjs')
   const from = join(home, 'unpacked')
   mkdirSync(join(from, 'lib'), { recursive: true })
-  mkdirSync(join(from, 'node_modules'))
+  takePackages(dirname(PROGRAM), from)
+  mkdirSync(join(from, 'node_modules', 'other'), { recursive: true })
   writeFileSync(join(from, 'anser-launcher.mjs'), 'console.log("one", ...process.argv.slice(2))')
   writeFileSync(join(from, 'lib', 'old.mjs'), '')
   putInPlace(from)
-  const say = () => execFileSync(command(), ['a b', '$x'], { encoding: 'utf8', shell: process.platform === 'win32' }).trim()
-  assert.match(say(), /^one /)
-  if (process.platform !== 'win32') assert.equal(say(), 'one a b $x')
+  const say = () => (process.platform === 'win32'
+    ? execFileSync('cmd.exe', ['/d', '/s', '/c', `""${command()}" "a b" "$x""`], { encoding: 'utf8', windowsVerbatimArguments: true })
+    : execFileSync(command(), ['a b', '$x'], { encoding: 'utf8' })).trim()
+  assert.equal(say(), 'one a b $x')
   rmSync(join(from, 'lib', 'old.mjs'))
   writeFileSync(join(from, 'anser-launcher.mjs'), 'console.log("two")')
   putInPlace(from)
   assert.equal(say(), 'two')
-  assert.ok(!existsSync(join(place(), 'lib', 'old.mjs')) && !existsSync(join(place(), 'node_modules')) && !existsSync(`${place()}.old`))
+  assert.ok(!existsSync(join(place(), 'lib', 'old.mjs')) && (process.platform === 'win32' || !existsSync(join(place(), 'node_modules'))) && !existsSync(`${place()}.old`))
   if (process.platform !== 'win32') assert.ok(statSync(command()).mode & 0o100)
   takeAway()
   assert.ok(!existsSync(command()) && !existsSync(place()))
@@ -102,4 +108,16 @@ test('the program put into its place, over an older one, and taken away', async 
   assert.throws(() => putInPlace(from), /not from this installer/)
   takeAway()
   assert.equal(readFileSync(command(), 'utf8'), 'something of its user')
+})
+
+test('what a sign-in starts on Windows: read in UTF-8, each word as it was meant', { skip: process.platform !== 'win32' && 'its shell is of Windows' }, (t) => {
+  const home = join(folder(t), '王 小明 50% & co')
+  mkdirSync(home)
+  const script = join(home, 'say.mjs')
+  writeFileSync(script, 'console.log(JSON.stringify([process.argv.slice(2), process.env.ODD]))')
+  const file = join(home, 'start.cmd')
+  const words = ['a b', '100%', 'https://hub.example.com/a?b=c&d']
+  writeFileSync(file, startScript({ name: 'x', command: [process.execPath, script, ...words], log: join(home, 'log.txt'), env: { ODD: 'x & 王 %y%' } }))
+  execFileSync('cmd.exe', ['/d', '/s', '/c', `""${file}""`], { windowsVerbatimArguments: true })
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'log.txt'), 'utf8')), [words, 'x & 王 %y%'])
 })

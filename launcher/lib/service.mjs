@@ -5,12 +5,14 @@
  * at 3f7d0b97c36dc0dae3815ce3e64ed19836c8ed6b, MIT License, Copyright (c) 2026 Lovecast Inc. (licenses/orca.txt).
  */
 import { spawn } from 'node:child_process'
-import { existsSync, openSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { writeText } from './files.mjs'
+import { root } from './home.mjs'
 import { ask } from './processes.mjs'
+import { inSystem, plain, registry } from './windows.mjs'
 
 /** @typedef {{name: string, command: string[], log: string, env: Record<string, string>}} What `command`: program and arguments, whole paths */
 
@@ -175,26 +177,50 @@ function systemd(what, config, answers) {
   }
 }
 
-const RUN = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'
+const RUN = 'Software\\Microsoft\\Windows\\CurrentVersion\\Run'
+/** What its user has switched off in Windows' own settings; an odd number means that. */
+const APPROVED = 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run'
 
 /** One argument as Windows programs take a command line apart. @param {string} text */
 export const forWindows = (text) => `"${text.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`
 
-/** Started at the sign-in, without a window; after a crash not before the next one. @param {What} what @returns {Service} */
+/** What the sign-in starts. In UTF-8, as its first line tells the shell, whatever letters are in the folders. @param {What} what */
+export function startScript({ command, log, env }) {
+  const plain = (/** @type {string} */ text) => text.replaceAll('%', '%%')
+  return [
+    '@chcp 65001 >nul', ...Object.entries(env).map(([name, value]) => `@set "${name}=${plain(value)}"`),
+    `@${command.map((one) => plain(forWindows(one))).join(' ')} >> "${plain(log)}" 2>&1`, ''
+  ].join('\r\n')
+}
+
+/** Started at the sign-in, without a window; after a crash not before the next one. What stands there may have 260 letters, and no environment: so it
+ * is a file that holds both. @param {What} what @returns {Service} */
 function runKey(what) {
-  const reg = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'reg.exe')
-  const line = `conhost.exe --headless ${what.command.map(forWindows).join(' ')}`
-  const query = () => ask(reg, ['query', RUN, '/v', what.name])
-  const isThere = async () => (await query()).code === 0
+  const reg = inSystem('reg.exe')
+  const file = join(root(), 'start', `${what.name}.cmd`)
+  const line = `${forWindows(inSystem('conhost.exe'))} --headless ${forWindows(file)}`
+  const value = async (/** @type {string} */ key) => {
+    const now = await registry(key, what.name)
+    if (now === undefined) throw new Error('Windows does not say what it starts at the sign-in. Try again.')
+    return now
+  }
+  const taken = (/** @type {string} */ key) => ask(reg, ['delete', `HKCU\\${key}`, '/v', what.name, '/f'])
   return {
-    file: `${RUN}\\${what.name}`,
-    isThere,
-    isCurrent: async () => (await query()).out.includes(line),
-    install: async () => void (await must(reg, ['add', RUN, '/v', what.name, '/t', 'REG_SZ', '/f', '/d', line])),
+    file,
+    isThere: async () => (await value(RUN)) !== null && Number((await value(APPROVED)) ?? 0) % 2 === 0,
+    isCurrent: async () => (await value(RUN)) === line && existsSync(file) && readFileSync(file, 'utf8') === startScript(what),
+    install: async () => {
+      mkdirSync(dirname(file), { recursive: true })
+      writeText(file, startScript(what))
+      await must(reg, ['add', `HKCU\\${RUN}`, '/v', what.name, '/t', 'REG_SZ', '/f', '/d', line])
+      await taken(APPROVED)
+    },
     start: () => startDetached(what),
     stop: async () => {},
     remove: async () => {
-      if (await isThere()) await must(reg, ['delete', RUN, '/v', what.name, '/f'])
+      if ((await value(RUN)) !== null) await must(reg, ['delete', `HKCU\\${RUN}`, '/v', what.name, '/f'])
+      await taken(APPROVED)
+      rmSync(file, { force: true })
     }
   }
 }
@@ -221,7 +247,8 @@ export const linger = () => must('loginctl', ['enable-linger'])
 /** Without a service: once, until the computer goes. @param {What} what @returns {Promise<void>} */
 export function startDetached({ command: [program, ...args], log, env }) {
   const file = openSync(log, 'a', 0o600)
-  const child = spawn(program, args, { detached: true, windowsHide: true, stdio: ['ignore', file, file], env: { ...process.env, ...env } })
+  // Not from the folder of this terminal: Windows would let nobody rename it, and a program is looked for there first.
+  const child = spawn(program, args, { cwd: homedir(), detached: true, windowsHide: true, stdio: ['ignore', file, file], env: { ...plain(), ...env } })
   child.unref()
   return new Promise((resolve, reject) => {
     child.once('spawn', resolve)

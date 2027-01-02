@@ -38,6 +38,7 @@ export class Home {
     this.locks = join(root(), 'locks')
     // Short: the path of a socket has about a hundred characters, all in all.
     this.socket = join(root(), `${this.name.slice(-6)}.tmux`)
+    this.terminals = join(root(), `${this.name.slice(-6)}.terminals`)
   }
 
   /** Every hub that was set up here. @returns {Home[]} */
