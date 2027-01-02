@@ -7,7 +7,7 @@
 import { execFile } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { uptime } from 'node:os'
-import { tell, unpacked } from './windows.mjs'
+import { mustTell, tell, unpacked } from './windows.mjs'
 
 /** @typedef {{start: number | null, ticks?: string, ended: boolean}} Seen `start` null: the system answers, and keeps that to itself */
 
@@ -163,8 +163,7 @@ export async function startedFor(session) {
       }
     })
   } else {
-    const told = process.platform === 'win32' ? await tell('with', session) : (await ask('/bin/ps', ['axww', '-o', 'pid=,command='])).out.split('\n')
-    if (!told) throw new Error('not known what runs')
+    const told = process.platform === 'win32' ? await mustTell('with', session) : (await ask('/bin/ps', ['axww', '-o', 'pid=,command='])).out.split('\n')
     const lines = process.platform === 'win32' ? told.map((line) => line.replace(/ .*/, (text) => ` ${unpacked(text.trim()).replaceAll('"', '')}`)) : told
     all = lines.map((line) => /^\s*(\d+) (.*)$/.exec(line)).flatMap((match) => (match ? [[Number(match[1]), match[2].split(' ')]] : []))
   }

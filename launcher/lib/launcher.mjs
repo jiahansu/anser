@@ -826,7 +826,7 @@ export class Launcher {
     const silent = (/** @type {{run: string, pid: number}} */ { run: id, pid }) => id && !sessions.some((one) => one.pid === (this.runs[id]?.worker ?? pid) && one.process === 'alive')
     const asks = own.find(silent)
     if (asks) throw new Failed('CANNOT_TELL', `process ${asks.pid} in its terminal has not said which conversation it has`)
-    const started = await startedFor(agent.session).catch((error) => { throw new Failed('CANNOT_TELL', error.message) })
+    const started = await startedFor(agent.session).catch((error) => { throw new Failed('CANNOT_TELL', `not known what runs: ${error.message}`) })
     const all = started.length ? await parents() : new Map()
     // It goes on with another conversation by now. Else it still asks something, and no file says that this one is open.
     const on = (/** @type {number} */ pid) => sessions.some((one) => one.process === 'alive' && below(one.pid, pid, all) !== null)
