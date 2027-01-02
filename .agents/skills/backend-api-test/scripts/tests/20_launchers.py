@@ -9,6 +9,7 @@ import hmac
 import secrets
 import time
 import uuid
+from concurrent.futures import Future
 
 from lib import hub, mcp
 from lib.hub import EDGE, asserted, eq, expect, once, send
@@ -28,6 +29,8 @@ class Launcher:
     def __init__(self, computer: str) -> None:
         self.key, self.computer, self.ip = "lk_" + secrets.token_urlsafe(32), computer, hub.new_ip()
         self.mark: str | None = None
+        self.find_mark: str | None = None
+        self.find: list[dict] = []  # the calls that it is to look for
         self.listed: dict[str, str] = {}
         self.agents: dict[str, str] = {}  # id -> state
         self.runs: dict[str, dict] = {}
@@ -56,20 +59,19 @@ class Launcher:
     def asks(self, user: hub.Web) -> dict:
         return self.ok("POST", "pair", self.hello(hub.code_for(user.email)))
 
-    def report(self, **more: object) -> list[dict]:
-        """What it is to look for."""
+    def report(self, **more: object) -> None:
         agents = [{"agent_id": id, "state": state, "folder": "works/site", "folder_id": "f-site"} for id, state in self.agents.items()]
         runs = [{"run": run} | said for run, said in self.runs.items()]
         settings = {"resume": "seen", "new": self.may_open, "remote_control": True}
         folders = [{"id": "f-site", "label": "works/site"}]
         said = {"protocol": 1, "version": "1.3.2", "computer": self.computer, "system": {"os": "linux", "version": "24.04"}, "gave_up": False}
         told = {"clis": self.clis, "folders": folders, "settings": settings, "agents": agents, "runs": runs}
-        answer = self.ok("POST", "report", said | told | more)
-        expect(set(answer) <= {"find"}, f"report: {answer}")
-        return answer.get("find", [])
+        eq(self.ok("POST", "report", said | told | more), {}, "the answer to a report")
 
     def poll(self) -> list[dict]:
-        answer = self.ok("POST", "poll", {"protocol": 1, "list": self.mark})
+        answer = self.ok("POST", "poll", {"protocol": 1, "list": self.mark, "find": self.find_mark})
+        if "find" in answer:
+            self.find_mark, self.find = answer["find"]["mark"], answer["find"]["calls"]
         if "list" in answer:
             self.mark, self.listed = answer["list"]["mark"], {one["tag"]: one["agent_id"] for one in answer["list"]["agents"]}
         return answer["commands"]
@@ -111,6 +113,17 @@ def let_in(user: hub.Web, one: Launcher) -> str:
 
 def computer(user: hub.Web, lid: str) -> dict:
     return next(one for one in user.get("/launchers")["items"] if one["id"] == lid)
+
+
+def holds(one: Launcher, why: str) -> Future:
+    """Its held call, which brings no command. Other news may end the first ones."""
+    for _ in range(4):
+        held = hub.spawn(one.poll)
+        time.sleep(1)
+        if not held.done():
+            return held
+        eq(held.result(), [], why)
+    raise AssertionError(f"{why}: the call is not held")
 
 
 def press(path: str, body: object = None) -> None:
@@ -259,21 +272,30 @@ def t20_3() -> str:
     # `/clear`: its conversation is over, says the computer, and it calls all the same. Its call stands in the one it goes on in.
     agent, _ = hers["three"]
     mcp.drain(agent)
-    expect(agent.id not in [wanted["agent_id"] for wanted in one.report()], "not looked for while its conversation is open")
+    expect(agent.id not in [wanted["agent_id"] for wanted in one.find], "not looked for while its conversation is open")
     one.agents[agent.id] = "closed"
     one.report()
+    # From here on nothing changes on that computer: only the held call can bring word.
+    started, held = time.monotonic(), holds(one, "nothing to look for")
     for tool, more in (("check_messages", {}), ("send_message", {"group": group(), "to": "two", "text": "Still here."}), ("list_groups", {})):
         told = agent.ok(tool, **more)
         expect("printenv" not in str(told), f"the agent is told nothing of it: {told}")
     asked = {"agent_id": agent.id, "call": agent.call_id}
-    expect(asked in one.report(), "looked for by its newest call")
+    held.result(20)
+    while asked not in one.find:
+        expect(time.monotonic() - started < 40, "looked for by its newest call")
+        one.poll()
     fresh = str(uuid.uuid4())
     found = asked | {"session": hashlib.sha256(f"claude-code:{fresh}".encode()).hexdigest()}
     held = hashlib.sha256(f"claude-code:{hers['one'][1]}".encode()).hexdigest()
     for wrong in ({"call": "toolu_000000000000"}, {"agent_id": his.id}, {"session": held}):
-        expect(asked in one.report(found=[found | wrong]), f"not taken: {wrong}")
-    expect(asked not in one.report(found=[found]), "found, and looked for no more")
+        one.report(found=[found | wrong])
+        one.find_mark = None
+        one.poll()
+        expect(asked in one.find, f"not taken: {wrong}")
+    one.report(found=[found])
     one.poll()
+    expect(asked not in one.find, "found, and looked for no more")
     eq(one.listed.get(one.tag("claude-code", fresh)), agent.id, "the computer knows it by its new conversation")
     one.agents[agent.id] = "open"
     one.report()
@@ -390,9 +412,7 @@ def t20_6() -> str:
     eq([(new["name"], new["run"]["state"], new["run"]["model"], new["run"]["effort"]) for new in card["invited"]], [
         ("alpha", "proposed", "claude-opus-5-6", "xhigh"), ("beta", "handed", None, None), ("gamma", "proposed", None, None),
     ], "what its user said of the model, in the names of that computer; what it does not know is the agent's")  # fmt: skip
-    held = hub.spawn(one.poll)
-    time.sleep(1)
-    expect(not held.done(), "nothing before the press")
+    held = holds(one, "nothing before the press")
     third = card["invited"][2]["id"]
     wrong = {"invite_id": third, "model": "claude-opus-5-6", "effort": "low"}
     ann().refused("POST", f"/invites/{card['id']}/approve", {"changes": [wrong]}, 422, "INVALID_INPUT")

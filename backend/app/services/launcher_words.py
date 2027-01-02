@@ -243,3 +243,4 @@ class State(Told):
 class Poll(_Said):
     protocol: int
     list: Annotated[str | None, Field(max_length=100)] = None
+    find: Annotated[str | None, Field(max_length=100)] = None

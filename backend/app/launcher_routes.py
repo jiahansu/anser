@@ -144,12 +144,11 @@ def build(runtime: Runtime) -> APIRouter:
         for one in state.found:
             async with db.transaction() as session:
                 moved |= await launchers.found(session, launcher, one)
-        async with db.transaction() as session:
-            if moved:
-                # The list is another one.
+        if moved:
+            # The list is another one.
+            async with db.transaction() as session:
                 await wake_agents(session, [launcher.id])
-            find = await launchers.searched(session, launcher)
-        return {"find": find} if find else {}
+        return {}
 
     @router.post("/poll")
     async def poll(request: Request) -> dict[str, Any]:
@@ -158,9 +157,9 @@ def build(runtime: Runtime) -> APIRouter:
             launcher = await launchers.calling(session, _key(request))
             launchers.check_protocol(said.protocol)
             await launchers.called(session, launcher)
-        return await _held(launcher.id, said.list)
+        return await _held(launcher.id, said)
 
-    async def _held(launcher_id: UUID, mark: str | None) -> dict[str, Any]:
+    async def _held(launcher_id: UUID, said: Poll) -> dict[str, Any]:
         loop = asyncio.get_running_loop()
         until = loop.time() + HOLD_SECONDS
         with hub.agent_signal(launcher_id) as signal, hub.sole_wait(launcher_id, launcher_id) as sole:
@@ -172,11 +171,14 @@ def build(runtime: Runtime) -> APIRouter:
                     launcher = await launchers.again(session, launcher_id)
                     given = await launches.give(session, launcher)
                     listed = await launchers.listing(session, launcher)
+                    wanted = await launchers.searched(session, launcher)
                 answer: dict[str, Any] = {"commands": given.commands}
-                if listed.mark != mark:
+                if listed.mark != said.list:
                     answer["list"] = {"mark": listed.mark, "agents": listed.agents}
+                if wanted.mark != said.find:
+                    answer["find"] = {"mark": wanted.mark, "calls": wanted.calls}
                 left = until - loop.time()
-                if given.commands or "list" in answer or left <= 0:
+                if given.commands or len(answer) > 1 or left <= 0:
                     return answer
                 try:
                     await asyncio.wait_for(signal.wait(), min(left, _LOOK_SOON if given.busy else _LOOK_SELDOM))

@@ -1722,11 +1722,11 @@ Without a well-formed key no body is read: 401 `LAUNCHER_UNKNOWN`. An unknown fi
 |---|---|---|
 | `POST pair` | `{protocol, connect_code, computer, system, version}` | `{status, launcher_id, approval_code?, expires_at?}` |
 | `GET pair` | | `{status: pending\|active\|rejected\|expired, launcher_id, account?, ...}`; asked every 3 s, never held. `rejected`, also by a new connect code, and `expired`: the same key may ask again with `POST pair` |
-| `POST poll` | `{protocol, list: mark\|null}` | Held up to 45 s: `{list?, commands}` |
-| `POST report` | What is so now, below | `{find?}` at once |
+| `POST poll` | `{protocol, list: mark\|null, find: mark\|null}` | Held up to 45 s: `{list?, find?, commands}` |
+| `POST report` | What is so now, below | `{}` at once |
 | `DELETE pair` | | 204: its own key is dead |
 
-- **`poll`** comes back when there is a command or the list has changed, else empty after 45 s; then it is called again at once. A newer one
+- **`poll`** comes back when there is a command, or the list or what is to be found has changed, else empty after 45 s; then it is called again at once. A newer one
   of the same launcher ends the older. Poll and report count as its sign of life. During a restart of the hub held calls end empty.
 - **`report`** holds the whole state, not what has changed, whenever something changed and at the start; the last one counts. Nothing is
   written for what is as it was.
@@ -1745,9 +1745,12 @@ Without a well-formed key no body is read: 401 `LAUNCHER_UNKNOWN`. An unknown fi
 - **Found by its call.** Claude Code hands the result of a wait to whatever conversation is open by then, so an agent goes on after
   `/clear`, and its calls name no conversation. But each carries an id (`_meta["claudecode/toolUseId"]`, `toolu_...`) that Claude Code
   also writes into that conversation. While no launcher of its user sees an agent `open` and one is there, the hub keeps the id of its
-  newest call, and answers `report` with `find: [{agent_id, call}]`, at most 20, until it is found or open. The launcher looks for these
-  ids, and for nothing else, in the Claude Code conversations that are open on its computer, and says `found: [{agent_id, call, session}]`
-  in the next `report`; `session` = lower-case hex of SHA-256(`claude-code:<session id>`). In none of them, or in two: it says nothing.
+  newest call until it is found or open. The call itself ends the held `poll`, for nothing else may happen on that computer:
+  `find: {mark, calls: [{agent_id, call}]}`, all that is to be found now, at most 20, sent when its mark is not the one that `poll` named;
+  nothing any more: `{mark: null, calls: []}`. The launcher looks for these ids, and for nothing else, in the Claude Code conversations
+  that are open on its computer, until the next `find`, for an id may be written there a little later. What counts is the record of
+  that call itself, not a text that has the id in it. It says `found: [{agent_id, call, session}]` in the next `report`, the same three
+  once in 10 minutes; `session` = lower-case hex of SHA-256(`claude-code:<session id>`). In none of them, or in two: it says nothing.
   It reads no conversation unasked. Those that are no agents are searched too; nothing of them is kept, logged or sent.
   The hub takes it for the newest call of an agent of this user, and not where another agent is in that conversation. No model is asked:
   one that was cleared is right to be wary of a result that wants it to run commands.

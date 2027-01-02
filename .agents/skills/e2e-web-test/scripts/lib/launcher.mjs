@@ -4,7 +4,7 @@
 //   const desk = new Launcher(base, "desk.local")
 //   await desk.pair(code)                    asks to be let in; the answer has the code that its terminal would show
 //   desk.has(agent, "open")                  a conversation on that computer, of a scripted agent
-//   await desk.report()                      tells how all of it is now, and finds what it is asked to find
+//   await desk.report()                      tells how all of it is now, and where the calls stand that it was asked to find
 //   await desk.commands(2)                   what it is told to do, asked for until that many came
 //   await desk.says(run, "open", { … })      how far that is
 //   await desk.up(agent, run)                opened as told: the conversation goes on
@@ -34,6 +34,8 @@ export class Launcher {
     this.computer = computer;
     this.key = `lk_${randomBytes(32).toString("base64url")}`;
     this.mark = null;
+    this.findMark = null;
+    this.find = []; // the calls that it is to look for
     this.listed = new Map(); // tag -> agent id
     this.agents = new Map(); // scripted agent -> state
     this.runs = new Map();
@@ -89,21 +91,27 @@ export class Launcher {
       agents: agents.filter((one) => one.agent_id),
       runs: [...this.runs].map(([run, said]) => ({ run, ...said })),
     };
-    const { find = [] } = await this.ok("POST", "report", state);
+    await this.ok("POST", "report", state);
     const open = [...this.agents].filter(([, how]) => how === "open").map(([agent]) => agent);
-    const found = find.flatMap((wanted) => open.filter((agent) => agent.calls.has(wanted.call)).map((agent) => ({ ...wanted, session: this.#hash(agent).toString("hex") })));
+    const found = this.find.flatMap((wanted) => open.filter((agent) => agent.calls.has(wanted.call)).map((agent) => ({ ...wanted, session: this.#hash(agent).toString("hex") })));
     if (!found.length) return;
+    this.find = [];
     await this.ok("POST", "report", { ...state, found });
     await this.poll();
     await this.report();
   }
 
   async poll() {
-    const answer = await this.ok("POST", "poll", { protocol: 1, list: this.mark });
+    const answer = await this.ok("POST", "poll", { protocol: 1, list: this.mark, find: this.findMark });
+    if (answer.find) {
+      this.findMark = answer.find.mark;
+      this.find = answer.find.calls;
+    }
     if (answer.list) {
       this.mark = answer.list.mark;
       this.listed = new Map(answer.list.agents.map((one) => [one.tag, one.agent_id]));
     }
+    if (this.find.length) await this.report();
     return answer.commands;
   }
 

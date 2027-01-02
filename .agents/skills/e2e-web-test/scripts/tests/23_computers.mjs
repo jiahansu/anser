@@ -134,8 +134,9 @@ export default {
         await expect(row(page, api)).toContainText("已關閉");
         api.session = crypto.randomUUID();
         desk.has(api, "open");
-        await api.take();
         await desk.report();
+        await api.take();
+        await desk.poll();
         await desk.up(api, desk.opened.get(api));
         assert(!desk.listed.has(before) && desk.listed.get(desk.tag(api)) === api.id, "known by its new conversation");
         await expect(row(page, api)).not.toContainText("已關閉");

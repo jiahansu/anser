@@ -65,6 +65,7 @@ class FakeLauncher:
         self.settings: dict[str, Any] = {"resume": "seen", "new": "folders", "remote_control": True}
         self.runs: dict[str, dict[str, Any]] = {}
         self.find: list[dict[str, str]] = []
+        self.find_mark: str | None = None
 
     async def call(self, method: str, path: str, body: object = None, *, key: str | None = None) -> httpx2.Response:
         headers = {"Authorization": f"Bearer {key or self.key}"}
@@ -136,13 +137,11 @@ class FakeLauncher:
         }
 
     async def report(self, **other: Any) -> None:
-        answer = await self.ok("POST", "report", self.state() | other)
-        assert set(answer) <= {"find"}
-        self.find = answer.get("find", [])
+        assert await self.ok("POST", "report", self.state() | other) == {}
 
     async def looks(self) -> None:
-        """What a report was answered with, in the conversations that are open there."""
-        await self.report()
+        """For what it was asked to find, in the conversations that are open there."""
+        await self.poll()
         found = [
             wanted | {"session": hashlib.sha256(f"{one.cli}:{one.id}".encode()).hexdigest()}
             for wanted in self.find
@@ -153,9 +152,13 @@ class FakeLauncher:
             await self.report(found=found)
             await self.poll()
             await self.report()
+            await self.poll()
 
     async def poll(self) -> list[dict[str, Any]]:
-        answer = await self.ok("POST", "poll", {"protocol": 1, "list": self.mark})
+        answer = await self.ok("POST", "poll", {"protocol": 1, "list": self.mark, "find": self.find_mark})
+        if "find" in answer:
+            assert answer["find"]["mark"] != self.find_mark
+            self.find_mark, self.find = answer["find"]["mark"], answer["find"]["calls"]
         if "list" in answer:
             self.mark = answer["list"]["mark"]
             self.listed = {one["tag"]: one["agent_id"] for one in answer["list"]["agents"]}

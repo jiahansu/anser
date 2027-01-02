@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import clock, ids
 from app.db import advisory_lock
 from app.errors import Code, DomainError
-from app.events import HintType, send_hint
+from app.events import HintType, send_hint, wake_agents
 from app.models import (
     Agent,
     AgentCall,
@@ -61,6 +61,14 @@ class Listed:
 
     mark: str
     agents: list[dict[str, str]]
+
+
+@dataclass(frozen=True, slots=True)
+class Wanted:
+    """The calls that it is to look for, with a mark as above. None: no mark."""
+
+    mark: str | None
+    calls: list[dict[str, str]]
 
 
 # --- letting it in ---
@@ -275,8 +283,11 @@ async def listing(session: AsyncSession, launcher: Launcher) -> Listed:
         (agent_id, cli, ids.launcher_tag(launcher.key_hash, session_hash))
         for agent_id, cli, session_hash in await session.execute(query)
     )
-    mark = hashlib.sha256(repr(found).encode()).hexdigest()[:16]
-    return Listed(mark, [{"agent_id": agent_id, "cli": cli, "tag": tag} for agent_id, cli, tag in found])
+    return Listed(_mark(found), [{"agent_id": agent_id, "cli": cli, "tag": tag} for agent_id, cli, tag in found])
+
+
+def _mark(told: list[tuple[str, ...]]) -> str:
+    return hashlib.sha256(repr(told).encode()).hexdigest()[:16]
 
 
 def _openable() -> ColumnElement[bool]:
@@ -334,17 +345,24 @@ async def take(session: AsyncSession, launcher: Launcher, said: State) -> bool:
         for row in await session.scalars(select(LauncherAgent).where(LauncherAgent.launcher_id == launcher.id).with_for_update())
     }
     named = set()
+    seen: list[UUID] = []
     for one in said.agents:
         agent = agents.get(one.agent_id)
         if agent is None or agent.removed_at is not None or agent.id in named:
             continue
         named.add(agent.id)
-        changed |= _agent_is_now(session, launcher, agent, rows.get(agent.id), one)
+        if _agent_is_now(session, launcher, agent, rows.get(agent.id), one):
+            changed = True
+            if one.state == "open":
+                seen.append(agent.id)
     if gone := rows.keys() - named:
         await session.execute(
             delete(LauncherAgent).where(LauncherAgent.launcher_id == launcher.id, LauncherAgent.agent_id.in_(gone))
         )
         changed = True
+    if seen:
+        # Nobody looks for their calls of before, also once they have ended.
+        await session.execute(delete(AgentCall).where(AgentCall.agent_id.in_(seen)))
     launcher.last_call_at = now
     await session.flush()
     return changed
@@ -395,11 +413,11 @@ def _seen_open(agent_id: ColumnElement[UUID]) -> ColumnElement[bool]:
 
 async def note_call(session: AsyncSession, agent: Agent, call: str) -> None:
     """It calls, and no launcher sees its conversation open: cleared, or the hub never knew which one it is. Noted only while
-    there is somebody to look for it."""
+    there is somebody to look for it, who is told at once: nothing else may happen on that computer."""
     if agent.brand != _FOUND_BY_CALL or agent.approved_at is None:
         return
-    asks = and_(exists().where(Launcher.user_id == agent.user_id, _there()), ~_seen_open(literal(agent.id)))
-    if not await session.scalar(select(asks)):
+    looks = select(Launcher.id).where(Launcher.user_id == agent.user_id, _there(), ~_seen_open(literal(agent.id)))
+    if not (there := (await session.scalars(looks)).all()):
         return
     new = insert(AgentCall).values(agent_id=agent.id, call=call, called_at=clock.now())
     await session.execute(
@@ -407,9 +425,10 @@ async def note_call(session: AsyncSession, agent: Agent, call: str) -> None:
             index_elements=[AgentCall.agent_id], set_={"call": new.excluded.call, "called_at": new.excluded.called_at}
         )
     )
+    await wake_agents(session, there)
 
 
-async def searched(session: AsyncSession, launcher: Launcher) -> list[dict[str, str]]:
+async def searched(session: AsyncSession, launcher: Launcher) -> Wanted:
     """Whose conversation it is to look for, by the newest call of each."""
     query = (
         select(Agent.public_id, AgentCall.call)
@@ -418,7 +437,8 @@ async def searched(session: AsyncSession, launcher: Launcher) -> list[dict[str, 
         .order_by(AgentCall.called_at.desc(), Agent.id)
         .limit(FIND_AT_ONCE)
     )
-    return [{"agent_id": agent_id, "call": call} for agent_id, call in await session.execute(query)]
+    calls = sorted((agent_id, call) for agent_id, call in await session.execute(query))
+    return Wanted(_mark(calls) if calls else None, [{"agent_id": agent_id, "call": call} for agent_id, call in calls])
 
 
 async def found(session: AsyncSession, launcher: Launcher, said: Found) -> bool:
