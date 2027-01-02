@@ -103,10 +103,11 @@ const RUN = ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run']
 /** What stands there for the sign-in, or nothing. */
 const atSignIn = () => execFileSync('reg.exe', RUN, { encoding: 'utf8' }).split(/\r?\n/).find((line) => line.includes('anser-launcher'))?.split('REG_SZ')[1].trim() ?? ''
 
-/** What a power cut and the next sign-in do to the launcher. @param {number[]} more what ends with it */
-async function off(more = []) {
+/** What a power cut and the next sign-in do to the launcher. @param {number[]} more what ends with it @param {() => Promise<void>} meanwhile */
+async function off(more = [], meanwhile = async () => {}) {
   const pid = await running()
   for (const one of [pid, ...more]) process.kill(one, 'SIGKILL')
+  await meanwhile()
   if (windows) execFileSync(powershell(), ['-NoProfile', '-NonInteractive', '-Command', `$null = ([wmiclass]'Win32_Process').Create($env:LINE)`], { env: { ...plain(), LINE: atSignIn() } })
   await comes(async () => ![null, pid].includes(await running()), 'started again by the system')
 }
@@ -128,7 +129,14 @@ test('let in, started by the system, and back after a hard end', async () => {
   assert.match(out, /starts when you sign in/)
   await until(() => hub.report, 'its first report', 30_000)
   assert.ok(await running())
-  await off()
+  // The network is not there yet when it starts: it says so, and goes on asking.
+  const { port } = new URL(hub.address)
+  await off([], () => hub.close())
+  const folder = readdirSync(config).find((name) => name.startsWith('127')) ?? ''
+  await until(() => readFileSync(join(config, folder, 'launcher.log'), 'utf8').includes('hub: NO_CONNECTION'), 'a word of it in its log', 60_000)
+  hub.reports = []
+  await hub.open(Number(port))
+  await until(() => hub.report, 'its first report after that', 90_000)
   assert.equal((await ran(program, ['restart'])).code, 0)
   assert.match((await ran(program, ['update', '--yes'])).out, /is the newest/)
   const doctor = (await ran(program, ['doctor'])).out

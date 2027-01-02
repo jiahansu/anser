@@ -11,7 +11,7 @@ import { Home, nameOf } from '../lib/home.mjs'
 import { address, Hub, Patience, Refused } from '../lib/hub.mjs'
 import { judge } from '../lib/judge.mjs'
 import { isKey, lockName, makeKey, tagOf } from '../lib/key.mjs'
-import { identify, self } from '../lib/processes.mjs'
+import { identify, parents, self } from '../lib/processes.mjs'
 import { PlayedHub } from './played/hub.mjs'
 
 const ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7'
@@ -84,6 +84,20 @@ test('a lock holds off others while its holder lives, and only then', async (t) 
   last.free()
   writeFileSync(path, 'broken')
   assert.equal(await lock(path, look, me), null)
+})
+
+test('a number of before a reboot is told from whatever has it now, also where that is none of ours', async (t) => {
+  // Each that runs here, of whichever account.
+  const all = [...(await parents()).keys()].filter((pid) => pid > 0).slice(0, 300)
+  assert.ok(all.length > 5)
+  const old = await identify(all.map((pid) => ({ pid, start: Date.now() - 4000 * 24 * 3600_000 })))
+  assert.deepEqual([...new Set(old)], ['gone'])
+  const now = await Promise.all(all.map((pid) => self(pid)))
+  const dark = now.filter(({ start }) => start === null).length
+  t.diagnostic(`${all.length} processes, ${dark} without a time`)
+  // Some have just ended.
+  const states = await identify(now.filter(({ start }) => start !== null))
+  assert.ok(!states.includes('unknown') && states.filter((one) => one === 'alive').length > states.length / 2, states.join())
 })
 
 test('a process is the one that it was only with its time', async () => {

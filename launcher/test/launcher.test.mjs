@@ -217,7 +217,8 @@ test('nobody is signed in any more: told, and not when only the conversation spe
   await until(() => world.hub.run('r-1')?.waits_for === 'sign_in' && world.hub.agent('a-one').state === 'open')
   world.behave({ says: '❯ hello\n  ⎿  Not logged in · Please run /login\n────\n❯ \n────\n  ⏵⏵ auto mode on' })
   world.hub.ask({ run: 'r-2', do: 'resume', agent_id: 'a-two' })
-  await until(() => world.hub.run('r-2')?.state === 'open')
+  // Half drawn, that line may be the last one for a moment.
+  await until(() => world.hub.run('r-2')?.state === 'open' && world.hub.run('r-2').waits_for === null)
   await sleep(400)
   assert.equal(world.hub.run('r-2').waits_for, null)
 })

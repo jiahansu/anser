@@ -43,9 +43,10 @@ export class PlayedHub {
   #held = new Set()
   #round = 0
 
-  async open() {
+  /** @param {number} [port] to come back where it was */
+  async open(port = 0) {
     this.server = createServer((request, response) => this.#answer(request, response).catch((error) => response.destroy(error)))
-    await new Promise((done) => this.server.listen(0, '127.0.0.1', done))
+    await new Promise((done) => this.server.listen(port, '127.0.0.1', done))
     this.address = `http://127.0.0.1:${this.server.address().port}`
     return this
   }

@@ -19,6 +19,10 @@ const END_MS = 7000
 const HISTORY = 3000
 /** What the other side writes as one line. */
 const LINE = 1_000_000
+/** What a program switches on once, when nobody may have looked: arrow keys of another kind, the mouse, focus, pasting in brackets; and the cursor. */
+const MODES = [1, 1000, 1002, 1003, 1004, 1006, 2004, 25]
+/** So long that the program sees both sizes. */
+const NUDGE_MS = 100
 
 /** @typedef {{file: string, name: string, run: string, cwd: string, command: string[], line?: string, env: Record<string, string>, cols: number, rows: number}} What
  *   `line`: the arguments as Windows takes them apart */
@@ -52,10 +56,22 @@ function hold({ file, name, run, cwd, command, line, env, cols, rows }) {
   const screen = new headless.Terminal({ cols, rows, scrollback: HISTORY, allowProposedApi: true })
   /** @type {Set<import('node:net').Socket>} */
   const viewers = new Set()
-  terminal.onData((text) => {
-    screen.write(text)
-    for (const one of viewers) one.write(text)
+  /** @type {Map<number, boolean>} */
+  const modes = new Map()
+  for (const final of ['h', 'l']) {
+    screen.parser.registerCsiHandler({ prefix: '?', final }, (/** @type {(number | number[])[]} */ all) => {
+      for (const one of all) modes.set(Number(one), final === 'h')
+      return false
+    })
+  }
+  screen.parser.registerEscHandler({ final: 'c' }, () => {
+    modes.clear()
+    return false
   })
+  // Handed on only when the screen has it: so whoever comes gets a picture, and then all that is not in it.
+  terminal.onData((text) => screen.write(text, () => {
+    for (const one of viewers) one.write(text)
+  }))
   // What a program asks its terminal is answered by the real one while somebody looks.
   screen.onData((text) => {
     if (!viewers.size) terminal.write(text)
@@ -63,11 +79,30 @@ function hold({ file, name, run, cwd, command, line, env, cols, rows }) {
   const resize = (/** @type {unknown} */ x, /** @type {unknown} */ y) => {
     const [width, height] = [x, y].map(Number)
     if (!(width >= 20 && width <= 1000 && height >= 5 && height <= 500)) return
-    // Once more also where nothing has changed: then a program draws all of its screen anew.
-    for (const high of [height - 1, height]) {
-      terminal.resize(width, high)
-      screen.resize(width, high)
-    }
+    terminal.resize(width, height)
+    screen.resize(width, height)
+  }
+  /** All lines with their colours, the cursor where the program has it, and what it has switched on. */
+  const picture = () => {
+    const { active } = screen.buffer
+    const cell = active.getNullCell()
+    const at = active.baseY + active.cursorY
+    const all = Array.from({ length: active.length }, (_, row) => drawn(active.getLine(row), cell))
+    while (all.length > at + 1 && all.at(-1) === '\x1b[0m') all.pop()
+    const up = all.length - 1 - at
+    return `${active.type === 'alternate' ? '\x1b[?1049h' : ''}\x1b[2J\x1b[H${all.join('\r\n')}${up > 0 ? `\x1b[${up}A` : ''}\x1b[${active.cursorX + 1}G` +
+      MODES.filter((one) => modes.has(one)).map((one) => `\x1b[?${one}${modes.get(one) ? 'h' : 'l'}`).join('')
+  }
+  const show = (/** @type {import('node:net').Socket} */ socket, /** @type {any} */ { cols: width, rows: height }) => {
+    // A program draws all of its screen anew when the size changes: so it does, also where it is the same.
+    const same = width === screen.cols && height === screen.rows
+    resize(width, same ? height - 1 : height)
+    if (same) setTimeout(() => screen.cols === width && screen.rows === height - 1 && resize(width, height), NUDGE_MS)
+    screen.write('', () => {
+      socket.write(picture())
+      viewers.add(socket)
+      if (socket.destroyed) viewers.delete(socket)
+    })
   }
 
   const word = randomBytes(24).toString('hex')
@@ -89,17 +124,12 @@ function hold({ file, name, run, cwd, command, line, env, cols, rows }) {
   const server = createServer((socket) => {
     let [known, showing, before] = [false, false, '']
     socket.setEncoding('utf8').on('error', () => {}).once('close', () => viewers.delete(socket))
-    socket.on('data', async (/** @type {string} */ part) => {
+    const take = async (/** @type {string} */ part) => {
       const lines = (before + part).split('\n')
       before = lines.pop() ?? ''
       if (before.length > LINE) return socket.destroy()
       for (const one of lines) {
-        let asked
-        try {
-          asked = JSON.parse(one)
-        } catch {
-          return socket.destroy()
-        }
+        const asked = JSON.parse(one)
         if (!known && !timingSafeEqual(digest(asked.word), digest(word))) return socket.destroy()
         known = true
         if (showing) {
@@ -111,16 +141,12 @@ function hold({ file, name, run, cwd, command, line, env, cols, rows }) {
           end()
         } else if (asked.do === 'show') {
           showing = true
-          const { active } = screen.buffer
-          const cell = active.getNullCell()
-          const all = Array.from({ length: active.length }, (_, row) => drawn(active.getLine(row), cell))
-          while (all.length && all.at(-1) === '\x1b[0m') all.pop()
-          socket.write(`\x1b[2J\x1b[H${all.join('\r\n')}`)
-          viewers.add(socket)
-          resize(asked.cols, asked.rows)
+          show(socket, asked)
         } else socket.destroy()
       }
-    })
+    }
+    // Whatever somebody sends: it ends their call, and never what is held here.
+    socket.on('data', (part) => void take(String(part)).catch(() => socket.destroy()))
   })
   let over = false
   const ended = () => {
@@ -128,7 +154,9 @@ function hold({ file, name, run, cwd, command, line, env, cols, rows }) {
     over = true
     rmSync(file, { force: true })
     server.close()
-    for (const one of viewers) one.end()
+    screen.write('', () => {
+      for (const one of viewers) one.end()
+    })
     setTimeout(() => process.exit(), 200)
   }
   terminal.onExit(ended)
@@ -145,7 +173,8 @@ function hold({ file, name, run, cwd, command, line, env, cols, rows }) {
     if (!windows) chmodSync(pipe, 0o600)
     writeFileSync(`${file}.new`, JSON.stringify({ name, run, pid: terminal.pid, holder: { pid: process.pid, start: null, by: Date.now() }, pipe, word }), { mode: 0o600 })
     renameSync(`${file}.new`, file)
-    process.send?.({ pid: terminal.pid })
+    // Nobody may hear it any more: that is no reason to end.
+    process.send?.({ pid: terminal.pid }, undefined, undefined, () => {})
   })
 }
 

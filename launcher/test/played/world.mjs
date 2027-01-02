@@ -342,7 +342,7 @@ export class World {
   #stop(file) {
     try {
       const { pid, holder } = JSON.parse(readFileSync(file, 'utf8'))
-      for (const one of [pid, holder.pid]) process.kill(one, 'SIGKILL')
+      for (const one of [pid, holder.pid].filter((each) => each > 0)) process.kill(one, 'SIGKILL')
       this.#longAgo(pid)
     } catch {
       // It has ended.

@@ -98,7 +98,11 @@ async function run(home) {
   const held = await lock(home.path('running.lock'), async (holder) => (await identify([holder]))[0], /** @type {import('./lib/processes.mjs').Process & {version: string}} */ ({ ...(await self()), version }))
   if (!held) throw new Error('It runs already.')
   const log = home.path('launcher.log')
-  if (existsSync(log) && statSync(log).size > 1_000_000) truncateSync(log)
+  try {
+    if (statSync(log).size > 1_000_000) truncateSync(log)
+  } catch {
+    // None yet, or somebody else holds it: no reason not to work.
+  }
   const end = new AbortController()
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(signal, () => end.abort())
   const settings = home.settings()

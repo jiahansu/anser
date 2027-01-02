@@ -102,6 +102,8 @@ test('at work as a service starts it: one at a time, and it goes when it is told
   const { session, pid } = await world.openByHand('shop')
   world.hub.know({ agent_id: 'a-one', session })
   world.set({ clis: { 'claude-code': { program: world.program, home: world.claudeHome } } })
+  // Left by a power cut, and its number is one of the system's by now: of another account, which tells us little.
+  writeFileSync(world.home.path('running.lock'), JSON.stringify({ pid: process.platform === 'win32' ? 4 : 1, start: Date.now() - 400 * 24 * 3600_000, version: '1.0.0' }))
   const first = command(world, ['run'])
   await until(() => world.hub.agent('a-one')?.state === 'open', undefined, 20_000)
   const second = command(world, ['run'])

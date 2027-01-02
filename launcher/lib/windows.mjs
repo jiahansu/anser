@@ -4,6 +4,9 @@
  *
  * Nothing but .NET in it: a cmdlet is first looked for in all modules, which took longer than 20 s on some computers, and finds those of
  * PowerShell 7 where that one has started us. Its answers are ASCII; text comes in base64.
+ *
+ * When a process began is refused to us for those of other accounts, and a number of before a reboot is often one of theirs by now: WMI tells it,
+ * but takes longer.
  */
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
@@ -26,7 +29,12 @@ while ($null -ne ($l = [Console]::In.ReadLine())) {
   $a = $l.Split(' ')
   try {
     switch ($a[0]) {
-      'starts' { foreach ($i in $a[1].Split(',')) { try { $p = [Diagnostics.Process]::GetProcessById([int]$i); $o.WriteLine("$i $(([DateTimeOffset]$p.StartTime).ToUnixTimeMilliseconds())") } catch {} } }
+      'starts' { foreach ($i in $a[1].Split(',')) {
+        $s = $null
+        try { $s = [Diagnostics.Process]::GetProcessById([int]$i).StartTime } catch {}
+        if (-not $s) { try { foreach ($p in ([wmisearcher]"select CreationDate from Win32_Process where ProcessId = $([int]$i)").Get()) { if ($p.CreationDate) { $s = [Management.ManagementDateTimeConverter]::ToDateTime($p.CreationDate) } } } catch {} }
+        if ($s) { $o.WriteLine("$i $(([DateTimeOffset]$s).ToUnixTimeMilliseconds())") }
+      } }
       'all' { foreach ($p in ([wmisearcher]'select ProcessId, ParentProcessId, CreationDate from Win32_Process').Get()) { if ($p.CreationDate) { $o.WriteLine("$($p.ProcessId) $($p.ParentProcessId) $(([DateTimeOffset][Management.ManagementDateTimeConverter]::ToDateTime($p.CreationDate)).ToUnixTimeMilliseconds())") } } }
       'with' { foreach ($p in ([wmisearcher]'select ProcessId, CommandLine from Win32_Process').Get()) { $t = $p.CommandLine; if ($t -and $t.Contains($a[1])) { $o.WriteLine("$($p.ProcessId) $(${TEXT})") } } }
       'value' { $n = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($a[2])); $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($a[1]))); if ($k) { $t = $k.GetValue($n, $null, 'DoNotExpandEnvironmentNames'); if ($t -is [byte[]]) { $t = $t[0] }; if ($null -ne $t) { $o.WriteLine(${TEXT}) } } }

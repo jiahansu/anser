@@ -136,4 +136,4 @@ of Windows always does.
 
 Apache License 2.0. Parts come from Orca, MIT License, Copyright (c) 2026 Lovecast Inc.: see `licenses/orca.txt`.
 For terminals on Windows it brings two packages along, both MIT License: node-pty of Microsoft (`licenses/node-pty.txt`) and @xterm/headless of
-the xterm.js authors (`licenses/xterm.txt`).
+the xterm.js authors, with parts of Visual Studio Code (`licenses/xterm.txt`). One line of node-pty is changed: `lib/packages.mjs`.
