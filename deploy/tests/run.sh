@@ -2731,7 +2731,9 @@ private() {
   root "cat > /etc/docker-before; chmod 755 /etc/docker-before" <<EOF
 #!/bin/sh
 case "\$1" in *'stop backend'*) ;; *) exit 0 ;; esac
-sql() { /usr/local/libexec/docker/docker exec $(cid db) psql -qtAX -U anser -d anser -c "\$1"; }
+# Looked up each time: "rollback" makes the container anew when the versions name another image.
+d=/usr/local/libexec/docker/docker
+sql() { \$d exec "\$(\$d ps -q --filter label=com.docker.compose.project=$P --filter label=com.docker.compose.service=db)" psql -qtAX -U anser -d anser -c "\$1"; }
 sql 'drop trigger no on ops_status; drop function no'
 for i in \$(seq 90); do [ "\$(sql "select count(*) from ops_status where name = 'group_people'")" = 1 ] && exit 0; sleep 1; done
 EOF
