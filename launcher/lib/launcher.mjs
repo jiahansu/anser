@@ -266,7 +266,11 @@ export class Launcher {
         if (run.agent_id || !this.#cliOf(run)?.choosesId) this.#forget(run)
       } else if (there && run.do === 'resume' && !run.seen && run.state === 'open' && this.#cliOf(run)?.choosesId && !this.#cliOf(run)?.hasConversation(run.session ?? '')) this.#set(run, await this.#wrong(run))
       // Its conversation is there, so this one was begun by its user.
-      else if (there && there.id !== run.session && run.state === 'open') this.#set(run, { state: 'closed', waits_for: null, away: true })
+      else if (there && there.id !== run.session && run.state === 'open') {
+        this.#set(run, { state: 'closed', waits_for: null, away: true })
+        // The one that it was opened for is open nowhere now, also where nobody has seen it in between.
+        unlock(this.#lockOf(run.cli ?? '', run.session ?? ''), run.pid ?? 0)
+      }
       // It still asks something, or does again.
       else if (!there && run.state === 'open' && !run.seen) {
         const asks = this.#cliOf(run)?.asks(await this.place.screen(run.pane ?? '').catch(() => ''))

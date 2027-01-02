@@ -53,6 +53,24 @@ test('a script around `claude`, and another conversation in its terminal before 
   assert.ok(alive(pid))
 }, unix)
 
+test('cleared before anybody looked: its first conversation is free, and comes back beside the other one', async (t) => {
+  const { world } = await cut(t)
+  world.behave({ asks: 'Do you trust the files in this folder?' })
+  const { launcher } = world.launcher({ look: 60_000 })
+  await until(() => world.hub.agent('a-0')?.state === 'cut')
+  resume(world)
+  await until(() => world.hub.run('r-1')?.waits_for === 'trust')
+  world.behave({})
+  writeFileSync(join(world.claudeHome, 'answered'), '')
+  const { pid } = await until(() => world.sessions().find((one) => alive(one.pid)))
+  world.change(pid, { sessionId: randomUUID() })
+  await launcher.look()
+  await is(world, 'r-1', 'closed')
+  resume(world, 'r-2')
+  await is(world, 'r-2', 'open')
+  assert.ok(alive(pid))
+})
+
 test('the same when nothing is known of the run any more, and this computer is revoked with closing', async (t) => {
   const { world, open } = await cut(t)
   world.wrap()

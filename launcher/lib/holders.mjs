@@ -7,7 +7,7 @@ import { connect } from 'node:net'
 import { release } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { identify } from './processes.mjs'
+import { identify, isThere } from './processes.mjs'
 import { node } from './install.mjs'
 import { packages, takePackages } from './packages.mjs'
 import { forWindows } from './service.mjs'
@@ -97,7 +97,7 @@ export class Holders {
     })
   }
 
-  /** @returns {Promise<Held[]>} throws when it is not known whether one still runs */
+  /** One whose program has ended is only about to go. @returns {Promise<Held[]>} throws when it is not known whether one still runs */
   async #held() {
     const held = (existsSync(this.folder) ? readdirSync(this.folder) : []).filter((name) => name.endsWith('.json')).flatMap((name) => {
       try {
@@ -109,7 +109,7 @@ export class Holders {
     })
     const states = held.length ? await identify(held.map(({ holder }) => holder)) : []
     if (states.includes('unknown')) throw new Error('not known which terminals are open')
-    return held.filter((one, index) => states[index] === 'alive' || rmSync(one.file, { force: true }))
+    return held.filter((one, index) => (states[index] === 'alive' ? isThere(one.pid) : rmSync(one.file, { force: true })))
   }
 
   /** @returns {Promise<{name: string, run: string, pid: number, pane: string}[]>} */
