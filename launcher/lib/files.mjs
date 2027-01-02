@@ -42,20 +42,33 @@ export function readJson(path, missing) {
 }
 
 /**
+ * @typedef {import('./processes.mjs').Process} Process
+ * @typedef {{free: () => void, hand: (to: Process) => void}} Held `hand`: it is another one's from now on, and free when that is gone
+ *
  * Takes a lock, or gives null while a living process holds it. One whose holder is gone is taken over.
  * @param {string} path
- * @param {(holder: {pid: number, start: number | null}) => Promise<'alive' | 'gone' | 'unknown'>} look
- * @param {{pid: number, start: number | null}} me
- * @returns {Promise<(() => void) | null>} gives it back
+ * @param {(holder: Process) => Promise<'alive' | 'gone' | 'unknown'>} look
+ * @param {Process} me
+ * @returns {Promise<Held | null>}
  */
 export async function lock(path, look, me) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-  const mine = JSON.stringify({ ...me, mark: randomBytes(8).toString('hex') })
-  const give = () => {
+  const marked = (/** @type {Process} */ who) => JSON.stringify({ ...who, mark: randomBytes(8).toString('hex') })
+  let mine = marked(me)
+  const isMine = () => {
     try {
-      if (readFileSync(path, 'utf8') === mine) rmSync(path, { force: true })
+      return readFileSync(path, 'utf8') === mine
     } catch (error) {
-      if (code(error) !== 'ENOENT') throw error
+      if (code(error) === 'ENOENT') return false
+      throw error
+    }
+  }
+  const held = {
+    free: () => {
+      if (isMine()) rmSync(path, { force: true })
+    },
+    hand: (/** @type {Process} */ to) => {
+      if (isMine()) writeText(path, (mine = marked(to)))
     }
   }
   for (let round = 0; round < 3; round += 1) {
@@ -64,22 +77,22 @@ export async function lock(path, look, me) {
     writeText(beside, mine)
     try {
       linkSync(beside, path)
-      return give
+      return held
     } catch (error) {
       if (code(error) !== 'EEXIST') throw error
     } finally {
       rmSync(beside, { force: true })
     }
-    let held
+    let there
     try {
-      held = readFileSync(path, 'utf8')
+      there = readFileSync(path, 'utf8')
     } catch (error) {
       if (code(error) === 'ENOENT') continue
       throw error
     }
     let holder
     try {
-      holder = JSON.parse(held)
+      holder = JSON.parse(there)
     } catch {
       return null
     }
@@ -93,7 +106,7 @@ export async function lock(path, look, me) {
     }
     try {
       // Somebody else was faster, and this is theirs: put it back.
-      if (readFileSync(old, 'utf8') !== held) {
+      if (readFileSync(old, 'utf8') !== there) {
         linkSync(old, path)
         return null
       }
@@ -105,4 +118,13 @@ export async function lock(path, look, me) {
     }
   }
   return null
+}
+
+/** Takes away a lock that was handed on to this process. @param {string} path @param {number} pid */
+export function unlock(path, pid) {
+  try {
+    if (JSON.parse(readFileSync(path, 'utf8')).pid === pid) rmSync(path, { force: true })
+  } catch {
+    // None, or one that nobody can read: it holds until somebody looks at it.
+  }
 }

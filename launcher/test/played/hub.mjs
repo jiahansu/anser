@@ -85,8 +85,12 @@ export class PlayedHub {
     }
     if (this.instead) return refused()
     if (route === 'GET pair') return say(200, { launcher_id: 'l-1', ...(typeof this.pairing === 'function' ? this.pairing() : this.pairing) })
-    if (route === 'DELETE pair') return say(204)
+    if (route === 'DELETE pair') {
+      this.left = true
+      return say(204)
+    }
     if (route === 'POST report') {
+      if (this.noReports) return say(400, { error: { code: 'BAD_STATE', message: '' } })
       this.reports.push(body)
       this.commands = this.commands.filter((command) => !body.runs.some((one) => one.run === command.run && (command.do !== 'stop' || one.state === 'closed')))
       return say(200, {})
@@ -108,6 +112,6 @@ export class PlayedHub {
     }
     if (this.instead) return refused()
     const agents = this.agents.map(({ agent_id, cli = 'claude-code', session }) => ({ agent_id, cli, tag: tagOf(key, cli, session) }))
-    return say(200, { ...(body.list !== mark && { list: { mark, agents } }), commands: this.commands })
+    return say(200, { ...(body.list !== mark && { list: { mark: this.oddMark ? 7 : mark, agents } }), commands: this.commands })
   }
 }

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { ClaudeCode } from '../../lib/claude-code.mjs'
+import { Environment } from '../../lib/environment.mjs'
 import { find } from '../../lib/find.mjs'
 import { Home } from '../../lib/home.mjs'
 import { Hub } from '../../lib/hub.mjs'
@@ -15,7 +16,7 @@ import { Tmux } from '../../lib/tmux.mjs'
 import { PlayedHub } from './hub.mjs'
 
 export const tmux = process.platform === 'win32' ? null : find('tmux')
-export const TIMES = { look: 100, settle: 3000, watch: 30, late: 60_000, chance: () => 0, pace: 0.02 }
+export const TIMES = { look: 100, settle: 3000, watch: 30, late: 60_000, between: 20, chance: () => 0, pace: 0.02 }
 
 /** @template T @param {() => T} what @param {string} [hope] @returns {Promise<NonNullable<T>>} */
 export async function until(what, hope = String(what), limit = 10_000) {
@@ -31,6 +32,8 @@ export async function until(what, hope = String(what), limit = 10_000) {
 export class World {
   #ends = []
   #children = new Set()
+  /** @type {{hub: PlayedHub, home: Home}[]} */
+  #others = []
 
   /** @param {import('node:test').TestContext} t */
   static async make(t) {
@@ -51,6 +54,20 @@ export class World {
     return world
   }
 
+  /** A folder for the PATH with `claude` in it: the played one, and never the one of this computer. */
+  bin() {
+    const folder = this.project('bin')
+    copyFileSync(this.program, join(folder, 'claude'))
+    chmodSync(join(folder, 'claude'), 0o755)
+    for (const name of ['codex', 'agy']) writeFileSync(join(folder, name), '#!/bin/sh\necho 1.2.3\n', { mode: 0o755 })
+    return folder
+  }
+
+  /** Before this computer is taken down. @param {() => Promise<unknown>} work */
+  atEnd(work) {
+    this.#ends.push(work)
+  }
+
   set(settings) {
     this.home.keep({ ...this.home.settings(), ...settings })
   }
@@ -66,10 +83,10 @@ export class World {
   }
 
   /** As if its user had opened it in a terminal. @returns {Promise<{session: string, cwd: string, pid: number, kill: (signal: NodeJS.Signals) => Promise<void>}>} */
-  async openByHand(name, session = randomUUID()) {
+  async openByHand(name, session = randomUUID(), entry = 'cli') {
     const cwd = this.project(name)
     writeFileSync(join(this.claudeHome, 'projects', 'p', `${session}.jsonl`), '{}\n')
-    const child = spawn(process.execPath, [this.program, '--resume', session], { cwd, env: { ...process.env, CLAUDE_CONFIG_DIR: this.claudeHome }, stdio: 'ignore' })
+    const child = spawn(process.execPath, [this.program, '--resume', session], { cwd, env: { ...process.env, CLAUDE_CONFIG_DIR: this.claudeHome, PLAYED_ENTRY: entry }, stdio: 'ignore' })
     this.#children.add(child)
     const gone = new Promise((done) => child.once('exit', done))
     await until(() => existsSync(this.file(child.pid)), 'the session file')
@@ -112,24 +129,50 @@ export class World {
     return this.calls().filter((one) => one.args.at(-1).startsWith('Anser:'))
   }
 
-  env() {
-    return { PATH: [dirname(process.execPath), process.env.PATH].join(delimiter), HOME: this.folder, LANG: 'en_US.UTF-8' }
+  /** The shell of its user, whose files export these. @param {Record<string, string>} more */
+  exports(more) {
+    this.shell = join(this.folder, 'shell')
+    writeFileSync(this.shell, `#!/bin/sh\n${Object.entries(more).map(([name, value]) => `export ${name}='${value}'`).join('\n')}\nshift 3; eval "$1"\n`)
+    chmodSync(this.shell, 0o755)
   }
 
-  place(program = tmux ?? '') {
-    return new Tmux({ program, socket: this.home.socket, settings: this.home.path('tmux.conf'), env: this.env() })
+  env() {
+    return { PATH: [dirname(process.execPath), process.env.PATH].join(delimiter), HOME: this.folder, LANG: 'en_US.UTF-8', CLAUDE_CONFIG_DIR: this.claudeHome }
+  }
+
+  place(program = tmux ?? '', home = this.home) {
+    return new Tmux({ program, socket: home.socket, settings: home.path('tmux.conf'), env: this.env() })
+  }
+
+  /** Another hub, and what is set up here for it. */
+  async second() {
+    const hub = await new PlayedHub().open()
+    const home = new Home(hub.address)
+    home.keepKey(makeKey())
+    home.keep(this.home.settings())
+    this.#others.push({ hub, home })
+    return { hub, home }
+  }
+
+  /** `claude` as a script that stays around the real one. */
+  wrap() {
+    const script = join(this.folder, 'claude.sh')
+    writeFileSync(script, `#!/bin/sh\n'${process.execPath}' '${this.program}' "$@"\nexit $?\n`, { mode: 0o755 })
+    this.program = script
+    this.set({ clis: { 'claude-code': { program: script } } })
   }
 
   /** A launcher at work. `end()` is a crash or a reboot: it goes without a word. */
-  launcher(times = {}, { program = tmux ?? '' } = {}) {
+  launcher(times = {}, { program = tmux ?? '', home = this.home } = {}) {
     const end = new AbortController()
     const env = this.env()
     const log = []
     const launcher = new Launcher({
-      home: this.home,
-      hub: new Hub(this.home.hub, this.home.key(), end.signal),
+      home,
+      hub: new Hub(home.hub, home.key(), end.signal),
       clis: [new ClaudeCode({ program: this.program, home: this.claudeHome, env })],
-      place: this.place(program),
+      place: this.place(program, home),
+      environment: new Environment({ settings: () => this.env(), shell: this.shell ?? null }),
       version: '1.0.0',
       log: (line) => log.push(line),
       times: { ...TIMES, ...times }
@@ -150,12 +193,14 @@ export class World {
   async end() {
     for (const stop of this.#ends) await stop().catch(() => {})
     for (const child of this.#children) child.kill('SIGKILL')
-    try {
-      if (tmux) this.tmux('kill-server')
-    } catch {
-      // None was started.
+    for (const { socket } of [this.home, ...this.#others.map(({ home }) => home)]) {
+      try {
+        if (tmux) execFileSync(tmux, ['-S', socket, 'kill-server'], { stdio: 'ignore' })
+      } catch {
+        // None was started.
+      }
     }
-    await this.hub.close()
+    await Promise.all([this.hub, ...this.#others.map(({ hub }) => hub)].map((hub) => hub.close()))
     rmSync(this.folder, { recursive: true, force: true })
   }
 }

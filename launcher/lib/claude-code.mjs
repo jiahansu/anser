@@ -12,8 +12,9 @@ import { ask, identify } from './processes.mjs'
 
 /**
  * @typedef {'trust' | 'permission' | 'question' | 'resume' | 'sign_in' | 'other' | null} WaitsFor
- * @typedef {{id: string, pid: number, start: number | null, ticks?: string, by?: number, cwd: string, idle: boolean, waits_for: WaitsFor,
- *   process: 'alive' | 'gone' | 'unknown'}} Session
+ * @typedef {{id: string, pid: number, start: number | null, ticks?: string, by?: number, cwd: string, waits_for: WaitsFor,
+ *   passing: boolean, process: 'alive' | 'gone' | 'unknown'}} Session
+ *   `passing`: one call of a program (`claude -p`), which says "interactive" of itself as well
  */
 
 const SESSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
@@ -38,12 +39,15 @@ function readEntry(entry) {
   const start = Number.isFinite(exact) ? exact : null
   const by = Number.isFinite(entry.startedAt) ? entry.startedAt : undefined
   const waits_for = entry.status === 'waiting' ? (WAITS[entry.waitingFor] ?? 'other') : null
-  return { id: entry.sessionId, pid: entry.pid, start, ticks, by, cwd: entry.cwd, idle: entry.status === 'idle', waits_for }
+  const passing = String(entry.entrypoint ?? '').startsWith('sdk')
+  return { id: entry.sessionId, pid: entry.pid, start, ticks, by, cwd: entry.cwd, passing, waits_for }
 }
 
 /** A container with the same home has processes of its own, and their numbers mean nothing here. @param {any} entry */
 function isElsewhere(entry) {
-  const space = /pid:\[\d+\]$/.exec(entry?.pidDomain ?? '')?.[0]
+  const domain = String(entry?.pidDomain ?? '')
+  if (['linux', 'darwin', 'win32'].some((one) => one !== process.platform && domain.startsWith(one))) return true
+  const space = /pid:\[\d+\]$/.exec(domain)?.[0]
   if (!space || process.platform !== 'linux') return false
   try {
     return readlinkSync('/proc/self/ns/pid') !== space
@@ -59,9 +63,10 @@ export class ClaudeCode {
   constructor({ program, home, env }) {
     this.program = program
     this.home = home ?? join(homedir(), '.claude')
-    /** For a session that is opened too. Its own updates would come in the middle of a start, or of a mere look. */
-    this.extra = { DISABLE_AUTOUPDATER: '1', ...(home && { CLAUDE_CONFIG_DIR: home }) }
-    this.env = { ...env, ...this.extra }
+    /** For a session that is opened too. @type {Record<string, string>} */
+    this.extra = home ? { CLAUDE_CONFIG_DIR: home } : {}
+    // A mere look changes nothing on this computer.
+    this.env = { ...env, ...this.extra, DISABLE_AUTOUPDATER: '1' }
   }
 
   /** Every session that has a file, the left-behind ones too. Throws when it cannot be known.
@@ -80,7 +85,8 @@ export class ClaudeCode {
     const entries = []
     /** @type {Set<number>} */
     const elsewhere = new Set()
-    let strange = 0
+    /** @type {number[]} */
+    const strange = []
     for (const name of names) {
       let entry
       try {
@@ -92,9 +98,14 @@ export class ClaudeCode {
         if (/** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT') continue
       }
       if (entry) entries.push(entry)
-      else strange += 1
+      else strange.push(Number.parseInt(name, 10))
     }
-    if (strange) entries.push(...(await this.#listed()).filter((one) => !entries.some((known) => known.pid === one.pid)))
+    if (strange.length) {
+      entries.push(...(await this.#listed()).filter((one) => !entries.some((known) => known.pid === one.pid)))
+      const open = (await identify(strange.map((pid) => ({ pid, start: null })))).filter((state, index) => state !== 'gone' && !entries.some((one) => one.pid === strange[index]))
+      // Something is open there, and nobody says what: to go on as if it were nothing could open it twice.
+      if (open.length) throw new Error('a session of Claude Code that this version does not understand')
+    }
     const states = await identify(entries)
     return entries
       .map((entry, index) => ({ ...entry, process: elsewhere.has(entry.pid) ? /** @type {const} */ ('unknown') : states[index] }))

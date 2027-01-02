@@ -30,9 +30,9 @@ export class Tmux {
     this.first = ['-u', '-S', socket, '-f', settings]
   }
 
-  /** @param {string[]} args @param {string} [cwd] */
-  #call(args, cwd) {
-    return ask(this.program, [...this.first, ...args], { env: this.env, cwd })
+  /** @param {string[]} args @param {{cwd?: string, env?: NodeJS.ProcessEnv}} [how] */
+  #call(args, { cwd, env = this.env } = {}) {
+    return ask(this.program, [...this.first, ...args], { env, cwd })
   }
 
   isThere() {
@@ -40,36 +40,43 @@ export class Tmux {
   }
 
   /** The folder is this call's own, never `-c`, which is read as a format and could run a command; each argument goes to the program as it is.
-   * @param {{name: string, run: string, cwd: string, command: string[], env?: Record<string, string>}} what
-   * @returns {Promise<number | null>} the process, null when it did not open */
-  async open({ name, run, cwd, command, env = {} }) {
+   * @param {{name: string, run: string, cwd: string, command: string[], env?: NodeJS.ProcessEnv}} what `env`: all of it
+   * @returns {Promise<{pid: number, pane: string} | null>} null when it did not open */
+  async open({ name, run, cwd, command, env = this.env }) {
     named(run)
     writeText(this.settings, SETTINGS)
-    const more = Object.entries(env).flatMap(([key, value]) => ['-e', `${key}=${value}`])
+    // A server keeps the environment that it was started with. By name only, for everybody sees arguments: tmux takes the values from this call's own.
+    // What it was started with and is not there any more goes too: that is what a name without a value does here.
+    const old = (await this.#call(['show-environment', '-g'])).out.split('\n').map((line) => line.split('=')[0])
+    const wanted = [...new Set([...Object.keys(env), ...old])].filter((one) => /^[A-Za-z_]\w*$/.test(one))
+    const names = ['start-server', ';', 'set-option', '-g', 'update-environment', wanted.join(' '), ';']
     // A `;` at the end of an argument would begin a command of tmux's.
-    const plain = command.map((one) => one.replace(/;$/, '\\;'))
-    const args = ['new-session', '-d', '-s', named(name), '-x', '200', '-y', '50', '-P', '-F', '#{pane_pid}', ...more, '--', ...plain]
+    // `env` hides where it runs: with that an agent's own `tmux kill-server` would end all the others.
+    const plain = ['/usr/bin/env', '-u', 'TMUX', '-u', 'TMUX_PANE', ...command].map((one) => one.replace(/;$/, '\\;'))
+    const args = [...names, 'new-session', '-d', '-s', named(name), '-x', '200', '-y', '50', '-P', '-F', '#{pane_pid} #{pane_id}', '--', ...plain]
     // In one call with the start: a crash between two would leave a session that nobody knows.
-    const pid = Number((await this.#call([...args, ';', 'set-option', '-t', `=${name}:`, '@anser_run', run], cwd)).out.trim())
-    return Number.isSafeInteger(pid) && pid > 0 ? pid : null
+    // On the pane, for its user may open more beside it.
+    const { out } = await this.#call([...args, ';', 'set-option', '-p', '-t', `=${name}:`, '@anser_run', run], { cwd, env })
+    const found = /^(\d+) (%\d+)$/.exec(out.trim())
+    return found && { pid: Number(found[1]), pane: found[2] }
   }
 
-  /** Throws when tmux does not say it: that is not "none". @returns {Promise<{name: string, run: string, pid: number}[]>} */
+  /** Every pane; `run`: what it was opened under, empty where its user opened it. Throws when tmux does not say it: that is not "none". @returns {Promise<{name: string, run: string, pid: number, pane: string}[]>} */
   async list() {
-    const { code, out, err } = await this.#call(['list-panes', '-a', '-F', '#{session_name}\t#{@anser_run}\t#{pane_pid}'])
+    const { code, out, err } = await this.#call(['list-panes', '-a', '-F', '#{session_name}\t#{@anser_run}\t#{pane_pid}\t#{pane_id}'])
     if (code !== 0) {
       if (/no server running|No such file or directory|Connection refused/i.test(err)) return []
       throw new Error(`tmux: ${err.trim().slice(0, 200) || 'no answer'}`)
     }
     return out.split('\n').flatMap((line) => {
-      const [name, run, pid] = line.split('\t')
-      return name && pid ? [{ name, run, pid: Number(pid) }] : []
+      const [name, run, pid, pane] = line.split('\t')
+      return name && pane ? [{ name, run, pid: Number(pid), pane }] : []
     })
   }
 
-  /** @param {string} name */
-  async screen(name) {
-    return (await this.#call(['capture-pane', '-p', '-t', `=${named(name)}:`])).out
+  /** @param {string} pane */
+  async screen(pane) {
+    return (await this.#call(['capture-pane', '-p', '-t', pane])).out
   }
 
   /** Into the terminal of whoever asks, until they leave it (Ctrl-b d) or it ends. @param {string} name @returns {Promise<number>} */
@@ -77,14 +84,14 @@ export class Tmux {
     // Asked from inside another tmux it would refuse.
     const env = { ...process.env, TMUX: '' }
     return new Promise((resolve, reject) => {
-      const child = spawn(this.program, [...this.first, 'attach-session', '-t', `=${named(name)}`], { stdio: 'inherit', env })
+      const child = spawn(this.program, [...this.first, 'attach-session', '-E', '-t', `=${named(name)}`], { stdio: 'inherit', env })
       child.once('error', reject)
       child.once('close', (code) => resolve(code ?? 1))
     })
   }
 
-  /** @param {string} name */
-  async close(name) {
-    await this.#call(['kill-session', '-t', `=${named(name)}`])
+  /** This one only: windows that its user opened beside it stay. @param {string} pane */
+  async close(pane) {
+    await this.#call(['kill-pane', '-t', pane])
   }
 }

@@ -1,0 +1,57 @@
+# anser-launcher
+
+Opens your agents again after your computer was off. You press once on the page of your Anser hub; the sessions that were open come back,
+each in its own folder, with its own conversation.
+
+It runs on your computer, under your account, without administrator rights. It calls your hub, nobody can call it: no port is open.
+
+## Install
+
+Node.js 24 or newer, and tmux. Then the line that your hub shows under 「電腦」 (Computers), on Mac and Linux:
+
+```sh
+curl -fsSL https://github.com/jiahansu/anser/releases/latest/download/anser-launcher-install.sh | sh -s -- https://<your hub>
+```
+
+It asks for the connect code of your hub, shows a code that you press there too, and asks what may be done on this computer.
+
+On Windows it can be installed and tells your hub which agents are open, but it cannot open them yet: there is no tmux.
+
+## What it does
+
+- Every half minute it looks which sessions are open, and tells the hub about those that are agents of yours: which one, open or not, the
+  last two names of its folder (`works/shop`). About other sessions it tells nothing, not even that there are any.
+- When you press for it on the page, it opens an agent's own conversation again, in a tmux window of its own. To see it:
+  `anser-launcher open <agent>`. Ctrl-b d leaves it, and it goes on.
+- It closes what it opened when you press for that, and nothing that you opened yourself.
+- An agent that it opens gets what your login shell exports, as in a terminal of yours. That is written down nowhere.
+
+## What it never does
+
+- It never sends a path, the id of a session, or what stands on a screen.
+- It takes no command, no path and no free text from the hub: only which agent, and words from a fixed list.
+- It answers no question for you, and never adds an option that skips permissions. If your Claude Code skips them by your own setting, no
+  agent is opened until you allow that here: `anser-launcher set skipped-permissions on`.
+- It never opens a conversation twice. If it cannot tell whether one is open, it does not open it.
+- It closes nothing without your press, also when you have opened the same conversation yourself.
+
+What may be done is set on this computer and cannot be changed from the hub. `anser-launcher` alone lists all commands.
+
+## After a reboot
+
+On a Mac and on Windows it starts when you sign in: nobody can open your agents before that. On Linux it starts with the computer, if you
+said yes to that at the setup (`loginctl enable-linger`).
+
+## Files
+
+| | Mac, Linux | Windows |
+|---|---|---|
+| Program | `~/.local/share/anser-launcher`, `~/.local/bin/anser-launcher` | `%LOCALAPPDATA%\anser-launcher` |
+| Settings, key, what it saw | `~/.config/anser-launcher` | `%LOCALAPPDATA%\anser-launcher` |
+| Started by | `~/Library/LaunchAgents/anser-launcher-*.plist`, or `~/.config/systemd/user/anser-launcher-*.service` | |
+
+`anser-launcher uninstall` removes all of it, and its key on the hub. Agents that are open stay open.
+
+## License
+
+Apache License 2.0. Parts come from Orca, MIT License, Copyright (c) 2026 Lovecast Inc.: see `licenses/orca.txt`.

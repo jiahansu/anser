@@ -28,14 +28,16 @@ if (args[0] === '--version') {
   if (behave.fails) process.exit(1)
   const file = join(sessions, `${process.pid}.json`)
   const end = () => {
-    rmSync(file, { force: true })
-    process.exit(0)
+    setTimeout(() => {
+      rmSync(file, { force: true })
+      process.exit(0)
+    }, behave.ends_after ?? 0)
   }
   for (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(signal, end)
   setInterval(() => {}, 1000)
   const open = () => {
     mkdirSync(sessions, { recursive: true })
-    const entry = { pid: process.pid, sessionId: args[args.indexOf('--resume') + 1], cwd: process.cwd(), startedAt: Date.now() - Math.round(process.uptime() * 1000), procStart: startText(), version: '9.8.7', kind: 'interactive', status: 'idle' }
+    const entry = { entrypoint: process.env.PLAYED_ENTRY ?? 'cli', pid: process.pid, sessionId: args[args.indexOf('--resume') + 1], cwd: process.cwd(), startedAt: Date.now() - Math.round(process.uptime() * 1000), procStart: startText(), version: '9.8.7', kind: 'interactive', status: 'idle' }
     writeFileSync(file, JSON.stringify(entry))
     console.log('ready')
   }

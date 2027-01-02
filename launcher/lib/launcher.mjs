@@ -1,63 +1,82 @@
 /** The launcher at work: looks at the computer, tells the hub, and does what the hub may ask for (contract, section 17). */
 import { existsSync, realpathSync, rmSync, statSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { readdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { lock, readJson, writeJson } from './files.mjs'
-import { computer, isIn, system } from './home.mjs'
+import { lock, readJson, unlock, writeJson } from './files.mjs'
+import { Folders } from './folders.mjs'
+import { computer, system } from './home.mjs'
 import { Patience, Refused } from './hub.mjs'
 import { judge } from './judge.mjs'
 import { lockName, tagOf } from './key.mjs'
-import { identify, self } from './processes.mjs'
+import { identify, isUnder, self } from './processes.mjs'
 
 /**
  * @typedef {import('./judge.mjs').Known} Known
  * @typedef {import('./judge.mjs').Tagged} Tagged
  * @typedef {import('./claude-code.mjs').ClaudeCode} Cli
+ * @typedef {import('./claude-code.mjs').Session} Session
  * @typedef {'starting' | 'open' | 'closed' | 'failed' | 'unknown'} RunState
  * @typedef {{run: string, do: string, came: number, state: RunState, agent_id?: string, cli?: string, session?: string, name?: string,
- *   pid?: number, start?: number | null, error?: string, waits_for?: string | null, told?: RunState, ended?: number}} Run
- *   `told`: the state that the hub has taken in
- * @typedef {{look: number, settle: number, watch: number, late: number, chance: () => number, pace: number}} Times
+ *   pane?: string, pid?: number, start?: number | null, ticks?: string, worker?: number, seen?: boolean, away?: boolean, error?: string,
+ *   waits_for?: string | null, told?: RunState, ended?: number}} Run
+ *   `worker`: the CLI itself, where its command is a script around it. `seen`: it has said once which conversation it holds. `away`: another one
+ *   goes on there. `told`: the state that the hub has taken in
+ * @typedef {{look: number, settle: number, watch: number, late: number, between: number, chance: () => number, pace: number}} Times
+ *   `between`: the shortest time from one poll to the next, for a hub that answers at once again and again
  */
 
 const KEEP_RUNS_MS = 7 * 24 * 3600_000
+/** How long a terminal is looked for whose opening seemed to have failed. */
+const LOST_MS = 3600_000
+/** A held poll is never this old, unless the computer slept. */
+const SLEPT_MS = 75_000
+
 /** @param {RunState} state */
 const isOver = (state) => state === 'closed' || state === 'failed' || state === 'unknown'
+/** @param {Run} run */
+const processOf = ({ pid = 0, start = null, ticks }) => ({ pid, start, ticks })
 
 /** Its message is a word of the contract. */
 class Failed extends Error {}
 
 export class Launcher {
   #wake = new AbortController()
+  #nap = new AbortController()
   #dirty = false
   #sent = ''
   #first = true
+  #unwritten = ''
   /** One look at a time: two would each judge from what the other has not written yet. @type {Promise<void>} */
   #looking = Promise.resolve()
-  /** What the last look saw of this user's agents. @type {Tagged[]} */
-  #sessions = []
-  /** Every conversation of the last look, by its process: never written down, never told. @type {Map<number, string>} */
-  #conversations = new Map()
+  /** Every session of the last look, by its process: what is no agent of this user is never written down, never told. @type {Map<number, Session>} */
+  #sessions = new Map()
   /** @type {Map<string, string>} */
   #versions = new Map()
   /** @type {Map<string, Promise<void>>} */
   #jobs = new Map()
   /** @type {Set<string>} */
   #stopping = new Set()
+  /** Folders that were read once. @type {Set<string>} */
+  #read = new Set()
 
   /**
-   * @param {{home: import('./home.mjs').Home, hub: import('./hub.mjs').Hub, clis: Cli[], place: import('./tmux.mjs').Tmux, version: string,
-   *   log?: (line: string) => void, times?: Partial<Times>}} parts
+   * @param {{home: import('./home.mjs').Home, hub: import('./hub.mjs').Hub, clis: Cli[], others?: import('./other-cli.mjs').OtherCli[],
+   *   place: import('./tmux.mjs').Tmux, environment: import('./environment.mjs').Environment, version: string, log?: (line: string) => void,
+   *   times?: Partial<Times>}} parts
    */
-  constructor({ home, hub, clis, place, version, log = () => {}, times = {} }) {
+  constructor({ home, hub, clis, others = [], place, environment, version, log = () => {}, times = {} }) {
     this.home = home
     this.hub = hub
     this.clis = clis
+    this.others = others
     this.place = place
+    this.environment = environment
+    this.folders = new Folders(home)
     this.version = version
     this.log = log
     /** @type {Times} */
-    this.times = { look: 30_000, settle: 60_000, watch: 500, late: 60_000, chance: Math.random, pace: 1, ...times }
+    this.times = { look: 30_000, settle: 60_000, watch: 500, late: 60_000, between: 1000, chance: Math.random, pace: 1, ...times }
     /** @type {Record<string, Known>} */
     this.agents = readJson(home.path('seen.json'), {})
     /** @type {{mark: string | null, agents: import('./judge.mjs').Listed[]}} */
@@ -68,6 +87,7 @@ export class Launcher {
     this.last = readJson(home.path('last.json'), { at: null }).at
     this.stopped = existsSync(home.path('stopped.json'))
     this.revoked = false
+    this.gaveUp = false
   }
 
   /** Until `until` is aborted, or the key is revoked. @param {AbortSignal} until @returns {Promise<'stopped' | 'revoked'>} */
@@ -77,7 +97,7 @@ export class Launcher {
     until.addEventListener('abort', stop, { once: true })
     if (until.aborted) stop()
     await this.#pickUp()
-    const others = [this.#looks(end.signal), this.#reports(end.signal)]
+    const others = [this.#looks(end.signal, stop), this.#reports(end.signal)]
     try {
       await this.#polls(end.signal)
     } finally {
@@ -87,6 +107,27 @@ export class Launcher {
       await Promise.all([...others, ...this.#jobs.values()])
     }
     return this.revoked ? 'revoked' : 'stopped'
+  }
+
+  /** Its last word, when it has fallen over too often to go on. */
+  async giveUp() {
+    this.gaveUp = true
+    await this.look().catch(() => {})
+    await this.hub.report(await this.state()).catch(() => {})
+  }
+
+  /** A full disk is no reason to fall over; said once. @param {string} name @param {unknown} value @returns {boolean} it is written down */
+  #note(name, value) {
+    try {
+      writeJson(this.home.path(name), value)
+      this.#unwritten = ''
+      return true
+    } catch (error) {
+      const word = /** @type {NodeJS.ErrnoException} */ (error).code ?? 'unknown'
+      if (word !== this.#unwritten) this.log(`not written: ${/** @type {Error} */ (error).message}`)
+      this.#unwritten = word
+      return false
+    }
   }
 
   // --- what is so on this computer ---
@@ -100,59 +141,92 @@ export class Launcher {
   async #look() {
     /** @type {Tagged[]} */
     const sessions = []
+    const key = this.hub.key
     for (const cli of this.clis) {
-      for (const one of await cli.sessions()) sessions.push({ ...one, cli: cli.cli, tag: tagOf(this.hub.key, cli.cli, one.id) })
+      for (const one of await cli.sessions()) sessions.push({ ...one, cli: cli.cli, tag: tagOf(key, cli.cli, one.id) })
     }
     const now = Date.now()
-    const after = judge(this.agents, sessions, this.list.agents, { now, first: this.#first, last: this.last, stopped: this.stopped })
-    if (JSON.stringify(after) !== JSON.stringify(this.agents)) writeJson(this.home.path('seen.json'), after)
+    // One call of a program is not somebody's session that came back.
+    const after = judge(this.agents, sessions.filter((one) => !one.passing), this.list.agents, {
+      now, first: this.#first, last: this.last, stopped: this.stopped, tagOf: (cli, session) => tagOf(key, cli, session)
+    })
+    if (JSON.stringify(after) !== JSON.stringify(this.agents)) this.#note('seen.json', after)
     this.agents = after
-    this.#sessions = sessions.filter((one) => Object.values(after).some((agent) => agent.cli === one.cli && agent.session === one.id))
-    this.#conversations = new Map(sessions.filter((one) => one.process === 'alive').map((one) => [one.pid, one.id]))
+    this.#sessions = new Map(sessions.filter((one) => one.process === 'alive').map((one) => [one.pid, one]))
     this.last = now
-    writeJson(this.home.path('last.json'), { at: now })
+    this.#note('last.json', { at: now })
     if (this.#first) rmSync(this.home.path('stopped.json'), { force: true })
     this.#first = false
+    for (const { state, cwd } of Object.values(after)) {
+      if (state !== 'open' || this.#read.has(cwd)) continue
+      // macOS asks its user once whether a program may read Documents and the like: now, while they sit here, and not after a reboot.
+      this.#read.add(cwd)
+      readdir(cwd).catch(() => {})
+    }
     await this.#lookAtRuns()
     this.#tell()
   }
 
-  /** What the launcher opened: does it still run that conversation, does it ask something, is it open a second time? */
+  /** What the launcher opened: does it still run that conversation, does it ask something? */
   async #lookAtRuns() {
-    const open = Object.values(this.runs).filter((run) => run.state === 'open')
-    const processes = await identify(open.map((run) => ({ pid: run.pid ?? 0, start: run.start ?? null })))
+    await this.#findLost()
+    const open = Object.values(this.runs).filter((run) => run.state === 'open' || run.away)
+    const processes = await identify(open.map(processOf))
     for (const [index, run] of open.entries()) {
+      if (processes[index] === 'gone') this.#set(run, { state: 'closed', waits_for: null, away: undefined })
+      if (processes[index] !== 'alive') continue
+      const there = await this.#sessionOf(run, [...this.#sessions.values()])
       const agent = this.agents[run.agent_id ?? '']
-      if (processes[index] === 'gone') this.#set(run, { state: 'closed', waits_for: null })
-      if (processes[index] !== 'alive' || !agent) continue
-      const same = this.#sessions.filter((one) => one.cli === agent.cli && one.id === agent.session && one.process === 'alive')
-      const mine = same.find((one) => one.pid === run.pid)
-      if (!mine) {
-        // Another conversation goes on in its terminal: that one is not the launcher's to close or to tell of.
-        if (this.#sessionOf(run) === 'other') this.#set(run, { state: 'closed', waits_for: null })
-        continue
-      }
-      // The user opened it as well: theirs stays, the launcher's goes as soon as it does nothing.
-      if (same.length > 1 && mine.idle && !open.some((other) => other !== run && same.some((one) => one.pid === other.pid))) {
-        if (await this.#close(run)) this.#set(run, { state: 'closed', waits_for: null })
-      } else this.#set(run, { session: agent.session, waits_for: mine.waits_for })
+      if (there && agent?.state === 'open' && agent.session === there.id) {
+        // Also when it was another one for a while, and the agent has told the hub which it is now.
+        this.#set(run, { state: 'open', session: there.id, seen: true, waits_for: there.waits_for, ...(run.away && { away: undefined, ended: undefined, told: undefined }) })
+        unlock(this.#lockOf(agent.cli, there.id), run.pid ?? 0)
+      } else if (there && there.id !== run.session && run.state === 'open') this.#set(run, { state: 'closed', waits_for: null, away: true })
     }
   }
 
-  /** @param {Run} run @returns {'same' | 'other' | 'none'} none: its CLI has not said yet */
-  #sessionOf(run) {
-    const id = this.#conversations.get(run.pid ?? 0)
-    return id === undefined ? 'none' : id === run.session ? 'same' : 'other'
+  /** The session of the CLI that runs in the terminal of this run, when it has told which. @param {Run} run @param {Session[]} sessions */
+  async #sessionOf(run, sessions) {
+    const direct = sessions.find((one) => one.pid === (run.worker ?? run.pid))
+    if (direct || run.worker) return direct
+    for (const one of sessions) {
+      if (one.id !== run.session || one.process !== 'alive' || !(await isUnder(one.pid, run.pid ?? 0))) continue
+      run.worker = one.pid
+      return one
+    }
   }
 
-  /** @param {AbortSignal} end */
-  async #looks(end) {
+  /** tmux may have opened one after it was given up waiting for: it is there, whatever was said. */
+  async #findLost() {
+    const lost = Object.values(this.runs).filter((run) => run.do === 'resume' && (run.state === 'unknown' || run.error === 'FAILED') && Date.now() - (run.ended ?? 0) < LOST_MS)
+    if (!lost.length || !this.place.isThere()) return
+    const terminals = await this.place.list().catch(() => [])
+    for (const run of lost) {
+      const open = terminals.find((one) => one.run === run.run)
+      if (open) this.#set(run, { state: 'open', error: undefined, ended: undefined, told: undefined, ...(await this.#known(run, open)) })
+    }
+  }
+
+  /** @param {Run} run @param {{name: string, pid: number, pane: string}} terminal @returns {Promise<Partial<Run>>} */
+  async #known(run, { name, pid, pane }) {
+    const agent = this.agents[run.agent_id ?? name.split('-').slice(0, 2).join('-')]
+    return { name, pane, ...(await self(pid)), cli: run.cli ?? agent?.cli, session: run.session ?? agent?.session }
+  }
+
+  /** @param {AbortSignal} end @param {() => void} stop */
+  async #looks(end, stop) {
+    let trouble = ''
     while (!end.aborted) {
+      // Its folder was taken away by hand: the next file would make it again.
+      if (!this.home.isSetUp()) return stop()
       try {
         await this.look()
+        trouble = ''
       } catch (error) {
         // Not known is not "nothing open": what was known stays.
-        this.log(`look: ${/** @type {Error} */ (error).message}`)
+        const { message } = /** @type {Error} */ (error)
+        if (message !== trouble) this.log(`look: ${message}`)
+        trouble = message
         this.#tell()
       }
       await sleep(this.times.look, undefined, { signal: end }).catch(() => {})
@@ -169,7 +243,7 @@ export class Launcher {
     this.#wake = new AbortController()
   }
 
-  /** @param {Cli} cli */
+  /** @param {Cli | import('./other-cli.mjs').OtherCli} cli @returns {Promise<string | null>} null: it is not there */
   async #versionOf(cli) {
     try {
       const real = realpathSync(cli.program)
@@ -189,23 +263,30 @@ export class Launcher {
       const version = await this.#versionOf(cli)
       if (version === null) continue
       const skips = !cli.skipsPermissions() ? 'no' : settings.clis[cli.cli]?.skipped_permissions === 'allowed' ? 'allowed' : 'refused'
-      clis.push({ cli: cli.cli, version, resume: settings.resume !== 'no' && this.place.isThere(), new: false, skips_permissions: skips, models: [], efforts: [] })
+      clis.push({ cli: cli.cli, version, resume: settings.resume !== 'no' && this.place.isThere(), new: false, new_why: 'not_supported', skips_permissions: skips, models: [], default_efforts: [] })
+    }
+    for (const cli of this.others) {
+      const version = await this.#versionOf(cli)
+      if (version !== null) clis.push({ cli: cli.cli, version, resume: false, new: false, new_why: 'not_supported', skips_permissions: 'no', models: [], default_efforts: [] })
     }
     const runs = Object.values(this.runs)
+    const { folders, more } = await this.folders.all(settings.folders)
     return {
       version: this.version,
       computer: computer(),
       system: await system(),
       clis,
-      folders: settings.folders.map(({ id, label }) => ({ id, label })),
+      folders: folders.map(({ id, label }) => ({ id, label })),
+      ...(more && { more_folders: true }),
       settings: { resume: settings.resume, new: settings.new, remote_control: settings.remote_control },
-      gave_up: false,
+      gave_up: this.gaveUp,
       agents: this.list.agents.flatMap(({ agent_id }) => {
         const one = this.agents[agent_id]
         if (!one) return []
-        const run = one.state === 'open' && runs.find((each) => each.agent_id === agent_id && each.state === 'open' && each.pid === one.pid)
+        const run = one.state === 'open' && runs.find((each) => each.agent_id === agent_id && each.state === 'open' && (each.worker ?? each.pid) === one.pid)
         const since = new Date(one.since).toISOString()
-        return [{ agent_id, state: one.state, since, folder: basename(one.cwd), waits_for: one.waits_for ?? null, ...(run && { run: run.run }) }]
+        const { id: folder_id, label: folder } = this.folders.one(one.cwd)
+        return [{ agent_id, state: one.state, since, folder, folder_id, waits_for: one.waits_for ?? null, ...(run && { run: run.run }) }]
       }),
       runs: runs
         .filter((run) => !isOver(run.state) || run.told !== run.state)
@@ -216,6 +297,7 @@ export class Launcher {
   /** @param {AbortSignal} end */
   async #reports(end) {
     const patience = new Patience(this.times.chance, this.times.pace)
+    let trouble = ''
     while (!end.aborted) {
       if (!this.#dirty) {
         await sleep(3600_000, undefined, { signal: this.#wake.signal }).catch(() => {})
@@ -228,16 +310,21 @@ export class Launcher {
         if (text === this.#sent) continue
         await this.hub.report(state)
         this.#sent = text
+        trouble = ''
         patience.over()
         for (const { run, state: told } of state.runs) if (this.runs[run]) this.runs[run].told = told
         if (state.runs.length) this.#keepRuns()
       } catch (error) {
         this.#dirty = true
         const refused = error instanceof Refused ? error : new Refused('again', '')
-        if (!(error instanceof Refused)) this.log(`report: ${/** @type {Error} */ (error).stack}`)
+        const word = error instanceof Refused ? error.word : String(/** @type {Error} */ (error).stack)
+        if (word !== trouble && !end.aborted) this.log(`report: ${word}`)
+        trouble = word
         // The next poll hears it too, and does what follows from it.
         if (refused.kind === 'revoked') return
-        await sleep(patience.next(refused), undefined, { signal: end }).catch(() => {})
+        const nap = this.#nap.signal
+        await sleep(patience.next(refused), undefined, { signal: AbortSignal.any([end, nap]) }).catch(() => {})
+        if (nap.aborted) patience.over()
       }
     }
   }
@@ -246,29 +333,43 @@ export class Launcher {
   async #polls(end) {
     const patience = new Patience(this.times.chance, this.times.pace)
     let trouble = ''
+    let nothing = 0
     while (!end.aborted) {
       let answer
+      const asked = Date.now()
       try {
         answer = await this.hub.poll(this.list.mark)
       } catch (error) {
         if (end.aborted) return
         if (!(error instanceof Refused)) throw error
         if (error.kind === 'revoked') return this.#revoked(error.close)
-        if (trouble !== error.word) this.log(`hub: ${error.word}`)
-        trouble = error.word
-        writeJson(this.home.path('trouble.json'), { at: Date.now(), word: trouble })
+        if (trouble !== error.word) {
+          trouble = error.word
+          this.log(`hub: ${trouble}`)
+          this.#note('trouble.json', { at: Date.now(), word: trouble })
+        }
         await sleep(patience.next(error), undefined, { signal: end }).catch(() => {})
         continue
       }
+      const now = Date.now()
+      // What was given out before the computer slept is as old as the question.
+      const came = now - asked > SLEPT_MS ? asked : now
       if (trouble) {
-        // Maybe another hub than before, from a backup: it is told everything again.
+        // Maybe another hub than before, from a backup: it is told everything again, and at once.
         trouble = ''
         rmSync(this.home.path('trouble.json'), { force: true })
+        this.#nap.abort()
+        this.#nap = new AbortController()
         this.#tell(true)
       }
       patience.over()
-      if (Array.isArray(answer.list?.agents)) await this.#take(answer.list)
-      for (const command of Array.isArray(answer.commands) ? answer.commands : []) this.#begin(command)
+      const list = Array.isArray(answer.list?.agents)
+      if (list) await this.#take(answer.list)
+      const fresh = (Array.isArray(answer.commands) ? answer.commands : []).filter((/** @type {any} */ command) => this.#begin(command, came))
+      // An answer at once that brings nothing new comes from a hub that waits for something else, or from two computers with one key.
+      nothing = now - asked < this.times.between && !list && !fresh.length ? Math.min(nothing + 1, 3) : 0
+      const rest = asked + this.times.between * 2 ** nothing - Date.now()
+      if (rest > 0) await sleep(rest, undefined, { signal: end }).catch(() => {})
     }
   }
 
@@ -276,7 +377,7 @@ export class Launcher {
   async #take({ mark, agents }) {
     const fit = agents.filter((one) => /^a-[a-z0-9]{1,32}$/.test(one?.agent_id) && typeof one.cli === 'string' && /^[0-9a-f]{64}$/.test(one.tag))
     this.list = { mark: typeof mark === 'string' ? mark : null, agents: fit.map(({ agent_id, cli, tag }) => ({ agent_id, cli, tag })) }
-    writeJson(this.home.path('list.json'), this.list)
+    this.#note('list.json', this.list)
     await this.look().catch((error) => this.log(`look: ${error.message}`))
   }
 
@@ -284,25 +385,41 @@ export class Launcher {
   async #revoked(close) {
     this.revoked = true
     this.log(`hub: LAUNCHER_REVOKED, ${close ? 'closes' : 'leaves'} what it opened`)
-    writeJson(this.home.path('revoked.json'), { at: Date.now(), close })
+    this.#note('revoked.json', { at: Date.now(), close, done: !close })
     await Promise.all(this.#jobs.values())
-    if (!close) return
-    await Promise.all(Object.values(this.runs).filter((run) => run.state === 'open').map(async (run) => {
-      if (await this.#close(run)) this.#set(run, { state: 'closed' })
-    }))
+    if (close) await this.closeAll()
+  }
+
+  /** What stands in a terminal of its own counts, not what was noted. Not done the first time: again at the next start.
+   * @returns {Promise<boolean>} all of it */
+  async closeAll() {
+    for (let round = 1; round <= 5; round += 1) {
+      const terminals = this.place.isThere() ? await this.place.list().catch(() => null) : []
+      const closed = terminals && (await Promise.all(terminals.filter((one) => one.run).map(async ({ run: id }) => {
+        const run = (this.runs[id] ??= { run: id, do: 'resume', came: Date.now(), state: 'unknown' })
+        const done = await this.#close(run).catch(() => false)
+        if (done) this.#set(run, { state: 'closed', waits_for: null })
+        return done
+      })))
+      if (closed?.every(Boolean)) return this.#note('revoked.json', { at: Date.now(), close: true, done: true })
+      await sleep(this.times.between * round)
+    }
+    this.log('not all could be closed; it is tried again at the next start')
+    return false
   }
 
   // --- what the hub asks for ---
 
-  /** Written down before anything is done: the same run again is answered, not done again. @param {any} command */
-  #begin(command) {
+  /** Written down before anything is done: the same run again is answered, not done again.
+   * @param {any} command @param {number} came @returns {boolean} it was new */
+  #begin(command, came) {
     const { run: id, do: what } = command ?? {}
-    if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9-]{0,62}$/.test(id)) return
-    const known = this.runs[id]
+    if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9-]{0,62}$/.test(id)) return false
+    const known = Object.hasOwn(this.runs, id) ? this.runs[id] : undefined
     if (what === 'stop') {
-      if (this.#stopping.has(id)) return
+      if (this.#stopping.has(id)) return false
       this.#stopping.add(id)
-      const run = known ?? (this.runs[id] = { run: id, do: 'stop', came: Date.now(), state: 'unknown' })
+      const run = known ?? (this.runs[id] = { run: id, do: 'stop', came, state: 'unknown' })
       const before = this.#jobs.get(id)
       this.#work(id, async () => {
         await before
@@ -312,28 +429,35 @@ export class Launcher {
         this.#stopping.delete(id)
         await this.look().catch(() => {})
       })
-      return
+      return !known
     }
     if (known) {
-      known.told = undefined
-      this.#tell(true)
-      return
+      if (!this.#jobs.has(id)) {
+        known.told = undefined
+        this.#tell(true)
+      }
+      return false
     }
     /** @type {Run} */
-    const run = { run: id, do: what === 'resume' ? what : 'other', came: Date.now(), state: 'starting', agent_id: what === 'resume' ? String(command.agent_id) : undefined }
+    const run = { run: id, do: what === 'resume' ? what : 'other', came, state: 'starting', agent_id: what === 'resume' ? String(command.agent_id) : undefined }
     this.runs[id] = run
-    this.#keepRuns()
+    if (!this.#keepRuns()) {
+      // Not written down, so not done: the hub gives it out again.
+      delete this.runs[id]
+      return false
+    }
     this.#tell()
     this.#work(id, async () => {
       try {
         if (what !== 'resume') throw new Failed('NOT_SUPPORTED')
         this.#set(run, await this.#resume(run))
       } catch (error) {
-        if (!(error instanceof Failed)) this.log(`${what}: ${/** @type {Error} */ (error).stack}`)
+        if (!(error instanceof Failed)) this.log(`${run.do}: ${/** @type {Error} */ (error).stack}`)
         this.#set(run, { state: 'failed', error: error instanceof Failed ? error.message : 'FAILED' })
       }
       await this.look().catch(() => {})
     })
+    return true
   }
 
   /** @param {string} id @param {() => Promise<void>} work */
@@ -343,6 +467,11 @@ export class Launcher {
       this.#tell(true)
     })
     this.#jobs.set(id, job)
+  }
+
+  /** @param {string} cli @param {string} session */
+  #lockOf(cli, session) {
+    return join(this.home.locks, lockName(cli, session))
   }
 
   /** @param {Run} run @returns {Promise<Partial<Run>>} */
@@ -355,24 +484,39 @@ export class Launcher {
     const cli = this.clis.find((one) => one.cli === agent.cli)
     if (!cli || !existsSync(cli.program)) throw new Failed('CLI_MISSING')
     if (!this.place.isThere()) throw new Failed('TMUX_MISSING')
-    if (!existsSync(agent.cwd)) throw new Failed('FOLDER_GONE')
-    if (settings.resume === 'folders' && !isIn(settings.folders, agent.cwd)) throw new Failed('FOLDER_NOT_ALLOWED')
+    await this.#mayRead(agent.cwd)
+    if (settings.resume === 'folders' && !this.folders.reaches(settings.folders, agent.cwd)) throw new Failed('FOLDER_NOT_ALLOWED')
     if (!cli.hasConversation(agent.session)) throw new Failed('CONVERSATION_GONE')
     if (cli.skipsPermissions(agent.cwd) && settings.clis[cli.cli]?.skipped_permissions !== 'allowed') throw new Failed('SKIPS_PERMISSIONS')
-    const free = await lock(join(this.home.locks, lockName(agent.cli, agent.session)), async (holder) => (await identify([holder]))[0], await self())
-    if (!free) throw new Failed('CANNOT_TELL')
+    const held = await lock(this.#lockOf(agent.cli, agent.session), async (holder) => (await identify([holder]))[0], await self())
+    if (!held) throw new Failed('CANNOT_TELL')
+    let handed = false
     try {
+      const env = { ...(await this.environment.now()), ...cli.extra }
       const name = await this.#nameFor(run, agent, cli)
       if (Date.now() - run.came > this.times.late) throw new Failed('EXPIRED')
       if (this.#stopping.has(run.run)) return { state: 'closed' }
       const command = [cli.program, ...cli.resumeArgs(agent.session, settings.remote_control)]
-      const pid = await this.place.open({ name, run: run.run, cwd: agent.cwd, command, env: cli.extra })
-      if (pid === null) throw new Failed('FAILED')
-      this.#set(run, { cli: agent.cli, session: agent.session, name, pid, start: (await self(pid)).start })
-      return await this.#settle(run, cli)
+      const opened = await this.place.open({ name, run: run.run, cwd: agent.cwd, command, env })
+      if (!opened) throw new Failed('FAILED')
+      const process = await self(opened.pid)
+      // While it asks something first, no file says that this conversation is open: until then the lock is its own, for launchers of other hubs too.
+      held.hand(process)
+      handed = true
+      this.#set(run, { cli: agent.cli, session: agent.session, name, pane: opened.pane, ...process })
+      const now = await this.#settle(run, cli)
+      if (now.seen || now.state !== 'open') held.free()
+      return now
     } finally {
-      free()
+      if (!handed) held.free()
     }
+  }
+
+  /** @param {string} path */
+  async #mayRead(path) {
+    // While macOS asks its user, this does not come back.
+    const code = await Promise.race([readdir(path).then(() => '', (error) => error.code), sleep(10_000, 'EPERM', { ref: false })])
+    if (code) throw new Failed(code === 'ENOENT' || code === 'ENOTDIR' ? 'FOLDER_GONE' : 'FOLDER_NOT_ALLOWED')
   }
 
   /** The last look before the start: the conversation is open nowhere, neither as its CLI says nor in a terminal where it has not said so yet.
@@ -391,7 +535,8 @@ export class Launcher {
     if (here.some((one) => one.process === 'unknown')) throw new Failed('CANNOT_TELL')
     const name = run.agent_id ?? ''
     const own = terminals.filter((one) => one.name === name || one.name.startsWith(`${name}-`))
-    if (own.some((terminal) => !sessions.some((one) => one.pid === terminal.pid && one.process === 'alive'))) throw new Failed('CANNOT_TELL')
+    const silent = (/** @type {{run: string, pid: number}} */ { run: id, pid }) => id && !sessions.some((one) => one.pid === (this.runs[id]?.worker ?? pid) && one.process === 'alive')
+    if (own.some(silent)) throw new Failed('CANNOT_TELL')
     return own.length ? `${name}-${run.run}` : name
   }
 
@@ -401,33 +546,41 @@ export class Launcher {
     const end = Date.now() + this.times.settle
     for (;;) {
       await sleep(this.times.watch)
-      if ((await identify([{ pid: run.pid ?? 0, start: run.start ?? null }]))[0] === 'gone') return { state: 'failed', error: 'FAILED' }
-      const here = (await cli.sessions().catch(() => [])).find((one) => one.pid === run.pid && one.id === run.session)
-      if (here) return { state: 'open', waits_for: here.waits_for }
-      const asks = cli.asks(await this.place.screen(run.name ?? ''))
+      if ((await identify([processOf(run)]))[0] === 'gone') return { state: 'failed', error: 'FAILED' }
+      const here = await this.#sessionOf(run, await cli.sessions().catch(() => []))
+      if (here?.id === run.session) return { state: 'open', seen: true, waits_for: here?.waits_for ?? null }
+      const asks = cli.asks(await this.place.screen(run.pane ?? ''))
       if (asks) return { state: 'open', waits_for: asks }
       if (Date.now() > end || this.#stopping.has(run.run)) return { state: 'open', waits_for: 'other' }
     }
   }
 
-  /** Closes what was opened under this run if it is still that: the same process with the same conversation. If another one goes on there, it is
-   * left. @param {Run} run @returns {Promise<boolean>} this agent is not open there any more */
+  /** Closes what was opened under this run if it is still that: the same process with the same conversation. If another one goes on there, or
+   * nobody can say which, it is left. @param {Run} run @returns {Promise<boolean>} this agent is not open there any more */
   async #close(run) {
-    const terminal = (await this.place.list()).find((one) => one.run === run.run)
-    // After a crash the process is known from there.
-    if (!run.pid && terminal) Object.assign(run, { name: terminal.name, pid: terminal.pid, start: (await self(terminal.pid)).start })
-    if (!run.pid) return true
-    const me = { pid: run.pid, start: run.start ?? null }
-    const [process] = await identify([me])
-    if (process === 'gone') return true
-    if (process === 'unknown' || terminal?.pid !== run.pid) return false
-    for (const cli of this.clis) {
-      const session = (await cli.sessions()).find((one) => one.pid === run.pid)
-      if (session && run.session && session.id !== run.session) return true
+    const terminals = this.place.isThere() ? await this.place.list() : []
+    if (!run.pid) {
+      const terminal = terminals.find((one) => one.run === run.run)
+      if (!terminal) return true
+      Object.assign(run, await this.#known(run, terminal))
     }
-    await this.place.close(terminal.name)
+    const [process] = await identify([processOf(run)])
+    if (process === 'gone') return true
+    const terminal = terminals.find((one) => one.run === run.run && one.pid === run.pid)
+    if (process === 'unknown' || !terminal) return false
+    const sessions = []
+    for (const cli of this.clis) sessions.push(...(await cli.sessions()))
+    const there = await this.#sessionOf(run, sessions)
+    if (!run.session) return true
+    if (there && there.id !== run.session) {
+      run.away = true
+      return true
+    }
+    // It has told its conversation before and tells none now: it is just ending, or cannot be read.
+    if (!there && run.seen) return false
+    await this.place.close(terminal.pane)
     for (let round = 0; round < 40; round += 1) {
-      if ((await identify([me]))[0] === 'gone') return true
+      if ((await identify([processOf(run)]))[0] === 'gone') return true
       await sleep(250)
     }
     return false
@@ -435,15 +588,8 @@ export class Launcher {
 
   /** Runs that a crash broke off: what is there is looked at, nothing is done again. */
   async #pickUp() {
-    const broken = Object.values(this.runs).filter((run) => run.state === 'starting')
-    if (!broken.length) return
-    const terminals = await this.place.list().catch(() => [])
-    for (const run of broken) {
-      const open = terminals.find((one) => one.run === run.run)
-      const session = run.session ?? this.agents[run.agent_id ?? '']?.session
-      if (open) this.#set(run, { state: 'open', name: open.name, pid: open.pid, start: (await self(open.pid)).start, session })
-      else this.#set(run, { state: 'unknown', error: 'CANNOT_TELL' })
-    }
+    for (const run of Object.values(this.runs)) if (run.state === 'starting') this.#set(run, { state: 'unknown', error: 'CANNOT_TELL' })
+    await this.#findLost()
   }
 
   /** @param {Run} run @param {Partial<Run>} now */
@@ -456,6 +602,6 @@ export class Launcher {
 
   #keepRuns() {
     for (const [id, run] of Object.entries(this.runs)) if (run.ended && run.told === run.state && Date.now() - run.ended > KEEP_RUNS_MS) delete this.runs[id]
-    writeJson(this.home.path('runs.json'), this.runs)
+    return this.#note('runs.json', this.runs)
   }
 }

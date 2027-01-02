@@ -17,7 +17,7 @@ const FORGET_MS = 60 * 24 * 3600_000
  * @param {Record<string, Known>} before
  * @param {Tagged[]} sessions every one on this computer; what is no agent of this user goes no further than this function
  * @param {Listed[]} list the hub's
- * @param {{now: number, first: boolean, last: number | null, stopped: boolean}} at `first`: first look since the launcher came; `last`: its last
+ * @param {{now: number, first: boolean, last: number | null, stopped: boolean, tagOf: (cli: string, session: string) => string}} at `first`: first look since the launcher came; `last`: its last
  *   sign of life before that; `stopped`: then it went by a command of its own, not with the computer
  * @returns {Record<string, Known>}
  */
@@ -25,7 +25,10 @@ export function judge(before, sessions, list, at) {
   /** @type {Record<string, Known>} */
   const after = {}
   for (const { agent_id, cli, tag } of list) {
-    const now = next(before[agent_id], sessions.filter((one) => one.cli === cli && one.tag === tag), at)
+    const old = before[agent_id]
+    // Its conversation is another one by now: what was known of the old one is not about this agent any more.
+    const still = old?.cli === cli && at.tagOf(cli, old.session) === tag ? old : undefined
+    const now = next(still, sessions.filter((one) => one.cli === cli && one.tag === tag), at)
     if (now) after[agent_id] = now
   }
   // Missing in the list is no order: followed on by the conversation that it had, told to nobody, and forgotten only when long over.

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { basename, join } from 'node:path'
 import { test } from 'node:test'
 import { ClaudeCode } from '../lib/claude-code.mjs'
-import { lock, readJson, writeJson } from '../lib/files.mjs'
-import { cleanEnv, Home, isIn, nameOf } from '../lib/home.mjs'
+import { lock, readJson, unlock, writeJson } from '../lib/files.mjs'
+import { Folders, labelOf } from '../lib/folders.mjs'
+import { Home, nameOf } from '../lib/home.mjs'
 import { address, Hub, Patience, Refused } from '../lib/hub.mjs'
 import { judge } from '../lib/judge.mjs'
 import { isKey, lockName, makeKey, tagOf } from '../lib/key.mjs'
@@ -56,19 +57,31 @@ test('a lock holds off others while its holder lives, and only then', async (t) 
   const path = join(folder(t), 'x.lock')
   const look = async (/** @type {any} */ holder) => (await identify([holder]))[0]
   const me = await self()
-  const free = await lock(path, look, me)
-  assert.ok(free)
+  const held = await lock(path, look, me)
+  assert.ok(held)
   assert.equal(await lock(path, look, me), null)
-  free()
+  held.free()
   const again = await lock(path, look, me)
   assert.ok(again)
-  again()
+  again.free()
   // The same number, but another program since a reboot.
   writeJson(path, { pid: process.pid, start: 1000 })
   const taken = await Promise.all([1, 2, 3, 4].map(() => lock(path, look, me)))
   assert.equal(taken.filter(Boolean).length, 1)
-  free()
+  held.free()
   assert.equal(await lock(path, look, me), null, 'given back twice, it would have freed the one of another')
+  // Handed on to what was opened: it holds until that ends, whatever becomes of the one that took it.
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'])
+  await new Promise((done) => child.once('spawn', done))
+  taken.find(Boolean)?.hand(await self(child.pid))
+  assert.equal(await lock(path, look, me), null)
+  unlock(path, process.pid)
+  assert.equal(await lock(path, look, me), null, 'freed by the word of another')
+  child.kill('SIGKILL')
+  await new Promise((done) => child.once('exit', done))
+  const last = await lock(path, look, me)
+  assert.ok(last)
+  last.free()
   writeFileSync(path, 'broken')
   assert.equal(await lock(path, look, me), null)
 })
@@ -80,6 +93,11 @@ test('a process is the one that it was only with its time', async () => {
   assert.ok(start && Math.abs(Date.now() - start) < 60_000, `started ${start && new Date(start).toISOString()}: read in another zone?`)
   const states = () => identify([{ pid, start }, { pid, start: start - 3600_000 }, { pid, start: null }, { pid, start: null, by: start + 3000 }, { pid, start: null, by: start - 60_000 }])
   assert.deepEqual(await states(), ['alive', 'gone', 'unknown', 'alive', 'gone'])
+  if (process.platform === 'linux') {
+    const { ticks } = await self(child.pid)
+    assert.ok(ticks)
+    assert.deepEqual(await identify([{ pid, start: start - 3600_000, ticks }, { pid, start, ticks: '1' }]), ['alive', 'gone'], 'its time moves when the clock is set, its ticks do not')
+  }
   child.kill('SIGKILL')
   await new Promise((done) => child.once('exit', done))
   assert.deepEqual(new Set(await states()), new Set(['gone']))
@@ -87,9 +105,9 @@ test('a process is the one that it was only with its time', async () => {
 
 test('what became of each agent', () => {
   const now = 1_000_000_000
-  const at = { now, first: false, last: now - 30_000, stopped: false }
+  const at = { now, first: false, last: now - 30_000, stopped: false, tagOf: (/** @type {string} */ _, /** @type {string} */ session) => (session === ID ? 't1' : 't2') }
   const list = [{ agent_id: 'a-1', cli: 'claude-code', tag: 't1' }]
-  const session = (/** @type {object} */ more) => ({ cli: 'claude-code', tag: 't1', id: ID, pid: 5, start: 1, cwd: '/p', idle: true, waits_for: null, process: 'alive', ...more })
+  const session = (/** @type {object} */ more) => ({ cli: 'claude-code', tag: 't1', id: ID, pid: 5, start: 1, cwd: '/p', passing: false, waits_for: null, process: 'alive', ...more })
   const was = (/** @type {string} */ state, since = now - 1000) => ({ 'a-1': { cli: 'claude-code', session: ID, cwd: '/p', state, since, pid: 5 } })
   const table = [
     ['open now', {}, [session()], {}, 'open'],
@@ -114,6 +132,8 @@ test('what became of each agent', () => {
     ['the system does not tell, nor is it known from before', {}, [session({ process: 'unknown' })], {}, 'seen'],
     ['another conversation goes on in its terminal', was('open'), [session({ id: OTHER, tag: 't2' })], {}, 'closed']
   ]
+  const moved = { 'a-1': { ...was('cut')['a-1'], session: OTHER } }
+  table.push(['its conversation is another one by now, which was never here', moved, [], {}, undefined], ['the same, and that one is open', moved, [session()], {}, 'open'])
   for (const [what, before, sessions, more, state] of table) assert.equal(judge(before, sessions, list, { ...at, ...more })['a-1']?.state, state, what)
   assert.deepEqual(Object.keys(judge({}, [session({ id: OTHER, tag: 't2' })], list, at)), [], 'no agent of this user: not even noted')
   assert.equal(judge(was('open'), [session()], [], at)['a-1'].state, 'open', 'missing in the list: followed on')
@@ -134,18 +154,24 @@ test('the files of Claude Code', async (t) => {
   put('notes.txt', 'nothing of ours')
   put(`${process.pid}.key`, 'never opened')
   const [one] = await claude.sessions()
-  assert.deepEqual([one.id, one.process, one.waits_for, one.idle], [ID, 'alive', 'permission', false])
+  assert.deepEqual([one.id, one.process, one.waits_for, one.passing], [ID, 'alive', 'permission', false])
   put(`${process.pid}.json`, { pid: process.pid, sessionId: ID, cwd: '/p', procStart: 'Thu Jan  1 00:00:01 1998', status: 'waiting', waitingFor: 'something new' })
   const [two] = await claude.sessions()
   assert.deepEqual([two.process, two.waits_for], ['gone', 'other'])
   put(`${process.pid}.json`, { pid: process.pid, sessionId: ID, cwd: '/p', procStart: 'a new way to say it', startedAt: Date.now() })
   assert.equal((await claude.sessions())[0].process, 'alive')
-  if (process.platform === 'linux') {
-    put(`${process.pid}.json`, { pid: process.pid, sessionId: ID, cwd: '/p', procStart: '1', startedAt: 1, pidDomain: 'linux:x:pid:[1]' })
-    assert.equal((await claude.sessions())[0].process, 'unknown', 'in a container with the same home')
-  }
+  put(`${process.pid}.json`, { pid: process.pid, sessionId: ID, cwd: '/p', procStart: '1', startedAt: 1, pidDomain: 'linux:x:pid:[1]' })
+  assert.equal((await claude.sessions())[0].process, 'unknown', 'in a container with the same home')
   put(`${process.pid}.json`, { pid: process.pid, session: ID })
   await assert.rejects(claude.sessions(), 'another format, and nobody to ask: not "none"')
+  if (process.platform === 'win32') return
+  const program = join(home, 'silent')
+  writeFileSync(program, '#!/bin/sh\necho "[]"\n', { mode: 0o755 })
+  const silent = new ClaudeCode({ program, home, env: process.env })
+  await assert.rejects(silent.sessions(), 'another format, and its CLI does not name it')
+  put(`${process.pid}.json`, { pid: 2 ** 22 + 7, session: ID })
+  renameSync(join(home, 'sessions', `${process.pid}.json`), join(home, 'sessions', `${2 ** 22 + 7}.json`))
+  assert.deepEqual(await silent.sessions(), [], 'whose it was is gone')
 })
 
 test('the line of a resumed session is one argument, and its id is an id', () => {
@@ -174,23 +200,24 @@ test('a CLI that skips permissions by any of its settings is found out', (t) => 
   assert.equal(claude.skipsPermissions(project), true, 'not readable: not known to be harmless')
 })
 
-test('a folder is in another one by where it really lies', { skip: process.platform === 'win32' && 'links need rights there' }, (t) => {
-  const path = folder(t)
-  for (const name of ['work/shop', 'work-private', '..odd']) mkdirSync(join(path, name), { recursive: true })
-  symlinkSync(join(path, 'work-private'), join(path, 'work', 'link'))
-  const folders = [{ path: join(path, 'work') }, { path: join(path, 'gone') }]
-  assert.deepEqual(['work', 'work/shop', 'work-private', 'work/link', '..odd'].map((one) => isIn(folders, join(path, one))), [true, true, false, false, false])
-  assert.equal(isIn([{ path }], join(path, '..odd')), true)
-})
-
-test('who started the launcher is not handed on', (t) => {
-  const set = { CLAUDE_CODE_SESSION_ID: ID, CODEX_THREAD_ID: ID, CLAUDECODE: '1', ANTHROPIC_API_KEY: 'x', SOME_TOKEN: 'x' }
-  Object.assign(process.env, set)
-  t.after(() => Object.keys(set).forEach((name) => delete process.env[name]))
-  const env = cleanEnv(/** @type {any} */ ({ path: '/usr/bin' }))
-  assert.deepEqual(Object.keys(set).filter((name) => name in env), [])
-  assert.equal(env.PATH, '/usr/bin')
-  assert.ok(env.HOME || env.USERPROFILE)
+test('a folder by an id that tells nothing, two names, and what lies right inside', { skip: process.platform === 'win32' && 'links need rights there' }, async (t) => {
+  const path = realpathSync(folder(t))
+  for (const name of ['works/shop/deep', 'works/.hidden', 'works/node_modules', 'private']) mkdirSync(join(path, name), { recursive: true })
+  symlinkSync(join(path, 'private'), join(path, 'works', 'link'))
+  writeFileSync(join(path, 'works', 'notes.txt'), '')
+  const home = { path: (/** @type {string} */ name) => join(path, 'config', name) }
+  const folders = new Folders(home)
+  const allowed = [{ path: join(path, 'works') }, { path: join(path, 'gone') }]
+  const { folders: all, more } = await folders.all(allowed)
+  assert.deepEqual([all.map(({ label }) => label), more], [[`${basename(path)}/works`, 'works/shop'], false])
+  assert.equal(new Folders(home).one(join(path, 'works', 'shop')).id, all[1].id, 'the same after a restart')
+  assert.match(all[1].id, /^f-[0-9a-f]{20}$/)
+  assert.notEqual(new Folders({ path: (name) => join(path, 'config2', name) }).one(all[1].path).id, all[1].id, 'another computer, another id')
+  assert.deepEqual(['works', 'works/shop', 'works/shop/deep', 'private', 'works/link', '.'].map((one) => folders.reaches(allowed, join(path, one))), [true, true, false, false, false, false])
+  assert.equal(labelOf(join(realpathSync(homedir()), 'shop')), 'shop')
+  for (let round = 0; round < 210; round += 1) mkdirSync(join(path, 'many', `${round}`), { recursive: true })
+  const many = await folders.all([{ path: join(path, 'many') }])
+  assert.deepEqual([many.folders.length, many.more], [200, true])
 })
 
 test('only one answer of the hub is an end; what follows from each', async (t) => {

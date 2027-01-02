@@ -1,8 +1,8 @@
 /** Where the launcher keeps its things, and what was set on this computer. One folder for each hub: a second one never meets the first. */
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir, hostname, release } from 'node:os'
-import { join, relative, isAbsolute } from 'node:path'
+import { join } from 'node:path'
 import { readJson, writeJson, writeText } from './files.mjs'
 import { isKey } from './key.mjs'
 import { address } from './hub.mjs'
@@ -11,8 +11,8 @@ import { ask } from './processes.mjs'
 /**
  * @typedef {{program: string, home?: string, skipped_permissions?: 'allowed'}} CliSettings
  * @typedef {{hub: string, launcher_id?: string, account?: string, path?: string, lang?: string, tmux?: string, clis: Record<string, CliSettings>,
- *   folders: {id: string, label: string, path: string}[], resume: 'seen' | 'folders' | 'no', new: 'no' | 'same-folder' | 'folders',
- *   remote_control: boolean, max_running: number, max_starts_per_hour: number}} Settings
+ *   folders: {path: string}[], resume: 'seen' | 'folders' | 'no', new: 'no' | 'same-folder' | 'folders',
+ *   remote_control: boolean, max_running: number, max_starts_per_hour: number}} Settings `max_...`: for new agents, never for those that come back
  */
 
 /** @returns {Omit<Settings, 'hub'>} */
@@ -69,7 +69,7 @@ export class Home {
 
   /** @param {Settings} settings */
   keep(settings) {
-    writeJson(this.path('config.json'), settings)
+    writeJson(this.path('config.json'), { ...settings, hub: this.hub })
   }
 
   /** @returns {string} */
@@ -106,22 +106,4 @@ export async function system() {
   /** @param {string} name */
   const word = (name) => new RegExp(`^${name}="?([^"\\n]*)"?$`, 'm').exec(text)?.[1] ?? ''
   return { os: 'linux', version: `${word('NAME')} ${word('VERSION_ID')}`.trim().slice(0, 64) || release() }
-}
-
-/** Is it one of these folders, or in one? By where it really lies. @param {{path: string}[]} folders @param {string} path */
-export function isIn(folders, path) {
-  const real = realpathSync(path)
-  return folders.some((one) => {
-    if (!existsSync(one.path)) return false
-    const way = relative(realpathSync(one.path), real)
-    return !way || !(isAbsolute(way) || /^\.\.([/\\]|$)/.test(way))
-  })
-}
-
-/** Only what a program needs to find its way: started from inside an agent the launcher would hand on who that one is.
- * @param {Settings} settings @returns {NodeJS.ProcessEnv} */
-export function cleanEnv(settings) {
-  const wanted = /^(HOME|USER|LOGNAME|SHELL|TMPDIR|TZ|SSH_AUTH_SOCK|DBUS_SESSION_BUS_ADDRESS|DISPLAY|WAYLAND_DISPLAY|XDG_.+|LC_.+|(https?|no|all)_proxy|NODE_EXTRA_CA_CERTS|CLAUDE_CONFIG_DIR|USERPROFILE|USERNAME|APPDATA|LOCALAPPDATA|PROGRAM.+|SYSTEM.+|COMSPEC|TEMP|TMP|WINDIR|PATHEXT|HOMEDRIVE|HOMEPATH)$/i
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => wanted.test(name)))
-  return { ...env, PATH: settings.path || process.env.PATH, LANG: settings.lang || process.env.LANG || 'en_US.UTF-8' }
 }

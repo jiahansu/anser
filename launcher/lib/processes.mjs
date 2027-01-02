@@ -93,6 +93,8 @@ export async function read(pids) {
 export async function identify(list) {
   const seen = await read(list.map((one) => one.pid))
   return list.map(({ pid, start, ticks, by }) => {
+    // 0 and less mean whole groups to the system.
+    if (!Number.isSafeInteger(pid) || pid <= 0) return 'unknown'
     if (!isThere(pid)) return 'gone'
     const now = seen.get(pid)
     if (!now) return 'unknown'
@@ -103,7 +105,18 @@ export async function identify(list) {
   })
 }
 
-/** @param {number} [pid] @returns {Promise<{pid: number, start: number | null}>} */
+/** What it is known by later. On Linux also the ticks: the start as a time moves when the clock is set. @param {number} [pid] @returns {Promise<Process>} */
 export async function self(pid = process.pid) {
-  return { pid, start: (await read([pid])).get(pid)?.start ?? null }
+  const now = (await read([pid])).get(pid)
+  return { pid, start: now?.start ?? null, ...(now?.ticks !== undefined && { ticks: now.ticks }) }
+}
+
+/** Was it started by this one, or by what that one started? For a `claude` that is a script around the real one. @param {number} pid @param {number} by */
+export async function isUnder(pid, by) {
+  for (let step = 0; step < 6 && pid > 1; step += 1) {
+    if (pid === by) return true
+    if (process.platform === 'win32') return false
+    pid = Number((await ask('/bin/ps', ['-o', 'ppid=', '-p', String(pid)])).out.trim())
+  }
+  return false
 }
