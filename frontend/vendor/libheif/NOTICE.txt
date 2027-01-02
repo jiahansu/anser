@@ -6,7 +6,7 @@ This web page shows HEIC pictures with two libraries that are not ours, compiled
   libde265 1.1.3    Copyright (c) 2013-2026 struktur AG, Dirk Farin        https://github.com/strukturag/libde265
 
 Both are free software under the GNU Lesser General Public License, version 3 (LGPL-3.0). They come WITHOUT ANY WARRANTY.
-The compiler, Emscripten 6.0.13, adds parts of its own, of musl and of LLVM's libc++, libc++abi and compiler-rt. All license
+The compiler, Emscripten 7.0.5, adds parts of its own, of musl and of LLVM's libc++, libc++abi and compiler-rt. All license
 texts follow below. Only the decoder of HEVC is in here: no encoder, no other codec.
 
 THE FILES
@@ -17,7 +17,7 @@ THE SOURCE
     SHA-256 f7483e818503ea6224c8863e4a56ac02c7089021a98472c811c12aa19faf2475
   https://github.com/strukturag/libde265/releases/download/v1.1.3/libde265-1.1.3.tar.gz
     SHA-256 554228bd17788c99a7e63b37ab5634722190e6e2bf60c1dcb01cef328e133905
-  The compiler: the container image emscripten/emsdk:6.0.13. The recipe is the last part of this text; it takes the two archives
+  The compiler: the container image emscripten/emsdk:7.0.5. The recipe is the last part of this text; it takes the two archives
   from its own folder. If an address no longer answers, whoever runs this site gives you the source on request.
 
 A BUILD OF YOUR OWN IN ITS PLACE

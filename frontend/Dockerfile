@@ -2,7 +2,7 @@
 # 1: with a decoder for HEIC (.env.example). Otherwise `decoder` is not built, and nothing of it is fetched or in the image.
 ARG HEIC_DECODER=0
 
-FROM emscripten/emsdk:6.0.13@sha256:fb7864e398acfda863dfcea78b8bc8adad359fa60c6a0bbeb845931de64aa68a AS decoder
+FROM emscripten/emsdk:7.0.5@sha256:b65cf3fb6a6737d45401458342164e1e5a1f20b5917bc4dc6c445bae6a0f10c1 AS decoder
 WORKDIR /heic
 # The hashes are those that GitHub shows on the two projects' release pages.
 ADD --checksum=sha256:f7483e818503ea6224c8863e4a56ac02c7089021a98472c811c12aa19faf2475 https://github.com/strukturag/libheif/releases/download/v1.23.7/libheif-1.23.7.tar.gz ./
