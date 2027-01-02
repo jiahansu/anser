@@ -29,6 +29,7 @@
 - `install.sh`, `install.ps1` — fetch from the hub, check the sum, call `install`
 - `test/played/` — hub, CLI and computer that the tests play with
 - `test/promises.test.mjs` — what README and contract promise, where it once did not hold
+- `test/closed-before.test.mjs` — agents that were closed before the launcher came
 - `test/install.ci.mjs` — a real installation, from the setup to the removal; on machines of a CI only
 - `test/real.ci.mjs` — the real Claude Code, not signed in; where `ANSER_REAL_CLAUDE` names one
 - `pack.sh` — the files of a release, and of the image of a hub

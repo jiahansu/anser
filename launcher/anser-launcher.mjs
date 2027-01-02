@@ -20,7 +20,7 @@ import { NotLetIn } from './lib/pair.mjs'
 import { ask, identify, self } from './lib/processes.mjs'
 import { lingers, serviceFor, startDetached } from './lib/service.mjs'
 import { nothingOpen, own, placeOf } from './lib/place.mjs'
-import { addFolder, askLinger, hint, lookAround, setup, typed } from './lib/setup.mjs'
+import { addFolder, askLinger, example, hint, lookAround, setup, typed } from './lib/setup.mjs'
 import { fromGitHub, GITHUB, keepSource, newer, newestOf } from './lib/source.mjs'
 import { BrokenOff, Terminal } from './lib/terminal.mjs'
 import { Tmux } from './lib/tmux.mjs'
@@ -59,14 +59,19 @@ async function running(home) {
   return state === 'alive' ? holder : null
 }
 
-/** What a word of the hub means for whoever sits here. @param {string} word @param {Home} home */
-function meaning(word, home) {
+/** What a word of the hub means for whoever sits here. @param {string} word @param {Home} home
+ * @param {'word.other' | 'word.later'} [other] of any other word: does something here try again? */
+function meaning(word, home, other = 'word.other') {
   const key = `word.${word}`
-  return t(isSaid(key) ? key : 'word.other', { hub: home.hub, launcher: called() })
+  return t(isSaid(key) ? key : other, { hub: home.hub, launcher: called() })
 }
 
-/** The line that lets this computer in. @param {string} [hub] */
-const setupLine = (hub) => `${called()} setup ${hub ?? t('arg.hub')}`
+/** The line that lets this computer in. @param {string} hub */
+const setupLine = (hub) => `${called()} setup ${hub}`
+
+const HUB = 'https://anser.example.com'
+/** Without a hub an address as an example, and it is said that it is one: a shell takes `<address>` for something else. @param {string} [hub] */
+const notSetUp = (hub) => (hub ? t('not_set_up', { command: setupLine(hub) }) : t('not_set_up.where', { example: HUB, command: setupLine(HUB) }))
 
 /** Windows starts it with nothing to write to, and would keep a file that its shell writes to from everybody else. @param {string} file */
 function sayTo(file) {
@@ -85,13 +90,9 @@ function sayTo(file) {
 async function run(home) {
   if (values.log) sayTo(home.path('launcher.log'))
   // Said and ended in order: what starts it again after a fall would do so for good.
-  const trace = (/** @type {string} */ what) => values.log && console.error(`${new Date().toISOString()} TRACE ${what}`)
-  trace(`run ${process.pid}`)
-  process.on('exit', (code) => trace(`exit ${code}`))
   if (!home.isSetUp()) return console.error(t('not_set_up', { command: setupLine(home.hub) }))
   const held = await lock(home.path('running.lock'), async (holder) => (await identify([holder]))[0], /** @type {import('./lib/processes.mjs').Process & {version: string}} */ ({ ...(await self()), version }))
   if (!held) throw new Error(t('runs.already'))
-  trace('held')
   const log = home.path('launcher.log')
   try {
     if (statSync(log).size > 1_000_000) truncateSync(log)
@@ -179,14 +180,20 @@ async function facts(home) {
   const place = placeOf(home)
   const terminals = await place.list().catch(() => [])
   const holder = await running(home)
+  const last = readJson(home.path('last.json'), /** @type {{at: number | null, blind?: string[], lacking?: Record<string, {cwd: string | null, since: number, why: string}>}} */ ({ at: null }))
+  const { lacking = {} } = last
+  const stays = await lingers()
   return {
     version, hub: home.hub, account: settings.account ?? null, set_up: home.isSetUp(), revoked: existsSync(home.path('revoked.json')),
     running: holder?.pid ?? null, runs_version: holder?.version ?? null, autostart: (await service?.isThere()) ?? false, service_current: (await service?.isCurrent()) ?? true,
-    ends_at_sign_out: (await lingers()) === false, shell_told: readJson(home.path('shell.json'), { ok: true }).ok, terminals: place.isThere() ? await place.version() : null,
-    last_look: readJson(home.path('last.json'), { at: null }).at,
+    ends_at_sign_out: stays === false, lingers: stays === true, shell_told: readJson(home.path('shell.json'), { ok: true }).ok, terminals: place.isThere() ? await place.version() : null,
+    last_look: last.at, old_services: last.blind ?? [],
     trouble: readJson(home.path('trouble.json'), { word: null }).word, tmux: settings.tmux ?? null, clis: settings.clis,
     resume: settings.resume, new: settings.new, remote_control: settings.remote_control, folders: settings.folders,
-    agents: Object.entries(seen).map(([agent_id, { state, since, cwd }]) => ({ agent_id, state, since: new Date(since).toISOString(), folder: cwd })),
+    agents: [
+      ...Object.entries(seen).map(([agent_id, { state, since, cwd }]) => ({ agent_id, state, since: new Date(since).toISOString(), folder: /** @type {string | null} */ (cwd), why: lacking[agent_id]?.why ?? null })),
+      ...Object.entries(lacking).filter(([agent_id]) => !seen[agent_id]).map(([agent_id, { since, cwd, why }]) => ({ agent_id, state: /** @type {const} */ ('seen'), since: new Date(since).toISOString(), folder: cwd, why }))
+    ],
     opened_here: terminals.filter(({ run }) => run).map(({ name, run }) => ({ name, run }))
   }
 }
@@ -198,6 +205,12 @@ const lineFor = (home, words) => `${called()} ${words}${Home.all().length > 1 ? 
 const unused = (home, { new: may, folders }) =>
   may === 'folders' || !folders.length ? [] : [t(may === 'no' ? 'allow.unused_no' : 'allow.unused', { command: lineFor(home, 'set new folders') })]
 
+/** Why one cannot be opened again as it is now. */
+const WHY = /** @type {const} */ ({ CONVERSATION_GONE: 'why.conversation', FOLDER_GONE: 'why.folder', FOLDER_UNKNOWN: 'why.unknown', OLD_SERVICE: 'why.service', NOT_SUPPORTED: 'why.system' })
+
+/** @param {Home} home */
+const howToAllow = (home) => t('allow.how', { example, command: lineFor(home, `allow ${example}`) })
+
 /** @param {Home} home */
 async function status(home) {
   const now = await facts(home)
@@ -206,38 +219,46 @@ async function status(home) {
   const wide = Math.max(...(/** @type {const} */ (['open', 'cut', 'crashed', 'closed', 'seen'])).map((one) => widthOf(t(`state.${one}`)))) + 1
   say([
     t('status.account', { account: now.account ?? t('status.nobody'), hub: now.hub }),
-    t(`status.${now.revoked ? 'revoked' : now.running ? 'runs' : 'stopped'}.${now.autostart ? 'auto' : 'not'}`),
+    now.revoked ? t(`status.revoked.${now.autostart ? 'auto' : 'not'}`) : t(`status.${now.running ? 'runs' : 'stopped'}.${!now.autostart ? 'not' : now.lingers ? 'boot' : 'auto'}`),
     ...(now.trouble ? [t('status.trouble', { word: now.trouble, meaning: meaning(now.trouble, home) })] : []),
     ...(now.shell_told ? [] : [t('status.shell')]),
+    ...(now.old_services.length ? [t('doctor.old_service'), t('doctor.old_service_ends')] : []),
     t(`status.resume.${now.resume}`),
     [t(`status.new.${now.new}`), ...(now.remote_control ? [] : [t('status.remote_off')]), ...(allowed.length ? [t('status.skipped', { clis: allowed.join(t('and')) })] : [])].join(t('between.sentences')),
     '',
     ...(now.folders.length
       ? [t('status.folders'), ...now.folders.map(({ path }) => `  ${path}`), ...unused(home, now)]
-      : [t('status.no_folders'), t('allow.how', { command: lineFor(home, `allow ${t('arg.folder')}`) })]),
+      : [t('status.no_folders'), howToAllow(home)]),
     '',
     t(now.agents.length ? 'status.agents' : 'status.no_agents'),
-    ...now.agents.map(({ agent_id, state, folder }) => `  ${pad(agent_id, 14)} ${pad(t(`state.${state}`), wide)} ${folder}${now.opened_here.some(({ name }) => name === agent_id) ? `   ${called()} open ${agent_id}` : ''}`)
+    ...now.agents.map(({ agent_id, state, folder, why }) => `  ${pad(agent_id, 14)} ${pad(t(`state.${state}`), wide)} ${[folder ?? [], why && why in WHY ? t(WHY[/** @type {keyof typeof WHY} */ (why)]) : []].flat().join('   ')}${now.opened_here.some(({ name }) => name === agent_id) ? `   ${called()} open ${agent_id}` : ''}`)
   ].join('\n'))
 }
 
-/** After the setup: whatever was said on the way, it is done, and this is left to do. @param {Home} home */
-async function finished(home) {
+/** After the setup: whatever was said on the way, it is done, and this is left to do. @param {Home} home
+ * @param {boolean} heard the hub has answered the launcher itself since */
+async function finished(home, heard) {
   const now = await facts(home)
   const { clis } = clisOf(home.settings())
   /** @type {[string, string | null][]} what stands in the way of every agent */
   const first = []
+  const apart = now.revoked || now.running === null || now.trouble || !heard
+  if (now.revoked) first.push([t('revoked', { hub: home.hub, command: setupLine(home.hub) }), null])
+  else if (now.running === null) first.push([t('end.stopped'), lineFor(home, 'start')])
+  else if (apart) first.push([t('end.apart', { why: now.trouble ? t('status.trouble', { word: now.trouble, meaning: meaning(now.trouble, home) }) : t('end.unheard') }), lineFor(home, 'doctor')])
   if (!Object.keys(now.clis).some((cli) => CLIS[cli]?.Cli)) first.push([t('end.clis'), lineFor(home, 'look-again')])
   if (!now.terminals) first.push(own ? [hint(), null] : [t('end.tmux', { hint: hint() }), lineFor(home, 'look-again')])
   else if ('old' in now.terminals && now.terminals.old) first.push([t('end.tmux', { hint: hint() }), lineFor(home, 'look-again')])
   /** @type {[string, string | null][]} */
   const more = []
   if (now.new === 'no') more.push([t('end.new'), lineFor(home, 'set new same-folder')])
-  else if (now.new === 'same-folder') more.push([t('end.folders'), lineFor(home, `allow ${t('arg.folder')}`)])
+  else if (now.new === 'same-folder') more.push([t('end.folders', { example }), lineFor(home, `allow ${example}`)])
   for (const { cli } of clis.filter((one) => one.skipsPermissions() && now.clis[one.cli].skipped_permissions !== 'allowed')) more.push([t('end.skipped', { cli: CLIS[cli].name }), lineFor(home, `set skipped-permissions on ${cli}`)])
   if (!now.autostart && (await serviceFor(whatOf(home)))) more.push([t('end.autostart'), lineFor(home, 'autostart on')])
   const list = (/** @type {[string, string | null][]} */ all) => all.flatMap(([what, command]) => [`  - ${what}`, ...(command ? [`    ${command}`] : [])])
-  say(['', t(first.length ? 'end.done_not' : 'end.done', { hub: home.hub }), ...list(first), ...(more.length ? ['', t('end.open'), ...list(more)] : [])].join('\n'))
+  // In WSL it ends with its last window.
+  const close = first.length ? [] : [t(process.env.WSL_DISTRO_NAME ? 'end.close_wsl' : 'end.close')]
+  say(['', [t(apart ? 'end.done_apart' : first.length ? 'end.done_not' : 'end.done', { hub: home.hub }), ...close].join(t('between.sentences')), ...list(first), ...(more.length ? ['', t('end.open'), ...list(more)] : [])].join('\n'))
 }
 
 /** @param {Home} home */
@@ -256,6 +277,7 @@ async function doctor(home) {
   if (own) checks.push([now.terminals !== null, t('doctor.terminals'), hint()])
   else checks.push([now.terminals !== null && !old, `tmux ${which}`, old ? t('doctor.old_tmux') : again(hint())])
   if (now.runs_version !== null && now.runs_version !== version) checks.push([false, t('doctor.version', { version, old: now.runs_version }), `${called()} restart`])
+  if (now.running !== null && now.old_services.length) checks.push([false, t('doctor.old_service'), t('doctor.old_service_ends')])
   if (now.autostart && !now.service_current) checks.push([false, t('doctor.service'), `${called()} ${now.running === null ? 'start' : 'restart'}`])
   if (!Object.keys(now.clis).some((cli) => CLIS[cli]?.Cli)) checks.push([false, t('doctor.clis'), again(t('doctor.install_one'))])
   if (now.set_up) {
@@ -366,10 +388,11 @@ async function letIn(home, terminal) {
   else if (await fresh?.isThere()) await fresh?.remove()
   await start(home)
   // Until it has looked with the hub's list in hand, and its user's shell has answered.
-  for (let round = 0; round < 140 && !(looked().at !== last && looked().mark && existsSync(now)); round += 1) await sleep(250)
+  const heard = () => looked().at !== last && Boolean(looked().mark)
+  for (let round = 0; round < 140 && !(heard() && existsSync(now)); round += 1) await sleep(250)
   say('')
   await status(home)
-  await finished(home)
+  await finished(home, heard())
 }
 
 /** @param {Home} home @param {string[]} words */
@@ -387,6 +410,8 @@ function change(home, [what, to, which]) {
       say(`${here.map((cli) => CLIS[cli].name).join(t('between.names'))}: ${one}`)
     }]))
   }
+  // `claude` is no name of a CLI here: it is not missing.
+  if (what === 'skipped-permissions' && which !== undefined && !CLIS[which]?.Cli) return wrong()
   const act = Object.hasOwn(known, what ?? '') && Object.hasOwn(known[what], to ?? '') ? known[what][to] : null
   if (!act) return wrong()
   act()
@@ -427,7 +452,7 @@ async function update(terminal) {
   // Only from those that its user has let in.
   const hubs = Home.all().map((home) => home.hub)
   const sites = github ? [GITHUB] : hub ? hubs.filter((one) => one === address(hub)) : hubs
-  if (!sites.length) throw new Error(t('not_set_up', { command: setupLine(hub) }))
+  if (!sites.length) throw new Error(notSetUp(hub))
   const { newest, troubles, done } = await newestOf(sites)
   try {
     if (!newest) throw new Error(`${troubles.join('\n')}\n${t('nothing.changed')}`)
@@ -479,7 +504,7 @@ async function removeProgram(tmux) {
 function only() {
   if (values.hub) return new Home(values.hub)
   const [home, more] = Home.all()
-  if (!home) throw new Error(t('not_set_up', { command: setupLine() }))
+  if (!home) throw new Error(notSetUp())
   if (more) throw new Error(`${t('hubs.more')}\n${Home.all().map((one) => `  --hub ${one.hub}`).join('\n')}`)
   return home
 }
@@ -519,7 +544,7 @@ const COMMANDS = {
   allow: [0, ([path]) => {
     const home = only()
     const settings = home.settings()
-    if (!path) return say([...allowedOf(home), t('allow.how', { command: lineFor(home, `allow ${t('arg.folder')}`) })].join('\n'))
+    if (!path) return say([...allowedOf(home), howToAllow(home)].join('\n'))
     say(addFolder(settings, path))
     if (settings.new === 'same-folder') {
       settings.new = 'folders'
@@ -530,7 +555,7 @@ const COMMANDS = {
   disallow: [0, ([path]) => {
     const home = only()
     const settings = home.settings()
-    if (!path) return say([...allowedOf(home), ...(settings.folders.length ? [t('allow.how_not', { command: lineFor(home, `disallow ${t('arg.folder')}`) })] : [])].join('\n'))
+    if (!path) return say([...allowedOf(home), ...(settings.folders.length ? [t('allow.how_not', { folder: settings.folders[0].path, command: lineFor(home, `disallow ${forWords(settings.folders[0].path)}`) })] : [])].join('\n'))
     const [named, folder] = [resolve(path), typed(path)]
     // It may be a link by now, or have been one when it was allowed.
     const folders = settings.folders.filter((one) => ![named, folder].includes(one.path) && real(one.path) !== folder)
@@ -609,7 +634,7 @@ else {
   } catch (error) {
     if (error instanceof BrokenOff) process.exitCode = 130
     else {
-      console.error(error instanceof NotLetIn ? t('not_let_in', { word: error.word, meaning: meaning(error.word, new Home(words[0])) }) : /** @type {Error} */ (error).message)
+      console.error(error instanceof NotLetIn ? t('not_let_in', { word: error.word, meaning: meaning(error.word, new Home(words[0]), 'word.later') }) : /** @type {Error} */ (error).message)
       process.exitCode = 1
     }
   }

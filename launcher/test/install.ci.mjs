@@ -106,13 +106,14 @@ test('in Chinese when that is named, whatever letters the download is taken for'
   const wrong = await installer('http://hub.example.com', 'zh-TW')
   assert.notEqual(wrong.code, 0)
   assert.match(wrong.out.replace(/\s+/g, ''), /雁書的網址要用https:\/\/開頭，後面不要加別的：/)
-  const right = await installer(hub.address, 'zh-CN')
+  // PowerShell tells no small letters from capitals, and the program does.
+  const right = await installer(hub.address, windows ? 'zh-cn' : 'zh-CN')
   hub.letters = '; charset=utf-8'
   assert.equal(right.code, 0, right.out)
   assert.match(right.out, /请用户自己在终端运行这一行：/)
   assert.ok(/anser-launcher(\.cmd)?"? setup http/.test(right.last) && right.last.endsWith(hub.address), right.last)
   // It stays so, until somebody says otherwise.
-  assert.match((await ran(program, ['dance'])).out, /卸载小工具/)
+  assert.match((await ran(program, ['dance'])).out, /卸载启动器/)
   assert.equal((await ran(program, ['set', 'language', 'en'])).code, 0)
   assert.match((await ran(program, ['dance'])).out, /agents that are open stay open/)
 })
@@ -123,12 +124,17 @@ const atSignIn = async () => (await registry('Software\\Microsoft\\Windows\\Curr
 /** What a power cut and the next sign-in do to the launcher. @param {number[]} more what ends with it @param {() => Promise<void>} meanwhile */
 async function off(more = [], meanwhile = async () => {}) {
   const pid = await running()
-  for (const one of [pid, ...more]) process.kill(one, 'SIGKILL')
+  for (const one of [pid, ...more]) {
+    process.kill(one, 'SIGKILL')
+    // It leaves its file, and Windows gives its number to the next one at once: as in played/world.mjs.
+    const file = join(played, 'sessions', `${one}.json`)
+    if (existsSync(file)) writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), ended: true, ...(windows && { startedAt: Date.now() - 3600_000 }) }))
+  }
   await meanwhile()
   if (windows) execFileSync(powershell(), ['-NoProfile', '-NonInteractive', '-Command', `$null = ([wmiclass]'Win32_Process').Create($env:LINE)`], { env: { ...plain(), LINE: await atSignIn() } })
   await comes(async () => ![null, pid].includes(await running()), 'started again by the system')
 }
-const sessions = () => readdirSync(join(played, 'sessions')).map((name) => JSON.parse(readFileSync(join(played, 'sessions', name), 'utf8')))
+const sessions = () => readdirSync(join(played, 'sessions')).map((name) => JSON.parse(readFileSync(join(played, 'sessions', name), 'utf8'))).filter((one) => !one.ended)
 const alive = (/** @type {number} */ pid) => {
   try {
     return process.kill(pid, 0)
@@ -143,7 +149,7 @@ const is = (/** @type {string} */ run, /** @type {string} */ state) => until(() 
 test('let in, started by the system, and back after a hard end', async () => {
   const { code, out } = await ran(program, ['setup', hub.address, '--yes'], { input: 'cc_right\n' })
   assert.equal(code, 0, out)
-  assert.match(out, /starts when you sign in/)
+  assert.match(out, process.platform === 'linux' ? /starts with this host/ : /starts when you sign in/)
   await until(() => hub.report, 'its first report', 30_000)
   assert.ok(await running())
   // The network is not there yet when it starts: it says so, and goes on asking.
@@ -185,7 +191,7 @@ test('after a power cut its agents come back by one press, a new one is opened, 
   hub.ask({ run: 'r-3', do: 'start', cli: 'claude-code', name: 'web ✨', beside: 'a-one', join: { group: 'g-abc123', address: 'someone@example.com', code: 'ic_aninvitation' } })
   await is('r-3', 'open')
   const open = sessions().map(({ pid }) => pid).filter(alive)
-  assert.equal(open.length, 2)
+  assert.equal(open.length, 2, JSON.stringify(sessions()))
   for (const id of ['a-one', 'r-3']) assert.match((await ran(program, ['open', id])).out, /not a terminal|Only in a terminal/, id)
 
   // The next version: the same files but for its number.
@@ -224,7 +230,7 @@ test('taken off the sign-in, and gone without a trace', async () => {
   assert.throws(() => process.kill(last, 0))
   const left = [program, app, config, ...(process.platform === 'darwin' ? readdirSync(join(homedir(), 'Library', 'LaunchAgents')).filter((name) => name.includes('anser')) : [])]
   assert.deepEqual(left.filter((path) => existsSync(path) || path.endsWith('.plist')), [], removed.out)
-  if (process.platform === 'linux') assert.ok(!(await ran('systemctl', ['--user', 'list-unit-files'])).out.includes('anser'))
+  if (process.platform === 'linux') assert.deepEqual((await ran('systemctl', ['--user', 'list-unit-files'])).out.split('\n').filter((line) => line.includes('anser')), [])
   if (windows) {
     assert.equal(await atSignIn(), '')
     assert.ok(!execFileSync('reg.exe', ['query', 'HKCU\\Environment'], { encoding: 'utf8' }).includes('anser-launcher'), 'still in the PATH')

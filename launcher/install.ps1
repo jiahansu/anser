@@ -39,6 +39,8 @@ function Get-ReleaseFile([string]$From, [string]$Name, [string]$To) {
 }
 
 function Install-Launcher([string]$Hub, [bool]$FromGitHub, [string]$Language) {
+    # -contains takes zh-tw as well, the program does not.
+    foreach ($one in 'auto', 'zh-TW', 'zh-CN', 'en') { if ($one -eq $Language) { $Language = $one } }
     $Speaks = if (@('zh-TW', 'zh-CN', 'en') -contains $Language) { $Language } else { Get-Language }
     if (@('', 'auto', 'zh-TW', 'zh-CN', 'en') -notcontains $Language) { throw (Select-Text $Speaks '-Language takes one of these: auto, zh-TW, zh-CN, en' '-Language \u5f8c\u9762\u8981\u52a0\u5176\u4e2d\u4e00\u500b\uff1aauto\u3001zh-TW\u3001zh-CN\u3001en' '-Language \u540e\u9762\u8981\u52a0\u5176\u4e2d\u4e00\u4e2a\uff1aauto\u3001zh-TW\u3001zh-CN\u3001en') }
     $Hub = $Hub.TrimEnd('/')
@@ -62,10 +64,10 @@ function Install-Launcher([string]$Hub, [bool]$FromGitHub, [string]$Language) {
         $archive = [IO.Path]::Combine($work, 'anser-launcher.tar.gz')
         $sums = [IO.Path]::Combine($work, 'sums')
         try { Get-ReleaseFile $files 'anser-launcher.sha256' $sums }
-        catch { throw (Select-Text $Speaks '{0} cannot be reached, or has no launcher to give. Nothing was installed. {1}' '\u9023\u4e0d\u5230 {0}\uff0c\u6216\u5b83\u6c92\u6709\u5c0f\u7a0b\u5f0f\u53ef\u4ee5\u4e0b\u8f09\u3002\u6c92\u6709\u5b89\u88dd\u4efb\u4f55\u6771\u897f\u3002{1}' '\u65e0\u6cd5\u8fde\u63a5 {0}\uff0c\u6216\u5b83\u6ca1\u6709\u5c0f\u5de5\u5177\u53ef\u4ee5\u4e0b\u8f7d\u3002\u6ca1\u6709\u5b89\u88c5\u4efb\u4f55\u5185\u5bb9\u3002{1}' $site $_.Exception.Message) }
+        catch { throw (Select-Text $Speaks '{0} cannot be reached, or has no launcher to give. Nothing was installed. {1}' '\u9023\u4e0d\u5230 {0}\uff0c\u6216\u5b83\u6c92\u6709\u555f\u52d5\u5668\u53ef\u4ee5\u4e0b\u8f09\u3002\u6c92\u6709\u5b89\u88dd\u4efb\u4f55\u6771\u897f\u3002{1}' '\u65e0\u6cd5\u8fde\u63a5 {0}\uff0c\u6216\u5b83\u6ca1\u6709\u542f\u52a8\u5668\u53ef\u4ee5\u4e0b\u8f7d\u3002\u6ca1\u6709\u5b89\u88c5\u4efb\u4f55\u5185\u5bb9\u3002{1}' $site $_.Exception.Message) }
         # An older hub answers with its page, whatever it is asked for.
         $named = @([IO.File]::ReadAllLines($sums) -match '^[0-9a-f]{64} [ *]anser-launcher\.tar\.gz$')
-        if (-not $named) { throw (Select-Text $Speaks '{0} has no launcher to give yet: it is of an older version. Nothing was installed.' '{0} \u7684\u7248\u672c\u6bd4\u8f03\u820a\uff0c\u9084\u6c92\u6709\u5c0f\u7a0b\u5f0f\u53ef\u4ee5\u4e0b\u8f09\u3002\u6c92\u6709\u5b89\u88dd\u4efb\u4f55\u6771\u897f\u3002' '{0} \u7684\u7248\u672c\u8f83\u65e7\uff0c\u8fd8\u6ca1\u6709\u5c0f\u5de5\u5177\u53ef\u4ee5\u4e0b\u8f7d\u3002\u6ca1\u6709\u5b89\u88c5\u4efb\u4f55\u5185\u5bb9\u3002' $site) }
+        if (-not $named) { throw (Select-Text $Speaks '{0} has no launcher to give yet: it is of an older version. Nothing was installed.' '{0} \u7684\u7248\u672c\u6bd4\u8f03\u820a\uff0c\u9084\u6c92\u6709\u555f\u52d5\u5668\u53ef\u4ee5\u4e0b\u8f09\u3002\u6c92\u6709\u5b89\u88dd\u4efb\u4f55\u6771\u897f\u3002' '{0} \u7684\u7248\u672c\u8f83\u65e7\uff0c\u8fd8\u6ca1\u6709\u542f\u52a8\u5668\u53ef\u4ee5\u4e0b\u8f7d\u3002\u6ca1\u6709\u5b89\u88c5\u4efb\u4f55\u5185\u5bb9\u3002' $site) }
         try { Get-ReleaseFile $files 'anser-launcher.tar.gz' $archive }
         catch { throw (Select-Text $Speaks '{0} does not give anser-launcher.tar.gz. Nothing was installed. {1}' '\u5f9e {0} \u4e0b\u8f09 anser-launcher.tar.gz \u5931\u6557\u3002\u6c92\u6709\u5b89\u88dd\u4efb\u4f55\u6771\u897f\u3002{1}' '\u4ece {0} \u4e0b\u8f7d anser-launcher.tar.gz \u5931\u8d25\u3002\u6ca1\u6709\u5b89\u88c5\u4efb\u4f55\u5185\u5bb9\u3002{1}' $site $_.Exception.Message) }
         $sum = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($archive))).Replace('-', '').ToLowerInvariant()
