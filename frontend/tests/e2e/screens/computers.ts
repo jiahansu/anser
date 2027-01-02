@@ -1,7 +1,7 @@
 /** Screens of the computers with a launcher, and of what one of them opens: from the list, from the to-do, from an agent. Walked by
     `../screens.spec.ts`. */
 import type { Page } from '@playwright/test'
-import { API, dialog, expect, main, tr, type Mock } from '../app.ts'
+import { API, dialog, expect, main, opened, tr, type Mock } from '../app.ts'
 import type { Screen } from './shared.ts'
 
 const LIN = 'lin@example.com'
@@ -22,7 +22,7 @@ const top = (page: Page, kind: string) => main(page).locator(`.item[data-kind=${
 export const launch = async (page: Page) => {
   await page.getByRole('button', { name: tr('agentList.connect') }).first().click()
   await page.getByRole('menuitem', { name: tr('computer.launch.open') }).click()
-  await expect(dialog(page)).toContainText(tr('computer.launch.title'))
+  await opened(page, tr('computer.launch.title'))
 }
 const info = (name: string): Screen['path'] => async (mock) => (await computers(mock), `/agents/${(await mock.agent(name)).id}/info`)
 
@@ -34,14 +34,15 @@ export const screens: Screen[] = [
     await main(page).locator('summary').click()
     await main(page).getByText(tr('computer.rules.version')).scrollIntoViewIfNeeded()
   } },
-  { name: 'computer-waits', path: async (mock) => {
-    const lid = await computers(mock)
-    await said(mock, '網站', 'open', { waits_for: 'permission' })
-    return `/computers/${lid}`
-  }, after: (page) => main(page).getByRole('button', { name: tr('computer.waits.permission') }).click() },
+  { name: 'computer-waits', path: async (mock) => `/computers/${await computers(mock)}`, after: async (page, mock) => {
+    await main(page).getByRole('button', { name: tr('computer.page.startAria', { name: '簡報' }) }).click()
+    await expect(main(page)).toContainText(tr('computer.state.asked'))
+    await said(mock, '簡報', 'open', { waits_for: 'permission' })
+    await main(page).getByRole('button', { name: tr('computer.waits.permission') }).click()
+  } },
   { name: 'dialog-remove-computer', path: async (mock) => `/computers/${await computers(mock)}`, after: async (page) => {
     await main(page).getByRole('button', { name: tr('computer.remove.action') }).click()
-    await expect(dialog(page)).toContainText(tr('computer.remove.text'))
+    await opened(page, tr('computer.remove.title', { name: 'MacBook-Pro' }))
   } },
   { name: 'computer-add', path: '/computers/new' },
   { name: 'computer-add-agent', path: '/computers/new', after: (page) => main(page).getByRole('tab', { name: tr('computer.setup.agent') }).click() },
@@ -59,6 +60,7 @@ export const screens: Screen[] = [
   { name: 'todo-asks', path: '/todo', before: asks, after: (page) => top(page, 'invites') },
   { name: 'dialog-open-as', path: '/todo', before: asks, after: async (page) => {
     await main(page).getByRole('button', { name: tr('todo.invites.change.title', { name: '測試' }) }).click()
+    await opened(page)
     await expect(dialog(page).getByLabel(tr('computer.launch.model'))).toBeVisible()
   } },
   { name: 'todo-asks-agreed', path: '/todo', before: async (mock) => {

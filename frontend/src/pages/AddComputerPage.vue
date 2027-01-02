@@ -64,7 +64,7 @@ onMounted(read)
                 <legend class="sr-only">{{ t('common.label.system') }}</legend>
                 <label v-for="(one, key) in LINES" :key="key" class="check"><input v-model="system" type="radio" name="system" :value="key" />{{ one.label }}</label>
               </fieldset>
-              <div class="beside told">
+              <div class="beside">
                 <pre class="code grow">{{ way === 'agent' ? words : line }}</pre>
                 <CopyButton small :text="way === 'agent' ? words : line" :what="way === 'agent' ? t('computer.setup.copyWords') : t('computer.setup.copyLine')" />
               </div>
@@ -108,10 +108,15 @@ ol {
 li::marker {
   font-weight: 700;
 }
+/* Large text on a small screen: what copies the line stands under it. */
+.beside > pre {
+  flex: 999 1 10rem;
+}
 fieldset {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1.25rem;
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;

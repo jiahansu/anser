@@ -959,6 +959,28 @@ select.input:disabled {
     margin-left: -0.25rem;
   }
 }
+/* A name of any length with a button and a "⋯": where its longest word has no room beside them, they stand below it. */
+.row:has(> .acts-more) {
+  flex-wrap: wrap;
+  column-gap: 0.5rem;
+}
+.row:has(> .acts-more) > .grow {
+  flex: 1 1 min-content;
+  overflow-wrap: break-word;
+}
+.acts-more {
+  flex: 0 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  /* Large text on a small screen: both in one line. */
+  gap: min(0.5rem, 1.25vw);
+  margin-left: auto;
+}
+.has-acts > .more {
+  justify-self: end;
+}
 .has-acts > .actions {
   grid-column: var(--from);
   grid-template-columns: var(--shared);

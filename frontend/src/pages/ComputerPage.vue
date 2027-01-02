@@ -82,7 +82,7 @@ const NEW = { no: 'computer.rules.newWhat.no', 'same-folder': 'computer.rules.ne
         <div class="card">
           <div class="row top">
             <ComputerTile />
-            <div class="grow">
+            <div class="grow wrap">
               <span class="row wrap-row name"><NameInPlace :shown="computer.name" :action="t('common.action.renameOne', { name: computer.name })" :label="t('computer.page.nameLabel')" :initial="computer.name" :run="rename" /></span>
               <div class="small muted wrap">{{ systemName(computer.system) }}</div>
             </div>
@@ -143,6 +143,20 @@ const NEW = { no: 'computer.rules.newWhat.no', 'same-folder': 'computer.rules.ne
 }
 .scroller:focus-visible {
   outline-offset: -3px;
+}
+/* Large text on a small screen: the name below the picture and the dustbin. */
+@container pane (width < 15rem) {
+  .top {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .top > .grow {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .top > .btn {
+    margin-left: auto;
+  }
 }
 .rows {
   gap: 0.875rem 0.5rem;

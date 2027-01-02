@@ -26,8 +26,10 @@ const toggle = computed(() => (opens.value ? { type: 'button', 'aria-expanded': 
   font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
+/* As high as a finger needs; the line stays where it is. */
 button.state {
-  padding: 0;
+  padding: 0.75rem 0;
+  margin: -0.75rem 0;
   border: 0;
   background: none;
   color: inherit;

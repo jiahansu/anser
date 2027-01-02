@@ -98,6 +98,13 @@ ul {
 label.pick {
   cursor: pointer;
 }
+/* Large text on a small screen: the words below the picture. */
+.pick {
+  flex-wrap: wrap;
+}
+.pick > .grow {
+  flex: 1 1 8rem;
+}
 .pick input,
 .done {
   flex: none;

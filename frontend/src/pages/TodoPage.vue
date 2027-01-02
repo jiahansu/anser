@@ -338,6 +338,7 @@ function opening(aid: string) {
   const run = launchers.holder(aid)?.entry.run
   return run ? runStanding(run, now.value) : null
 }
+const anyClosed = computed(() => !!todo.value?.offline_agents.some(({ id }) => closedAt(id)))
 const away = (agent: OwnAgentOut) => [
   { label: t('common.action.kick'), name: t('common.action.kickOne', { name: agent.name }), danger: true, run: () => void (kicking.value = { id: agent.id, name: agent.name, groups: agent.groups }) },
   { label: t('common.action.remove'), name: t('common.action.removeOne', { name: agent.name }), danger: true, run: () => void (removing.value = { id: agent.id, name: agent.name, groups: agent.groups, linked: agent.session_linked }) },
@@ -609,7 +610,7 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
           <h3 id="t-offline" tabindex="-1">{{ t('todo.offline.title') }}</h3>
           <p v-if="todo.offline_agents.length" class="small muted">{{ t('todo.offline.hint') }}</p>
           <div v-if="todo.offline_agents.length" class="rows many two">
-            <div v-for="agent in todo.offline_agents" :key="agent.id" class="has-acts item">
+            <div v-for="agent in todo.offline_agents" :key="agent.id" class="item" :class="{ 'has-acts': !anyClosed }">
               <div class="row">
                 <AppAvatar :brand="agent.brand" :worn="agent.look" />
                 <div class="grow">
@@ -618,11 +619,13 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
                   <div class="tiny muted wrap">{{ list(agent.groups.map((group) => chats.label(group))) }}</div>
                   <p v-if="starting.failed.get(agent.id)" class="error small" role="alert">{{ starting.failed.get(agent.id) }}</p>
                 </div>
-                <MoreMenu v-if="closedAt(agent.id)" :label="t('common.action.more', { name: agent.name })" :items="away(agent)" />
+                <!-- One that can be opened again: that first, and the rest of all of them behind the "⋯". -->
+                <div v-if="anyClosed" class="acts-more">
+                  <button v-if="closedAt(agent.id)" type="button" class="btn" :disabled="starting.busy.has(agent.id)" :aria-label="t('computer.page.startAria', { name: agent.name })" @click="start(agent.id)">{{ t('computer.page.start') }}</button>
+                  <MoreMenu :label="t('common.action.more', { name: agent.name })" :items="away(agent)" />
+                </div>
               </div>
-              <!-- One that can be opened again: that first. -->
-              <button v-if="closedAt(agent.id)" type="button" class="btn" :disabled="starting.busy.has(agent.id)" :aria-label="t('computer.page.startAria', { name: agent.name })" @click="start(agent.id)">{{ t('computer.page.start') }}</button>
-              <ActionRow v-else>
+              <ActionRow v-if="!anyClosed">
                 <button v-for="one in away(agent)" :key="one.label" type="button" class="btn danger" :aria-label="one.name" @click="one.run">{{ one.label }}</button>
               </ActionRow>
             </div>

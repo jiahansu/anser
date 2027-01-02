@@ -103,10 +103,10 @@
       "choose": "要恢復哪些",
       "closed": "之前就關閉的，{n} 個",
       "restore": "恢復 {n} 個",
-      "restoreAria": "恢復 {computer} 上的 {n} 個 agent",
+      "restoreAria": "恢復 {n} 個：{computer}",
       "restoreNone": "恢復",
       "letGo": "不用了",
-      "letGoAria": "不用恢復 {computer} 上的 agent",
+      "letGoAria": "不用了：{computer}",
       "progress": "已恢復 {done} 個，共 {all} 個",
       "takeBack": "其餘的不要開",
       "allBack": "{computer} 上的 agent 都回來了。"

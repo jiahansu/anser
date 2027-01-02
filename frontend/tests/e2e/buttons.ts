@@ -6,7 +6,7 @@ export function uneven(): string[] {
   /** What a button is measured against: a card, a dialog, a part of a pane. */
   const SCOPE = '.card, .program, .announcement, .dialog-foot, .dialog-body, .facts, .foot, .foot > .column, .members, .people, .entries, .bubble, .box, .code-box, .note, .thread, .pane-body, .pane, .reply, .files > li'
   /** Looks of their own, listed in frontend/AGENTS.md, "Buttons". */
-  const OWN_LOOK = '.btn, .link-btn, .entry, .option, .original, .send, .still, .picture, .screen, .in-place, .dress, .line-btn'
+  const OWN_LOOK = '.btn, .link-btn, .entry, .option, .original, .send, .still, .picture, .screen, .in-place, .dress, .line-btn, .state, [role=tab]'
   const near = (a: number, b: number) => Math.abs(a - b) <= 1
   // `checkVisibility`: what a closed fold holds still has a place.
   const shown = (el: Element) => el.checkVisibility() && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('.sr-only')
@@ -94,7 +94,7 @@ export function uneven(): string[] {
         else if (!line.every((el) => el.matches('.more > .btn, .value > .icon-only')) && Math.abs(gap) > (place.closest('.entries') ? 0.5 * rem + 1 : 1)) found.add(`${line.map(name).join(', ')} beside a value, ${Math.round(gap)} px from the right edge`)
         // What opens the rest of a row's actions stands at the end of that row, and is not of the column either.
         if (line.every((el) => el.matches('.more > .btn'))) {
-          const left = inner(line[0]!.closest('li')!).right - end
+          const left = inner(line[0]!.closest('li, .item, .has-acts')!).right - end
           if (!near(left, 0)) found.add(`${line.map(name).join(', ')} opens the rest of its row, ${Math.round(left)} px from the edge`)
           continue
         }
@@ -109,7 +109,7 @@ export function uneven(): string[] {
         }
         if (beside.every(({ node }) => text(node).closest('a:not(.entry, .who)'))) found.add(`only a link beside ${line.map(name).join(', ')}`)
         // Before a "⋯" they are a column of that list; it is no part of it. Of icons side by side the last one is in the column.
-        const column = place.closest('ul:has(> li > .more, > li > .does > .more)') ?? scope
+        const column = place.closest('ul:has(> li > .more, > li > .acts-more > .more)') ?? scope
         const own = line.every(icon) ? [line.reduce((a, b) => (at(a).right > at(b).right ? a : b))] : line.filter((el) => !el.matches('.more > .btn'))
         columns.set(column, [...(columns.get(column) ?? []), ...own])
         continue
@@ -123,7 +123,7 @@ export function uneven(): string[] {
       const edge = place.closest('.entries') ? 0.5 * rem + 1 : 1
       const squares = line.every(icon) && rects.every((rect) => near(rect.width, 2.75 * rem))
       // What belongs to one row of a list is as wide below a long name as beside a short one.
-      if (line.every((el) => el.closest('.does')) ? !near(after, 0) || before < -1 : line[0]!.closest('.older') ? !near(before, after) : squares ? after > edge || before < -1 : before > edge || after > edge || !near(before, after))
+      if (line.every((el) => el.closest('.acts-more')) ? !near(after, 0) || before < -1 : line[0]!.closest('.older') ? !near(before, after) : squares ? after > edge || before < -1 : before > edge || after > edge || !near(before, after))
         found.add(`${line.map(name).join(', ')} alone on the line, ${Math.round(before)} px from the left and ${Math.round(after)} px from the right`)
     }
   }
