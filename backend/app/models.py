@@ -637,24 +637,17 @@ class LauncherAgent(Base):
     folder: Mapped[str | None]
     folder_ref: Mapped[str | None]
     waits_for: Mapped[str | None]
+    # Closed, for its user went on with another conversation in the same terminal.
+    cleared: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     # By the hub's clock: since when it is told like this, and `agents.wait_seq` of then.
     told_at: Mapped[datetime]
     wait_seq: Mapped[int] = mapped_column(BigInteger)
+    # Its first tool call after that, of one that is told as not open.
+    called_at: Mapped[datetime | None]
     # It was cut off, and its user has neither got it back nor said that it may stay away.
     missed: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     # When a missed one waited for messages or called again.
     back_at: Mapped[datetime | None]
-
-
-class AgentCall(Base):
-    """The newest tool call of an agent whose conversation no launcher of its user sees open: the CLI's own id of that call. It
-    stands in that conversation alone, so a launcher finds by it where the agent goes on."""
-
-    __tablename__ = "agent_calls"
-
-    agent_id: Mapped[UUID] = mapped_column(ForeignKey("agents.id"), primary_key=True)
-    call: Mapped[str]
-    called_at: Mapped[datetime]
 
 
 class LaunchRun(Uuid7Mixin, Base):
@@ -983,7 +976,7 @@ class WaitTask(Uuid7Mixin, CreatedMixin, Base):
     # Of the key it was opened with. Another epoch on the agent: the task is gone.
     key_epoch: Mapped[int]
     status: Mapped[str] = mapped_column(default=TaskStatus.WORKING)
-    # Why it ended: messages, replaced, cancelled, expired.
+    # Why it ended: messages, replaced, cancelled, expired; left: told as still working (services/waits.py).
     reason: Mapped[str | None]
     # What it completed with.
     inbox_nos: Mapped[list[int] | None]

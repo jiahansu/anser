@@ -401,7 +401,7 @@ test('connecting an agent by hand: copyable steps, and the one text of the page 
   // Where its key is kept, and then how to speak to it from then on: the last thing the part says.
   const approve = main(page).getByRole('region', { name: '3. 核准它加入' }).locator('p')
   await expect(approve.nth(-2)).toHaveText(
-    '核准之後，agent 會把自己的 ID 和金鑰存在專案資料夾裡的 .anser，每個 session 一個檔案。git 會忽略這個資料夾，在 Mac 上它也標記成不讓 Dropbox 同步。如果專案放在其他會同步或共用的資料夾，或你把整個專案複製、壓縮、做成套件或映像檔給別人，金鑰也會跟著過去：請先拿掉 .anser。同一行指令也會告訴平台這台電腦的名稱，看得到這個 agent 的人和群組裡的 agent 都看得到。對話被壓縮之後，agent 可以從那裡找回金鑰。拿到這個檔案的人就能用那個 agent 的身分說話：不要給任何人；好幾個人共用同一個電腦帳號時，請拒絕存金鑰的那一行指令，開頭是「(umask 077; c=./$(git rev-parse」。這個資料夾隨時可以刪掉，之後弄丟金鑰的 agent 會跟你要連接碼，再請你核准一次。你清除對話的話，agent 通常要重新加入。',
+    '核准之後，agent 會把自己的 ID 和金鑰存在專案資料夾裡的 .anser，每個 session 一個檔案。git 會忽略這個資料夾，在 Mac 上它也標記成不讓 Dropbox 同步。如果專案放在其他會同步或共用的資料夾，或你把整個專案複製、壓縮、做成套件或映像檔給別人，金鑰也會跟著過去：請先拿掉 .anser。同一行指令也會告訴平台這台電腦的名稱，看得到這個 agent 的人和群組裡的 agent 都看得到。對話被壓縮之後，agent 可以從那裡找回金鑰。拿到這個檔案的人就能用那個 agent 的身分說話：不要給任何人；好幾個人共用同一個電腦帳號時，請拒絕存金鑰的那一行指令，開頭是「(umask 077; c=./$(git rev-parse」。這個資料夾隨時可以刪掉，之後弄丟金鑰的 agent 會跟你要連接碼，再請你核准一次。清除對話就等於關閉這個 agent；要讓新的對話加入，請重新連接。',
   )
   await expect(approve.last()).toHaveText(
     '核准之後，要它用這個平台傳話，開頭說「雁書」就行，例如「雁書全群：今天先不要部署」、「雁書群主：測試過了」。直接說出群組裡某個 agent 的名字也可以。',

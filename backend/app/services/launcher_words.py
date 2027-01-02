@@ -22,12 +22,10 @@ ERRORS = (
 # Why no new one can be opened with a CLI that is there.
 NEW_WHY = ("skips_permissions", "not_supported", "no_hub", "off")
 MAX_AGENTS = 500
-# Calls that a launcher looks for at one time.
-FIND_AT_ONCE = 20
 _MAX_LABEL = 100
 _ID = re.compile(r"[0-9A-Za-z._-]{1,60}")
 _WORD = re.compile(r"[a-z0-9._\[\]-]{1,60}")
-_SHA256 = re.compile(r"[0-9a-f]{64}")
+_TAG = re.compile(r"[0-9a-f]{64}")
 _VERSION = re.compile(r"[0-9A-Za-z][0-9A-Za-z._+ -]{0,39}")
 
 
@@ -218,6 +216,11 @@ class AgentSaid(_Said):
     folder: Label = None
     folder_id: Annotated[str | None, BeforeValidator(_id)] = None
     waits_for: WaitsFor = None
+    # It saw another conversation go on in the same process; `tag`: of the one that ended by it. With `closed` alone.
+    cleared: Annotated[bool, BeforeValidator(lambda value: value is True)] = False
+    tag: Annotated[
+        str | None, BeforeValidator(lambda value: value if isinstance(value, str) and _TAG.fullmatch(value) else None)
+    ] = None
 
 
 class RunSaid(_Said):
@@ -229,18 +232,6 @@ class RunSaid(_Said):
     waits_for: WaitsFor = None
 
 
-class Found(_Said):
-    """The conversation in which an agent's call stands: SHA-256 of `claude-code:<session id>`, as the hub keeps it."""
-
-    agent_id: str
-    call: Annotated[
-        str | None, BeforeValidator(lambda value: value if isinstance(value, str) and len(value) <= 100 else None)
-    ] = None
-    session: Annotated[
-        str | None, BeforeValidator(lambda value: value if isinstance(value, str) and _SHA256.fullmatch(value) else None)
-    ] = None
-
-
 class State(Told):
     """`POST report`: all of it, as it is now."""
 
@@ -250,10 +241,8 @@ class State(Told):
     system: System = System()
     agents: Annotated[list[AgentSaid], _about("agent_id", ids.AGENT_ID, MAX_AGENTS)] = []
     runs: Annotated[list[RunSaid], _about("run", ids.RUN_ID, MAX_AGENTS)] = []
-    found: Annotated[list[Found], _about("agent_id", ids.AGENT_ID, FIND_AT_ONCE)] = []
 
 
 class Poll(_Said):
     protocol: int
     list: Annotated[str | None, Field(max_length=100)] = None
-    find: Annotated[str | None, Field(max_length=100)] = None

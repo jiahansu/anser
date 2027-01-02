@@ -48,8 +48,8 @@ class Session:
     state: str = "open"
     waits_for: str | None = None
     since: str = field(default_factory=lambda: clock.now().isoformat())
-    # The tool calls that stand in it.
-    calls: set[str] = field(default_factory=set)
+    # Another one goes on where it was.
+    cleared: bool = False
 
 
 class FakeLauncher:
@@ -64,8 +64,6 @@ class FakeLauncher:
         self.folders = [{"id": "f-site", "label": "works/site"}, {"id": "f-docs", "label": "works/docs"}]
         self.settings: dict[str, Any] = {"resume": "seen", "new": "folders", "remote_control": True}
         self.runs: dict[str, dict[str, Any]] = {}
-        self.find: list[dict[str, str]] = []
-        self.find_mark: str | None = None
 
     async def call(self, method: str, path: str, body: object = None, *, key: str | None = None) -> httpx2.Response:
         headers = {"Authorization": f"Bearer {key or self.key}"}
@@ -104,6 +102,11 @@ class FakeLauncher:
             if one.state == "open":
                 one.state, one.since = "cut", (clock.now() - timedelta(minutes=minutes)).isoformat()
 
+    def clear(self, session: Session) -> Session:
+        """`/clear` in its terminal: another conversation there, and nobody knows of it."""
+        session.state, session.cleared, session.since = "closed", True, clock.now().isoformat()
+        return self.has(f"{session.id}-cleared", folder=session.folder)
+
     def tag(self, session: Session) -> str:
         """As the launcher makes it, from nothing but its key and what it finds on its computer."""
         return ids.launcher_tag(
@@ -130,6 +133,7 @@ class FakeLauncher:
                     "folder_id": "f-" + one.folder.split("/")[-1][:20],
                     "waits_for": one.waits_for,
                 }
+                | ({"cleared": True, "tag": self.tag(one)} if one.cleared and one.state == "closed" else {})
                 for agent, one in agents
                 if agent
             ],
@@ -139,26 +143,8 @@ class FakeLauncher:
     async def report(self, **other: Any) -> None:
         assert await self.ok("POST", "report", self.state() | other) == {}
 
-    async def looks(self) -> None:
-        """For what it was asked to find, in the conversations that are open there."""
-        await self.poll()
-        found = [
-            wanted | {"session": hashlib.sha256(f"{one.cli}:{one.id}".encode()).hexdigest()}
-            for wanted in self.find
-            for one in self.sessions
-            if one.state == "open" and wanted["call"] in one.calls
-        ]
-        if found:
-            await self.report(found=found)
-            await self.poll()
-            await self.report()
-            await self.poll()
-
     async def poll(self) -> list[dict[str, Any]]:
-        answer = await self.ok("POST", "poll", {"protocol": 1, "list": self.mark, "find": self.find_mark})
-        if "find" in answer:
-            assert answer["find"]["mark"] != self.find_mark
-            self.find_mark, self.find = answer["find"]["mark"], answer["find"]["calls"]
+        answer = await self.ok("POST", "poll", {"protocol": 1, "list": self.mark})
         if "list" in answer:
             self.mark = answer["list"]["mark"]
             self.listed = {one["tag"]: one["agent_id"] for one in answer["list"]["agents"]}

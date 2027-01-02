@@ -103,8 +103,6 @@ export class Agent {
     /** Highest inbox number this agent has read; passed as `last_seen` to confirm. */
     this.seen = 0;
     this.inbox = [];
-    /** What its conversation holds: the id of each tool call (Claude Code). */
-    this.calls = new Set();
     this.aborts = new Set();
     this.closed = 0;
   }
@@ -120,7 +118,6 @@ export class Agent {
       "mcp-protocol-version": profile.version,
     };
     const meta = { ...profile.meta(this.session) };
-    if (meta["claudecode/toolUseId"]) this.calls.add(meta["claudecode/toolUseId"]);
     if (profile.version === MODERN) {
       headers["mcp-method"] = method;
       const named = params.name ?? params.taskId;

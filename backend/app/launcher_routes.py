@@ -19,7 +19,6 @@ from starlette.requests import ClientDisconnect
 
 from app.db import is_unavailable, unavailable
 from app.errors import Code, DomainError
-from app.events import wake_agents
 from app.models import LauncherStatus, User
 from app.runtime import Runtime
 from app.services import invite_runs, invites, launchers, launches, people
@@ -134,20 +133,13 @@ def build(runtime: Runtime) -> APIRouter:
     async def report(request: Request) -> dict[str, Any]:
         state = await _said(request, State)
         async with db.transaction() as session:
+            await launchers.end_waits_of_cleared(session, _key(request), state)
             launcher = await launchers.calling(session, _key(request))
             await launchers.called(session, launcher)
             await launches.report(session, launcher, state)
             waiting = await invite_runs.due(session, launcher.id)
         for request_id in waiting:
             await invites.follow(db, request_id)
-        moved = False
-        for one in state.found:
-            async with db.transaction() as session:
-                moved |= await launchers.found(session, launcher, one)
-        if moved:
-            # The list is another one.
-            async with db.transaction() as session:
-                await wake_agents(session, [launcher.id])
         return {}
 
     @router.post("/poll")
@@ -171,12 +163,9 @@ def build(runtime: Runtime) -> APIRouter:
                     launcher = await launchers.again(session, launcher_id)
                     given = await launches.give(session, launcher)
                     listed = await launchers.listing(session, launcher)
-                    wanted = await launchers.searched(session, launcher)
                 answer: dict[str, Any] = {"commands": given.commands}
                 if listed.mark != said.list:
                     answer["list"] = {"mark": listed.mark, "agents": listed.agents}
-                if wanted.mark != said.find:
-                    answer["find"] = {"mark": wanted.mark, "calls": wanted.calls}
                 left = until - loop.time()
                 if given.commands or len(answer) > 1 or left <= 0:
                     return answer

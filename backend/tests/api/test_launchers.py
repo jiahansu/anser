@@ -2,7 +2,6 @@
 press and the queue, new ones, closing, and the end of its key."""
 
 import asyncio
-import hashlib
 import json
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
@@ -169,112 +168,6 @@ async def test_it_is_told_of_its_users_agents_by_a_tag_alone(desk: Desk, browser
     second = launcher(computer="laptop")
     await let_in(world, desk.page, desk.user, second)
     assert set(second.listed.values()) == set(one.listed.values()) and not set(second.listed) & set(one.listed)
-
-
-async def _calls(world: World, agent: TestAgent, number: int) -> str:
-    """A tool call, with the id that Claude Code gives it."""
-    call = f"toolu_{number:012}"
-    await world.do(calls.begin, Credentials(agent_key=agent.key, call=call, brand="claude-code"))
-    return call
-
-
-async def test_a_conversation_is_found_by_the_call_that_stands_in_it(desk: Desk, fake_clock: FakeClock) -> None:
-    """After `/clear` the agent goes on in one that the hub does not know, and nobody has to ask it."""
-    world, one, api = desk.world, desk.launcher, desk.agents[0]
-
-    async def state() -> str:
-        return {e["agent"]["name"]: e["state"] for e in (await desk.computer())["agents"]}["api"]
-
-    was = one.sessions[0]
-    was.state = "closed"
-    await one.report()
-    # A call from before it was seen open is nothing to look for later.
-    await _calls(world, api, 9)
-    was.state = "open"
-    await one.report()
-    was.calls.add(await _calls(world, api, 1))
-    await one.poll()
-    assert one.find == []
-    was.state = "closed"
-    await one.report()
-    await one.poll()
-    # It has said nothing since: there is nothing to look for.
-    assert one.find == [] and await state() == "closed"
-    now = one.has("s-cleared", folder="works/api")
-    private = one.has("s-private", folder="works/api")
-    fake_clock.advance(seconds=1)
-    first = await _calls(world, api, 2)
-    await one.poll()
-    assert one.find == [{"agent_id": api.public_id, "call": first}]
-    # An answer that was lost comes again; one that came does not.
-    one.find, one.find_mark = [], None
-    await one.poll()
-    assert [wanted["call"] for wanted in one.find] == [first]
-    assert await one.ok("POST", "poll", {"protocol": 1, "list": one.mark, "find": one.find_mark}) == {"commands": []}
-    fake_clock.advance(seconds=1)
-    now.calls |= {first, await _calls(world, api, 3)}
-    await one.looks()
-    assert one.listed[one.tag(now)] == api.public_id and one.tag(private) not in one.listed
-    assert await state() == "open" and one.find == []
-    # The key was replaced by nobody, and its next call is one like any other.
-    await _calls(world, api, 4)
-    await one.poll()
-    assert one.find == []
-
-
-async def test_what_is_found_counts_for_the_newest_call_of_ones_own_agent(
-    desk: Desk, launcher: NewLauncher, browser: OpenBrowser, fake_clock: FakeClock
-) -> None:
-    world, one, (api, docs, web) = desk.world, desk.launcher, desk.agents
-    strange = launcher(computer="laptop")
-    bob = await world.user("bob")
-    await let_in(world, await browser(bob), bob, strange)
-    for session in one.sessions:
-        session.state = "closed"
-    await one.report()
-    old = await _calls(world, api, 1)
-    fake_clock.advance(seconds=1)
-    call = await _calls(world, api, 2)
-    other = one.has("s-other")
-    session = hashlib.sha256(b"claude-code:s-other").hexdigest()
-    found = {"agent_id": api.public_id, "call": call, "session": session}
-    await strange.report(found=[found])
-    await strange.poll()
-    assert strange.find == []
-    for wrong in ({"call": old}, {"agent_id": "a-nobody1"}, {"agent_id": docs.public_id}):
-        await one.report(found=[found | wrong])
-    await one.report(found=[found | {"session": "s-other"}, {"agent_id": api.public_id}])
-    # Another agent is in that conversation: it stays where it was.
-    await one.report(found=[found | {"session": hashlib.sha256(b"claude-code:s-web").hexdigest()}])
-    await one.poll()
-    assert one.tag(other) not in one.listed and one.listed[one.tag(one.sessions[2])] == web.public_id
-    await one.report(found=[found])
-    await one.poll()
-    assert one.listed[one.tag(other)] == api.public_id
-
-
-async def test_an_agent_that_the_hub_knew_in_no_conversation_is_found(desk: Desk, fake_clock: FakeClock) -> None:
-    """It joined without its session id. Only while a launcher is there to look; one that is open on another computer is not
-    looked for, nor is one that is removed."""
-    world, one, api = desk.world, desk.launcher, desk.agents[0]
-    new = await world.agent(desk.user, desk.group, name="new")
-    here = one.has("s-new", folder="works/new")
-    fake_clock.advance(minutes=3, seconds=1)
-    here.calls.add(await _calls(world, new, 1))
-    await one.report()
-    await one.poll()
-    assert one.find == []
-    here.calls.add(await _calls(world, new, 2))
-    await one.looks()
-    assert one.listed[one.tag(here)] == new.public_id
-    one.sessions[0].state = "closed"
-    await one.report()
-    await _calls(world, api, 3)
-    await one.poll()
-    assert [wanted["agent_id"] for wanted in one.find] == [api.public_id]
-    await desk.page.post(f"/agents/{api.public_id}/remove")
-    await one.poll()
-    assert one.find == [] and one.find_mark is None
 
 
 async def test_what_it_tells_is_shown_to_its_user(desk: Desk) -> None:
@@ -666,7 +559,7 @@ async def test_closing_what_was_opened_and_nothing_else(desk: Desk, browser: Ope
 
 
 async def test_what_has_ended_may_be_open_after_all(desk: Desk) -> None:
-    """After `/clear` the agent goes on in a new conversation; or a terminal was slow."""
+    """Its terminal was slow."""
     one = desk.launcher
     await desk.restore(desk.agents[0], desk.agents[1])
     first, second = await one.poll()
@@ -766,34 +659,6 @@ async def test_a_held_poll_ends_with_a_press_and_a_newer_one_ends_it(
         assert command["agent_id"] == desk.agents[0].public_id
         assert (await stream.hint())[0] in ("launcher", "todo")
     await desk.launcher.http.aclose()
-
-
-async def test_a_held_poll_ends_when_one_calls_that_is_to_be_found(
-    world: World, live_app: FastAPI, sessions: Callable[..., Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Nothing changes on that computer then, so its launcher reports nothing by itself."""
-    user = await world.user()
-    desk = await Desk(world, user, await sessions(live_app, user), FakeLauncher(live_app)).fill()
-    one, api = desk.launcher, desk.agents[0]
-    one.sessions[0].state = "closed"
-    await one.report()
-    await one.poll()
-    monkeypatch.setattr(launcher_routes, "HOLD_SECONDS", 30.0)
-    monkeypatch.setattr(launcher_routes, "_LOOK_SELDOM", 30.0)
-    held = asyncio.create_task(one.poll())
-    await asyncio.sleep(0.3)
-    assert not held.done()
-    call = await _calls(world, api, 1)
-    await asyncio.wait_for(held, 5)
-    assert one.find == [{"agent_id": api.public_id, "call": call}]
-    # Asked once; the next call is another one to look for.
-    held = asyncio.create_task(one.poll())
-    await asyncio.sleep(0.3)
-    assert not held.done()
-    newer = await _calls(world, api, 2)
-    await asyncio.wait_for(held, 5)
-    assert [wanted["call"] for wanted in one.find] == [newer]
-    await one.http.aclose()
 
 
 async def test_a_group_that_is_gone_gets_nobody(desk: Desk) -> None:
@@ -911,10 +776,10 @@ async def test_what_another_computer_has_open_is_not_opened(
 
 
 async def test_who_called_since_is_not_opened(desk: Desk, fake_clock: FakeClock) -> None:
-    """It goes on in a conversation that its launcher has not found yet. What is held from before is no call since."""
+    """It is at work where its launcher does not see it. What is held from before is no call since."""
     world, (api, docs, _) = desk.world, desk.agents
     fake_clock.advance(seconds=5)
-    await _calls(world, docs, 1)
+    await world.do(calls.begin, docs.creds)
     async with world.db.transaction() as session:
         await presence.touch(session, await session.get_one(Agent, api.id), listen_seconds=20)
     await desk.restore(api, docs)

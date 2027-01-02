@@ -11,11 +11,10 @@ from typing import Any
 import httpx2
 import pytest
 from sqlalchemy import select, update
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.mcp_server import texts
 from app.models import Agent, Group, User
-from app.services import groups, joins, key_file, launchers, members, messages, sharing, standing, waits, whereabouts
+from app.services import groups, joins, key_file, members, messages, sharing, standing, waits, whereabouts
 from app.settings import Settings
 from app.texts import TRIGGER_WORDS
 from tests.mcp import clients
@@ -44,7 +43,7 @@ CALLS: dict[str, dict[str, Any]] = {
 async def test_claude_code_says_in_which_conversation_it_is(
     url: str, http: httpx2.AsyncClient, agent: TestAgent, peer: TestAgent
 ) -> None:
-    """Cleared, it calls with the key alone: a launcher would look for it in the conversation before."""
+    """It calls with the key alone, in a conversation that the hub may not know: a launcher would look for another one."""
     cli = clients.claude(url, http)
     alone = await cli.call("whoami", agent_key=agent.key)
     assert alone["next"].startswith(texts.WHOAMI_SESSION) and alone["next"].endswith(texts.WHOAMI)
@@ -52,38 +51,6 @@ async def test_claude_code_says_in_which_conversation_it_is(
     assert texts.WHOAMI_SESSION not in both["next"] and both["next"].endswith(texts.WHOAMI)
     # Others send it by themselves.
     assert texts.WHOAMI_SESSION not in (await clients.codex(url, http, "s").call("whoami", agent_key=peer.key))["next"]
-
-
-async def test_a_call_of_claude_code_is_noted_by_its_id(
-    world: World, url: str, http: httpx2.AsyncClient, agent: TestAgent, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Of every tool, also of a wait that runs as a task, and with nothing said of it. What becomes of it:
-    `tests/api/test_launchers.py`."""
-    noted: list[str] = []
-
-    async def note(_: AsyncSession, of: Agent, call: str) -> None:
-        assert of.id == agent.id
-        noted.append(call)
-
-    monkeypatch.setattr(launchers, "note_call", note)
-    key = {"agent_key": agent.key}
-    for number, tool in enumerate(("whoami", "check_messages", "list_groups", "wait_for_messages")):
-        cli = clients.claude(url, http)
-        cli.meta = {"claudecode/toolUseId": f"toolu_01{number}aBcDeFg"}
-        await cli.result("tools/call", {"name": tool, "arguments": key})
-    assert noted == [f"toolu_01{number}aBcDeFg" for number in range(4)]
-    for meta in (
-        {},
-        {"claudecode/toolUseId": "toolu_../../x"},
-        {"claudecode/toolUseId": "toolu_" + "a" * 65},
-        {"claudecode/toolUseId": 7},
-    ):
-        cli.meta = meta
-        await cli.call("check_messages", **key)
-    other = clients.codex(url, http, "s")
-    other.meta |= {"claudecode/toolUseId": "toolu_019aBcDeFg"}
-    await other.call("check_messages", **key)
-    assert len(noted) == 4
 
 
 async def test_a_session_id_alone_is_no_credential(

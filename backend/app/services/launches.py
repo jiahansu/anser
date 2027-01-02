@@ -29,7 +29,7 @@ from app.models import (
     RunState,
     User,
 )
-from app.services import access, checks, invite_facts, joins, launchers, limits, oplog, people, presence, waits
+from app.services import access, checks, invite_facts, joins, launchers, limits, oplog, people, presence
 from app.services.access import Person
 from app.services.launcher_words import Cli, RunSaid, State, Told
 from app.services.launchers import OPENING
@@ -352,7 +352,6 @@ async def give(session: AsyncSession, launcher: Launcher) -> Given:
         run.state, run.sent_at, run.given_at, run.heard_at = RunState.SENT, now, now, None
         if run.agent_id:
             run.wait_seq = await session.scalar(select(Agent.wait_seq).where(Agent.id == run.agent_id))
-            await waits.nobody_polls(session, run.agent_id)
         commands.append(await _command(session, launcher, run))
         under_way += 1
     await session.flush()
@@ -388,8 +387,9 @@ async def _hindered(session: AsyncSession, launcher: Launcher, run: LaunchRun) -
     since, elsewhere = (
         await session.execute(signs.where(LauncherAgent.launcher_id == launcher.id, LauncherAgent.agent_id == agent.id))
     ).one()
-    # Long ago it may have ended unseen: the launcher looks as well.
-    if row.state == "open" or elsewhere or (since and not presence.is_offline(agent)):
+    # Long ago it may have ended unseen: the launcher looks as well. Of one that was cleared it knows: who uses its key now is
+    # another conversation.
+    if row.state == "open" or elsewhere or (since and not row.cleared and not presence.is_offline(agent)):
         return "ALREADY_OPEN"
     return launchers.told(launcher).barred(agent.brand)
 
@@ -481,7 +481,7 @@ async def _settle(session: AsyncSession, runs: Sequence[LaunchRun]) -> bool:
 
 
 def _is_back() -> Any:
-    return launchers.waited_since(LaunchRun.wait_seq, LaunchRun.sent_at)
+    return launchers.run_waited()
 
 
 # --- one that two agents asked for ---

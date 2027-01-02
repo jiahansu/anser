@@ -8,29 +8,28 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, and_, delete, exists, func, literal, or_, select, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import ColumnElement, Select, and_, delete, exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app import clock, ids
-from app.db import advisory_lock
+from app.db import advisory_lock, lock_agents
 from app.errors import Code, DomainError
-from app.events import HintType, send_hint, wake_agents
+from app.events import HintType, send_hint
 from app.models import (
     Agent,
-    AgentCall,
     AgentKind,
     Launcher,
     LauncherAgent,
     LauncherStatus,
+    LaunchRun,
     RunState,
     User,
     WaitTask,
 )
-from app.services import access, checks, connect_codes, identity, joins, limits, oplog, whereabouts
+from app.services import access, checks, connect_codes, identity, joins, limits, oplog, waits, whereabouts
 from app.services.access import Person
-from app.services.launcher_words import CLIS, FIND_AT_ONCE, MAX_AGENTS, AgentSaid, Found, Hello, State, Told
+from app.services.launcher_words import CLIS, MAX_AGENTS, AgentSaid, Hello, State, Told
 from app.services.oplog import Action
 from app.settings import get_settings
 
@@ -61,14 +60,6 @@ class Listed:
 
     mark: str
     agents: list[dict[str, str]]
-
-
-@dataclass(frozen=True, slots=True)
-class Wanted:
-    """The calls that it is to look for, with a mark as above. None: no mark."""
-
-    mark: str | None
-    calls: list[dict[str, str]]
 
 
 # --- letting it in ---
@@ -311,6 +302,29 @@ def _openable() -> ColumnElement[bool]:
 # --- what it tells ---
 
 
+async def end_waits_of_cleared(session: AsyncSession, key: str | None, said: State) -> None:
+    """Who was closed by `/clear` since the last report: what waited in that terminal waits for nobody any more, once for each
+    time. Before `calling`, which refuses a key that is none: agents are locked before launchers."""
+    cleared = {one.agent_id: one for one in said.agents if one.cleared and one.state == "closed"}
+    launcher = await session.scalar(select(Launcher).where(Launcher.key_hash == hash_of(key))) if cleared else None
+    if launcher is None:
+        return
+    own = await access.own_agents(session, Person(launcher.user_id), [*cleared])
+
+    async def new() -> list[UUID]:
+        rows = {row.agent_id: row for row in await session.scalars(known.execution_options(populate_existing=True))}
+        return [one.id for one in own if _is_cleared_anew(launcher, one, rows.get(one.id), cleared[one.public_id])]
+
+    known = select(LauncherAgent).where(
+        LauncherAgent.launcher_id == launcher.id, LauncherAgent.agent_id.in_([one.id for one in own])
+    )
+    if ids_now := await new():
+        await lock_agents(session, ids_now)
+        # Another report may have been faster, or the agent goes on elsewhere by now.
+        for agent_id in await new():
+            await waits.leave(session, await session.get_one(Agent, agent_id))
+
+
 async def called(session: AsyncSession, launcher: Launcher) -> None:
     """Locked. It is there."""
     now = clock.now()
@@ -353,27 +367,31 @@ async def take(session: AsyncSession, launcher: Launcher, said: State) -> bool:
         for row in await session.scalars(select(LauncherAgent).where(LauncherAgent.launcher_id == launcher.id).with_for_update())
     }
     named = set()
-    seen: list[UUID] = []
     for one in said.agents:
         agent = agents.get(one.agent_id)
         if agent is None or agent.removed_at is not None or agent.id in named:
             continue
         named.add(agent.id)
-        if _agent_is_now(session, launcher, agent, rows.get(agent.id), one):
-            changed = True
-            if one.state == "open":
-                seen.append(agent.id)
+        changed |= _agent_is_now(session, launcher, agent, rows.get(agent.id), one)
     if gone := rows.keys() - named:
         await session.execute(
             delete(LauncherAgent).where(LauncherAgent.launcher_id == launcher.id, LauncherAgent.agent_id.in_(gone))
         )
         changed = True
-    if seen:
-        # Nobody looks for their calls of before, also once they have ended.
-        await session.execute(delete(AgentCall).where(AgentCall.agent_id.in_(seen)))
     launcher.last_call_at = now
     await session.flush()
     return changed
+
+
+def _is_cleared(launcher: Launcher, agent: Agent, said: AgentSaid) -> bool:
+    """By the conversation that the agent has now: it may have gone on in another one before the launcher had the new list."""
+    if not said.cleared or said.state != "closed" or agent.session_hash is None:
+        return False
+    return said.tag in (None, ids.launcher_tag(launcher.key_hash, agent.session_hash))
+
+
+def _is_cleared_anew(launcher: Launcher, agent: Agent, row: LauncherAgent | None, said: AgentSaid) -> bool:
+    return _is_cleared(launcher, agent, said) and not (row and row.cleared and row.since == said.since)
 
 
 def _agent_is_now(session: AsyncSession, launcher: Launcher, agent: Agent, row: LauncherAgent | None, said: AgentSaid) -> bool:
@@ -383,14 +401,16 @@ def _agent_is_now(session: AsyncSession, launcher: Launcher, agent: Agent, row: 
         "folder": said.folder,
         "folder_ref": said.folder_id,
         "waits_for": said.waits_for,
+        "cleared": _is_cleared(launcher, agent, said),
     }
     if row is None:
         row = LauncherAgent(launcher_id=launcher.id, agent_id=agent.id, state="", missed=False)
         session.add(row)
     elif all(getattr(row, name) == value for name, value in facts.items()) and row.state == said.state:
         return False
-    # Cut off once more, and nobody told that it was open in between.
-    anew = row.state != said.state or (said.state in CUT and row.since != said.since)
+    # Cut off or cleared once more, and nobody told that it was open in between.
+    again = said.state in CUT and row.since != said.since
+    anew = row.state != said.state or again or _is_cleared_anew(launcher, agent, row, said)
     for name, value in facts.items():
         setattr(row, name, value)
     if anew and said.state == "open" and row.state in CUT:
@@ -403,92 +423,36 @@ def _agent_is_now(session: AsyncSession, launcher: Launcher, agent: Agent, row: 
     return True
 
 
-# --- who goes on in another conversation ---
-
-
-# Claude Code alone: the others name their conversation with every call (`identity.session_from_meta`), and it never changes.
-_FOUND_BY_CALL = "claude-code"
+# --- who is back ---
 
 
 def _there() -> ColumnElement[bool]:
     return and_(Launcher.status == LauncherStatus.ACTIVE, Launcher.last_call_at > clock.now() - AWAY)
 
 
-def _seen_open(agent_id: ColumnElement[UUID]) -> ColumnElement[bool]:
-    """A launcher sees the conversation that the hub knows."""
-    rows = exists().where(LauncherAgent.agent_id == agent_id, LauncherAgent.state == "open")
-    return rows.where(Launcher.id == LauncherAgent.launcher_id, _there())
+async def note_call(session: AsyncSession, agent: Agent) -> None:
+    """A tool call: it is there, whatever its launcher says. `agents.last_seen_at` moves with a held call of before, too. Nothing
+    may be locked after this."""
+    row = update(LauncherAgent).where(LauncherAgent.agent_id == agent.id, LauncherAgent.state != "open")
+    first = or_(LauncherAgent.called_at.is_(None), LauncherAgent.called_at <= LauncherAgent.told_at)
+    await session.execute(row.where(first).values(called_at=clock.now()).execution_options(synchronize_session=False))
 
 
-async def note_call(session: AsyncSession, agent: Agent, call: str) -> None:
-    """It calls, and no launcher sees its conversation open: cleared, or the hub never knew which one it is. Noted only while
-    there is somebody to look for it, who is told at once: nothing else may happen on that computer."""
-    if agent.brand != _FOUND_BY_CALL or agent.approved_at is None:
-        return
-    looks = select(Launcher.id).where(Launcher.user_id == agent.user_id, _there(), ~_seen_open(literal(agent.id)))
-    if not (there := (await session.scalars(looks)).all()):
-        return
-    new = insert(AgentCall).values(agent_id=agent.id, call=call, called_at=clock.now())
-    await session.execute(
-        new.on_conflict_do_update(
-            index_elements=[AgentCall.agent_id], set_={"call": new.excluded.call, "called_at": new.excluded.called_at}
-        )
-    )
-    await wake_agents(session, there)
-
-
-async def searched(session: AsyncSession, launcher: Launcher) -> Wanted:
-    """Whose conversation it is to look for, by the newest call of each."""
-    query = (
-        select(Agent.public_id, AgentCall.call)
-        .join(AgentCall, AgentCall.agent_id == Agent.id)
-        .where(Agent.user_id == launcher.user_id, Agent.brand == _FOUND_BY_CALL, _openable(), ~_seen_open(Agent.id))
-        .order_by(AgentCall.called_at.desc(), Agent.id)
-        .limit(FIND_AT_ONCE)
-    )
-    calls = sorted((agent_id, call) for agent_id, call in await session.execute(query))
-    return Wanted(_mark(calls) if calls else None, [{"agent_id": agent_id, "call": call} for agent_id, call in calls])
-
-
-async def found(session: AsyncSession, launcher: Launcher, said: Found) -> bool:
-    """The agent goes on in that conversation: from now on the hub knows it by that one. For its newest call alone: an older one
-    may stand where it was before. Takes agent locks: in a transaction of its own."""
-    [agent] = await access.own_agents(session, Person(launcher.user_id), [said.agent_id]) or [None]
-    asked = agent and await session.scalar(select(AgentCall.call).where(AgentCall.agent_id == agent.id))
-    if (
-        agent is None
-        or asked is None
-        or said.session is None
-        or asked != said.call
-        or agent.brand != _FOUND_BY_CALL
-        or agent.removed_at is not None
-    ):
-        return False
-    try:
-        await identity.move(session, agent, bytes.fromhex(said.session))
-    except DomainError:
-        # Another agent is in that conversation.
-        return False
-    await session.execute(delete(AgentCall).where(AgentCall.agent_id == agent.id))
-    return True
-
-
-# --- who is back ---
-
-
-def waited_since(seq: ColumnElement[int], since: ColumnElement[Any]) -> ColumnElement[bool]:
-    """Of an agent: it has waited for messages, if only for a moment, and this was no wait from before. The held call of a
-    computer that went off looks alive for minutes: only a newer one counts. A task goes on over an interruption: somebody asked
-    for it since."""
-    asked = exists().where(WaitTask.agent_id == Agent.id, WaitTask.polled_at > since)
-    return or_(Agent.wait_seq > seq, asked.correlate_except(WaitTask))
+def run_waited() -> ColumnElement[bool]:
+    """Of `LaunchRun` and its agent: what it opened has waited for messages, if only for a moment. A task of before is polled by
+    whatever goes on in the terminal of before."""
+    asked = exists().where(WaitTask.agent_id == Agent.id, WaitTask.created_at > LaunchRun.sent_at)
+    return or_(Agent.wait_seq > LaunchRun.wait_seq, asked.correlate_except(WaitTask))
 
 
 def called_since() -> ColumnElement[bool]:
-    """Of `LauncherAgent` and its agent: it waited or called since it is told like this. Of a call from a conversation that no
-    launcher sees: `last_seen_at` moves with a held call of before, too."""
-    calls = exists().where(AgentCall.agent_id == LauncherAgent.agent_id, AgentCall.called_at > LauncherAgent.told_at)
-    return or_(waited_since(LauncherAgent.wait_seq, LauncherAgent.told_at), calls.correlate_except(AgentCall))
+    """Of `LauncherAgent` and its agent: it waited or called since it is told like this, and this was no wait from before. The
+    held call of a computer that went off looks alive for minutes: only a newer one counts. A task goes on over an interruption:
+    somebody asked for it since."""
+    since = LauncherAgent.told_at
+    asked = exists().where(WaitTask.agent_id == Agent.id, WaitTask.polled_at > since, waits.is_its_own())
+    waited = or_(Agent.wait_seq > LauncherAgent.wait_seq, asked.correlate_except(WaitTask))
+    return or_(waited, and_(LauncherAgent.called_at.is_not(None), LauncherAgent.called_at > since))
 
 
 def open_elsewhere() -> ColumnElement[bool]:

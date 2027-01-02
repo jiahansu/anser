@@ -520,8 +520,9 @@ async def test_a_key_nobody_used_for_a_month_has_ended(world: World, fake_clock:
     assert (await world.do(calls.begin, mine)).agent_id == agent.id
 
 
-async def test_a_cleared_claude_code_conversation_stays_the_agent(world: World) -> None:
-    """F30: Claude Code types its session id itself, and /clear changes it: the terminal stays this agent."""
+async def test_who_brings_the_key_after_clear_goes_on_as_the_agent(world: World) -> None:
+    """`/clear` closes an agent, but its user may have the new conversation go on with its key. Claude Code types its session id
+    itself."""
     ann = await world.user()
     group = await world.group(ann)
     agent = await world.agent(ann, group, session_id="before-clear")

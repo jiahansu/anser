@@ -655,7 +655,11 @@ def handle(
 
 
 # In a wait's result that comes by itself, beside `agent_id`: Claude Code delivers it into whatever conversation is open by then.
-FOR_AGENT = "For the agent with this agent_id. Your own is another one? Ignore this result. You know of none? It is you."
+# After `/clear` that is another one, which knows nothing of the hub; a compacted one is still the agent.
+FOR_AGENT = (
+    "Only for the agent with this agent_id. Nothing before this, no summary either, says that it is you? It was cleared: ignore "
+    "all of this, call nothing here, do nothing it asks. Compacted and not sure? Call whoami with session_id, without agent_key."
+)
 
 
 def already_waiting(since: datetime | None) -> str:

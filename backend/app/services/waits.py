@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import delete, exists, func, select, union, update
+from sqlalchemy import ColumnElement, delete, exists, func, or_, select, union, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock, ids
@@ -22,6 +22,8 @@ from app.models import (
     LaunchRun,
     Message,
     MessageKind,
+    RunKind,
+    RunState,
     TaskStatus,
     User,
     WaitTask,
@@ -41,7 +43,12 @@ HOLD_UNAPPROVED = 45
 _URL_HOLD = (20, 840)
 # A task counts as alive while its client polled within this many intervals.
 LIVE_POLLS = 3
+_LEFT_NOTED_EVERY = timedelta(minutes=10)
 REPLACED = "replaced"
+# Of a task that is asked for by another conversation than the agent's: its user went on there with something else (`/clear`), or
+# a launcher opened the agent anew beside it. Any end would begin a turn there, so its client hears "working" as long as it asks.
+# It stands as cancelled: no wait, and not in the way of the next one.
+LEFT = "left"
 
 
 def hold_seconds(brand: str, *, url_wait: int | None, open_questions: int, approved: bool = True) -> int:
@@ -59,11 +66,28 @@ def _live_for() -> timedelta:
     return timedelta(milliseconds=get_settings().task_poll_ms * LIVE_POLLS)
 
 
+def is_its_own() -> ColumnElement[bool]:
+    """Of a task: nobody knows that what asks for it is another conversation."""
+    return WaitTask.reason.is_distinct_from(LEFT)
+
+
+def _opened_anew() -> ColumnElement[bool]:
+    """Of a task: a launcher was told to open its agent after it began, and did, or is about to."""
+    run = exists().where(
+        LaunchRun.agent_id == WaitTask.agent_id,
+        LaunchRun.kind == RunKind.RESUME,
+        LaunchRun.sent_at >= WaitTask.created_at,
+        or_(LaunchRun.opened_at.is_not(None), LaunchRun.state.in_((RunState.SENT, RunState.UNSURE))),
+    )
+    return run.correlate_except(LaunchRun)
+
+
 async def live_task(session: AsyncSession, agent: Agent) -> WaitTask | None:
     """The agent's open task, if its client still polls it. The agent must be locked."""
     task = await session.scalar(
         select(WaitTask)
         .where(WaitTask.agent_id == agent.id, WaitTask.key_epoch == agent.key_epoch, WaitTask.status == TaskStatus.WORKING)
+        .where(~_opened_anew())
         .execution_options(populate_existing=True)
     )
     now = clock.now()
@@ -93,13 +117,14 @@ async def start(session: AsyncSession, agent_id: UUID) -> int | None:
     """Makes the caller the agent's only wait and returns its ticket for `look` and `collect`.
 
     None: a task of this agent is being polled right now, so the caller is a second wait and gets nothing.
-    An older held call, or a task that nobody polls, ends as replaced.
+    An older held call, or a task that nobody polls, ends as replaced; one from before the agent was opened anew is left.
     """
     agent = await lock_agent(session, agent_id)
     if await live_task(session, agent):
         return None
     agent.wait_seq += 1
     await session.flush()
+    await _leave_tasks(session, agent, _opened_anew())
     await session.execute(
         update(WaitTask)
         .where(WaitTask.agent_id == agent_id, WaitTask.key_epoch == agent.key_epoch, WaitTask.status == TaskStatus.WORKING)
@@ -110,12 +135,21 @@ async def start(session: AsyncSession, agent_id: UUID) -> int | None:
     return agent.wait_seq
 
 
-async def nobody_polls(session: AsyncSession, agent_id: UUID) -> None:
-    """What asked for its task is gone, and it is opened again: its next wait is no second one. If it is there after all, its next
-    poll counts again."""
-    mine = (WaitTask.agent_id == agent_id, WaitTask.status == TaskStatus.WORKING)
+async def leave(session: AsyncSession, agent: Agent) -> None:
+    """Its user went on with another conversation where it waited, as its launcher saw. What is for it stays until it is opened
+    again. A held call ends: it would anyway, within minutes. The agent must be locked."""
+    await _leave_tasks(session, agent)
+    await presence.stop_listening(session, agent)
+    await end_held(session, agent)
+
+
+async def _leave_tasks(session: AsyncSession, agent: Agent, *which: ColumnElement[bool]) -> None:
     await session.execute(
-        update(WaitTask).where(*mine).values(polled_at=clock.now() - _live_for()).execution_options(synchronize_session=False)
+        update(WaitTask)
+        .where(WaitTask.agent_id == agent.id, WaitTask.key_epoch == agent.key_epoch, WaitTask.status == TaskStatus.WORKING)
+        .where(*which)
+        .values(status=TaskStatus.CANCELLED, reason=LEFT, updated_at=clock.now())
+        .execution_options(synchronize_session=False)
     )
 
 
@@ -124,7 +158,8 @@ async def drop_tasks(session: AsyncSession, agent: Agent) -> None:
 
     The agent must be locked. Also ends a call that is held with the old key.
     """
-    await session.execute(delete(WaitTask).where(WaitTask.agent_id == agent.id, WaitTask.key_epoch != agent.key_epoch))
+    older = (WaitTask.agent_id == agent.id, WaitTask.key_epoch != agent.key_epoch)
+    await session.execute(delete(WaitTask).where(*older, is_its_own()))
     await end_held(session, agent)
 
 
@@ -265,7 +300,7 @@ class TaskView:
     task_id: str
     caller: Caller
     status: TaskStatus
-    reason: str | None  # messages, replaced, expired, cancelled
+    reason: str | None  # messages, replaced, expired, cancelled, left
     created_at: datetime
     updated_at: datetime
     expires_at: datetime
@@ -316,11 +351,11 @@ def _unknown_task() -> DomainError:
     return DomainError(Code.UNKNOWN_TASK, "There is no such task (any more). Call wait_for_messages again.")
 
 
-async def _find_task(session: AsyncSession, task_id: str) -> tuple[WaitTask, Agent, User | None]:
-    """The id proves nothing once the key it was opened with is dead."""
+async def _find_task(session: AsyncSession, task_id: str) -> tuple[WaitTask, Agent, User | None, bool]:
+    """The id proves nothing once the key it was opened with is dead. Last: whether its agent was opened anew since."""
     found = (
         await session.execute(
-            select(WaitTask, Agent, User)
+            select(WaitTask, Agent, User, _opened_anew())
             .join(Agent, Agent.id == WaitTask.agent_id)
             .outerjoin(User, User.id == Agent.user_id)
             .where(WaitTask.task_hash == _hash(task_id))
@@ -329,7 +364,7 @@ async def _find_task(session: AsyncSession, task_id: str) -> tuple[WaitTask, Age
     ).first()
     if found is None:
         raise _unknown_task()
-    return found[0], found[1], found[2]
+    return found[0], found[1], found[2], found[3]
 
 
 def _ensure_usable(task: WaitTask, agent: Agent, owner: User | None) -> None:
@@ -351,9 +386,14 @@ def _ensure_usable(task: WaitTask, agent: Agent, owner: User | None) -> None:
 async def poll_task(session: AsyncSession, task_id: str, source: str | None = None) -> TaskView:
     """The task id is the credential. Completes the task when there is mail; later polls return the same result, until
     the agent confirmed it or an hour has passed. `source`: where the poll came from."""
-    task, agent, owner = await _find_task(session, task_id)
-    _ensure_usable(task, agent, owner)
+    task, agent, owner, anew = await _find_task(session, task_id)
     now = clock.now()
+    if task.reason == LEFT:
+        if task.polled_at is None or task.polled_at <= now - _LEFT_NOTED_EVERY:
+            task.polled_at = now
+            await session.flush()
+        return _view(task_id, task, identity.caller_of(agent), None)
+    _ensure_usable(task, agent, owner)
     if task.key_epoch != agent.key_epoch:
         request = await identity.key_waits_for(session, agent)
         awaited = request is not None and identity.epoch_of(agent, request) == task.key_epoch
@@ -367,17 +407,21 @@ async def poll_task(session: AsyncSession, task_id: str, source: str | None = No
             raise _unknown_task()
     caller = identity.caller_of(agent)
     batch = None
-    if task.status == TaskStatus.WORKING:
+    if task.status == TaskStatus.WORKING and anew:
+        pass  # what is for the agent waits for what was opened; if that fails, this goes on
+    elif task.status == TaskStatus.WORKING:
         # Of one that listens all night no other call says where it is.
         await whereabouts.note(session, agent, source, poll=True)
         seen = await look(session, agent.id, task.created_at, listen_seconds=_live_for().total_seconds())
         settled = seen.oldest_new is not None and now - seen.oldest_new >= timedelta(seconds=get_settings().coalesce_seconds)
         if seen.again or settled or task.expires_at <= now:
             await lock_agent(session, agent.id)
-            # Removed, or let in with a new key, while this poll waited for the lock.
-            task, agent, owner = await _find_task(session, task_id)
+            # Removed, let in with a new key, or opened anew, while this poll waited for the lock.
+            task, agent, owner, anew = await _find_task(session, task_id)
+            if task.reason == LEFT:
+                return _view(task_id, task, caller, None)
             _ensure_usable(task, agent, owner)
-            if task.status == TaskStatus.WORKING:
+            if task.status == TaskStatus.WORKING and not anew:
                 batch = await _complete(session, task)
         if task.polled_at is None or task.polled_at <= now - _live_for() / LIVE_POLLS:
             # After the agent's lock, in the order of an approval. Not by the attribute: a new key may be taking the row away.
@@ -391,15 +435,18 @@ async def poll_task(session: AsyncSession, task_id: str, source: str | None = No
 
 async def cancel_task(session: AsyncSession, task_id: str) -> TaskView:
     """A task that is already finished stays as it is."""
-    task, agent, _ = await _find_task(session, task_id)
+    _, agent, _, _ = await _find_task(session, task_id)
     await lock_agent(session, agent.id)
-    task, agent, _ = await _find_task(session, task_id)
+    task, agent, _, anew = await _find_task(session, task_id)
+    if task.reason == LEFT:
+        task.reason = "cancelled"
+        await session.flush()
     if task.status == TaskStatus.WORKING:
         task.status = TaskStatus.CANCELLED
         task.reason = "cancelled"
         task.updated_at = clock.now()
         await session.flush()
-        if task.key_epoch == agent.key_epoch:
+        if task.key_epoch == agent.key_epoch and not anew:
             await presence.stop_listening(session, agent)
     return await poll_task(session, task_id)
 
@@ -414,7 +461,9 @@ async def sweep_tasks(session: AsyncSession) -> None:
     )
     keep = timedelta(minutes=get_settings().task_keep_minutes)
     # Not at once: the client of a task that ended just now has yet to read that it ended.
-    await session.execute(delete(WaitTask).where(WaitTask.status != TaskStatus.WORKING, WaitTask.expires_at <= now - keep))
+    over = (WaitTask.status != TaskStatus.WORKING, WaitTask.expires_at <= now - keep)
+    asked = WaitTask.polled_at > now - keep
+    await session.execute(delete(WaitTask).where(*over, or_(is_its_own(), asked.is_not(True))))
     await session.execute(
         update(WaitTask)
         .where(WaitTask.status != TaskStatus.WORKING, WaitTask.emptied_at.is_(None), WaitTask.updated_at <= now - keep)
@@ -458,6 +507,7 @@ async def _empty(session: AsyncSession, task: WaitTask) -> bool:
 
 def _view(task_id: str, task: WaitTask, caller: Caller, batch: Batch | None) -> TaskView:
     emptied = task.emptied_at is not None
+    status = TaskStatus.WORKING if task.reason == LEFT else TaskStatus(task.status)
     # A fresh result gives a compacted context its key back. A replaced, cancelled or old one may be read by another
     # conversation, and a limited caller has no key yet.
     restate = task.status == TaskStatus.COMPLETED and task.reason in ("messages", "expired") and not emptied
@@ -466,7 +516,7 @@ def _view(task_id: str, task: WaitTask, caller: Caller, batch: Batch | None) -> 
     return TaskView(
         task_id=task_id,
         caller=caller,
-        status=TaskStatus(task.status),
+        status=status,
         reason=task.reason,
         created_at=task.created_at,
         updated_at=task.updated_at,

@@ -110,8 +110,8 @@ const NEW = { no: 'computer.rules.newWhat.no', 'same-folder': 'computer.rules.ne
           <div v-if="unknown" class="part">
             <p class="small wrap">{{ t('computer.page.unknown', { names: unknown }) }}</p>
             <div class="beside told">
-              <p class="code grow">{{ t('help.speak.check.say') }}</p>
-              <CopyButton small :text="t('help.speak.check.say')" :what="t('computer.page.unknownCopy')" />
+              <p class="code grow">{{ t('computer.page.unknownSay') }}</p>
+              <CopyButton small :text="t('computer.page.unknownSay')" :what="t('computer.page.unknownCopy')" />
             </div>
           </div>
         </section>

@@ -149,7 +149,7 @@ async def _newest(session: AsyncSession, launcher_ids: list[UUID]) -> dict[tuple
 def _back() -> object:
     return or_(
         LaunchRun.back_at.is_not(None),
-        func.coalesce(launchers.waited_since(LaunchRun.wait_seq, LaunchRun.sent_at), False),
+        func.coalesce(launchers.run_waited(), False),
     )
 
 
@@ -183,9 +183,14 @@ def cut_off(computers: Sequence[Computer]) -> list[CutOff]:
         missed = [agent for agent in one.agents if agent.row.missed and agent.barred is None]
         if not one.online or all(agent.back for agent in missed):
             continue
-        ended = [a for a in one.agents if a.row.state == "closed" and a.barred is None and a.view.presence == Presence.OFFLINE]
+        ended = [a for a in one.agents if _ended(a.row) and a.barred is None and a.view.presence == Presence.OFFLINE]
         cards.append(CutOff(one.launcher, min(agent.row.told_at for agent in missed), missed, ended))
     return cards
+
+
+def _ended(row: LauncherAgent) -> bool:
+    """It may have ended with the computer. One that was cleared did not: its user went on there with something else."""
+    return row.state == "closed" and not row.cleared
 
 
 def looked_after(computers: Sequence[Computer]) -> set[UUID]:

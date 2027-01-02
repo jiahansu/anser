@@ -1490,7 +1490,7 @@ project, one file per session. Git ignores that folder, and on a Mac it is marke
 another synced or shared folder, or you copy, zip or publish the whole of it (a package, a container image), the key goes along: leave .anser out. The same command tells the hub this
 computer’s name, which the agents in the group and everyone who can see this agent can see. After its context was compacted it finds its key there. Whoever has such a file can speak as that agent: give it to nobody, and on a computer account that several people
 share, refuse the command that saves it, which begins with “(umask 077; c=./$(git rev-parse”. You can delete the folder at any time; an agent that then loses its key asks you for your connect
-code and has to be approved once more. If you clear the conversation, the agent usually has to join again."), and how to
+code and has to be approved once more. To clear the conversation closes the agent; to let the new one in, connect it again."), and how to
 speak to it: "Once it is approved, start with “anser” when you want it to pass something on here, for example “anser,
 tell the group not to deploy today” or “anser, tell the lead that the tests passed”. Naming an agent of the group works
 too."
@@ -1856,8 +1856,8 @@ With the to-do open. Expect: 「3 個 agent 沒有回來」 by itself; 「恢復
 line says; once all wait for messages the card goes by itself, and the page says that they are back.
 
 #### 23.3 The page of a computer
-Expect: 「關閉視窗」 gives a `stop`, 「啟動」 a `resume` of the same agent. `/clear`: 「已關閉」, one call from the new conversation, and it is the same agent, open, with
-another tag. A new name stands in the list at once.
+Expect: 「關閉視窗」 gives a `stop`, 「啟動」 a `resume` of the same agent. `/clear`: 「已關閉」, though its window still asks; a
+message to it does not come there; 「啟動」 opens it, its first wait brings that message, and it is 「待命中」. A new name stands in the list at once.
 
 #### 23.4 在電腦上開新的
 From the group's details. Expect: the `start` has the folder, the model and the effort that were chosen; the agent joins with what it was given, without a

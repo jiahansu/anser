@@ -4,7 +4,8 @@
 //   const desk = new Launcher(base, "desk.local")
 //   await desk.pair(code)                    asks to be let in; the answer has the code that its terminal would show
 //   desk.has(agent, "open")                  a conversation on that computer, of a scripted agent
-//   await desk.report()                      tells how all of it is now, and where the calls stand that it was asked to find
+//   await desk.clear(agent)                  its user typed /clear there: another conversation goes on
+//   await desk.report()                      tells how all of it is now
 //   await desk.commands(2)                   what it is told to do, asked for until that many came
 //   await desk.says(run, "open", { … })      how far that is
 //   await desk.up(agent, run)                opened as told: the conversation goes on
@@ -34,10 +35,9 @@ export class Launcher {
     this.computer = computer;
     this.key = `lk_${randomBytes(32).toString("base64url")}`;
     this.mark = null;
-    this.findMark = null;
-    this.find = []; // the calls that it is to look for
     this.listed = new Map(); // tag -> agent id
     this.agents = new Map(); // scripted agent -> state
+    this.cleared = new Map(); // scripted agent -> when
     this.runs = new Map();
     this.opened = new Map(); // scripted agent -> the run that opened it
   }
@@ -68,21 +68,25 @@ export class Launcher {
     return this.ok("GET", "pair");
   }
 
-  #hash(agent) {
-    return sha(`claude-code:${agent.session}`);
-  }
   /** Worked out from its own key and what is on its computer. */
   tag(agent) {
-    return createHmac("sha256", sha(this.key)).update(this.#hash(agent)).digest("hex");
+    return createHmac("sha256", sha(this.key)).update(sha(`claude-code:${agent.session}`)).digest("hex");
   }
 
   has(agent, state) {
     this.agents.set(agent, state);
+    this.cleared.delete(agent);
+  }
+
+  async clear(agent) {
+    this.has(agent, "closed");
+    this.cleared.set(agent, { cleared: true, tag: this.tag(agent), since: new Date().toISOString() });
+    await this.report();
   }
 
   async report() {
-    const agents = [...this.agents].map(([agent, state]) => ({ agent_id: this.listed.get(this.tag(agent)), state, folder: "works/website", folder_id: "f-website" }));
-    const state = {
+    const agents = [...this.agents].map(([agent, state]) => ({ agent_id: this.listed.get(this.tag(agent)), state, folder: "works/website", folder_id: "f-website", ...this.cleared.get(agent) }));
+    await this.ok("POST", "report", {
       ...this.#self,
       clis: CLIS,
       folders: [{ id: "f-website", label: "works/website" }, { id: "f-prices", label: "works/price-list" }],
@@ -90,28 +94,15 @@ export class Launcher {
       gave_up: false,
       agents: agents.filter((one) => one.agent_id),
       runs: [...this.runs].map(([run, said]) => ({ run, ...said })),
-    };
-    await this.ok("POST", "report", state);
-    const open = [...this.agents].filter(([, how]) => how === "open").map(([agent]) => agent);
-    const found = this.find.flatMap((wanted) => open.filter((agent) => agent.calls.has(wanted.call)).map((agent) => ({ ...wanted, session: this.#hash(agent).toString("hex") })));
-    if (!found.length) return;
-    this.find = [];
-    await this.ok("POST", "report", { ...state, found });
-    await this.poll();
-    await this.report();
+    });
   }
 
   async poll() {
-    const answer = await this.ok("POST", "poll", { protocol: 1, list: this.mark, find: this.findMark });
-    if (answer.find) {
-      this.findMark = answer.find.mark;
-      this.find = answer.find.calls;
-    }
+    const answer = await this.ok("POST", "poll", { protocol: 1, list: this.mark });
     if (answer.list) {
       this.mark = answer.list.mark;
       this.listed = new Map(answer.list.agents.map((one) => [one.tag, one.agent_id]));
     }
-    if (this.find.length) await this.report();
     return answer.commands;
   }
 
