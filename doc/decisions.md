@@ -169,6 +169,7 @@ Decided and not built yet:
 | The player's frame is made by the press on play, from `www.youtube-nocookie.com` | Nothing goes to YouTube before | YouTube's script or preview picture |
 | Images are built on the host, pinned by digest; no host port; `cloudflared` as a container | The right architecture, nothing to open in a firewall | A registry |
 | `up` records the way back only after its migration passed; one command at a time changes the host | A failed migration must not replace the record of the last good version | |
+| `rollback` takes the database's form back step by step where a list written by hand allows each step, and keeps what was written since; the dump stays the way for all others, and can be asked for | A migration that only adds something cost every message since the update. Whether a step may be taken back, and what goes with it, somebody has to say: a program cannot see it | The dump from before the update, always |
 | A restore gives out nothing twice: the counters behind keys and codes jump forward, browser sessions end | A replaced key was handed out again after a restore | Loading the dump as it is |
 | Releases are gated on the tree id, not on the commit | A test that ran just before the commit counts for it | |
 | Every answer asks search engines not to list the site | A hub is for one team, and its sign-in page shows the operator's logo to anybody | |

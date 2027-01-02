@@ -50,6 +50,10 @@ INSTALLED: dict[str, str] = {
     "0019_sessions_that_run.py": "2fbb76a76f6bac7ff3eb0a5163c3e11bf55a0d818bfc9e5bcf400022a5c90df5",
 }
 
+# One line for each step that "rollback" takes back; deploy/host.sh reads it with sed.
+LINES = (BACKEND / "migrations/downgrades.txt").read_text(encoding="utf-8").splitlines()
+TAKEN_BACK = [line.split(" ", 1) for line in LINES if not line.startswith("#")]
+
 # What 0018 gives an agent that was there.
 PLAIN = {"icon": None, "color": "slate", "picture": None}
 
@@ -58,6 +62,17 @@ type Migrate = Callable[..., subprocess.CompletedProcess[str]]
 
 def test_a_published_migration_is_never_edited() -> None:
     assert {name: hashlib.sha256((VERSIONS / name).read_bytes()).hexdigest() for name in INSTALLED} == INSTALLED
+
+
+def test_a_step_that_is_taken_back_exists_and_says_what_goes() -> None:
+    named = [revision for revision, _ in TAKEN_BACK]
+    assert named == sorted(set(named)) and set(named) <= {name[:4] for name in INSTALLED}
+    for revision, goes in TAKEN_BACK:
+        [file] = VERSIONS.glob(f"{revision}_*.py")
+        # The two lines that the host looks for.
+        assert re.search(rf'^revision: str = "{revision}"$', file.read_text(), re.MULTILINE)
+        assert re.search(r'^down_revision: str \| None = "\d{4}"$', file.read_text(), re.MULTILINE)
+        assert "DELETE FROM messages" not in file.read_text() and goes == goes.strip() != ""
 
 
 def test_every_migration_is_listed() -> None:

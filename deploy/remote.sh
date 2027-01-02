@@ -15,9 +15,10 @@
 #   people                          before the update to private groups: who would be in which one. Goes into a file on the host
 #                                   that only its account can read; printed are its path and two numbers
 #   up [<release>]                  build, dump, migrate, swap, wait until healthy, show status
-#   rollback [--yes] [--open-all-groups]
-#                                   back to the version before the last "up", with its data if the database was changed.
-#                                   Refused once groups are private and that version does not know it; the second word opens
+#   rollback [--yes] [--to-dump] [--open-all-groups]
+#                                   back to the version before the last "up". A database that was changed is taken back with all that was
+#                                   written since where its migrations can do that, else, or with --to-dump, to the dump from before.
+#                                   Refused once groups are private and that version does not know it; the last word opens
 #                                   every group to everybody: only with the yes of the hub's owner
 #   restart [service]               backend (default), db, web or tunnel
 #   stop                            stop every container; "up" starts them again
@@ -459,16 +460,16 @@ restore_dump() { # a file of pg_dump, here or on the host: of "up", of "restore"
 }
 
 rollback() {
-  local yes='' open=''
+  local yes='' words=()
   while [ $# != 0 ]; do
-    case "$1" in --yes) yes=1 ;; --open-all-groups) open=$1 ;; *) usage ;; esac
+    case "$1" in --yes) yes=1 ;; --to-dump | --open-all-groups) words+=("$1") ;; *) usage ;; esac
     shift
   done
   if [ -z "$yes" ] && [ -z "$DRY" ]; then
-    on_host rollback ${open:+"$open"}
+    on_host rollback ${words[@]+"${words[@]}"}
     confirm "Go back?"
   fi
-  on_host rollback --yes ${open:+"$open"}
+  on_host rollback --yes ${words[@]+"${words[@]}"}
 }
 
 pull() {

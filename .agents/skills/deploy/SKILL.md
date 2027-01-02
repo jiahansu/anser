@@ -214,7 +214,7 @@ manager's copy of `.env` and of `entra.pem` and `google.txt` in `~/anser-secrets
 |---|---|---|
 | Update | `git pull`, `git lfs pull` (or the next tag), the API test or its result, `deploy/remote.sh backup`, `code`, `up` | The message of each new commit, and OPERATIONS.md, "Versions": some updates have a step before them |
 | Backups elsewhere | `deploy/remote.sh backup target <name> <folder>` or `<user>@<machine>:<folder>`, `backup test`; how often: the page Backup | DEPLOY.md, step 6b |
-| Back to the version before | `deploy/remote.sh rollback` says what is lost, and asks. The user answers | OPERATIONS.md, "Versions" |
+| Back to the version before | `deploy/remote.sh rollback` says what is lost, and asks. The user answers; `--to-dump`, which loses more, only when they ask for it | OPERATIONS.md, "Versions" |
 | Something is wrong | `deploy/remote.sh status`, `logs [service]` | OPERATIONS.md, "When something is wrong" |
 | New certificate | Every two years, 30 days before | OPERATIONS.md, "Renewing the Microsoft credential" |
 | Remove | Stop the tunnel, last backup, `pull`, `stop`, `setup --remove-job`; then two commands that name our project alone. Each with a yes: the data is gone. At Cloudflare, and in Entra or the Google console, the user removes tunnel, record, rules and app | OPERATIONS.md, "A shared host", "Leaving the host" |

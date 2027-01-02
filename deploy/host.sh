@@ -802,7 +802,7 @@ dump_out() {
 
 LAST_DUMP=
 # What "rollback" and an undone restore read on this machine: few, and never encrypted. The regular ones: backup.sh.
-backup() { # update | restore
+backup() { # update | restore | rollback
   local kind=$1 file part keep
   umask 077
   mkdir -p "$BACKUPS"
@@ -813,9 +813,10 @@ backup() { # update | restore
     rm -f "${part:?}"
     die "$(date '+%F %T') the dump failed"
   fi
-  # Each kind has its own quota. Beside it stays the one that "rollback" would load, however many tries came after it.
+  # Each kind has its own quota. Beside it stays the one that "rollback" would load, however many tries came after it. Those that "rollback"
+  # makes stay until the next update has succeeded: they alone hold what a step back threw away.
   keep=$(rollback_value dump)
-  find "$BACKUPS" -maxdepth 1 -name "anser_${kind}_*.dump" | sort -r | tail -n +4 | while IFS= read -r old; do
+  [ "$kind" = rollback ] || find "$BACKUPS" -maxdepth 1 -name "anser_${kind}_*.dump" | sort -r | tail -n +4 | while IFS= read -r old; do
     [ "${old##*/}" = "$keep" ] || rm -f "${old:?}"
   done
   LAST_DUMP=$(basename "$file")
@@ -1226,13 +1227,16 @@ people() { # who would be in which group, asked by the new release while the old
 }
 # The way back that "up" writes aside before the migration, as rollback.next. In place once the schema is another one: also when
 # that "up" was cut off in between, and the next one or "rollback" comes.
-settle() { # with the database running
-  local next=$DIR/rollback.next was now left
-  [ -e "$next" ] || return 0
-  # Its container may have outlived it.
+outlived() { # the container of a migration, when its command was cut off: waits for it
+  local left
   left=$(docker ps -q --filter "$OURS" --filter label=com.docker.compose.service=backend --filter label=com.docker.compose.oneoff=True)
   # shellcheck disable=SC2086
-  [ -z "$left" ] || timeout 600 docker wait $left > /dev/null || die "The migration of an 'up' that was cut off is still at work. Nothing was changed."
+  [ -z "$left" ] || timeout 600 docker wait $left > /dev/null || die "The migration of a command that was cut off is still at work. Nothing was changed."
+}
+settle() { # with the database running
+  local next=$DIR/rollback.next was now
+  [ -e "$next" ] || return 0
+  outlived
   was=$(sed -n 's/^schema=//p' "$next") now=$(schema)
   if [ "$now" = "$was" ]; then rm -f "$next"; return; fi
   [ -n "$now" ] || die "The database does not say which schema it has; nothing was changed: remote.sh logs db"
@@ -1259,6 +1263,20 @@ between_steps() { # version that serves
 }
 stopped_there() { # version that serves
   echo "stopped between two steps of the migration, so version $1 would not start again: do not restart it, nor the machine. What to do now: OPERATIONS.md, 'The migration stopped between two steps'"
+}
+
+# The way back that loses no message: step by step, where backend/migrations/downgrades.txt has each. Prints what goes, the newest step
+# first. Fails when one is not there, or not known here: then only the dump brings the form back.
+steps_back() { # release that knows them, from, to
+  local all=$DIR/releases/$1/backend/migrations at=$2 file goes
+  [ -n "$1" ] && [ -n "$3" ] && docker image inspect "$P-backend:$1" > /dev/null 2>&1 || return 1
+  while [ "$at" != "$3" ]; do
+    goes=$(sed -n "s/^$at //p" "$all/downgrades.txt" 2>/dev/null) || return 1
+    file=$(grep -lxF "revision: str = \"$at\"" "$all"/versions/*.py 2>/dev/null) || return 1
+    at=$(sed -n 's/^down_revision: str | None = "\(.*\)"$/\1/p' "$file")
+    [ -n "$goes" ] && [ -n "$at" ] || return 1
+    echo "  - $goes"
+  done
 }
 
 shows_all() { # version: why it is not started here
@@ -1310,8 +1328,12 @@ up() {
   # the form of that record again, brought back since: then today's dump is.
   now=$(schema)
   if [ -n "$running" ] && [ "$running" != "$target" ] && { [ "$(rollback_value release)" != "$running" ] || [ "$(rollback_value schema)" = "$now" ]; }; then
-    printf '%s\n' "release=$running" "dump=$dump" "schema=$now" > "$DIR/rollback.part"
+    printf '%s\n' "release=$running" "dump=$dump" "schema=$now" "steps=$target" > "$DIR/rollback.part"
     mv "$DIR/rollback.part" "$DIR/rollback.next"
+  elif [ -n "$running" ] && [ "$running" != "$target" ]; then
+    # The steps that come now are known to this version alone.
+    sed -i '/^steps=/d' "$DIR/rollback"
+    echo "steps=$target" >> "$DIR/rollback"
   fi
 
   # A one-off before the swap: when it fails, the containers of the old version were never touched. What it did before
@@ -1363,6 +1385,7 @@ up() {
   switch_job
   prune
   rm -f "$BACKUPS"/people.txt*
+  [ -z "$running" ] || [ "$running" = "$target" ] || rm -f "$BACKUPS"/anser_rollback_*.dump
   rm -f "$BACKUPS/.told" # after a "rollback" the page has forgotten what the host had told: the next look tells it again
   [ -z "$away" ] || echo "The backend was away for $away s; agents that were waiting were told to call again."
   # The two numbers of "people", as the backend's log has them.
@@ -1371,10 +1394,16 @@ up() {
   status
 }
 
-rollback() { # [--yes] [--open-all-groups]
-  local mode='' open='' to dump was now tried lost='' since made days groups shown='' cut
+# After a way back that did not succeed: the version that ran, with its own image of the database.
+goes_on() { # version, or nothing when it is not known
+  [ -z "$1" ] || [ ! -d "$DIR/releases/$1" ] || use_release "$1"
+  start_db && compose start backend
+}
+
+rollback() { # [--yes] [--to-dump] [--open-all-groups]
+  local mode='' open='' load='' to dump was now tried steps back='' lost='' other='' since made='' days groups shown='' cut
   while [ $# != 0 ]; do
-    case "$1" in --yes) mode=--yes ;; --open-all-groups) open=1 ;; *) die "rollback: --yes, --open-all-groups" ;; esac
+    case "$1" in --yes) mode=--yes ;; --to-dump) load=1 ;; --open-all-groups) open=1 ;; *) die "rollback: --yes, --to-dump, --open-all-groups" ;; esac
     shift
   done
   use_docker
@@ -1406,18 +1435,34 @@ rollback() { # [--yes] [--open-all-groups]
       fi
       ;;
   esac
+  outlived
   now=$(schema)
-  if [ "$now" != "$was" ]; then
-    [ -f "$BACKUPS/$dump" ] || die "Version $tried changed the database, and the dump from before it (${dump:-none}) is gone. Pick one by hand: remote.sh restore"
+  if [ -f "$BACKUPS/$dump" ]; then
     made=$(date -d "@$(stat -c %Y "$BACKUPS/$dump")" '+%F %H:%M')
-    lost="The newer version changed the database, so the data goes back to $dump, made $made: everything written since then is lost, and accounts, rights, agents, keys and people of groups that were taken away since are back (they will be listed). A safety copy is made first."
+    other=" Is the data of the newer version itself wrong? Then 'rollback --to-dump' instead: back to $dump, made $made, and everything written since is lost."
+  fi
+  if [ "$now" != "$was" ] && [ -z "$load" ]; then
+    # The one that served last, or one whose migration was cut off later.
+    for steps in "$tried" "$(rollback_value steps)"; do
+      ! back=$(steps_back "$steps" "$now" "$was") || break
+      back=''
+    done
+  fi
+  if [ -n "$back" ]; then
+    lost="The newer version changed the database. That is taken back step by step: messages and all else written since stay. For good goes:
+$back
+A safety copy is made first.$other"
+  elif [ "$now" != "$was" ] || [ -n "$load" ]; then
+    [ -n "$made" ] || die "The way back needs the dump from before version ${tried:-the newer one} (${dump:-none}), and it is gone. Pick one by hand: remote.sh restore"
+    [ "$now" = "$was" ] || lost="The newer version changed the database. So "
+    lost+="the data goes back to $dump, made $made: everything written since then is lost, and accounts, rights, agents, keys and people of groups that were taken away since are back (they will be listed). A safety copy is made first."
   fi
   if [ "$mode" != --yes ]; then
     since=$(stat -c %Y "$DIR/rollback")
     days=$((($(date +%s) - since) / 86400))
     echo "Back to version $to${tried:+ (leaving $tried, put in on $(date -d "@$since" '+%F %H:%M'))}."
     [ -z "$shown" ] || echo "ALL GROUPS WILL BE OPEN. $shown"
-    echo "${lost:-The database has the same form as before: all data stays.}"
+    echo "${lost:-The database has the same form as before: all data stays.$other}"
     # The record is as old as the last change of version. A fault that came later has another cause.
     [ "$days" -lt 1 ] || echo "NOTE: that was $days days ago. If ${tried:-the version} worked until a change of .env or of the host, going back does not help: every version reads the same .env. Correct it and run 'up'."
     return
@@ -1442,12 +1487,25 @@ rollback() { # [--yes] [--open-all-groups]
   fi
   # Decided: now with the image of that version.
   if ! start_db; then
-    [ -z "$tried" ] || [ ! -d "$DIR/releases/$tried" ] || use_release "$tried"
-    ! start_db || ! compose start backend ||
+    ! goes_on "$tried" ||
       die "The database does not start with the image of version $to. Its data is as it was, and ${tried:-the version that ran} goes on: remote.sh status"
     die "The database does not start. OPERATIONS.md, 'The database does not start'"
   fi
-  if [ -n "$lost" ]; then
+  if [ -n "$back" ]; then
+    try backup rollback
+    if [ "$TRY" = 0 ]; then
+      use_release "$steps"
+      try compose run --rm --no-deps -T --entrypoint alembic backend downgrade "$was"
+      use_release "$to"
+    fi
+    if [ "$TRY" != 0 ]; then
+      # Nothing done yet: the version that ran finds the form that it knows.
+      if [ "$(schema)" = "$now" ] && [ "$steps" = "$tried" ] && goes_on "$tried"; then
+        die "The database could not be taken back to the form of version $to (above). Nothing was changed, and version $tried goes on: remote.sh status"
+      fi
+      die "The database was not taken back all the way (above), and nothing is served. OPERATIONS.md, 'The way back stopped between two steps'"
+    fi
+  elif [ -n "$lost" ]; then
     echo "The data goes back to $dump, made $made."
     load_dump "$BACKUPS/$dump"
   fi

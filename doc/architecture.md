@@ -1283,7 +1283,11 @@ are logged without parameters.
   one-off before the swap, so a failing one leaves the old version serving. Each step of it is kept once it is done: when it stops between two, the old version
   would not start again, and `up` and `status` say so and where the way out stands (OPERATIONS.md). After a
   migration that passed, the images that ran are kept as `:previous` and the way back is recorded; `remote.sh rollback`
-  returns to them and restores the dump made by that `up`, and says how old both are before it asks. Until it is decided, and when `rollback` or
+  returns to them, and says how old they and that `up`'s dump are before it asks. A database whose form has changed is taken back by `alembic
+  downgrade` with the newer image where `backend/migrations/downgrades.txt` has every step, and what was written since stays; else, or with
+  `--to-dump`, the dump is restored. That list is written by hand: never a step that deletes a message, or that leaves a row which the release before cannot
+  read. What goes is said before; a copy is made first and kept until the next update has succeeded; a step that fails leaves either the newer version serving
+  or, between two steps, nothing, and the same command goes on from there. Until it is decided, and when `rollback` or
   `restore` refuses, a database that answers stays the container it is, also where the two versions name another image for it. That image is fetched before anything is stopped, else both
   refuse; when the old version's database does not start, the version that ran is started again. Images are built only with
   10 GB free where Docker keeps its data, else nothing is changed. An `up` of the version that already ran which does not become

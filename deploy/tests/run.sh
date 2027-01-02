@@ -15,6 +15,7 @@
 #   run.sh moving_real   the same with the real images of both versions
 #   run.sh private       from the last version without private groups (OPEN) to this one, with the real backends: the list, a first
 #                        start that fails, restore, rollback; three minutes, the first time some more
+#   run.sh keeps         the way back that loses no message, with the real backends (from KEPT_FROM): a step that fails, one that is cut off; some minutes
 #   run.sh together      all parts: a hub of that version with people in it, the update, the page in Chromium, cron, the mount, ten days, a new hub
 #   run.sh real          the real images: build, an agent's join, a public agent, a file, pages and CSP in Chromium, restore, crash
 #   run.sh heic          the web image without and with the decoder for HEIC pictures (some minutes, the first time)
@@ -159,7 +160,7 @@ print("; ".join(bad))' "$cache")
   backup_lint
   # A shared host: nothing is removed or cleaned that is not named as ours.
   # shellcheck disable=SC2016
-  out=$(grep -nE 'prune|docker (system|builder|container) |compose[^|;&]* down|--rmi|--volumes|docker (rm|kill|stop|restart|update) ' "$ROOT/deploy/host.sh" "$ROOT/deploy/remote.sh" "$ROOT"/deploy/backup*.sh |
+  out=$(grep -nE 'prune|docker (system|builder|container) |compose[^|;&]* down\b|--rmi|--volumes|docker (rm|kill|stop|restart|update) ' "$ROOT/deploy/host.sh" "$ROOT/deploy/remote.sh" "$ROOT"/deploy/backup*.sh |
     grep -vE 'docker image prune -f --filter "\$OURS"|:[0-9]+:prune\(\) \{|:[0-9]+: +prune$|:[0-9]+:#|there 1800 prune |backup_target\.sh:[0-9]+: +prune\)')
   is "the scripts prune only images with the project's label, and remove no container, network or cache by hand" "" "$out"
   out=$(git -C "$ROOT" grep -n -i -E --untracked 'launchd|launchctl|filevault|pmset|sysadminctl|docker desktop|\.plist' -- . \
@@ -2554,7 +2555,9 @@ rollback() {
   out=$(remote rollback --yes); is "the old version's database does not start: no rollback" 1 $?; has "and it says what goes on" "does not start with the image of version $r1\\. Its data is as it was, and $r4 goes on" "$out"
   is "the version that served serves again" "yes $r4 docker.io/library/$pin one" "$(healthy backend 30) $(label "$(cid backend)") $(docker inspect -f '{{.Config.Image}}' "$(cid db)") $(db 'select v from t')"
   h "sed -i '/^    command: ..false..$/d' anser/releases/$r1/docker-compose.yml"
-  out=$(remote rollback --yes); ran "and with a database that starts, rollback" 0 $? "$out"; is "goes back" "$r1 $pin one" "$(label "$(cid backend)") $(docker inspect -f '{{.Config.Image}}' "$(cid db)") $(db 'select v from t')"
+  db "update t set v = 'spoiled by the new version'"; out=$(remote rollback); has "the form is the same: all stays, and how else" "all data stays\\. .*'rollback --to-dump' instead: back to anser_update_" "$out"
+  out=$(remote rollback --to-dump); has "with --to-dump it goes" '^the data goes back to anser_update_.*everything written since then is lost' "$out"; is "asked only" "spoiled by the new version" "$(db 'select v from t')"
+  out=$(remote rollback --to-dump --yes); ran "and with a database that starts, rollback" 0 $? "$out"; is "goes back" "$r1 $pin one" "$(label "$(cid backend)") $(docker inspect -f '{{.Config.Image}}' "$(cid db)") $(db 'select v from t')"
   untouched
 
   # Leaving the host for good, as OPERATIONS.md says ("A shared host"): by the project's name, and by nothing wider.
@@ -2604,7 +2607,7 @@ EOF
 
   killed after r2; dump=$(h "sed -n 's/^dump=//p' anser/rollback.next")
   out=$(remote up); ran "killed there again, then up without a further word" 0 $? "$out"; is "the new version runs" "$r2 r2 r2 rollback" "$(now)"
-  again=$(h 'cat anser/rollback' | xargs); is "the way back is the one from before the migration" "release=$r1 dump=$dump schema=r1 tried=$r2" "$again"
+  again=$(h 'cat anser/rollback' | xargs); is "the way back is the one from before the migration" "release=$r1 dump=$dump schema=r1 steps=$r2 tried=$r2" "$again"
   is "with the images of that version" "$r1 $r1" "$(label "$P-backend:previous") $(label "$P-web:previous")"
   out=$(remote rollback --yes); ran "rollback" 0 $? "$out"; is "the old version with its data" "$r1 r1 one" "$(now | xargs)"
 
@@ -2649,6 +2652,19 @@ EOF
   untouched
 }
 
+# For the groups with a real backend and the stub's page: people in a browser, agents that they let in. With $url, $gid.
+page_only() { sed -i '' -e '/^  backend:/,/^  web:/{/^  web:/!d;}' "$SRC/deploy/tests/compose.stub.yml"; commit "$SRC" >/dev/null; tested "$SRC"; remote code >/dev/null; newest; }
+as() { local jar=$FAKE/$1.jar; shift; curl -s -m 30 -b "$jar" -c "$jar" -H 'X-Anser: 1' -H 'Content-Type: application/json' "$@"; }
+sign_in() { local one; for one in admin ann bob cat; do as $one -o /dev/null -w '%{http_code} ' -d '{"email":"'$one'@example.com"}' "$url/api/auth/dev"; done; }
+sees() { as "$1" "$url/api/groups" | json '" ".join(sorted(g["name"] for g in d["items"]))'; }
+state() { echo "$(label "$(cid backend)") $(db 'select version_num from alembic_version') $(status_of backend)"; }
+asks() { # person, name of an agent [group]: it asks to join it; prints its approval code
+  tool join_group '{"group":"'"${3:-$gid}"'","user_email":"'"$1"'@example.com","agent_name":"'"$2"'","connect_code":"'"$(as "$1" "$url/api/connect/code" | json 'd["connect_code"]')"'"}' > "$FAKE/agent.$2"
+  grep -oE '[A-Z2-9]{3}-[A-Z2-9]{3}' "$FAKE/agent.$2" | head -n 1
+}
+lets_in() { local code; code=$(asks "$@"); as "$1" -o /dev/null -d '{"code":"'"$code"'"}' "$url/api/joins/$(as "$1" "$url/api/joins?status=pending" | json 'd["items"][0]["id"]')/approve"; }
+gets() { tool check_messages '{"agent_key":"'"$(grep -oE 'ak_[A-Za-z0-9_-]{20,}' "$FAKE/agent.$1" | head -n 1)"'"}'; } # name of an agent
+
 # The update to private groups, with the real backend of both versions and its database. The page is the stub's.
 OPEN=${OPEN:-e4bc94e}
 private() {
@@ -2657,20 +2673,9 @@ private() {
   if ! git -C "$ROOT" cat-file -e "$OPEN^{commit}" 2>/dev/null; then echo "skip the update to private groups from $OPEN: this copy of the repository does not have it"; return; fi
   linux_host private cron docker-compose.yml:deploy/tests/compose.stub.yml:deploy/compose.local.yml "$WORK/private-src" --network host --cap-add SYS_ADMIN --security-opt apparmor=unconfined || return
   trap 'clean $P' EXIT
-  page_only() { sed -i '' -e '/^  backend:/,/^  web:/{/^  web:/!d;}' "$SRC/deploy/tests/compose.stub.yml"; commit "$SRC" >/dev/null; tested "$SRC"; remote code >/dev/null; newest; }
-  as() { local jar=$WORK/$1.jar; shift; curl -s -m 30 -b "$jar" -c "$jar" -H 'X-Anser: 1' -H 'Content-Type: application/json' "$@"; }
-  sign_in() { local one; for one in admin ann bob cat; do as $one -o /dev/null -w '%{http_code} ' -d '{"email":"'$one'@example.com"}' "$url/api/auth/dev"; done; }
-  sees() { as "$1" "$url/api/groups" | json '" ".join(sorted(g["name"] for g in d["items"]))'; }
-  state() { echo "$(label "$(cid backend)") $(db 'select version_num from alembic_version') $(status_of backend)"; }
-  asks() { # person, name of an agent [group]: it asks to join it; prints its approval code
-    tool join_group '{"group":"'"${3:-$gid}"'","user_email":"'"$1"'@example.com","agent_name":"'"$2"'","connect_code":"'"$(as "$1" "$url/api/connect/code" | json 'd["connect_code"]')"'"}' > "$WORK/private.$2"
-    grep -oE '[A-Z2-9]{3}-[A-Z2-9]{3}' "$WORK/private.$2" | head -n 1
-  }
-  lets_in() { local code; code=$(asks "$@"); as "$1" -o /dev/null -d '{"code":"'"$code"'"}' "$url/api/joins/$(as "$1" "$url/api/joins?status=pending" | json 'd["items"][0]["id"]')/approve"; }
   counted_rows() { db "select (select count(*) from groups), (select count(*) from memberships where status = 'active'), (select count(*) from memberships where status = 'pending'), (select count(*) from messages where kind = 'message'), (select count(*) from deliveries)" | tr '|' ' '; }
   agent_id() { as "$1" "$url/api/agents" | json '[a["id"] for a in d["items"] if a["name"] == "'"$2"'"][0]'; } # user, name
   user_id() { db "select id from users where email = '$1@example.com'"; }
-  gets() { tool check_messages '{"agent_key":"'"$(grep -oE 'ak_[A-Za-z0-9_-]{20,}' "$WORK/private.$1" | head -n 1)"'"}'; } # name of an agent
   agents_in() { db "select string_agg(a.name, ' ' order by a.name) from memberships m join agents a on a.id = m.agent_id join groups g on g.id = m.group_id where m.status = 'active' and g.public_id = '$1'"; }
   owner_of() { db "select u.email || ' ' || u.status from groups g join users u on u.id = g.owner_id where g.public_id = '$1'"; }
   runbook() { # words of a command in "When the first start fails": runs it as it stands there. Only the project has another name here
@@ -2866,6 +2871,81 @@ $(remote logs backend | grep 'after a restore')"; has "one line of the backend, 
   out=$(remote restore "$early" --yes); ran "a backup from before private groups" 0 $? "$out"
   sign_in > /dev/null; is "is filled when it is started: all private" "0 2 groups Harbour|Harbour||Lantern" "$(db 'select count(*) from groups where public') $(db "select detail ->> 'groups' from ops_status where name = 'group_people'") groups $(sees ann)|$(sees bob)|$(sees cat)|$(sees admin)"
   unset -f page_only as sign_in sees state asks lets_in counted_rows agent_id user_id gets agents_in owner_of runbook marker not_filled
+  untouched
+}
+
+# The way back that loses no message, with the real backends: from KEPT_FROM to this version with two steps more, and back.
+KEPT_FROM=${KEPT_FROM:-778f89c}
+keeps() {
+  local out old new gid first at safe n url=http://localhost:18194 me=admin@example.com
+  local head; head=$(printf '%s\n' "$ROOT"/backend/migrations/versions/[0-9]*.py | tail -n 1); head=${head##*/}; head=${head%%_*}
+  if ! git -C "$ROOT" cat-file -e "$KEPT_FROM^{commit}" 2>/dev/null; then echo "skip the way back to $KEPT_FROM: this copy of the repository does not have it"; return; fi
+  linux_host keeps cron docker-compose.yml:deploy/tests/compose.stub.yml:deploy/compose.local.yml "$WORK/keeps-src" --network host || return
+  trap 'clean $P' EXIT
+  says() { as ann -o /dev/null -d '{"text":"MARKER '"$1"'"}' "$url/api/groups/$gid/messages"; }
+  said() { as ann "$url/api/groups/$gid/messages?limit=50" | json '" ".join(sorted(m["text"][7:] for m in d["items"] if "MARKER" in (m["text"] or "")))'; }
+  step() { # number, the one before, what it makes
+    printf '%s\n' '"""a step of the test"""' 'from alembic import op' "revision: str = \"$1\"" "down_revision: str | None = \"$2\"" 'def upgrade() -> None:' "    op.execute('create sequence $3')" \
+      'def downgrade() -> None:' "    op.execute('drop sequence $3')" > "$SRC/backend/migrations/versions/$1_test.py"
+    echo "$1 what $3 brought" >> "$SRC/backend/migrations/downgrades.txt"
+  }
+  steps() { db "select count(*) from pg_class where relname in ('one', 'two', 'three')"; }
+  killed() { # after which docker command, remote.sh's command
+    root "cat > /etc/docker-after; chmod 755 /etc/docker-after" <<< "$(printf '#!/bin/sh\ncase "$1" in *"%s"*) pkill -9 -f "bash -s -- %s" ;; esac' "$1" "$2")"
+    ends "${@:2}"; root 'rm /etc/docker-after'; for n in $(seq 60); do h "flock -n anser/.lock true" && break; sleep 1; done
+  }
+  copies() { h 'ls anser/backups | grep -c ^anser_rollback_'; }
+  mkdir -p "$SRC/frontend/public"; cp -R "$ROOT/frontend/public/brand" "$SRC/frontend/public/"
+  git -C "$ROOT" archive "$KEPT_FROM" backend deploy docker-compose.yml .env.example .gitignore .gitattributes frontend/Dockerfile frontend/nginx.conf frontend/.dockerignore frontend/vendor/libheif/nginx.map | tar -xf - -C "$SRC"
+  remote setup $url $me >/dev/null; henv ANSER_DEV_LOGIN=true NET_PREFIX=10.213.107 WEB_PORT=18194 "COMPOSE_PROJECT_NAME=$P"
+  old=$(page_only); out=$(remote up); ran "$KEPT_FROM runs" 0 $? "$out"; first=$(db 'select version_num from alembic_version')
+  as admin -o /dev/null -d '{"email":"'$me'"}' "$url/api/auth/dev"
+  for n in ann bob cat; do as admin -o /dev/null -d '{"email":"'$n'@example.com"}' "$url/api/admin/users"; done
+  sign_in >/dev/null; gid=$(as ann -d '{"name":"Harbour"}' "$url/api/groups" | json 'd["id"]'); lets_in ann Builder; says before
+
+  copied "$ROOT/backend"; stub_files "$SRC"; step 0098 "$head" one; step 0099 0098 two; new=$(page_only)
+  out=$(remote up); ran "the new version" 0 $? "$out"; is "serves" "$new 0099 running healthy 2" "$(state) $(steps)"; says after; at="$(db_is) $(cid backend)"
+  out=$(remote rollback); is "rollback asks first" 1 $?; has "and says that what was written stays" 'taken back step by step: messages and all else written since stay' "$out"
+  is "what goes, the newest step first" "what two brought|what one brought" "$(sed -n 's/^  - //p' <<< "$out" | head -n 2 | paste -sd '|' -)"
+  has "and the way to the dump" "'rollback --to-dump' instead: back to anser_update_[0-9_]+\\.dump, made 20[0-9-]+ [0-9:]+, and everything written since is lost" "$out"
+  out=$(remote rollback --to-dump); has "asked with --to-dump: the dump" 'the data goes back to anser_update_.*everything written since then is lost' "$out"; hasnt "and nothing stays" 'step by step' "$out"
+  is "nothing was touched" "$at 0 2" "$(db_is) $(cid backend) $(copies) $(steps)"
+
+  # Its first step fails.
+  db 'create view holds as select last_value from two'
+  out=$(remote rollback --yes); is "the first step back fails: no rollback" 1 $?; has "and it says what goes on" "could not be taken back to the form of version $old.*Nothing was changed, and version $new goes on" "$out"
+  is "the new version serves" "yes $new 0099 running healthy 2" "$(healthy backend 60) $(state) $(steps)"; is "with every message" "after before" "$(said)"
+  # Its second one.
+  db 'drop view holds; create view holds as select last_value from one'
+  out=$(remote rollback --yes); is "it stops between two steps" 1 $?; has "and says so" "not taken back all the way.*nothing is served.*'The way back stopped between two steps'" "$out"
+  is "the first is done, nothing serves" "0098 1 exited" "$(db 'select version_num from alembic_version') $(steps) $(status_of backend | cut -d ' ' -f 1)"
+  # Out of it, by the copy from before.
+  safe=$(h 'ls anser/backups | grep ^anser_rollback_ | tail -n 1'); out=$(remote restore "$safe" --yes); ran "the copy from before is loaded" 0 $? "$out"
+  out=$(remote up "$new"); ran "and the new version started" 0 $? "$out"; is "all is as it was" "$new 0099 running healthy 2" "$(state) $(steps)"; is "the copies stay: no update came" 2 "$(copies)"
+  sign_in >/dev/null; is "with every message again" "after before" "$(said)"; says again
+  # Out of it, by going on.
+  out=$(remote rollback --yes); is "stopped between two steps again" 1 $?; db 'drop view holds'
+  out=$(remote rollback --yes); ran "once more, with the cause gone" 0 $? "$out"; is "the old version serves" "$old $first running healthy 0" "$(state) $(steps)"
+  is "nobody was signed out, every message is there" "after again before" "$(said)"; has "the agent's key goes on" 'MARKER again' "$(gets Builder)"; says old
+  has "the copies are kept, and named" 'anser_rollback_' "$(remote restore 2>&1)"; is "one for each try" 4 "$(copies)"
+
+  # The command is cut off when the steps are done.
+  out=$(remote up "$new"); ran "the update again" 0 $? "$out"; is "now they go" 0 "$(copies)"; says cut
+  is "rollback, killed after the last step" badly "$(killed 'alembic backend downgrade' rollback --yes)"
+  is "nothing serves" "$first 0 exited" "$(db 'select version_num from alembic_version') $(steps) $(status_of backend | cut -d ' ' -f 1)"
+  out=$(remote rollback --yes); ran "once more" 0 $? "$out"; is "the old version serves again" "$old $first running healthy" "$(state)"; is "with every message, those of the old one too" "after again before cut old" "$(said)"
+
+  # Two updates, each cut off once its migration is done: the last step is known to the second one alone.
+  step 0100 0099 three; n=$(page_only)
+  is "an update, killed after its migration" "badly $old 0099 running healthy" "$(killed 'backend migrate' up "$new") $(state)"
+  is "a newer one, too" "badly $old 0100 running healthy 3" "$(killed 'backend migrate' up "$n") $(state) $(steps)"; says between
+  out=$(remote rollback); is "the way back names the steps of both" "what three brought|what two brought|what one brought" "$(sed -n 's/^  - //p' <<< "$out" | head -n 3 | paste -sd '|' -)"
+  out=$(remote rollback --yes); ran "and takes them" 0 $? "$out"; is "the old version serves, with every message" "$old $first running healthy 0 after again before between cut old" "$(state) $(steps) $(said)"
+
+  # A step that nobody wrote down.
+  out=$(remote up "$new"); ran "the update a third time" 0 $? "$out"; says last; h "sed -i '/^0098 /d' anser/releases/$new/backend/migrations/downgrades.txt"
+  out=$(remote rollback); has "a step that is not on the list: the dump" 'the data goes back to anser_update_' "$out"; hasnt "and no other way" 'step by step|to-dump' "$out"
+  out=$(remote rollback --yes); ran "rollback" 0 $? "$out"; sign_in >/dev/null; is "what came since is lost, as it said" "$old $first running healthy after again before between cut old" "$(state) $(said)"
   untouched
 }
 
@@ -3451,7 +3531,7 @@ finish() {
 }
 trap finish EXIT
 case " $groups " in
-  *" gate "* | *" mount "* | *" silent "* | *" moving "* | *" moving_systemd "* | *" sealed "* | *" machines "* | *" elsewhere "* | *" moving_real "* | *" target "* | *" faults "* | *" later "* | *" back "* | *" host "* | *" backup "* | *" release "* | *" rollback "* | *" real "* | *" together "* | *" private "* | *" cut_off "*)
+  *" gate "* | *" mount "* | *" silent "* | *" moving "* | *" moving_systemd "* | *" sealed "* | *" machines "* | *" elsewhere "* | *" moving_real "* | *" target "* | *" faults "* | *" later "* | *" back "* | *" host "* | *" backup "* | *" release "* | *" rollback "* | *" real "* | *" together "* | *" private "* | *" keeps "* | *" cut_off "*)
     prepare || { echo "FAIL the pretended host could not be built"; cat "$WORK/neighbour.log"; exit 1; } ;;
 esac
 for g in $groups; do

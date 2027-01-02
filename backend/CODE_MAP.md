@@ -69,7 +69,7 @@
   - `results.py` — form and size of results
   - `repair.py` — half emojis in request bodies, before the SDK parses them
   - `dump.py` — `ANSER_DUMP_MCP`
-- `migrations/` — Alembic; `env.py` waits for the database
+- `migrations/` — Alembic; `env.py` waits for the database; `downgrades.txt`: the steps that `remote.sh rollback` takes back
 - `tests/support.py` — builders, `FakeClock`, a database proxy that can be cut; for all backend tests
 - `tests/pictures.py` — picture files for tests, good and bad
 - `tests/api/contract.py` — reads the web UI's `types.ts` and `index.ts`, and says where its catalogues are; every API answer in tests is held against them
