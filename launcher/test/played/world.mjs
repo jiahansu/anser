@@ -68,12 +68,19 @@ export async function until(what, hope = String(what), limit = 25_000) {
   for (;;) {
     const now = what()
     if (now) return now
-    if (Date.now() > end) throw new Error(`never came: ${typeof hope === 'function' ? hope() : hope}`)
+    if (Date.now() > end) throw new Error(`never came: ${typeof hope === 'function' ? hope() : hope}${[...worlds].map((world) => world.told()).join('')}`)
     await sleep(20)
   }
 }
 
+/** Those of the test that runs: what is missing is asked of them, for it may have happened on another computer. @type {Set<World>} */
+const worlds = new Set()
+
 export class World {
+  /** What its launchers ask of the terminals and the CLI, as it goes: [what, when it began, when it was over, how]. @type {[string, number, number?, string?][]} */
+  #steps = []
+  /** @type {{launcher: Launcher, log: string[]}[]} */
+  #launchers = []
   #ends = []
   #children = new Set()
   /** @type {{hub: PlayedHub, home: Home}[]} */
@@ -82,7 +89,8 @@ export class World {
   /** @param {import('node:test').TestContext} t */
   static async make(t) {
     const world = new World()
-    t.after(() => world.end())
+    worlds.add(world)
+    t.after(() => world.end().finally(() => worlds.delete(world)))
     world.folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'anser-')))
     process.env.ANSER_LAUNCHER_HOME = join(world.folder, 'l')
     world.claudeHome = join(world.folder, 'claude-home')
@@ -265,6 +273,8 @@ export class World {
       log: (line) => log.push(line),
       times: { ...TIMES, ...times }
     })
+    for (const of of [launcher.place, ...launcher.clis]) this.#watch(of, ['open', 'list', 'screen', 'close', 'sessions', 'look'])
+    this.#launchers.push({ launcher, log })
     const done = launcher.work(end.signal)
     const stop = async () => {
       end.abort()
@@ -272,6 +282,39 @@ export class World {
     }
     this.#ends.push(stop)
     return { launcher, log, done, end: stop }
+  }
+
+  /** @param {any} of @param {string[]} names */
+  #watch(of, names) {
+    for (const name of names.filter((one) => typeof of[one] === 'function')) {
+      const does = of[name]
+      of[name] = async (/** @type {unknown[]} */ ...given) => {
+        /** @type {[string, number, number?, string?]} */
+        const step = [name, Date.now()]
+        this.#steps.push(step)
+        try {
+          const what = await does.apply(of, given)
+          step[3] = Array.isArray(what) ? String(what.length) : typeof what === 'string' ? `${what.trim().length} letters` : ''
+          return what
+        } catch (error) {
+          step[3] = String(error)
+          throw error
+        } finally {
+          step[2] = Date.now()
+        }
+      }
+    }
+  }
+
+  /** What is known when something never came. */
+  told() {
+    const now = Date.now()
+    const ago = (/** @type {number | undefined} */ at) => (at ? `${((now - at) / 1000).toFixed(1)}s` : 'not over')
+    const held = own && existsSync(this.home.terminals) ? readdirSync(this.home.terminals) : []
+    return [
+      '', ...this.#launchers.flatMap(({ launcher, log }) => [`runs ${JSON.stringify(launcher.runs)}`, `log ${JSON.stringify(log.slice(-10))}`]), `terminals ${held}`,
+      `steps ago ${[...this.#steps.filter((one) => !one[2]), ...this.#steps.slice(-15)].map(([what, from, to, how]) => `${what} ${ago(from)}-${ago(to)} ${how ?? ''}`).join(', ')}`
+    ].join('\n')
   }
 
   tmux(...args) {

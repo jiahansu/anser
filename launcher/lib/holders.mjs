@@ -133,7 +133,7 @@ export class Holders {
     return new Promise((resolve, reject) => {
       let text = ''
       socket.setTimeout(LIMIT_MS, () => socket.destroy(new Error('the terminal does not answer')))
-      socket.on('data', (part) => (text += part)).once('end', () => resolve(text)).once('error', reject)
+      socket.on('data', (part) => (text += part)).once('end', () => resolve(text)).once('error', reject).once('close', () => reject(new Error('the terminal is gone')))
     })
   }
 

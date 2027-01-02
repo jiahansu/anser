@@ -8,6 +8,7 @@ import { test } from 'node:test'
 import { Home } from '../lib/home.mjs'
 import { takePackages } from '../lib/packages.mjs'
 import { pair } from '../lib/pair.mjs'
+import { inSystem } from '../lib/windows.mjs'
 import { typed } from './played/terminal.mjs'
 import { command, none as nowhere, PROGRAM, tmux, until, World } from './played/world.mjs'
 
@@ -258,7 +259,8 @@ function release(world, version) {
   cpSync(dirname(PROGRAM), app, { recursive: true, filter: (path) => !/node_modules|[\\/]test/.test(path) })
   takePackages(dirname(PROGRAM), app)
   writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'anser-launcher', version, type: 'module' }))
-  execFileSync('tar', ['-czf', join(files, 'anser-launcher.tar.gz'), '-C', dirname(app), 'anser-launcher'])
+  // Another one, as of Git, takes `C:` for a computer.
+  execFileSync(windows ? inSystem('tar.exe') : 'tar', ['-czf', join(files, 'anser-launcher.tar.gz'), '-C', dirname(app), 'anser-launcher'])
   writeFileSync(join(files, 'anser-launcher.sha256'), `${createHash('sha256').update(readFileSync(join(files, 'anser-launcher.tar.gz'))).digest('hex')}  anser-launcher.tar.gz\n`)
   return files
 }

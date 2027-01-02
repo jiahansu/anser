@@ -146,7 +146,9 @@ test('closed by a press, and then the computer goes: not something to be brought
   world.hub.ask({ run: 'r-0', do: 'stop' })
   await until(() => world.hub.agent('a-0').state === 'closed')
   // The other one goes by itself: that may be the shutdown.
-  process.kill(world.pidOf(open[1].session) ?? 0, 'SIGTERM')
+  // Windows has no such signal: what goes in order there goes with its terminal.
+  if (process.platform === 'win32') await first.launcher.place.close('r-1')
+  else process.kill(world.pidOf(open[1].session) ?? 0, 'SIGTERM')
   await until(() => world.hub.agent('a-1').state === 'closed')
   await first.end()
   world.hub.reports = []
