@@ -867,7 +867,7 @@ site() { # group, third number of its network [options of docker run]
 
 stub_files() { # folder: what "code" takes, with the stub in place of the application
   mkdir -p "$1/backend" "$1/frontend/public"
-  cp -R "$ROOT/deploy" "$ROOT/docker-compose.yml" "$ROOT/.env.example" "$ROOT/.gitignore" "$ROOT/.gitattributes" "$1/"
+  cp -R "$ROOT/deploy" "$ROOT/docker-compose.yml" "$ROOT/.env.example" "$ROOT/.gitignore" "$ROOT/.gitattributes" "$ROOT/LICENSE" "$ROOT/.dockerignore" "$1/"; mkdir -p "$1/launcher"; cp "$ROOT/launcher/pack.sh" "$1/launcher/"
   cp "$ROOT/backend/Dockerfile" "$ROOT/backend/docker-entrypoint.sh" "$1/backend/"
   cp "$ROOT/frontend/Dockerfile" "$ROOT/frontend/nginx.conf" "$ROOT/frontend/.dockerignore" "$1/frontend/"; cp -R "$ROOT/frontend/public/brand" "$1/frontend/public/"
   mkdir -p "$1/frontend/vendor/libheif"; cp "$ROOT/frontend/vendor/libheif/nginx.map" "$1/frontend/vendor/libheif/"
@@ -1935,7 +1935,7 @@ gate() {
   is "the release holds the picture itself" "$sum" "$(h "sha256sum < $rel/$id/$png")"
   is "which is a PNG" PNG "$(h "head -c 4 $rel/$id/$png | tail -c 3")"
   is "only what is committed, without docs and test evidence" "" "$(h "cd $rel/$id && find . \\( -name .env -o -name node_modules -o -name .venv -o -name '*.pem' -o -name doc -o -name api_test -o -name .git -o -name '.git?*' \\) -print" | tr '\n' ' ')"
-  is "what the host builds from is there" "yes yes yes yes" "$(h "cd $rel/$id && for f in docker-compose.yml .env.example deploy/host.sh backend/Dockerfile; do [ -f \$f ] && echo yes || echo no; done" | xargs)"
+  is "what the host builds from is there" "yes yes yes yes yes yes yes" "$(h "cd $rel/$id && for f in docker-compose.yml .env.example deploy/host.sh backend/Dockerfile launcher/pack.sh LICENSE .dockerignore; do [ -f \$f ] && echo yes || echo no; done" | xargs)"
 
   # The logo of the installation: not in git, part of what was tested, and in the release beside what images are built from.
   own_logo "$SRC"; brand=$(snap brand)
