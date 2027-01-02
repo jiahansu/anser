@@ -858,6 +858,9 @@ export interface LaunchedAgent {
   /** The last name of its folder. */
   folder: string | null
   waits_for: string | null
+  /** Why it cannot be opened from here, as far as the computer told beforehand: a word of `LAUNCH_ERRORS`. Such a one stays among the
+      offline ones of the to-do and is on no `CutOffOut`. */
+  barred: string | null
   /** The newest one, while it says more than `state`. */
   run: LaunchRun | null
 }
@@ -896,7 +899,7 @@ export interface LauncherOut {
   settings: { resume: 'seen' | 'folders' | 'no'; new: 'no' | 'same-folder' | 'folders'; remote_control: boolean }
   agents: LaunchedAgent[]
   coming: LaunchedNew[]
-  /** The caller's session agents that no launcher can bring back: the hub does not know their conversation. */
+  /** The caller's session agents of a CLI that this launcher brings back, if the hub knew their conversation. */
   unknown: AgentRef[]
 }
 /** Left out: as set on that computer. One of the two folders. */

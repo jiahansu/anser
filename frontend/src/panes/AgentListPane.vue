@@ -7,7 +7,7 @@ import AgentTabs from '../components/AgentTabs.vue'
 import AppAvatar from '../components/AppAvatar.vue'
 import ChatButton from '../components/ChatButton.vue'
 import FailedNote from '../components/FailedNote.vue'
-import IconButton from '../components/IconButton.vue'
+import NewAgentButton from '../components/NewAgentButton.vue'
 import OnlineStatus from '../components/OnlineStatus.vue'
 import OwnName from '../components/OwnName.vue'
 import { list, t } from '../i18n/index.ts'
@@ -92,7 +92,7 @@ const nothing = computed(() => {
     <header class="head">
       <div class="title">
         <h1 tabindex="-1">{{ t('common.page.agents') }}</h1>
-        <IconButton to="/me/connect" icon="newAgent" :size="26" :label="t('agentList.connect')" />
+        <NewAgentButton />
       </div>
       <AgentTabs />
       <label>

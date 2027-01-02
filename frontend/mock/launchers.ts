@@ -49,7 +49,8 @@ interface Computer {
 const OPEN = ['asked', 'sent', 'unsure', 'open', 'closing']
 const WAITING = ['asked', 'sent', 'unsure']
 const CLAUDE: LauncherCli = { cli: 'claude-code', version: '2.1.358', resume: true, new: true, skips_permissions: 'no', models: ['opus', 'sonnet', 'haiku', 'claude-opus-5-6', 'claude-sonnet-5-6'], efforts: ['low', 'medium', 'high', 'xhigh'] }
-const CODEX: LauncherCli = { cli: 'codex', version: '0.180.0', resume: true, new: true, skips_permissions: 'no', models: [], efforts: ['low', 'medium', 'high'] }
+/** Seen there, and not opened from here. */
+const CODEX: LauncherCli = { cli: 'codex', version: '0.180.0', resume: false, new: false, skips_permissions: 'no', models: [], efforts: ['low', 'medium', 'high'] }
 
 export class Launchers {
   computers: Computer[] = []
@@ -77,7 +78,13 @@ export class Launchers {
   #agent = (computer: Computer, aid: string): LaunchedAgent => {
     const { state, since, folder, waits_for } = computer.agents.get(aid)!
     const run = computer.runs.findLast((one) => one.agent === aid)
-    return { agent: this.world.agentOut(this.world.agent(aid), computer.owner), state, since, folder, waits_for, run: run && run.state !== 'closed' ? this.#run(run) : null }
+    return { agent: this.world.agentOut(this.world.agent(aid), computer.owner), state, since, folder, waits_for, barred: this.#barred(computer, aid), run: run && run.state !== 'closed' ? this.#run(run) : null }
+  }
+  #barred(computer: Computer, aid: string): string | null {
+    const cli = computer.clis.find((one) => one.cli === this.world.agent(aid).brand)
+    if (!cli?.resume) return 'NOT_SUPPORTED'
+    if (computer.settings.resume === 'no') return 'NOT_ALLOWED_HERE'
+    return cli.skips_permissions === 'refused' ? 'SKIPS_PERMISSIONS' : null
   }
   #there = (computer: Computer) => [...computer.agents.keys()].filter((aid) => !this.world.agent(aid).removed)
   list(me: string): LauncherOut[] {
@@ -100,7 +107,7 @@ export class Launchers {
       agents: this.#there(computer).map((aid) => this.#agent(computer, aid)),
       coming: computer.runs.filter((run) => !run.agent && OPEN.concat('failed').includes(run.state)).map((run) => ({ name: run.name, cli: run.cli, group: this.world.groupRef(run.group!), folder: run.folder, run: this.#run(run) })),
       unknown: this.world.agents
-        .filter((agent) => agent.owner === computer.owner && agent.kind === 'session' && agent.approved && !agent.removed && !agent.linked && !known.has(agent.id))
+        .filter((agent) => agent.owner === computer.owner && agent.kind === 'session' && agent.approved && !agent.removed && !agent.linked && !known.has(agent.id) && computer.clis.some(({ cli, resume }) => resume && cli === agent.brand))
         .map((agent): AgentRef => this.world.agentRef(agent.id)),
     }
   }
@@ -109,7 +116,7 @@ export class Launchers {
     return this.computers
       .filter((one) => one.owner === me && one.online)
       .flatMap((one) => {
-        const there = this.#there(one)
+        const there = this.#there(one).filter((aid) => !this.#barred(one, aid))
         const wanted = there.filter((aid) => one.agents.get(aid)!.wanted)
         if (wanted.every(this.#listens)) return []
         const closed = there.filter((aid) => one.agents.get(aid)!.state === 'closed' && !one.agents.get(aid)!.wanted)
@@ -117,7 +124,7 @@ export class Launchers {
       })
   }
   /** Those stand on the card of their computer, not among the offline ones. */
-  holds = (me: string, aid: string) => this.computers.some((one) => one.owner === me && (one.agents.get(aid)?.wanted || one.agents.get(aid)?.state === 'open'))
+  holds = (me: string, aid: string) => this.computers.some((one) => one.owner === me && one.agents.has(aid) && !this.#barred(one, aid) && (one.agents.get(aid)!.wanted || one.agents.get(aid)!.state === 'open'))
   pairingsOf = (me: string): PairingOut[] => this.pairings.filter((one) => one.owner === me).map(({ owner: _, code: __, ...out }) => out)
 
   // --- what the page asks for ---
@@ -263,10 +270,13 @@ export class Launchers {
     }
     bring('網站', 'claude-code', cut ? 'offline' : 'listening')
     bring('資料整理', 'claude-code', cut ? 'offline' : 'listening')
-    bring('報表', 'codex', cut ? 'offline' : 'listening')
+    bring('報表', 'claude-code', cut ? 'offline' : 'listening')
     bring('簡報', 'claude-code', 'offline')
+    bring('審稿', 'codex', 'offline')
+    bring('會議記錄', 'claude-code', 'offline')
+    this.world.named('會議記錄').linked = false
     const at = cut ? 'cut' : 'open'
-    const lid = this.add(owner, 'MacBook-Pro', [['網站', 'website', at], ['資料整理', 'data-tools', at], ['報表', 'reports', at], ['簡報', 'slides', 'closed']])
+    const lid = this.add(owner, 'MacBook-Pro', [['網站', 'website', at], ['資料整理', 'data-tools', at], ['報表', 'reports', at], ['簡報', 'slides', 'closed'], ['審稿', 'drafts', cut ? 'cut' : 'seen']])
     const runs = this.of(owner, lid).runs
     if (!cut) for (const name of ['網站', '資料整理', '報表']) runs.push({ id: id('r'), agent: this.world.named(name).id, name, cli: 'claude-code', group: null, folder: null, state: 'open', error: null, waits_for: null, asked_at: ago(40), opened_at: ago(39) })
     this.add(owner, 'Mac-Studio', [['claude-文件', 'docs', 'closed']], { online: false, seen: ago(200), settings: { resume: 'folders', new: 'folders', remote_control: true }, folders: [{ id: 'f1', label: 'docs' }] })

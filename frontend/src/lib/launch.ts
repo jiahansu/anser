@@ -10,7 +10,11 @@ export interface Standing {
   text: string
   /** `back`: done. `busy`: goes on by itself. `you`: its user has to do something. `off`: not open. */
   kind: 'back' | 'busy' | 'you' | 'off'
+  /** What its CLI asks there: a word of `WAITS_FOR`. */
+  waits?: string
 }
+/** Typed in a terminal of that computer, it shows the window of what the launcher opened. */
+export const openLine = (id: string) => `anser-launcher open ${id}`
 /** On its way: a second press would do nothing. */
 export const isBusy = (run: LaunchRun | null) => !!run && (WAITING.includes(run.state) || run.state === 'closing')
 const asks = (waits: string): string => tCode('computer.waits', WAITS_FOR.find((one) => one === waits) ?? 'other') ?? t('computer.waits.other')
@@ -18,7 +22,7 @@ const asks = (waits: string): string => tCode('computer.waits', WAITS_FOR.find((
 /** `back`: the word for one that waits for messages again. */
 export function runStanding(run: LaunchRun, now: Date, back: MessageKey = 'status.presence.listening'): Standing | null {
   if (run.listening) return { text: t(back), kind: 'back' }
-  if (run.waits_for && run.state !== 'closing') return { text: asks(run.waits_for), kind: 'you' }
+  if (run.waits_for && run.state !== 'closing') return { text: asks(run.waits_for), kind: 'you', waits: run.waits_for }
   switch (run.state) {
     case 'asked':
       return { text: t('computer.state.asked'), kind: 'busy' }
@@ -41,7 +45,7 @@ export function standing(entry: LaunchedAgent, now: Date, back?: MessageKey): St
   const said = entry.run && runStanding(entry.run, now, back)
   if (said) return said
   if (entry.state === 'open' && entry.agent.presence === 'listening') return { text: t(back ?? 'status.presence.listening'), kind: 'back' }
-  if (entry.waits_for) return { text: asks(entry.waits_for), kind: 'you' }
+  if (entry.waits_for) return { text: asks(entry.waits_for), kind: 'you', waits: entry.waits_for }
   return { text: t(STATES[entry.state] ?? STATES.seen), kind: entry.state === 'open' ? 'back' : 'off' }
 }
 /** A system as people call it; one that this page does not know by its own word. */

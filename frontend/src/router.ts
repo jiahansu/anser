@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
 import AboutPage from './pages/AboutPage.vue'
+import AddComputerPage from './pages/AddComputerPage.vue'
 import AgentPage from './pages/AgentPage.vue'
 import BackupPage from './pages/BackupPage.vue'
 import ComputerPage from './pages/ComputerPage.vue'
@@ -85,6 +86,7 @@ export function makeRouter(history: RouterHistory = createWebHistory()) {
         props: { textKey: 'computer.home' },
         meta: { tab: 'agents', list: 'computers', view: 'list', titleKey: 'computer.tab' },
       },
+      { path: '/computers/new', name: 'computer-new', component: AddComputerPage, meta: { tab: 'agents', list: 'computers', view: 'main', titleKey: 'computer.add' } },
       { path: '/computers/:lid', name: 'computer', component: ComputerPage, props: true, meta: { tab: 'agents', list: 'computers', view: 'main', titleKey: 'computer.tab' } },
 
       {

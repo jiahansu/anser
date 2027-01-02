@@ -31,6 +31,11 @@
       "sign_in": "Waits for you to sign in to its CLI on the computer",
       "other": "Waits for your answer on the computer"
     },
+    "answer": {
+      "phone": "On your phone: open its conversation in the Claude app (Remote Control must be on).",
+      "here": "On that computer: type this line in a terminal.",
+      "copy": "this command"
+    },
     "error": {
       "NOT_SEEN_HERE": "It was never open on this computer",
       "FOLDER_GONE": "Its folder is gone",
@@ -41,7 +46,7 @@
       "TMUX_MISSING": "tmux is not installed on the computer",
       "SKIPS_PERMISSIONS": "Its CLI is set to skip all permissions: allow that on the computer first",
       "NOT_ALLOWED_HERE": "The settings of this computer do not allow it",
-      "NOT_SUPPORTED": "The version on the computer cannot do this yet",
+      "NOT_SUPPORTED": "An agent of this kind cannot be started from here yet",
       "LIMIT": "Too many are open already, try again later",
       "EXPIRED": "The computer did not answer in time, so it was not opened",
       "ALREADY_OPEN": "It is open already",
@@ -61,7 +66,9 @@
       "rename": "Rename {name}",
       "nameLabel": "Name of the computer",
       "gone": "This computer was not found.",
-      "unknown": "{names} cannot be started from here yet: open it and ask it to call whoami with its session_id."
+      "unknown": "{names} cannot be started from here yet. When you next open them, paste this:",
+      "unknownSay": "Call Anser’s whoami with your session_id.",
+      "unknownCopy": "this line"
     },
     "rules": {
       "title": "Settings of this computer",
@@ -117,6 +124,7 @@
     },
     "launch": {
       "open": "Open a new one on a computer",
+      "byHand": "Connect one yourself",
       "title": "Open a new agent",
       "computer": "Computer",
       "folder": "Folder",
@@ -128,6 +136,20 @@
       "action": "Open",
       "started": "Opening {name} on {computer}. It joins by itself.",
       "noFolder": "{computer} has no folder yet where a new agent may be opened."
+    },
+    "setup": {
+      "ways": "Ways to install",
+      "self": "Install it yourself",
+      "agent": "Ask an agent",
+      "run": "Paste this line in a terminal on that computer.",
+      "runWindows": "Paste this line in PowerShell on that computer.",
+      "copyLine": "the install command",
+      "give": "Paste this text to an agent on that computer.",
+      "words": "Please install the Anser launcher on this computer. Run this line; if it is blocked, tell me and do not work around it:\n\n{line}\n\nAt the end it prints a command for me to run: give me that line unchanged and do not run it yourself.",
+      "copyWords": "the text",
+      "giveNext": "When it is installed, the agent gives you a command to run in a terminal.",
+      "code": "When it asks for the connect code, paste this one.",
+      "approve": "The terminal shows an approval code. Tap the same one on the to-do page."
     },
     "home": "Choose a computer on the left."
   }

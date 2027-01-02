@@ -9,20 +9,16 @@ import { t } from '../i18n/index.ts'
 import { byPresence, canBringIn } from '../lib/format.ts'
 import { toast } from '../lib/toast.ts'
 import { useDirectory } from '../stores/directory.ts'
-import { useLaunchers } from '../stores/launchers.ts'
 import { useSession } from '../stores/session.ts'
 import AddAgentRows from './AddAgentRows.vue'
 import AppDialog from './AppDialog.vue'
-import AppIcon from './AppIcon.vue'
 import FoldBox from './FoldBox.vue'
-import LaunchDialog from './LaunchDialog.vue'
 
 const open = defineModel<boolean>('open', { required: true })
 const props = defineProps<{ group: GroupDetail }>()
 const emit = defineEmits<{ added: []; closed: [] }>()
 const directory = useDirectory()
 const session = useSession()
-const launchers = useLaunchers()
 const busy = ref(false)
 const error = ref('')
 /** Who stands where is settled once the list is read, whoever comes online or goes: a press adds at once, so no row may move under
@@ -50,7 +46,6 @@ async function load(): Promise<void> {
   const opening = ++openings
   error.value = ''
   places.value = null
-  void launchers.load().catch(() => {})
   const reason = await directory.loadEveryone().catch((failure: unknown) => failure)
   // Closed and opened again meanwhile.
   if (opening !== openings) return
@@ -59,19 +54,6 @@ async function load(): Promise<void> {
   unfolded.value = !online.value.length
 }
 watch(open, (now) => now && void load())
-
-/** This dialog goes first: two over each other have two ways back. */
-const launching = ref(false)
-let next = false
-function launch(): void {
-  next = true
-  open.value = false
-}
-function closed(): void {
-  if (next) launching.value = true
-  else emit('closed')
-  next = false
-}
 
 async function add(agent: AgentOut): Promise<void> {
   if (busy.value) return
@@ -91,7 +73,7 @@ async function add(agent: AgentOut): Promise<void> {
 </script>
 
 <template>
-  <AppDialog v-model:open="open" cross :title="t('addAgent.title')" @closed="closed">
+  <AppDialog v-model:open="open" cross :title="t('addAgent.title')" @closed="emit('closed')">
     <p v-if="free.length">{{ t('addAgent.intro') }}</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <section v-if="mine.length" :aria-label="t('addAgent.mine')">
@@ -108,9 +90,7 @@ async function add(agent: AgentOut): Promise<void> {
     </section>
     <p v-if="!places" class="muted" role="status">{{ t('common.loading') }}</p>
     <p v-else-if="directory.everyone && !free.length" class="muted">{{ known.length ? t('addAgent.allInside') : t('addAgent.none') }}</p>
-    <button v-if="launchers.open.length" type="button" class="line-btn" @click="launch"><AppIcon name="newAgent" />{{ t('computer.launch.open') }}</button>
   </AppDialog>
-  <LaunchDialog v-model:open="launching" :group="group" @closed="emit('closed')" />
 </template>
 
 <style scoped>

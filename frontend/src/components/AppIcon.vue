@@ -53,7 +53,7 @@ const PATHS = {
   copy: 'M9 9h10.5v10.5H9zM15 9V4.5H4.5V15H9',
   reply: 'M9.5 5.5l-5 5 5 5M4.5 10.5H14a5.5 5.5 0 0 1 5.5 5.5v2.5',
   select: 'M12 6.5v11M8.5 4.5c2 0 3.5.6 3.5 2 0-1.4 1.5-2 3.5-2M8.5 19.5c2 0 3.5-.6 3.5-2 0 1.4 1.5 2 3.5 2',
-  computer: 'M4 4.5h16v11.5H4zM1.5 19.5h21',
+  computer: 'M3 4.5h18v11.5H3zM12 16v3.5M8 19.5h8',
 } as const
 
 export type IconName = keyof typeof PATHS

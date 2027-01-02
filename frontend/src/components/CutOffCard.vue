@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /** A computer went down with agents on it: one press brings back those that are chosen. Then how far each of them is. */
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, useId, watch } from 'vue'
 import type { CutOffOut, LaunchedAgent } from '../api/types.ts'
 import { t } from '../i18n/index.ts'
 import { useNow } from '../lib/clock.ts'
 import { isBusy, standing } from '../lib/launch.ts'
 import ActionRow from './ActionRow.ts'
+import AnswerHere from './AnswerHere.vue'
 import AppAvatar from './AppAvatar.vue'
 import ComputerTile from './ComputerTile.vue'
 import FoldBox from './FoldBox.vue'
@@ -17,6 +18,9 @@ const now = useNow()
 /** What the user has changed; the rest as the computer told it. */
 const picked = reactive(new Map<string, boolean>())
 const unfolded = ref(false)
+/** Of those that wait for an answer: how to give it is shown. */
+const shown = reactive(new Set<string>())
+const self = useId()
 watch(
   () => props.cut.launcher.id,
   () => picked.clear(),
@@ -58,9 +62,10 @@ const name = computed(() => props.cut.launcher.name)
               <AppAvatar :brand="entry.agent.brand" :worn="entry.agent.look" :size="34" />
               <span class="grow wrap">
                 <strong>{{ entry.agent.name }}</strong> <span v-if="entry.folder" class="tiny muted">{{ entry.folder }}</span>
-                <span v-if="entry.run || entry.state === 'open'" class="how"><LaunchState :standing="how(entry)" /></span>
+                <span v-if="entry.run || entry.state === 'open'" class="how"><LaunchState :open="shown.has(entry.agent.id)" :standing="how(entry)" :panel="`${self}-${entry.agent.id}`" @update:open="(now) => (now ? shown.add(entry.agent.id) : shown.delete(entry.agent.id))" /></span>
               </span>
             </component>
+            <AnswerHere v-if="how(entry).waits && shown.has(entry.agent.id)" :id="`${self}-${entry.agent.id}`" :what="entry.agent.id" :brand="entry.agent.brand" :waits="how(entry).waits!" />
           </li>
         </ul>
       </component>
@@ -83,6 +88,7 @@ ul {
   list-style: none;
 }
 .pick {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.625rem;

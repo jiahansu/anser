@@ -31,6 +31,11 @@
       "sign_in": "在電腦上等你登入它的 CLI",
       "other": "在電腦上等你回答"
     },
+    "answer": {
+      "phone": "用手機：在 Claude app 裡打開它的對話（它要有開 Remote Control）。",
+      "here": "在那台電腦：終端機輸入這一行。",
+      "copy": "這一行"
+    },
     "error": {
       "NOT_SEEN_HERE": "這台電腦沒有開過它",
       "FOLDER_GONE": "它的資料夾不在了",
@@ -41,7 +46,7 @@
       "TMUX_MISSING": "電腦上還沒有安裝 tmux",
       "SKIPS_PERMISSIONS": "它的 CLI 設成略過所有許可，要先在電腦上允許",
       "NOT_ALLOWED_HERE": "這台電腦的設定不允許",
-      "NOT_SUPPORTED": "電腦上的版本還做不到",
+      "NOT_SUPPORTED": "這種 agent 還不能從這裡啟動",
       "LIMIT": "已經開了太多個，請等一下再試",
       "EXPIRED": "電腦太久沒有回應，所以沒有開",
       "ALREADY_OPEN": "它已經開著了",
@@ -61,7 +66,9 @@
       "rename": "改名：{name}",
       "nameLabel": "電腦名稱",
       "gone": "找不到這台電腦。",
-      "unknown": "{names} 還不能從這裡啟動：打開它，請它帶著 session_id 呼叫 whoami，就可以了。"
+      "unknown": "{names} 還不能從這裡啟動。下次打開時，貼上這一句：",
+      "unknownSay": "請帶著 session_id 呼叫雁書的 whoami。",
+      "unknownCopy": "這一句"
     },
     "rules": {
       "title": "這台電腦的設定",
@@ -117,6 +124,7 @@
     },
     "launch": {
       "open": "在電腦上開新的",
+      "byHand": "自己連接",
       "title": "開新的 agent",
       "computer": "電腦",
       "folder": "資料夾",
@@ -128,6 +136,20 @@
       "action": "開啟",
       "started": "正在 {computer} 上開啟 {name}，開好會自己加入。",
       "noFolder": "{computer} 還沒有可以開新 agent 的資料夾。"
+    },
+    "setup": {
+      "ways": "安裝方式",
+      "self": "自己安裝",
+      "agent": "請 agent 幫忙",
+      "run": "在那台電腦的終端機貼上這一行。",
+      "runWindows": "在那台電腦的 PowerShell 貼上這一行。",
+      "copyLine": "安裝指令",
+      "give": "把這段話貼給那台電腦上的 agent。",
+      "words": "請在這台電腦安裝雁書的 launcher。執行這一行，被擋下來就告訴我，不要繞過：\n\n{line}\n\n最後它會印出一行給我執行的指令：把那一行原樣給我，不要自己執行。",
+      "copyWords": "這段話",
+      "giveNext": "裝好後，它會給你一行指令，由你在終端機執行。",
+      "code": "它問連接碼時，貼上這個。",
+      "approve": "終端機會顯示一組確認碼。到待辦按下同一組。"
     },
     "home": "從左邊選一台電腦。"
   }

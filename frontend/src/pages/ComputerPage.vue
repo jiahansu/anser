@@ -5,13 +5,14 @@ import { useRouter } from 'vue-router'
 import { errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
 import type { LaunchedAgent } from '../api/types.ts'
+import ComingRow from '../components/ComingRow.vue'
 import ComputerTile from '../components/ComputerTile.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
+import CopyButton from '../components/CopyButton.vue'
 import FailedNote from '../components/FailedNote.vue'
 import FoldBox from '../components/FoldBox.vue'
 import IconButton from '../components/IconButton.vue'
 import LaunchedRow from '../components/LaunchedRow.vue'
-import LaunchState from '../components/LaunchState.vue'
 import MoreMenu from '../components/MoreMenu.vue'
 import NameInPlace from '../components/NameInPlace.vue'
 import PaneHeader from '../components/PaneHeader.vue'
@@ -20,7 +21,7 @@ import { byName, list, t } from '../i18n/index.ts'
 import { announce } from '../lib/a11y.ts'
 import { useNow } from '../lib/clock.ts'
 import { listTime } from '../lib/format.ts'
-import { isBusy, runStanding, systemName } from '../lib/launch.ts'
+import { isBusy, systemName } from '../lib/launch.ts'
 import { toast } from '../lib/toast.ts'
 import { useLaunchers } from '../stores/launchers.ts'
 
@@ -42,7 +43,7 @@ const subtitle = computed(() => computer.value && (computer.value.online ? t('co
 const agents = computed(() => [...(computer.value?.agents ?? [])].sort((a, b) => Number(b.state === 'open') - Number(a.state === 'open') || byName(a.agent.name, b.agent.name)))
 const unknown = computed(() => list((computer.value?.unknown ?? []).map(({ name }) => name)))
 /** Nothing that is open or on its way needs a start. */
-const startable = (entry: LaunchedAgent) => !!computer.value?.online && entry.state !== 'open' && !isBusy(entry.run)
+const startable = (entry: LaunchedAgent) => !!computer.value?.online && !entry.barred && entry.state !== 'open' && !isBusy(entry.run)
 /** Only what was opened from here is closed from here. */
 const closable = (entry: LaunchedAgent) => (computer.value?.online && entry.state === 'open' && entry.run?.state === 'open' ? entry.run.id : '')
 const menu = (entry: LaunchedAgent) => [{ label: t('computer.page.stop'), name: t('computer.page.stopAria', { name: entry.agent.name }), danger: true, run: () => act(entry.agent.id, () => api.stopRun(closable(entry))) }]
@@ -101,10 +102,7 @@ const NEW = { no: 'computer.rules.newWhat.no', 'same-folder': 'computer.rules.ne
 
         <section v-if="computer.coming.length" class="card" aria-labelledby="c-coming">
           <h3 id="c-coming">{{ t('computer.page.coming') }}</h3>
-          <div v-for="one in computer.coming" :key="one.run.id" class="wrap">
-            <strong>{{ one.name }}</strong> <span class="tiny muted">{{ one.folder }}</span>
-            <div><LaunchState v-if="runStanding(one.run, now)" :standing="runStanding(one.run, now)!" /></div>
-          </div>
+          <ComingRow v-for="one in computer.coming" :key="one.run.id" :one="one" />
         </section>
 
         <section class="card" aria-labelledby="c-agents">
@@ -119,7 +117,13 @@ const NEW = { no: 'computer.rules.newWhat.no', 'same-folder': 'computer.rules.ne
               <p v-if="failed.get(entry.agent.id)" class="error small full" role="alert">{{ failed.get(entry.agent.id) }}</p>
             </li>
           </ul>
-          <p v-if="unknown" class="small muted wrap">{{ t('computer.page.unknown', { names: unknown }) }}</p>
+          <div v-if="unknown" class="part">
+            <p class="small wrap">{{ t('computer.page.unknown', { names: unknown }) }}</p>
+            <div class="beside told">
+              <p class="code grow">{{ t('computer.page.unknownSay') }}</p>
+              <CopyButton small :text="t('computer.page.unknownSay')" :what="t('computer.page.unknownCopy')" />
+            </div>
+          </div>
         </section>
 
         <div class="card">
@@ -155,6 +159,13 @@ const NEW = { no: 'computer.rules.newWhat.no', 'same-folder': 'computer.rules.ne
   margin: 0;
   padding: 0;
   list-style: none;
+}
+.part {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--line);
 }
 dl {
   display: flex;

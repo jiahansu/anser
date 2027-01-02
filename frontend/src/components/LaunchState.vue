@@ -1,12 +1,18 @@
 <script setup lang="ts">
-/** One line: how an agent on a computer is. The words say it, the mark repeats it. */
+/** One line: how an agent on a computer is. The words say it, the mark repeats it. Where it waits for an answer the line opens
+    what tells how to give one (`AnswerHere.vue`, its id is `panel`); a press anywhere on its `.row` does, too. */
 import type { Standing } from '../lib/launch.ts'
+import AppIcon from './AppIcon.vue'
 
-defineProps<{ standing: Standing }>()
+const open = defineModel<boolean>('open', { default: false })
+defineProps<{ standing: Standing; panel?: string }>()
 </script>
 
 <template>
-  <span class="state" :class="standing.kind"><span class="dot" aria-hidden="true" />{{ standing.text }}</span>
+  <component :is="standing.waits && panel ? 'button' : 'span'" class="state" :class="standing.kind" v-bind="standing.waits && panel ? { type: 'button', 'aria-expanded': open, 'aria-controls': panel, onClick: () => (open = !open) } : {}"
+    ><span class="dot" aria-hidden="true" /><span>{{ standing.text }}</span
+    ><AppIcon v-if="standing.waits && panel" name="forward" :size="16" class="turn"
+  /></component>
 </template>
 
 <style scoped>
@@ -16,6 +22,27 @@ defineProps<{ standing: Standing }>()
   gap: 0.375rem;
   font-size: 0.8125rem;
   overflow-wrap: anywhere;
+}
+button.state {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.state::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.turn {
+  flex: none;
+  align-self: center;
+  transition: transform 0.15s;
+}
+[aria-expanded='true'] > .turn {
+  transform: rotate(90deg);
 }
 .dot {
   flex: none;

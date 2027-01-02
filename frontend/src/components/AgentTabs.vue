@@ -16,31 +16,3 @@ const route = useRoute()
     </RouterLink>
   </nav>
 </template>
-
-<style scoped>
-.tabs {
-  display: flex;
-  border-bottom: 1px solid var(--line);
-}
-a {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 2.75rem;
-  color: var(--muted);
-  font-weight: 700;
-  text-align: center;
-  text-decoration: none;
-}
-a:hover {
-  background: var(--tint);
-}
-a[aria-current] {
-  color: var(--navy);
-  box-shadow: inset 0 -3px 0 var(--navy);
-}
-a:focus-visible {
-  outline-offset: -3px;
-}
-</style>
