@@ -1,0 +1,211 @@
+/** A computer of its own for one test: home, CLI, tmux server, hub. Nothing of the real ones is read or touched. */
+import { spawn, execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { delimiter, dirname, join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { ClaudeCode } from '../../lib/claude-code.mjs'
+import { Environment } from '../../lib/environment.mjs'
+import { find } from '../../lib/find.mjs'
+import { Home } from '../../lib/home.mjs'
+import { Hub } from '../../lib/hub.mjs'
+import { makeKey } from '../../lib/key.mjs'
+import { Launcher } from '../../lib/launcher.mjs'
+import { Tmux } from '../../lib/tmux.mjs'
+import { PlayedHub } from './hub.mjs'
+
+export const tmux = process.platform === 'win32' ? null : find('tmux')
+export const TIMES = { look: 100, settle: 3000, watch: 30, late: 60_000, between: 20, chance: () => 0, pace: 0.02 }
+
+/** @template T @param {() => T} what @param {string} [hope] @returns {Promise<NonNullable<T>>} */
+export async function until(what, hope = String(what), limit = 10_000) {
+  const end = Date.now() + limit
+  for (;;) {
+    const now = what()
+    if (now) return now
+    if (Date.now() > end) throw new Error(`never came: ${typeof hope === 'function' ? hope() : hope}`)
+    await sleep(20)
+  }
+}
+
+export class World {
+  #ends = []
+  #children = new Set()
+  /** @type {{hub: PlayedHub, home: Home}[]} */
+  #others = []
+
+  /** @param {import('node:test').TestContext} t */
+  static async make(t) {
+    const world = new World()
+    t.after(() => world.end())
+    world.folder = realpathSync(mkdtempSync(join(tmpdir(), 'anser-')))
+    process.env.ANSER_LAUNCHER_HOME = join(world.folder, 'l')
+    world.claudeHome = join(world.folder, 'claude-home')
+    mkdirSync(join(world.claudeHome, 'sessions'), { recursive: true })
+    mkdirSync(join(world.claudeHome, 'projects', 'p'), { recursive: true })
+    world.program = join(world.folder, 'claude.mjs')
+    copyFileSync(new URL('claude.mjs', import.meta.url), world.program)
+    chmodSync(world.program, 0o755)
+    world.hub = await new PlayedHub().open()
+    world.home = new Home(world.hub.address)
+    world.home.keepKey(makeKey())
+    world.set({ clis: { 'claude-code': { program: world.program } } })
+    return world
+  }
+
+  /** A folder for the PATH with `claude` in it: the played one, and never the one of this computer. */
+  bin() {
+    const folder = this.project('bin')
+    if (process.platform === 'win32') {
+      writeFileSync(join(folder, 'claude.cmd'), `@"${process.execPath}" "${this.program}" %*\r\n`)
+      for (const name of ['codex', 'agy']) writeFileSync(join(folder, `${name}.cmd`), '@echo 1.2.3\r\n')
+      return folder
+    }
+    copyFileSync(this.program, join(folder, 'claude'))
+    chmodSync(join(folder, 'claude'), 0o755)
+    for (const name of ['codex', 'agy']) writeFileSync(join(folder, name), '#!/bin/sh\necho 1.2.3\n', { mode: 0o755 })
+    return folder
+  }
+
+  /** Before this computer is taken down. @param {() => Promise<unknown>} work */
+  atEnd(work) {
+    this.#ends.push(work)
+  }
+
+  set(settings) {
+    this.home.keep({ ...this.home.settings(), ...settings })
+  }
+
+  behave(how) {
+    writeFileSync(join(this.claudeHome, 'behave.json'), JSON.stringify(how))
+  }
+
+  project(name) {
+    const folder = join(this.folder, name)
+    mkdirSync(folder, { recursive: true })
+    return folder
+  }
+
+  /** As if its user had opened it in a terminal. @returns {Promise<{session: string, cwd: string, pid: number, kill: (signal: NodeJS.Signals) => Promise<void>}>} */
+  async openByHand(name, session = randomUUID(), entry = 'cli') {
+    const cwd = this.project(name)
+    writeFileSync(join(this.claudeHome, 'projects', 'p', `${session}.jsonl`), '{}\n')
+    const child = spawn(process.execPath, [this.program, '--resume', session], { cwd, env: { ...process.env, CLAUDE_CONFIG_DIR: this.claudeHome, PLAYED_ENTRY: entry }, stdio: 'ignore' })
+    this.#children.add(child)
+    const gone = new Promise((done) => child.once('exit', done))
+    await until(() => existsSync(this.file(child.pid)), 'the session file')
+    return { session, cwd, pid: child.pid, kill: async (signal) => { child.kill(signal); await gone } }
+  }
+
+  file(pid) {
+    return join(this.claudeHome, 'sessions', `${pid}.json`)
+  }
+
+  /** @param {number} pid @param {object} now */
+  change(pid, now) {
+    writeFileSync(this.file(pid), JSON.stringify({ ...JSON.parse(readFileSync(this.file(pid), 'utf8')), ...now }))
+  }
+
+  sessions() {
+    return readdirSync(join(this.claudeHome, 'sessions')).map((name) => JSON.parse(readFileSync(join(this.claudeHome, 'sessions', name), 'utf8')))
+  }
+
+  /** The living process of this conversation, if there is one. @param {string} session @returns {number | undefined} */
+  pidOf(session) {
+    return this.sessions().find(({ pid, sessionId }) => {
+      if (sessionId !== session) return false
+      try {
+        return process.kill(pid, 0)
+      } catch {
+        return false
+      }
+    })?.pid
+  }
+
+  /** How the CLI was started, by whom ever. */
+  calls() {
+    const file = join(this.claudeHome, 'calls.jsonl')
+    return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []
+  }
+
+  /** Those of the launcher. */
+  opened() {
+    return this.calls().filter((one) => one.args.at(-1).startsWith('Anser:'))
+  }
+
+  /** The shell of its user, whose files export these. @param {Record<string, string>} more */
+  exports(more) {
+    this.shell = join(this.folder, 'shell')
+    writeFileSync(this.shell, `#!/bin/sh\n${Object.entries(more).map(([name, value]) => `export ${name}='${value}'`).join('\n')}\nshift 3; eval "$1"\n`)
+    chmodSync(this.shell, 0o755)
+  }
+
+  env() {
+    return { PATH: [dirname(process.execPath), process.env.PATH].join(delimiter), HOME: this.folder, LANG: 'en_US.UTF-8', CLAUDE_CONFIG_DIR: this.claudeHome }
+  }
+
+  place(program = tmux ?? '', home = this.home) {
+    return new Tmux({ program, socket: home.socket, settings: home.path('tmux.conf'), env: this.env() })
+  }
+
+  /** Another hub, and what is set up here for it. */
+  async second() {
+    const hub = await new PlayedHub().open()
+    const home = new Home(hub.address)
+    home.keepKey(makeKey())
+    home.keep(this.home.settings())
+    this.#others.push({ hub, home })
+    return { hub, home }
+  }
+
+  /** `claude` as a script that stays around the real one. */
+  wrap() {
+    const script = join(this.folder, 'claude.sh')
+    writeFileSync(script, `#!/bin/sh\n'${process.execPath}' '${this.program}' "$@"\nexit $?\n`, { mode: 0o755 })
+    this.program = script
+    this.set({ clis: { 'claude-code': { program: script } } })
+  }
+
+  /** A launcher at work. `end()` is a crash or a reboot: it goes without a word. */
+  launcher(times = {}, { program = tmux ?? '', home = this.home } = {}) {
+    const end = new AbortController()
+    const env = this.env()
+    const log = []
+    const launcher = new Launcher({
+      home,
+      hub: new Hub(home.hub, home.key(), end.signal),
+      clis: [new ClaudeCode({ program: this.program, home: this.claudeHome, env })],
+      place: this.place(program, home),
+      environment: new Environment({ settings: () => this.env(), shell: this.shell ?? null }),
+      version: '1.0.0',
+      log: (line) => log.push(line),
+      times: { ...TIMES, ...times }
+    })
+    const done = launcher.work(end.signal)
+    const stop = async () => {
+      end.abort()
+      return done
+    }
+    this.#ends.push(stop)
+    return { launcher, log, done, end: stop }
+  }
+
+  tmux(...args) {
+    return execFileSync(tmux, ['-S', this.home.socket, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+  }
+
+  async end() {
+    for (const stop of this.#ends) await stop().catch(() => {})
+    for (const child of this.#children) child.kill('SIGKILL')
+    for (const { socket } of [this.home, ...this.#others.map(({ home }) => home)]) {
+      try {
+        if (tmux) execFileSync(tmux, ['-S', socket, 'kill-server'], { stdio: 'ignore' })
+      } catch {
+        // None was started.
+      }
+    }
+    await Promise.all([this.hub, ...this.#others.map(({ hub }) => hub)].map((hub) => hub.close()))
+    rmSync(this.folder, { recursive: true, force: true })
+  }
+}

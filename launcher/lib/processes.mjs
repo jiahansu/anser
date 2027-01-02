@@ -1,0 +1,125 @@
+/**
+ * Is this still the process that it was? A number alone is no proof: after a reboot another program has it.
+ *
+ * Adapted from Orca (https://github.com/stablyai/orca), src/main/runtime/agent-session/ownership/agent-session-process-identity-probe.ts at
+ * 3f7d0b97c36dc0dae3815ce3e64ed19836c8ed6b, MIT License, Copyright (c) 2026 Lovecast Inc. (licenses/orca.txt).
+ */
+import { execFile } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+
+/** @typedef {{start: number, ticks?: string, ended: boolean}} Seen */
+
+const TOLERANCE_MS = 2000
+
+/** @param {string} program @param {string[]} args @param {{timeout?: number, env?: NodeJS.ProcessEnv, cwd?: string}} [options]
+ * @returns {Promise<{code: number | null, out: string, err: string}>} never rejects: null is "did not run or not in time" */
+export const ask = (program, args, { timeout = 10_000, env, cwd } = {}) =>
+  new Promise((resolve) => {
+    // What npm installs on Windows is a script, which only the shell there can start; words that it could take for its own are not given to it.
+    const shell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(program)
+    if (shell && !args.every((one) => /^[\w-]+$/.test(one))) return resolve({ code: null, out: '', err: '' })
+    execFile(shell ? `"${program}"` : program, args, { timeout, env, cwd, shell, windowsHide: true, maxBuffer: 16 * 1024 * 1024, killSignal: 'SIGKILL' }, (error, out, err) => {
+      const code = error ? (typeof error.code === 'number' ? error.code : null) : 0
+      resolve({ code, out: String(out), err: String(err) })
+    })
+  })
+
+/** False only when the system says that there is no such process. @param {number} pid */
+function isThere(pid) {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return /** @type {NodeJS.ErrnoException} */ (error).code !== 'ESRCH'
+  }
+}
+
+/** @param {number} pid @returns {Seen | null} */
+function readLinux(pid) {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8')
+    // The name may hold spaces and brackets: the fields begin after its last one.
+    const fields = stat.slice(stat.lastIndexOf(') ') + 2).split(' ')
+    const boot = /^btime\s+(\d+)$/m.exec(readFileSync('/proc/stat', 'utf8'))?.[1]
+    if (!boot || !/^\d+$/.test(fields[19] ?? '')) return null
+    return { start: Number(boot) * 1000 + Number(fields[19]) * 10, ticks: fields[19], ended: /^[ZXx]$/.test(fields[0]) }
+  } catch {
+    return null
+  }
+}
+
+/** @param {number[]} pids @returns {Promise<Map<number, Seen>>} */
+async function readMac(pids) {
+  /** @type {Map<number, Seen>} */
+  const found = new Map()
+  // In UTC and English, whatever the user's: read as local time every living session looked dead.
+  const { out } = await ask('/bin/ps', ['-o', 'pid=,stat=,lstart=', '-p', pids.join(',')], { env: { TZ: 'UTC', LC_ALL: 'C' } })
+  for (const line of out.split('\n')) {
+    const match = /^\s*(\d+)\s+([A-Z?][A-Za-z<+]*)\s+(\w{3} \w{3}\s+\d+ [\d:]+ \d{4})\s*$/.exec(line)
+    const start = match && Date.parse(`${match[3]} UTC`)
+    if (match && start) found.set(Number(match[1]), { start, ended: match[2].startsWith('Z') || match[2].includes('E') })
+  }
+  return found
+}
+
+/** @param {number[]} pids @returns {Promise<Map<number, Seen>>} */
+async function readWindows(pids) {
+  /** @type {Map<number, Seen>} */
+  const found = new Map()
+  const script = `Get-CimInstance Win32_Process -Filter "${pids.map((pid) => `ProcessId=${pid}`).join(' or ')}" | ForEach-Object { "$($_.ProcessId) $(([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds())" }`
+  const { out } = await ask('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { timeout: 20_000 })
+  for (const line of out.split(/\r?\n/)) {
+    const match = /^(\d+) (\d+)$/.exec(line.trim())
+    if (match) found.set(Number(match[1]), { start: Number(match[2]), ended: false })
+  }
+  return found
+}
+
+/** @param {number[]} pids @returns {Promise<Map<number, Seen>>} what the system tells of them; one that is missing here is not known */
+export async function read(pids) {
+  const wanted = [...new Set(pids)].filter((pid) => Number.isSafeInteger(pid) && pid > 0)
+  if (!wanted.length) return new Map()
+  if (process.platform === 'darwin') return readMac(wanted)
+  if (process.platform === 'win32') return readWindows(wanted)
+  return new Map(wanted.flatMap((pid) => {
+    const seen = readLinux(pid)
+    return seen ? [[pid, seen]] : []
+  }))
+}
+
+/**
+ * @typedef {{pid: number, start: number | null, ticks?: string, by?: number}} Process `start` in milliseconds; null: not known. `by`: at that
+ *   time it ran already, so whoever has its number and began later is another one
+ * @param {Process[]} list
+ * @returns {Promise<('alive' | 'gone' | 'unknown')[]>} "unknown" is never to be read as "gone"
+ */
+export async function identify(list) {
+  const seen = await read(list.map((one) => one.pid))
+  return list.map(({ pid, start, ticks, by }) => {
+    // 0 and less mean whole groups to the system.
+    if (!Number.isSafeInteger(pid) || pid <= 0) return 'unknown'
+    if (!isThere(pid)) return 'gone'
+    const now = seen.get(pid)
+    if (!now) return 'unknown'
+    if (now.ended) return 'gone'
+    if (ticks !== undefined && now.ticks !== undefined) return ticks === now.ticks ? 'alive' : 'gone'
+    if (start === null) return by === undefined ? 'unknown' : now.start <= by + TOLERANCE_MS ? 'alive' : 'gone'
+    return Math.abs(now.start - start) <= TOLERANCE_MS ? 'alive' : 'gone'
+  })
+}
+
+/** What it is known by later. On Linux also the ticks: the start as a time moves when the clock is set. @param {number} [pid] @returns {Promise<Process>} */
+export async function self(pid = process.pid) {
+  const now = (await read([pid])).get(pid)
+  return { pid, start: now?.start ?? null, ...(now?.ticks !== undefined && { ticks: now.ticks }) }
+}
+
+/** Was it started by this one, or by what that one started? For a `claude` that is a script around the real one. @param {number} pid @param {number} by */
+export async function isUnder(pid, by) {
+  for (let step = 0; step < 6 && pid > 1; step += 1) {
+    if (pid === by) return true
+    if (process.platform === 'win32') return false
+    pid = Number((await ask('/bin/ps', ['-o', 'ppid=', '-p', String(pid)])).out.trim())
+  }
+  return false
+}

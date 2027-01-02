@@ -1,0 +1,117 @@
+/** Plays the hub after section 17 of the contract: one account, one launcher. */
+import { createServer } from 'node:http'
+import { tagOf } from '../../lib/key.mjs'
+
+export class PlayedHub {
+  agents = []
+  commands = []
+  /** Every body that was sent, as it came: nothing in it may be what nobody asked for. */
+  bodies = []
+  reports = []
+  polls = 0
+  pairing = { status: 'active', account: 'someone@example.com' }
+  /** An answer instead of every other one: {status, error, headers}. */
+  instead = null
+  #held = new Set()
+  #round = 0
+
+  async open() {
+    this.server = createServer((request, response) => this.#answer(request, response).catch((error) => response.destroy(error)))
+    await new Promise((done) => this.server.listen(0, '127.0.0.1', done))
+    this.address = `http://127.0.0.1:${this.server.address().port}`
+    return this
+  }
+
+  async close() {
+    this.server.closeAllConnections()
+    await new Promise((done) => this.server.close(done))
+  }
+
+  get report() {
+    return this.reports.at(-1)
+  }
+
+  /** @param {string} id */
+  agent(id) {
+    return this.report?.agents.find((one) => one.agent_id === id)
+  }
+
+  /** The last that was said of it, in whichever report. @param {string} id */
+  run(id) {
+    return this.reports.flatMap((one) => one.runs).findLast((one) => one.run === id)
+  }
+
+  /** Given out with every poll until a report names the run. */
+  ask(command) {
+    this.commands.push(command)
+    this.#wake()
+  }
+
+  know(...agents) {
+    this.agents = agents
+    this.#round += 1
+    this.#wake()
+  }
+
+  refuse(instead) {
+    this.instead = instead
+    this.#wake()
+  }
+
+  #wake() {
+    for (const end of this.#held) end()
+  }
+
+  async #answer(request, response) {
+    let text = ''
+    for await (const part of request) text += part
+    const say = (status, body, headers = {}) => {
+      response.writeHead(status, { 'Content-Type': 'application/json', ...headers })
+      response.end(body === undefined ? undefined : JSON.stringify(body))
+    }
+    const key = /^Bearer (lk_[A-Za-z0-9_-]{43})$/.exec(request.headers.authorization ?? '')?.[1]
+    const route = `${request.method} ${request.url.replace('/api/agent/launcher/', '')}`
+    this.bodies.push(text)
+    const body = text ? JSON.parse(text) : undefined
+    const refused = () => say(this.instead.status, this.instead.error && { error: this.instead.error }, this.instead.headers)
+    if (!key) return say(401, { error: { code: 'LAUNCHER_UNKNOWN', message: '' } })
+    this.key = key
+    if (route === 'POST pair') {
+      this.paired = body
+      this.keys = [...(this.keys ?? []), key]
+      if (this.revokedKey === key) return say(401, { error: { code: 'LAUNCHER_REVOKED', message: '', close: false } })
+      if (body.connect_code !== 'cc_right') return say(403, { error: { code: 'CONNECT_CODE_INVALID', message: '' } })
+      return say(200, { status: 'pending', launcher_id: 'l-1', approval_code: 'ABC-DEF' })
+    }
+    if (this.instead) return refused()
+    if (route === 'GET pair') return say(200, { launcher_id: 'l-1', ...(typeof this.pairing === 'function' ? this.pairing() : this.pairing) })
+    if (route === 'DELETE pair') {
+      this.left = true
+      return say(204)
+    }
+    if (route === 'POST report') {
+      if (this.noReports) return say(400, { error: { code: 'BAD_STATE', message: '' } })
+      this.reports.push(body)
+      this.commands = this.commands.filter((command) => !body.runs.some((one) => one.run === command.run && (command.do !== 'stop' || one.state === 'closed')))
+      return say(200, {})
+    }
+    if (route !== 'POST poll') return say(404, { error: { code: 'NOT_FOUND', message: '' } })
+    this.polls += 1
+    const mark = `m${this.#round}`
+    if (body.list === mark && !this.commands.length) {
+      await new Promise((done) => {
+        const end = () => {
+          clearTimeout(timer)
+          this.#held.delete(end)
+          done()
+        }
+        const timer = setTimeout(end, 1000)
+        this.#held.add(end)
+        response.on('close', end)
+      })
+    }
+    if (this.instead) return refused()
+    const agents = this.agents.map(({ agent_id, cli = 'claude-code', session }) => ({ agent_id, cli, tag: tagOf(key, cli, session) }))
+    return say(200, { ...(body.list !== mark && { list: { mark: this.oddMark ? 7 : mark, agents } }), commands: this.commands })
+  }
+}

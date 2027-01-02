@@ -1,0 +1,16 @@
+{
+  "name": "anser-launcher",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Brings a user's agents back on their computer, and opens new ones, when they press for it on their Anser hub",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": { "anser-launcher": "anser-launcher.mjs" },
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "node --test --test-timeout=60000 test/*.test.mjs",
+    "test:install": "node --test --test-timeout=180000 test/install.ci.mjs"
+  },
+  "devDependencies": { "@types/node": "^24", "typescript": "^5" }
+}

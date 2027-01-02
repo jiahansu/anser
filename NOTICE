@@ -12,6 +12,8 @@ Material of others in this repository:
   four-coloured G beside them is Google's.
 - frontend/scripts/writing.json: lists of characters, shortened from TSCharacters.txt and STCharacters.txt of OpenCC
   (https://github.com/BYVoid/OpenCC), Apache License 2.0.
+- launcher/: parts adapted from Orca (https://github.com/stablyai/orca), MIT License, Copyright (c) 2026 Lovecast Inc. Each such file names
+  the one it comes from. Text: launcher/licenses/orca.txt.
 - doc/ui/brand/anser/lockup-*.svg: letters are outlines from Noto Sans CJK TC, SIL Open Font License 1.1, Copyright 2014-2021 Adobe.
   See doc/ui/brand/anser/LICENSE-letters.txt.
 

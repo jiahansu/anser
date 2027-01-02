@@ -1,0 +1,21 @@
+# launcher/
+
+- `anser-launcher.mjs` — the program: its commands
+- `lib/launcher.mjs` — the service at work: look, report, poll, resume, stop
+- `lib/judge.mjs` — what became of each agent; pure
+- `lib/claude-code.mjs` — what is known of this CLI: its sessions, its settings, how one is resumed
+- `lib/other-cli.mjs` — CLIs that are only named to the hub
+- `lib/processes.mjs` — is it still the same process
+- `lib/tmux.mjs` — where agents live on Mac and Linux
+- `lib/environment.mjs` — what the login shell of the user exports, for the agents
+- `lib/home.mjs` — its folder per hub, settings
+- `lib/folders.mjs` — folders by id and label, never by path
+- `lib/pair.mjs` — letting this computer in
+- `lib/setup.mjs` — the questions of `setup`
+- `lib/service.mjs` — started at the sign-in: launchd, systemd, Windows
+- `lib/brake.mjs` — an end to starting again and again
+- `lib/install.mjs` — the program in its place; updates
+- `install.sh`, `install.ps1` — fetch, check the sum, call `install`
+- `test/played/` — hub, CLI and computer that the tests play with
+- `test/install.ci.mjs` — a real installation; on machines of a CI only
+- `pack.sh` — the files of a release
