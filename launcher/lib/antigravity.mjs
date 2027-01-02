@@ -9,7 +9,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { again, efforts, named, scriptSkips } from './claude-code.mjs'
 import { call, commandOf } from './command.mjs'
-import { ask } from './processes.mjs'
+import { ask, read } from './processes.mjs'
 
 /** @typedef {import('./claude-code.mjs').Session} Session */
 
@@ -55,7 +55,8 @@ export class Antigravity {
       throw error
     }
     const held = process.platform === 'darwin' ? await this.#heldOnMac(folder) : process.platform === 'linux' ? this.#heldOnLinux(folder) : []
-    return held.map((one) => ({ ...one, start: null, waits_for: null, passing: false, process: /** @type {const} */ ('alive') }))
+    const since = held.length ? await read(held.map(({ pid }) => pid)) : new Map()
+    return held.map((one) => ({ ...one, start: since.get(one.pid)?.start ?? null, ticks: since.get(one.pid)?.ticks, waits_for: null, passing: false, process: /** @type {const} */ ('alive') }))
   }
 
   /** @param {string} folder */
