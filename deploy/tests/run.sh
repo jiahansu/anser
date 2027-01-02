@@ -3444,7 +3444,7 @@ FROM $p-web:9.9.9
 USER root
 COPY a.png brand.json /usr/share/nginx/html/brand/
 COPY k.txt /usr/share/nginx/html/assets/k-12345678.js
-RUN echo x > /usr/share/nginx/html/assets/libheif-1.wasm; rm /usr/share/licenses/anser/NOTICE; echo x > /etc/nginx/.env
+RUN echo >> /usr/share/nginx/html/launcher/install.sh; echo x > /usr/share/nginx/html/assets/libheif-1.wasm; rm /usr/share/licenses/anser/NOTICE; echo x > /etc/nginx/.env
 LABEL org.opencontainers.image.revision=0 com.example.host=x
 END
   docker build -q -t $p-bad-backend:9.9.9 -f - "$WORK/bad" > /dev/null <<END
@@ -3457,7 +3457,7 @@ USER 10001
 END
   out=$(ANSER_IMAGES=$p-bad "$src/deploy/images.sh" check 9.9.9 2>&1); is "with these it is refused" 1 $?
   for old in 'backend: settings, all of them known' 'backend: a build argument in its history' 'backend: the files of the commit' 'backend: a license text of every package' "web: labels, all of them known" 'web: made of this commit' 'web: not for root' \
-    "web: the product's license and notice" "web: keys, settings, tools' folders" "web: the page's own files" 'web: brand/brand.json is another one' 'web: a logo' 'web: a decoder for HEIC' "both: this installation's logo" 'web: secrets'; do has "found: $old" "^FAIL $old" "$out"; done
+    "web: the product's license and notice" "web: keys, settings, tools' folders" "web: the launcher of this commit" "web: the page's own files" 'web: brand/brand.json is another one' 'web: a logo' 'web: a decoder for HEIC' "both: this installation's logo" 'web: secrets'; do has "found: $old" "^FAIL $old" "$out"; done
 
   # A folder with two files, and nothing of the repository: the commands of README.md as they stand there, but for the address the file comes
   # from, the port and the name. In the environment stands what this machine needs for a second one beside others.

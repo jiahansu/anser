@@ -1708,7 +1708,7 @@ opens no port. What it opened goes on without it.
 - **Each hub gives it itself (decision):** the image of its page packs `launcher/` (`pack.sh`) and serves four files without a sign-in, all
   with `no-store`: `/launcher/install.sh`, `/launcher/install.ps1`, `/launcher/anser-launcher.tar.gz`, `/launcher/anser-launcher.sha256`.
   Anything else under `/launcher/` is 404, never the page: an installer must not take a page for a program. They are the bytes of the
-  release, where the two scripts are called `anser-launcher-install.*`. So a hub and what is installed from it are of one version, and
+  release, where the two scripts are called `anser-launcher-install.*` (`deploy/images.sh check`, `release.yml`). So a hub and what is installed from it are of one version, and
   GitHub need not be within reach.
 - **「加一台電腦」** shows the line for that system with the site's own address, for its user or in words for an agent:
   `curl -fsSL https://<hub>/launcher/install.sh | sh -s -- https://<hub>`, in PowerShell
@@ -1718,7 +1718,7 @@ opens no port. What it opened goes on without it.
 - The sum finds a broken download, not a hub that somebody has taken over: who installs from a hub trusts it with this computer.
 - **`anser-launcher update`** asks every hub that this computer is let in on, takes the newest version and never an older one, says what
   from where, and asks. No hub can ask for an update, and nothing looks for one by itself. What is newer is told by the version in
-  `launcher/package.json` alone: a release that changes `launcher/` raises it.
+  `launcher/package.json` alone: a release that changes `launcher/` raises it (`launcher/newer.sh`).
 
 ### Letting it in
 
