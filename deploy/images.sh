@@ -69,9 +69,9 @@ no() { echo "FAIL $*"; FAILS=$((FAILS + 1)); }
 none() { if [ -n "$2" ]; then no "$1:"; head -n 10 <<< "$2" | cut -c1-200 | sed 's/^/     /'; else echo "ok   $1"; fi; } # what must not be, what was found
 unpack() { mkdir -p "$TMP/$1"; tar -C "$TMP/$1" -xf "$TMP/$1.tar" "${@:2}"; } # part, folders
 
-# Whole lists, not a search for bad names: a file that nobody thought of is found, too.
+# Whole lists, not a search for bad names: a file that nobody thought of is found, too. "2>&1": a diff that fails says so there, and found nothing.
 check() {
-  local part file logo brand h=usr/share/nginx/html
+  local part file logo brand packed h=usr/share/nginx/html
   written_out
   facts backend; facts web
   unpack backend srv; unpack web $h etc/nginx
@@ -88,7 +88,7 @@ check() {
   done
 
   none "backend: the files of the commit, each as it is there, and no other" "$(diff <(cd "$TMP/backend/srv" && find . -type f -exec shasum -a 256 {} + | sort -k2) \
-    <(cd "$TMP/src/backend" && find app migrations alembic.ini docker-entrypoint.sh pyproject.toml uv.lock -type f ! -name '*.md' -exec shasum -a 256 {} + | sed 's|  |  ./|' | sort -k2))"
+    <(cd "$TMP/src/backend" && find app migrations alembic.ini docker-entrypoint.sh pyproject.toml uv.lock -type f ! -name '*.md' -exec shasum -a 256 {} + | sed 's|  |  ./|' | sort -k2) 2>&1)"
   none "backend: a license text of every package" "$(docker run --rm -i --network none --entrypoint python "$IMAGES-backend:$V" - <<'END'
 from importlib.metadata import distributions
 
@@ -98,8 +98,12 @@ for package in distributions():
 END
 )"
 
+  # Packed once more, apart from the build: a release gives the same files.
+  packed=$(tar -C "$TMP/src" -cf - LICENSE launcher | docker run --rm -i --entrypoint bash "$(sed -n 's/^FROM \(node:[^ ]*\) AS node$/\1/p' "$TMP/src/frontend/Dockerfile")" -c 'mkdir /tmp/src && cd /tmp/src && tar -xf - && launcher/pack.sh /tmp/out 2> /tmp/said || { cat /tmp/said >&2; exit 1; }')
+  none "web: the launcher of this commit, as a release has it" "$(diff - "$TMP/web/$h/launcher/anser-launcher.sha256" <<< "$packed" 2>&1
+    diff <(echo "$packed") <(cd "$TMP/web/$h/launcher" && shasum -a 256 install.ps1 install.sh anser-launcher.tar.gz | sed 's/  install\./  anser-launcher-install./') 2>&1)"
   none "web: the page's own files and what the build made, no other" "$(diff <(cd "$TMP/web/$h" && find . -type f | sed -E 's/^(\.\/assets\/).*-[A-Za-z0-9_-]{8}\.(js|css|woff2|svg|png)$/\1/' | sort -u) \
-    <({ (cd "$TMP/src/frontend/public" && find . -type f); printf '%s\n' ./index.html ./assets/ ./licenses/packages.txt; } | sort -u))"
+    <({ (cd "$TMP/src/frontend/public" && find . -type f); printf '%s\n' ./index.html ./assets/ ./licenses/packages.txt ./launcher/install.sh ./launcher/install.ps1 ./launcher/anser-launcher.tar.gz ./launcher/anser-launcher.sha256; } | sort -u) 2>&1)"
   for file in brand/brand.json licenses/noto-sans.txt licenses/lobe-icons.txt; do cmp -s "$TMP/web/$h/$file" "$TMP/src/frontend/public/$file" || no "web: $file is another one"; done
   none "web: a logo" "$(jq -c 'select(. != {})' "$TMP/web/$h/brand/brand.json")"
   none "web: a decoder for HEIC" "$(grep -iE 'libheif|libde265|nginx/csp/.' "$TMP/web.files")"
