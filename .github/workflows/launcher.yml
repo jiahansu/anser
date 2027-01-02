@@ -1,0 +1,79 @@
+# The launcher on the systems it is for, only when it changes: release.yml asks for a run that passed with the very files it publishes.
+# As in ci.yml: no secret, nothing written, never pull_request_target. Only GitHub's standard machines, which cost a public repository nothing;
+# the "larger" ones are always charged. What is installed here is what "files" packed, not the checkout: Git changes line ends on Windows.
+name: launcher
+on:
+  push:
+    branches: [main]
+    paths: &paths ["launcher/**", ".github/workflows/launcher.yml"]
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: launcher-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  files:
+    name: The files of a release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: shellcheck launcher/*.sh
+      - name: PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          $found = Invoke-ScriptAnalyzer -Path launcher -Recurse -Severity Warning, Error -ExcludeRule PSAvoidUsingWriteHost
+          $found | Format-Table -AutoSize; if ($found) { exit 1 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "24", package-manager-cache: false }
+      - name: Types, in comments
+        working-directory: launcher
+        run: npm ci && npm run check
+      - run: launcher/pack.sh files
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: files, path: files, if-no-files-found: error, retention-days: 7 }
+
+  test:
+    name: ${{ matrix.on }}, Node ${{ matrix.node }}
+    needs: files
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [ubuntu-24.04, macos-26, windows-2025]
+        node: ["24", "26"] # the oldest of launcher/package.json, and the one with long-term support
+        include:
+          - { on: windows-11-arm, node: "26" } # the Windows that people have: the other one is a server's
+    defaults: { run: { shell: bash, working-directory: launcher } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "${{ matrix.node }}", package-manager-cache: false }
+      - if: runner.os == 'Linux'
+        run: command -v tmux || { sudo apt-get update && sudo apt-get install -y tmux; }
+      - if: runner.os == 'macOS'
+        run: command -v tmux || brew install tmux
+      - run: npm ci
+      - run: npm test
+      # These machines keep UTC: a local time that is taken for it is seen only elsewhere.
+      - name: Windows, far from UTC
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: tzutil /s "Taipei Standard Time"
+      - name: The same, far from UTC
+        run: |
+          [ "$RUNNER_OS" = Windows ] || export TZ=Asia/Taipei
+          [ "$(node -p 'new Date(0).getHours()')" = 8 ]
+          npm test
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: files, path: files }
+      - name: Installed, looked at, removed
+        env: { ANSER_LAUNCHER_FILES: "${{ github.workspace }}/files" }
+        run: npm run test:install
