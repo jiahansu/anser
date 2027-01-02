@@ -66,7 +66,8 @@ async function readMac(pids) {
 async function readWindows(pids) {
   /** @type {Map<number, Seen>} */
   const found = new Map()
-  const script = `Get-CimInstance Win32_Process -Filter "${pids.map((pid) => `ProcessId=${pid}`).join(' or ')}" | ForEach-Object { "$($_.ProcessId) $(([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds())" }`
+  // No cmdlet and no WMI: a module and a service that have to come up first.
+  const script = `foreach ($i in ${pids.join(',')}) { try { $p = [Diagnostics.Process]::GetProcessById($i); [Console]::Out.WriteLine("$i $(([DateTimeOffset]$p.StartTime).ToUnixTimeMilliseconds())") } catch {} }`
   const { out } = await ask('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { timeout: 20_000 })
   for (const line of out.split(/\r?\n/)) {
     const match = /^(\d+) (\d+)$/.exec(line.trim())

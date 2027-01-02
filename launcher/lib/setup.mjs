@@ -2,8 +2,7 @@
 import { readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, resolve } from 'node:path'
-import { ClaudeCode } from './claude-code.mjs'
-import { plainEnv } from './environment.mjs'
+import { CLIS, clisOf } from './clis.mjs'
 import { find } from './find.mjs'
 import { real } from './folders.mjs'
 import { Hub } from './hub.mjs'
@@ -14,15 +13,13 @@ import { lingers, linger } from './service.mjs'
 /** @typedef {import('./home.mjs').Settings} Settings */
 
 const say = (/** @type {string} */ text) => console.log(text)
-/** Programs of each CLI that the hub knows an agent by. Only the first can be opened by this version. */
-export const CLIS = { 'claude-code': 'claude', codex: 'codex', antigravity: 'agy' }
 
 /** What is installed, as this terminal finds it: a service would not. @param {Settings} settings */
 export function lookAround(settings) {
   settings.path = process.env.PATH
   settings.lang = process.env.LANG
   settings.tmux = find('tmux') ?? undefined
-  for (const [cli, name] of Object.entries(CLIS)) {
+  for (const [cli, { program: name }] of Object.entries(CLIS)) {
     const program = find(name)
     if (program) settings.clis[cli] = { ...settings.clis[cli], program }
     else delete settings.clis[cli]
@@ -45,13 +42,14 @@ export function addFolder(settings, path) {
 }
 
 /** Where its user keeps projects, as far as the agents that are open here tell: the folders above theirs.
- * @param {import('./home.mjs').Home} home @param {ClaudeCode} claude @returns {Promise<string[]>} */
-async function guessed(home, claude) {
+ * @param {import('./home.mjs').Home} home @param {ReturnType<typeof clisOf>['clis']} clis @returns {Promise<string[]>} */
+async function guessed(home, clis) {
   const hub = new Hub(home.hub, home.key())
   const { list } = await hub.poll(null)
   const tags = new Set(list?.agents?.map((/** @type {{tag: string}} */ one) => one.tag))
-  const above = (await claude.sessions()).filter((one) => one.process === 'alive' && tags.has(tagOf(hub.key, claude.cli, one.id))).map((one) => dirname(real(one.cwd)))
-  return [...new Set(above)].filter((one) => one !== real(homedir()) && one !== dirname(one) && one !== dirname(real(homedir()))).sort()
+  const above = await Promise.all(clis.map(async (cli) =>
+    (await cli.sessions().catch(() => [])).filter((one) => one.process === 'alive' && tags.has(tagOf(hub.key, cli.cli, one.id))).map((one) => dirname(real(one.cwd)))))
+  return [...new Set(above.flat())].filter((one) => one !== real(homedir()) && one !== dirname(one) && one !== dirname(real(homedir()))).sort()
 }
 
 /**
@@ -63,7 +61,7 @@ export async function setup(home, terminal, { version, service }) {
   const settings = home.settings()
   lookAround(settings)
   if (!settings.tmux && process.platform !== 'win32') say(`tmux is missing: no agent can be opened until it is there. ${TMUX_HINT}`)
-  const found = Object.entries(settings.clis).map(([cli, { program }]) => `  ${cli.padEnd(12)} ${program}${cli === 'claude-code' ? '' : '  (cannot be opened yet)'}`)
+  const found = Object.entries(settings.clis).map(([cli, { program }]) => `  ${cli.padEnd(12)} ${program}${{ 'claude-code': '', antigravity: '  (new ones only)' }[cli] ?? '  (cannot be opened yet)'}`)
   say(found.length ? `Found:\n${found.join('\n')}` : 'None of the CLIs was found: claude, codex, agy. Install one, then run this again.')
   home.keep(settings)
 
@@ -77,12 +75,11 @@ export async function setup(home, terminal, { version, service }) {
   }
   settings.account = account
 
-  const claude = settings.clis['claude-code']
-  const cli = claude && new ClaudeCode({ ...claude, env: plainEnv(settings) })
+  const { clis } = clisOf(settings)
   const may = await terminal.pick('May the hub open new agents here too, when you press for it?', ['Yes', 'No: only open again what was open here'])
   settings.new = may === 1 ? 'no' : 'same-folder'
   if (may === 0 && terminal.asks()) {
-    const guess = cli && !settings.folders.length ? await guessed(home, cli).catch(() => []) : settings.folders.map((one) => one.path)
+    const guess = !settings.folders.length ? await guessed(home, clis).catch(() => []) : settings.folders.map((one) => one.path)
     say(`Which folders hold your projects? A new agent may then be opened in each of them and in every folder right inside.${guess.length ? `\n${guess.map((one) => `  ${one}`).join('\n')}` : ''}`)
     const words = { first: guess.length ? 'Enter: these. Or a folder of yours, or - for none: ' : 'Folder (Enter: only where an agent of mine runs already): ', more: 'One more (Enter: no more): ' }
     settings.folders = []
@@ -101,9 +98,9 @@ export async function setup(home, terminal, { version, service }) {
     }
     if (settings.folders.length) settings.new = 'folders'
   }
-  if (claude && cli?.skipsPermissions()) {
-    const may = await terminal.yes('Claude Code is set to run everything without asking for permission. May agents be opened like that from the hub?', false)
-    claude.skipped_permissions = may ? 'allowed' : undefined
+  for (const cli of clis.filter((one) => one.skipsPermissions())) {
+    const may = await terminal.yes(`${CLIS[cli.cli].name} is set to run everything without asking for permission. May agents be opened like that from the hub?`, false)
+    settings.clis[cli.cli].skipped_permissions = may ? 'allowed' : undefined
   }
   home.keep(settings)
 

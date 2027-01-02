@@ -174,13 +174,34 @@ test('the files of Claude Code', async (t) => {
   assert.deepEqual(await silent.sessions(), [], 'whose it was is gone')
 })
 
-test('the line of a resumed session is one argument, and its id is an id', () => {
-  const claude = new ClaudeCode({ program: '/x/claude' })
-  const args = claude.resumeArgs(ID, true)
+test('the line of a resumed session is one argument, and its id is an id', (t) => {
+  const home = folder(t)
+  const claude = new ClaudeCode({ program: '/x/claude', home })
+  const how = { remoteControl: true, hub: 'https://hub.example.com', cwd: home }
+  writeFileSync(join(home, '.claude.json'), '{"mcpServers":{"mine":{"type":"http","url":"https://hub.example.com/mcp"}}}')
+  const args = claude.resumeArgs(ID, how)
   assert.deepEqual(args.slice(0, 3), ['--remote-control', '--resume', ID])
   assert.ok(args.length === 4 && args[3].includes(ID))
-  assert.ok(!claude.resumeArgs(ID, false).includes('--remote-control'))
-  for (const bad of ['--dangerously-skip-permissions', '', `${ID} x`, `$(${ID})`]) assert.throws(() => claude.resumeArgs(bad, false))
+  assert.ok(!claude.resumeArgs(ID, { ...how, remoteControl: false }).includes('--remote-control'))
+  for (const bad of ['--dangerously-skip-permissions', '', `${ID} x`, `$(${ID})`]) assert.throws(() => claude.resumeArgs(bad, how))
+  // The hub is not in its user's settings, or only for another folder: for this session alone.
+  const given = (/** @type {string} */ settings) => {
+    writeFileSync(join(home, '.claude.json'), settings)
+    const all = claude.resumeArgs(ID, how)
+    return all.includes('--mcp-config') && JSON.parse(all[all.indexOf('--mcp-config') + 1]).mcpServers.anser.url
+  }
+  assert.equal(given('{"mcpServers":{"anser":{"url":"https://other.example.com/mcp"},"x":{"command":"y"}}}'), 'https://hub.example.com/mcp')
+  assert.equal(given('broken'), 'https://hub.example.com/mcp')
+  assert.equal(given(JSON.stringify({ projects: { '/else': { mcpServers: { a: { url: 'https://hub.example.com/mcp' } } } } })), 'https://hub.example.com/mcp')
+  assert.equal(given(JSON.stringify({ projects: { [home]: { mcpServers: { a: { url: 'https://hub.example.com/mcp' } } } } })), false)
+  writeFileSync(join(home, '.mcp.json'), '{"mcpServers":{"anser":{"url":"https://hub.example.com/mcp"}}}')
+  assert.equal(given('{}'), false)
+})
+
+test('a new session: its name cannot be an option, and its invitation is on no command line', (t) => {
+  const claude = new ClaudeCode({ program: '/x/claude', home: folder(t) })
+  const args = claude.startArgs({ session: ID, name: '--dangerously-skip-permissions', hub: 'https://hub.example.com', cwd: '/p', first: '/x/first', remoteControl: false, model: 'opus', effort: 'max' })
+  assert.deepEqual(args.slice(2), ['--session-id', ID, '--name=--dangerously-skip-permissions', '--model', 'opus', '--effort', 'max', '--append-system-prompt-file', '/x/first', args.at(-1)])
 })
 
 test('a CLI that skips permissions by any of its settings is found out', (t) => {

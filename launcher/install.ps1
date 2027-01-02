@@ -13,7 +13,7 @@ function Get-ReleaseFile([string]$Name, [string]$To) {
     else { Invoke-WebRequest -UseBasicParsing -OutFile $To "$Files/$Name" }
 }
 
-function Install-Launcher {
+function Install-Launcher([string]$Hub) {
     $how = 'Node.js 24 or newer is needed: winget install OpenJS.NodeJS.LTS, or https://nodejs.org. Then open a new terminal and run this again.'
     $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $node) { throw $how }
@@ -50,4 +50,4 @@ function Install-Launcher {
     else { & $node.Source $app next }
 }
 
-Install-Launcher
+Install-Launcher $Hub
