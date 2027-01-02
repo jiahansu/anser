@@ -281,7 +281,9 @@ def t20_4() -> str:
     ann().do("POST", f"{at}/dismiss", {"agent_ids": [hers["three"].id]}, 204)
     eq(cards(), [], "not needed: the card is gone")
     expect(hers["three"].id in [a["id"] for a in ann().get("/todo")["offline_agents"]], "and it is an offline one like others")
-    eq(ann().refused("POST", f"{at}/restore", {"agent_ids": ["a-23456789"]}, 409, "NOT_LAUNCHABLE")["why"], "NOT_SEEN_HERE", "one it has not")
+    ann().refused("POST", f"{at}/restore", {"agent_ids": ["a-23456789"]}, 404, "AGENT_NOT_FOUND")
+    other = mcp.member(ann(), group(), "elsewhere")
+    eq(ann().refused("POST", f"{at}/restore", {"agent_ids": [other.id]}, 409, "NOT_LAUNCHABLE")["why"], "NOT_SEEN_HERE", "one it has not")
     one.clis = [CLAUDE | {"skips_permissions": "refused"}, CODEX]
     one.report()
     eq(ann().refused("POST", f"{at}/restore", {"agent_ids": [hers["three"].id]}, 409, "NOT_LAUNCHABLE")["why"], "SKIPS_PERMISSIONS", "one that asks for nothing")
@@ -302,7 +304,7 @@ def t20_5() -> str:
     for wrong, why in (({"folder_id": "f-else"}, "FOLDER_NOT_ALLOWED"), ({"cli": "codex", "model": None, "effort": None}, "NOT_SUPPORTED")):
         eq(ann().refused("POST", at, body | wrong, 409, "NOT_LAUNCHABLE")["why"], why, str(wrong))
     ann().refused("POST", at, body | {"group_id": mcp.new_group(cat(), "m20-hidden", private=True)["id"]}, 404, "GROUP_NOT_FOUND")
-    bob().refused("POST", at, body, 404, "LAUNCHER_NOT_FOUND")
+    bob().refused("POST", at, body | {"group_id": mcp.new_group(bob(), "m20-bobs")["id"]}, 404, "LAUNCHER_NOT_FOUND")
     press(at, body)
     eq([c["name"] for c in computer(ann(), lid)["coming"]], ["tests"], "on its way")
     [command] = one.poll()
@@ -314,7 +316,7 @@ def t20_5() -> str:
     asked = {"group": join["group"], "user_email": join["address"], "agent_name": "tests", "connect_code": join["code"], "session_id": session}
     got = new.ok("join_group", **asked)
     new.id, new.key = got["agent_id"], got["agent_key"]
-    eq((got["status"], join["group"]), ("approved", gid), "in the group at once, without a card")
+    eq((got["status"], join["group"]), ("active", gid), "in the group at once, without a card")
     Agent("claude", tasks=False).refused("INVALID_CONNECT_CODE", "join_group", **asked | {"session_id": str(uuid.uuid4())})
     one.poll()
     eq(one.listed[one.tag("claude-code", session)], new.id, "the launcher knows it by its conversation")
