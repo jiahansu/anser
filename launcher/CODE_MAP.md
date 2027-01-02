@@ -31,3 +31,4 @@
 - `test/install.ci.mjs` — a real installation, from the setup to the removal; on machines of a CI only
 - `test/real.ci.mjs` — the real Claude Code, not signed in; where `ANSER_REAL_CLAUDE` names one
 - `pack.sh` — the files of a release, and of the image of a hub
+- `newer.sh` — a changed launcher has a higher version than the last release

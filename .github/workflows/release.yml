@@ -54,6 +54,7 @@ jobs:
           done
           [ -n "${tested:-}" ] || { echo "::error::launcher.yml has not passed with these files: start it by hand on main, then run this job again"; exit 1; }
           echo "tested at $tested"; launcher/pack.sh "$RUNNER_TEMP/launcher" # not among the files that the API test notes
+          launcher/newer.sh "$RUNNER_TEMP/launcher/anser-launcher.tar.gz"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.processor == 'amd64'
         with: { name: launcher, path: "${{ runner.temp }}/launcher", if-no-files-found: error, retention-days: 7 }
