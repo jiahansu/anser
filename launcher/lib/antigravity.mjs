@@ -4,10 +4,11 @@
  * Whoever has a conversation open holds a file of its own, `<home>/antigravity-cli/presence/<id>.lock`. The file stays when it is over: only
  * who holds it counts, and how it ended cannot be told. An internal format, and the id of a new one is its own choice: known from then on.
  */
-import { readdirSync, readFileSync, readlinkSync, realpathSync } from 'node:fs'
+import { readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { efforts, named } from './claude-code.mjs'
+import { again, efforts, named, scriptSkips } from './claude-code.mjs'
+import { call, commandOf } from './command.mjs'
 import { ask } from './processes.mjs'
 
 /** @typedef {import('./claude-code.mjs').Session} Session */
@@ -26,9 +27,10 @@ const inOrder = (words) => EFFORTS.filter((one) => words.includes(one))
 
 export class Antigravity {
   cli = 'antigravity'
-  /** Opening one again has not been tried enough. One whose conversation is not there begins a new one without a word. */
-  resumes = false
-  /** The id of a new conversation is its own choice. It tells it first, and reads what it is given later. */
+  /** Not on Windows: who holds a conversation there is not known here, so one could be opened twice. */
+  resumes = process.platform !== 'win32'
+  /** The id of a new conversation is its own choice. It tells it first, and reads what it is given later. It also begins a new one, without a
+   * word, when the one that it shall go on with is not there. */
   choosesId = true
   /** @type {Record<string, string>} */
   extra = {}
@@ -36,6 +38,7 @@ export class Antigravity {
   /** @param {{program: string, home?: string, env?: NodeJS.ProcessEnv}} options */
   constructor({ program, home, env }) {
     this.program = program
+    this.command = commandOf(program)
     this.home = home ?? join(homedir(), '.gemini')
     // It replaces itself also when it is only asked for its version.
     this.env = { ...env, AGY_CLI_DISABLE_AUTO_UPDATE: 'true' }
@@ -99,7 +102,7 @@ export class Antigravity {
 
   /** @returns {Promise<string | null>} */
   async version() {
-    const { code, out } = await ask(this.program, ['--version'], { env: this.env })
+    const { code, out } = await call(this.program, ['--version'], { env: this.env })
     return code === 0 ? (/\d+\.\d+\.\d+/.exec(out)?.[0] ?? null) : null
   }
 
@@ -116,7 +119,7 @@ export class Antigravity {
   /** Would it start without asking for permissions, by its user's own settings? Settings that cannot be read count as yes. */
   skipsPermissions() {
     try {
-      return this.#settings()?.toolPermission === 'always-proceed'
+      return scriptSkips(this.program) || this.#settings()?.toolPermission === 'always-proceed'
     } catch {
       return true
     }
@@ -149,7 +152,7 @@ export class Antigravity {
    * What does not fit is left out.
    * @returns {Promise<import('./claude-code.mjs').Offers | null>} */
   async offers() {
-    const { code, out } = await ask(this.program, ['models'], { env: this.env, cwd: homedir(), timeout: 30_000 })
+    const { code, out } = await call(this.program, ['models'], { env: this.env, cwd: homedir(), timeout: 30_000 })
     if (code !== 0) return null
     /** @type {Map<string, import('./claude-code.mjs').Model>} */
     const models = new Map()
@@ -186,14 +189,19 @@ export class Antigravity {
     ]
   }
 
-  /** @returns {string[]} */
-  resumeArgs() {
-    throw new Error('not yet')
+  /** It does not keep model and effort with the conversation: without them it goes on with those of its settings.
+   * @param {string} id @param {{remoteControl: boolean, model?: string, effort?: string}} how */
+  resumeArgs(id, { remoteControl, model, effort }) {
+    const line = again(id)
+    return [
+      '--no-server', ...(remoteControl ? ['--remote-control'] : []), ...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : []),
+      '--conversation', id, '--prompt-interactive', line
+    ]
   }
 
-  /** @returns {boolean} */
-  hasConversation() {
-    return false
+  /** @param {string} id */
+  hasConversation(id) {
+    return (statSync(join(this.home, 'antigravity-cli', 'conversations', `${id}.db`), { throwIfNoEntry: false })?.size ?? 0) > 0
   }
 
   /** While its conversation is open only its screen says that it waits for its user. @param {() => Promise<string>} screen

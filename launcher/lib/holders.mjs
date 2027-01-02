@@ -1,0 +1,184 @@
+/** Where the agents live on Windows: a process for each (lib/holder.mjs), which goes on without the launcher. The same five calls as lib/tmux.mjs.
+ * ANSER_LAUNCHER_TERMINALS=own: the same on another system, to try it there. */
+import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { connect } from 'node:net'
+import { release } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { identify } from './processes.mjs'
+import { node } from './install.mjs'
+import { packages, takePackages } from './packages.mjs'
+import { forWindows } from './service.mjs'
+
+const windows = process.platform === 'win32'
+const here = dirname(dirname(fileURLToPath(import.meta.url)))
+/** The first Windows whose own terminal can be held without a window. */
+const OLDEST = 18309
+const LIMIT_MS = 20_000
+/** What a program may have left switched on: another screen, the mouse, pasting in brackets, other keys, no cursor. */
+const PLAIN = '\x1b[?1049l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1006l\x1b[?2004l\x1b[?2026l\x1b[<u\x1b[>4m\x1b[?25h\x1b[0m\r\n'
+
+/** @typedef {{name: string, run: string, pid: number, holder: import('./processes.mjs').Process, pipe: string, word: string}} Held */
+
+export class Holders {
+  /** @param {{folder: string, copies: string}} where `folder`: a file for each terminal; `copies`: what they run from */
+  constructor({ folder, copies }) {
+    this.folder = folder
+    this.copies = copies
+  }
+
+  isThere() {
+    return !windows || Number(release().split('.')[2]) >= OLDEST
+  }
+
+  async version() {
+    return { version: release(), old: !this.isThere() }
+  }
+
+  /** What runs cannot be replaced on Windows: an update would fail on it. So it is a copy, one for each version. */
+  #program() {
+    if (!windows) return join(here, 'lib', 'holder.mjs')
+    const own = readFileSync(join(here, 'lib', 'holder.mjs'))
+    const hash = createHash('sha256').update(own)
+    for (const name of packages) hash.update(readFileSync(join(here, 'node_modules', name, 'package.json')))
+    const to = join(this.copies, hash.digest('hex').slice(0, 12))
+    if (!existsSync(to)) {
+      const fresh = `${to}.${process.pid}`
+      rmSync(fresh, { recursive: true, force: true })
+      mkdirSync(fresh, { recursive: true })
+      takePackages(here, fresh)
+      cpSync(join(here, 'lib', 'holder.mjs'), join(fresh, 'holder.mjs'))
+      try {
+        renameSync(fresh, to)
+      } catch (error) {
+        rmSync(fresh, { recursive: true, force: true })
+        if (!existsSync(to)) throw error
+      }
+      this.#clear(to)
+    }
+    return join(to, 'holder.mjs')
+  }
+
+  /** Those of other versions, as far as nothing runs from them. @param {string} [but] */
+  #clear(but) {
+    for (const name of existsSync(this.copies) ? readdirSync(this.copies) : []) {
+      const old = join(this.copies, name)
+      if (old === but) continue
+      try {
+        // This one is refused while it is in use: then all of it stays.
+        for (const kind of ['x64', 'arm64']) rmSync(join(old, 'node_modules', 'node-pty', 'prebuilds', `win32-${kind}`, 'conpty.node'), { force: true })
+        rmSync(old, { recursive: true, force: true })
+      } catch {
+        // Next time.
+      }
+    }
+  }
+
+  /** @param {{name: string, run: string, cwd: string, command: string[], env?: NodeJS.ProcessEnv}} what @returns {Promise<{pid: number, pane: string}>} */
+  open({ name, run, cwd, command, env = process.env }) {
+    mkdirSync(this.folder, { recursive: true, mode: 0o700 })
+    const program = this.#program()
+    return new Promise((resolve, reject) => {
+      // By itself: it lives on when this process ends, and has no window.
+      const child = spawn(node(), [program], { cwd: this.folder, detached: true, windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
+      const done = (/** @type {{pid?: number, error?: string}} */ { pid, error }) => {
+        clearTimeout(timer)
+        if (child.connected) child.disconnect()
+        child.unref()
+        if (pid) resolve({ pid, pane: run })
+        else reject(new Error(`no terminal: ${error}`))
+      }
+      const timer = setTimeout(done, LIMIT_MS, { error: 'no answer' })
+      child.once('message', done).once('error', (error) => done({ error: error.message })).once('exit', (code) => done({ error: `it ended with ${code}` }))
+      const line = windows ? command.slice(1).map(forWindows).join(' ') : undefined
+      child.send({ file: join(this.folder, `${run}.json`), name, run, cwd, command, line, env, cols: 200, rows: 50 }, () => {})
+    })
+  }
+
+  /** @returns {Promise<Held[]>} throws when it is not known whether one still runs */
+  async #held() {
+    const held = (existsSync(this.folder) ? readdirSync(this.folder) : []).filter((name) => name.endsWith('.json')).flatMap((name) => {
+      try {
+        return [{ file: join(this.folder, name), .../** @type {Held} */ (JSON.parse(readFileSync(join(this.folder, name), 'utf8'))) }]
+      } catch {
+        // It has just ended.
+        return []
+      }
+    })
+    const states = held.length ? await identify(held.map(({ holder }) => holder)) : []
+    if (states.includes('unknown')) throw new Error('not known which terminals are open')
+    return held.filter((one, index) => states[index] === 'alive' || rmSync(one.file, { force: true }))
+  }
+
+  /** @returns {Promise<{name: string, run: string, pid: number, pane: string}[]>} */
+  async list() {
+    return (await this.#held()).map(({ name, run, pid }) => ({ name, run, pid, pane: run }))
+  }
+
+  /** @param {(one: Held) => boolean} which @param {object} what @returns {Promise<import('node:net').Socket | null>} */
+  async #asked(which, what) {
+    const one = (await this.#held()).find(which)
+    if (!one) return null
+    const socket = connect(one.pipe).setEncoding('utf8')
+    socket.write(`${JSON.stringify({ word: one.word, ...what })}\n`)
+    return socket
+  }
+
+  /** @param {string} pane @param {string} what @returns {Promise<string>} */
+  async #answer(pane, what) {
+    const socket = await this.#asked(({ run }) => run === pane, { do: what })
+    if (!socket) return ''
+    return new Promise((resolve, reject) => {
+      let text = ''
+      socket.setTimeout(LIMIT_MS, () => socket.destroy(new Error('the terminal does not answer')))
+      socket.on('data', (part) => (text += part)).once('end', () => resolve(text)).once('error', reject)
+    })
+  }
+
+  /** @param {string} pane */
+  screen(pane) {
+    return this.#answer(pane, 'screen')
+  }
+
+  /** @param {string} pane */
+  async close(pane) {
+    await this.#answer(pane, 'end')
+  }
+
+  /** Into the terminal of whoever asks, until they leave it (Ctrl-b d, as in tmux) or it ends. @param {string} name @returns {Promise<number>} */
+  async show(name) {
+    const { stdin, stdout } = process
+    const size = () => ({ cols: stdout.columns, rows: stdout.rows })
+    if (!stdin.isTTY || !stdout.isTTY) throw new Error('Only in a terminal.')
+    const socket = await this.#asked((one) => one.name === name, { do: 'show', ...size() })
+    if (!socket) return 1
+    const say = (/** @type {object} */ what) => socket.write(`${JSON.stringify(what)}\n`)
+    let waits = false
+    const typed = (/** @type {string} */ text) => {
+      let send = ''
+      for (const key of text) {
+        if (waits && key === 'd') return socket.end()
+        if (!waits && key === '\x02') waits = true
+        else {
+          send += waits && key !== '\x02' ? `\x02${key}` : key
+          waits = false
+        }
+      }
+      if (send) say({ in: send })
+    }
+    const sized = () => say(size())
+    stdin.setRawMode(true).setEncoding('utf8').on('data', typed).resume()
+    stdout.on('resize', sized)
+    try {
+      return await new Promise((resolve) => {
+        socket.on('data', (part) => stdout.write(part)).on('error', () => {}).once('close', () => resolve(0))
+      })
+    } finally {
+      stdout.off('resize', sized)
+      stdin.off('data', typed).setRawMode(false).pause()
+      stdout.write(PLAIN)
+    }
+  }
+}

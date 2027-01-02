@@ -7,9 +7,9 @@ import { join } from 'node:path'
 import { test as plain } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pair } from '../lib/pair.mjs'
-import { tmux, until, World } from './played/world.mjs'
+import { none, ofTmux, tmux, unix, until, World } from './played/world.mjs'
 
-const test = (/** @type {string} */ name, /** @type {(t: import('node:test').TestContext) => Promise<void>} */ body) => plain(name, { skip: !tmux && 'no tmux here' }, body)
+const test = (/** @type {string} */ name, /** @type {(t: import('node:test').TestContext) => Promise<void>} */ body, options = { skip: none }) => plain(name, options, body)
 const alive = (/** @type {number} */ pid) => {
   try {
     return process.kill(pid, 0)
@@ -51,7 +51,7 @@ test('a script around `claude`, and another conversation in its terminal before 
   await until(() => !world.hub.commands.length)
   await sleep(200)
   assert.ok(alive(pid))
-})
+}, unix)
 
 test('the same when nothing is known of the run any more, and this computer is revoked with closing', async (t) => {
   const { world, open } = await cut(t)
@@ -70,7 +70,7 @@ test('the same when nothing is known of the run any more, and this computer is r
   world.hub.refuse({ status: 401, error: { code: 'LAUNCHER_REVOKED', message: '', close: true } })
   assert.equal(await done, 'revoked')
   assert.ok(alive(pid))
-})
+}, unix)
 
 test('a broken file that a power cut left behind stands in nobody\'s way', async (t) => {
   const { world } = await cut(t)
@@ -117,7 +117,7 @@ test('folders that do not answer hold up neither report nor poll', async (t) => 
   await until(() => world.hub.polls > polls + 1)
   assert.equal(world.opened().length, 0)
   assert.equal(await Promise.race([done, sleep(50, 'works')]), 'works')
-})
+}, unix)
 
 test('closed by a press, and then the computer goes: not something to be brought back', async (t) => {
   const { world, open } = await cut(t, 2)
@@ -181,7 +181,7 @@ test('the power goes while an agent is being opened: it has failed, and can be p
   resume(world)
   await until(() => world.opened().length && JSON.parse(readFileSync(world.home.path('runs.json'), 'utf8'))['r-1'].pid)
   await first.end()
-  world.tmux('kill-server')
+  await world.powerOff()
   world.behave({})
   world.hub.reports = []
   world.launcher()
@@ -196,14 +196,14 @@ test('opened by hand and still at its first question: not opened beside it', asy
   world.launcher()
   await until(() => world.hub.agent('a-0')?.state === 'cut')
   world.behave({ asks: 'Do you trust the files in this folder?' })
-  const child = spawn(process.execPath, [world.program, '--resume', session], { cwd, env: { ...process.env, CLAUDE_CONFIG_DIR: world.claudeHome }, stdio: 'ignore' })
+  const child = spawn(process.execPath, [world.script, '--resume', session], { cwd, env: { ...process.env, CLAUDE_CONFIG_DIR: world.claudeHome }, stdio: 'ignore' })
   t.after(() => child.kill('SIGKILL'))
   await until(() => world.calls().some((one) => one.pid === child.pid))
   resume(world)
   await is(world, 'r-1', 'failed')
   assert.equal(world.hub.run('r-1').error, 'CANNOT_TELL')
   // What its user looks at is not what runs.
-  const reads = spawn('tail', ['-f', join(world.claudeHome, 'projects', 'p', `${session}.jsonl`)], { stdio: 'ignore' })
+  const reads = spawn(process.execPath, ['-e', 'setInterval(() => {}, 999)', join(world.claudeHome, 'projects', 'p', `${session}.jsonl`)], { stdio: 'ignore' })
   t.after(() => reads.kill())
   child.kill('SIGKILL')
   await new Promise((done) => child.once('exit', done))
@@ -218,7 +218,7 @@ test('a terminal that is found late holds its conversation against another hub t
   other.hub.know({ agent_id: 'a-0', session })
   writeFileSync(other.home.path('seen.json'), readFileSync(world.home.path('seen.json')))
   world.behave({ asks: 'Do you trust the files in this folder?' })
-  const { launcher } = world.launcher()
+  const { launcher, log } = world.launcher()
   await until(() => world.hub.agent('a-0')?.state === 'cut')
   const open = launcher.place.open.bind(launcher.place)
   launcher.place.open = async (what) => {
@@ -229,7 +229,7 @@ test('a terminal that is found late holds its conversation against another hub t
   await until(() => world.hub.run('r-1')?.state === 'open')
   // The opening has given the lock back, and what was found has taken it again.
   const held = () => readdirSync(join(world.folder, 'l', 'locks')).some((name) => JSON.parse(readFileSync(join(world.folder, 'l', 'locks', name), 'utf8')).pid === launcher.runs['r-1'].pid)
-  await until(held, 'the lock')
+  await until(held, () => `the lock: ${log.join('; ')} ${JSON.stringify(launcher.runs)} ${readdirSync(join(world.folder, 'l', 'locks'))}`)
   const second = world.launcher({}, { home: other.home })
   await until(() => other.hub.agent('a-0')?.state === 'cut')
   other.hub.ask({ run: 'r-9', do: 'resume', agent_id: 'a-0' })
@@ -251,7 +251,7 @@ test('a script of its user that skips permissions counts as that, and nothing is
   await is(world, 'r-1', 'failed')
   assert.equal(world.hub.run('r-1').error, 'SKIPS_PERMISSIONS')
   assert.equal(world.opened().length, 0)
-})
+}, unix)
 
 test('its folder out of reach for a moment: it goes on', async (t) => {
   const { world } = await cut(t)
@@ -263,7 +263,7 @@ test('its folder out of reach for a moment: it goes on', async (t) => {
   assert.equal(await Promise.race([done, sleep(500, 'works')]), 'works')
   resume(world)
   await is(world, 'r-1', 'open')
-})
+}, unix)
 
 test('revoked with closing while tmux is missing: not noted as done, and closed at the next start', async (t) => {
   const { world, open: [{ session }] } = await cut(t)
@@ -284,7 +284,7 @@ test('revoked with closing while tmux is missing: not noted as done, and closed 
   await next.end()
   assert.equal(await next.launcher.closeAll(), true)
   assert.ok(!alive(pid))
-})
+}, ofTmux)
 
 test('the names of folders are told only where one of them may be chosen', async (t) => {
   const { world } = await cut(t)

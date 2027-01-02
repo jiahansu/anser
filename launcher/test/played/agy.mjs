@@ -23,8 +23,14 @@ if (args[0] === '--version') {
   /** @type {number | undefined} */
   let held
   const open = () => {
+    const first = held === undefined
     if (held !== undefined) closeSync(held)
-    const id = randomUUID()
+    const given = args.includes('--conversation') ? args[args.indexOf('--conversation') + 1] : ''
+    const known = (/** @type {string} */ one) => join(home, 'conversations', `${one}.db`)
+    mkdirSync(join(home, 'conversations'), { recursive: true })
+    // One that is not there: a new one, without a word.
+    const id = first && given && existsSync(known(given)) && !behave.forgets ? given : randomUUID()
+    writeFileSync(known(id), 'its messages')
     held = openSync(join(home, 'presence', `${id}.lock`), 'w')
     writeFileSync(join(home, `is-${process.pid}`), id)
   }

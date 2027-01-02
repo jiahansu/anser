@@ -1,5 +1,5 @@
 /** A CLI that is there and cannot be opened by this version: the page says so. */
-import { ask } from './processes.mjs'
+import { call } from './command.mjs'
 
 export class OtherCli {
   /** @param {{cli: string, program: string, env?: NodeJS.ProcessEnv}} options */
@@ -12,7 +12,7 @@ export class OtherCli {
 
   /** @returns {Promise<string | null>} */
   async version() {
-    const { code, out } = await ask(this.program, ['--version'], { env: this.env })
+    const { code, out } = await call(this.program, ['--version'], { env: this.env })
     return code === 0 ? (/\d+\.\d+\.\d+/.exec(out)?.[0] ?? null) : null
   }
 }
