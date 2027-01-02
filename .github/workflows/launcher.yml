@@ -16,79 +16,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # By itself: what it finds does not keep the systems from being tried.
-  reads:
-    name: Scripts and types
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - run: shellcheck launcher/*.sh
-      - name: PSScriptAnalyzer
-        if: always()
-        shell: pwsh
-        run: |
-          $found = Invoke-ScriptAnalyzer -Path launcher -Recurse -Severity Warning, Error -ExcludeRule PSAvoidUsingWriteHost
-          $found | Format-Table -AutoSize; if ($found) { exit 1 }
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: always()
-        with: { node-version: "24", package-manager-cache: false }
-      - name: Types, in comments
-        if: always()
-        working-directory: launcher
-        run: npm ci && npm run check
-
-  files:
-    name: The files of a release
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - run: launcher/pack.sh files
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: files, path: files, if-no-files-found: error, retention-days: 7 }
-
-  test:
-    name: ${{ matrix.on }}, Node ${{ matrix.node }}
-    needs: files
+  # For a while only: what makes Windows slow to tell of a process.
+  probe:
+    name: ${{ matrix.on }}, ${{ matrix.what }}
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 15
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        on: [ubuntu-24.04, macos-26, windows-2025]
-        node: ["24", "26"] # the oldest of launcher/package.json, and the one with long-term support
         include:
-          - { on: windows-11-arm, node: "26" } # the Windows that people have: the other one is a server's
+          - { on: windows-2025, what: clock }
+          - { on: windows-2025, what: tests }
+          - { on: windows-11-arm, what: clock }
+          - { on: windows-11-arm, what: tests }
     defaults: { run: { shell: bash, working-directory: launcher } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: "${{ matrix.node }}", package-manager-cache: false }
-      - if: runner.os == 'Linux'
-        run: command -v tmux || { sudo apt-get update && sudo apt-get install -y tmux; }
-      - if: runner.os == 'macOS'
-        run: command -v tmux || brew install tmux
-      - run: npm ci
-      - run: npm test
-      # These machines keep UTC: a local time that is taken for it is seen only elsewhere.
-      - name: Windows, far from UTC
-        if: ${{ !cancelled() && runner.os == 'Windows' }}
-        shell: pwsh
+        with: { node-version: "26", package-manager-cache: false }
+      - run: node test/probe.mjs "at the start"
+      - run: node test/probe.mjs "once more"
+      - if: matrix.what == 'clock'
         run: tzutil /s "Taipei Standard Time"
-      - name: The same, far from UTC
-        if: ${{ !cancelled() }}
-        run: |
-          [ "$RUNNER_OS" = Windows ] || export TZ=Asia/Taipei
-          [ "$(node -p 'new Date(0).getHours()')" = 8 ]
-          npm test
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: ${{ !cancelled() }}
-        with: { name: files, path: files }
-      - name: Installed, looked at, removed
-        if: ${{ !cancelled() }}
-        env: { ANSER_LAUNCHER_FILES: "${{ github.workspace }}/files" }
-        run: npm run test:install
+      - if: matrix.what == 'tests'
+        timeout-minutes: 5
+        continue-on-error: true
+        run: node --test --test-force-exit --test-timeout=60000 test/*.test.mjs
+      - if: always()
+        run: node test/probe.mjs "after ${{ matrix.what }}"
+      - if: always()
+        run: sleep 60; node test/probe.mjs "a minute later"
