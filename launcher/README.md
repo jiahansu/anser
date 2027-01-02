@@ -114,6 +114,9 @@ of Windows always does.
 ## Known limits
 
 - A script of yours named `claude` or `agy` that skips permissions counts as skipping them. What such a script calls in turn is not looked at.
+- After `/clear` an agent is known again once it calls the hub in its new conversation. Until then the page shows it as closed, and what you can open
+  again is its conversation of before.
+- Windows, shut down and switched on again with its "fast startup": restoring after that has not been tried, only after a restart that was played.
 - On Windows a `claude` that is a script of your own is not opened: only `claude.exe`, and what npm installs.
 - On Windows Antigravity is not opened: who holds one of its conversations cannot be told there, so it could be opened twice.
 - On Linux an agent gets what your shell exports, not what is set elsewhere for your desktop, as in `~/.config/environment.d`.
