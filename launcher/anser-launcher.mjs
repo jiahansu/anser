@@ -309,6 +309,11 @@ async function letIn(home, terminal) {
   const service = await serviceFor(whatOf(home))
   const before = home.isSetUp()
   const account = await letInFor(home)
+  if (account !== null) {
+    // Left by one that was broken off while the old key was not taken: now it is, and nobody may have let the other one in.
+    await leave(home, FRESH)
+    rmSync(home.path(FRESH), { force: true })
+  }
   let answers = null
   try {
     answers = await setup(home, terminal, { version, service, account })

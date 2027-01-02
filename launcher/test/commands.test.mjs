@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { Home } from '../lib/home.mjs'
+import { makeKey } from '../lib/key.mjs'
 import { takePackages } from '../lib/packages.mjs'
 import { pair } from '../lib/pair.mjs'
 import { inSystem, powershell } from '../lib/windows.mjs'
@@ -362,6 +363,22 @@ test('behind a proxy: that is the way to the hub, and one that nobody understand
   const odd = command(world, ['status'], '', { HTTPS_PROXY: 'http://u:p%1@proxy:1' })
   assert.equal(await odd.done, 0)
   assert.match(odd.out(), /is not understood, and not used/)
+})
+
+test('a key that nobody let in, left beside one that is taken again, never takes its place', async (t) => {
+  const world = await World.make(t)
+  world.set({ account: 'someone@example.com' })
+  world.hub.pairing = { status: 'active', account: 'someone@example.com' }
+  const key = world.home.key()
+  const other = makeKey()
+  writeFileSync(world.home.path('key.new'), `${other}\n`)
+  world.hub.says = { [other]: { status: 401, error: { code: 'LAUNCHER_UNKNOWN' } } }
+  world.atEnd(() => command(world, ['stop']).done)
+  const setup = command(world, ['setup', world.hub.address, '--yes'])
+  assert.equal(await setup.done, 0, setup.out())
+  assert.equal(world.home.key(), key)
+  assert.ok(!existsSync(world.home.path('key.new')))
+  await until(() => world.hub.report)
 })
 
 test('an address that is none leaves nothing that is in the way later', async (t) => {
