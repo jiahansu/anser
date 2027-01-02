@@ -258,7 +258,9 @@ async function uninstall(home, terminal) {
   if (!values.yes && !(await terminal.yes(`Remove the launcher for ${home.hub} from this computer?`, false))) return say(`Nothing was removed. Without a question: ${called()} uninstall --yes`)
   await stop(home)
   await (await serviceFor(whatOf(home)))?.remove()
-  if (home.isSetUp()) await new Hub(home.hub, home.key()).leave().catch((error) => say(`${home.hub} could not be told (${error.word}): remove this computer there.`))
+  if (home.isSetUp()) await new Hub(home.hub, home.key()).leave().catch((error) => {
+    if (error.kind !== 'revoked') say(`${home.hub} could not be told (${error.word}): remove this computer there.`)
+  })
   const open = (placeOf(home).isThere() ? await placeOf(home).list().catch(() => []) : []).filter(({ run }) => run)
   const tmux = home.settings().tmux
   home.remove()

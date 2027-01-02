@@ -18,9 +18,10 @@ import { identify, isUnder, self } from './processes.mjs'
  * @typedef {import('./claude-code.mjs').ClaudeCode} Cli
  * @typedef {import('./claude-code.mjs').Session} Session
  * @typedef {'starting' | 'open' | 'closed' | 'failed' | 'unknown'} RunState
+ * @typedef {{remote_control: boolean, effort?: string}} Chosen what its user chose for a new agent, and its conversation does not keep
  * @typedef {{run: string, do: string, came: number, state: RunState, agent_id?: string, cli?: string, session?: string, name?: string,
  *   pane?: string, pid?: number, start?: number | null, ticks?: string, worker?: number, seen?: boolean, away?: boolean, error?: string,
- *   waits_for?: string | null, told?: RunState, ended?: number}} Run
+ *   waits_for?: string | null, told?: RunState, ended?: number, chosen?: Chosen}} Run
  *   `worker`: the CLI itself, where its command is a script around it. `seen`: it has said once which conversation it holds. `away`: another one
  *   goes on there. `told`: the state that the hub has taken in
  * @typedef {{look: number, settle: number, watch: number, late: number, between: number, chance: () => number, pace: number}} Times
@@ -48,10 +49,15 @@ const invitation = ({ group, address, code }, name, session) =>
   'message. Then do what the result says: run save_with once, it keeps your key; your work arrives in wait_for_messages. Only if you have no tool ' +
   'join_group, or it refuses: stop and tell your user here; then change no settings, install nothing, do not guess.\n'
 
-/** Nothing that came goes on as it is but what has its form. @param {any} command */
-function fits({ name, join, model, effort }) {
-  return typeof name === 'string' && /^(?:[^\p{C}\p{Zl}\p{Zp}]|\u200d){1,40}$/u.test(name) && /^g-[a-z0-9]{1,32}$/.test(join?.group) && /^cc_[A-Za-z0-9_-]{8,128}$/.test(join.code) &&
-    /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9.-]{1,253}$/i.test(join.address) && [model, effort].every((one) => one === undefined || typeof one === 'string')
+const FORMS = {
+  name: /^(?:[^\p{C}\p{Zl}\p{Zp}]|\u200d){1,40}$/u, group: /^g-[a-z0-9]{1,32}$/, code: /^ic_[a-z0-9]{8,64}$/, address: /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9.-]{1,253}$/i
+}
+
+/** Which word of a `start` has not its form: nothing that came goes on as it is without. @param {any} command @returns {string | undefined} */
+function odd({ name, join, model, effort }) {
+  const given = { name, group: join?.group, code: join?.code, address: join?.address }
+  return Object.entries(FORMS).find(([word, form]) => typeof given[/** @type {'name'} */ (word)] !== 'string' || !form.test(given[/** @type {'name'} */ (word)]))?.[0] ??
+    Object.entries({ model, effort }).find(([, one]) => one !== undefined && typeof one !== 'string')?.[0]
 }
 
 /** Its message is a word of the contract. */
@@ -106,6 +112,8 @@ export class Launcher {
     this.runs = readJson(home.path('runs.json'), {})
     /** @type {number | null} */
     this.last = readJson(home.path('last.json'), { at: null }).at
+    /** @type {Record<string, Chosen>} */
+    this.chosen = readJson(home.path('chosen.json'), {})
     this.stopped = existsSync(home.path('stopped.json'))
     this.revoked = false
     this.gaveUp = false
@@ -214,6 +222,10 @@ export class Launcher {
       const there = await this.#sessionOf(run, [...this.#sessions.values()])
       // A new one is an agent from when it has joined.
       run.agent_id ??= Object.entries(this.agents).find(([, one]) => one.cli === run.cli && one.session === run.session)?.[0]
+      if (run.agent_id && run.chosen && !this.chosen[run.agent_id]) {
+        this.chosen = Object.fromEntries([...Object.entries(this.chosen).filter(([id]) => this.agents[id]), [run.agent_id, run.chosen]])
+        this.#note('chosen.json', this.chosen)
+      }
       const agent = this.agents[run.agent_id ?? '']
       if (there && (there.id === run.session || (agent?.state === 'open' && agent.session === there.id))) {
         // Also when it was another one for a while, and the agent has told the hub which it is now.
@@ -429,6 +441,7 @@ export class Launcher {
     this.#note('revoked.json', { at: Date.now(), close, done: !close })
     await Promise.all(this.#jobs.values())
     if (close) await this.closeAll()
+    await this.look().catch(() => {})
   }
 
   /** What stands in a terminal of its own counts, not what was noted. Not done the first time: again at the next start.
@@ -530,7 +543,11 @@ export class Launcher {
   async #start(run, command) {
     const settings = this.home.settings()
     if (settings.new === 'no') throw new Failed('NOT_ALLOWED_HERE')
-    if (!fits(command)) throw new Failed('NOT_SUPPORTED')
+    const word = odd(command)
+    if (word) {
+      this.log(`start: its ${word} is not understood; a newer launcher may be needed`)
+      throw new Failed('NOT_SUPPORTED')
+    }
     const cwd = await this.#folderOf(command, settings)
     const cli = await this.#mayOpen(command.cli, cwd, settings)
     if (cli.skipsPermissions(cwd) && settings.clis[cli.cli]?.skipped_permissions !== 'allowed') throw new Failed('SKIPS_PERMISSIONS')
@@ -548,12 +565,12 @@ export class Launcher {
     if (Date.now() - run.came > this.times.late) throw new Failed('EXPIRED')
     if (this.#stopping.has(run.run)) return { state: 'closed' }
     const session = randomUUID()
+    const remoteControl = command.remote_control ?? settings.remote_control
     // Before it is opened: after a crash in between it is found by this.
-    this.#set(run, { cli: cli.cli, session, name: run.run })
+    this.#set(run, { cli: cli.cli, session, name: run.run, chosen: { remote_control: remoteControl, effort } })
     // Not on the command line, which everybody on this computer can read.
     const first = this.#invitationOf(run)
     writeText(first, invitation(command.join, command.name, session))
-    const remoteControl = command.remote_control ?? settings.remote_control
     const args = cli.startArgs({ session, name: command.name, hub: this.home.hub, cwd, first, remoteControl, model, effort })
     const opened = await this.place.open({ name: run.run, run: run.run, cwd, command: [cli.program, ...args], env })
     if (!opened) throw new Failed('FAILED')
@@ -605,7 +622,8 @@ export class Launcher {
       const name = await this.#nameFor(run, agent, cli)
       if (Date.now() - run.came > this.times.late) throw new Failed('EXPIRED')
       if (this.#stopping.has(run.run)) return { state: 'closed' }
-      const command = [cli.program, ...cli.resumeArgs(agent.session, { remoteControl: settings.remote_control, hub: this.home.hub, cwd: agent.cwd })]
+      const { remote_control: remoteControl, effort } = /** @type {Chosen} */ (this.chosen[run.agent_id ?? ''] ?? settings)
+      const command = [cli.program, ...cli.resumeArgs(agent.session, { remoteControl, effort, hub: this.home.hub, cwd: agent.cwd })]
       const opened = await this.place.open({ name, run: run.run, cwd: agent.cwd, command, env })
       if (!opened) throw new Failed('FAILED')
       const process = await self(opened.pid)

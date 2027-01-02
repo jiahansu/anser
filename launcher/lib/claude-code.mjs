@@ -247,14 +247,14 @@ export class ClaudeCode {
   }
 
   /** The one line it is opened with again. Tried with real sessions (doc/cli_trials.md); without it an interrupted one stands still.
-   * @param {string} id @param {{remoteControl: boolean, hub: string, cwd: string}} how */
-  resumeArgs(id, { remoteControl, hub, cwd }) {
+   * @param {string} id @param {{remoteControl: boolean, effort?: string, hub: string, cwd: string}} how */
+  resumeArgs(id, { remoteControl, effort, hub, cwd }) {
     if (!SESSION_ID.test(id)) throw new Error('not a session id')
     const line =
       'Anser: this session was closed and is open again. Call wait_for_messages with your agent_key; "already waiting" is good too: then end ' +
       `your turn. Key not known any more: call whoami with session_id ${id}. Do not join again.`
     // First, for it may take a name, and would take the line.
-    return [...(remoteControl ? ['--remote-control'] : []), ...this.#hubArgs(hub, cwd), '--resume', id, line]
+    return [...(remoteControl ? ['--remote-control'] : []), ...this.#hubArgs(hub, cwd), ...(effort ? ['--effort', effort] : []), '--resume', id, line]
   }
 
   /** @param {string} screen @returns {WaitsFor} */
