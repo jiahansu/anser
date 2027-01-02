@@ -80,6 +80,8 @@ class Failed extends Error {
   }
 }
 
+const trace = (/** @type {string} */ what) => { if (process.argv.includes('--log')) console.error(`${new Date().toISOString()} TRACE ${what}`) }
+
 export class Launcher {
   #wake = new AbortController()
   #nap = new AbortController()
@@ -150,7 +152,9 @@ export class Launcher {
     }
     until.addEventListener('abort', stop, { once: true })
     if (until.aborted) stop()
+    trace('work')
     await this.#pickUp()
+    trace('picked up')
     const others = [this.#looks(end.signal, stop), this.#reports(end.signal)]
     try {
       await this.#polls(end.signal)
@@ -200,7 +204,9 @@ export class Launcher {
     const key = this.hub.key
     /** @type {Map<string, unknown>} */
     const dark = new Map()
+    trace('look')
     for (const cli of this.clis) {
+      trace(`sessions of ${cli.cli}`)
       try {
         for (const one of await cli.sessions()) sessions.push({ ...one, cli: cli.cli, tag: tagOf(key, cli.cli, one.id) })
       } catch (error) {
@@ -235,7 +241,9 @@ export class Launcher {
     const unread = Object.values(after).filter(({ state, cwd }) => state === 'open' && !this.#read.has(cwd)).map(({ cwd }) => cwd)
     for (const cwd of unread) this.#read.add(cwd)
     this.folders.meet(unread)
+    trace('sessions known')
     await this.#lookAtRuns()
+    trace('looked')
     this.#tell()
     this.#learning ??= this.#learn().catch((error) => this.log(`offers: ${error.message}`)).finally(() => (this.#learning = null))
     if (dark.size) throw new Error([...dark].map(([cli, error]) => `${cli}: ${/** @type {Error} */ (error).message}`).join('; '))
@@ -402,7 +410,9 @@ export class Launcher {
     try {
       const real = realpathSync(cli.program)
       const key = `${real} ${statSync(real).mtimeMs}`
+      trace(`version of ${cli.cli}?`)
       const known = this.#versions.get(key) ?? (await cli.version())
+      trace(`version of ${cli.cli}: ${known}`)
       if (known) this.#versions.set(key, known)
       return known ?? ''
     } catch {
@@ -468,10 +478,13 @@ export class Launcher {
       }
       this.#dirty = false
       try {
+        trace('state?')
         const state = await this.state()
+        trace('state made')
         const text = JSON.stringify(state)
         if (text === this.#sent) continue
         await this.hub.report(state)
+        trace('reported')
         this.#sent = text
         trouble = ''
         patience.over()
@@ -501,7 +514,9 @@ export class Launcher {
       let answer
       const asked = Date.now()
       try {
+        trace('poll')
         answer = await this.hub.poll(this.list.mark)
+        trace('polled')
       } catch (error) {
         if (end.aborted) return
         if (!(error instanceof Refused)) throw error

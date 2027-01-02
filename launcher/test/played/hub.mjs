@@ -34,6 +34,8 @@ export class PlayedHub {
   /** Every body that was sent, as it came: nothing in it may be what nobody asked for. */
   bodies = []
   reports = []
+  /** @type {string[]} */
+  asked = []
   polls = 0
   pairing = { status: 'active', account: 'someone@example.com' }
   /** An answer instead of every other one: {status, error, headers}. */
@@ -121,6 +123,7 @@ export class PlayedHub {
     const key = /^Bearer (lk_[A-Za-z0-9_-]{43})$/.exec(request.headers.authorization ?? '')?.[1]
     const route = `${request.method} ${request.url.replace('/api/agent/launcher/', '')}`
     this.bodies.push(text)
+    this.asked.push(`${new Date().toISOString()} ${route} ${key?.slice(-4)}`)
     const body = text ? JSON.parse(text) : undefined
     const refused = () => say(this.instead.status, this.instead.error && { error: this.instead.error }, this.instead.headers)
     if (!key) return say(401, { error: { code: 'LAUNCHER_UNKNOWN', message: '' } })

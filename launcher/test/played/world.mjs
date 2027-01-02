@@ -331,6 +331,22 @@ export class World {
 
   #told() {
     const now = Date.now()
+    const files = existsSync(this.home.folder) ? readdirSync(this.home.folder) : []
+    const shown = files.filter((name) => /^(launcher\.log|running\.lock|(last|starts|seen|runs|trouble|shell|stopped|revoked)\.json)/.test(name)).map((name) => {
+      try {
+        return `--- ${name}\n${readFileSync(join(this.home.folder, name), 'utf8').slice(-6000)}`
+      } catch (error) {
+        return `--- ${name}: ${error.code}`
+      }
+    })
+    let lives = 'no lock'
+    try {
+      const { pid } = JSON.parse(readFileSync(this.home.path('running.lock'), 'utf8'))
+      lives = `${pid} is there: ${process.kill(pid, 0)}`
+    } catch (error) {
+      lives = String(error)
+    }
+    console.error(['=== TOLD', new Date(now).toISOString(), `files ${files.join(' ')}`, `launcher: ${lives}`, ...shown, '--- asked of the hub', ...this.hub.asked.slice(-40), '=== END'].join('\n'))
     const ago = (/** @type {number | undefined} */ at) => (at ? `${((now - at) / 1000).toFixed(1)}s` : 'not over')
     const held = own && existsSync(this.home.terminals) ? readdirSync(this.home.terminals) : []
     return [
