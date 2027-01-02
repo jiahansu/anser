@@ -12,23 +12,24 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: launcher-gone-${{ github.sha }}
+  group: launcher-aimed-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
-  # For a while only, never in a release: why does a test program vanish without a word?
-  gone:
-    name: Gone, ${{ matrix.what }}, machine ${{ matrix.machine }}
+  # For a while only, never in a release: when does the late end of a closed terminal fall, and what does the test say when it hits the launcher?
+  aimed:
+    name: Aimed, ${{ matrix.more }} ms later, ${{ matrix.beside }} beside, machine ${{ matrix.machine }}
     runs-on: windows-2025
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { machine: 1, what: as it was, none: "" }
-          - { machine: 2, what: as it was, none: "" }
-          - { machine: 3, what: nothing ended by number, none: "1" }
-          - { machine: 4, what: nothing ended by number, none: "1" }
+          - { machine: 1, more: 0, beside: 1 }
+          - { machine: 2, more: 300, beside: 4 }
+          - { machine: 3, more: 500, beside: 4 }
+          - { machine: 4, more: 700, beside: 4 }
+          - { machine: 5, more: 900, beside: 4 }
     defaults: { run: { shell: bash, working-directory: launcher } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,22 +37,17 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: "26", package-manager-cache: false }
       - run: npm ci
-      # One test program at a time: no other one is there that could end it by a number.
-      - env: { LATE_QUIET: "1", LATE_NONE: "${{ matrix.none }}" }
-        shell: pwsh
+      - env: { BESIDE: "${{ matrix.beside }}", LATE_MORE: "${{ matrix.more }}", LATE_QUIET: "1" }
         run: |
-          $begun = Get-Date; $times = 0; $env:LATE_MINUTES = '20'; $env:LATE_LOG = "$env:RUNNER_TEMP/late.log"
-          while (((Get-Date) - $begun).TotalSeconds -lt 1200) {
-              $times += 1; $since = Get-Date; Set-Content $env:LATE_LOG ''
-              $env:LATE_MINUTES = [string][Math]::Max(0.2, 20 - ((Get-Date) - $begun).TotalMinutes)
-              $ran = Start-Process node -ArgumentList '--test-force-exit', 'test/late.mjs' -NoNewWindow -PassThru -RedirectStandardOutput out.txt -RedirectStandardError err.txt; $null = $ran.Handle
-              $ran.WaitForExit()
-              $said = (Get-Content err.txt | Select-String '^COUNT').Line
-              "== program $times ($($ran.Id)): exit $($ran.ExitCode) = 0x$('{0:X8}' -f $ran.ExitCode), $([int]((Get-Date) - $since).TotalSeconds) s, rounds $((Get-Content out.txt | Select-String '^\s*(✔|ok|# Subtest: round)').Count), $said"
-              if (-not $said) {
-                  '-- its last ends:'; Get-Content $env:LATE_LOG -Tail 14
-                  '-- its last words:'; Get-Content err.txt -Tail 6
-                  '-- what Windows says:'; Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $since; Id = 1000, 1001, 1026 } -ErrorAction SilentlyContinue | Select-Object -First 3 | ForEach-Object { $_.TimeCreated.ToString('o'); ($_.Message -split "`n" | Select-Object -First 12) -join "`n" }
-              }
-          }
-          exit 0
+          mkdir -p out; begun=$SECONDS; : > all.txt
+          while [ $((SECONDS - begun)) -lt 1320 ]; do
+            for one in $(seq "$BESIDE"); do
+              (timeout 200 node --test --test-force-exit --test-timeout=60000 --test-name-pattern="window is closed after the press|^behind a proxy|left beside one that is taken again" test/commands.test.mjs > "out/$one.txt" 2>&1 || true) &
+            done
+            wait
+            for one in $(seq "$BESIDE"); do grep -hE '^AIM ' "out/$one.txt" >> all.txt || echo "AIM none: $(grep -hE '^✖' "out/$one.txt" | head -1)" >> all.txt; done
+          done
+          echo "== $(wc -l < all.txt) runs"; echo "-- where it fell, whom it hit, what came of it"
+          sed -E 's/.*late end -?[0-9]+ ?(before|IN BETWEEN|after)? ?hits ([A-Za-z ]+), launcher (there|GONE), (passed|FAILED.*)/\1 | \2 | \3 | \4/' all.txt | sort | uniq -c | sort -rn | head -40
+          echo "-- every one that hit or failed"; grep -E 'SETUP|LAUNCHER|FAILED|none' all.txt | head -60 || true
+          echo "-- thirty of the others"; grep -vE 'SETUP|LAUNCHER|FAILED' all.txt | head -30 || true

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { takePackages } from '../../lib/packages.mjs'
@@ -47,8 +47,8 @@ if (process.platform === 'win32') {
         } catch (error) { who = `? ${error}`.slice(0, 200) }
       }
     }
+    /** @type {any} */ (globalThis).ends?.push([Date.now(), pid])
     killed.push(`${new Date().toISOString()} ${pid} ${signal ?? 'SIGTERM'} ${pty ? `by node-pty, ${who ? `HITS ${who}` : 'nobody there'}` : 'by a test'}`)
-    appendFileSync(process.env.LATE_LOG ?? 'late.log', `${new Date().toISOString()} ${process.pid} ends ${pid}${pid === process.pid || !pid ? ' ITSELF' : ''}, ${killed.at(-1)}\n`)
     return real(pid, signal)
   }
   process.on('exit', () => { if (late.all) console.error(`LATE ENDS ${late.all}, hit somebody ${late.hit}\n${killed.filter((one) => one.includes('HITS')).join('\n')}`) })
@@ -76,11 +76,8 @@ function inOwn(world, args, env) {
   const terminal = spawn(process.execPath, [PROGRAM, ...args], { ...size, name: 'xterm-256color', cwd: world.folder, env })
   const shown = new headless.Terminal({ ...size, allowProposedApi: true })
   let [over, left] = [false, '']
-  // As the product: nothing is ended by its number.
-  if (process.env.LATE_NONE && terminal._agent) terminal._agent._getConsoleProcessList = async () => []
-  const kill = terminal.kill.bind(terminal)
-  let kills = 0
-  terminal.kill = () => { appendFileSync(process.env.LATE_LOG ?? 'late.log', `${new Date().toISOString()} ${process.pid} kill ${terminal.pid}, time ${(kills += 1)}, over ${over}\n`); kill() }
+  const agent = terminal._agent
+  if (agent) agent._getConsoleProcessList = () => new Promise((done) => setTimeout(() => done([agent._innerPid]), 5000 + Number(process.env.LATE_MORE ?? 0)))
   terminal.onData((/** @type {string} */ text) => shown.write(text))
   shown.onData((/** @type {string} */ text) => over || terminal.write(text))
   terminal.onExit((/** @type {{exitCode: number}} */ { exitCode }) => {

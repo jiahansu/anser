@@ -376,11 +376,32 @@ test('a key that nobody let in, left beside one that is taken again, never takes
   writeFileSync(world.home.path('key.new'), `${other}\n`)
   world.hub.says = { [other]: { status: 401, error: { code: 'LAUNCHER_UNKNOWN' } } }
   world.atEnd(() => command(world, ['stop']).done)
+  const all = /** @type {any} */ (globalThis)
+  all.ends = []
+  const began = Date.now()
+  let [first, pid] = [0, 0]
+  const look = setInterval(() => {
+    if (!first && world.hub.report) first = Date.now()
+    if (!pid) try { pid = JSON.parse(readFileSync(world.home.path('running.lock'), 'utf8')).pid } catch {}
+  }, 2)
   const setup = command(world, ['setup', world.hub.address, '--yes'])
-  assert.equal(await setup.done, 0, setup.out())
-  assert.equal(world.home.key(), key)
-  assert.ok(!existsSync(world.home.path('key.new')))
-  await until(() => world.hub.report)
+  const own = setup.child.pid
+  const code = await setup.done
+  const over = Date.now()
+  let failed = ''
+  try {
+    assert.equal(code, 0, setup.out())
+    assert.equal(world.home.key(), key)
+    assert.ok(!existsSync(world.home.path('key.new')))
+    await until(() => world.hub.report, undefined, 20_000)
+  } catch (error) { failed = String(error).split('\n')[0].slice(0, 80) }
+  for (let n = 0; n < 60 && !all.ends.length; n += 1) await sleep(100)
+  clearInterval(look)
+  const there = (() => { try { return process.kill(pid, 0) } catch { return false } })()
+  const end = all.ends[0] ?? [0, 0]
+  const at = end[0] - began
+  console.log(`AIM setup over ${over - began} code ${code}, first report ${first ? first - began : 'none'}, late end ${at} ${!first ? '' : at < over - began ? 'before' : at <= first - began ? 'IN BETWEEN' : 'after'} hits ${end[1] === own ? 'SETUP' : end[1] === pid ? 'LAUNCHER' : 'nobody of these'}, launcher ${there ? 'there' : 'GONE'}, ${failed ? `FAILED ${failed}` : 'passed'}`)
+  if (failed) assert.fail(failed)
 })
 
 test('an address that is none leaves nothing that is in the way later', async (t) => {
