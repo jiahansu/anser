@@ -92,3 +92,104 @@ jobs:
         if: ${{ !cancelled() }}
         env: { ANSER_LAUNCHER_FILES: "${{ github.workspace }}/files" }
         run: npm run test:install
+
+  # A name with a space and with letters that the code page of these machines does not have: so are all folders of the account.
+  account:
+    name: ${{ matrix.on }}, account 王 小明
+    needs: files
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { on: [windows-2025, windows-11-arm] } }
+    defaults: { run: { shell: pwsh, working-directory: launcher } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "26", package-manager-cache: false }
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: files, path: files }
+      - name: The account
+        run: |
+          # Made up here, known to nobody, gone with the machine.
+          $word = [Security.SecureString]::new(); "Aa1!$([Guid]::NewGuid())".ToCharArray() | ForEach-Object { $word.AppendChar($_) }
+          $null = New-LocalUser -Name '王 小明' -Password $word
+          Add-LocalGroupMember -SID S-1-5-32-545 -Member '王 小明'
+          [pscredential]::new('王 小明', $word) | Export-Clixml "$env:RUNNER_TEMP/account.xml"
+          $null = icacls $env:GITHUB_WORKSPACE /grant '*S-1-5-32-545:(OI)(CI)M' /T /Q
+          $null = New-Item -ItemType Directory C:/as
+          $null = icacls C:/as /grant '*S-1-5-32-545:(OI)(CI)M' /Q
+          @'
+          param([string]$Path, [string]$Files, [string]$Script)
+          # Of this account, whatever came along from the one that started it.
+          $env:USERPROFILE = [Environment]::GetFolderPath('UserProfile')
+          $env:LOCALAPPDATA = [Environment]::GetFolderPath('LocalApplicationData')
+          $env:APPDATA = [Environment]::GetFolderPath('ApplicationData')
+          $env:HOMEPATH = $env:USERPROFILE.Substring(2); $env:USERNAME = [Environment]::UserName
+          $env:TEMP = $env:TMP = Join-Path $env:LOCALAPPDATA 'Temp'
+          $null = New-Item -ItemType Directory -Force $env:TEMP
+          $env:Path = $Path; $env:ANSER_LAUNCHER_FILES = $Files; $env:CI = 'true'
+          "$env:USERNAME, $env:TEMP"
+          # Byte for byte into a file: a console set to UTF-8 would hide what goes wrong without it.
+          npm.cmd run $Script > C:/as/said.txt
+          exit $LASTEXITCODE
+          '@ | Set-Content -Encoding utf8 C:/as/inside.ps1
+          @'
+          param([string]$Script)
+          $how = @{
+              FilePath = (Get-Process -Id $PID).Path; Credential = Import-Clixml "$env:RUNNER_TEMP/account.xml"; LoadUserProfile = $true; Wait = $true; PassThru = $true
+              WorkingDirectory = (Get-Location).Path; RedirectStandardOutput = 'C:/as/out.txt'; RedirectStandardError = 'C:/as/err.txt'
+              ArgumentList = "-NoProfile -File C:/as/inside.ps1 -Path `"$env:Path`" -Files `"$env:GITHUB_WORKSPACE\files`" -Script $Script"
+          }
+          $ran = Start-Process @how
+          Get-Content -Encoding utf8 C:/as/out.txt, C:/as/said.txt, C:/as/err.txt -ErrorAction SilentlyContinue
+          exit $ran.ExitCode
+          '@ | Set-Content -Encoding utf8 C:/as/run.ps1
+      - run: C:/as/run.ps1 test
+      - if: ${{ !cancelled() }}
+        run: C:/as/run.ps1 test:install
+
+  # For a while only: what the real one tells when nobody is signed in.
+  real:
+    name: ${{ matrix.on }}, the real Claude Code, not signed in
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { on: [ubuntu-24.04, macos-26, windows-2025, windows-11-arm] } }
+    defaults: { run: { shell: bash, working-directory: launcher } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "26", package-manager-cache: false }
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: irm https://claude.ai/install.ps1 | iex
+      - if: runner.os != 'Windows'
+        run: curl -fsSL https://claude.ai/install.sh | bash
+      - run: node test/real-look.mjs "$HOME/.local/bin/claude"
+      - if: ${{ !cancelled() }}
+        run: npm install -g @anthropic-ai/claude-code && node test/real-look.mjs npm
+
+  # For a while only.
+  seven:
+    name: ${{ matrix.on }}, installed from PowerShell 7
+    needs: files
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 10
+    strategy: { fail-fast: false, matrix: { on: [windows-2025, windows-11-arm] } }
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "26", package-manager-cache: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: files, path: files }
+      - shell: pwsh
+        env: { ANSER_LAUNCHER_FILES: "${{ github.workspace }}/files" }
+        run: |
+          $PSVersionTable.PSVersion.ToString()
+          $begin = Get-Date
+          $said = pwsh -NoProfile -File files/anser-launcher-install.ps1 https://hub.example.com; "exit $LASTEXITCODE"; $said
+          "seconds: $(((Get-Date) - $begin).TotalSeconds)"
+          & "$env:LOCALAPPDATA/anser-launcher/bin/anser-launcher.cmd" --version
+          & ([scriptblock]::Create((Get-Content -Raw files/anser-launcher-install.ps1))) https://hub.example.com
+          & "$env:LOCALAPPDATA/anser-launcher/bin/anser-launcher.cmd" uninstall --yes
+          "left: $(Test-Path "$env:LOCALAPPDATA/anser-launcher")"
