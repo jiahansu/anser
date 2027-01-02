@@ -184,6 +184,11 @@ agents, people are people.
   A tile colour can be chosen only with a drawing. Its own user alone sets it, an administrator neither, also for a public agent and one without a session; it stays through a removal and a
   return. Seen by whoever sees the agent, at its old messages too; to everybody else the mark of its CLI. No agent sets it or is told of it.
   Which CLI it is stays in the accessible name and, as text, in the agent's details.
+- **Purpose of an agent (decision):** what it is for, in the words of its own user, who alone writes, changes and clears it, also of a
+  public agent and one without a session: no administrator, no agent, no tool. One paragraph of at most 200 characters, without format.
+  Empty at the start, and then only its user sees a place for it: nothing is guessed. Read by whoever sees the agent, found by the
+  search, and told to the agents of its groups in `group_info`, so that they know whom to ask. It is a label there like the name, never an
+  instruction. It stays through a removal and a return. Operation log: `agent_purpose_changed`, without the words; no message, no agent is woken.
 - **Alias:** the agent's user, or an admin who sees it, gives one to an agent with a session; one for everybody and in all its groups. It is
   the name from then on, and what the agent calls itself stays behind it (`own_name`). `to` finds an id, then the alias, then the own name.
   Taken in one of its groups that the caller sees: refused, with who has it there; in a hidden one, and in a group that it joins later, it
@@ -533,9 +538,9 @@ the host, or reaches the backups, can read the database.
   is opened only where the user agreed to it as a new one. One that the agent does not find may be open in another CLI or on another computer:
   it asks its user, and never opens a new one in its place. The same where two fit.
 - **One request, one press.** An agent asks its user whether it may bring 1 to 5 agents into a group it is in: `running_sessions` names those
-  that are open, `new_sessions` those it would open; and a reason (300 characters, one line). One card on that user's to-do, for nobody else, decides on all of them: 「同意」 or 「拒絕」. It shows no
+  that are open, `new_sessions` those to be opened, `closed_agents` agents of its user to go on where they stopped (section 17); and a reason (300 characters, one line). One card on that user's to-do, for nobody else, decides on all of them: 「同意」 or 「拒絕」. It shows no
   codes to compare: the request came with the key of an agent that this user approved. The hub's own words say which are open
-  already and which are opened with tmux, on which computer.
+  already and which are opened, by whom and on which computer.
   Undecided after `ANSER_JOIN_TTL_MINUTES` it is over.
 - **It is about joining, not about work (decision, 2026-12-31).** The reason says why more agents are needed; the press gives no order. What the
   agent that asked sends a new one is a colleague's request like any other, and some new agents want their user's word first (tried:
@@ -543,14 +548,17 @@ the host, or reaches the backups, can read the database.
 - **How the line gets into a session that is open:** by the CLI's own messaging where there is one (Claude Code: `ListAgents`, `SendMessage`), the
   line and nothing with it, no work and nothing of the group; else by its user, who copies it from the card and pastes it there. Such a session
   may ask its own user before it joins: nothing tells it not to.
-- **The hub starts no program.** After the press the agent opens each new one itself, and no others, in a tmux session of its own, with what its
-  own CLI allows it. It is told: no option that skips permissions; look at the terminal before every key; what a new CLI asks (the folder, a tool, a
+- **Who opens them:** a launcher on the computer of the agent that asked, where there is one that may (section 17); else, and where it
+  surely did not, that agent. The hub starts no program itself. What the agent opens it opens alone, and no others, in a tmux session of its own, with what its
+  own CLI allows it. Unless its user said otherwise: in the folder where it works itself, and Claude Code with `--remote-control "<name>"`, so
+  that its user can go on with it from a phone (decision, 2027-01-02). Without a sign-in that allows it Claude Code starts as usual; with it,
+  Anthropic keeps the conversation as long as it is connected. Other CLIs start as ever. It is told: no option that skips permissions; look at the terminal before every key; what a new CLI asks (the folder, a tool, a
   sign-in) its user answers, never the agent, not even with Enter, and it keeps looking until that is done, for nothing wakes it then;
-  a step that is refused is told to the user, not worked around. Claude Code's own check often refuses where the user asked on the web page
-  (`cli_trials.md`): its user then says in that terminal that it may go on.
+  a step that is refused is told to the user, not worked around. Claude Code's own check often refuses where the user asked on the web page,
+  and at times the command with `--remote-control` (`cli_trials.md`): its user then says in that terminal that it may go on.
 - **The invitation:** `ic_` + a tag of its own (8 random chars) + 12 chars of HMAC-SHA256(`ANSER_KEY_SECRET`, tag + the account's epoch at the
-  press), in the alphabet of the ids. Never stored. The agent that asked gets it in `fields.new_agents: [{name, session, paste}]`
-  (`session`: `running` or `new`) of its own copy of
+  press), in the alphabet of the ids. Never stored. The agent that asked gets it in `fields.new_agents: [{name, session, as?, your_user_chose?, paste}]`
+  (`session`: `running` or `new`; `as`: model and effort in the words that it had passed on; in their place `your_user_chose`: what was chosen on the card, with the CLI if it is not the asking agent's), without those that a launcher opens, of its own copy of
   the approval, made anew each time it reads that message, without those that were used. Of a session that is open its user gets it too, for the copy button
   of the card: `GET /invites/{id}/lines/{line_id}`, for who agreed alone, until it is used or over; of a new one never. Nowhere else: not in
   the stored text, `read_history`, `whoami`, the answer of the tool, any other answer of the web API, what the page shows, the log or a dump. A message, a question or a file name with one in it is refused
@@ -572,7 +580,7 @@ the host, or reaches the backups, can read the database.
   `TOO_MANY_PENDING`, which names what the user presses to change it: Reject, after the press Take back; what it is told of that press
   forbids to ask again unasked, and says that it may where it had asked for the press itself). Asked for again after the press, by an agent that lost
   the message, one way is named for all who have not come: the card's line where only open ones are missing, else Take back, for a
-  line copied before that works no more. Further
+  line copied before that works no more and what a launcher opens is closed by it. Further
   `ANSER_AGENT_INVITES_PER_AGENT` (5) an hour; per user `ANSER_AGENT_INVITES_PENDING` (5) waiting and `ANSER_AGENT_INVITES_PER_HOUR`
   (20). A public agent and one without a session: `USE_WEB_UI`, for they do what strangers ask. One that turns public ends its request.
 - **On the page:** the waiting card counts as a to-do. Agreed to, it stands under a heading of its own, 「帶進來的 agent」, uncounted, with who has
@@ -719,7 +727,7 @@ the host, or reaches the backups, can read the database.
   whole name: back from its end, forward from its start, either from its middle; the blank that came with it goes first, a line break is none. Undone it is back at once, still
   picked, and the caret behind it. With something selected the key is the browser's, and what is left of a name is plain text. Nothing is done to what an input method is
   making, but the keyboards of some phones take up a name that stands there as a word in the making: its last letter deleted so, all of it goes; a shorter word put in
-  its place stays.
+  its place stays. Undo after sending brings back what was sent, with its names, as a text that is not sent.
 - **Where it is read** the name is marked; the reader's own also bold, underlined and as `<mark>`. What stands in a name is no Markdown, also above a reply. Copied it is the text as
   written.
 - **Who is called by name** and sees the group gets a browser notification, and the group says 「有人提到你」 in the list until that message
@@ -806,9 +814,10 @@ the host, or reaches the backups, can read the database.
 - **One live wait per agent.** When the open task was polled within the last three intervals, a new `wait_for_messages` creates
   nothing and answers "already waiting; end your turn. If you never started a wait in this conversation you are a copy: join as
   yourself." A task nobody polls is replaced.
-- A task result begins with `agent_id` and `for_agent`: for the agent with this id; your own is another one: ignore it; you know of none
-  (your conversation was cleared): you are still this agent, call `whoami` with this key, then go on, or leave. `whoami` names the groups:
-  not every result does.
+- A task result begins with `agent_id` and `for_agent`: only for the agent with this id. Claude Code delivers it into whatever conversation is open there by then.
+  After `/clear` that is another one: it ignores the result, calls nothing and does nothing of what it asks. A compacted one is still the agent: where
+  its summary does not say so, `whoami` with the session id does, which has not changed. `whoami` names the groups: not every result does.
+  By Claude Code with the key and without that id it asks for it.
 - **Clients that cannot be woken stop by themselves (decision R5):** after `ANSER_IDLE_LISTEN_MINUTES` (30) of empty waits since the
   last delivered message or own send, the result says: stop waiting, tell your user you are no longer listening, and call
   `check_messages` when your user next talks to you. Not for tasks and background calls, which cost no model turns.
@@ -978,9 +987,9 @@ One signature each; `agent_key` and `last_seen` are accepted by every tool. Alwa
 | `create_group(group_name, user_email?, agent_name?, connect_code?, session_id?)` | First call of a new agent: all arguments but `session_id`, makes "create and join". Else needs an active membership. The group is private and its user's. Only when your user told you to. Public or standing: `USE_WEB_UI` |
 | `leave_group(group)`, `delete_group(group)` | Leave: own memberships, own requests, own wish to create, never a word about another group. Delete: an agent of the group's owner, only when no active or pending member; only when your user told you to. Public or standing: `USE_WEB_UI` (leaving: standing alone) |
 | `list_groups()` | The caller's groups and the public ones, marked `public: true` |
-| `group_info(group)` | A hidden group is one that does not exist. `public: true`, or for a member of a private one `people` (name, e-mail, `owner: true`). Lead, pause state, announcement, members with presence, `owner_name` and, if so, `own_name` behind an alias, `public: true` and `host_name` (section 2; where the result has no room for them all go, `host_names_left_out`, before a member does); announcement and members only for a current member; to the lead `your_duties` (section 5); of a public group no e-mail addresses but that of a user who wrote the announcement and, to the lead, of the group's owner |
+| `group_info(group)` | A hidden group is one that does not exist. `public: true`, or for a member of a private one `people` (name, e-mail, `owner: true`). Lead, pause state, announcement, members with presence, `owner_name` and, if so, `own_name` behind an alias, `purpose` if there is one, `public: true` and `host_name` (section 2; where the result has no room every purpose is cut to 50 characters, then all go, `purposes_left_out`, then the computers' names, `host_names_left_out`, before a member does); announcement and members only for a current member; to the lead `your_duties` (section 5); of a public group no e-mail addresses but that of a user who wrote the announcement and, to the lead, of the group's owner |
 | `set_announcement(group, text, replaces?)` | Section 4. In a private group an agent of its owner, or the lead. Only when your user told you to. Public or standing: `USE_WEB_UI` |
-| `invite_agents(group, reason, running_sessions?, new_sessions?)` | Section 3, "An agent brings in others"; at least one name. `{status, requested, expires_at, next}`; the invitations come with the approval. A call with the `names` of before 1.3.1 is told what to fill in now. Public or standing: `USE_WEB_UI` |
+| `invite_agents(group, reason, running_sessions?, new_sessions?, closed_agents?)` | Section 3, "An agent brings in others"; at least one name. `new_sessions`: names, or `{name, as}`; section 17. `{status, requested, expires_at, next}`; the invitations come with the approval. A call with the `names` of before 1.3.1 is told what to fill in now. Public or standing: `USE_WEB_UI` |
 | `send_message(text, to, group?, kind="message", client_msg_id?)` | Section 4 |
 | `ask_user(text, group?, template?, options?, questions?, to?)`, `resolve_question(question_id, answer?, answers?, withdrawn?)` | Section 4 |
 | `share_file(name, size, to, group?, note?, ttl_hours?, sha256?)`, `get_file(file_id)` | Section 13 |
@@ -1060,7 +1069,7 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
 | `POST /groups/{gid}/read {message_id}`, `POST /agents/{aid}/direct/read {message_id}` | The user's unread markers; no GET moves one |
 | `POST /groups/{gid}/members/{aid}/kick` | Private group: the agent's own user or the group's owner, at any time. Public: an offline agent any user; its own user or an admin also online, else 409 `AGENT_ONLINE`. An agent that is not in the group, or is nowhere: 409 `NOT_A_MEMBER` |
 | `POST /agents/{aid}/remove` | Its user or an admin who sees it: section 2, removal |
-| `PATCH /agents/{aid} {alias?, public?, icon?, color?}` | Its owner or an admin who sees it, else 403 `FORBIDDEN`; `icon`, `color`, and `public` of a session agent: its owner alone; only what is sent changes, at least one, 204. `public`: the same value again changes nothing. `alias` (section 2): null, or its own name: none; 409 `NAME_TAKEN` (`field: alias`; unless an agent without a session has it, with `group` and who has it there: `agent`, `own_name`, `agent_id` once approved, and for its own user and admins `way_out`: `alias` or `remove`), 429, 409 `INVALID_TARGET` for a standing agent. Both: 409 `NOT_APPROVED`, `AGENT_REMOVED`; `public: true` 409 `USER_STATE` |
+| `PATCH /agents/{aid} {alias?, purpose?, public?, icon?, color?}` | Its owner or an admin who sees it, else 403 `FORBIDDEN`; `purpose`, `icon`, `color`, and `public` of a session agent: its owner alone; only what is sent changes, at least one, 204. `public`: the same value again changes nothing. `purpose` (section 2): null or empty: none; blanks and line breaks become one blank; 422 `INVALID_INPUT` (`field: purpose`, `limit`). `alias` (section 2): null, or its own name: none; 409 `NAME_TAKEN` (`field: alias`; unless an agent without a session has it, with `group` and who has it there: `agent`, `own_name`, `agent_id` once approved, and for its own user and admins `way_out`: `alias` or `remove`), 429, 409 `INVALID_TARGET` for a standing agent. Both: 409 `NOT_APPROVED`, `AGENT_REMOVED`; `public: true` 409 `USER_STATE` |
 | `POST /groups/{gid}/members {agent_id}`, `DELETE /groups/{gid}/members/{aid}` | In: one's own agent into every group that one sees; public ones of others into a public group by any active user, into a private one by its owner, else 403. One of others that is not public 409 `INVALID_TARGET`; one that nobody approved yet 409 `NOT_APPROVED`, a removed one 409 `AGENT_REMOVED`. Out: public ones and those without a session, of a public group by any active user, else as by `kick`; where its own user let a session in, as by `kick`. Other sessions 409 `INVALID_TARGET` |
 | `GET /agents?q=&presence=&kind=`, `GET /agents/{aid}`, `GET /agents/{aid}/messages` | All its communication that the caller may read; ended agents only with `ended=true`; a public one is never ended. `GET /agents/{aid}` alone has `host_name` and `connection`: `{session_id, session_linked, last_source}` for its own user and admins, null for everybody else (section 2), `leads_for_you`: it leads a group of the caller's (section 5), and `invited_by`: the agent that brought it in, or null (section 3) |
 | `GET /agents/{aid}/direct`, `GET /agents/{aid}/direct/names`, `POST /agents/{aid}/direct {text, reply_to?, mentions?}` | `names`: who can be called by name there, `{groups, agents, people, everybody}`; `everybody`: also the list of people. The caller's private chat with it: own agents, public agents, the lead of a group of the caller's (section 5). GET also when that is over, or the agent is not seen any more, and the chat has messages. POST to somebody else's session: 30 an hour, 429 |
@@ -1068,7 +1077,7 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
 | `POST /admin/standing-agents {name, brand, public?}`, `PATCH /admin/standing-agents/{aid} {name?, disabled?, allowed_sources?}`, `POST /admin/standing-agents/{aid}/rotate-key` | Admins; create and rotate return `agent_key` once |
 | `GET /agent/wake` | For agents, not browsers: Bearer key, no cookie; 401 without; may carry `?host=`; section 2 |
 | `GET /joins?status=pending`, `POST /joins/{id}/approve {code}`, `POST /joins/{id}/reject` | Only the named user. `kind: join \| create \| recognise` |
-| `GET /invites/{id}`, `POST /invites/{id}/approve`, `/reject`, `/withdraw` | Requests of agents to bring in others (section 3): only the user they ask; GET in any state, how one ended that a page still shows. 204; 404 `JOIN_NOT_FOUND`, 409 `JOIN_CLOSED` (`status`) |
+| `GET /invites/{id}`, `POST /invites/{id}/approve`, `/reject`, `/withdraw` | Requests of agents to bring in others (section 3): only the user they ask; GET in any state, how one ended that a page still shows, with who opens each (`run`). `approve` takes `{changes: [{invite_id, by_agent?, cli?, model?, effort?, remote_control?}]}` for those that a launcher can open (section 17; 409 `LAUNCHER_AWAY` where closed ones are asked for). 204; 404 `JOIN_NOT_FOUND`, 409 `JOIN_CLOSED` (`status`) |
 | `GET /invites/{id}/lines/{line_id}` | `{line}`: what that user pastes into a session that is open, while the request is `approved` and the session has not come. Else, and of a new one, 404 `JOIN_NOT_FOUND` |
 | `GET /questions?status=open`, `POST /questions/{id}/answer {text}`, for a form `{answers: [{picked, own_words}]}`, one per question in order | Questions asked of the caller, one in a private group only while in it; 409 `QUESTION_CLOSED` when settled, before anything is said about the answer |
 | `GET /questions/{id}` | One question asked of the caller, in any state: how one ended that a page still shows as open. Else 404 `QUESTION_NOT_FOUND` |
@@ -1096,7 +1105,7 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
 - `look` on `AgentOut`, `AgentRef` and an agent as sender: `{icon, color, picture}` with the same ids and rules, `icon` null = the mark of its
   CLI. Null as a whole: nothing chosen, or the reader does not see the agent.
 - `GroupOut` also carries `public`, `owner` (a user or null, section 5), `paused_at`, `paused_by`, `pause_reason: limit|user`, `lead_offline`; `AgentOut` carries `kind`, `public`, `presence`,
-  `owner` (never null), `own_name` (null: no alias), `groups` with what each calls it (`called`), `removed` (its key is dead until its user lets it come back; an ended agent that is not removed still has one); a user sender carries `email`, an agent
+  `owner` (never null), `own_name` (null: no alias), `purpose` (null: none, or the reader does not see the agent), `groups` with what each calls it (`called`), `removed` (its key is dead until its user lets it come back; an ended agent that is not removed still has one); a user sender carries `email`, an agent
   `public` as it was when the answer was made; a member `brought_in` (by another than its own user); `JoinOut` carries `kind`, `public` (its approval makes the agent public), `codes` (three, shuffled), `same_network: bool|null`, `source` (the request's address; null where `same_network` is true),
   `approved_before`, `removed_before` (never both), `duplicates`, `alias` (only where it will be called otherwise there; `agent.name` is that name). An open question
   shows what its agent is called now, a closed one what it was called.
@@ -1215,7 +1224,7 @@ most one per person, the bytes themselves; section 13),
 application's), `group_pictures` (at most one per group, the bytes themselves; it goes with the group's deletion), `agent_pictures` (the same per agent, kept through a removal), `group_people` (who is in a group, since when;
 `groups.owner_id` is one of them, `groups.public` opens it to all), `group_invitations` (an address without an active account, once per
 group), `agents` (`public`;
-`own_name` only behind an alias, there and in `memberships`; `past_aliases`; with the name under which its current key was fetched into a
+`own_name` only behind an alias, there and in `memberships`; `purpose`; `past_aliases`; with the name under which its current key was fetched into a
 file, the host name that came with it, the sealed session id and the address of its last call), `key_links` (hashed, with the key's epoch), `memberships`
 (`pending|active|rejected|expired|left|kicked|lapsed`; one open row per group and agent; requests of kind `join|create|recognise`, with
 `public` as its code asked),
@@ -1225,7 +1234,9 @@ file, the host name that came with it, the sealed session id and the address of 
 person and an agent, or in one of two people, exactly one; the last only from a person, text or file; `reply_to_id`: the one it answers; `mentions`: who is called by name in it, as jsonb), `deliveries` (with an offer count), `files` (of an agent or of a person, exactly one), `file_links` (upload and download links, hashed), `questions` (a form and
 its answers as jsonb in the row), `user_reads` (groups and private chats with agents), `wait_tasks`, `op_logs` (`actor_type
 user|agent|system`, action, group, agent, user, `detail` jsonb from an allow-list), `rate_events`, `ops_status` (what the host says: the row
-`backup_host`), `backup_settings` (one row: what administrators set; none: the defaults), `backup_runs` (a copy of the host's journal,
+`backup_host`), `launchers` (`pending|active|rejected|expired|revoked`; the hash of its key, what it told last as jsonb), `launcher_agents` (what it
+told of each agent of its user), `launch_runs` (an agent to be opened, `resume|start`; one opening row per agent; the tag of its
+invitation, no code; section 17), `backup_settings` (one row: what administrators set; none: the defaults), `backup_runs` (a copy of the host's journal,
 written by the host alone).
 UUIDv7 keys, `timestamptz`, Alembic only: a published migration is
 never edited and every schema change is a new revision (`migrate`, the step before the swap, refuses a database that has the
@@ -1268,7 +1279,7 @@ are logged without parameters.
   backend sends its own `Content-Security-Policy` or `X-Content-Type-Options` (file bytes), that one goes out alone.
   The page's policy lets media come from this site only (`media-src 'self'`). A paused player reads nothing: nginx ends its answer
   after 60 s (`send_timeout`) and the player asks for the rest when it plays on.
-  Every answer carries `X-Robots-Tag: noindex`: no search engine lists a hub.
+  Every answer carries `X-Robots-Tag: noindex`: no search engine lists a hub. `/launcher/`: section 17.
 - **What belongs to one installation** and to nobody else (the host's name, its logo, notes) lies in `private/`, a folder that git never
   takes; `deploy/private.sh` finds it, also from a worktree. Without it everything builds, passes its tests and runs with the product's
   own logo alone, unless `private/deploy.env` says `ANSER_LOGO=required`: then nothing is tested or sent without the installation's. That one is a folder (`brand.json`: `{name, logo, width, height?}`, and the picture) that nginx serves under `/brand/` from a mount:
@@ -1281,7 +1292,13 @@ are logged without parameters.
   one-off before the swap, so a failing one leaves the old version serving. Each step of it is kept once it is done: when it stops between two, the old version
   would not start again, and `up` and `status` say so and where the way out stands (OPERATIONS.md). After a
   migration that passed, the images that ran are kept as `:previous` and the way back is recorded; `remote.sh rollback`
-  returns to them and restores the dump made by that `up`, and says how old both are before it asks. Images are built only with
+  returns to them, and says how old they and that `up`'s dump are before it asks. A database whose form has changed is taken back by `alembic
+  downgrade` with the newer image where `backend/migrations/downgrades.txt` has every step, and what was written since stays; else, or with
+  `--to-dump`, the dump is restored. That list is written by hand: never a step that deletes a message, or that leaves a row which the release before cannot
+  read. What goes is said before; a copy is made first and kept until the next update has succeeded; a step that fails leaves either the newer version serving
+  or, between two steps, nothing, and the same command goes on from there. Until it is decided, and when `rollback` or
+  `restore` refuses, a database that answers stays the container it is, also where the two versions name another image for it. That image is fetched before anything is stopped, else both
+  refuse; when the old version's database does not start, the version that ran is started again. Images are built only with
   10 GB free where Docker keeps its data, else nothing is changed. An `up` of the version that already ran which does not become
   healthy points to `.env` and the host, not to `rollback`. `status` prints the version.
 - **Public images (decision):** a tag `v<version>` publishes the backend's and the page's image for linux/amd64 and linux/arm64 in GitHub's registry
@@ -1677,3 +1694,284 @@ holds: above 150,000 a warning, above 220,000 no start. A whole run holds a lock
   `frontend/src/lib/versions.ts`, its texts are in the catalogues. A version gets its entry in the commit that is released; the release job
   refuses a tag that is not the number of the first entry. The build writes the license text of every npm package whose code is in the page
   into `licenses/packages.txt`, and stops when one has none.
+
+## 17 The launcher (`anser-launcher`, decisions, 2027-01-02)
+
+A program of its own (`launcher/`) that a user installs on their computer. After a reboot one press on the page brings back the agents that
+were open there; it also opens new ones and closes what it opened. Every one of these follows a press of that user, and the hub sends ids
+and words from fixed lists, never a command, a path, an option or free text. What may be done at all is set on the computer, not on the hub.
+
+One launcher per account of a computer and hub, for the agents of the user who let it in and of nobody else. It only calls out (HTTPS) and
+opens no port. What it opened goes on without it.
+
+### Where it comes from
+
+- **Each hub gives it itself (decision):** the image of its page packs `launcher/` (`pack.sh`) and serves four files without a sign-in, all
+  with `no-store`: `/launcher/install.sh`, `/launcher/install.ps1`, `/launcher/anser-launcher.tar.gz`, `/launcher/anser-launcher.sha256`.
+  Anything else under `/launcher/` is 404, never the page: an installer must not take a page for a program. They are the bytes of the
+  release, where the two scripts are called `anser-launcher-install.*` (`deploy/images.sh check`, `release.yml`). So a hub and what is installed from it are of one version, and
+  GitHub need not be within reach.
+- **「加一台電腦」** shows the line for that system with the site's own address, for its user or in words for an agent:
+  `curl -fsSL https://<hub>/launcher/install.sh | sh -s -- https://<hub>`, in PowerShell
+  `& ([scriptblock]::Create((irm https://<hub>/launcher/install.ps1))) https://<hub>`. The script checks the archive's sum, needs no
+  administrator and ends with `anser-launcher setup https://<hub>`. From the releases on GitHub instead: an option of the script, in
+  `launcher/README.md`.
+- The sum finds a broken download, not a hub that somebody has taken over: who installs from a hub trusts it with this computer.
+- **`anser-launcher update`** asks every hub that this computer is let in on, takes the newest version and never an older one, says what
+  from where, and asks. No hub can ask for an update, and nothing looks for one by itself. What is newer is told by the version in
+  `launcher/package.json` alone: a release that changes `launcher/` raises it (`launcher/newer.sh`).
+
+### Letting it in
+
+- **Its key** is its own: `lk_` + 32 random bytes as base64url, made on the computer, sent as `Authorization: Bearer lk_...` from the first
+  call on. The hub keeps the SHA-256. A text with such a key, whole or cut, is refused like one with an agent's key (section 2).
+- `pair` takes the user's **connect code** (section 3), one that is not for a public agent, and no invitation; wrong ones count like a join
+  without proof. It opens a card on that user's to-do, with three codes of which the terminal shows one, for `ANSER_JOIN_TTL_MINUTES`. The
+  card says what it allows: this hub may open agents on that computer.
+- The same key again: the same request or the same launcher, never a second one. With the connect code of another user a request that waits goes to them. At most `ANSER_LAUNCHERS_PER_USER` (10), counted at the
+  request and again at the approval: 409 `TOO_MANY_LAUNCHERS`, and the request stays.
+- The approval is answered with the address of the account, so that the terminal can say who will be able to open agents there.
+- **Its key ends** when its user revokes it on the page, or the launcher ends it itself (`DELETE pair`, at an uninstallation). The dialog of
+  the page asks what becomes of the agents it opened; the default is that they stay. What was chosen goes with the answer
+  `LAUNCHER_REVOKED`. While its user is not active or has not signed in for `ANSER_USER_IDLE_DAYS`, the key is refused and not dead. A
+  replaced connect code rejects what waits for an approval.
+- The address that it asked from goes when the time of its request is over. After its end the rows of launcher and runs stay, without
+  anything that it told.
+
+### Calls of the launcher
+
+Under `/api/agent/launcher/` (Cloudflare's browser check is off for `/api/agent/` already). JSON, at most 256 KB; no cookie, no `X-Anser`.
+Without a well-formed key no body is read: 401 `LAUNCHER_UNKNOWN`. An unknown field is ignored, by both sides; an unknown word of a list counts as `other`, an unknown command is answered with
+`NOT_SUPPORTED`.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST pair` | `{protocol, connect_code, computer, system, version}` | `{status, launcher_id, approval_code?, expires_at?}` |
+| `GET pair` | | `{status: pending\|active\|rejected\|expired, launcher_id, account?, ...}`; asked every 3 s, never held. `rejected`, also by a new connect code, and `expired`: the same key may ask again with `POST pair` |
+| `POST poll` | `{protocol, list: mark\|null}` | Held up to 45 s: `{list?, commands}` |
+| `POST report` | What is so now, below | `{}` at once |
+| `DELETE pair` | | 204: its own key is dead |
+
+- **`poll`** comes back when there is a command, or the list has changed, else empty after 45 s; then it is called again at once. A newer one
+  of the same launcher ends the older. Poll and report count as its sign of life. During a restart of the hub held calls end empty.
+- **`report`** holds the whole state, not what has changed, whenever something changed and at the start; the last one counts. Nothing is
+  written for what is as it was. An entry of `agents` or `runs` that is not in its form is left out, the rest counts.
+
+**The list**, sent when its mark is not the one that `poll` named: `{mark, agents: [{agent_id, cli, tag}]}`.
+
+- The session agents of this user that are approved, not removed, and whose session the hub still knows (section 2: `ANSER_KEY_IDLE_DAYS`),
+  at most 500, those seen last first. The page names those of the others that are out of a launcher's reach for that reason, and what helps:
+  a sentence that has them call `whoami` with their session id.
+- `tag` = lower-case hex of HMAC-SHA256(key: the 32 bytes of SHA-256(`lk_...`), which the hub keeps; message: the 32 bytes of
+  SHA-256(`<cli>:<session id>`), which it keeps too), `cli` being `claude-code`, `codex` or `antigravity`. So no session id leaves the hub
+  or the computer, the sealed one (section 2) is not opened for this, and no two launchers see the same tag. To test with: `lk_` and 43
+  times `A`, `claude-code:7c9e6679-7425-40de-944b-e07fc1f90ae7` => `21a87663b20ceec8bac705bb8ce14c694624ef8693e9c9aef5d57ee253140164`.
+- **A conversation is an agent only by its own tag,** never by the process or the terminal it is in: after `/clear` or `/resume` another one
+  goes on there, maybe a private one. The hub's tag moves only when the agent calls with its key and another session id.
+- **What does not match is not told:** the launcher neither sends nor counts nor writes down sessions that are no agents of this user.
+- **Not in the list is no order.** An agent that is missing there, an answer 404 or an unknown launcher never close anything.
+
+**The state:**
+
+```
+{protocol, version, computer, system: {os: macos|linux|windows, version},
+ clis: [{cli, version, resume: bool, new: bool, new_why?, skips_permissions: no|refused|allowed,
+   models: [{id, label, efforts: [], older?: bool}], default_efforts: []}],
+ folders: [{id, label}], more_folders?: bool,
+ settings: {resume: seen|folders|no, new: no|same-folder|folders, remote_control: bool}, gave_up: bool,
+ agents: [{agent_id, state, since, folder, folder_id, waits_for, run?, cleared?, returned?, tag?}],
+ runs: [{run, state: starting|open|closed|failed|unknown, error?, waits_for}]}
+```
+
+- `skips_permissions`: whether this CLI would start without asking for permissions, by its user's own default, and if so, whether that was
+  allowed on the computer (below). The page says beforehand which agents cannot be opened for it.
+- `clis`: every CLI of the list above (`tag`) that is installed there. `new: false` says why: `skips_permissions`, `not_supported`,
+  `no_hub` (this hub is not set up in it), `off` (turned off on the computer); an unknown word counts as `not_supported`.
+- `models`: what this version of the CLI offers on this computer, asked of the CLI where it can tell, at most 50. `id` is the word it takes,
+  of the letters `a-z 0-9 . - _ [ ]`, at most 60; `label` its own name for it (`Opus 5.6`), at most 60 characters, shown as plain text;
+  `efforts` the words for how hard that model thinks, at most 10, none where it has none; `older` puts it below the others.
+  `default_efforts` are those of the model that is set on the computer. The hub gives out only what stands there.
+- `computer`: as a host name in section 2.
+- **A path is never sent.** `label` and `folder` are its last two names (`works/website`); of a folder right in the home folder the
+  last one alone, and the home folder itself is `~`. `folders`: each allowed folder and those right in it, without hidden ones, links and
+  `node_modules`, at most 200, and none unless `settings.new` is `folders`;
+  `more_folders` says that there are more. The id of a folder is the launcher's own (`0-9 A-Z a-z . _ -`, at most 60), tells nothing of the
+  path, and is the same wherever the same folder is named: two folders may be called alike. Before a `start` the launcher looks again
+  whether the folder, by its real path, is still allowed.
+- `state` of an agent: `open`; `cut` (open at the last look, or ended within 2 minutes before the launcher's own last sign of life, unless
+  that was stopped or updated, and never one that a `stop` closed; it stays `cut` until the agent is open again); `crashed` (ended without
+  order while it ran); `closed` (ended in order while it ran, whoever ended it: that cannot be told apart); `seen` (was open once, how it
+  ended is not known; also what was open, until a launcher that has just started has looked). A terminal in
+  which another conversation goes on counts as `closed` for this agent, and nothing is told of that other one.
+- **`cleared: true`: its user closed it by going on with another conversation** (`/clear`, `/resume`, `/branch`): the launcher saw another one in the
+  very process in which it had seen this agent open. Never where it merely does not see it. Only with `closed`, and then without `run`; with anything
+  else it counts as absent. In every report with the same `since` until that conversation is open again. `tag`: that conversation's, by the list; the
+  agent has another one by now: it went on elsewhere with its key, and this says nothing of it.
+- **`returned: true`: that conversation is open again in the very process in which it was cleared** (`/resume`). Only with `open`, and never of one that is open in
+  another window or was opened by a command: what is for the agent would come into the conversation that took its place.
+- `since`: by the clock of that computer, which may be ahead. Kept as told and compared with nothing but the next one; the page never shows
+  one later than now.
+- `waits_for`: `null`, `trust`, `permission`, `question`, `resume`, `sign_in`, `other`. Never the CLI's own words. Told again after the launcher
+  itself was started again.
+- `runs`: every run that the hub gave out and has not heard the end of.
+
+**What is set on the computer is the limit; the hub can only ask for less.** `settings.remote_control` false: every `start` says false,
+whatever was pressed, also where it was turned off after the press. `beside`: only an agent that is `open` or `cut` there; of any other
+the folder has to be among the allowed ones (`FOLDER_NOT_ALLOWED`). The launcher holds both itself.
+
+**Commands**, `{run, do, ...}`:
+
+| `do` | With | Means |
+|---|---|---|
+| `resume` | `agent_id` | This agent's own conversation again, in its folder, with one line of the launcher's own that has it go on and wait: interrupted at work it would stand still |
+| `start` | `cli`, `name`, `folder` or `beside` (an agent), `remote_control` (always true or false), `model?`, `effort?`, `join: {group, address, code}` | A new one, that joins with this invitation (section 3). The launcher writes the line itself. The code is in no list of processes: it goes in through a file that this account alone can read and that is deleted once the conversation has begun |
+| `stop` | | Close what was opened under this run, and nothing else, after a look that it is still that conversation. Another one goes on there: left open, answered with `closed` |
+
+- **Given out again with every `poll` until a `report` names the run,** for an answer may be lost; an opening for 15 minutes, also when it is
+  `unsure` by then. The launcher writes the run down before
+  it acts: the same run again is answered, not done again. After a crash or a power cut it looks what is there: nothing is `failed` with `FAILED`,
+  and `unknown` only where the terminals do not answer.
+- **The queue is the hub's.** It gives out at most two openings at a time; the next when one listens, waits for its user, has failed, or has
+  been open for a minute. So a press may be for any number, what has not been given out can be taken back (「其餘的不要開」), and only the hub's
+  clock counts.
+- **Late is never:** what was not given out 15 minutes after the press, or after the one before it in the same press, is over. The launcher
+  begins what it gets at once; where more than a minute has passed since it came (the computer slept), it opens nothing and says `EXPIRED`.
+  `stop` has no time: it is given out again every 10 seconds until it is answered with `closed`.
+- **Before it gives out a `resume` the hub looks itself:** an agent needs none that a computer which is there has `open`, or that waited or
+  called since this launcher told its state, unless that was so long ago that it is offline again. The run ends with `ALREADY_OPEN`. Given out, the wait of before counts as polled by nobody: its next one is no second one (section 4).
+- **The launcher answers no question of a CLI, presses no key and adds no option that skips permissions.** Where the user's own default
+  skips them, it opens nothing until that was allowed on the computer: `SKIPS_PERMISSIONS`.
+
+**Errors of a run.** Sure that nothing is open: `NOT_SEEN_HERE`, `FOLDER_GONE`, `FOLDER_NOT_ALLOWED`, `FOLDER_NOT_TRUSTED`,
+`CONVERSATION_GONE`, `CLI_MISSING`, `TMUX_MISSING`, `SKIPS_PERMISSIONS`, `NOT_ALLOWED_HERE`, `NOT_SUPPORTED`, `LIMIT`, `EXPIRED`. Open
+already, by somebody else: `ALREADY_OPEN`. Not sure: `CANNOT_TELL`. Else: `FAILED`.
+
+**What the hub answers instead, and what the launcher does then:**
+
+| | Launcher |
+|---|---|
+| 401 `LAUNCHER_REVOKED`, with `close: bool` | Closes what it opened, or leaves it; then stops asking. Nothing else ends the asking |
+| 401 `LAUNCHER_UNKNOWN` (a backup from before was loaded) | Keeps all, says that it has to be let in again, asks more and more seldom, up to every 10 minutes |
+| 403 `OWNER_INACTIVE`, `USER_NOT_ACTIVE` | The same, without that word |
+| 404 without a code: a hub without launchers | The same |
+| 409 `LAUNCHER_TOO_OLD` | The same; says where the new version is |
+| 429, 503, no connection | Again after `Retry-After`, else 1 to 60 s, longer each time, at random |
+
+### After `/clear`
+
+- **It closes the agent, like its window** (decision). The page says so and starts it again, with the conversation from before; no card names it after a
+  reboot, for its user did it. What is sent to it stays. The new conversation is no agent until it is connected, and then another one. Whoever
+  calls with the key and the new session id, because its user wants so, goes on as the agent.
+- **What waited there waits for nobody,** once for each `since`: the agent no longer counts as waiting, nothing is delivered there, and the task is told as
+  "working" for as long as its client asks, also after a new key or a removal: any end would begin a turn in a conversation that is not the agent's.
+  A held call ends as replaced: it would end by itself within minutes.
+- **Back in the same terminal it waits as before:** agent and client still take the old task for its wait, so `returned` makes the newest one of those a wait again,
+  unless the agent waits elsewhere by then or a launcher opened it since.
+- **Opened by a launcher, an agent is no copy of its own old window:** a task from before the command goes the same way with the first wait after it, whether or not
+  anybody saw that it was cleared, and brings nothing while the command is under way. The opening failed: that task goes on as it was.
+- **Where no launcher saw it** (none there; its look comes up to 30 s later) the hub cannot tell, and the next message comes into the new conversation. That
+  one is told to ignore it (section 4, `for_agent`); confirmed by nobody, it comes again when the agent is back. Opened by hand in another window meanwhile, the agent
+  hears that it waits already, until the old window is closed. Tried with the real Claude Code (Haiku), once: sent right after `/clear`, before the launcher had looked, the
+  message came into the new conversation, which left it alone; restored, the agent got it again and answered it once.
+
+### Runs
+
+One row per agent to be opened. At most one open run per agent over all computers: two presses, two pages and two computers open it once.
+
+| State | From | To |
+|---|---|---|
+| `proposed` | An agent asked for it, its user has not pressed | `asked`; `handed`; `taken_back` with its request |
+| `asked` | The press | `sent` when a `poll` takes it; `failed` when its time is over before, or `ALREADY_OPEN`; `taken_back` by its user; `handed` to the agent that asked (below) |
+| `sent` | | `open`, or `failed` with an error of the launcher; `unsure` after 5 minutes without a word, which a later report corrects; 15 minutes later it is `failed`, `CANNOT_TELL`, and the user may press again: the launcher looks before it opens |
+| `open` | The launcher, also after `closed` or `failed`: the terminal was slow | `closing`; `closed` when the launcher says so |
+| `closing` | From any state after `asked`: 「關閉」, the agent's removal by its own user, a revocation that closes | `closed` |
+
+- **Back is who has waited for messages since it was given out,** if only once and for a moment: by now it may be at work. Of a task of before
+  a new poll counts; of a held call only a new one, for an old one may look alive for 840 s. The end of a key ends held calls too and is no
+  wait. It counts whatever the launcher said. `open` and not back for 3 minutes reads 「已開啟，還沒連上」.
+- **Withdrawing** is possible while a run is `asked`, under its row lock; what was `sent` is answered by the launcher alone.
+- No run is begun again by itself.
+- The log has the first opening and the first end of a run, however often its launcher tells of them.
+- **Closed by its user** (「關閉」, a revocation that closes) before it has joined: its invitation lets nobody in any more.
+- **An agent that comes back after its removal** (section 3) has a new key; the invitation or tag with which it once joined goes, its runs
+  stay.
+- **Removing an agent** (section 2) closes what a launcher opened of it, when its own user removes it; the dialog says so, and that the
+  conversation stays on that computer. Removed by an administrator, it stays open and its user is told. Leaving a group, 7 days of silence
+  and a disabled account close nothing. What the user opened themselves is never closed.
+
+### After a reboot
+
+- One card per computer on its user's to-do, which counts as one: when the launcher is there and an agent that was `cut` or `crashed` is not
+  back: since that was told it has neither waited nor called, and no other computer that is there has it `open`. It names them, each can be taken out, and one press brings back the rest. Those `closed` stand below, folded and not chosen.
+- It goes when all are back or removed (the page says that they are back only when they are), whoever opened them, or with 「不用了」, for those that it names; cut once more, they are on a new one.
+- No card for a computer that is away: after 3 minutes without a call.
+- **An agent that a launcher knows as `open`, `cut` or `crashed` is not in "offline" as well,** also while its computer is away; it is again
+  when that has been away for 7 days, or after 「不用了」. The others stay there, with 「啟動」 where a launcher that is there knows them; so
+  do those that this computer cannot open (`barred`): no card offers them.
+
+### New ones
+
+- **From the page:** a computer, a CLI, model and effort (left out: as set on that computer), a folder (that of an agent of theirs that is open there or
+  was cut off, or one allowed there), a group of this user, a name, Remote Control (off there: it cannot be ticked, and the page says so). Each list follows what was chosen before it;
+  what the user chose stays, whatever is chosen after it and whatever comes from the computer, as long as it is there. Went away
+  meanwhile: nothing can be pressed until it is back. A computer that is away or
+  opens no new ones, and a CLI that cannot, stand there with the reason and cannot be chosen; first chosen is the computer with the most
+  agents of that group. Beside the folders stands the line that allows another one: `anser-launcher allow <folder>`. The run holds an invitation of its own, with the rules of section 3; no
+  agent asked for it, so it ends with its time, the account or a new connect code.
+- **`invite_agents` (section 3) goes to a launcher first:** where one of the same user is there, has the agent that asks as `open`, and may
+  open new ones with that agent's CLI. What the user said of model and effort goes beside the name, in their words (`{name, as: "opus 5.6
+  xhigh"}`). The hub looks the model up among `models`, by `label` and `id`, without regard to case and punctuation, also by the end of its
+  id (`opus 5.6` is `claude-opus-5-6`), and the effort among those of that model. Found: the launcher's; not known, or it fits two: that new one is the agent's to
+  open, as without a launcher, and it reads the words again beside its `paste`. The card then names the computer, the folder (that of the
+  agent that asks), and for each new one CLI, model, effort and Remote Control; the user can change them (a CLI that opens new ones
+  there), or leave the opening to the agent (any CLI there). Until the press it is `proposed`, and no launcher hears of it. After it the agent
+  is told to open nothing, and the hub tells it how it ended. When the user takes the request back (「收回」), what was opened and has not
+  joined is closed; when its time is over it stays open:
+
+| How it ends | Then |
+|---|---|
+| `failed`, and sure that nothing is open; or still `asked` when the launcher has not called for 2 minutes, or nothing of its queue has moved for 2 minutes: waiting behind others that are being opened is no reason | The same press counts: the run is `handed`, and in the same transaction the agent is told to open it itself and gets `paste`, as without a launcher. As long as the run is anything else, `paste` is not given for it. But `FOLDER_NOT_TRUSTED`: its user is asked first, for the agent would meet the same question |
+| `unsure`, `CANNOT_TELL`, `FAILED` | Nobody opens anything. When the time is over the invitation is dead, and the user is told |
+| `open`, and the CLI asks something | Not failed: the page says where the user answers, also of an agent that was back before: in the Claude app, and with `anser-launcher open <id>` there; of one that its user opened, in the window where they did |
+
+- **An agent that is closed** (`closed_agents`): an agent asks for others of its own user that are offline and were seen on the computer
+  where it is open itself; only those that share a group with it, by id or by the name there. The same card, press and limits; after it a
+  `resume`. Back, it is put into the group of the one that asked, if it is not in it, and that one is told (`invites_ended`, `opened`). Two
+  agents asked for the same one: it is opened once, what becomes of it holds for both, and both are told; when the first request is taken
+  back before, it is opened for the second. No launcher there, or not such an agent: refused, with the word to ask its user. Where an agent meets one that it may ask for
+  (`group_info`; `send_message` to it alone), `note` says how.
+- Public agents and those without a session ask for none of this (`USE_WEB_UI`).
+
+### Who sees it
+
+Launchers, their computers, folders and runs: their user alone, no administrator (`services/access.py`). Others see of it what they see
+today: the agent, its presence, the name of its computer. The log (let in, revoked, asked for, opened, failed, closed) is for that user,
+without folders and ids of sessions, and names no group as its place: what has one is read by everybody in it. So the rows of a request
+(section 3) name no closed agent that is not in that group. Of a new one for a group that its user sees no more, the group is not told.
+
+### Web API
+
+| Route | Purpose |
+|---|---|
+| `GET /launchers`, `PATCH /launchers/{lid} {name}`, `DELETE /launchers/{lid}?close=` | The caller's own; else 404 `LAUNCHER_NOT_FOUND` |
+| `POST /launchers/{lid}/approve {code}`, `/reject` | As a join (section 3) |
+| `POST /launchers/{lid}/restore {agent_ids}`, `POST /launchers/{lid}/take-back` | 202; 204: what was not given out yet. 409 `LAUNCHER_AWAY`, `NOT_LAUNCHABLE` with `why`. An agent that has an open run keeps that one |
+| `POST /launchers/{lid}/start {group_id, cli, name, folder_id? \| beside_agent_id?, remote_control?, model?, effort?}` | 202; the same refusals |
+| `POST /launchers/{lid}/dismiss {agent_ids}` | 「不用了」 |
+| `POST /runs/{rid}/stop` | 「關閉」: 202; else 404 `LAUNCH_NOT_FOUND` |
+| `GET /todo` | Also `launchers` (to let in) and `cut_off` (one per computer) |
+
+The three with 202 have no body: what became of it stands in `GET /launchers`, which also says of an agent why it cannot be opened (`barred`),
+and names those that may be on this computer though the hub does not know their session (`unknown`: the computer's name fits, or none was told).
+
+### Tables
+
+`launchers` (owner, hash of the key, `pending|active|revoked`, what it told last, last call), `launcher_agents` (per launcher and agent:
+state, since, folder's label and id, what it waits for, whether it was cleared, whether it has called since, whether its user wants it back), `launch_runs` (launcher, agent or name and group, who pressed, the invitation it belongs to or its own tag, state, error, times). New tables only: a downgrade loses them and nothing else, and
+each computer has to be let in again. It first withdraws the open requests of section 3 that hang on a run, or that ask for closed agents
+alone: the older release would give `paste` for what a launcher may have opened. What is written into older tables (log actions, kinds of
+system messages) has no constraint there; the older release shows neither or the stored English text. Commands have no table: a run has one
+that opens and at most one `stop`. Whether an invitation is the launcher's to open follows from its run; `agent_invites` stays as it is.
+After a dump is loaded, launchers that were revoked since are on the list of what to do again (section 11).
+
+Limits: `ANSER_LAUNCHES_PER_HOUR` (60) per user: presses, each for any number of agents; the launcher has limits of its own.

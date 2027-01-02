@@ -50,6 +50,8 @@ class HintType(StrEnum):
     JOIN = "join"
     QUESTION = "question"
     TODO = "todo"
+    # A computer of this user, or what is opened there.
+    LAUNCHER = "launcher"
     ME = "me"
     # Somebody has another picture or none any more. `id`: the one that is gone.
     FACE = "face"

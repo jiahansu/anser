@@ -28,6 +28,7 @@
       "alias_removed": "移除別名",
       "agent_icon_changed": "更換 agent 頭像",
       "agent_picture_set": "上傳 agent 圖片",
+      "agent_purpose_changed": "更改 agent 用途說明",
       "member_added": "把 agent 加進群組",
       "member_removed": "把 agent 移出群組",
       "made_public": "設為公用",
@@ -87,7 +88,13 @@
       "backup_on": "開啟定期備份",
       "backup_off": "關閉定期備份",
       "backup_changed": "改備份設定",
-      "backup_asked": "要求立即備份"
+      "backup_asked": "要求立即備份",
+      "launcher_paired": "加入電腦",
+      "launcher_revoked": "移除電腦",
+      "launch_asked": "要求啟動 agent",
+      "launch_opened": "啟動了 agent",
+      "launch_failed": "agent 沒有啟動成功",
+      "launch_closed": "關閉了 agent"
     },
     "unnamed": {
       "agent": "agent",
@@ -148,6 +155,7 @@
       "alias_removed": "{who} 移除了別名「{old}」，agent 恢復原名 {name}",
       "agent_icon_changed": "{who} 更換了 {agent} 的頭像",
       "agent_picture_set": "{who} 為 {agent} 上傳了圖片",
+      "agent_purpose_changed": "{who} 更改了 {agent} 的用途說明",
       "member_added": "{who} 把 {agent} 加進「{group}」",
       "member_removed": "{who} 把 {agent} 移出「{group}」",
       "made_public": "{who} 把 {agent} 設為公用 agent",
@@ -246,7 +254,16 @@
       "person_removed": "{who} 把 {user} 移出「{group}」",
       "person_left": "{user} 離開「{group}」",
       "invitation_withdrawn": "{who} 取消一個加入「{group}」的邀請",
-      "invitation_expired": "加入「{group}」的一個邀請逾期"
+      "invitation_expired": "加入「{group}」的一個邀請逾期",
+      "launcher_paired": "{who} 加入電腦 {computer}，可以從網頁啟動上面的 agent",
+      "launcher_revoked": {
+        "user": "{who} 移除電腦 {computer}",
+        "uninstalled": "{computer} 上的 launcher 已解除安裝"
+      },
+      "launch_asked": "{who} 要求在 {computer} 啟動 {agent}",
+      "launch_opened": "{agent} 在 {computer} 啟動了",
+      "launch_failed": "{agent} 在 {computer} 沒有啟動成功：{why}",
+      "launch_closed": "{agent} 在 {computer} 關閉了"
     }
   }
 }

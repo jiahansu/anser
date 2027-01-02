@@ -258,3 +258,18 @@ async def test_a_dump_from_before_private_groups_or_of_something_else(database_u
         await change.rollback()
     finally:
         await connection.close()
+
+
+async def test_a_launcher_that_was_revoked_is_to_be_revoked_again(world: World) -> None:
+    """The list of what loading a dump undoes (`undone`): not one that ended its key itself."""
+    ann = await world.user()
+    async with world.db.transaction() as session:
+        for name, why in (("site.local", {}), ("old.local", {"reason": "uninstalled"})):
+            oplog.record(session, oplog.by_user(ann.id), oplog.Action.LAUNCHER_REVOKED, user_id=ann.id, name=name, **why)
+    found = re.search(
+        r"^  (SELECT to_char\(o\.created_at.*?ORDER BY o\.id);$", HOST.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL
+    )
+    assert found
+    async with world.db.engine.begin() as connection:
+        listed = await connection.exec_driver_sql(found[1].replace(":'since'", "'2000-01-01'"))
+        assert [line.split("  ")[-1] for line in listed.scalars()] == [f"launcher revoked: site.local (by {ann.email})"]

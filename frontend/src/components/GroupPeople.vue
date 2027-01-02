@@ -198,7 +198,7 @@ async function uninvite(one: InvitationOut): Promise<void> {
             <strong><template v-for="(half, i) in row.invited!.email.split(/(?=@)/)" :key="i"><wbr v-if="i" />{{ half }}</template></strong>
             <div class="small muted">{{ t('common.state.notUsing') }}</div>
           </div>
-          <div v-if="row.user && (row.writable || (mine && !isOwner(group, row.user.id)))" class="does">
+          <div v-if="row.user && (row.writable || (mine && !isOwner(group, row.user.id)))" class="acts-more">
             <ChatButton v-if="row.writable" :person="row.user" />
             <MoreMenu v-if="mine && !isOwner(group, row.user.id)" :label="t('common.action.more', { name: row.user.name })" :items="actions(row.user)" />
           </div>
@@ -274,22 +274,11 @@ h3 {
   order: 0;
   flex-basis: 0;
 }
-/* Where the longest word of a name has no room beside them, they stand below it. */
-.people .row:has(> .does) {
+.people .row:has(> .acts-more) {
   flex-wrap: wrap;
-  column-gap: 0.5rem;
 }
-.people .row:has(> .does) > .grow {
+.people .row:has(> .acts-more) > .grow {
   flex: 1 1 min-content;
-  overflow-wrap: break-word;
-}
-.does {
-  flex: none;
-  display: flex;
-  align-items: center;
-  /* Large text on a small screen: both in one line. */
-  gap: min(0.5rem, 1.25vw);
-  margin-left: auto;
 }
 /* An address is cut, it makes nothing wider. */
 .mail {
@@ -300,7 +289,7 @@ h3 {
   margin-right: 0.25rem;
 }
 /* All names begin at one line. */
-.people .row:has(> .does) > .avatar {
+.people .row:has(> .acts-more) > .avatar {
   margin-right: 0.5rem;
 }
 .name {

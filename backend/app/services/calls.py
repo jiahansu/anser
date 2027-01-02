@@ -5,7 +5,7 @@ from typing import NamedTuple
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Agent
-from app.services import identity, inbox, presence, whereabouts
+from app.services import identity, inbox, launchers, presence, whereabouts
 from app.services.identity import Caller, Credentials
 from app.services.inbox import Unread, Waiting
 from app.settings import get_settings
@@ -40,6 +40,8 @@ async def begin(
     await presence.touch(session, agent)
     if last_seen is not None:
         await inbox.ack(session, caller.agent_id, last_seen)
+    if not caller.standing:
+        await launchers.note_call(session, agent)
     return caller
 
 

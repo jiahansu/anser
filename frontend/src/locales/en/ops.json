@@ -28,6 +28,7 @@
       "alias_removed": "Alias removed",
       "agent_icon_changed": "Agent avatar changed",
       "agent_picture_set": "Agent picture uploaded",
+      "agent_purpose_changed": "Agent purpose changed",
       "member_added": "Agent brought into a group",
       "member_removed": "Agent taken out of a group",
       "made_public": "Made public",
@@ -87,7 +88,13 @@
       "backup_on": "Backup turned on",
       "backup_off": "Backup turned off",
       "backup_changed": "Backup changed",
-      "backup_asked": "Backup requested"
+      "backup_asked": "Backup requested",
+      "launcher_paired": "Computer added",
+      "launcher_revoked": "Computer removed",
+      "launch_asked": "Start of an agent requested",
+      "launch_opened": "Agent started",
+      "launch_failed": "Agent did not start",
+      "launch_closed": "Agent closed"
     },
     "unnamed": {
       "agent": "an agent",
@@ -148,6 +155,7 @@
       "alias_removed": "{who} removed the alias “{old}”, so the agent is called {name} again",
       "agent_icon_changed": "{who} changed the avatar of {agent}",
       "agent_picture_set": "{who} uploaded a picture for {agent}",
+      "agent_purpose_changed": "{who} changed the purpose of {agent}",
       "member_added": "{who} added {agent} to “{group}”",
       "member_removed": "{who} took {agent} out of “{group}”",
       "made_public": "{who} made {agent} a public agent",
@@ -246,7 +254,16 @@
       "person_removed": "{who} removed {user} from “{group}”",
       "person_left": "{user} left “{group}”",
       "invitation_withdrawn": "{who} canceled an invitation to “{group}”",
-      "invitation_expired": "An invitation to “{group}” expired"
+      "invitation_expired": "An invitation to “{group}” expired",
+      "launcher_paired": "{who} added the computer {computer}: its agents can be started from the page",
+      "launcher_revoked": {
+        "user": "{who} removed the computer {computer}",
+        "uninstalled": "The launcher on {computer} was uninstalled"
+      },
+      "launch_asked": "{who} asked to start {agent} on {computer}",
+      "launch_opened": "{agent} was started on {computer}",
+      "launch_failed": "{agent} did not start on {computer}: {why}",
+      "launch_closed": "{agent} was closed on {computer}"
     }
   }
 }

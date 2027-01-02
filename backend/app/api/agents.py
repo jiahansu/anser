@@ -22,6 +22,7 @@ from app.services import (
     history,
     members,
     messages,
+    purposes,
     reads,
     sharing,
     standing,
@@ -52,9 +53,10 @@ class ReadUpTo(Body):
 
 class Attributes(Body):
     """At least one. `alias` null: without one again. `icon` null: the mark of its CLI again; a picture of its own ends with
-    either."""
+    either. `purpose` null or empty: none."""
 
     alias: str | None = None
+    purpose: str | None = None
     public: bool | None = None
     icon: str | None = None
     color: str | None = None
@@ -63,7 +65,7 @@ class Attributes(Body):
     def _says_something(self) -> Self:
         empty = {field for field in ("public", "color") if getattr(self, field) is None}
         if not self.model_fields_set or self.model_fields_set & empty:
-            raise ValueError("Say what to change: alias, public, icon or color.")
+            raise ValueError("Say what to change: alias, purpose, public, icon or color.")
         return self
 
 
@@ -107,12 +109,14 @@ async def messages_of(me: Me, aid: AgentId, session: Session, at: Page) -> Messa
 
 @router.patch("/agents/{aid}", status_code=204)
 async def edit(me: Me, aid: AgentId, body: Attributes, session: Session) -> None:
-    """Only what is sent changes. The alias also by an administrator, the look by its own user alone."""
+    """Only what is sent changes. The alias also by an administrator, purpose and look by its own user alone."""
     # In this order: it is that of their locks.
     if "alias" in body.model_fields_set:
         await aliases.set_alias(session, me.id, aid, body.alias)
     if body.public is not None:
         await sharing.set_public(session, me.id, aid, body.public)
+    if "purpose" in body.model_fields_set:
+        await purposes.set_purpose(session, me.id, aid, body.purpose)
     await agent_looks.set_look(session, me.id, aid, body.model_dump(include={"icon", "color"}, exclude_unset=True))
 
 

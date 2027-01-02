@@ -18,7 +18,9 @@
       "paused": "{name} 已暂停，等你确认",
       "leaderless": "{name} 没有群主",
       "leadOffline": "{name} 的群主离线了",
-      "offline": "你有 {n} 个 agent 离线"
+      "offline": "你有 {n} 个 agent 离线",
+      "computer": "{computer} 想连上雁书",
+      "cutOff": "{computer}：{n} 个 agent 没有回来"
     },
     "raise": {
       "join": "有 agent 等你批准",

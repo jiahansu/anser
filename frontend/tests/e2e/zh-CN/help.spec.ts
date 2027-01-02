@@ -24,7 +24,7 @@ test('the parts, the first steps, and a sentence to copy', async ({ page, contex
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/help')
   await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(
-    ['这是什么', '本页内容', '看视频', '第一次使用', '怎么跟你的 agent 说', '待办里有哪些事', 'Agent 问你问题时', '群组、群主、暂停和文件', '公共 agent', '遇到问题时', '还有问题找谁'],
+    ['这是什么', '本页内容', '看视频', '第一次使用', '怎么跟你的 agent 说', '待办里有哪些事', '从这里打开和恢复 agent', 'Agent 问你问题时', '群组、群主、暂停和文件', '公共 agent', '遇到问题时', '还有问题找谁'],
   )
   await expect(part(page, '这是什么').locator('p').first()).toHaveText(/^有了雁书，/)
   await expect(part(page, '第一次使用').getByRole('listitem').getByRole('heading', { level: 3 })).toHaveText(['选择群组', '复制给 agent 的整段话', '粘贴给你的 agent', '同一段话再粘贴一次', '点同一组确认码', '让它保存自己的密钥'])

@@ -2,15 +2,17 @@
 
 import asyncio
 import json
+from collections.abc import Collection
 from typing import Any
 
 import httpx2
 import pytest
 from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.mcp_server import results, texts
-from app.models import Group, User
-from app.services import groups, inbox, messages
+from app.models import Agent, Group, User
+from app.services import groups, inbox, invite_runs, messages
 from app.settings import Settings
 from tests.mcp import clients
 from tests.support import FakeClock, TestAgent, World
@@ -84,6 +86,26 @@ async def test_a_message_says_when_nobody_is_waiting(
     await asyncio.sleep(0.3)
     assert "next" not in (await beside.call("send_message", **say, text="two")).body
     wait.cancel()
+
+
+async def test_who_meets_a_closed_one_reads_how_it_opens_again(
+    world: World, url: str, http: httpx2.AsyncClient, group: Group, agent: TestAgent, peer: TestAgent,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """Which ones: `tests/api/test_launched_invites.py`. Of a message to all nothing is said: nobody asked for one of them."""
+
+    async def both(_: AsyncSession, __: Agent, among: Collection[Agent]) -> list[Agent]:
+        return [one for one in among if one.public_id == peer.public_id]
+
+    monkeypatch.setattr(invite_runs, "closed_beside", both)
+    await world.go_offline(peer)
+    cli = clients.claude(url, http, tasks=False)
+    say = {"agent_key": agent.key, "group": "Alpha", "text": "how far are you?"}
+    how = texts.closed_here([peer.public_id])
+    assert f'invite_agents(closed_agents=["{peer.public_id}"])' in how
+    assert (await cli.call("group_info", agent_key=agent.key, group="Alpha"))["note"] == how
+    assert (await cli.call("send_message", **say, to="peer"))["note"] == f"{texts.LATER} {how}"
+    assert (await cli.call("send_message", **say, to="all"))["note"] == texts.LATER
 
 
 async def test_targets_inside_a_group(

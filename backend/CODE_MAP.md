@@ -46,7 +46,8 @@
   - `directory.py` — groups, members, agents for lists
   - `presence.py` — listening, idle, offline
   - `joins.py` / `members.py` — begin / end of a membership; who may ask; removal of an agent; the three codes of a request
-  - `invites.py` — an agent brings in others: asked, decided, taken back, joined; `invite_facts.py`: what a request is now, its invitations, who brought whom
+  - `invites.py` — an agent brings in others: asked, decided, taken back, joined; `invite_facts.py`: what a request is now, its invitations, who brought whom; `invite_runs.py`: what of it a launcher opens
+  - `launchers.py` — computers that open agents: let in, their list, what they tell; `launches.py`: each opening from the press to its end, the queue; `launcher_words.py`: what a launcher may say, and a person's words for a model; `computers.py`: both for the page
   - `forms.py` — what a form of questions is, prints, reads and accepts; no database
   - `files.py` — shared files: announce, arrive, links, expiry; `media.py`: what they are, by their bytes; `archives.py`: a project packed with its key files; `file_facts.py`: what their message says; `attachments.py`: those a person attaches on the web page
   - `standing.py` — agents without a session: administration
@@ -55,7 +56,7 @@
   - `leads.py` — what the lead of a group (an agent) owes its owner (a person); setting a lead: `groups.py`
   - `people.py` — the list of people; which person an agent may write to; accounts by address, addresses of an account
   - `mentions.py` — who is called by name in a message: what is kept of it, what agents get
-  - `agent_looks.py` — the avatar of an agent: who sets it, who gets the picture
+  - `agent_looks.py` — the avatar of an agent: who sets it, who gets the picture; `purposes.py` — what its user says it is for
   - `user_pictures.py` — the picture of a person: whose, from which provider, when it is looked for again, when it goes
   - `domains.py` — e-mail domains that need no approval: the administrators' list; the rule at a first sign-in is in `users.py`
   - `names.py` — free and reserved agent names; `aliases.py` — a person names an agent
@@ -69,7 +70,7 @@
   - `results.py` — form and size of results
   - `repair.py` — half emojis in request bodies, before the SDK parses them
   - `dump.py` — `ANSER_DUMP_MCP`
-- `migrations/` — Alembic; `env.py` waits for the database
+- `migrations/` — Alembic; `env.py` waits for the database; `downgrades.txt`: the steps that `remote.sh rollback` takes back
 - `tests/support.py` — builders, `FakeClock`, a database proxy that can be cut; for all backend tests
 - `tests/pictures.py` — picture files for tests, good and bad
 - `tests/api/contract.py` — reads the web UI's `types.ts` and `index.ts`, and says where its catalogues are; every API answer in tests is held against them

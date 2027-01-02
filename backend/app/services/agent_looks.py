@@ -20,7 +20,7 @@ from app.services.oplog import Action
 async def _own(session: AsyncSession, user_id: UUID, agent_ref: str) -> Agent:
     agent = await access.find_agent(session, Person(user_id), agent_ref)
     if agent.user_id != user_id:
-        raise DomainError(Code.FORBIDDEN, "Only the agent's own user can change what it looks like.")
+        raise DomainError(Code.FORBIDDEN, "Only the agent's own user can change this.")
     if agent.approved_at is None:
         raise DomainError(Code.NOT_APPROVED, "Approve one of the agent's requests first.")
     if agent.removed_at:
@@ -28,7 +28,7 @@ async def _own(session: AsyncSession, user_id: UUID, agent_ref: str) -> Agent:
     return agent
 
 
-async def _own_locked(session: AsyncSession, user_id: UUID, agent_ref: str) -> Agent:
+async def own_locked(session: AsyncSession, user_id: UUID, agent_ref: str) -> Agent:
     await lock_agent(session, (await _own(session, user_id, agent_ref)).id)
     return await _own(session, user_id, agent_ref)
 
@@ -42,7 +42,7 @@ async def set_look(session: AsyncSession, user_id: UUID, agent_ref: str, changes
         look["color"] = checks.group_color(changes["color"] or "")
     if not look:
         return
-    agent = await _own_locked(session, user_id, agent_ref)
+    agent = await own_locked(session, user_id, agent_ref)
     if "icon" in look and agent.picture:
         look["picture"] = None
         await session.execute(delete(AgentPicture).where(AgentPicture.agent_id == agent.id))
@@ -59,7 +59,7 @@ async def admit_picture(session: AsyncSession, user_id: UUID, agent_ref: str) ->
 
 async def set_picture(session: AsyncSession, user_id: UUID, agent_ref: str, image: bytes) -> None:
     """`image`: from `pictures.redraw`. In place of an icon."""
-    agent = await _own_locked(session, user_id, agent_ref)
+    agent = await own_locked(session, user_id, agent_ref)
     name = pictures.name_of(image)
     if agent.picture == name:
         return

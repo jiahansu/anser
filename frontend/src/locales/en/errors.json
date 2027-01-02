@@ -16,6 +16,7 @@
       "email": "This is not a valid email address.",
       "text": "The text cannot be empty.",
       "brand": "There is no agent of this kind.",
+      "purpose": "The purpose is too long. Use at most 200 characters.",
       "domain": "This domain cannot be used. Enter the part of an email address after the {'@'}, such as example.com or tw.example.com. Do not enter a whole email address, a URL or a wildcard, and do not start with {'@'} or a period.",
       "allowed_sources": "A source must be an IP address or a network, such as 203.0.113.7 or 203.0.113.0/24.",
       "name": {
@@ -114,6 +115,11 @@
     "DOMAIN_OF_ANYBODY": "Anyone can get an email address in this domain, so everyone would get in without approval. It cannot be added.",
     "DOMAIN_NOT_FOUND": "This domain cannot be found. It may have been removed already.",
     "BACKUP_RUNNING": "A backup is already running, or waiting for the host to start it.",
-    "BACKUP_HOST_AWAY": "The backup job on the host gives no sign of life, so a backup would not start. Ask whoever runs the host to check it first."
+    "BACKUP_HOST_AWAY": "The backup job on the host gives no sign of life, so a backup would not start. Ask whoever runs the host to check it first.",
+    "LAUNCHER_NOT_FOUND": "This computer cannot be found. It may have been removed.",
+    "LAUNCHER_AWAY": "This computer is not connected. Nothing was opened.",
+    "TOO_MANY_LAUNCHERS": "The limit is {n} computer. Remove it, then press again. | The limit is {n} computers. Remove one, then press again.",
+    "LAUNCH_NOT_FOUND": "This start cannot be found. It may be over.",
+    "NOT_LAUNCHABLE": "This computer cannot open it from here."
   }
 }

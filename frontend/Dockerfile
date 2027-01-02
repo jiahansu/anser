@@ -2,7 +2,7 @@
 # 1: with a decoder for HEIC (.env.example). Otherwise `decoder` is not built, and nothing of it is fetched or in the image.
 ARG HEIC_DECODER=0
 
-FROM emscripten/emsdk:6.0.13@sha256:fb7864e398acfda863dfcea78b8bc8adad359fa60c6a0bbeb845931de64aa68a AS decoder
+FROM emscripten/emsdk:7.0.5@sha256:b65cf3fb6a6737d45401458342164e1e5a1f20b5917bc4dc6c445bae6a0f10c1 AS decoder
 WORKDIR /heic
 # The hashes are those that GitHub shows on the two projects' release pages.
 ADD --checksum=sha256:f7483e818503ea6224c8863e4a56ac02c7089021a98472c811c12aa19faf2475 https://github.com/strukturag/libheif/releases/download/v1.23.7/libheif-1.23.7.tar.gz ./
@@ -24,7 +24,19 @@ WORKDIR /nginx
 # hadolint ignore=DL3006
 FROM heic-${HEIC_DECODER:-0} AS heic
 
-FROM node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS build
+FROM node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS node
+
+# The top folder of the repository, by --build-context repository=<it> (docker-compose.yml); without that it is empty and the next stage ends.
+FROM scratch AS repository
+
+# What a computer gets that is let in here: the program's files of this very version, the same bytes as in the release.
+FROM node AS launcher
+WORKDIR /src
+COPY --from=repository LICENSE ./
+COPY --from=repository launcher launcher
+RUN --mount=type=cache,target=/root/.npm bash launcher/pack.sh /out && mv /out/anser-launcher-install.sh /out/install.sh && mv /out/anser-launcher-install.ps1 /out/install.ps1
+
+FROM node AS build
 WORKDIR /src
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
@@ -37,6 +49,7 @@ FROM nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c0
 RUN rm -rf /usr/share/nginx/html/* /etc/nginx/conf.d/*
 # --chmod: a checkout under umask 077 has files that nginx's user could not read.
 COPY --chmod=755 --from=build /src/dist /usr/share/nginx/html
+COPY --chmod=755 --from=launcher /out /usr/share/nginx/html/launcher
 # The image's entrypoint renders this into /tmp/nginx.conf, so the root file system can stay read-only.
 COPY --chmod=755 nginx.conf /etc/nginx/templates/nginx.conf.template
 COPY --chmod=755 --from=heic /nginx/ /etc/nginx/csp/

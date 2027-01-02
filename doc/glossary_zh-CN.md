@@ -18,6 +18,7 @@ A row says "same" where only the characters differ. `npm run check:i18n` refuses
 | 設為擁有者, 把群組交給 | 设为所有者, 把群组交给 | make owner, hand over |
 | 還沒開始使用雁書 | 还没开始使用雁书 | not using Anser yet |
 | agent, 連接 agent | agent, 连接 agent | agent, Connect an agent |
+| 小程式 (on one's own computer) | 小工具 (小程序 is a mini program inside an app) | small program |
 | 公用 agent, 設為公用 / 取消公用 | 公共 agent, 设为公共 / 取消公共 | public agent, Make public / Make private |
 | 常駐 agent | same: 常驻 agent | always-on agent |
 | 連接碼 | same: 连接码 | connect code |

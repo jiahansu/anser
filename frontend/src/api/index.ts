@@ -18,7 +18,9 @@ import type {
   GroupIcon,
   GroupOut,
   HelpOut,
+  InviteChange,
   InviteOut,
+  LauncherOut,
   LineOut,
   Leaving,
   List,
@@ -27,6 +29,7 @@ import type {
   MessagePage,
   Nameable,
   NewKey,
+  NewLaunch,
   NewStanding,
   OpOut,
   PersonDetail,
@@ -116,9 +119,21 @@ export const api = {
   approveJoin: (id: string, code: string) => http.post(`/joins/${enc(id)}/approve`, { code }),
   rejectJoin: (id: string) => http.post(`/joins/${enc(id)}/reject`),
   /** An agent's request to bring in new ones, whatever became of it. 409 `JOIN_CLOSED` below: it is over. */
+  launchers: () => http.get<List<LauncherOut>>('/launchers'),
+  renameLauncher: (id: string, name: string) => http.patch(`/launchers/${enc(id)}`, { name }),
+  /** `close`: what it opened is closed too. */
+  revokeLauncher: (id: string, close: boolean) => http.delete(`/launchers/${enc(id)}`, { close: String(close) }),
+  approveLauncher: (id: string, code: string) => http.post(`/launchers/${enc(id)}/approve`, { code }),
+  rejectLauncher: (id: string) => http.post(`/launchers/${enc(id)}/reject`),
+  restoreAgents: (id: string, agent_ids: string[]) => http.post(`/launchers/${enc(id)}/restore`, { agent_ids }),
+  /** What has not been given to the computer yet. */
+  takeBackRuns: (id: string) => http.post(`/launchers/${enc(id)}/take-back`),
+  startAgent: (id: string, what: NewLaunch) => http.post(`/launchers/${enc(id)}/start`, what),
+  letGo: (id: string, agent_ids: string[]) => http.post(`/launchers/${enc(id)}/dismiss`, { agent_ids }),
+  stopRun: (id: string) => http.post(`/runs/${enc(id)}/stop`),
   inviteRequest: (id: string) => http.get<InviteOut>(`/invites/${enc(id)}`),
   inviteLine: (id: string, line: string) => http.get<LineOut>(`/invites/${enc(id)}/lines/${enc(line)}`),
-  approveInvite: (id: string) => http.post(`/invites/${enc(id)}/approve`),
+  approveInvite: (id: string, changes: InviteChange[] = []) => http.post(`/invites/${enc(id)}/approve`, { changes }),
   rejectInvite: (id: string) => http.post(`/invites/${enc(id)}/reject`),
   /** After the approval: whoever has not come cannot any more. */
   withdrawInvite: (id: string) => http.post(`/invites/${enc(id)}/withdraw`),
@@ -201,6 +216,8 @@ export const api = {
   /** Its own user or an admin. Null: without an alias again. 409 `NAME_TAKEN`, with who has it where one of its groups has
       the name; 409 `INVALID_TARGET` for one without a session, which has one name only; 429 after 20 in an hour. */
   setAlias: (aid: string, alias: string | null) => http.patch(`/agents/${enc(aid)}`, { alias }),
+  /** Its own user alone. Null: none. */
+  setPurpose: (aid: string, purpose: string | null) => http.patch(`/agents/${enc(aid)}`, { purpose }),
   agentMessages: (aid: string, cursor?: Cursor) => http.get<MessagePage>(`/agents/${enc(aid)}/messages`, paged(cursor)),
   direct: (aid: string, cursor?: Cursor) => http.get<MessagePage>(`/agents/${enc(aid)}/direct`, paged(cursor)),
   directNames: (aid: string) => http.get<Nameable>(`/agents/${enc(aid)}/direct/names`),

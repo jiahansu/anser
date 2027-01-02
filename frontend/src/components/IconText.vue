@@ -11,6 +11,7 @@ export const BUTTONS = {
   info: 'common.action.viewAgent',
   joinAgent: 'addAgent.title',
   joinGroup: 'joinGroup.action',
+  newAgent: 'agentList.connect',
   newGroup: 'chatList.create.title',
   newPerson: 'common.action.inviteColleague',
   pause: 'groupInfo.pause.action',

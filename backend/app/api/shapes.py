@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import texts
+from app import clock, texts
 from app.errors import Code, DomainError
 from app.models import (
     ActorType,
@@ -26,6 +26,9 @@ from app.models import (
     ApprovedDomain,
     FileState,
     Group,
+    InviteStatus,
+    Launcher,
+    LaunchRun,
     Message,
     MessageKind,
     OpLog,
@@ -33,17 +36,21 @@ from app.models import (
     Presence,
     Question,
     QuestionStatus,
+    RunState,
     User,
     UserStatus,
 )
 from app.services import (
     access,
     announcements,
+    computers,
     directory,
     file_facts,
     group_people,
     history,
     invite_facts,
+    launcher_words,
+    launchers,
     leads,
     media,
     mentions,
@@ -342,6 +349,7 @@ class AgentOut(BaseModel):
     id: str
     name: str
     own_name: str | None
+    purpose: str | None
     brand: str
     look: Look | None
     kind: str
@@ -444,11 +452,42 @@ class JoinOut(BaseModel):
     public: bool
 
 
+class LaunchRunOut(BaseModel):
+    id: str
+    state: str
+    listening: bool
+    error: str | None
+    waits_for: str | None
+    asked_at: datetime
+    opened_at: datetime | None
+
+
+class InvitedRunOut(LaunchRunOut):
+    """`proposed` until its user decides; `handed`: the agent that asked opens it."""
+
+    launcher_id: UUID
+    folder: str | None
+    cli: str | None
+    model: str | None
+    effort: str | None
+    remote_control: bool | None
+    # Of model and effort, where the computer knows no such.
+    said: str | None
+
+
 class InvitedOut(BaseModel):
     id: UUID
     name: str
     running: bool  # a session that is open already; else a new one that the agent opens
     agent_id: str | None  # once it came
+    run: InvitedRunOut | None  # where a launcher could open it, or does
+
+
+class ClosedOut(BaseModel):
+    """An agent of its user that is to be opened again."""
+
+    agent: AgentRef
+    run: InvitedRunOut
 
 
 class LineOut(BaseModel):
@@ -464,6 +503,9 @@ class InviteOut(BaseModel):
     group: GroupRef
     reason: str
     invited: list[InvitedOut]
+    closed: list[ClosedOut]
+    # Where a launcher opens some of them.
+    computer: str | None
     status: str
     requested_at: datetime
     # Of the wait for a decision, then of the invitations.
@@ -473,6 +515,72 @@ class InviteOut(BaseModel):
 class AdminWarning(BaseModel):
     kind: str
     at: datetime | None
+
+
+class SystemOut(BaseModel):
+    os: str
+    version: str | None
+
+
+class PairingOut(BaseModel):
+    """A computer that asks to be let in."""
+
+    id: UUID
+    computer: str
+    system: SystemOut
+    codes: list[str]
+    requested_at: datetime
+    expires_at: datetime
+    same_network: bool | None
+    source: str | None
+
+
+class LaunchedAgentOut(BaseModel):
+    agent: AgentOut
+    state: str
+    since: datetime | None
+    folder: str | None
+    folder_id: str | None
+    waits_for: str | None
+    barred: str | None
+    back: bool
+    run: LaunchRunOut | None
+
+
+class LaunchedNewOut(BaseModel):
+    name: str
+    cli: str
+    group: GroupRef | None
+    folder: str | None
+    run: LaunchRunOut
+
+
+class LauncherRef(BaseModel):
+    id: UUID
+    name: str
+
+
+class LauncherOut(LauncherRef):
+    computer: str
+    system: SystemOut
+    version: str
+    online: bool
+    last_seen_at: datetime | None
+    created_at: datetime
+    clis: list[launcher_words.Cli]
+    folders: list[launcher_words.Folder]
+    more_folders: bool
+    settings: launcher_words.Settings
+    agents: list[LaunchedAgentOut]
+    coming: list[LaunchedNewOut]
+    unknown: list[AgentRef]
+
+
+class CutOffOut(BaseModel):
+    launcher: LauncherRef
+    since: datetime
+    agents: list[LaunchedAgentOut]
+    closed: list[LaunchedAgentOut]
 
 
 class TodoOut(BaseModel):
@@ -488,6 +596,8 @@ class TodoOut(BaseModel):
     unattended_groups: list[GroupOut] = []
     users: list[UserOut] | None
     warnings: list[AdminWarning] | None
+    launchers: list[PairingOut]
+    cut_off: list[CutOffOut]
 
 
 class DirectChat(BaseModel):
@@ -823,6 +933,38 @@ def join(view: JoinView) -> JoinOut:
     )
 
 
+def _invited_run(run: LaunchRun) -> InvitedRunOut:
+    return InvitedRunOut(
+        **_run_facts(run, back=run.back_at is not None),
+        launcher_id=run.launcher_id,
+        folder=run.folder,
+        cli=run.cli,
+        model=run.model,
+        effort=run.effort,
+        remote_control=run.remote_control,
+        said=run.said if run.state == RunState.HANDED else None,
+    )
+
+
+def _closed_run(run: LaunchRun, status: InviteStatus) -> InvitedRunOut:
+    """Agreed to and still proposed: it is opened for another agent that asked for it, too."""
+    shown = _invited_run(run)
+    along = status == InviteStatus.APPROVED and run.state == RunState.PROPOSED
+    return shown.model_copy(update={"state": RunState.ASKED}) if along else shown
+
+
+def _run_facts(run: LaunchRun, *, back: bool) -> dict[str, Any]:
+    return {
+        "id": run.public_id,
+        "state": run.state,
+        "listening": back,
+        "error": run.error,
+        "waits_for": run.waits_for,
+        "asked_at": run.asked_at,
+        "opened_at": run.opened_at,
+    }
+
+
 def invite(view: InviteView) -> InviteOut:
     """For the agent's own user."""
     request = view.request
@@ -833,11 +975,101 @@ def invite(view: InviteView) -> InviteOut:
         group=group_ref(view.group),
         reason=request.reason,
         invited=[
-            InvitedOut(id=one.invite.id, name=one.name, running=one.invite.running, agent_id=one.agent_id) for one in view.invited
+            InvitedOut(
+                id=one.invite.id,
+                name=one.name,
+                running=one.invite.running,
+                agent_id=one.agent_id,
+                run=_invited_run(one.run) if one.run else None,
+            )
+            for one in view.invited
         ],
+        closed=[
+            ClosedOut(agent=agent_ref(one.agent, _look(one.agent), one.name), run=_closed_run(one.run, view.status))
+            for one in view.closed
+        ],
+        computer=view.computer,
         status=view.status,
         requested_at=request.created_at,
         expires_at=request.expires_at,
+    )
+
+
+def _system(one: Launcher) -> SystemOut:
+    return SystemOut(os=one.system, version=one.system_version)
+
+
+def pairing(view: launchers.PairingView) -> PairingOut:
+    one = view.launcher
+    assert one.expires_at is not None
+    return PairingOut(
+        id=one.id,
+        computer=one.computer,
+        system=_system(one),
+        codes=view.codes,
+        requested_at=one.created_at,
+        expires_at=one.expires_at,
+        same_network=view.same_network,
+        source=None if view.same_network else one.source_ip,
+    )
+
+
+def _launch(view: computers.RunView) -> LaunchRunOut:
+    run = view.run
+    return LaunchRunOut(**_run_facts(run, back=view.back))
+
+
+def _launched(one: computers.AgentThere) -> LaunchedAgentOut:
+    row = one.row
+    return LaunchedAgentOut(
+        agent=agent(one.view),
+        state=row.state,
+        since=min(row.since, clock.now()) if row.since else None,
+        folder=row.folder,
+        folder_id=row.folder_ref,
+        waits_for=row.waits_for,
+        barred=one.barred,
+        back=one.back,
+        run=_launch(one.run) if one.run else None,
+    )
+
+
+def launcher(one: computers.Computer) -> LauncherOut:
+    row = one.launcher
+    return LauncherOut(
+        id=row.id,
+        name=row.name,
+        computer=row.computer,
+        system=_system(row),
+        version=row.version,
+        online=one.online,
+        last_seen_at=row.last_call_at,
+        created_at=row.decided_at or row.created_at,
+        clis=one.told.clis,
+        folders=one.told.folders,
+        more_folders=one.told.more_folders,
+        settings=one.told.settings,
+        agents=[_launched(entry) for entry in one.agents],
+        coming=[
+            LaunchedNewOut(
+                name=entry.run.run.name or "",
+                cli=entry.run.run.cli or "",
+                group=group_ref(entry.group) if entry.group else None,
+                folder=entry.run.run.folder,
+                run=_launch(entry.run),
+            )
+            for entry in one.coming
+        ],
+        unknown=[agent_ref(view.agent, _look(view.agent)) for view in one.unknown],
+    )
+
+
+def cut_off(card: computers.CutOff) -> CutOffOut:
+    return CutOffOut(
+        launcher=LauncherRef(id=card.launcher.id, name=card.launcher.name),
+        since=card.since,
+        agents=[_launched(entry) for entry in card.agents],
+        closed=[_launched(entry) for entry in card.closed],
     )
 
 
@@ -888,6 +1120,7 @@ def _agent_fields(view: AgentView) -> dict[str, Any]:
         "id": a.public_id,
         "name": view.called or a.name,
         "own_name": a.own_name if seen else None,
+        "purpose": a.purpose if seen else None,
         "brand": a.brand,
         "look": _look(a) if seen else None,
         "kind": a.kind,

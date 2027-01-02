@@ -279,7 +279,7 @@ export default {
         await expect(runs(page).locator(".fact > .tiny:first-child")).toHaveText(["連入 IP，最後一次呼叫的來源", "Session ID"]);
         await expect(fact(page, "主機名稱")).toHaveText("主機名稱，由它的電腦回報，沒有查證Ledger-PC.example.com");
         await expect(fact(page, "Session ID").locator("bdi")).toHaveText(alpha.session);
-        await expect(fact(page, "Session ID")).toContainText("agent 自己填的，平台沒有查證。清除對話（/clear）之後，可能還是前一個對話的。要在別的地方接續這個對話，請先關掉它的終端機。");
+        await expect(fact(page, "Session ID")).toContainText("agent 自己填的，平台沒有查證。要在別的地方接續這個對話，請先關掉它的終端機。");
         const { host_name, connection } = await ana.web.get(`/agents/${alpha.id}`);
         equal([host_name, connection.session_id, connection.session_linked], ["Ledger-PC.example.com", alpha.session, true], "host_name and connection, from the API");
         await expect(fact(page, "連入 IP").locator("bdi")).toHaveText(connection.last_source);
@@ -407,6 +407,40 @@ export default {
         await expect(bubble(page, `Invoice run finished ${s.tag}`).locator(".avatar.agent .mark svg")).toHaveCount(1);
         await signInAs(page, ana, `/log?action=agent_picture_set&agent=${alpha.id}`);
         await expect(main(page).getByText(`${ana.name} 為 ${alpha.name} 上傳了圖片`)).toHaveCount(1);
+      },
+    },
+    {
+      id: "10.14",
+      name: "用途說明: its user writes it, a colleague and an agent read it, the search finds it; its user alone; cleared it is gone",
+      async fn(page) {
+        const words = `Month-end invoices ${s.tag}`;
+        const facts = info(page).locator(".facts");
+        for (const agent of [alpha, beta]) await agent.drain();
+        await signInAs(page, ben, `/agents/${alpha.id}/info`);
+        await expect(facts).toContainText("Agent ID");
+        await expect(facts.getByText("用途說明")).toHaveCount(0);
+        await signInAs(page, ana, `/agents/${alpha.id}/info`);
+        const pencil = facts.getByRole("button", { name: /^改用途說明：/ });
+        await expect(pencil).toHaveText("還沒寫");
+        await pencil.click();
+        await facts.getByRole("textbox", { name: "用途說明" }).fill(words);
+        await page.keyboard.press("Enter");
+        await expect(pencil).toHaveText(words);
+        await signInAs(page, ben, "/agents");
+        await expect(line(page, alpha)).toContainText(words);
+        await list(page).getByRole("searchbox").fill("month-end");
+        await expect(line(page, alpha)).toHaveCount(1);
+        await page.goto(`${BASE_URL}/g/${one.id}/info`);
+        await expect(info(page).getByText(words)).toBeVisible();
+        equal((await beta.tool("group_info", { group: one.id })).members.find((member) => member.id === alpha.id).purpose, words, "what an agent reads");
+        equal((await ben.web.refused("PATCH", `/agents/${alpha.id}`, { purpose: "mine" })).status, 403, "a colleague through the API");
+        for (const agent of [alpha, beta]) equal((await agent.tool("check_messages")).messages ?? [], [], "what the agents were told");
+        await page.goto(`${BASE_URL}/agents/${alpha.id}/info`);
+        await expect(facts.getByText(words)).toBeVisible();
+        await expect(pencil).toHaveCount(0);
+        // The open page follows.
+        await ana.web.patch(`/agents/${alpha.id}`, { purpose: null });
+        await expect(facts.getByText("用途說明")).toHaveCount(0);
       },
     },
   ],

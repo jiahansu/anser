@@ -23,7 +23,7 @@ test('its own user opens it, copies what is copied, and finds the next agent clo
   await page.keyboard.press('Enter')
   await expect(fold(page).locator('.fact > .tiny:first-child')).toHaveText(['連入 IP，最後一次呼叫的來源', 'Session ID'])
   await expect(fact(page, 'Session ID')).toContainText('3f6c1d2e-8a47-4b19-9e53-7c0d5a2b8f14')
-  await expect(fact(page, 'Session ID')).toContainText('agent 自己填的，平台沒有查證。清除對話（/clear）之後，可能還是前一個對話的。要在別的地方接續這個對話，請先關掉它的終端機。')
+  await expect(fact(page, 'Session ID')).toContainText('agent 自己填的，平台沒有查證。要在別的地方接續這個對話，請先關掉它的終端機。')
   await expect(fold(page)).toContainText('只有你和管理員看得到。')
   for (const [name, value] of [['複製 Session ID', '3f6c1d2e-8a47-4b19-9e53-7c0d5a2b8f14'], ['複製 IP', '203.0.113.24']] as const) {
     await fold(page).getByRole('button', { name, exact: true }).click()

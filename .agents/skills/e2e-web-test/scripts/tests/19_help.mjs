@@ -12,7 +12,7 @@ let group;
 let guide; // a public agent
 let retired; // one that is disabled
 
-const PARTS = ["這是什麼", "這一頁有什麼", "看影片", "第一次使用", "怎麼跟你的 agent 說", "待辦會請你做什麼", "Agent 問你問題時", "群組、群主、暫停和檔案", "公用 agent", "不順利的時候", "還有問題，問誰"];
+const PARTS = ["這是什麼", "這一頁有什麼", "看影片", "第一次使用", "怎麼跟你的 agent 說", "待辦會請你做什麼", "從這裡開啟和恢復 agent", "Agent 問你問題時", "群組、群主、暫停和檔案", "公用 agent", "不順利的時候", "還有問題，問誰"];
 const GROUPS = "群組、群主、暫停和檔案";
 const WHERE = "「群組資料」在哪裡";
 

@@ -1,2 +1,6 @@
-# No image is built from this folder (backend/ and frontend/ are the contexts): nothing of it is ever sent to Docker.
+# backend/ and frontend/ are built from their own folders. Of this one only what the image of the page gives to computers is ever sent to Docker.
 *
+!LICENSE
+!launcher
+launcher/node_modules
+launcher/test

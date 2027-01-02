@@ -59,11 +59,21 @@
       "summary": "{cli}，想带 {n} 个 agent 进“{group}”",
       "running": "已打开的",
       "new": "会用 tmux 新打开的",
+      "opens": "要打开的",
+      "closed": "要重新打开的",
       "reason": "它写的原因",
       "came": "已加入",
       "joins": "同意后，它们直接加入群组。",
       "on": "同意后，它们直接加入群组。新的会在 {host} 上打开。",
       "somewhere": "同意后，它们直接加入群组。新的会在它那台电脑上打开。",
+      "in": "同意后，它们直接加入群组。新的会在 {host} 的 {folder} 打开。",
+      "again": "同意后，{host} 会重新打开它们，接着之前的对话。",
+      "byAgentAs": "由 {name} 自己打开：{words}",
+      "change": {
+        "title": "怎么打开 {name}",
+        "by": "由谁打开",
+        "agent": "{name}，用 tmux"
+      },
       "approveAria": "同意 {name} 带进 agent",
       "rejectAria": "拒绝 {name} 带进 agent",
       "progress": "{all} 个里加入了 {come} 个，还剩 {left}。",
@@ -130,7 +140,7 @@
     },
     "offline": {
       "title": "你的 agent 离线了",
-      "hint": "这些 session 很久没有连接了。还要用就保留；已经关掉的可以移除，长时间离线也会自动离开群组。",
+      "hint": "还要用就留着，不再用的可以移除。离线太久，也会自动离开群组。",
       "kicked": "已踢出。",
       "removed": "已移除。"
     },

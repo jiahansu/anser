@@ -54,7 +54,10 @@ REASONS: dict[Event, tuple[str | None, ...]] = {
     # `out`: its user is not in the group (any more).
     Event.JOIN_REJECTED: ("wrong_code", "out", None),
     # Nobody decided; not all came in time; taken back, or the user signed out.
-    Event.INVITES_ENDED: ("undecided", "late", "withdrawn"),
+    # `handed`: a launcher could not open them, so the agent that asked does.
+    Event.INVITES_APPROVED: (None, "handed"),
+    # `opened`: closed ones are back.
+    Event.INVITES_ENDED: ("undecided", "late", "withdrawn", "opened"),
     Event.KICKED: ("kicked", "removed", "owner_disabled", "out"),
     Event.REMOVED: ("taken_out", "disabled"),
     Event.ALIASED: ("set", "removed"),
@@ -191,13 +194,18 @@ def _group(e: dict[str, Any]) -> str:
     return f"group {e['group_id']} ({quoted(e['group'])})" if e.get("group_id") else f"group {quoted(e['group'])}"
 
 
-def brought(named: Iterable[tuple[str, bool]]) -> str:
-    """Sessions that an agent asks for; with each, whether it is open."""
-    return ", ".join(f"{quoted(name)} ({'open already' if running else 'to open'})" for name, running in named)
+def brought(named: Iterable[tuple[str, bool]], closed: Iterable[str] = ()) -> str:
+    """Sessions that an agent asks for; with each, whether it is open. `closed`: agents to be opened again."""
+    said = [f"{quoted(name)} ({'open already' if running else 'to open'})" for name, running in named]
+    return ", ".join(said + [f"{quoted(name)} (to open again)" for name in closed])
+
+
+def _all(names: Iterable[str]) -> str:
+    return ", ".join(map(quoted, names))
 
 
 def _invited(e: dict[str, Any]) -> str:
-    return ", ".join(map(quoted, e["called"]))
+    return _all(e["called"])
 
 
 def _lead_en(e: dict[str, Any]) -> str:
@@ -224,15 +232,33 @@ def _ask_again(button: str) -> str:
 def _brought_in(e: dict[str, Any]) -> str:
     """The lines themselves: `fields`, in this agent's own copy alone (`invite_facts.lines`). An approval from before sessions
     that run could be asked for names none."""
-    running = e.get("running") or []
-    new = [name for name in e["called"] if name not in running]
-    said = [
-        f"Your user agreed: you may bring {_invited(e)} into {_group(e)}. fields.new_agents has a line (`paste`) for each who "
-        f"has not come yet; a line works once, until {e['until']} UTC."
-    ]
+    running, others, closed = (e.get(kind) or [] for kind in ("running", "by_computer", "closed"))
+    new = [name for name in e["called"] if name not in (*running, *others, *closed)]
+    said = [f"Your user agreed: you may bring {_invited(e)} into {_group(e)}."]
+    if e.get("reason") == "handed":
+        said = [f"The hub's program on this computer did not open {_invited(e)} for {_group(e)}: now you do."]
+    if running or new:
+        said.append(
+            f"fields.new_agents has a line (`paste`) for each who {'you bring in and ' if others else ''}has not come; a line "
+            f"works once, until {e['until']} UTC."
+        )
+    if chosen := [name for name in e.get("chosen") or [] if name in e["called"]]:
+        # Else they see two orders, ask which counts, or follow the older one (`doc/cli_trials.md`).
+        are = "is" if len(chosen) == 1 else "are"
+        said.append(
+            f"On the card your user changed how {_all(chosen)} {are} opened, after they had told you: `your_user_chose` beside "
+            "the line is what they want now. Open it so; do not ask again."
+        )
+    if others:
+        said.append(
+            f"The hub's program on this computer opens {_all(others)}: open nothing for them. A message says so if you shall "
+            "after all."
+        )
+    if closed:
+        said.append(f"It opens {_all(closed)} again, where they stopped: a message says when they are back.")
     if running:
         said.append(
-            f"Running already: {', '.join(map(quoted, running))}. Open nothing for them. Your CLI can send a message to such "
+            f"Running already: {_all(running)}. Open nothing for them. Your CLI can send a message to such "
             "a session (Claude Code: ListAgents, SendMessage)? Send it its line, whole and unchanged, and nothing else with it. "
             "Two fit, or you are not sure which is meant? Ask your user, do not choose. It may ask its own user before it joins: "
             "that is right, wait. You cannot reach it, for it runs in another CLI or on another computer? Tell your user: the "
@@ -242,21 +268,29 @@ def _brought_in(e: dict[str, Any]) -> str:
         # Beside an open one a small model left this line to its user too, who has no button for it.
         yourself = " yourself (the card copies no line of a new one)" if running else ""
         said.append(
-            f"To open, and no others: {', '.join(map(quoted, new))}. "
-            "For each: 1. Open a tmux session of its own in the folder where it shall work, and start a CLI in it as your user "
-            "starts it, with no option that skips permissions. Tell your user at once how to look in: tmux attach -t <name>. "
-            "2. Look at that terminal (tmux capture-pane -p) before every key that you send. It asks something: whether to "
-            "trust the folder, to allow a tool, to sign in? Only your user answers that: press nothing there, not even Enter. "
-            "Ask your user to do it, then keep looking, in a shell loop, until it is done: nothing wakes you for that. 3. Its "
-            f"input line is empty and it asks nothing? Type its line from fields.new_agents there{yourself}, whole and "
-            "unchanged (tmux send-keys -l), then Enter."
+            f"To open, and no others: {_all(new)}. "
+            'For each: 1. In a tmux session of its own, in the folder you work in, run claude --remote-control "<name>", which '
+            "your user can use from a phone (another CLI: as they start it), unless told otherwise (folder, no Remote Control"
+            f"{', `as`' if e.get('said') else ''}{', `your_user_chose`' if chosen else ''}). "
+            "Never an option that skips permissions. Tell them at once how to look in: tmux attach -t <name>. 2. Look at that "
+            "terminal (tmux capture-pane -p) before every key. What it asks (trust the folder, allow a tool, sign in) only "
+            "your user answers: press nothing there, not even Enter. Ask them, and keep looking in a shell loop until it is "
+            "done: nothing wakes you then. 3. Input line empty, nothing asked? Type its line from fields.new_agents "
+            f"there{yourself}, whole and unchanged (tmux send-keys -l), then Enter."
         )
-    else:
+    elif not others:
         said.append("Your user agreed to no new session: open none.")
+    if not (running or new or others):
+        return f"{' '.join(said)} {LABELS}"
     said.append(
-        "A message tells you when one has joined: then give it its work with send_message. Your user agreed to its joining, not "
-        "to that work: if it waits for its user's word, ask your user to write one line in the group. The lines belong into "
-        f"these sessions only, in no message on the hub and no file. A step is refused{', or there is no tmux' if new else ''}? "
+        "A message says when one has joined: then give it its work with send_message. Your user agreed to its joining, not "
+        "to that work: if it waits for its user's word, ask your user for one line in the group."
+    )
+    if not (running or new):
+        return f"{' '.join(said)} {LABELS}"
+    said.append(
+        "The lines go into "
+        f"these sessions only, in no message on the hub and no file. A step is refused{', or no tmux' if new else ''}? "
         f"Tell your user and try no way around it. {LABELS}"
     )
     return " ".join(said)
@@ -342,6 +376,8 @@ def for_agents(event: dict[str, Any]) -> str:
                 f"Your user has not decided in time whether you may bring {_invited(e)} into {_group(e)}: the request is closed. "
                 "Ask your user before you ask again."
             )
+        case Event.INVITES_ENDED if e["reason"] == "opened":
+            return f"Open again, as you asked for {_group(e)}: {_invited(e)}. Write to them with send_message."
         case Event.INVITES_ENDED:
             told = "ell your user, also which terminals you opened for them"
             why = f"The time is over. T{told}; ask again only if your user wants them."

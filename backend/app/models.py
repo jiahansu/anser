@@ -159,6 +159,34 @@ class BackupState(StrEnum):
     INTERRUPTED = "interrupted"  # its process was gone
 
 
+class LauncherStatus(StrEnum):
+    PENDING = "pending"  # asks to be let in
+    ACTIVE = "active"
+    REJECTED = "rejected"
+    EXPIRED = "expired"
+    REVOKED = "revoked"
+
+
+class RunKind(StrEnum):
+    RESUME = "resume"
+    START = "start"
+
+
+class RunState(StrEnum):
+    """Of an agent to be opened (section 17, "Runs")."""
+
+    PROPOSED = "proposed"  # on the card of an agent that asks: nothing happens before its user presses
+    ASKED = "asked"
+    SENT = "sent"
+    UNSURE = "unsure"
+    OPEN = "open"
+    CLOSING = "closing"
+    CLOSED = "closed"
+    FAILED = "failed"
+    TAKEN_BACK = "taken_back"
+    HANDED = "handed"  # the agent that asked opens it itself
+
+
 def one_of(column: str, values: type[StrEnum]) -> CheckConstraint:
     allowed = ", ".join(f"'{v.value}'" for v in values)
     return CheckConstraint(f"{column} IN ({allowed})", name=column)
@@ -422,6 +450,8 @@ class Agent(Uuid7Mixin, CreatedMixin, Base):
     icon: Mapped[str | None]
     color: Mapped[str] = mapped_column(default="slate", server_default="slate")
     picture: Mapped[str | None]
+    # What it is for, as its user wrote it (services/purposes.py).
+    purpose: Mapped[str | None]
 
 
 class AgentPicture(Base):
@@ -553,6 +583,140 @@ class AgentInvite(Uuid7Mixin, Base):
     tag: Mapped[str] = mapped_column(default=ids.new_connect_tag, unique=True)
     agent_id: Mapped[UUID | None] = mapped_column(ForeignKey("agents.id"), unique=True)
     used_at: Mapped[datetime | None]
+
+
+class Launcher(Uuid7Mixin, CreatedMixin, Base):
+    """The program on one computer that opens this user's agents there (section 17), from its request on."""
+
+    __tablename__ = "launchers"
+    __table_args__ = (
+        one_of("status", LauncherStatus),
+        CheckConstraint("status <> 'pending' OR (code IS NOT NULL AND expires_at IS NOT NULL)", name="pending_has_code"),
+        Index("uq_launchers_pending_code", "code", unique=True, postgresql_where=text("status = 'pending'")),
+        Index("ix_launchers_user_id", "user_id"),
+    )
+
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    # Made on the computer; the hub has never more of it than this.
+    key_hash: Mapped[bytes] = mapped_column(unique=True)
+    status: Mapped[str] = mapped_column(default=LauncherStatus.PENDING)
+    # As its user calls it; at first as the computer calls itself.
+    name: Mapped[str]
+    computer: Mapped[str]
+    # macos, linux, windows, other.
+    system: Mapped[str]
+    system_version: Mapped[str | None]
+    version: Mapped[str]
+    code: Mapped[str | None]
+    expires_at: Mapped[datetime | None]
+    source_ip: Mapped[str | None]
+    decided_at: Mapped[datetime | None]
+    revoked_at: Mapped[datetime | None]
+    # Chosen with the revocation: what it opened is closed, too.
+    close_all: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    # Of its last report: clis, folders, settings (services/launchers.py, `Told`).
+    told: Mapped[dict[str, Any]] = mapped_column(default=dict, server_default=text("'{}'"))
+    last_call_at: Mapped[datetime | None]
+    # Last announced to its user's pages.
+    shown_online: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+
+
+class LauncherAgent(Base):
+    """What a launcher told last of one agent of its user. Without a row it has never seen it."""
+
+    __tablename__ = "launcher_agents"
+    __table_args__ = (Index("ix_launcher_agents_agent_id", "agent_id"),)
+
+    launcher_id: Mapped[UUID] = mapped_column(ForeignKey("launchers.id", ondelete="CASCADE"), primary_key=True)
+    agent_id: Mapped[UUID] = mapped_column(ForeignKey("agents.id"), primary_key=True)
+    # open, cut, crashed, closed, seen.
+    state: Mapped[str]
+    # By the computer's clock, which may be ahead.
+    since: Mapped[datetime | None]
+    # The last two names of its path, and the launcher's id for it.
+    folder: Mapped[str | None]
+    folder_ref: Mapped[str | None]
+    waits_for: Mapped[str | None]
+    # Closed, for its user went on with another conversation in the same terminal.
+    cleared: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    # By the hub's clock: since when it is told like this, and `agents.wait_seq` of then.
+    told_at: Mapped[datetime]
+    wait_seq: Mapped[int] = mapped_column(BigInteger)
+    # Its first tool call after that, of one that is told as not open.
+    called_at: Mapped[datetime | None]
+    # It was cut off, and its user has neither got it back nor said that it may stay away.
+    missed: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    # When a missed one waited for messages or called again.
+    back_at: Mapped[datetime | None]
+
+
+class LaunchRun(Uuid7Mixin, Base):
+    """One agent to be opened on one computer: one of this user's that is closed, or a new one that joins with an invitation."""
+
+    __tablename__ = "launch_runs"
+    __table_args__ = (
+        one_of("kind", RunKind),
+        one_of("state", RunState),
+        CheckConstraint("kind = 'start' OR agent_id IS NOT NULL", name="resume_has_agent"),
+        CheckConstraint(
+            "kind = 'resume' OR (name IS NOT NULL AND cli IS NOT NULL AND group_id IS NOT NULL)", name="start_has_name"
+        ),
+        # Two presses, two pages and two computers open an agent once.
+        Index(
+            "uq_launch_runs_opening",
+            "agent_id",
+            unique=True,
+            postgresql_where=text("kind = 'resume' AND state IN ('asked', 'sent', 'unsure')"),
+        ),
+        Index("ix_launch_runs_launcher_id_state", "launcher_id", "state"),
+        Index("ix_launch_runs_agent_id", "agent_id"),
+        Index("ix_launch_runs_request_id", "request_id"),
+    )
+
+    # What the launcher and the terminal call it.
+    public_id: Mapped[str] = mapped_column(unique=True)
+    launcher_id: Mapped[UUID] = mapped_column(ForeignKey("launchers.id"))
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    kind: Mapped[str]
+    # Of a new one: once it has joined.
+    agent_id: Mapped[UUID | None] = mapped_column(ForeignKey("agents.id"))
+    name: Mapped[str | None]
+    cli: Mapped[str | None]
+    # Also of a closed one that is asked for from a group: it joins that.
+    group_id: Mapped[UUID | None] = mapped_column(ForeignKey("groups.id"))
+    # Its label, and which one it is: an allowed one by the launcher's id for it, or that of an agent.
+    folder: Mapped[str | None]
+    folder_ref: Mapped[str | None]
+    beside_id: Mapped[UUID | None] = mapped_column(ForeignKey("agents.id"))
+    # None: as it is set on the computer.
+    remote_control: Mapped[bool | None]
+    model: Mapped[str | None]
+    effort: Mapped[str | None]
+    # What the agent that asked said of the two, as its user had put it.
+    said: Mapped[str | None]
+    # What an agent asked for, and its invitation there. Else the run has one of its own, made from tag and epoch like those of
+    # `agent_invites`.
+    request_id: Mapped[UUID | None] = mapped_column(ForeignKey("invite_requests.id"))
+    invite_id: Mapped[UUID | None] = mapped_column(ForeignKey("agent_invites.id"), unique=True)
+    tag: Mapped[str | None] = mapped_column(unique=True)
+    connect_epoch: Mapped[int | None]
+    # The same for all of one press. Of one that goes along with the opening for another request: the id of that run.
+    press: Mapped[UUID]
+    state: Mapped[str] = mapped_column(default=RunState.ASKED)
+    error: Mapped[str | None]
+    waits_for: Mapped[str | None]
+    asked_at: Mapped[datetime] = mapped_column(default=lambda: clock.now(), server_default=func.now())
+    sent_at: Mapped[datetime | None]
+    # Given out last, and named by a report: until then it is given out again.
+    given_at: Mapped[datetime | None]
+    heard_at: Mapped[datetime | None]
+    opened_at: Mapped[datetime | None]
+    ended_at: Mapped[datetime | None]
+    # The agent that asked for a closed one was told that it is back.
+    told_at: Mapped[datetime | None]
+    # `agents.wait_seq` when it was given out or a new one joined, and when the agent waited for messages after that.
+    wait_seq: Mapped[int | None] = mapped_column(BigInteger)
+    back_at: Mapped[datetime | None]
 
 
 class PersonChat(Uuid7Mixin, CreatedMixin, Base):
@@ -812,7 +976,7 @@ class WaitTask(Uuid7Mixin, CreatedMixin, Base):
     # Of the key it was opened with. Another epoch on the agent: the task is gone.
     key_epoch: Mapped[int]
     status: Mapped[str] = mapped_column(default=TaskStatus.WORKING)
-    # Why it ended: messages, replaced, cancelled, expired.
+    # Why it ended: messages, replaced, cancelled, expired; left: told as still working (services/waits.py).
     reason: Mapped[str | None]
     # What it completed with.
     inbox_nos: Mapped[list[int] | None]

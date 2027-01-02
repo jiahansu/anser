@@ -10,14 +10,25 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import and_, delete, or_, select
+from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock, ids
 from app.db import advisory_lock, lock_agent, lock_agents, lock_group, lock_groups, lock_groups_with_members
 from app.errors import Code, DomainError
 from app.events import HintType, send_hint, wake_agents
-from app.models import Agent, AgentInvite, Group, Membership, MemberStatus, RequestKind, User
+from app.models import (
+    Agent,
+    AgentInvite,
+    Group,
+    Launcher,
+    LauncherStatus,
+    LaunchRun,
+    Membership,
+    MemberStatus,
+    RequestKind,
+    User,
+)
 from app.services import (
     access,
     checks,
@@ -311,8 +322,7 @@ async def bring_back(session: AsyncSession, agent: Agent, actor: oplog.Actor) ->
     public, and nothing of what it had not read. The agent must be locked, and its session before it."""
     now = clock.now()
     await _withdraw_all(session, agent)
-    # Of before: whoever shows a used one in that conversation is given the key.
-    await session.execute(delete(AgentInvite).where(AgentInvite.agent_id == agent.id))
+    await _no_invitation_of_before(session, agent)
     await identity.rebind(session, agent)
     # Also the computer's name: it came with the key that died.
     agent.key_epoch, agent.key_file, agent.host_name = agent.key_issued, None, None
@@ -325,10 +335,24 @@ async def bring_back(session: AsyncSession, agent: Agent, actor: oplog.Actor) ->
     await send_hint(session, HintType.CHATS, users=[agent.user_id])
 
 
+async def _no_invitation_of_before(session: AsyncSession, agent: Agent) -> None:
+    """Whoever shows a used one in that conversation is given the key. The runs of launchers stay (section 17)."""
+    used = select(AgentInvite.id).where(AgentInvite.agent_id == agent.id)
+    its = or_(LaunchRun.agent_id == agent.id, LaunchRun.invite_id.in_(used))
+    of = Launcher.id.in_(select(LaunchRun.launcher_id).where(its))
+    await session.execute(select(Launcher.id).where(of).order_by(Launcher.id).with_for_update(key_share=True))
+    await session.execute(update(LaunchRun).where(its).values(tag=None, invite_id=None))
+    await session.execute(delete(AgentInvite).where(AgentInvite.agent_id == agent.id))
+
+
 def codes_of(membership: Membership) -> list[str]:
     """What the card shows for the user to pick from."""
-    assert membership.code is not None
-    return ids.join_codes(get_settings().key_secret.get_secret_value(), str(membership.id), membership.code)
+    return three_codes(membership.id, membership.code)
+
+
+def three_codes(request_id: UUID, code: str | None) -> list[str]:
+    assert code is not None
+    return ids.join_codes(get_settings().key_secret.get_secret_value(), str(request_id), code)
 
 
 async def approve(session: AsyncSession, user_id: UUID, join_id: UUID, code: str) -> Membership:
@@ -428,6 +452,11 @@ async def replace_code(session: AsyncSession, user_id: UUID) -> connect_codes.Is
         group = groups_of[membership.group_id] if membership.group_id else None
         await _close(session, membership, group, agent, MemberStatus.REJECTED, Event.JOIN_REJECTED)
         _log(session, oplog.by_user(user_id), Action.JOIN_REJECTED, membership, group)
+    computers = update(Launcher).where(Launcher.user_id == user_id, Launcher.status == LauncherStatus.PENDING)
+    turned_away = computers.values(status=LauncherStatus.REJECTED, code=None, decided_at=clock.now()).returning(Launcher.id)
+    for launcher_id in (await session.scalars(turned_away)).all():
+        await send_hint(session, HintType.LAUNCHER, id=launcher_id, users=[user_id])
+        await send_hint(session, HintType.TODO, users=[user_id])
     return issued
 
 
@@ -645,7 +674,9 @@ async def names_no_code(session: AsyncSession, user: User, *chosen: str | None) 
     """A card shows what its agent chose, a name or a reason: none may say which code of another card to tap. All three of a card
     are refused alike, or the refusal would tell which one is real. The `joins:<user>` lock must be held."""
     waiting = select(Membership).where(Membership.user_id == user.id, Membership.status == MemberStatus.PENDING)
+    computers = select(Launcher).where(Launcher.user_id == user.id, Launcher.status == LauncherStatus.PENDING)
     shown = {checks.bare(code) for card in await session.scalars(waiting) for code in codes_of(card)}
+    shown |= {checks.bare(code) for card in await session.scalars(computers) for code in three_codes(card.id, card.code)}
     if any(code in checks.bare(name) for name in chosen if name for code in shown):
         raise DomainError(
             Code.INVALID_INPUT, "A name or a reason must not hold an approval code. Choose another.", field="name", persist=True
@@ -741,7 +772,8 @@ async def free_code(session: AsyncSession) -> str:
     while True:
         code = ids.new_join_code()
         taken = select(Membership.id).where(Membership.code == code, Membership.status == MemberStatus.PENDING)
-        if await session.scalar(taken) is None:
+        computer = select(Launcher.id).where(Launcher.code == code, Launcher.status == LauncherStatus.PENDING)
+        if await session.scalar(taken.union(computer)) is None:
             return code
 
 

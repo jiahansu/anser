@@ -41,6 +41,8 @@ class Lists:
 LINK = Free("whoever holds the link: it is made for one agent or person, and asked again at each use (test_was_in.py)")
 ACCOUNTS = Free("accounts, which everybody sees")
 OWN = Free("the caller's own account or browser")
+COMPUTERS = Free("the caller's own computers and what was opened there: tests/api/test_launchers.py")
+BY_LAUNCHER = Free("by a launcher's key, for its own user: tests/api/test_launchers.py")
 NOT_THERE = Free("answers what has no address")
 
 _FIND = {"q": "zan"}
@@ -195,6 +197,8 @@ RULES: dict[Route, Free | Lists | tuple[Call, ...]] = {
         Call("/agents/{worker}", {"alias": None}),
         Call("/agents/{agent}", {"icon": "code"}),
         Call("/agents/{worker}", {"icon": None}),
+        Call("/agents/{agent}", {"purpose": "mine"}),
+        Call("/agents/{worker}", {"purpose": None}),
     ),
     Route("PUT", "/api/agents/{aid}/picture"): (
         Call("/agents/{agent}/picture", plain()),
@@ -229,6 +233,23 @@ RULES: dict[Route, Free | Lists | tuple[Call, ...]] = {
     ),
     Route("POST", "/api/admin/standing-agents/{aid}/rotate-key"): (Call("/admin/standing-agents/{agent}/rotate-key"),),
     Route("GET", "/api/agent/wake"): Free("by the agent's key, for its own inbox: tests/mcp/test_standing.py"),
+    Route("POST", "/api/agent/launcher/pair"): BY_LAUNCHER,
+    Route("GET", "/api/agent/launcher/pair"): BY_LAUNCHER,
+    Route("DELETE", "/api/agent/launcher/pair"): BY_LAUNCHER,
+    Route("POST", "/api/agent/launcher/report"): BY_LAUNCHER,
+    Route("POST", "/api/agent/launcher/poll"): BY_LAUNCHER,
+    Route("GET", "/api/launchers"): Lists(),
+    Route("PATCH", "/api/launchers/{launcher_id}"): COMPUTERS,
+    Route("DELETE", "/api/launchers/{launcher_id}"): COMPUTERS,
+    Route("POST", "/api/launchers/{launcher_id}/approve"): COMPUTERS,
+    Route("POST", "/api/launchers/{launcher_id}/reject"): COMPUTERS,
+    Route("POST", "/api/launchers/{launcher_id}/restore"): COMPUTERS,
+    Route("POST", "/api/launchers/{launcher_id}/start"): (
+        Call("/launchers/{join}/start", {"group_id": "{group}", "cli": "codex", "name": "one", "folder_id": "f"}),
+    ),
+    Route("POST", "/api/launchers/{launcher_id}/take-back"): COMPUTERS,
+    Route("POST", "/api/launchers/{launcher_id}/dismiss"): COMPUTERS,
+    Route("POST", "/api/runs/{run_id}/stop"): COMPUTERS,
     Route("POST", "/api/files"): Free("a new file, which nobody sees yet"),
     Route("GET", "/api/files/{fid}"): (Call("/files/{file}"), Call("/files/{drawn}")),
     Route("GET", "/api/files/{fid}/picture"): (Call("/files/{drawn}/picture"), Call("/files/{file}/picture")),

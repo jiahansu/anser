@@ -15,24 +15,27 @@ import AccountPage from './pages/AccountPage.vue'
 import AgentInfoPane from './panes/AgentInfoPane.vue'
 import AgentListPane from './panes/AgentListPane.vue'
 import ChatListPane from './panes/ChatListPane.vue'
+import ComputerListPane from './panes/ComputerListPane.vue'
 import GroupInfoPane from './panes/GroupInfoPane.vue'
 import MeMenuPane from './panes/MeMenuPane.vue'
 import PeopleListPane from './panes/PeopleListPane.vue'
 import { useChats } from './stores/chats.ts'
 import { useDirectory } from './stores/directory.ts'
+import { useLaunchers } from './stores/launchers.ts'
 import { useDrafts } from './stores/drafts.ts'
 import { useLive } from './stores/live.ts'
 import { useOutbox } from './stores/outbox.ts'
 import { useSession } from './stores/session.ts'
 import { useThreads } from './stores/threads.ts'
 
-const LISTS = { chats: ChatListPane, people: PeopleListPane, agents: AgentListPane, me: MeMenuPane }
+const LISTS = { chats: ChatListPane, people: PeopleListPane, agents: AgentListPane, computers: ComputerListPane, me: MeMenuPane }
 
 const route = useRoute()
 const router = useRouter()
 const session = useSession()
 const chats = useChats()
 const directory = useDirectory()
+const launchers = useLaunchers()
 const drafts = useDrafts()
 const threads = useThreads()
 const outbox = useOutbox()
@@ -76,7 +79,7 @@ watch(
       } else drafts.forget()
       // Nothing of one account may be left for the next one.
       live.stop()
-      for (const store of [chats, directory, drafts, outbox, threads]) store.reset()
+      for (const store of [chats, directory, drafts, launchers, outbox, threads]) store.reset()
       dropPictures()
     }
     if (id) {

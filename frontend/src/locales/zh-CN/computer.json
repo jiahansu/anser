@@ -1,0 +1,172 @@
+{
+  "computer": {
+    "tab": "电脑",
+    "tabs": "Agents 和电脑",
+    "aria": "电脑列表",
+    "add": "添加电脑",
+    "empty": "还没有电脑。连上以后，电脑重启时，这里可以一次恢复上面的 agent。",
+    "online": "已连接",
+    "away": "未连接，上次是 {time}",
+    "open": "{n} 个 agent 开着",
+    "line": "{state}，{agents}",
+    "state": {
+      "running": "开着",
+      "cut": "电脑关机时中断",
+      "crashed": "意外中断",
+      "closed": "已关闭",
+      "seen": "没有开着",
+      "asked": "排队中",
+      "sent": "正在打开…",
+      "unsure": "电脑还没有回应",
+      "open": "已打开，正在连接…",
+      "late": "已打开，还没连上",
+      "back": "已恢复",
+      "closing": "正在关闭…"
+    },
+    "waits": {
+      "trust": "在电脑上等你回答：要不要信任这个文件夹",
+      "permission": "在电脑上等你回答：要不要允许一个操作",
+      "question": "在电脑上等你回答一个问题",
+      "resume": "在电脑上等你回答：怎么继续对话",
+      "sign_in": "在电脑上等你登录它的 CLI",
+      "other": "在电脑上等你回答"
+    },
+    "answer": {
+      "phone": "用手机：在 Claude app 里打开它的对话（它要开启了 Remote Control）。",
+      "here": "在那台电脑：终端输入这一行。",
+      "own": "在那台电脑：回到你打开它的窗口回答。",
+      "copy": "这一行"
+    },
+    "error": {
+      "NOT_SEEN_HERE": "这台电脑没有打开过它",
+      "FOLDER_GONE": "它的文件夹不在了",
+      "FOLDER_NOT_ALLOWED": "这台电脑不允许在这个文件夹打开",
+      "FOLDER_NOT_TRUSTED": "要先在电脑上信任这个文件夹",
+      "CONVERSATION_GONE": "它的对话已经删除了",
+      "CLI_MISSING": "电脑上找不到它的 CLI",
+      "TMUX_MISSING": "电脑上还没有安装 tmux",
+      "SKIPS_PERMISSIONS": "它的 CLI 设成跳过所有权限确认，要先在电脑上允许",
+      "NOT_ALLOWED_HERE": "这台电脑的设置不允许",
+      "NOT_SUPPORTED": "这种 agent 还不能从这里启动",
+      "LIMIT": "已经打开了太多个，请稍后再试",
+      "EXPIRED": "电脑太久没有回应，所以没有打开",
+      "ALREADY_OPEN": "它已经开着了",
+      "CANNOT_TELL": "不确定有没有打开，请过几分钟再点一次，或到电脑上看一下",
+      "FAILED": "没有打开"
+    },
+    "page": {
+      "back": "返回电脑列表",
+      "region": "{name} 的内容",
+      "agents": "这台电脑上的 agent",
+      "none": "这台电脑上还没有你的 agent。",
+      "coming": "正在打开新的",
+      "start": "启动",
+      "startAria": "启动 {name}",
+      "now": "{name}：{state}",
+      "stop": "关闭窗口",
+      "stopAria": "关闭窗口：{name}",
+      "nameLabel": "电脑名称",
+      "gone": "找不到这台电脑。",
+      "unknown": "{names} 还不能从这里启动。下次打开时，粘贴这一句：",
+      "unknownSay": "请带着 session_id 调用雁书的 whoami。",
+      "unknownCopy": "这一句"
+    },
+    "rules": {
+      "title": "这台电脑的设置",
+      "about": "只能在那台电脑上改",
+      "resume": "可以恢复",
+      "resumeWhat": {
+        "seen": "在这里打开过的",
+        "folders": "允许的文件夹里的",
+        "no": "不允许"
+      },
+      "new": "可以打开新的",
+      "newWhat": {
+        "no": "不允许",
+        "same-folder": "在已经有 agent 的文件夹",
+        "folders": "在允许的文件夹"
+      },
+      "folders": "允许的文件夹",
+      "remote": "Remote Control",
+      "on": "开",
+      "off": "关",
+      "version": "Launcher 版本"
+    },
+    "remove": {
+      "action": "移除这台电脑",
+      "title": "移除“{name}”？",
+      "text": "移除后，这里不能再打开或恢复它上面的 agent。Agent 和群组都不受影响。",
+      "close": "也关闭从这里打开的 {n} 个",
+      "done": "已移除“{name}”。"
+    },
+    "cut": {
+      "title": "中断的 agent",
+      "count": "{n} 个 agent 没有回来",
+      "choose": "要恢复哪些",
+      "closed": "之前就关闭的，{n} 个",
+      "restore": "恢复 {n} 个",
+      "restoreAria": "恢复 {n} 个：{computer}",
+      "restoreNone": "恢复",
+      "letGo": "不用了",
+      "letGoAria": "不用了：{computer}",
+      "progress": "已恢复 {done} 个，共 {all} 个",
+      "takeBack": "其余的不要打开",
+      "allBack": "{computer} 上的 agent 都回来了。"
+    },
+    "pair": {
+      "wants": "{system}，想连上雁书",
+      "about": "连上后，你可以在这里打开、恢复和关闭它上面的 agent。",
+      "ask": "{name} 的终端上是哪一组确认码？按下那一组，就让它连上。",
+      "done": "{name} 已连上。",
+      "rejected": "已拒绝 {name}。",
+      "wrong": "{strong}你按的 {code} 不是 {name} 终端上的确认码，所以它没有连上。",
+      "again": "如果这是你的电脑，请在它上面再执行一次 setup。"
+    },
+    "launch": {
+      "open": "在电脑上打开新的",
+      "byHand": "自己连接",
+      "title": "打开新的 agent",
+      "computer": "电脑",
+      "folder": "文件夹",
+      "model": "模型",
+      "effort": "思考强度",
+      "asSet": "按电脑设置",
+      "remote": "开启 Remote Control，可以用手机操作",
+      "action": "打开",
+      "started": "正在 {computer} 上打开 {name}，好了会自己加入。",
+      "noFolder": "{computer} 还没有可以用的文件夹。在那台电脑运行这一行：",
+      "used": "agent 用过的",
+      "folderOf": "{folder}（{names}）",
+      "cannot": "{computer}（{why}）",
+      "away": "没有连接",
+      "notAllowed": "不准开新的",
+      "noCli": "没有能开新 agent 的 CLI",
+      "moreFolders": "文件夹太多，这里只列出一部分。",
+      "allow": "在那台电脑允许它：",
+      "older": "其他模型",
+      "missing": "找不到要的文件夹？"
+    },
+    "setup": {
+      "ways": "安装方式",
+      "self": "自己安装",
+      "agent": "请 agent 帮忙",
+      "run": "在那台电脑的终端粘贴这一行。",
+      "runWindows": "在那台电脑的 PowerShell 粘贴这一行。",
+      "copyLine": "安装命令",
+      "give": "把这段话粘贴给那台电脑上的 agent。",
+      "words": "请在这台电脑安装雁书的 launcher。执行这一行；被拦下来就不要绕过，把这一行原样给我，我自己执行：\n\n{line}\n\n最后它会打印一行给我执行的命令：把那一行原样给我，不要自己执行。",
+      "copyWords": "这段话",
+      "giveNext": "装好后，它会给你一行命令，由你在终端执行。",
+      "code": "它问连接码时，粘贴这个。",
+      "approve": "终端会显示一组确认码。到待办按下同一组。",
+      "untried": "Windows 版还没有用登录后的 Claude Code 试过，遇到问题请告诉我们。Windows 上的 Antigravity 还不能从这里打开和恢复。"
+    },
+    "home": "从左边选一台电脑。",
+    "newWhy": {
+      "skips_permissions": "会跳过权限确认，要先在电脑上允许",
+      "not_supported": "还不支持",
+      "no_hub": "还没设置雁书",
+      "off": "电脑上关掉了"
+    }
+  }
+}

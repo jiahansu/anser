@@ -6,6 +6,7 @@ it appears.
 
 import contextlib
 import json
+import re
 import uuid
 
 import coverage_check
@@ -22,13 +23,23 @@ SAMPLE = {
     "{invite_id}": "00000000-0000-7000-8000-000000000005",
     "{line_id}": "00000000-0000-7000-8000-000000000006",
     "{uid}": "00000000-0000-7000-8000-000000000005",
+    "{launcher_id}": "00000000-0000-7000-8000-000000000007", "{run_id}": "r-234567892345",
     "{name}": "0" * 32,
 }  # fmt: skip
 # Routes that are not for a signed-in browser at all.
 OPEN = {"GET /api/auth/options", "GET /api/auth/microsoft/start", "GET /api/auth/microsoft/callback", "POST /api/auth/dev",
         "GET /api/auth/google/start", "GET /api/auth/google/callback", "POST /api/auth/logout", "GET /api/agent/wake"}  # fmt: skip
+# A launcher calls them with its own key, and nobody else can.
+BY_LAUNCHER = "/api/agent/launcher/"
 # What an account that is not active may still use (section 9).
 OWN_ACCOUNT = {"GET /api/me", "PATCH /api/me", "GET /api/events"}
+
+
+def route_problems() -> list[str]:
+    routes = [name for name in coverage_check.routes() if " /api/" in name]
+    return [f"SAMPLE has no value for `{key}` of `{name}`" for name in routes for key in re.findall(r"\{\w+\}", name) if key not in SAMPLE] + [
+        f"the code has no route `{name}`" for name in sorted((OPEN | OWN_ACCOUNT) - set(routes))
+    ]
 
 
 def api_routes() -> list[tuple[str, str, str]]:
@@ -106,7 +117,7 @@ def t15_1() -> str:
 
 
 def t15_2() -> str:
-    writes = [route for route in api_routes() if route[1] != "GET"]
+    writes = [route for route in api_routes() if route[1] != "GET" and BY_LAUNCHER not in route[0]]
     for name, method, path in writes:
         refused = ann().call(method, path, {}, csrf=False)
         eq((refused.status, refused.code), (403, "CSRF"), f"{name} without X-Anser")
@@ -139,10 +150,14 @@ def t15_2() -> str:
 
 def t15_3() -> str:
     nobody = hub.Web("nobody@example.com", None)
-    closed = [route for route in api_routes() if route[0] not in OPEN]
+    closed = [route for route in api_routes() if route[0] not in OPEN and BY_LAUNCHER not in route[0]]
     for name, method, path in closed:
         refused = nobody.call(method, path, {})
         eq((refused.status, refused.code), (401, "AUTH_REQUIRED"), f"{name} without a session")
+    for name, method, path in api_routes():
+        if BY_LAUNCHER in name:
+            refused = ann().call(method, path, {})
+            eq((refused.status, refused.code), (401, "LAUNCHER_UNKNOWN"), f"{name} with a session of the page and no key")
     asserted("AUTH_REQUIRED")
     expired = hub.Web("nobody@example.com", "anser_session=" + "x" * 43)
     eq(expired.call("GET", "/groups").code, "AUTH_REQUIRED", "a cookie the hub never gave")
@@ -160,7 +175,7 @@ def stranger() -> hub.Web:
 def t15_4() -> str:
     waiting = stranger()
     eq(waiting.get("/me")["status"], "pending", "an account nobody approved")
-    closed = [route for route in api_routes() if route[0] not in OPEN | OWN_ACCOUNT]
+    closed = [route for route in api_routes() if route[0] not in OPEN | OWN_ACCOUNT and BY_LAUNCHER not in route[0]]
     for name, method, path in closed:
         refused = waiting.call(method, path, {})
         eq((refused.status, refused.code), (403, "ACCOUNT_PENDING"), f"{name} for a pending account")

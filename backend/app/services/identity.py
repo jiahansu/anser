@@ -538,7 +538,7 @@ async def bind(session: AsyncSession, agent: Agent, creds: Credentials) -> Agent
     if other is not None:
         unbind(locked[other.id])
         await session.flush()
-    # Where the id is typed by the agent (Claude Code), a cleared conversation in the same terminal stays this agent.
+    # Where the id is typed by the agent (Claude Code): whoever names key and id goes on as this agent, also after `/clear`.
     agent.session_hash, agent.session_sealed = wanted, None
     await session.flush()
     return agent

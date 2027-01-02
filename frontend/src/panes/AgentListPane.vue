@@ -3,15 +3,16 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { errorText } from '../api/client.ts'
 import type { AgentOut, Brand } from '../api/types.ts'
+import AgentTabs from '../components/AgentTabs.vue'
 import AppAvatar from '../components/AppAvatar.vue'
 import ChatButton from '../components/ChatButton.vue'
 import FailedNote from '../components/FailedNote.vue'
-import IconButton from '../components/IconButton.vue'
+import NewAgentButton from '../components/NewAgentButton.vue'
 import OnlineStatus from '../components/OnlineStatus.vue'
 import OwnName from '../components/OwnName.vue'
 import { list, t } from '../i18n/index.ts'
 import { BRANDS } from '../lib/brand.ts'
-import { byPresence, isCalled, PRESENCE, PRESENCES } from '../lib/format.ts'
+import { byPresence, isMeant, PRESENCE, PRESENCES } from '../lib/format.ts'
 import { useKeptFocus } from '../lib/held.ts'
 import { sought } from '../lib/sought.ts'
 import { useChats } from '../stores/chats.ts'
@@ -60,7 +61,7 @@ function matching(agents: AgentOut[]): AgentOut[] {
         (!status.value || status.value === ENDED || agent.presence === status.value) &&
         (!brand.value || agent.brand === brand.value) &&
         (!owner.value || agent.owner.id === owner.value) &&
-        (!needle || isCalled(agent, needle) || [agent.id, ...agent.groups.map((group) => group.name)].some((text) => sought(text).includes(needle))),
+        (!needle || isMeant(agent, needle) || [agent.id, ...agent.groups.map((group) => group.name)].some((text) => sought(text).includes(needle))),
     )
     .sort(byPresence)
 }
@@ -91,8 +92,9 @@ const nothing = computed(() => {
     <header class="head">
       <div class="title">
         <h1 tabindex="-1">{{ t('common.page.agents') }}</h1>
-        <IconButton to="/me/connect" icon="newAgent" :size="26" :label="t('agentList.connect')" />
+        <NewAgentButton />
       </div>
+      <AgentTabs />
       <label>
         <span class="sr-only">{{ t('agentList.search') }}</span>
         <input v-model="query" class="input search" type="search" autocomplete="off" :placeholder="t('agentList.search')" />
@@ -136,6 +138,7 @@ const nothing = computed(() => {
                 <span class="lines">
                   <strong class="clip">{{ agent.name }}</strong>
                   <OwnName :agent="agent" class="sub clip" />
+                  <span v-if="agent.purpose" class="small sub clip">{{ agent.purpose }}</span>
                   <span class="tiny sub clip">{{ about(agent) }}</span>
                   <OnlineStatus v-if="!agent.ended" :agent="agent" class="sub" />
                 </span>
@@ -177,6 +180,18 @@ h1 {
 }
 .owner {
   grid-column: 1 / -1;
+}
+/* The narrowest phone: two rows, else the list has no room left under them. The longest choice has one for itself. */
+@media (width < 22rem) {
+  .filters {
+    grid-template-columns: 1fr 1fr;
+  }
+  .filters > :first-child {
+    grid-column: 1 / -1;
+  }
+  .owner {
+    grid-column: auto;
+  }
 }
 .entries {
   padding: 0 0.5rem 0.75rem;

@@ -90,7 +90,7 @@ export const http = {
   post: <T = void>(path: string, body?: unknown) => request<T>('POST', path, body),
   patch: <T = void>(path: string, body: unknown) => request<T>('PATCH', path, body),
   put: <T = void>(path: string, body: unknown) => request<T>('PUT', path, body),
-  delete: <T = void>(path: string) => request<T>('DELETE', path),
+  delete: <T = void>(path: string, query?: Query) => request<T>('DELETE', withQuery(path, query)),
 }
 
 /** A failure in the page's language: a refusal by its code and facts, anything else as the general sentence. Read

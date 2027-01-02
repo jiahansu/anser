@@ -1,6 +1,11 @@
 """Major item 01 — the stack and its two doors. Plan: doc/backend_api_test_plan.md, section 4, item 01."""
 
+import hashlib
+import io
+import json
 import re
+import tarfile
+from pathlib import Path
 
 from lib import hub
 from lib.hub import BASE, EDGE, eq, expect, send
@@ -176,6 +181,31 @@ def t1_10() -> str:
     return f"{logo['logo']}, {logo['width']} px, {len(picture.body)} bytes"
 
 
+def t1_11() -> str:
+    """What is run on people's computers: these four, as they are in the repository, and no cache between."""
+    got = {}
+    for name in ("install.sh", "install.ps1", "anser-launcher.tar.gz", "anser-launcher.sha256"):
+        kind = "application/octet-stream" if name.endswith(".gz") else "text/plain; charset=utf-8"
+        for door in (EDGE, BASE):
+            got[name] = answer = send("GET", f"{door}/launcher/{name}")
+            eq((answer.status, answer.headers["content-type"], answer.headers.get("cache-control")), (200, kind, "no-store"), f"{name} at {door}")
+    source = Path(__file__).parents[5] / "launcher"
+    for name in ("install.sh", "install.ps1"):
+        eq(got[name].body, (source / name).read_bytes(), f"{name} of this version")
+    sums = {name.lstrip("*"): found for found, name in (line.split() for line in got["anser-launcher.sha256"].text.splitlines())}
+    said = {"install.sh": "anser-launcher-install.sh", "install.ps1": "anser-launcher-install.ps1", "anser-launcher.tar.gz": "anser-launcher.tar.gz"}
+    eq({name: hashlib.sha256(got[name].body).hexdigest() for name in said}, {name: sums[of] for name, of in said.items()}, "what the sums say")
+    with tarfile.open(fileobj=io.BytesIO(got["anser-launcher.tar.gz"].body)) as packed:
+        names = packed.getnames()
+        version = json.loads(packed.extractfile("anser-launcher/package.json").read())["version"]
+    eq(version, json.loads((source / "package.json").read_text())["version"], "the program is of this version")
+    eq([name for name in names if name.split("/")[0] != "anser-launcher" or ".." in name or "/test" in name], [], "one folder, without its tests")
+    for path in ("", "nothing", "anser-launcher-install.sh", "package.json", "install.sh/"):
+        missing = send("GET", f"{BASE}/launcher/{path}")
+        eq((missing.status, missing.headers.get("cache-control")), (404, "no-store"), f"/launcher/{path} is no page")
+    return "four files without a sign-in, no-store, the sums right, of this version; 404 for all else there"
+
+
 STEPS = [
     ("1.1", "GET /healthz answers on both doors", t1_1),
     ("1.2", "The web page, its deep links, missing assets, no OAuth metadata", t1_2),
@@ -187,4 +217,5 @@ STEPS = [
     ("1.8", "The caller's address: Docker's on the plain door, Cloudflare's through the edge", t1_8),
     ("1.9", "No answer depends on Accept-Language: codes and facts, never the page's language", t1_9),
     ("1.10", "The installation's logo is served from its own folder", t1_10),
+    ("1.11", "The launcher's files: these four, and nothing else there", t1_11),
 ]

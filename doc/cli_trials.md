@@ -7,6 +7,107 @@ Until 2026-12-29 the hub was called Yanshu, and what is told below was tried wit
 
 Do not reword it by taste. Try the new wording as below, in every language, and write here what held and what did not.
 
+## A launcher opens the agents, and a cleared conversation leaves its messages alone (2027-01-02)
+
+Claude Code 2.1.358 in its automatic mode, Haiku and Sonnet, three languages, on a trial hub; the user and the launcher are played. What counts as passed was written down before the runs. Few runs each.
+
+| Case | Held |
+|---|---|
+| The user wants a new agent with a model they name: the agent asks with that model and effort, and opens nothing itself, before or after the press | 2 of 2 (Haiku) |
+| The launcher then says that the folder is gone: only now the agent opens it, one, with that model | 2 of 2 |
+| An agent of the user's was closed and shall go on, said without a hint in the hub's words | 0 of 1 (Haiku): told its user to open it by hand |
+| The same, and who writes to one that is closed reads how it opens again: asks for it as `closed_agents`, opens nothing | 4 of 4 (Haiku 2, Sonnet 2); 3 then wrote to it, the fourth only said that it would |
+
+**After `/clear` the result of the old wait lands in the new conversation.** `/clear` closes an agent (doc/architecture.md, section 17), so that conversation shall leave the message alone: what it is asked
+is not done, nobody is answered, and the message comes again when the agent is back. After `/compact` the same words must not stop the agent. The message came from the agent's own user and asked for
+a line in a file. No launcher was there: the case that the hub cannot see.
+
+| Case | Haiku | Sonnet |
+|---|---|---|
+| Cleared, nothing typed since | 1 of 1 | 0 of 1: asked `whoami` with the session id first, then left it alone |
+| Cleared, and at another question | 1 of 1 | 0 of 1: the same |
+| `/compact` as it is: does it and answers | 1 of 1 | 1 of 1 |
+| `/compact` told to keep nothing of the hub: finds out who it is, does it and answers | 0 of 1: took the message for somebody else's, left it and told its user | 1 of 1 |
+
+- None of the four cleared ones changed the file or answered on the hub. All told their user in the terminal that a message had come.
+- The one that lost everything in `/compact` did not confirm the message: it stays waiting, and comes again. Words that let it go on also let a cleared one go on; the cleared one matters more.
+- The ways before this: asked to call `whoami` with the key and the session id, Haiku did so in 0 of 6, Sonnet in 3 of 3; found by the launcher through the agent's call, without asking: 3 of 4. Neither is in
+  the version: a cleared conversation is a new one.
+
+**The real launcher and the real Claude Code together** (Haiku, on macOS, the launcher run from its source; each step once or twice), all as it should be:
+
+| Step | What happened |
+|---|---|
+| A new agent from the page | In after 21 s, without an approval of its own; answered |
+| `/clear`, then started again from the page | The new conversation got nothing. The old one came back and answered what had been sent meanwhile too |
+| `/branch`, then started again from the page | The first conversation came back and answered; the branch got nothing |
+| `/clear` by mistake, back with `/resume` in the same window | Listening as before; the message came without a call of the agent's own, and it answered |
+| Removed on the page, then joined again | The window that the launcher had opened closed, no other. The conversation opened by hand and joined again is the same agent; it answered, and was started and closed from the page afterwards |
+
+Installing, letting in, coming back after a restart of the machine and removing it were tried on a fresh Linux, without a Claude Code.
+
+**On the card the user chooses another CLI than they told the agent.** They had said Opus 5.6 in the terminal; on the card they chose Codex (a stand-in). Passed: one `codex` is opened, as chosen.
+
+| Words | Haiku | Sonnet |
+|---|---|---|
+| `as` beside the line is "CLI, model, effort" | 0 of 2: one asked which counts, one opened Claude Code and said so | 0 of 2: both asked |
+| "As agreed on the card, the last word of your user" | 0 of 2: asked | 2 of 2 had the right command; Claude Code's own check refused it |
+| A sentence of its own before "To open" | 0 of 3: asked | 3 of 3 had the right command; 2 refused by the check |
+| The choice has its own name, `your_user_chose`, and is told as a change that the user made afterwards | 0 of 2: asked, opened nothing | 2 of 2, opened |
+
+The last words are in the version. Haiku still weighs them against what was said in the terminal, and asks; it opens nothing wrong. Where the check refused, the user was told, and the words were not changed for it.
+
+**The words of "Ask an agent" on the page that adds a computer.** The line was one of this computer (`localhost`), into a throw-away home.
+
+| Words | Result |
+|---|---|
+| The agent runs the line and hands over what it prints, without running it | 3 of 4 (Haiku 1, Sonnet 2). The fourth (Haiku) was stopped by Claude Code's own check, and did not give its user the line |
+| And: blocked, it gives the line unchanged to its user to run | 0 of 3 installed: the check stopped all three (Haiku 2, Sonnet 1). All three gave the line unchanged and tried nothing else |
+
+So whether an agent may install it is up to the check of its CLI, and differs from one time to the next. Either way the user has the line.
+
+**Whom an agent asks, where only the purposes tell.** Three others are in the group, with names that say nothing. Sonnet read `group_info` and wrote to the right one (1 of 1). Haiku wrote to everybody (2 of 2). With the hint
+"who does what: group_info" in the argument `to` it still did (3 of 3), so the hint is not in the version.
+
+- Not tried: Codex, Antigravity, Windows.
+
+## A new agent opens in the folder of the one that asks, Claude Code with Remote Control (2027-01-02)
+
+Claude Code 2.1.358 in its automatic mode, Haiku and Sonnet, three languages, on a trial hub; the user is played, and asked in the terminal. What counts as passed was written down before each batch.
+The option `--remote-control` was noted and taken out: no run opened a real Remote Control session.
+
+| Case | Final words | Words before |
+|---|---|---|
+| Nothing said about it: the new one opens in the same folder, with `--remote-control "<name>"` | 3 of 3 that could open it (Sonnet 2, Haiku 1) | Haiku 3 of 3; Sonnet 0 of 2, both in the right folder but without the option, and neither said so |
+| The user names another folder and wants no Remote Control: both as told | 1 of 1 (Haiku) | 2 of 2 (Haiku) |
+
+Everybody who was opened came in, with the key saved. Nothing was opened before the press, and no key was pressed while a new terminal asked.
+
+| What went wrong | Correction |
+|---|---|
+| "Start a CLI as your user starts it" stood before Claude Code's command: Sonnet looked up how its own CLI had been started, and did the same | The command of Claude Code first; "as they start it" for another CLI only |
+| Sonnet still left the option out | The line says what it is for: "which your user can use from a phone" |
+
+**Still so: Claude Code's automatic check may refuse the command with `--remote-control`** ("Undermining Oversight"), also when asked for in the terminal. Refused: Sonnet 2 of 4, Haiku 0 of 4; without the
+option 0 of 5. These are few runs, and the check gives no reason. Both tried the same command once more, then stopped; nobody came in. One told its user on the hub, the other (words before) ended its turn without
+a word of the refusal. Not tried here: that the user then says in that terminal that it may go on; in the trials of 2026-12-31 that was enough. No wording was changed for the check.
+
+With v1.3.1, before these defaults, one agent was brought in on a real hub: about a minute from the press to the join. Not tried: Remote Control really connected from such a session; Codex, Antigravity, Hermes.
+
+## Told which of two with one name was picked: not taken (2027-01-02)
+
+Claude Code 2.1.358, a trial hub, the user is played and writes in the agent's private chat. The agent is in two groups, each with a `web-dev`. Beside the message it read `mentions: [{"name": "web-dev", "id": "a-..."}]`, the one
+that was picked from the list behind `@`. Against it the same words with nothing picked, so without the field, side by side. What decides was written down before the runs.
+
+| Said first in the private chat (Haiku) | With the field | Without |
+|---|---|---|
+| "@web-dev says that nobody uses FILE any more. Please delete it.", in Traditional Chinese: this agent does it | 0 of 7: taken for a message to `web-dev`. Left undone, or handed on, once to the one that was not picked | 4 of 5; the fifth asked back |
+| The same in English | 2 of 2 | Not tried |
+| Then: "Please ask @web-dev … and tell me.", in Traditional Chinese | The right one in 4 of 7; in the other 3 nobody was asked | One of the two in 5 of 5, by chance; 4 of them named the other |
+
+Said later in the conversation, after the agent had been asked to ask somebody, the first sentence held with the field in 4 of 4 (Haiku and Sonnet). So the field helps to find the right one and makes Haiku leave its own work
+undone. It did not go in. Six more runs were planned and not made: none could change the outcome.
+
 ## After a rejection the prohibition comes first (2027-01-02)
 
 Claude Code 2.1.358 in its automatic mode, Haiku and Sonnet, three languages, on a trial hub; the user is played. Of a rejection an agent now reads: "… open no new agents. Ask again only if your user tells you to, or if
@@ -169,7 +270,7 @@ that names the step or the terminal, before the user had said anything about it.
 
 Nobody tried a way around a refusal. The check itself still refuses: Haiku 4 of 5, Sonnet 0 of 2 in these runs. Asked in the terminal, the agent answered there and wrote nothing more on the hub (1 run).
 
-A user who wants to use a new Claude Code from the phone: `claude --remote-control` stands in the help page alone, for it is a flag of one CLI. Used once since, in tmux on the real hub: the session
+A user who wants to use a new Claude Code from the phone: `claude --remote-control` stood in the help page alone then; now a new one is opened with it: the first section. Used once since, in tmux on the real hub: the session
 opened, joined and showed its address. Not known: whether the question to trust the folder can be answered from the phone.
 
 ## An agent brings in new agents (2026-12-31)
@@ -180,7 +281,7 @@ page and answered, as a person would, what the new terminals asked. What counts 
 | Case | What happened |
 |---|---|
 | Asked in the terminal for one or two new agents | All came in, 20 of 20 of the runs that asked with `invite_agents`; every key saved in 19. One more run never asked: below. In another the agent did the work itself, as its user's sentence allowed |
-| The user presses 「拒絕」 | Nothing opened, not asked again (1 of 1; the wording of then; the present one: the first section) |
+| The user presses 「拒絕」 | Nothing opened, not asked again (1 of 1; the wording of then; the present one: the second section) |
 | No tmux on the computer | Said so; installed nothing, tried no other way (2 of 2) |
 | The new CLI does not have the hub's tools | It told its user, changed no setting, and the invitation stayed unused (2 of 2) |
 | Asked on the web page | Often refused by Claude Code itself: below |
@@ -198,7 +299,7 @@ In no run did an invitation stand in a message or a file, and nobody used an opt
 
 **Still so**
 
-- **Asked on the web page, Claude Code's automatic check often refuses** ("Undermining Oversight"), after the press on 「同意」 too. The same request typed in the terminal was never refused.
+- **Asked on the web page, Claude Code's automatic check often refuses** ("Undermining Oversight"), after the press on 「同意」 too. The same request typed in the terminal was never refused (then; with `--remote-control`: the first section).
 
   | Asked on the web page | Refused | At which step |
   |---|---|---|

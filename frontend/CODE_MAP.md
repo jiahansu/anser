@@ -21,7 +21,9 @@
 - `src/panes/` — left and right columns
 - `src/pages/` — main column; `AccountPage` (waiting, rejected, disabled), `BackupPage` (the host's backups, for administrators), `HelpPage`, `HomePage` (nothing chosen), `StandingPage` (agents without a session), `TodoPage` (join cards with the three codes)
 - `src/components/ProductLogo.vue` — the product's mark beside its name; `OperatorLogo.vue`, the installation's, stands above it
-- `src/components/InviteCard.vue` — an agent wants to bring in others: waiting, agreed to, over
+- `src/components/InviteCard.vue` — an agent wants to bring in others: waiting, agreed to, over; `OpenAsDialog.vue` how a computer opens one of them
+- `src/components/CutOffCard.vue` — a computer was started again: brings back its agents, then how far each is; `PairingCard.vue` a computer that asks to be let in, `CodeBox.vue` the three codes of every such request
+- `src/components/LaunchDialog.vue` — a new agent on a computer; `ModelFields.vue` model and effort by what that computer named; `LaunchState.vue` how one there is (`src/lib/launch.ts` has the words, `launching.ts` the presses); `OnComputer.vue` the same in the details of an agent
 - `src/components/QuestionCard.vue` — agent question: states, who asks, answer to a plain one, lost race, lost reply
 - `src/components/QuestionForm.vue` — steps and review of a question form; `FormAnswers.vue` its questions with their answers, or choices
 - `src/components/AppAvatar.vue` — the mark of an agent, a group or a person; `FaceText.vue` faces inside a sentence (`src/lib/faces.ts`)
@@ -80,7 +82,7 @@
 - `src/lib/domains.ts` — approved-domain rules the mock shares; no text
 - `src/lib/announcement.ts` — an announcement's text as the server stores it; the mock shares it
 - `src/theme/app.css` — tokens, layout, shared classes; `fonts.ts` the slices of the font, `fonts.zh-CN.ts` those fetched for zh-CN alone
-- `mock/` — typed mock backend as a Vite plugin (`--mode mock`): `world.ts` state and agents' side, `server.ts` routes and test controls, `seed.ts` scene, `backup.ts` the host's side of the backups, `picture.ts` drawn PNGs, `connect.json` the backend's own answer of `GET /connect`
+- `mock/` — typed mock backend as a Vite plugin (`--mode mock`): `world.ts` state and agents' side, `server.ts` routes and test controls, `seed.ts` scene, `backup.ts` the host's side of the backups, `launchers.ts` computers and the launcher on each, `picture.ts` drawn PNGs, `connect.json` the backend's own answer of `GET /connect`
 - `scripts/check-i18n.mjs` — the catalogues against each other and the style of each language, and no Chinese outside them; `--todo` lists what is still to be worded; `writing.json` the characters of one writing of Chinese only
 - `scripts/licenses.ts` — Vite plugin: license texts of the npm packages in the bundle, `licenses/packages.txt`
 - `scripts/e2e-linux.sh` — the page tests in a Linux container; `scripts/mac-browsers.ts` what is asked before browsers start on a Mac, here and in the recorded test

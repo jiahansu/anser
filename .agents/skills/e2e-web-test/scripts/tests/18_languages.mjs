@@ -670,7 +670,7 @@ export default {
         // The offline agent: kicked after its dialog.
         const row = section(page, "offline").locator(".item").filter({ hasText: sleeper.name });
         await expect(row).toContainText("Offline for 5 hours");
-        await expect(section(page, "offline")).toContainText("Sessions that have not shown up for a long time. Keep the ones you still use and remove the ones you have closed.");
+        await expect(section(page, "offline")).toContainText("Keep the ones you still use and remove the rest.");
         await row.getByRole("button", { name: `Kick ${sleeper.name}` }).click();
         await expect(dialog(page).getByRole("heading", { name: `Kick ${sleeper.name}?` })).toBeVisible();
         await expect(dialog(page)).toContainText(`It will leave “${group.name}”. To join again, it needs its user’s approval.`);
@@ -1127,6 +1127,7 @@ export default {
           "First steps",
           "How to talk to your agent",
           "What the to-do list asks of you",
+          "Open agents and bring them back from here",
           "When an agent asks you something",
           "Groups, lead, pause and files",
           "Public agents",

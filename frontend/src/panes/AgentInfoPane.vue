@@ -11,11 +11,13 @@ import IconButton from '../components/IconButton.vue'
 import JoinGroupDialog from '../components/JoinGroupDialog.vue'
 import KickDialog, { type KickTarget } from '../components/KickDialog.vue'
 import NameInPlace from '../components/NameInPlace.vue'
+import OnComputer from '../components/OnComputer.vue'
 import OnlineStatus from '../components/OnlineStatus.vue'
 import OwnName from '../components/OwnName.vue'
 import PaneHeader from '../components/PaneHeader.vue'
 import PublicBadge from '../components/PublicBadge.vue'
 import PublicDialog from '../components/PublicDialog.vue'
+import PurposeInPlace from '../components/PurposeInPlace.vue'
 import RemoveDialog, { type RemoveTarget } from '../components/RemoveDialog.vue'
 import { ApiError } from '../api/client.ts'
 import { api } from '../api/index.ts'
@@ -123,6 +125,12 @@ const settle = () => nextTick(() => heading.value?.focus())
             <div><OnlineStatus :agent="agent" class="muted" /></div>
           </div>
         </div>
+        <!-- Empty: nothing for anybody but the one who can write it. -->
+        <div v-if="joins || agent.purpose">
+          <div class="tiny muted">{{ t('agentInfo.purpose.label') }}</div>
+          <PurposeInPlace v-if="joins" :key="`p:${agent.id}`" :agent="agent" @saved="directory.agentChanged(agent)" />
+          <div v-else class="wrap">{{ agent.purpose }}</div>
+        </div>
         <div>
           <div class="tiny muted">{{ t('agentInfo.id') }}</div>
           <div class="value"><strong class="wrap">{{ agent.id }}</strong><CopyButton small :text="agent.id" :what="t('agentInfo.copyWhat')" /></div>
@@ -148,6 +156,7 @@ const settle = () => nextTick(() => heading.value?.focus())
           </div>
           <button v-if="canPublish(agent, session.me)" type="button" class="btn" @click="switching = true">{{ agent.public ? t('agentInfo.public.off.action') : t('agentInfo.public.on.action') }}</button>
         </div>
+        <OnComputer v-if="mine" :key="`c:${agent.id}`" :aid="agent.id" />
         <!-- Another agent: closed again. -->
         <AgentConnection :key="agent.id" :agent="agent" />
       </div>

@@ -1,4 +1,4 @@
-"""Who is calling, read from one MCP request (section 2). Nothing of `_meta` is kept: it carries local paths."""
+"""Who is calling, read from one MCP request (section 2). Of `_meta` nothing is kept but the ids: it carries local paths."""
 
 from typing import Any
 

@@ -14,7 +14,7 @@ test('the operation log in English: the filter by heading, a sentence per row, p
   await expect(rows).toHaveCount(79)
 
   const action = main(page).getByLabel(/^Action/)
-  expect(await action.locator('optgroup').evaluateAll((groups) => groups.map((group) => (group as HTMLOptGroupElement).label))).toEqual(['Membership', 'Groups', 'Questions', 'Files', 'Accounts', 'Always-on agents', 'Backup'])
+  expect(await action.locator('optgroup').evaluateAll((groups) => groups.map((group) => (group as HTMLOptGroupElement).label))).toEqual(['Membership', 'Groups', 'Questions', 'Files', 'Accounts', 'Always-on agents', 'Computers', 'Backup'])
   await expect(action.locator('optgroup[label=Files] option')).toHaveText(['File shared', 'File downloaded', 'File expired', 'File deleted'])
   // No action is offered by its code.
   expect((await action.locator('option').allTextContents()).filter((label) => /_|[\u3400-\u9FFF]/.test(label))).toEqual([])

@@ -1,11 +1,13 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
+import { ApiError } from '../api/client.ts'
 import { LiveConnection } from '../api/events.ts'
 import type { Hint } from '../api/types.ts'
 import { endMissed, endPicture } from '../lib/faces.ts'
 import { outdated } from '../lib/release.ts'
 import { useChats } from './chats.ts'
 import { useDirectory } from './directory.ts'
+import { useLaunchers } from './launchers.ts'
 import { useSession } from './session.ts'
 import { useThreads, type ThreadKey } from './threads.ts'
 
@@ -40,6 +42,7 @@ export const useLive = defineStore('live', () => {
   const chats = useChats()
   const threads = useThreads()
   const directory = useDirectory()
+  const launchers = useLaunchers()
 
   function refreshThreads(match: (key: ThreadKey) => boolean): void {
     for (const [key, state] of threads.threads) if ((state.loaded || threads.starting.has(key)) && match(key)) quiet(threads.refresh(key))
@@ -53,13 +56,23 @@ export const useLive = defineStore('live', () => {
     directory.reloadAgents(id).forEach(quiet)
   }
 
+  /** Not seen by this user, and the hub says what they wear all the same: to an administrator. Not asked for again at every hint. */
+  const worn = new Set<string>()
+  watch(
+    () => [session.me?.id, session.me?.is_admin],
+    () => worn.clear(),
+  )
   /** Of an agent that this user does not see any more, what it wears goes from its messages too: only the hub knows, for it is in
       no list then. */
   async function refreshLooks(gid?: string, aid?: string): Promise<void> {
+    if (aid) worn.delete(aid)
     await Promise.allSettled([...directory.reloadGroups(gid), ...directory.reloadAgents(aid)])
     for (const id of threads.dressed()) {
-      if (!directory.agent(id)) await directory.loadAgent(id).catch(() => {})
-      if (!directory.agent(id)) await threads.refreshLook(id)
+      if (directory.agent(id) || worn.has(id)) continue
+      const reason: unknown = await directory.loadAgent(id).catch((error: unknown) => error)
+      if (directory.agent(id)) continue
+      await threads.refreshLook(id)
+      if (reason instanceof ApiError && reason.status === 404 && threads.dressed().has(id)) worn.add(id)
     }
   }
 
@@ -100,9 +113,13 @@ export const useLive = defineStore('live', () => {
         quiet(chats.load())
         quiet(chats.loadTodo())
         quiet(refreshLooks(hint.group_id, hint.agent_id ?? hint.id))
+        if (launchers.knows(hint.agent_id ?? hint.id)) quiet(launchers.load())
         break
       case 'join':
         quiet(chats.loadTodo())
+        break
+      case 'launcher':
+        if (launchers.all) quiet(launchers.load())
         break
       case 'todo':
         accountHints.value++
@@ -143,6 +160,7 @@ export const useLive = defineStore('live', () => {
     refreshPeople()
     // The "public" mark of an agent that is only referred to comes from this list.
     if (!directory.agents) quiet(directory.loadAgents())
+    if (launchers.all) quiet(launchers.load())
   }
 
   let opened = false

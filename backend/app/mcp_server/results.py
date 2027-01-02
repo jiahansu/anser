@@ -27,6 +27,7 @@ from app.services.origin import Origin
 type Body = dict[str, Any]
 
 LIMIT = 9 * 1024
+_PURPOSE_SHORT = 50
 _LINKS = re.compile(r"\n *For further information visit \S+")
 # Kept free for `unread` and the note about what was left out; and what `unread` alone may take.
 _RESERVE = 60
@@ -262,15 +263,31 @@ def pause(view: GroupView) -> Body | None:
 
 
 def with_members(body: Body, views: Sequence[MemberView], reader: Caller) -> Body:
-    """The computers' names go before a member does: nobody could write to one that is left out."""
+    """What the members are for is cut short, then goes, then the computers' names, before a member does: nobody could write to
+    one that is left out."""
 
-    def told(*, hosts: bool) -> Body:
+    def told(*, purpose: int | None = None, hosts: bool = True) -> Body:
         extra = [
-            _some(host_name=whereabouts.computer(m.agent) if hosts else None, is_you=m.agent.id == reader.agent_id) for m in views
+            _some(
+                purpose=_cut(m.agent.purpose, purpose),
+                host_name=whereabouts.computer(m.agent) if hosts else None,
+                is_you=m.agent.id == reader.agent_id,
+            )
+            for m in views
         ]
-        return body | {"members": [m.as_dict() | more for m, more in zip(views, extra, strict=True)]}
+        lost = _some(
+            purposes_left_out=purpose == 0 and any(m.agent.purpose for m in views),
+            host_names_left_out=not hosts and any(whereabouts.computer(m.agent) for m in views),
+        )
+        return body | {"members": [m.as_dict() | more for m, more in zip(views, extra, strict=True)]} | lost
 
-    whole = told(hosts=True)
-    if fits(whole):
-        return whole
-    return shorten(told(hosts=False) | _some(host_names_left_out=any(whereabouts.computer(m.agent) for m in views)), "members")
+    for whole in (told(), told(purpose=_PURPOSE_SHORT), told(purpose=0)):
+        if fits(whole):
+            return whole
+    return shorten(told(purpose=0, hosts=False), "members")
+
+
+def _cut(value: str | None, length: int | None) -> str | None:
+    if value is None or length is None or len(value) <= length:
+        return value
+    return f"{value[: length - 1]}…" if length else None

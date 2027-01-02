@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { test as base, expect, type APIRequestContext, type BrowserContext, type Locator, type Page } from '@playwright/test'
+import { test as base, expect, type APIRequestContext, type BrowserContext, type Locator, type Page, type Request } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { createI18n } from 'vue-i18n'
@@ -177,7 +177,15 @@ export const test = base.extend<Fixtures>({
     page.on('pageerror', (error) => {
       // WebKit reports it when an observer changes a size it watches; the rest is delivered with the next frame.
       if (browserName === 'webkit' && error.message === 'ResizeObserver loop completed with undelivered notifications.') return
+      // And when a page is left while Ionic still fetches its helpers. A script that is really missing is told below.
+      if (browserName === 'webkit' && error.message.endsWith('Importing a module script failed.')) return
       problems.push(String(error.stack ?? error))
+    })
+    const script = (request: Request) => new URL(request.url()).pathname.startsWith('/assets/') && request.url().endsWith('.js')
+    page.on('response', (response) => void (script(response.request()) && !response.ok() && response.status() !== 304 && problems.push(`script: ${response.status()} ${response.url()}`)))
+    page.on('requestfailed', (request) => {
+      const why = request.failure()?.errorText ?? ''
+      if (script(request) && !/cancelled|ERR_ABORTED/.test(why)) problems.push(`script: ${why} ${request.url()}`)
     })
     page.on('console', (message) => {
       // Failed requests are part of some tests; WebKit does not know a word of the viewport that it can do without;
@@ -200,6 +208,15 @@ export const test = base.extend<Fixtures>({
   },
 })
 export { expect }
+
+/** What the page copies can be read back. WebKit knows no such permission: a stand-in there. */
+export async function openClipboard(context: BrowserContext, browserName: string): Promise<void> {
+  if (browserName !== 'webkit') return context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await context.addInitScript(() => {
+    let kept = ''
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text: string) => void (kept = text), readText: async () => kept } })
+  })
+}
 
 export const list = (page: Page) => page.locator('.pane.list')
 export const main = (page: Page) => page.locator('main')

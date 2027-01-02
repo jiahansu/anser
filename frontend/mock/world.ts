@@ -9,9 +9,11 @@ import { announcementText } from '../src/lib/announcement.ts'
 import { ruleDomain } from '../src/lib/domains.ts'
 import { isFixed, lettered, missing } from '../src/lib/forms.ts'
 import { said } from '../src/lib/mentions.ts'
+import { isLong, MAX_PURPOSE } from '../src/lib/purpose.ts'
 import { sought } from '../src/lib/sought.ts'
 import { isLater, VERSIONS } from '../src/lib/versions.ts'
 import { backupOut, backupWarnings, generation, installed, period, refusedField, run, type Backup } from './backup.ts'
+import { Launchers } from './launchers.ts'
 import { HILLS, person as painted, png, QUARTERS } from './picture.ts'
 import type {
   AdminWarning,
@@ -37,6 +39,7 @@ import type {
   HelpOut,
   Hint,
   HintType,
+  InviteChange,
   InviteOut,
   LineOut,
   JoinOut,
@@ -133,6 +136,7 @@ interface Agent {
   /** Its alias once it has one; then `ownName` is what it calls itself. */
   name: string
   ownName: string | null
+  purpose: string | null
   brand: Brand
   icon: string | null
   color: string
@@ -203,6 +207,8 @@ interface Invite {
   lines: string[]
   /** Who came, by the name that was asked for. */
   came: Map<string, string>
+  /** What a launcher opens: by the name of a new one, by the id of one that was closed. */
+  launched: { computer: string; fresh: Map<string, string>; closed: Map<string, string> } | null
   status: InviteOut['status']
   requested_at: string
   expires_at: string
@@ -421,6 +427,7 @@ function playable(bytes: Buffer): Playable | null {
 const SEEN: Record<Presence, number> = { listening: 0, idle: 5, offline: 45 }
 
 export class World {
+  readonly launchers = new Launchers(this)
   users: UserOut[] = []
   sessions = new Map<string, string>()
   groups: Group[] = []
@@ -584,6 +591,7 @@ export class World {
       id: agent.id,
       name: agent.name,
       own_name: agent.ownName,
+      purpose: agent.purpose,
       brand: agent.brand,
       look: this.#look(agent),
       kind: agent.kind,
@@ -601,7 +609,7 @@ export class World {
       of it. */
   #partner(agent: Agent, me: string): AgentOut {
     const out = this.agentOut(agent, me)
-    return this.seesAgent(agent, me) ? out : { ...out, look: null, own_name: null, client_version: null, presence: 'offline', last_seen_at: null, groups: [], ended: true, removed: false }
+    return this.seesAgent(agent, me) ? out : { ...out, look: null, own_name: null, purpose: null, client_version: null, presence: 'offline', last_seen_at: null, groups: [], ended: true, removed: false }
   }
   /** `GET /agents/{aid}`: its computer's name for everybody, the rest only for its own user and admins. */
   agentDetail(agent: Agent, me: string): AgentDetail {
@@ -886,7 +894,9 @@ export class World {
     host_name: this.agent(invite.agent).host,
     group: this.groupRef(invite.group),
     reason: invite.reason,
-    invited: invite.names.map((name, i) => ({ id: invite.lines[i]!, name, running: invite.running.includes(name), agent_id: invite.came.get(name) ?? null })),
+    invited: invite.names.map((name, i) => ({ id: invite.lines[i]!, name, running: invite.running.includes(name), agent_id: invite.came.get(name) ?? null, run: invite.launched?.fresh.has(name) ? this.launchers.invited(invite.launched.fresh.get(name)!) : null })),
+    closed: [...(invite.launched?.closed ?? [])].map(([aid, run]) => ({ agent: this.agentRef(aid), run: this.launchers.invited(run) })),
+    computer: invite.launched?.computer ?? null,
     status: invite.status,
     requested_at: invite.requested_at,
     expires_at: invite.expires_at,
@@ -902,17 +912,20 @@ export class World {
     if (!invite) throw new Refusal(404, 'JOIN_NOT_FOUND', 'There is no such request for you.')
     return this.#inviteOut(invite)
   }
-  decideInvite(me: string, id: string, what: string): void {
+  decideInvite(me: string, id: string, what: string, changes: InviteChange[] = []): void {
     const { status } = this.inviteFor(me, id)
     const invite = this.invites.find((item) => item.id === id)!
     if (status !== (what === 'withdraw' ? 'approved' : 'pending')) throw new Refusal(409, 'JOIN_CLOSED', `This request is already ${status}.`, { status })
     if (what !== 'approve') return this.#endInvite(invite, what === 'reject' ? 'rejected' : 'withdrawn', this.byUser(me))
     Object.assign(invite, { status: 'approved', expires_at: new Date(Date.now() + 15 * MINUTE).toISOString() })
     this.#inviteDone(invite, 'invites_approved', this.byUser(me), { by: this.user(me).display_name })
+    for (const [name, run] of invite.launched?.fresh ?? []) this.launchers.agreed(run, changes.find(({ invite_id }) => invite_id === invite.lines[invite.names.indexOf(name)]))
+    for (const run of invite.launched?.closed.values() ?? []) this.launchers.agreed(run)
   }
   #endInvite(invite: Invite, status: 'rejected' | 'expired' | 'withdrawn', actor: Sender = World.SYSTEM): void {
     const reason = status === 'withdrawn' ? 'withdrawn' : invite.status === 'pending' ? 'undecided' : 'late'
     invite.status = status
+    for (const runs of [invite.launched?.fresh, invite.launched?.closed]) for (const run of runs?.values() ?? []) this.launchers.notAgreed(run)
     this.#inviteDone(invite, status === 'rejected' ? 'invites_rejected' : 'invites_ended', actor, status === 'rejected' ? {} : { reason })
   }
   /** In the log, and in the chat of the agent that asked. */
@@ -1070,7 +1083,7 @@ export class World {
       joins: this.joins.filter((join) => join.user === me && (!join.group || this.sees(this.group(join.group), me))).map(this.joinOut),
       invites: this.invites.filter((invite) => invite.user === me && this.#open(invite)).map(this.#inviteOut),
       questions: this.questions.filter((question) => question.status === 'open' && this.#askedMe(question, me)).map((question) => this.questionOut(question, me)),
-      offline_agents: offline.filter((agent) => agent.kind === 'session' && agent.owner === me).map((agent) => ({ ...this.agentOut(agent, me), session_linked: agent.linked })),
+      offline_agents: offline.filter((agent) => agent.kind === 'session' && agent.owner === me && !this.launchers.holds(me, agent.id)).map((agent) => ({ ...this.agentOut(agent, me), session_linked: agent.linked })),
       others_offline_count: offline.filter((agent) => agent.owner !== me).length,
       lead_offline_groups: groups(({ out }) => out.lead_offline),
       leaderless_groups: groups(({ group }) => group.leadLost),
@@ -1078,6 +1091,8 @@ export class World {
       unattended_groups: [],
       users: admin ? this.users.filter((user) => user.status === 'pending').map(this.userOut) : null,
       warnings: admin ? [...backupWarnings(this.backup), ...this.warnings] : null,
+      launchers: this.launchers.pairingsOf(me),
+      cut_off: this.launchers.cutOff(me),
     }
   }
 
@@ -1357,7 +1372,7 @@ export class World {
   /** Its own user alone; no message, and agents never see it. */
   #dressable(me: string, aid: string): Agent {
     const agent = this.agentFor(me, aid)
-    if (agent.owner !== me) throw new Refusal(403, 'FORBIDDEN', "Only the agent's own user can change what it looks like.")
+    if (agent.owner !== me) throw new Refusal(403, 'FORBIDDEN', "Only the agent's own user can change this.")
     if (agent.removed) throw new Refusal(409, 'AGENT_REMOVED', 'This agent was removed.')
     return agent
   }
@@ -1368,6 +1383,15 @@ export class World {
     if (wanted.icon === agent.icon && wanted.color === agent.color && wanted.picture === agent.picture) return
     Object.assign(agent, wanted)
     this.op(this.byUser(me), 'agent_icon_changed', { agent: aid })
+    this.#agentHint(aid)
+  }
+  setPurpose(me: string, aid: string, asked: string | null): void {
+    const purpose = (asked ?? '').trim().replace(/\s+/gu, ' ') || null
+    if (purpose && isLong(purpose)) throw new Refusal(422, 'INVALID_INPUT', 'The purpose is too long.', { field: 'purpose', limit: MAX_PURPOSE })
+    const agent = this.#dressable(me, aid)
+    if (agent.purpose === purpose) return
+    agent.purpose = purpose
+    this.op(this.byUser(me), 'agent_purpose_changed', { agent: aid })
     this.#agentHint(aid)
   }
   setAgentPicture(me: string, aid: string, image: Buffer): void {
@@ -1598,7 +1622,7 @@ export class World {
     this.#agentHint(agent.id)
     return { ...this.standingOut(agent, me, true), agent_key: newKey(agent) }
   }
-  #newAgent = (name: string, brand: Brand, owner: string): Agent => ({ id: `a-${pick(8)}`, name, ownName: null, brand, icon: null, color: 'slate', picture: null, version: null, kind: 'session', public: false, owner, approved: false, addedBy: null, disabled: false, presence: 'listening', seen: ago(0), acks: true, removed: false, session: null, linked: false, host: null, lastSource: null, lastSourceAt: null, allowedSources: [] })
+  #newAgent = (name: string, brand: Brand, owner: string): Agent => ({ id: `a-${pick(8)}`, name, ownName: null, purpose: null, brand, icon: null, color: 'slate', picture: null, version: null, kind: 'session', public: false, owner, approved: false, addedBy: null, disabled: false, presence: 'listening', seen: ago(0), acks: true, removed: false, session: null, linked: false, host: null, lastSource: null, lastSourceAt: null, allowedSources: [] })
   #standingName(asked: string, but?: Agent): string {
     const name = this.#checkName(asked, 'agent')
     if (this.#reserved(name, but)) throw new Refusal(409, 'NAME_TAKEN', 'Another agent without a session has this name.', { field: 'name' })
@@ -2456,28 +2480,39 @@ export class World {
     Object.assign(agent, { removed: false, presence: 'listening', seen: new Date().toISOString(), linked: true })
     this.op(this.byUser(me), 'agent_returned', { agent: agent.id })
   }
-  /** An agent asks its user whether it may bring in others: sessions that are open already first, then new ones. */
-  askToInvite(name: string, group: string, opened: string[], reason: string, running: string[] = []): string {
+  /** An agent asks its user whether it may bring in others: sessions that are open already first, then new ones. `as`: model and effort of
+      a new one, as its user said them; `closed`: those to be opened again. Both are for a launcher on its computer. */
+  askToInvite(name: string, group: string, opened: string[], reason: string, running: string[] = [], { as = {}, closed = [] }: { as?: Record<string, string>; closed?: string[] } = {}): string {
     const names = [...running, ...opened]
     const agent = this.named(name)
-    const invite: Invite = { id: uuid(), agent: agent.id, group: this.groupNamed(group).id, user: agent.owner, reason, names, running, lines: names.map(() => uuid()), came: new Map(), status: 'pending', requested_at: ago(1), expires_at: new Date(Date.now() + 29 * MINUTE).toISOString() }
+    const invite: Invite = { id: uuid(), agent: agent.id, group: this.groupNamed(group).id, user: agent.owner, reason, names, running, lines: names.map(() => uuid()), came: new Map(), launched: this.launchers.propose(agent.id, this.groupNamed(group).id, opened, as, closed), status: 'pending', requested_at: ago(1), expires_at: new Date(Date.now() + 29 * MINUTE).toISOString() }
     this.invites.push(invite)
     this.op(this.byAgent(agent.id), 'invites_requested', { agent: agent.id, group: invite.group }, { names: names.join(', ') })
     this.hint('todo', {}, [invite.user])
     return invite.id
   }
   /** One of them joins with its invitation. */
-  comeInvited(name: string, brand: Brand = 'claude-code'): void {
+  comeInvited(name: string, brand: Brand = 'claude-code'): string {
     const invite = this.invites.find((item) => item.status === 'approved' && item.names.includes(name) && !item.came.has(name))!
     const agent = this.addAgent(name, brand, this.user(invite.user).email)
     agent.approved = true
     this.members.push({ group: invite.group, agent: agent.id, by: invite.user, joined_at: new Date().toISOString() })
     invite.came.set(name, agent.id)
-    if (invite.came.size === invite.names.length) invite.status = 'done'
+    this.settleInvites()
     this.op(this.byAgent(invite.agent), 'member_invited', { agent: agent.id, group: invite.group })
     this.system(invite.group, 'joined', { agent: agent.name, by: this.user(invite.user).display_name, inviter: this.agent(invite.agent).name })
     this.#agentHint(agent.id)
     this.#groupHint(invite.group)
+    return agent.id
+  }
+  /** Done once all have come and every closed one waits again. */
+  settleInvites(): void {
+    for (const invite of this.invites) {
+      if (invite.status !== 'approved' || invite.came.size < invite.names.length) continue
+      if ([...(invite.launched?.closed.keys() ?? [])].some((aid) => this.agent(aid).presence !== 'listening')) continue
+      invite.status = 'done'
+      this.hint('todo', {}, [invite.user])
+    }
   }
   /** What the sweeper does when the time is over, and what a sign-out or a new connect code does. */
   stopInvites(name: string, status: 'expired' | 'withdrawn'): void {
@@ -2530,6 +2565,10 @@ export class World {
   seenFrom(name: string, source: string): void {
     Object.assign(this.named(name), { lastSource: source, lastSourceAt: new Date().toISOString() })
     this.#agentHint(this.named(name).id)
+  }
+  /** A call of `Launchers`, from a test. */
+  launcher(method: string, ...args: unknown[]): unknown {
+    return (this.launchers[method as keyof Launchers] as (...args: unknown[]) => unknown).apply(this.launchers, args)
   }
   /** Where an agent runs, as the hub learned it. No hint tells of it. */
   runsAt(name: string, facts: Partial<Pick<Agent, 'session' | 'linked' | 'host' | 'lastSource'>>): void {

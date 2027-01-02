@@ -20,7 +20,7 @@ from fastapi import FastAPI, Response
 from sqlalchemy import text
 from starlette.types import ASGIApp
 
-from app import file_routes, pictures, storage
+from app import file_routes, launcher_routes, pictures, storage
 from app.db import Database
 from app.events import EventHub
 from app.runtime import Runtime
@@ -95,6 +95,8 @@ def create_app() -> FastAPI:
         return {"status": "ok"}
 
     app.include_router(file_routes.build(runtime), prefix="/files")
+    # Before `/api`, which answers every other address below it.
+    app.include_router(launcher_routes.build(runtime), prefix="/api")
     if api:
         app.include_router(api.build(runtime), prefix="/api")
     if mcp:

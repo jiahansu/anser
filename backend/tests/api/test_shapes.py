@@ -249,6 +249,9 @@ ELSEWHERE = {
     ("GET", f"/pictures/{'0' * 32}"),
     ("GET", "/events"),
     ("GET", "/agent/wake"),
+    # A launcher calls these (tests/api/test_launchers.py).
+    *((method, "/agent/launcher/pair") for method in ("POST", "GET", "DELETE")),
+    *(("POST", f"/agent/launcher/{call}") for call in ("report", "poll")),
     # Opened as a link, so that the browser saves it: `fileUrl` of index.ts (tests/api/test_files.py).
     ("GET", "/files/f-22222222"),
     # Loaded as an image, from the address in `GroupOut.picture` (tests/api/test_pictures.py).
@@ -267,8 +270,9 @@ IDS = {
     "qid": "q-22222222",
     "fid": "f-22222222",
     "name": "0" * 32,
+    "run_id": "r-22222222",
     "decision": "approve",
-    **dict.fromkeys(("user_id", "join_id", "domain_id", "uid", "invitation_id", "invite_id", "line_id"), UUID),
+    **dict.fromkeys(("user_id", "join_id", "domain_id", "uid", "invitation_id", "invite_id", "line_id", "launcher_id"), UUID),
 }
 
 

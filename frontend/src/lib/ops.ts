@@ -4,6 +4,7 @@ import type { OpOut } from '../api/types.ts'
 import { t, tCode, type MessageKey } from '../i18n/index.ts'
 import { targetName, whenText } from './backup.ts'
 import { faced, type Face } from './faces.ts'
+import { errorOf } from './launch.ts'
 import { wayName, wayOf } from './ways.ts'
 
 /** A heading of the filter with its actions. Worded when read, so that a list drawn from it follows the language. */
@@ -20,7 +21,7 @@ const heading = (label: () => string, actions: readonly string[]) => ({
 export const ACTION_GROUPS: { label: string; actions: Record<string, string> }[] = [
   heading(
     () => t('ops.group.joins'),
-    ['join_requested', 'join_approved', 'join_rejected', 'join_expired', 'join_withdrawn', 'invites_requested', 'invites_approved', 'invites_rejected', 'invites_expired', 'invites_withdrawn', 'member_invited', 'recognised', 'member_left', 'member_lapsed', 'member_kicked', 'agent_removed', 'agent_returned', 'alias_set', 'alias_removed', 'agent_icon_changed', 'agent_picture_set', 'member_added', 'member_removed', 'made_public', 'made_private'],
+    ['join_requested', 'join_approved', 'join_rejected', 'join_expired', 'join_withdrawn', 'invites_requested', 'invites_approved', 'invites_rejected', 'invites_expired', 'invites_withdrawn', 'member_invited', 'recognised', 'member_left', 'member_lapsed', 'member_kicked', 'agent_removed', 'agent_returned', 'alias_set', 'alias_removed', 'agent_icon_changed', 'agent_picture_set', 'agent_purpose_changed', 'member_added', 'member_removed', 'made_public', 'made_private'],
   ),
   heading(
     () => t('ops.group.groups'),
@@ -33,6 +34,7 @@ export const ACTION_GROUPS: { label: string; actions: Record<string, string> }[]
     ['signed_in', 'identity_added', 'connect_code_replaced', 'user_requested', 'user_added', 'user_withdrawn', 'user_approved', 'user_rejected', 'user_disabled', 'user_enabled', 'admin_granted', 'admin_revoked', 'domain_added', 'domain_removed'],
   ),
   heading(() => t('common.page.standing'), ['standing_created', 'standing_renamed', 'standing_disabled', 'standing_enabled', 'standing_taken_over', 'standing_sources', 'key_rotated']),
+  heading(() => t('computer.tab'), ['launcher_paired', 'launcher_revoked', 'launch_asked', 'launch_opened', 'launch_failed', 'launch_closed']),
   heading(() => t('common.page.backup'), ['backup_on', 'backup_off', 'backup_changed', 'backup_asked']),
 ]
 
@@ -68,6 +70,8 @@ export function describeOp(op: OpOut, faces?: Face[]): string {
   const text = (key: string) => (typeof op.detail[key] === 'string' ? (op.detail[key] as string) : '')
   const who = op.actor.type === 'system' ? t('common.label.system') : op.actor.name
   const agent = op.agent?.name || text('name') || t('ops.unnamed.agent')
+  /** Those of a request. None: each of them is out of the group by now. */
+  const names = text('names') || t('ops.unnamed.agent')
   /** The name of a group or a file stands in quotes in every sentence: what somebody chose cannot pass for the hub's own words. */
   const group = op.group?.name || text('group_name') || text('name') || t('ops.unnamed.group')
   const person = op.user && faced(op.user.name, op.user.id === op.actor.id ? null : op.user, faces)
@@ -89,15 +93,15 @@ export function describeOp(op: OpOut, faces?: Face[]): string {
       if (text('reason') === 'out') return t('ops.text.join_rejected.out', { agent, group })
       return request(text('reason') === 'wrong_code' ? 'join_wrong_code' : 'join_rejected')
     case 'invites_requested':
-      return t('ops.text.invites_requested', { agent, group, names: text('names') })
+      return t('ops.text.invites_requested', { agent, group, names })
     case 'invites_approved':
-      return t('ops.text.invites_approved', { who, agent, group, names: text('names') })
+      return t('ops.text.invites_approved', { who, agent, group, names })
     case 'invites_rejected':
-      return t('ops.text.invites_rejected', { who, agent, group, names: text('names') })
+      return t('ops.text.invites_rejected', { who, agent, group, names })
     case 'invites_expired':
-      return t('ops.text.invites_expired', { agent, group, names: text('names') })
+      return t('ops.text.invites_expired', { agent, group, names })
     case 'invites_withdrawn':
-      return op.actor.type === 'system' ? t('ops.text.invites_withdrawn.other', { agent, group, names: text('names') }) : t('ops.text.invites_withdrawn.user', { who, group, names: text('names') })
+      return op.actor.type === 'system' ? t('ops.text.invites_withdrawn.other', { agent, group, names }) : t('ops.text.invites_withdrawn.user', { who, group, names })
     case 'member_invited':
       return t('ops.text.member_invited', { who, agent, group })
     // Who shared the file stands in `agent` or, for a person, in `user`; whoever did something with it is the actor.
@@ -127,6 +131,8 @@ export function describeOp(op: OpOut, faces?: Face[]): string {
       return t('ops.text.agent_icon_changed', { who, agent })
     case 'agent_picture_set':
       return t('ops.text.agent_picture_set', { who, agent })
+    case 'agent_purpose_changed':
+      return t('ops.text.agent_purpose_changed', { who, agent })
     case 'standing_taken_over':
       return t('ops.text.standing_taken_over', { who, agent })
     case 'standing_sources':
@@ -236,6 +242,18 @@ export function describeOp(op: OpOut, faces?: Face[]): string {
       return t('ops.text.standing_disabled', { who, agent })
     case 'standing_enabled':
       return t('ops.text.standing_enabled', { who, agent })
+    case 'launcher_paired':
+      return t('ops.text.launcher_paired', { who, computer: text('name') })
+    case 'launcher_revoked':
+      return text('reason') === 'uninstalled' ? t('ops.text.launcher_revoked.uninstalled', { computer: text('name') }) : t('ops.text.launcher_revoked.user', { who, computer: text('name') })
+    case 'launch_asked':
+      return t('ops.text.launch_asked', { who, agent, computer: text('computer') })
+    case 'launch_opened':
+      return t('ops.text.launch_opened', { agent, computer: text('computer') })
+    case 'launch_failed':
+      return t('ops.text.launch_failed', { agent, computer: text('computer'), why: errorOf(text('error')) })
+    case 'launch_closed':
+      return t('ops.text.launch_closed', { agent, computer: text('computer') })
     case 'backup_on':
       return t('ops.text.backup_on', { who })
     case 'backup_off':

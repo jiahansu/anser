@@ -2,6 +2,7 @@
 
 - `backend/` (map) — the hub: web API, MCP endpoint, file links; PostgreSQL is its only state
 - `frontend/` (map) — the web page; also the image of nginx in front of the backend (`nginx.conf`)
+- `launcher/` (map) — the program on a user's computer that opens their agents there; has a version of its own
 - `deploy/` (map) — packaging and the host: `remote.sh`, runbooks, their tests
 - `docker-compose.yml` — the stack that ships; `deploy/compose.local.yml` adds the port for a local run
 - `.env.example` — every setting a deployment sets; held against `backend/app/settings.py` by `deploy/tests/run.sh`

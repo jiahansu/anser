@@ -35,6 +35,7 @@ from app.services import (
     history,
     identity,
     inbox,
+    invite_runs,
     invites,
     joins,
     key_file,
@@ -49,6 +50,7 @@ from app.services import (
 from app.services import questions as question_service
 from app.services.identity import Caller, Credentials
 from app.services.inbox import Batch
+from app.services.invite_facts import InviteView
 from app.services.joins import JoinResult
 from app.services.messages import Sent
 from app.services.recognition import SavedKey
@@ -92,6 +94,8 @@ def _optional(description: str, **more: Any) -> Any:
 
 
 _TEXT = {"type": "string"}
+# One of `new_sessions`; a name alone is taken, too.
+_NEW_ONE = {"type": "object", "properties": {"name": _TEXT, "as": _TEXT}, "required": ["name"]}
 # One entry of `questions`; `forms.take` understands more than this.
 _ENTRY = {
     "type": "object",
@@ -296,6 +300,8 @@ class Tools:
                 body["next"] = texts.WHOAMI_STANDING if caller.standing else texts.WHOAMI
                 if saving:
                     body["next"] = texts.WHOAMI_SAVE + body["next"]
+                if creds.brand == "claude-code" and not creds.session_id:
+                    body["next"] = texts.WHOAMI_SESSION + body["next"]
                 return results.success(results.shorten(body, "groups"), await _unread(session, caller))
 
         return await guarded(run())
@@ -325,6 +331,8 @@ class Tools:
                 body["people"] = [
                     results.person(one.user, owner=one.is_owner) for one in await group_people.of_group(session, view.group)
                 ]
+            if closed := await _closed(session, caller, [one.agent for one in found]):
+                body["note"] = closed
             return results.with_members(body, found, caller)
 
         return await self._act(credentials(ctx.request_context, agent_key), last_seen, work)
@@ -366,23 +374,25 @@ class Tools:
         group: GroupRef,
         reason: Annotated[str, _about("invite_reason")],
         running_sessions: Annotated[Any, _about("invite_running", type="array", items=_TEXT)] = None,
-        new_sessions: Annotated[Any, _about("invite_new", type="array", items=_TEXT)] = None,
+        new_sessions: Annotated[Any, _about("invite_new", type="array", items=_NEW_ONE)] = None,
+        closed_agents: Annotated[Any, _about("invite_closed", type="array", items=_TEXT)] = None,
         agent_key: AgentKey = None,
         last_seen: LastSeen = None,
     ) -> CallToolResult:
         """The invitations themselves come with the message that its user agreed (`invite_facts.lines`), never here."""
 
         async def work(session: AsyncSession, caller: Caller) -> Body:
-            view = await invites.ask(session, caller.agent_id, group, new_sessions, reason, running=running_sessions)
-            called = [one.invite.name for one in view.invited]
+            view = await invites.ask(
+                session, caller.agent_id, group, new_sessions, reason, running=running_sessions, closed=closed_agents
+            )
+            called = view.called()
             running = [one.invite.name for one in view.invited if one.invite.running]
+            new = [one.invite.name for one in view.invited if not one.invite.running]
             until = view.request.expires_at
             body: Body = {"status": view.status, "requested": called, "expires_at": until}
             if view.status == InviteStatus.APPROVED:
-                missing = [one.invite for one in view.invited if not one.agent_id]
-                open_ones, others = ([one.name for one in missing if one.running is state] for state in (True, False))
-                return body | {"next": texts.invites_agreed(open_ones, others, f"{until:%H:%M}")}
-            return body | {"next": texts.invites_next(running, called[len(running) :], self.settings.public_url)}
+                return body | {"next": agreed_already(view)}
+            return body | {"next": texts.invites_next(running, new, [one.name for one in view.closed], self.settings.public_url)}
 
         return await self._act(credentials(ctx.request_context, agent_key), last_seen, work)
 
@@ -880,6 +890,13 @@ async def guarded[T](work: Coroutine[Any, Any, T]) -> T | CallToolResult:
         return results.failure("INTERNAL", texts.FAILED)
 
 
+def agreed_already(view: InviteView) -> str:
+    own = [one.invite for one in view.invited if not one.agent_id and not one.opened]
+    running = [one.name for one in own if one.running]
+    until = f"{view.request.expires_at:%H:%M}"
+    return texts.invites_agreed(running, len(running) < len(own), view.called(missing=True), until)
+
+
 def _no_session_id(creds: Credentials) -> CallToolResult | None:
     """Claude Code's id is typed by its model. A command or a made-up word in its place would make every conversation with
     the same mistake one and the same."""
@@ -940,6 +957,12 @@ async def _announcement(session: AsyncSession, caller: Caller, group_id: UUID) -
     return found.for_agent(standing=caller.standing) if found else None
 
 
+async def _closed(session: AsyncSession, caller: Caller, among: Sequence[Agent]) -> str | None:
+    """Of these, its user's that a launcher can open again beside it, and how to ask for that."""
+    found = await invite_runs.closed_beside(session, await session.get_one(Agent, caller.agent_id), among)
+    return texts.closed_here([one.public_id for one in found[:_MAX_NAMES]]) if found else None
+
+
 async def _sent(session: AsyncSession, caller: Caller, sent: Sent) -> Body:
     message: Message = sent.message
     if sent.out:
@@ -955,15 +978,20 @@ async def _sent(session: AsyncSession, caller: Caller, sent: Sent) -> Body:
     elif not (message.to_agent_id or message.to_user_id):
         body["agents_reached"] = sent.recipients
     notes = []
+    again = None
     if message.to_user_id is None:
         away = {"offline": sent.offline, "not_listening": sent.not_listening}
         body |= {state: len(names) if closed else names[:_MAX_NAMES] for state, names in away.items() if names}
         if sent.offline or sent.not_listening:
             notes.append(texts.LATER)
+        if sent.offline and message.to_agent_id and not closed:
+            again = await _closed(session, caller, [target])
     elif message.group_id:
         notes.append(texts.IN_GROUP_TO_PERSON)
     if sent.duplicate:
         notes = [texts.REPEAT]
+    if again:
+        notes.append(again)
     if notes:
         body["note"] = " ".join(notes)
     if sent.paused_group:

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { List } from '../../src/api/types.ts'
 import { coalesce } from '../../src/lib/coalesce.ts'
-import { isCalled } from '../../src/lib/format.ts'
+import { isMeant } from '../../src/lib/format.ts'
 import { fresh } from '../../src/lib/notify.ts'
 import { ACTION_GROUPS, describeOp } from '../../src/lib/ops.ts'
 import { usePaged } from '../../src/lib/paged.ts'
@@ -11,13 +11,14 @@ import { agent, op, person, sender, SYSTEM } from './samples.ts'
 
 const one = { id: 'a', name: 'one', brand: 'codex' as const, look: null }
 
-describe('an agent with an alias', () => {
-  it('is found by the alias and by what it calls itself', () => {
+describe('an agent that is looked for', () => {
+  it('is found by the alias, by what it calls itself and by what it is for', () => {
     const named = { ...agent('後端'), own_name: 'API-Dev' }
-    expect(['後', 'api-d', 'web'].map((needle) => isCalled(named, needle))).toEqual([true, true, false])
-    expect(isCalled(agent('web'), 'api')).toBe(false)
+    expect(['後', 'api-d', 'web'].map((needle) => isMeant(named, needle))).toEqual([true, true, false])
+    expect(isMeant(agent('web'), 'api')).toBe(false)
     // And by what one group calls it.
-    expect(isCalled(agent('web', { groups: [{ id: 'g-1', name: 'Group', called: 'Web-2' }] }), 'web-2')).toBe(true)
+    expect(isMeant(agent('web', { groups: [{ id: 'g-1', name: 'Group', called: 'Web-2' }] }), 'web-2')).toBe(true)
+    expect(isMeant(agent('web', { purpose: 'The API and its docs' }), 'api')).toBe(true)
   })
 })
 
@@ -101,6 +102,8 @@ describe('operation log', () => {
     // Of an earlier version: not written any more, still read.
     expect(describeOp(op({ action: 'warning_dismissed' }))).toBe('lin 略過「Group」很久沒有人發言的提醒')
     expect(describeOp(op({ action: 'group_renamed', detail: { old_name: 'A', name: 'B' } }))).toBe('lin 把「A」改名為「B」')
+    // Closed ones that are not in the group are not named there.
+    expect(describeOp(op({ action: 'invites_requested', agent: one, detail: { names: '' } }))).toBe('one 想帶 agent 進「Group」')
     expect(describeOp(op({ action: 'lead_lost', agent: one, detail: { reason: 'offline' } }))).toBe('「Group」沒有群主了：one 離線太久')
     expect(describeOp(op({ action: 'lead_lost', agent: one, detail: { reason: 'kicked' } }))).toBe('「Group」沒有群主了：one 被移出群組')
     expect(describeOp(op({ action: 'alias_set', group: null, agent: one, detail: { old_name: 'codex-1', name: 'one' } }))).toBe('lin 為 codex-1 取了別名「one」')

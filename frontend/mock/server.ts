@@ -8,7 +8,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { readFileSync } from 'node:fs'
 import type { Connect, Plugin } from 'vite'
-import type { Brand, ConnectOut, FormAnswer, List, OpOut, SignInWay, Stay, UserOut } from '../src/api/types.ts'
+import type { Brand, ConnectOut, FormAnswer, InviteChange, List, OpOut, SignInWay, Stay, UserOut } from '../src/api/types.ts'
 import answer from './connect.json' with { type: 'json' }
 import { seed } from './seed.ts'
 import { pictureType, Refusal, type Stream, type World } from './world.ts'
@@ -132,13 +132,24 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
   ['PATCH', /^\/admin\/standing-agents\/([^/]+)$/, admin(({ world, me, id, body }) => world.updateStanding(me.id, id, body))],
   ['POST', /^\/admin\/standing-agents\/([^/]+)\/rotate-key$/, admin(({ world, me, id }) => ({ agent_key: world.rotateKey(me.id, id) }))],
 
+  ['GET', /^\/launchers$/, ({ world, me }) => ({ items: world.launchers.list(me.id), next: null })],
+  ['PATCH', /^\/launchers\/([^/]+)$/, ({ world, me, id, body }) => world.launchers.rename(me.id, id, text(body.name))],
+  ['DELETE', /^\/launchers\/([^/]+)$/, ({ world, me, id, query }) => world.launchers.revoke(me.id, id, query.get('close') === 'true')],
+  ['POST', /^\/launchers\/([^/]+)\/approve$/, ({ world, me, id, body }) => world.launchers.approve(me.id, id, text(body.code))],
+  ['POST', /^\/launchers\/([^/]+)\/reject$/, ({ world, me, id }) => world.launchers.reject(me.id, id)],
+  ['POST', /^\/launchers\/([^/]+)\/restore$/, ({ world, me, id, body }) => world.launchers.restore(me.id, id, body.agent_ids as string[])],
+  ['POST', /^\/launchers\/([^/]+)\/take-back$/, ({ world, me, id }) => world.launchers.takeBack(me.id, id)],
+  ['POST', /^\/launchers\/([^/]+)\/start$/, ({ world, me, id, body }) => world.launchers.start(me.id, id, body)],
+  ['POST', /^\/launchers\/([^/]+)\/dismiss$/, ({ world, me, id, body }) => world.launchers.dismiss(me.id, id, body.agent_ids as string[])],
+  ['POST', /^\/runs\/([^/]+)\/stop$/, ({ world, me, id }) => world.launchers.stop(me.id, id)],
+
   ['GET', /^\/chats$/, ({ world, me }) => world.chats(me.id)],
   ['GET', /^\/todo$/, ({ world, me }) => world.todo(me.id)],
   ['GET', /^\/joins$/, ({ world, me }) => ({ items: world.todo(me.id).joins, next: null })],
   ['POST', /^\/joins\/([^/]+)\/(approve|reject)$/, ({ world, me, id, sub, body }) => world.decideJoin(me.id, id, sub === 'approve', text(body.code))],
   ['GET', /^\/invites\/([^/]+)$/, ({ world, me, id }) => world.inviteFor(me.id, id)],
   ['GET', /^\/invites\/([^/]+)\/lines\/([^/]+)$/, ({ world, me, id, sub }) => world.inviteLine(me.id, id, sub)],
-  ['POST', /^\/invites\/([^/]+)\/(approve|reject|withdraw)$/, ({ world, me, id, sub }) => world.decideInvite(me.id, id, sub)],
+  ['POST', /^\/invites\/([^/]+)\/(approve|reject|withdraw)$/, ({ world, me, id, sub, body }) => world.decideInvite(me.id, id, sub, (body.changes ?? []) as InviteChange[])],
   ['GET', /^\/questions$/, ({ world, me }) => ({ items: world.todo(me.id).questions, next: null })],
   ['GET', /^\/questions\/([^/]+)$/, ({ world, me, id }) => world.askedOf(me.id, id)],
   ['POST', /^\/questions\/([^/]+)\/answer$/, ({ world, me, id, body }) => world.answer(me.id, id, given(body))],
@@ -198,6 +209,7 @@ const ROUTES: [method: string, path: RegExp, run: Handler][] = [
     if ('icon' in body || 'color' in body) world.setAgentLook(me.id, id, { icon: body.icon, color: body.color })
     if (body.alias !== undefined) world.setAlias(me.id, id, body.alias === null ? null : text(body.alias))
     if (body.public !== undefined) world.setPublic(me.id, id, body.public === true)
+    if (body.purpose !== undefined) world.setPurpose(me.id, id, body.purpose === null ? null : text(body.purpose))
   }],
   ['POST', /^\/agents\/([^/]+)\/remove$/, ({ world, me, id }) => world.removeAgent(me.id, id)],
   [

@@ -43,6 +43,10 @@ function worded(code: string, facts: Facts): string | undefined {
       const n = count(facts.limit)
       return n === null ? undefined : t('errors.TOO_MANY_DOMAINS', { n })
     }
+    case 'TOO_MANY_LAUNCHERS': {
+      const n = count(facts.limit)
+      return n === null ? undefined : t('errors.TOO_MANY_LAUNCHERS', { n })
+    }
     case 'MORE_WOULD_STAY':
       return Array.isArray(facts.names) && facts.names.length ? t('errors.MORE_WOULD_STAY', { names: list(facts.names.map(String)) }) : undefined
     case 'NAME_TAKEN': {
@@ -70,6 +74,11 @@ function worded(code: string, facts: Facts): string | undefined {
       if (status === 'active') return t('errors.USER_STATE.active')
       if (status === 'rejected') return t('errors.USER_STATE.rejected')
       return status === 'disabled' ? t('errors.USER_STATE.disabled') : t('errors.USER_STATE.other')
+    case 'NOT_LAUNCHABLE': {
+      const why = String(facts.why ?? '')
+      const said = CODE.test(why) && tCode('computer.error', why)
+      return said ? t('common.sentence', { text: said }) : t('errors.NOT_LAUNCHABLE')
+    }
     default:
       return tCode('errors', code)
   }

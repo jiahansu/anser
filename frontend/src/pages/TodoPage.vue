@@ -3,15 +3,20 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { I18nT } from 'vue-i18n'
 import { ApiError, errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
-import type { GroupDetail, GroupOut, InviteOut, JoinOut, QuestionOut, UserOut } from '../api/types.ts'
+import type { CutOffOut, GroupDetail, GroupOut, InviteChange, InviteOut, JoinOut, OwnAgentOut, PairingOut, QuestionOut, UserOut } from '../api/types.ts'
 import ActionRow from '../components/ActionRow.ts'
 import AppAvatar from '../components/AppAvatar.vue'
 import AppIcon from '../components/AppIcon.vue'
+import CodeBox from '../components/CodeBox.vue'
+import CutOffCard from '../components/CutOffCard.vue'
 import FaceText from '../components/FaceText.vue'
 import FailedNote from '../components/FailedNote.vue'
 import InviteCard from '../components/InviteCard.vue'
 import KickDialog, { type KickTarget } from '../components/KickDialog.vue'
+import LaunchState from '../components/LaunchState.vue'
+import MoreMenu from '../components/MoreMenu.vue'
 import OnlineStatus from '../components/OnlineStatus.vue'
+import PairingCard from '../components/PairingCard.vue'
 import PaneHeader from '../components/PaneHeader.vue'
 import PublicBadge from '../components/PublicBadge.vue'
 import QuestionCard from '../components/QuestionCard.vue'
@@ -21,10 +26,13 @@ import { brandLook } from '../lib/brand.ts'
 import { useNow } from '../lib/clock.ts'
 import { faceOf } from '../lib/faces.ts'
 import { agentNote, dateTime, duration, joinTarget, listTime, pauseReason, warningText } from '../lib/format.ts'
+import { isBack, runStanding } from '../lib/launch.ts'
+import { startable, useLaunching } from '../lib/launching.ts'
 import { onLost } from '../lib/lost.ts'
 import { useChats } from '../stores/chats.ts'
 import { useDirectory } from '../stores/directory.ts'
 import { useDrafts } from '../stores/drafts.ts'
+import { useLaunchers } from '../stores/launchers.ts'
 
 const chats = useChats()
 const directory = useDirectory()
@@ -33,7 +41,7 @@ const now = useNow()
 const todo = computed(() => chats.todo)
 const loadError = ref('')
 /** Result line per section, kept after its item is gone. */
-const said = reactive({ joins: '', invites: '', questions: '', users: '', groups: '', offline: '' })
+const said = reactive({ joins: '', invites: '', questions: '', users: '', groups: '', offline: '', cut: '' })
 /** The group that a result line names: the line goes with it. */
 const told = new Map<keyof typeof said, string | undefined>()
 /** The result line is about a rejected new agent, which only a holder of the connect code can have sent. */
@@ -117,6 +125,7 @@ function reject(join: JoinOut): Promise<void> {
 }
 async function understood(id: string, of: 'joins' | 'invites' = 'joins'): Promise<void> {
   rejected.delete(id)
+  turnedAway.delete(id)
   over.delete(id)
   await nextTick()
   ;(document.getElementById(`t-${of}`) ?? document.querySelector<HTMLElement>('.main .pane-head h2'))?.focus()
@@ -125,6 +134,43 @@ async function understood(id: string, of: 'joins' | 'invites' = 'joins'): Promis
 const times = (join: JoinOut) => t('todo.joins.times', { since: duration(now.value.getTime() - Date.parse(join.requested_at)), left: duration(Date.parse(join.expires_at) - now.value.getTime()) })
 /** Another network than the browser's is a warning; an unknown one is not. */
 const elsewhere = (join: JoinOut) => join.same_network === false
+
+/* --- computers --- */
+
+/** As with an agent: a wrong tap rejects, and that stays until it is read. */
+const turnedAway = reactive(new Map<string, { pairing: PairingOut; code: string }>())
+async function tapPairing(pairing: PairingOut, code: string): Promise<void> {
+  let wrong = false
+  const approve = () =>
+    api.approveLauncher(pairing.id, code).catch((reason: unknown) => {
+      if (!(reason instanceof ApiError) || reason.code !== 'WRONG_CODE') throw reason
+      wrong = true
+      turnedAway.set(pairing.id, { pairing, code })
+    })
+  await act('joins', pairing.id, approve, () => (wrong ? '' : t('computer.pair.done', { name: pairing.computer })))
+  if (wrong) document.getElementById(`rejected-${pairing.id}`)?.focus()
+}
+const turnAway = (pairing: PairingOut) => act('joins', pairing.id, () => api.rejectLauncher(pairing.id), t('computer.pair.rejected', { name: pairing.computer }))
+const onCut = (cut: CutOffOut, run: () => Promise<unknown>) => act('cut', cut.launcher.id, run, '')
+watch(
+  () => todo.value?.cut_off,
+  async (now, before) => {
+    if (now?.length) said.cut = ''
+    for (const was of before ?? []) {
+      if (let_go.delete(was.launcher.id) || !now || now.some(({ launcher }) => launcher.id === was.launcher.id)) continue
+      // The card goes as well with a computer that has no connection, or with an agent that is removed.
+      await launchers.load().catch(() => {})
+      const there = launchers.byId(was.launcher.id)
+      const back = was.agents.every(({ agent }) => there?.agents.some((entry) => entry.agent.id === agent.id && isBack(entry)))
+      if (there?.online && back && !todo.value?.cut_off.length) said.cut = t('computer.cut.allBack', { computer: there.name })
+    }
+  },
+)
+const let_go = new Set<string>()
+function letGo(cut: CutOffOut, ids: string[]): Promise<void> {
+  let_go.add(cut.launcher.id)
+  return onCut(cut, () => api.letGo(cut.launcher.id, ids))
+}
 
 /* --- an agent that wants to bring in others --- */
 
@@ -136,10 +182,10 @@ const asking = computed(() => todo.value?.invites.filter((invite) => invite.stat
 /** The user agreed, and not all have come. */
 const coming = computed(() => todo.value?.invites.filter((invite) => invite.status !== 'pending') ?? [])
 /** The card itself says what comes now, so it gets the focus instead of a result line. */
-async function approveInvite(invite: InviteOut): Promise<void> {
+async function approveInvite(invite: InviteOut, changes: InviteChange[]): Promise<void> {
   // Of an earlier request: it would stand there as if it were said of this one.
   said.invites = ''
-  await act('joins', invite.id, () => api.approveInvite(invite.id), '', invite.group.id)
+  await act('joins', invite.id, () => api.approveInvite(invite.id, changes), '', invite.group.id)
   if (!failed.has(invite.id)) document.getElementById(`item-${invite.id}`)?.focus()
 }
 function endInvite(section: 'joins' | 'invites', invite: InviteOut, run: (id: string) => Promise<unknown>, done: string): Promise<void> {
@@ -164,7 +210,7 @@ watch(
       if (invite.status === 'rejected') continue
       if (invite.status !== 'done') over.set(was.id, { invite, how: invite.status === 'withdrawn' ? 'withdrawn' : was.status === 'pending' ? 'undecided' : 'late' })
       else {
-        said.invites = t('todo.invites.all', { names: list(invite.invited.map((one) => one.name)), group: invite.group.name })
+        said.invites = t('todo.invites.all', { names: list([...invite.invited.map((one) => one.name), ...invite.closed.map((one) => one.agent.name)]), group: invite.group.name })
         told.set('invites', invite.group.id)
       }
     }
@@ -285,6 +331,33 @@ function answered(question: QuestionOut): void {
 
 /* --- own agents --- */
 
+const launchers = useLaunchers()
+const starting = useLaunching()
+onMounted(() => void (launchers.all ?? launchers.load().catch(() => {})))
+/** On a computer that is there and can open it again. */
+function closedAt(aid: string) {
+  const there = launchers.holder(aid)
+  return there && startable(there.launcher, there.entry) ? there : null
+}
+/** After a press: how far it is, or why not. */
+function opening(aid: string) {
+  const run = launchers.holder(aid)?.entry.run
+  return run && !run.listening ? runStanding(run, now.value) : null
+}
+const anyClosed = computed(() => !!todo.value?.offline_agents.some(({ id }) => closedAt(id)))
+const away = (agent: OwnAgentOut) => [
+  { label: t('common.action.kick'), name: t('common.action.kickOne', { name: agent.name }), danger: true, run: () => void (kicking.value = { id: agent.id, name: agent.name, groups: agent.groups }) },
+  { label: t('common.action.remove'), name: t('common.action.removeOne', { name: agent.name }), danger: true, run: () => void (removing.value = { id: agent.id, name: agent.name, groups: agent.groups, linked: agent.session_linked }) },
+]
+function start(aid: string, press: Event): Promise<void> {
+  const { launcher, entry } = closedAt(aid)!
+  return starting.start(launcher, entry, press)
+}
+watch(
+  () => todo.value?.offline_agents,
+  () => keepFocus('offline'),
+)
+
 const kicking = ref<KickTarget | null>(null)
 const removing = ref<RemoveTarget | null>(null)
 /** The row and its buttons are gone: the focus goes to the heading of what is left, or of the page. */
@@ -295,7 +368,7 @@ async function settle(done: string): Promise<void> {
 }
 
 const groupItems = computed(() => (todo.value ? todo.value.paused_groups.length + leadItems.value.length : 0))
-const nothing = computed(() => todo.value && !chats.count && !todo.value.invites.length && !over.size && !kept.size && !rejected.size && !Object.values(said).some(Boolean))
+const nothing = computed(() => todo.value && !chats.count && !todo.value.invites.length && !over.size && !kept.size && !rejected.size && !turnedAway.size && !Object.values(said).some(Boolean))
 </script>
 
 <template>
@@ -308,7 +381,7 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
       <template v-if="todo">
         <p v-if="nothing" class="card">{{ t('todo.nothing') }}</p>
 
-        <section v-if="todo.joins.length || asking.length || rejected.size || said.joins" class="card" aria-labelledby="t-joins">
+        <section v-if="todo.joins.length || todo.launchers.length || asking.length || rejected.size || turnedAway.size || said.joins" class="card" aria-labelledby="t-joins">
           <h3 id="t-joins" tabindex="-1">{{ t('todo.joins.title') }}</h3>
           <div v-for="[id, { join, code }] in rejected" :id="`rejected-${id}`" :key="`r:${id}`" class="stack item" tabindex="-1" role="alert">
             <div class="row">
@@ -367,22 +440,34 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
                 </I18nT>
               </li>
             </ul>
-            <!-- The names of the three buttons are the codes themselves; the group says whose they are and what a tap does. -->
-            <div class="code-box" role="group" :aria-labelledby="`ask-${join.id}`" :aria-describedby="`rule-${join.id}`">
-              <p :id="`ask-${join.id}`" class="ask">{{ ask(join) }}</p>
-              <ActionRow>
-                <button v-for="code in join.codes" :key="code" type="button" class="btn code" :disabled="busy.has(join.id)" @click="tap(join, code)">
-                  <span class="join-code">{{ code }}</span>
-                </button>
-              </ActionRow>
-              <p :id="`rule-${join.id}`" class="small">{{ t('todo.joins.rule') }}</p>
-            </div>
+            <CodeBox :of="join.id" :ask="ask(join)" :codes="join.codes" :busy="busy.has(join.id)" @tap="(code) => tap(join, code)" />
             <div class="act decline">
               <button type="button" class="btn" :disabled="busy.has(join.id)" :aria-label="t('todo.joins.rejectAria', { name: join.agent.name })" @click="reject(join)">{{ t('common.action.reject') }}</button>
               <span class="small muted">{{ t('todo.joins.rejectHint') }}</span>
             </div>
             <p v-if="failed.get(join.id)" class="error small" role="alert">{{ failed.get(join.id) }}</p>
           </div>
+          <div v-for="[id, { pairing, code }] in turnedAway" :id="`rejected-${id}`" :key="`w:${id}`" class="stack item" tabindex="-1" role="alert">
+            <I18nT keypath="computer.pair.wrong" tag="p" class="note" scope="global">
+              <template #strong><strong>{{ t('todo.wrongCode.strong') }}</strong></template>
+              <template #code><span class="tapped">{{ code }}</span></template>
+              <template #name>{{ pairing.computer }}</template>
+            </I18nT>
+            <p class="small">{{ t('computer.pair.again') }}</p>
+            <button type="button" class="btn" @click="understood(id)">{{ t('common.action.gotIt') }}</button>
+          </div>
+          <PairingCard
+            v-for="pairing in todo.launchers"
+            :id="`item-${pairing.id}`"
+            :key="pairing.id"
+            class="item"
+            data-kind="launchers"
+            :pairing="pairing"
+            :busy="busy.has(pairing.id)"
+            :error="failed.get(pairing.id)"
+            @tap="(code) => tapPairing(pairing, code)"
+            @reject="turnAway(pairing)"
+          />
           <InviteCard
             v-for="invite in asking"
             :id="`item-${invite.id}`"
@@ -392,13 +477,31 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
             :invite="invite"
             :busy="busy.has(invite.id)"
             :error="failed.get(invite.id)"
-            @approve="approveInvite(invite)"
+            @approve="(changes) => approveInvite(invite, changes)"
             @reject="endInvite('joins', invite, api.rejectInvite, t('todo.invites.rejected', { name: invite.agent.name }))"
           />
           <p role="status" class="muted said">{{ said.joins }}</p>
           <I18nT v-if="said.joins && strangerRejected" keypath="todo.joins.stranger" tag="p" class="small" scope="global">
             <template #link><RouterLink :to="TO_CODE" class="link-btn inline">{{ t('todo.joins.strangerLink') }}</RouterLink></template>
           </I18nT>
+        </section>
+
+        <section v-if="todo.cut_off.length || said.cut" class="card" aria-labelledby="t-cut">
+          <h3 id="t-cut" tabindex="-1">{{ t('computer.cut.title') }}</h3>
+          <CutOffCard
+            v-for="cut in todo.cut_off"
+            :id="`item-${cut.launcher.id}`"
+            :key="cut.launcher.id"
+            class="item"
+            data-kind="cut_off"
+            :cut="cut"
+            :busy="busy.has(cut.launcher.id)"
+            :error="failed.get(cut.launcher.id)"
+            @restore="(ids) => onCut(cut, () => api.restoreAgents(cut.launcher.id, ids))"
+            @let-go="(ids) => letGo(cut, ids)"
+            @take-back="onCut(cut, () => api.takeBackRuns(cut.launcher.id))"
+          />
+          <p role="status" class="muted said">{{ said.cut }}</p>
         </section>
 
         <section v-if="coming.length || over.size || said.invites" class="card" aria-labelledby="t-invites">
@@ -517,18 +620,23 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
           <h3 id="t-offline" tabindex="-1">{{ t('todo.offline.title') }}</h3>
           <p v-if="todo.offline_agents.length" class="small muted">{{ t('todo.offline.hint') }}</p>
           <div v-if="todo.offline_agents.length" class="rows many two">
-            <div v-for="agent in todo.offline_agents" :key="agent.id" class="has-acts item">
+            <div v-for="agent in todo.offline_agents" :key="agent.id" class="item" :class="{ 'has-acts': !anyClosed }">
               <div class="row">
                 <AppAvatar :brand="agent.brand" :worn="agent.look" />
                 <div class="grow">
                   <strong class="wrap">{{ agent.name }}</strong>
-                  <div><OnlineStatus :agent="agent" class="muted" /></div>
+                  <div><LaunchState v-if="opening(agent.id)" :standing="opening(agent.id)!" /><OnlineStatus v-else :agent="agent" class="muted" /></div>
                   <div class="tiny muted wrap">{{ list(agent.groups.map((group) => chats.label(group))) }}</div>
+                  <p v-if="starting.failed.get(agent.id)" class="error small" role="alert">{{ starting.failed.get(agent.id) }}</p>
+                </div>
+                <!-- One that can be opened again: that first, and the rest of all of them behind the "⋯". -->
+                <div v-if="anyClosed" class="acts-more">
+                  <button v-if="closedAt(agent.id)" type="button" class="btn" :disabled="starting.busy.has(agent.id)" :aria-label="t('computer.page.startAria', { name: agent.name })" @click="start(agent.id, $event)">{{ t('computer.page.start') }}</button>
+                  <MoreMenu :label="t('common.action.more', { name: agent.name })" :items="away(agent)" />
                 </div>
               </div>
-              <ActionRow>
-                <button type="button" class="btn danger" :aria-label="t('common.action.kickOne', { name: agent.name })" @click="kicking = { id: agent.id, name: agent.name, groups: agent.groups }">{{ t('common.action.kick') }}</button>
-                <button type="button" class="btn danger" :aria-label="t('common.action.removeOne', { name: agent.name })" @click="removing = { id: agent.id, name: agent.name, groups: agent.groups, linked: agent.session_linked }">{{ t('common.action.remove') }}</button>
+              <ActionRow v-if="!anyClosed">
+                <button v-for="one in away(agent)" :key="one.label" type="button" class="btn danger" :aria-label="one.name" @click="one.run">{{ one.label }}</button>
               </ActionRow>
             </div>
           </div>
@@ -562,33 +670,6 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
 .item + .item {
   padding-top: 0.875rem;
   border-top: 1px solid var(--line);
-}
-.code-box {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-  padding: 0.75rem;
-  border-radius: 10px;
-  background: var(--gold-tint);
-}
-.ask {
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-.code {
-  container-type: inline-size;
-  /* What it asks for beside the other two. */
-  contain-intrinsic-inline-size: 9rem;
-  min-height: 3.5rem;
-  padding: 0.25rem;
-  border: 2px solid var(--navy);
-}
-.join-code {
-  /* On one line even at 200% text on a phone: it is there to be compared. */
-  font-size: min(1.625rem, 17cqi);
-  white-space: nowrap;
-  line-height: 1.3;
-  letter-spacing: 0.05em;
 }
 .tapped {
   font-weight: 700;

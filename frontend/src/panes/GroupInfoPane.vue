@@ -19,6 +19,7 @@ import KickDialog, { type KickTarget } from '../components/KickDialog.vue'
 import LeadBadge from '../components/LeadBadge.vue'
 import MoreMenu from '../components/MoreMenu.vue'
 import NameInPlace from '../components/NameInPlace.vue'
+import NewAgentButton from '../components/NewAgentButton.vue'
 import OnlineStatus from '../components/OnlineStatus.vue'
 import OwnName from '../components/OwnName.vue'
 import PaneHeader from '../components/PaneHeader.vue'
@@ -275,7 +276,7 @@ async function wentOut(): Promise<void> {
             <h3 ref="membersHeading" class="grow" tabindex="-1">{{ t('common.agents', { n: members.length }) }}</h3>
             <!-- Above the members, however many they are. -->
             <IconButton icon="joinAgent" :size="26" :label="t('addAgent.title')" @click="adding = true" />
-            <IconButton :to="{ path: '/me/connect', query: { group: gid } }" icon="newAgent" :size="26" :label="t('agentList.connect')" />
+            <NewAgentButton :gid="gid" />
           </div>
           <ul ref="rows" class="pane-body members rows">
             <li v-for="member in members" :key="member.id" class="row">
@@ -283,7 +284,7 @@ async function wentOut(): Promise<void> {
                 <AppAvatar :brand="member.brand" :worn="member.look" :owner="member.owner" :size="44" />
                 <span class="grow">
                   <span class="name"><strong class="wrap">{{ member.name }}</strong><LeadBadge v-if="member.is_lead" /><PublicBadge v-if="member.public" /><OwnName :agent="member" class="wrap" /></span>
-                  <span class="tiny muted wrap line">{{ about(member) }}</span>
+                  <span class="line"><span v-if="member.purpose" class="small clip">{{ member.purpose }}</span><span class="tiny muted wrap">{{ about(member) }}</span></span>
                   <OnlineStatus :agent="member" class="muted" />
                 </span>
               </RouterLink>
@@ -451,7 +452,8 @@ h3 {
   align-items: center;
   gap: 2px 0.5rem;
 }
-.line {
+.line,
+.line > * {
   display: block;
 }
 </style>

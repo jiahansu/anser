@@ -48,16 +48,33 @@ INSTALLED: dict[str, str] = {
     "0017_messages_looked_at.py": "c0d6b329f95ac163f42f78ce785fd18664fc65835c1b233cee0cb2899cbef867",
     "0018_agent_looks.py": "a5beaf16dc1da7b978ed73d4be5c99e86ea790b555fef953061dd68c24f69cbd",
     "0019_sessions_that_run.py": "2fbb76a76f6bac7ff3eb0a5163c3e11bf55a0d818bfc9e5bcf400022a5c90df5",
+    "0020_launchers.py": "4b5c538ffe68ce3b22689c57a1a4cb851efd5aca50d2651dc6b450bf5e0d00d6",
+    "0021_agent_purpose.py": "5c348695be5f4de0f9e954d77d9382591ff8b34db3185ea527cbc4e94f37f141",
 }
 
-# What 0018 gives an agent that was there.
-PLAIN = {"icon": None, "color": "slate", "picture": None}
+# One line for each step that "rollback" takes back; deploy/host.sh reads it with sed.
+LINES = (BACKEND / "migrations/downgrades.txt").read_text(encoding="utf-8").splitlines()
+TAKEN_BACK = [line.split(" ", 1) for line in LINES if not line.startswith("#")]
+
+# What 0018 and 0021 give an agent that was there.
+PLAIN = {"icon": None, "color": "slate", "picture": None, "purpose": None}
 
 type Migrate = Callable[..., subprocess.CompletedProcess[str]]
 
 
 def test_a_published_migration_is_never_edited() -> None:
     assert {name: hashlib.sha256((VERSIONS / name).read_bytes()).hexdigest() for name in INSTALLED} == INSTALLED
+
+
+def test_a_step_that_is_taken_back_exists_and_says_what_goes() -> None:
+    named = [revision for revision, _ in TAKEN_BACK]
+    assert named == sorted(set(named)) and set(named) <= {name[:4] for name in INSTALLED}
+    for revision, goes in TAKEN_BACK:
+        [file] = VERSIONS.glob(f"{revision}_*.py")
+        # The two lines that the host looks for.
+        assert re.search(rf'^revision: str = "{revision}"$', file.read_text(), re.MULTILINE)
+        assert re.search(r'^down_revision: str \| None = "\d{4}"$', file.read_text(), re.MULTILINE)
+        assert "DELETE FROM messages" not in file.read_text() and goes == goes.strip() != ""
 
 
 def test_every_migration_is_listed() -> None:
@@ -593,6 +610,56 @@ def test_sessions_that_run_come_and_go_without_a_trace(migrate: tuple[str, Migra
         _down(url, "0018")
         gone = "DELETE FROM agent_invites WHERE name = 'beside'; DELETE FROM invite_requests WHERE status = 'expired'"
         asyncio.run(_run(url, gone))
+        assert asyncio.run(_everything(url)) == before
+
+
+def test_launchers_go_and_take_only_what_hangs_on_them_along(migrate: tuple[str, Migrate]) -> None:
+    """0020: an invitation that a launcher may have used already is not given to an agent by the release before; any other is."""
+    url, _ = migrate
+    _alembic(url, "upgrade", "0003")
+    asyncio.run(_with_hermes(url))
+    _alembic(url, "upgrade", "0019")
+    another = "INSERT INTO memberships (group_id, agent_id, user_id, name, kind, status) "
+    another += "SELECT group_id, agent_id, user_id, 'other', kind, 'left' FROM memberships LIMIT 1"
+    wants = "INSERT INTO invite_requests (membership_id, user_id, reason, status, expires_at) "
+    wants += "SELECT id, user_id, '{0}', 'pending', now() FROM memberships WHERE {1} (name = 'other')"
+    asyncio.run(_run(url, f"{another}; {wants.format('by hand', 'NOT')}"))
+    before = asyncio.run(_everything(url))
+    for _ in range(2):
+        _alembic(url, "upgrade", "0020")
+        paired = "INSERT INTO launchers (user_id, key_hash, status, name, computer, system, version) "
+        paired += "SELECT user_id, 'x', 'active', 'web', 'web', 'linux', '1' FROM memberships LIMIT 1"
+        run = "INSERT INTO launch_runs (public_id, launcher_id, user_id, kind, agent_id, request_id, press, state) "
+        run += "SELECT 'r-1', l.id, l.user_id, 'resume', m.agent_id, r.id, uuidv7(), 'proposed' "
+        run += "FROM launchers l, memberships m JOIN invite_requests r ON r.membership_id = m.id WHERE r.reason = 'by launcher'"
+        told = "INSERT INTO launcher_agents (launcher_id, agent_id, state, told_at, wait_seq) "
+        told += "SELECT launcher_id, agent_id, 'cut', now(), 0"
+        asyncio.run(_run(url, f"{wants.format('by launcher', '')}; {paired}; {run}; {told} FROM launch_runs"))
+        _down(url, "0019")
+        after = asyncio.run(_everything(url))
+        assert not [table for table in after if table.startswith("launch")]
+        states = {row["reason"]: row["status"] for row in map(json.loads, after["invite_requests"])}
+        assert states == {"by hand": "pending", "by launcher": "withdrawn"}
+        asyncio.run(_run(url, "DELETE FROM invite_requests WHERE reason = 'by launcher'"))
+        assert asyncio.run(_everything(url)) == before
+
+
+def test_what_an_agent_is_for_goes_and_nothing_else(migrate: tuple[str, Migrate]) -> None:
+    """0021: empty for every agent that was there; the release before goes on writing."""
+    url, _ = migrate
+    _alembic(url, "upgrade", "0003")
+    asyncio.run(_with_hermes(url))
+    _alembic(url, "upgrade", "0020")
+    before = asyncio.run(_everything(url))
+    for _ in range(2):
+        _alembic(url, "upgrade", "0021")
+        after = asyncio.run(_everything(url))
+        rows = [json.loads(row) for row in after["agents"]]
+        assert [row.pop("purpose") for row in rows] == [None] * len(rows) and rows == [
+            json.loads(row) for row in before["agents"]
+        ]
+        asyncio.run(_run(url, "UPDATE agents SET purpose = 'the API'"))
+        _down(url, "0020")
         assert asyncio.run(_everything(url)) == before
 
 

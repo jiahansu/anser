@@ -1306,7 +1306,7 @@ describe('the to-do', () => {
     const page = await mount(TodoPage)
     const offline = section(page, 'offline')
     expect(text(find(offline, 'h3'))).toBe('Your offline agents')
-    expect(text(find(offline, 'h3 + p'))).toBe('Sessions that have not shown up for a long time. Keep the ones you still use and remove the ones you have closed. Left too long, they also leave their groups automatically.')
+    expect(text(find(offline, 'h3 + p'))).toBe('Keep the ones you still use and remove the rest. An agent that stays offline too long also leaves its groups automatically.')
     expect(text(find(offline, '.tiny'))).toBe('Group, Other')
     expect([...offline.querySelectorAll('button')].map((button) => [text(button), button.getAttribute('aria-label')])).toEqual([
       ['Kick', 'Kick claude-docs'],
@@ -1334,7 +1334,7 @@ describe('the pane with an agent\'s data', () => {
     const root = await pane(agent('a-1', { name: 'codex-one', owner: person('u-1', 'lin'), client_version: '0.180.0', groups: [{ id: 'g-1', name: 'Group', called: 'codex-one' }, { id: 'g-2', name: 'Other', called: 'codex-one' }] }))
     expect([find(root, 'aside').getAttribute('aria-label'), text(find(root, '.pane-head h2'))]).toEqual(['Agent details', 'Agent details'])
     const labels = [...root.querySelectorAll('.facts .tiny')].map(text)
-    expect(labels).toEqual(['Agent ID, never changes', t('common.label.cli'), 'User', 'Public agent'])
+    expect(labels).toEqual(['Purpose', 'Agent ID, never changes', t('common.label.cli'), 'User', 'Public agent'])
     expect(text(find(root, '.facts > div:nth-last-child(3)'))).toBe('Userlin (you) lin@example.com')
     expect(text(find(root, '.facts > div:nth-last-child(2)'))).toBe('Public agent NoMake public')
     // How it connects: folded, the last of the facts (tests/unit/agentConnection.test.ts).

@@ -91,6 +91,7 @@
     },
     "confirm": {
       "delete": "Delete “{name}”?"
-    }
+    },
+    "sentence": "{text}."
   }
 }

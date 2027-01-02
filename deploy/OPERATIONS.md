@@ -90,7 +90,7 @@ a logo of your own the id of the logo follows: `1a2b3c4-d5e6f7a`.
   ssh <host> "cd anser && umask 077 && setsid nohup bash releases/$id/deploy/host.sh up $id > backups/up_$id.log 2>&1 < /dev/null &"
   ssh <host> tail -n +1 -f anser/backups/up_$id.log          # ends with the status list; Ctrl-C ends only the reading
   ```
-  Cut off all the same: `up` again. Whatever was done already, the way back stays the dump from before the migration.
+  Cut off all the same: `up` again. Whatever was done already, the way back stays the one to the version and the form from before it.
 - One command at a time changes things: while `up`, `rollback`, `restore`, `restart`, `stop` or `backup` is at work, a second one
   says who is at work and ends. Run it again afterwards. The backup job looks again a minute later. `check`, `status`
   and `logs` only read and are never held up.
@@ -100,19 +100,28 @@ a logo of your own the id of the logo follows: `1a2b3c4-d5e6f7a`.
   from their user.
 - Pages that were open before an update keep the old script until they are reloaded. They say themselves that there is a new
   version, with a button that reloads; what was being typed is kept.
-- `rollback` returns to the images and the release that ran before the last `up` that changed the version. If the newer
-  version changed the form of the database, the dump from before that `up` is put back and everything written since is lost (a
-  safety copy is made), and everything decided since is undone as by a restore: do again what it lists ("Backups", "A restore").
-  If the form is the same, all data stays. Before it asks, it says when the version it leaves was put in and when that
+- `rollback` returns to the images and the release that ran before the last `up` that changed the version. What becomes of the data
+  it says before it asks; there are three ways:
+  - **The form of the database is the same:** all data stays.
+  - **The newer version changed it, and every step is in `backend/migrations/downgrades.txt`:** the steps are taken back one by one. Messages and
+    all else written since stay, nobody is signed out; what goes for good is named, a line for each step.
+  - **Another step is among them:** the dump from before that `up` is put back. Everything written since is lost, and everything decided
+    since is undone as by a restore: do again what it lists ("Backups", "A restore").
+
+  `rollback --to-dump` takes the third way in each case: for a newer version that wrote wrong data. Before the second and the third a safety
+  copy is made. That of the second, `anser_rollback_<time>.dump`, stays until the next update has succeeded.
+- Before it asks, `rollback` also says when the version it leaves was put in and when that
   dump was made; a way back that is days old is marked, because a fault of today then has another cause (often `.env`).
+  Asking changes nothing (only a database that is down is started). When the old version's image of the database is neither on the host nor
+  to be downloaded, `rollback` refuses and everything goes on.
   Shared files are not touched. A version that was left is not started by `up` again unless you name it (`remote.sh up <id>`)
   or bring it again with `code`.
-- `rollback` over the update that brought the sign-in with Google (it changes the form of the database) follows the same rule: with
+- `rollback` over the update that brought the sign-in with Google loads the dump: with
   the rest of what was written since go the ways to sign in by Google and the accounts that were made since. Older accounts are
   there as they were at the update. After the next update to a version with Google, whoever had an account before signs in with Google and is
   joined to it again, by the same proof as the first time; whoever came since asks for an account again. Without a `rollback`, by
   `alembic downgrade 0011` by hand, no account goes, only the ways to sign in by Google.
-- `rollback` over the update that brought people's pictures (1.2.0) follows it too. By `alembic downgrade 0013` by hand only the pictures
+- `rollback` over the update that brought people's pictures (1.2.0) loads the dump too. By `alembic downgrade 0013` by hand only the pictures
   go, and with them every "Show none" and every refusal: after the next update the pictures come back by themselves, also to those people.
   To prevent that, run this after the downgrade and before the next update. The first start of the new version then counts
   everybody who has no picture as a no; the button on the page of their account stays. `rollback` and `restore` do it by themselves.
@@ -121,12 +130,13 @@ a logo of your own the id of the logo follows: `1a2b3c4-d5e6f7a`.
   INSERT INTO ops_status (name) VALUES ('pictures_refused') ON CONFLICT (name) DO UPDATE SET at = now();
   SQL
   ```
-- `rollback` over the update that brought private chats between people (1.3.0) follows it too. By the commands of "The migration stopped between two steps" the groups keep
+- `rollback` over the update that brought private chats between people (1.3.0) loads the dump too. By the commands of "The migration stopped between two steps" the groups keep
   everything, but what people wrote to each other in private is deleted for good, with who was called by name, the icons and pictures of
   agents and which news was seen (it is shown once more after the next update). Nobody can open the files of those chats any more; they
   are cleared when their time is up.
-- `rollback` over the update to 1.3.1 follows it too. By the same commands everything is kept but one mark: which of the agents that somebody
-  was asked to let in were open already; after the next update all of them count as new ones. A request that was agreed to less than 15 minutes ago goes on, and its agents join as before.
+- `rollback` over the update to 1.3.1 loads the dump too: 1.3.1 has no list of steps yet. After an update from 1.3.0 straight to 1.3.2 or later, and by the
+  same commands by hand, this step keeps everything but one mark: which of the agents that somebody was asked to let in were open already; after the
+  next update all of them count as new ones. A request that was agreed to less than 15 minutes ago goes on, and its agents join as before.
 - **From 1.2.0 with `ANSER_PROFILE_PICTURES=true` to 1.2.2 or later:** since 1.2.2 a picture comes by itself after a sign-in, and 1.2.0 did not
   note who pressed "Show none". Their picture comes back: tell people to press it once more after the update, or run the lines above
   before it. 1.2.1 notes it.
@@ -141,8 +151,9 @@ The old version is still serving, but the database has a form that only the new 
 written now is kept. Yet **the old version would not start again** (its log: `Can't locate revision identified by`): restart neither
 the backend nor the machine until one of these is done.
 
-1. **`remote.sh rollback`, without `--yes`;** answer its question with no. It names the way that loses what was written since, which is not
-   this one. But after an `up` that was cut off, by a restart of the machine for instance, only this puts its record in place.
+1. **`remote.sh rollback`, without `--yes`.** It says "taken back step by step"? Answer yes: it takes back the steps that were done and starts
+   the old version again, and that is all. It names a dump? That way loses what was written since: answer no, and go on with point 2. Asking
+   was needed all the same: after an `up` that was cut off, by a restart of the machine for instance, only this puts its record in place.
 2. **Bring the form back,** with the image of the new version. No message goes. On the host, `<new>` being the version that `up` names, and
    `<before>` what stands behind `schema=` in `~/anser/rollback` (`0018` before 1.3.1, `0014` before 1.3.0):
    ```sh
@@ -156,10 +167,22 @@ the backend nor the machine until one of these is done.
    record of this try away.
 
 Or remove what stopped the migration (the lines above the message: a full disk, a lost connection) and run `up` again: it goes on with the step
-that is not done. `rollback` without point 2 loads the dump from before `up`: whatever was written since is lost.
+that is not done. Where `rollback` names a dump, `rollback --yes` without point 2 loads it: whatever was written since is lost.
 
-**The new version is live already,** and you want to leave it without losing the messages since: first `remote.sh backup`, then
-`docker stop anser-backend-1` on the host, then points 1 to 3. What only the new version knows is deleted for good; for 1.3.0 see above.
+**The new version is live already,** `rollback` names a dump, and you want to leave it without losing the messages since: first `remote.sh backup`, then
+`docker stop anser-backend-1` on the host, then points 2 and 3. What only the new version knows is deleted for good; for 1.3.0 see above.
+
+### The way back stopped between two steps
+
+`rollback` took back a part of the steps, then one failed. Nothing is served, and nothing is lost: the copy from before the first step is on
+the host. One of these:
+
+- **Go on.** The lines above the message say what stopped it: a full disk, a lost connection. Remove that, then `remote.sh rollback --yes` again: it
+  goes on with the step that is not done.
+- **Back to the newer version, with everything.** `remote.sh restore` lists the copies; the newest `anser_rollback_<time>.dump` is the one,
+  unless `rollback` was run again since: then the first one of this way back. `remote.sh restore <it> --yes`, then `remote.sh up <newer version>`:
+  `remote.sh rollback` without `--yes` names it ("leaving ..."). It is a restore: people sign in again, and it lists what to do again.
+- **Back to the time before the update.** `remote.sh rollback --to-dump`: everything written since is lost.
 
 ## The update to private groups
 
@@ -288,7 +311,8 @@ The result is bound to the files and to the logo, not to the folder: `code` take
 `private/brand/`, and refuses it otherwise. The folder holds no key, but facts about the machine that ran the test: never into git. Without it,
 or in doubt: run the test in the checkout that deploys.
 
-The usual order: change, in-process suites, backend API test, commit, `code`, `up`, web end-to-end test.
+The usual order: change, in-process suites, backend API test, commit, `code`, `up`, web end-to-end test. A new version of Anser itself has a
+pull request between the commit and `code`: its checks pass first, then `main` moves to that commit (AGENTS.md).
 A feature added, changed or removed changes both plans and their test modules in the same commit.
 
 ## A logo of your own
@@ -370,7 +394,7 @@ itself. `remote.sh backup` makes one at once. What happened is on that page, in 
 - **Kept** are the number set on the page, the last one of each of the 5 newest days, and the 3 newest made by hand.
 - **Not in it:** files that agents shared; and, unless backups are encrypted, `.env` and `secrets/` (below).
 - Beside these: a dump before each new version (`update`) and before each restore (`restore`), 3 of each and the one that `rollback`
-  would load, on the host only. Dumps of the earlier nightly job go when they are 30 days old and a trial restore passed.
+  would load, and those that `rollback` made before it took back a step, until the next update has succeeded; on the host only. Dumps of the earlier nightly job go when they are 30 days old and a trial restore passed.
 
 ### Where they go
 
@@ -468,7 +492,8 @@ shows when the backup was made and whether it is as this hub stored it, and asks
 one changes nothing), dumps the live one, and swaps them. The settings of the backup itself stay as they are on this host.
 Everything decided since then is undone: whoever was disabled is active again, and back are the rights of former administrators,
 approved domains that were taken away, removed agents, agents and people taken out of a group, withdrawn invitations, the owner a group had
-then, an always-on agent's old key and the addresses it was limited to, and agents that have stopped being public.
+then, an always-on agent's old key and the addresses it was limited to, agents that have stopped being public, and computers that were
+no longer allowed to open agents.
 
 **No restore opens a group:** one that was public on that day is private afterwards, for it may have been made private since. `restore`
 names them by id (not the deleted ones), and their owners can make them public again. Before the backend serves anything it finishes
@@ -492,6 +517,7 @@ backend goes on by itself. `remote.sh logs backend`: a line `groups not shut aft
    | `agent removed`, `no longer public` | The agent's user, on the Agents page; an administrator only where they see it |
    | `member kicked`, `member removed` | The agent's user or the group's owner, in the group |
    | `person removed`, `invitation withdrawn`, `handed over` | The owner whom the group had on that day, in its details |
+   | `launcher revoked` | That person, on the Agents page: their computer could open agents again |
    | `person left` | That person, in the group's details, or its owner removes them. Until then they and their agents read along again |
 
    What the page does not find was not there on that day: nothing to do. With these exceptions:
@@ -742,6 +768,8 @@ In both cases, at the end: the wrong account is on **disabled** on the page "Use
 | `code` or `setup`: "~/anser exists and is something else" | A folder of that name was there before us: move it away, or deploy from another account |
 | `up` ends with "The new version refused its settings, or its migration failed" | The old version is still serving; read the lines above. `validation error for Settings`: the next line names a value of `.env` (in small letters, without `ANSER_`) and says what is wrong with it; correct it and run `up`. `New upgrade operations detected`: a migration that is already installed was edited; put it back and add a new revision. Anything else: a fixed version is a new commit, test, `code` and `up` |
 | `up` or `status`: "stopped between two steps of the migration" | "The migration stopped between two steps", at once. Until then restart neither the backend nor the machine |
+| `rollback`: "could not be taken back to the form of version" | Nothing was changed, and the newer version goes on. The lines above say what stopped it; remove it and run `rollback` again, or `rollback --to-dump`, which loses what was written since the update |
+| `rollback`: "was not taken back all the way" | Nothing is served: "The way back stopped between two steps", at once |
 | `up` ends with "Not every service became healthy ... To return to version" | The new version is half started: `remote.sh rollback`, then look at `remote.sh logs backend` |
 | `up` ends with "Not every service became healthy ... The version did not change" | The version ran before; a value in `.env` or something on the host is wrong (the lines above name the service). Correct it and run `up` again. `rollback` does not help |
 | "Another command is changing things on this host" | An `up`, `rollback`, `restore`, `restart`, `stop` or `backup` is at work; the message names it. Run yours again when it has ended |

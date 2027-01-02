@@ -398,7 +398,7 @@ h4 {
   background: var(--navy);
   color: var(--white);
 }
-.btn.primary:hover {
+.btn.primary:hover:not(:disabled) {
   background: var(--navy-raised);
 }
 .btn.danger {
@@ -738,6 +738,36 @@ select.input:disabled {
 .option:focus-visible {
   outline-offset: -3px;
 }
+/* Two or three parts of one page, or ways to one end. */
+.tabs {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+}
+.tabs > * {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.tabs > :hover {
+  background: var(--tint);
+}
+.tabs > :is([aria-current], [aria-selected='true']) {
+  color: var(--navy);
+  box-shadow: inset 0 -3px 0 var(--navy);
+}
+.tabs > :focus-visible {
+  outline-offset: -3px;
+}
 /* One line to press, for what can be added and is seldom: no frame. Its words stand in line with those around it. */
 .line-btn {
   display: flex;
@@ -928,6 +958,28 @@ select.input:disabled {
   .row > .more {
     margin-left: -0.25rem;
   }
+}
+/* A name of any length with a button and a "⋯": where its longest word has no room beside them, they stand below it. */
+.row:has(> .acts-more) {
+  flex-wrap: wrap;
+  column-gap: 0.5rem;
+}
+.row:has(> .acts-more) > .grow {
+  flex: 1 1 min-content;
+  overflow-wrap: break-word;
+}
+.acts-more {
+  flex: 0 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  /* Large text on a small screen: both in one line. */
+  gap: min(0.5rem, 1.25vw);
+  margin-left: auto;
+}
+.has-acts > .more {
+  justify-self: end;
 }
 .has-acts > .actions {
   grid-column: var(--from);

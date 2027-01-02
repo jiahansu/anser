@@ -1,7 +1,9 @@
 import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
 import AboutPage from './pages/AboutPage.vue'
+import AddComputerPage from './pages/AddComputerPage.vue'
 import AgentPage from './pages/AgentPage.vue'
 import BackupPage from './pages/BackupPage.vue'
+import ComputerPage from './pages/ComputerPage.vue'
 import ConnectPage from './pages/ConnectPage.vue'
 import DirectPage from './pages/DirectPage.vue'
 import GroupPage from './pages/GroupPage.vue'
@@ -26,7 +28,7 @@ declare module 'vue-router' {
   interface RouteMeta {
     tab?: Tab
     /** Left column. Without one the main pane takes its place. */
-    list?: 'chats' | 'people' | 'agents' | 'me'
+    list?: 'chats' | 'people' | 'agents' | 'computers' | 'me'
     /** Right column. */
     info?: 'group' | 'agent'
     /** The one pane a phone shows. `page` (a tab of its own) keeps the bottom tabs, `main` and `info` have a back button instead. */
@@ -76,6 +78,16 @@ export function makeRouter(history: RouterHistory = createWebHistory()) {
       },
       { path: '/agents/:aid', name: 'agent', component: AgentPage, props: true, meta: { tab: 'agents', list: 'agents', info: 'agent', view: 'main' } },
       { path: '/agents/:aid/info', name: 'agent-info', component: AgentPage, props: true, meta: { tab: 'agents', list: 'agents', info: 'agent', view: 'info' } },
+
+      {
+        path: '/computers',
+        name: 'computers',
+        component: HomePage,
+        props: { textKey: 'computer.home' },
+        meta: { tab: 'agents', list: 'computers', view: 'list', titleKey: 'computer.tab' },
+      },
+      { path: '/computers/new', name: 'computer-new', component: AddComputerPage, meta: { tab: 'agents', list: 'computers', view: 'main', titleKey: 'computer.add' } },
+      { path: '/computers/:lid', name: 'computer', component: ComputerPage, props: true, meta: { tab: 'agents', list: 'computers', view: 'main', titleKey: 'computer.tab' } },
 
       {
         path: '/me',

@@ -16,13 +16,15 @@
     },
     "invites_approved": {
       "other": "{by} 同意带 {names} 进“{group}”。",
-      "hidden": "{by} 同意带 {names} 进群组。"
+      "hidden": "{by} 同意带 {names} 进群组。",
+      "handed": "那台电脑没能打开 {names}，改由 agent 自己打开。"
     },
     "invites_rejected": "已拒绝带 {names} 进群组。",
     "invites_ended": {
       "undecided": "带 {names} 进群组的请求等了太久，已失效。",
       "late": "时间到了，{names} 没有加入。",
-      "withdrawn": "带 {names} 进群组的请求已失效，它们没有加入。"
+      "withdrawn": "带 {names} 进群组的请求已失效，它们没有加入。",
+      "opened": "{names} 已重新打开。"
     },
     "recognised": "已重新确认这个 agent，旧的密钥已失效。",
     "left": "{agent} 已离开“{group}”。",

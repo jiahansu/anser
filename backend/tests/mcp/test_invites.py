@@ -169,12 +169,16 @@ async def test_what_the_tool_refuses(world: World, url: str, http: httpx2.AsyncC
 def test_what_it_reads_when_it_asks_again_after_the_press() -> None:
     """Taken back, a line that its user copied a moment ago works no more: never both ways at once."""
     runs, opens, both = (
-        texts.invites_agreed(*who, "10:15") for who in ((["ledger"], []), ([], ["docs"]), (["ledger"], ["docs"]))
+        texts.invites_agreed(*who, "10:15")
+        for who in ((["ledger"], False, ["ledger"]), ([], True, ["docs"]), (["ledger"], True, ["ledger", "docs"]))
     )
     assert 'the line of "ledger"' in runs and "Take back" not in runs
     for told, missing in ((opens, 'again for "docs".'), (both, 'again for "ledger", "docs".')):
         assert missing in told and "press Take back (收回)" in told and "copies" not in told
     assert all("good until 10:15 UTC" in told for told in (runs, opens, both))
+    # What a launcher opens is closed by Take back as well.
+    assert 'again for "docs", "tests".' in texts.invites_agreed([], True, ["docs", "tests"], "10:15")
+    assert texts.invites_agreed(["ledger"], False, ["ledger", "tests"], "10:15") == runs
 
 
 def test_what_an_approval_says() -> None:
@@ -189,9 +193,12 @@ def test_what_an_approval_says() -> None:
     for words in (
         "a line works once, until 10:15 UTC",
         "a tmux session of its own",
-        "no option that skips permissions",
-        "before every key that you send",
-        "Only your user answers that: press nothing there, not even Enter",
+        "Never an option that skips permissions",
+        "before every key",
+        "in the folder you work in",
+        'run claude --remote-control "<name>", which your user can use from a phone (another CLI: as they start it)',
+        "unless told otherwise (folder, no Remote Control)",
+        "only your user answers: press nothing there, not even Enter",
         "tmux attach -t",
         "in no message on the hub and no file",
         # Of a session that runs.
@@ -203,12 +210,15 @@ def test_what_an_approval_says() -> None:
         "the card under To-do (待辦) on the web page copies its line",
         'To open, and no others: "tests", "docs"',
         "agreed to its joining, not to that work",
-        "ask your user to write one line in the group",
-        "A step is refused, or there is no tmux? Tell your user and try no way around it",
+        "ask your user for one line in the group",
+        "A step is refused, or no tmux? Tell your user and try no way around it",
     ):
         assert words in told, words
     # Without one to open, no word of how.
-    assert "tmux" not in core_texts.for_agents(event | {"called": ["ledger"]})
+    alone = core_texts.for_agents(event | {"called": ["ledger"]})
+    assert "tmux" not in alone and "remote-control" not in alone
+    # Read beside other messages: no longer than it is.
+    assert len(told) <= 1_911 and len(alone) <= 1_114
     line = core_texts.invitation("g-222222222222", "ann@example.com", "tests", "ic_" + "2" * 20, "10:15")
     for words in (
         "MCP server anser",

@@ -9,7 +9,7 @@ from sqlalchemy import select, text
 
 from app import ids
 from app.errors import Code, DomainError
-from app.models import Agent, Group, InviteRequest, InviteStatus, MemberStatus, Message, OpLog, User
+from app.models import Agent, AgentInvite, Group, InviteRequest, InviteStatus, MemberStatus, Message, OpLog, User
 from app.services import (
     aliases,
     directory,
@@ -63,7 +63,8 @@ async def lines_of(world: World, agent: TestAgent) -> dict[str, str]:
         found = await session.scalars(select(InviteRequest.id).order_by(InviteRequest.id.desc()))
         row = await session.get_one(Agent, agent.id)
         for request_id in found:
-            event = {"type": Event.INVITES_APPROVED, "request_id": str(request_id)}
+            called = list(await session.scalars(select(AgentInvite.name).where(AgentInvite.request_id == request_id)))
+            event = {"type": Event.INVITES_APPROVED, "request_id": str(request_id), "called": called}
             given = await invite_facts.lines(session, row, event)
             if given and given["new_agents"]:
                 return {one["name"]: one["paste"] for one in given["new_agents"]}
@@ -105,7 +106,7 @@ async def test_one_press_brings_them_all_in(world: World, ann: User, group: Grou
     await world.do(invites.approve, ann.id, view.request.id)
     [told] = (await world.take(dev)).items
     assert told.kind == "system" and told.group_id is None and '"tests", "docs"' in told.text and "tmux" in told.text
-    assert "Only your user answers that" in told.text and not CODE.search(told.text)
+    assert "only your user answers" in told.text and not CODE.search(told.text)
     given = told.fields["new_agents"]
     assert [one["name"] for one in given] == ["tests", "docs"]
     for one in given:

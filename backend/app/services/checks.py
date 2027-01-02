@@ -15,6 +15,7 @@ MAX_BODY_BYTES = 7500
 MAX_ANNOUNCEMENT_BYTES = 1500
 MAX_SHORT = 200  # ids chosen by clients
 MAX_NAME = 40
+MAX_PURPOSE = 200
 # Of a name, an id or an address as it comes, a file's whole path included. Its own limit is checked after normalizing.
 MAX_GIVEN = 2000
 _EMAIL = re.compile(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}")
@@ -134,6 +135,11 @@ def refuse_key(*given: str | None) -> None:
             Code.SECRET_IN_MESSAGE,
             "The text contains an agent_key (ak_...). Keys are secret: remove it. Others only need your agent_id.",
         )
+    if any(ids.contains_launcher_key(t) for t in texts):
+        raise DomainError(
+            Code.SECRET_IN_MESSAGE,
+            "The text contains the key of a launcher (lk_...). It is secret and never leaves its computer: remove it.",
+        )
     if any(ids.contains_file_link(t) for t in texts):
         raise DomainError(
             Code.SECRET_IN_MESSAGE,
@@ -184,6 +190,20 @@ def announcement(value: str) -> str:
         )
     refuse_key(value)
     return value
+
+
+def purpose(value: str) -> str | None:
+    """What an agent is for: one paragraph, without what nobody sees. Empty: none."""
+    value = " ".join(visible(repair(value)).split())
+    if len(value) > MAX_PURPOSE:
+        raise DomainError(
+            Code.INVALID_INPUT,
+            f"The purpose has {len(value)} characters; the limit is {MAX_PURPOSE}.",
+            field="purpose",
+            limit=MAX_PURPOSE,
+        )
+    refuse_key(value)
+    return value or None
 
 
 def short(value: str, what: str, limit: int = MAX_SHORT) -> str:
@@ -296,6 +316,11 @@ def _is_ours(name: str) -> bool:
     """Accents make no other name of it either: Yànshū is how 雁書 is read."""
     plain = "".join(c for c in unicodedata.normalize("NFKD", name) if not unicodedata.combining(c))
     return _OURS.fullmatch(bare(plain)) is not None
+
+
+def computer_name(value: str) -> str:
+    """As its user calls it, for nobody else."""
+    return _label(value, "name")
 
 
 def agent_name(value: str, what: str = "name") -> str:

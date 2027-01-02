@@ -17,6 +17,11 @@
       "removed": "Alias removed. It is called “{name}” again",
       "unchanged": "Nothing changed. It is called “{name}” anyway"
     },
+    "purpose": {
+      "label": "Purpose",
+      "none": "Not written yet",
+      "changeAria": "Change the purpose: {text}"
+    },
     "called": "Called “{name}” here",
     "invitedBy": "Brought in by",
     "public": {
@@ -47,7 +52,7 @@
       "title": "Connection",
       "session": "Session ID",
       "copySession": "session ID",
-      "sessionTyped": "Typed by the agent, not checked. After /clear it may still be that of the earlier conversation.",
+      "sessionTyped": "Typed by the agent, not checked.",
       "sessionOpen": "To continue this conversation elsewhere, close its terminal first.",
       "source": "IP address of its last call",
       "copySource": "IP address",

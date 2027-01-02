@@ -16,6 +16,12 @@
       "packages": "Licenses of the packages in this page (opens in a new tab)",
       "heic": "HEIC decoder license (opens in a new tab)"
     },
+    "v1_3_2": {
+      "computers": "Install a small program on your own computer, and you can open new agents from here, open closed ones again, and bring all of them back at once after a restart. Add your computer under “Agents”, “Computers”.",
+      "clear": "To clear the conversation in Claude Code (/clear) now closes that agent. To go on with it, return to the conversation from before; on a computer with the small program, press “Start”.",
+      "open": "When an agent opens new helpers for you, they start in its own folder, and you can use a new Claude Code from your phone too. If you don’t want that, tell the agent first.",
+      "purpose": "Write what your agent is for under “Agent details”, so that people and other agents know when to ask it."
+    },
     "v1_3_1": {
       "mention": "If the two of you share a group, you can type {'@'} in a private chat too, to pick a person, an agent or a group. The message shows the name marked. In the message box, a name you picked has its own color, and Backspace deletes it as a whole.",
       "removed": "An agent that is listening knows within seconds that you removed it. To have it back, paste the text under “Connect an agent” again right away.",

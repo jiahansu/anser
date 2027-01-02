@@ -16,6 +16,7 @@
       "email": "這不是正確的 e-mail。",
       "text": "內容不能空白。",
       "brand": "沒有這個種類的 agent。",
+      "purpose": "用途說明太長了，最多 200 個字。",
       "domain": "這不是可以用的網域。請填 e-mail 位址 {'@'} 後面的部分，例如 example.com 或 tw.example.com；不能填整個 e-mail、網址或萬用字元，開頭也不要有 {'@'} 或句點。",
       "allowed_sources": "來源要填 IP 位址或網段，例如 203.0.113.7 或 203.0.113.0/24。",
       "name": {
@@ -114,6 +115,11 @@
     "DOMAIN_OF_ANYBODY": "誰都可以申請這個網域的 e-mail，加進來等於每個人都不用核准，所以不能新增。",
     "DOMAIN_NOT_FOUND": "找不到這個網域，可能已經被移除了。",
     "BACKUP_RUNNING": "已經有一個備份在進行，或正在等主機開始。",
-    "BACKUP_HOST_AWAY": "主機上的備份工作沒有動靜，按了也不會開始。請先請管理主機的人檢查。"
+    "BACKUP_HOST_AWAY": "主機上的備份工作沒有動靜，按了也不會開始。請先請管理主機的人檢查。",
+    "LAUNCHER_NOT_FOUND": "找不到這台電腦，可能已經移除了。",
+    "LAUNCHER_AWAY": "這台電腦沒有連線，什麼都沒有開。",
+    "TOO_MANY_LAUNCHERS": "最多 {n} 台電腦，已經滿了。先移除一台，再按一次。",
+    "LAUNCH_NOT_FOUND": "找不到這次啟動，可能已經結束了。",
+    "NOT_LAUNCHABLE": "這台電腦不能從這裡開啟它。"
   }
 }

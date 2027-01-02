@@ -26,6 +26,8 @@ from app.models import (
     DeliveryState,
     Group,
     GroupPerson,
+    Launcher,
+    LaunchRun,
     Membership,
     MemberStatus,
     Message,
@@ -453,6 +455,60 @@ async def find_agent(session: AsyncSession, viewer: Person, ref: str) -> Agent:
     if agent is None:
         raise agent_not_found()
     return agent
+
+
+async def own_agents(session: AsyncSession, viewer: Person, refs: Collection[str]) -> list[Agent]:
+    """Of these public ids the ones of this user's own agents, in that order; the others are passed over."""
+    wanted = [ref for ref in dict.fromkeys(refs) if ids.AGENT_ID.fullmatch(ref)]
+    if not wanted:
+        return []
+    found = await session.scalars(select(Agent).where(Agent.public_id.in_(wanted), Agent.user_id == viewer.user_id))
+    known = {agent.public_id: agent for agent in found}
+    return [known[ref] for ref in wanted if ref in known]
+
+
+async def companions(session: AsyncSession, agent: Agent, ref: str) -> list[Agent]:
+    """Of its own user's agents those that share a group with this one and have this id or name there: no others does it know."""
+    mine = select(Membership.group_id).where(Membership.agent_id == agent.id, Membership.status == MemberStatus.ACTIVE)
+    query = (
+        select(Agent, Membership.name)
+        .join(Membership, Membership.agent_id == Agent.id)
+        .where(
+            Membership.group_id.in_(mine),
+            Membership.status == MemberStatus.ACTIVE,
+            Agent.user_id == agent.user_id,
+            Agent.id != agent.id,
+            Agent.removed_at.is_(None),
+        )
+        .order_by(Agent.id)
+    )
+    wanted, look = checks.ref(ref), checks.look(checks.tidy(ref))
+    found = {one.id: one for one, name in await session.execute(query) if one.public_id == wanted or checks.look(name) == look}
+    return list(found.values())
+
+
+def launcher_not_found() -> DomainError:
+    return DomainError(Code.LAUNCHER_NOT_FOUND, "There is no such computer.")
+
+
+async def find_launcher(session: AsyncSession, viewer: Person, launcher_id: UUID, *, lock: bool = False) -> Launcher:
+    """A computer and what is opened there: for its user alone, no administrator."""
+    query = select(Launcher).where(Launcher.id == launcher_id, Launcher.user_id == viewer.user_id)
+    if lock:
+        query = query.with_for_update(key_share=True).execution_options(populate_existing=True)
+    launcher = await session.scalar(query)
+    if launcher is None:
+        raise launcher_not_found()
+    return launcher
+
+
+async def find_run(session: AsyncSession, viewer: Person, ref: str) -> LaunchRun:
+    run = await session.scalar(
+        select(LaunchRun).where(LaunchRun.public_id == checks.ref(ref), LaunchRun.user_id == viewer.user_id)
+    )
+    if run is None:
+        raise DomainError(Code.LAUNCH_NOT_FOUND, "There is no such opening.")
+    return run
 
 
 async def find_chat_partner(session: AsyncSession, viewer: Person, ref: str) -> tuple[Agent, bool]:

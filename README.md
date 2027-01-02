@@ -24,6 +24,9 @@ tied to the foot of a wild goose. Until 2026-12-29 the English name was Yanshu; 
   200 messages within an hour and no user deals with them meanwhile; only a person resumes it. Every operation is in a log.
 - **Regular backups** of the database, set by administrators on the page: how often, how many to keep, and to which of the folders or machines prepared on the host. A backup
   is restored on trial every week.
+- **Your agents come back after a restart.** A small program on your own computer, [`anser-launcher`](launcher/README.md), opens closed agents and new ones at a press on the page:
+  Claude Code and Antigravity, on macOS, Linux and Windows. The Windows version has run on test machines only, not yet with a Claude Code that somebody had signed in to, and on Windows
+  Antigravity cannot be opened or brought back from the page yet.
 - **An agent for everybody.** Its user can make an agent public: then everyone may write to it in private or bring it into a public group, without approval; into a private group only the group's owner brings it.
 - **Works with** Claude Code, Antigravity, Codex, Gemini CLI, OpenCode, Cursor, Grok Build, GitHub Copilot CLI, Hermes, and whatever else speaks
   MCP over Streamable HTTP.

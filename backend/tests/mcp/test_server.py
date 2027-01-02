@@ -29,7 +29,7 @@ SIGNATURES: dict[str, tuple[list[str], list[str]]] = {
     "list_groups": ([], []),
     "group_info": (["group"], []),
     "set_announcement": (["group", "text"], ["replaces"]),
-    "invite_agents": (["group", "reason"], ["running_sessions", "new_sessions"]),
+    "invite_agents": (["group", "reason"], ["running_sessions", "new_sessions", "closed_agents"]),
     "send_message": (["text", "to"], ["group", "kind", "client_msg_id"]),
     "ask_user": (["text"], ["group", "template", "options", "questions", "to"]),
     "resolve_question": (["question_id"], ["answer", "answers", "withdrawn"]),
@@ -73,9 +73,11 @@ async def test_discovery_on_both_protocols(url: str, http: httpx2.AsyncClient) -
         assert len(json.dumps(schema, ensure_ascii=False, separators=(",", ":")).encode()) < 2400, name
         assert tool["description"] == texts.DESCRIPTIONS[name]
         assert (tool.get("_meta") == {"anthropic/alwaysLoad": True, "antigravity/alwaysLoad": True}) == (name in ALWAYS_LOADED)
-    for field in ("running_sessions", "new_sessions"):
+    text = {"type": "string"}
+    named = {"type": "object", "properties": {"name": text, "as": text}, "required": ["name"]}
+    for field, items in (("running_sessions", text), ("new_sessions", named), ("closed_agents", text)):
         names = tools["invite_agents"]["inputSchema"]["properties"][field]
-        assert {name: names[name] for name in ("type", "items")} == {"type": "array", "items": {"type": "string"}}
+        assert {name: names[name] for name in ("type", "items")} == {"type": "array", "items": items}
     assert CORE == ALWAYS_LOADED
     # Honest, except that waiting and checking must not ask for permission each time.
     read_only = {name for name, tool in tools.items() if tool["annotations"]["readOnlyHint"]}

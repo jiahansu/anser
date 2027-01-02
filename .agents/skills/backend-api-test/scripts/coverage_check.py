@@ -6,7 +6,8 @@ method, a refusal code or the event type of a system message has no sub-item.
     coverage_check.py --run <folder>  also: what a run really exercised (api_test/<run>/coverage.json)
 
 Static: every route of backend/app/api, /files and /healthz, every tool, refusal code and event type stands in a sub-item
-row of doc/backend_api_test_plan.md; every sub-item of the plan has a step in scripts/tests and the other way round.
+row of doc/backend_api_test_plan.md; every sub-item of the plan has a step in scripts/tests and the other way round. A
+module that walks the routes with a list of its own says in `route_problems()` what that list lacks or has too much.
 From a run: each of them was sent, asserted or held by a sub-item that passed; each tool on both protocol eras.
 Also from a run (architecture section 15): every code the web API answered has a text in every language of the page, and
 carries no fact the page's types do not know. The page shows the server's own English sentence for any other code.
@@ -62,6 +63,7 @@ def routes() -> list[str]:
     decorated = re.compile(r'@(?:router|app)\.(get|post|put|patch|delete)\(\s*"([^"]+)"')
     sources = [(path, "/api") for path in sorted((BACKEND / "api").glob("*.py"))]
     sources += [(BACKEND / "file_routes.py", "/files"), (BACKEND / "main.py", "")]
+    sources += [(BACKEND / "launcher_routes.py", "/api/agent/launcher")]
     for path, prefix in sources:
         for method, route in decorated.findall(path.read_text(encoding="utf-8")):
             name = f"{method.upper()} {prefix}{route}"
@@ -169,6 +171,7 @@ def static_problems(loaded: list | None = None) -> list[str]:
                 problems.append(f"{Path(module.__file__).name} holds the sub-item {step_id} of another major item")
             steps[step_id] = Path(module.__file__).name
         allowed.update(getattr(module, "ALLOWED_SKIPS", {}))
+        problems += [f"{Path(module.__file__).name}: {problem}" for problem in getattr(module, "route_problems", list)()]
     problems += [f"the plan's sub-item {i} has no step in scripts/tests" for i in rows if i not in steps]
     problems += [f"the step {i} ({steps[i]}) is not in the plan" for i in steps if i not in rows]
     in_plan = {i for i, row in rows.items() if "SKIP allowed" in row}

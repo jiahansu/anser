@@ -274,7 +274,7 @@ def t12_6() -> str:
     )
     todo = ann().get("/todo")
     eq(set(todo), {"joins", "invites", "questions", "offline_agents", "others_offline_count", "lead_offline_groups", "leaderless_groups",
-                   "paused_groups", "unattended_groups", "users", "warnings"}, "GET /todo")  # fmt: skip
+                   "paused_groups", "unattended_groups", "cut_off", "launchers", "users", "warnings"}, "GET /todo")  # fmt: skip
     eq((todo["users"], todo["warnings"]), (None, None), "`users` and `warnings` are null for callers who are not administrators")
     writer, _ = pair()
     asked = Agent("claude", tasks=False).call("join_group", group=gid, user_email=ann().email, agent_name="counted")
@@ -1104,6 +1104,51 @@ def t12_24() -> str:
     return "PATCH /agents/{aid} {icon, color}, PUT /agents/{aid}/picture, GET /agents/{aid}/pictures/{name}: its user alone, seen with the agent, no agent told"
 
 
+def t12_25() -> str:
+    gid = mcp.new_group(ann(), "m12-purpose")["id"]
+    one, other = mcp.member(ann(), gid, "meant"), mcp.member(bob(), gid, "asker", "codex")
+    boss, at = hub.admin(), f"/agents/{one.id}"
+    for agent in (one, other):
+        mcp.drain(agent)
+
+    def told() -> list[object]:
+        """What the other agent reads of each member; its own result has no word where there is none."""
+        return [member.get("purpose", "-") for member in other.ok("group_info", group=gid)["members"] if member["id"] == one.id]
+
+    def read() -> list[object]:
+        listed = [agent["purpose"] for agent in bob().get("/agents")["items"] if agent["id"] == one.id]
+        members = [agent["purpose"] for agent in bob().get(f"/groups/{gid}")["members"] if agent["id"] == one.id]
+        return [bob().get(at)["purpose"], *listed, *members]
+
+    eq((read(), told()), ([None] * 3, ["-"]), "empty at the start, and then an agent reads nothing of it")
+    for who in (bob(), boss):
+        who.refused("PATCH", at, {"purpose": "mine"}, 403, "FORBIDDEN")
+    stream = bob().events()
+    try:
+        ann().do("PATCH", at, {"purpose": "  Order API\nand its  migrations "}, 204)
+        hints = stream.read(5, until=lambda name, data: name == "agent" and data.get("agent_id") == one.id)
+        expect(any(name == "agent" and data.get("agent_id") == one.id for name, data in hints), f"other pages are told: {hints}")
+    finally:
+        stream.close()
+    words = "Order API and its migrations"
+    eq((read(), told()), ([words] * 3, [words]), "one paragraph, the same everywhere")
+    expect(one.id in [agent["id"] for agent in bob().get("/agents?q=its%20migrations")["items"]], "the search finds it")
+    wrong = ann().refused("PATCH", at, {"purpose": "字" * 201}, 422, "INVALID_INPUT")
+    eq((wrong["field"], wrong["limit"]), ("purpose", 200), "what is wrong")
+    ann().refused("PATCH", at, {"purpose": f"key {one.key}"}, 422, "SECRET_IN_MESSAGE")
+    ann().do("PATCH", at, {"purpose": "字" * 200}, 204)
+    eq(read(), ["字" * 200] * 3, "200 characters")
+    for none in (None, " "):
+        ann().do("PATCH", at, {"purpose": none}, 204)
+        eq((read(), told()), ([None] * 3, ["-"]), "cleared")
+    rows = [row for row in ann().get(f"/ops?agent={one.id}&limit=50")["items"] if row["action"] == "agent_purpose_changed"]
+    eq(len(rows), 3, "one row per change, none where nothing changed")
+    expect("Order" not in json.dumps(rows), "without the words")
+    for agent in (one, other):
+        expect(not agent.ok("check_messages").get("messages"), "no agent is told")
+    return "PATCH /agents/{aid} {purpose}: its user alone; read and found by who sees the agent, by agents in group_info; 200 characters; null and empty clear it"
+
+
 STEPS = [
     ("12.1", "POST /groups, GET /groups, GET /groups/{gid}", t12_1),
     ("12.2", "PATCH /groups/{gid}: rename, several changes at once", t12_2),
@@ -1126,4 +1171,5 @@ STEPS = [
     ("12.22", "Picture of a group: PUT /groups/{gid}/picture, GET /groups/{gid}/pictures/{name}", t12_22),
     ("12.23", "PUT /groups/{gid}/announcement", t12_23),
     ("12.24", "Avatar of an agent: PATCH /agents/{aid}, PUT /agents/{aid}/picture, GET /agents/{aid}/pictures/{name}", t12_24),
+    ("12.25", "What an agent is for: PATCH /agents/{aid} {purpose}", t12_25),
 ]

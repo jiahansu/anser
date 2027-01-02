@@ -201,6 +201,12 @@ const CASES: [string, Facts, string, string][] = [
     '主機上的備份工作沒有動靜，按了也不會開始。請先請管理主機的人檢查。',
     'The backup job on the host gives no sign of life, so a backup would not start. Ask whoever runs the host to check it first.',
   ],
+  ['LAUNCHER_NOT_FOUND', {}, '找不到這台電腦，可能已經移除了。', 'This computer cannot be found. It may have been removed.'],
+  ['LAUNCHER_AWAY', {}, '這台電腦沒有連線，什麼都沒有開。', 'This computer is not connected. Nothing was opened.'],
+  ['TOO_MANY_LAUNCHERS', { limit: 10 }, '最多 10 台電腦，已經滿了。先移除一台，再按一次。', 'The limit is 10 computers. Remove one, then press again.'],
+  ['LAUNCH_NOT_FOUND', {}, '找不到這次啟動，可能已經結束了。', 'This start cannot be found. It may be over.'],
+  ['NOT_LAUNCHABLE', { why: 'FOLDER_NOT_ALLOWED' }, '這台電腦不允許在這個資料夾開啟。', 'This computer does not allow that folder.'],
+  ['NOT_LAUNCHABLE', { why: 'NEW_WORD' }, '這台電腦不能從這裡開啟它。', 'This computer cannot open it from here.'],
   // The page's own: no answer at all.
   ['UNREADABLE', {}, '讀不到這個檔案，可能已經移動或刪除。請移除後重新附上。', 'This file cannot be read. It may have been moved or deleted. Remove it and attach it again.'],
   ['NETWORK', {}, '連不上伺服器，請檢查網路後再試一次。', 'Cannot reach the server. Check your network and try again.'],
@@ -234,7 +240,7 @@ describe('a refusal in words', () => {
   })
 
   it('never shows a sentence with a hole: without the number it names, the server\'s sentence stands in', () => {
-    for (const code of ['TOO_LONG', 'RATE_LIMITED', 'TOO_MANY_DOMAINS']) {
+    for (const code of ['TOO_LONG', 'RATE_LIMITED', 'TOO_MANY_DOMAINS', 'TOO_MANY_LAUNCHERS']) {
       expect([code, errorText(new ApiError(409, code, SERVER, { code }))]).toEqual([code, SERVER])
       expect([code, errorText(new ApiError(409, code, '', { code, limit: 'many', retry_after: null }))]).toEqual([code, '伺服器暫時無法處理，請稍後再試一次。'])
     }

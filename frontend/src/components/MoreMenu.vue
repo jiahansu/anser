@@ -1,11 +1,12 @@
 <script setup lang="ts">
-/** What is seldom done with one entry of a list, behind "⋯" at the end of its row. What waits for a decision stays a button. */
+/** What is seldom done with one entry of a list, behind "⋯" at the end of its row. What waits for a decision stays a button.
+    `icon`: another picture, where one press leads to a choice of ways (`NewAgentButton.vue`). */
 import { onBeforeUnmount, ref, useId } from 'vue'
 import { useMenu } from '../lib/menu.ts'
-import AppIcon from './AppIcon.vue'
+import AppIcon, { type IconName } from './AppIcon.vue'
 
 /** `name`: the whole of what it does and to whom, for a screen reader; it holds the words of `label`. */
-const props = defineProps<{ label: string; disabled?: boolean; items: { label: string; name: string; danger?: boolean; run: () => unknown }[] }>()
+const props = defineProps<{ label: string; disabled?: boolean; icon?: IconName; size?: number; items: { label: string; name: string; danger?: boolean; run: () => unknown }[] }>()
 /** Open, or about to be: until it is closed its row must stay where it is, for the browser closes a menu that is moved. */
 const emit = defineEmits<{ hold: [on: boolean] }>()
 const id = useId()
@@ -32,8 +33,9 @@ function choose(run: () => unknown): void {
 
 <template>
   <div class="more">
-    <button ref="button" type="button" class="btn plain icon-only" :disabled="disabled" :popovertarget="id" :aria-label="label" :title="label" aria-haspopup="menu" :aria-expanded="open" @keydown.down.prevent="show">
-      <AppIcon name="more" :size="24" :weight="3.4" />
+    <button ref="button" type="button" class="btn icon-only" :class="{ plain: !icon }" :disabled="disabled" :popovertarget="id" :aria-label="label" :title="label" aria-haspopup="menu" :aria-expanded="open" @keydown.down.prevent="show">
+      <AppIcon v-if="icon" :name="icon" :size="size" />
+      <AppIcon v-else name="more" :size="24" :weight="3.4" />
     </button>
     <div :id="id" ref="menu" class="pop-menu" popover role="menu" :aria-label="label" @beforetoggle="before" @toggle="toggled" @keydown="onKey">
       <button v-for="item in items" :key="item.label" type="button" class="option" :class="{ danger: item.danger }" role="menuitem" tabindex="-1" :aria-label="item.name" @click="choose(item.run)">

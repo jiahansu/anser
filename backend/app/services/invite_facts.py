@@ -11,9 +11,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app import clock, ids, texts
-from app.models import Agent, AgentInvite, Group, InviteRequest, InviteStatus, Membership, MemberStatus, User, UserStatus
+from app.models import (
+    Agent,
+    AgentInvite,
+    Group,
+    InviteRequest,
+    InviteStatus,
+    Launcher,
+    LaunchRun,
+    Membership,
+    MemberStatus,
+    RunKind,
+    RunState,
+    User,
+    UserStatus,
+)
 from app.services import access, people
 from app.services.access import Person
+from app.services.launcher_words import CLIS
 from app.settings import get_settings
 from app.texts import Event
 
@@ -25,6 +40,21 @@ class Invited(NamedTuple):
     invite: AgentInvite
     agent_id: str | None  # public id of the one that came
     name: str  # which it has, or was asked for
+    run: LaunchRun | None = None  # where a launcher is asked to open it, or was
+
+    @property
+    def opened(self) -> bool:
+        """By a launcher, or nobody: not by the agent that asked."""
+        return self.run is not None and self.run.state != RunState.HANDED
+
+
+class Closed(NamedTuple):
+    """An agent that is no session now, to be opened again on the computer of the one that asked."""
+
+    run: LaunchRun
+    agent: Agent
+    name: str
+    member: bool  # of that group, now
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +65,15 @@ class InviteView:
     name: str  # of it in the group
     group: Group
     invited: list[Invited]
+    closed: list[Closed]
+    computer: str | None  # where a launcher opens some of them
+
+    def called(self, *, missing: bool = False, to_group: bool = False) -> list[str]:
+        """Those asked for. `missing`: only who has not come. `to_group`: everybody in the group reads it, so without a closed one
+        that is not in it."""
+        new = [one.invite.name for one in self.invited if not (missing and one.agent_id)]
+        closed = [one for one in self.closed if one.member or not to_group]
+        return new + [one.name for one in closed if not (missing and one.run.told_at)]
 
 
 def requests() -> Select[*Found]:
@@ -97,14 +136,53 @@ async def views(session: AsyncSession, rows: Sequence[Row[*Found] | Found]) -> l
         .order_by(AgentInvite.id)
     )
     invited: dict[UUID, list[Invited]] = {row[0].id: [] for row in rows}
+    closed: dict[UUID, list[Closed]] = {row[0].id: [] for row in rows}
+    computers: dict[UUID, str] = {}
     if rows:
+        runs = {}
+        for run, computer, closed_one, name in await session.execute(_runs(list(invited))):
+            computers[run.request_id] = computer
+            if run.kind == RunKind.RESUME:
+                closed[run.request_id].append(Closed(run, closed_one, name or closed_one.name, name is not None))
+            else:
+                runs[run.invite_id] = run
         for invite, public_id, name in await session.execute(query):
-            invited[invite.request_id].append(Invited(invite, public_id, name or invite.name))
+            invited[invite.request_id].append(Invited(invite, public_id, name or invite.name, runs.get(invite.id)))
     return [
-        InviteView(request, state(row), agent, member.name, group, invited[request.id])  # type: ignore[arg-type]
+        InviteView(
+            request,  # type: ignore[arg-type]
+            state(row),
+            agent,
+            member.name,
+            group,
+            invited[request.id],
+            closed[request.id],
+            computers.get(request.id),
+        )
         for row in rows
         for request, member, agent, _, group in (row,)
     ]
+
+
+def _runs(request_ids: list[UUID]) -> Select[LaunchRun, str, Agent, str]:
+    """With the name of a closed one in the group: there it is called so."""
+    there = (
+        select(Membership.name)
+        .where(
+            Membership.agent_id == LaunchRun.agent_id,
+            Membership.group_id == LaunchRun.group_id,
+            Membership.status == MemberStatus.ACTIVE,
+        )
+        .correlate(LaunchRun)
+        .scalar_subquery()
+    )
+    return (
+        select(LaunchRun, Launcher.name, Agent, there)
+        .join(Launcher, Launcher.id == LaunchRun.launcher_id)
+        .outerjoin(Agent, Agent.id == LaunchRun.agent_id)
+        .where(LaunchRun.request_id.in_(request_ids))
+        .order_by(LaunchRun.id)
+    )
 
 
 async def view_of(session: AsyncSession, row: Row[*Found] | Found) -> InviteView:
@@ -135,7 +213,7 @@ async def line(session: AsyncSession, invite: AgentInvite, request: InviteReques
 
 async def lines(session: AsyncSession, agent: Agent, event: dict[str, Any] | None) -> dict[str, Any] | None:
     """Beside the approval, for the agent that asked alone, made anew whenever it is given out. No message, log or history has
-    them. Without those that were used; none once they work no more."""
+    them. Without those that were used or that a launcher opens: two would open the same one. None once they work no more."""
     if not event or event["type"] != Event.INVITES_APPROVED:
         return None
     query = requests().where(InviteRequest.id == UUID(event["request_id"]), Membership.agent_id == agent.id)
@@ -143,17 +221,34 @@ async def lines(session: AsyncSession, agent: Agent, event: dict[str, Any] | Non
     if row is None or state(row) != InviteStatus.APPROVED:
         return {"new_agents": []}
     request, _, _, _, group = row
+    # Each message has the lines of those that it speaks of.
+    elsewhere = event.get("by_computer", [])
     return {
         "new_agents": [
             {
                 "name": one.invite.name,
                 "session": "running" if one.invite.running else "new",
+                **({"your_user_chose" if chosen(one.run) else "as": words} if (words := said(one.run, agent)) else {}),
                 "paste": await line(session, one.invite, request, group),
             }
             for one in (await view_of(session, row)).invited
-            if one.agent_id is None
+            if one.agent_id is None and not one.opened and one.invite.name in event["called"] and one.invite.name not in elsewhere
         ]
     }
+
+
+def said(run: LaunchRun | None, asker: Agent) -> str | None:
+    """Model and effort, and the CLI where it is another than that of the agent that asked: as its user had put it, or as chosen
+    on the page."""
+    if run is None:
+        return None
+    other = CLIS.get(run.cli or "") if run.cli != asker.brand else None
+    return run.said or " ".join(filter(None, (other, run.model, run.effort))) or None
+
+
+def chosen(run: LaunchRun | None) -> bool:
+    """On the page, in place of the words that the agent passed on."""
+    return run is not None and run.said is None
 
 
 # --- who brought it in ---

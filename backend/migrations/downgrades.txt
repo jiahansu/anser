@@ -1,0 +1,6 @@
+# The steps that "remote.sh rollback" may take back, and what each throws away: the revision, then one line for whoever decides. A step that
+# is not here is not taken back: the dump from before the update is loaded. Only a step whose downgrade deletes no message and after which the
+# release before can read every row; tried with that very release (deploy/tests/run.sh keeps).
+0019 which of the agents that somebody was asked to let in were open already
+0020 the pairing of every computer with a launcher (each has to be paired once more after the next update) and the record of what was opened there
+0021 what the users wrote their agents are for

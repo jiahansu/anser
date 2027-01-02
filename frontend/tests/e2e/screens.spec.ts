@@ -4,6 +4,7 @@
     of the app, `screens/`. */
 import { checkScreen, expect, main, settled, test, tr } from './app.ts'
 import { screens as backup } from './screens/backup.ts'
+import { screens as computers } from './screens/computers.ts'
 import { uneven } from './buttons.ts'
 import { screens as shell } from './screens/g1.ts'
 import { screens as records } from './screens/g2.ts'
@@ -17,7 +18,7 @@ import { screens as people } from './screens/people.ts'
 import { screens as looks } from './screens/looks.ts'
 import { screens as mentions } from './screens/mentions.ts'
 
-const SCREENS = [...shell, ...records, ...door, ...conversations, ...administration, ...forms, ...help, ...backup, ...people, ...looks, ...mentions, ...buttons]
+const SCREENS = [...shell, ...records, ...door, ...conversations, ...administration, ...forms, ...help, ...backup, ...people, ...looks, ...mentions, ...computers, ...buttons]
 
 /** One of each kind of page, and the longest texts. */
 const SIMPLIFIED = new Set([
@@ -26,6 +27,7 @@ const SIMPLIFIED = new Set([
   ...['profile', 'connect', 'connect-prompt', 'connect-code', 'connect-notes', 'connect-hermes', 'connect-approve', 'connect-by-hand', 'connect-public', 'standing', 'standing-steps', 'users', 'help', 'help-playing', 'about'],
   ...['people-many', 'group-public-owner', 'dialog-invite-email', 'dialog-invite-done', 'dialog-hand-over', 'dialog-remove-person-public', 'dialog-make-private', 'dialog-leave', 'group-paused-others', 'group-people-events', 'group-missing-unsent', 'people-list', 'person', 'person-disabled', 'group-people-chat', 'news-several', 'dialog-avatar', 'group-mention-list', 'chats-mentioned'],
   ...['backup', 'backup-settings', 'backup-failed', 'backup-targets', 'dialog-backup-off', 'dialog-backup-fewer', 'todo-backup', 'log-backup'],
+  ...['computer', 'computer-waits', 'computer-add-agent', 'todo-computer', 'todo-cut-begun', 'todo-asks', 'dialog-open-as', 'dialog-launch', 'dialog-launch-no-folder', 'agent-info-computer'],
 ])
 
 test('every screen has a name of its own', () => {

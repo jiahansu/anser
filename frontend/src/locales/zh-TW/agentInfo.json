@@ -17,6 +17,11 @@
       "removed": "已移除別名，恢復原名「{name}」",
       "unchanged": "沒有變更，它本來就叫「{name}」"
     },
+    "purpose": {
+      "label": "用途說明",
+      "none": "還沒寫",
+      "changeAria": "改用途說明：{text}"
+    },
     "called": "在這裡叫「{name}」",
     "invitedBy": "帶它進來的 agent",
     "public": {
@@ -47,7 +52,7 @@
       "title": "連線資訊",
       "session": "Session ID",
       "copySession": " Session ID",
-      "sessionTyped": "agent 自己填的，平台沒有查證。清除對話（/clear）之後，可能還是前一個對話的。",
+      "sessionTyped": "agent 自己填的，平台沒有查證。",
       "sessionOpen": "要在別的地方接續這個對話，請先關掉它的終端機。",
       "source": "連入 IP，最後一次呼叫的來源",
       "copySource": " IP",

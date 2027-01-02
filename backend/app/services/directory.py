@@ -249,7 +249,7 @@ async def list_agents(
     without a session.
 
     Without `only`: no disabled ones, and sessions that are over (`AgentView.ended`) only with `ended`. `text`: in the name or the
-    agent's own, one of them in a group, the id or the owner.
+    agent's own, one of them in a group, what it is for, the id or the owner.
     """
     query = (
         select(Agent, User, _in_a_group())
@@ -278,6 +278,7 @@ async def list_agents(
             or_(
                 holds(Agent.name),
                 holds(Agent.own_name),
+                holds(Agent.purpose),
                 Agent.id.in_(named),
                 Agent.public_id == text.lower(),
                 holds(User.display_name),

@@ -8,6 +8,14 @@ const OFFLINE = 'claude-文件'
 /** A code of the seeded request that is not the agent's. */
 const wrongCode = (page: Page) => main(page).getByRole('button', { name: 'R4W-9XD' })
 
+/** What it is for: one that fills its line in every list, and a short one. */
+const PURPOSE = '補測試，也看測試為什麼失敗；訂單 API 的改動先找它看過，再合併。資料庫遷移和部署不歸它管，請找別的 agent，急的時候直接寫給我。'
+const meant: Screen['before'] = async (mock) => {
+  for (const [name, purpose] of [['codex-測試', PURPOSE], ['claude-後端', '訂單 API']] as const) {
+    const { id, owner } = await mock.agent(name)
+    await mock.do('setPurpose', owner.id, id, purpose)
+  }
+}
 const alias = (agent: string, name: string): Screen['before'] => async (mock) => mock.do('setAlias', (await mock.user('lin@example.com')).id, (await mock.agent(agent)).id, name)
 
 /** An agent wants to bring in others, one of a long name. */
@@ -113,6 +121,15 @@ export const screens: Screen[] = [
   { name: 'agents-alias', path: '/agents', before: alias('claude-後端', '後端') },
   { name: 'group-alias', path: `/g/${API}`, before: alias('claude-後端', '後端') },
   { name: 'group-info-alias', path: `/g/${API}/info`, before: alias('claude-後端', '後端') },
+  { name: 'agent-info-purpose', path: agentPath('codex-測試', '/agents', '/info'), before: meant, typed: [PURPOSE] },
+  { name: 'agent-info-purpose-colleague', path: agentPath('codex-測試', '/agents', '/info'), me: 'chen@example.com', before: meant, typed: [PURPOSE] },
+  { name: 'agent-info-purpose-edit', path: agentPath('codex-測試', '/agents', '/info'), before: meant, typed: [PURPOSE], after: async (page) => {
+    await page.getByRole('button', { name: tr('agentInfo.purpose.changeAria', { text: PURPOSE }) }).click()
+    await info(page).getByRole('textbox', { name: tr('agentInfo.purpose.label') }).fill(PURPOSE.repeat(4))
+    await expect(info(page)).toContainText(tr('errors.INVALID_INPUT.purpose'))
+  } },
+  { name: 'agents-purpose', path: '/agents', before: meant, typed: [PURPOSE, '訂單 API'] },
+  { name: 'group-info-purpose', path: `/g/${API}/info`, before: meant, typed: [PURPOSE, '訂單 API'] },
   { name: 'agent-info-alias-edit', path: agentPath('codex-測試', '/agents', '/info'), after: async (page) => {
     await page.getByRole('button', { name: tr('agentInfo.alias.addAria', { name: 'codex-測試' }) }).click()
     await expect(info(page).getByRole('textbox', { name: tr('agentInfo.alias.label') })).toBeFocused()

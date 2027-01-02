@@ -1,11 +1,11 @@
 ---
 name: backend-api-test
 description: >-
-  Run the Anser (雁書) backend API test of doc/backend_api_test_plan.md: 21 major items (stack and doors, sign-in,
+  Run the Anser (雁書) backend API test of doc/backend_api_test_plan.md: 22 major items (stack and doors, sign-in,
   accounts and approved e-mail domains, agent identity with the key file and a lost key, joining with connect and approval
   code, messages and delivery, waking by held call and by task, pause and caps, questions and question forms, lead and presence,
   public agents, agents without a session and the wake check, groups, lists, search, log and the facts of the connect and the help page, the event stream,
-  files, private groups, what must stay closed, the MCP surface on both protocol eras, the settings and warnings of the backups, outage and restart, shared limits; codes, facts
+  files, private groups, computers that open agents, what must stay closed, the MCP surface on both protocol eras, the settings and warnings of the backups, outage and restart, shared limits; codes, facts
   and events instead of page wording) as black-box HTTP against the Compose stack built from the files as they are,
   producing api_test/<UTC>_<version>/report.md with PASS/FAIL/SKIP per sub-item and the result.json that
   `remote.sh code` requires. Use when asked to "run the API test / backend test on the live stack / 跑後端 API 測試",
@@ -125,7 +125,8 @@ A module has `ITEM = "NN name"`, `STEPS = [(id, title, function), ...]`, optiona
 
 Plan first: append the sub-item to its major item in `doc/backend_api_test_plan.md` (numbers are never reused), name
 the routes, tools, refusal codes and event types it covers in backticks, then write the step with the same id. A new
-route, tool, `Code` or `Event` without a sub-item fails `coverage_check.py`, and so fails the run. A code that no
+route, tool, `Code` or `Event` without a sub-item fails `coverage_check.py`, and so fails the run and the backend's tests
+(`tests/access/test_wire.py`). A module with a list of routes of its own checks it in `route_problems()`. A code that no
 request can bring about goes into `OUT_OF_REACH` with its reason and into the plan's section 5.
 
 `API_TEST_DUMP_REFUSALS=<file>` (off by default) appends every refusal of a browser route and every held event to

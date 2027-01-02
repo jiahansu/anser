@@ -85,6 +85,17 @@ class Code(StrEnum):
     INVALID_PICTURE = "INVALID_PICTURE"
     # tasks
     UNKNOWN_TASK = "UNKNOWN_TASK"
+    # launchers (section 17): its key was good once; the hub knows none such; it speaks a form that the hub gave up
+    LAUNCHER_REVOKED = "LAUNCHER_REVOKED"
+    LAUNCHER_UNKNOWN = "LAUNCHER_UNKNOWN"
+    LAUNCHER_TOO_OLD = "LAUNCHER_TOO_OLD"
+    TOO_MANY_LAUNCHERS = "TOO_MANY_LAUNCHERS"
+    LAUNCHER_NOT_FOUND = "LAUNCHER_NOT_FOUND"
+    # It does not call now, so nothing would happen.
+    LAUNCHER_AWAY = "LAUNCHER_AWAY"
+    LAUNCH_NOT_FOUND = "LAUNCH_NOT_FOUND"
+    # What the computer told rules it out: `why` is a word of its errors.
+    NOT_LAUNCHABLE = "NOT_LAUNCHABLE"
     # accounts and sign-in
     ACCOUNT_PENDING = "ACCOUNT_PENDING"
     ACCOUNT_REJECTED = "ACCOUNT_REJECTED"

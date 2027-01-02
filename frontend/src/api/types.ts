@@ -99,6 +99,11 @@ export const ERROR_CODES = [
   'DOMAIN_NOT_FOUND',
   'BACKUP_RUNNING',
   'BACKUP_HOST_AWAY',
+  'LAUNCHER_NOT_FOUND',
+  'LAUNCHER_AWAY',
+  'TOO_MANY_LAUNCHERS',
+  'LAUNCH_NOT_FOUND',
+  'NOT_LAUNCHABLE',
 ] as const
 
 /** `{"error": ErrorOut}`. The page words `code` with the facts beside it; a fact is there only when the refusal has it.
@@ -110,7 +115,7 @@ export interface ErrorOut {
       `alias`, `display_name`, `email`, `brand`, `domain`, `allowed_sources`, one of BackupSettings, or whatever a malformed
       request got wrong). */
   field?: string
-  /** `TOO_LONG`: bytes. `INVALID_INPUT` of a name: characters. `TOO_MANY_DOMAINS`: entries. `TOO_MANY_STREAMS`: streams. */
+  /** `TOO_LONG`: bytes. `INVALID_INPUT` of a name: characters. `TOO_MANY_DOMAINS`, `TOO_MANY_LAUNCHERS`: entries. `TOO_MANY_STREAMS`: streams. */
   limit?: number
   /** Seconds; also the `Retry-After` header. */
   retry_after?: number
@@ -130,7 +135,7 @@ export interface ErrorOut {
   /** For its own user and admins: what they can take away there so that the name is free, its `alias`, or (`remove`) only the
       agent. */
   way_out?: 'alias' | 'remove'
-  /** What is wrong with a name: `long`, `reserved` … (`checks.py` of the backend). */
+  /** What is wrong with a name: `long`, `reserved` … (`checks.py` of the backend). `NOT_LAUNCHABLE`: a word of `LAUNCH_ERRORS`. */
   why?: string
   /** `MORE_WOULD_STAY`: of whom the owner has not read yet; of an invitation the address. */
   names?: string[]
@@ -335,7 +340,8 @@ export const SYSTEM_EVENTS = [
     `group_made_private` also come without one. `out`: a person is not in the group (any more). The page has a text for each (`events.<type>.<reason>`); the backend holds the same table (`texts.REASONS`). */
 export const EVENT_REASONS = {
   join_rejected: ['wrong_code', 'out'],
-  invites_ended: ['undecided', 'late', 'withdrawn'],
+  invites_approved: ['handed'],
+  invites_ended: ['undecided', 'late', 'withdrawn', 'opened'],
   kicked: ['kicked', 'removed', 'owner_disabled', 'out'],
   removed: ['taken_out', 'disabled'],
   aliased: ['set', 'removed'],
@@ -604,6 +610,8 @@ export interface AgentOut {
   name: string
   /** With an alias: what it calls itself, which still reaches it. Null: no alias, `name` is its own. */
   own_name: string | null
+  /** What it is for, as its own user wrote it: one paragraph of at most 200 characters. Null: nobody did. */
+  purpose: string | null
   brand: Brand
   look: AgentLook | null
   /** `standing`: it runs without a session, started when something waits for it; made and managed by admins. */
@@ -777,8 +785,12 @@ export interface InviteOut {
   /** Its own words, one line. */
   reason: string
   /** As they were named, or as they are called in the group since they came. `running`: a session that is open already, by that
-      agent's word; else it opens a new one. `id`: of its line. */
-  invited: { id: string; name: string; running: boolean; agent_id: string | null }[]
+      agent's word; else a new one is opened. `id`: of its line. `run`: where a launcher could open it, or does. */
+  invited: { id: string; name: string; running: boolean; agent_id: string | null; run: InvitedRun | null }[]
+  /** Agents of its user that are to be opened again. */
+  closed: { agent: AgentRef; run: InvitedRun }[]
+  /** Name of the computer whose launcher opens some of them. */
+  computer: string | null
   /** `approved`: the invitations work. `done`: all came. `withdrawn`: by the user, or by what ends them. */
   status: 'pending' | 'approved' | 'done' | 'rejected' | 'expired' | 'withdrawn'
   requested_at: string
@@ -806,6 +818,174 @@ export interface TodoOut {
   /** Accounts to approve. Null for callers who are not admins, as is `warnings`. */
   users: UserOut[] | null
   warnings: AdminWarning[] | null
+  /** Computers of the caller that ask to be let in. */
+  launchers: PairingOut[]
+  /** One per computer, each counts as one; its agents are not in `offline_agents`. */
+  cut_off: CutOffOut[]
+}
+
+/* --- computers: the launcher on a computer of the caller, which opens agents there (contract, section 17). Its user alone sees any of it. --- */
+
+/** What became of one agent that was to be opened. `asked`: waits its turn. `sent`: the computer has it. `unsure`: and says nothing. `handed`: the agent
+    that asked opens it itself. */
+/** What an agent asked for and a launcher opens. `proposed` until its user decides; `handed`: the agent that asked opens it. */
+export interface InvitedRun extends LaunchRun {
+  launcher_id: string
+  folder: string | null
+  cli: Brand | null
+  /** Null: as set on that computer. */
+  model: string | null
+  effort: string | null
+  remote_control: boolean | null
+  /** Words for model and effort that the computer knows no match for; else null. */
+  said: string | null
+}
+
+/** Body of `POST /invites/{id}/approve`, which may be left out: how one new agent is opened. */
+export interface InviteChange {
+  invite_id: string
+  by_agent?: boolean
+  /** One that opens new ones there, or any that is there if the agent opens it. */
+  cli?: Brand
+  model?: string | null
+  effort?: string | null
+  remote_control?: boolean | null
+}
+
+export type LaunchState = 'proposed' | 'asked' | 'sent' | 'unsure' | 'open' | 'closing' | 'closed' | 'failed' | 'taken_back' | 'handed'
+
+export interface LaunchRun {
+  id: string
+  state: LaunchState
+  /** It is back: a sign of life of its wait since it was opened. */
+  listening: boolean
+  /** `failed` only: one of `LAUNCH_ERRORS`, or one that this page does not know. */
+  error: string | null
+  /** What its CLI asks its user, there on the computer: one of `WAITS_FOR`, or another word. */
+  waits_for: string | null
+  asked_at: string
+  opened_at: string | null
+}
+export const LAUNCH_ERRORS = [
+  'NOT_SEEN_HERE',
+  'FOLDER_GONE',
+  'FOLDER_NOT_ALLOWED',
+  'FOLDER_NOT_TRUSTED',
+  'CONVERSATION_GONE',
+  'CLI_MISSING',
+  'TMUX_MISSING',
+  'SKIPS_PERMISSIONS',
+  'NOT_ALLOWED_HERE',
+  'NOT_SUPPORTED',
+  'LIMIT',
+  'EXPIRED',
+  'ALREADY_OPEN',
+  'CANNOT_TELL',
+  'FAILED',
+] as const
+export const NEW_WHY = ['skips_permissions', 'not_supported', 'no_hub', 'off'] as const
+export const WAITS_FOR = ['trust', 'permission', 'question', 'resume', 'sign_in'] as const
+
+/** An agent of the caller as the launcher knows it. `cut`: open when the computer went down. `crashed`: ended without order.
+    `closed`: ended in order. `seen`: was open once. */
+export interface LaunchedAgent {
+  agent: AgentOut
+  state: 'open' | 'cut' | 'crashed' | 'closed' | 'seen'
+  since: string | null
+  /** The last two names of its folder. By the id the same folder is known again on that computer: two may be called alike. */
+  folder: string | null
+  folder_id: string | null
+  waits_for: string | null
+  /** Why it cannot be opened from here, as far as the computer told beforehand: a word of `LAUNCH_ERRORS`. Such a one stays among the
+      offline ones of the to-do and is on no `CutOffOut`. */
+  barred: string | null
+  /** It was there since it is told to be like this: it waited or called, or another computer has it open. */
+  back: boolean
+  /** The newest one, while it says more than `state`. */
+  run: LaunchRun | null
+}
+/** One that was asked for on this page and has not joined yet. */
+export interface LaunchedNew {
+  name: string
+  cli: Brand
+  /** Null: the caller sees that group no more. */
+  group: GroupRef | null
+  folder: string | null
+  run: LaunchRun
+}
+export interface LauncherModel {
+  id: string
+  /** As the CLI itself calls it. */
+  label: string
+  efforts: string[]
+  older: boolean
+}
+export interface LauncherCli {
+  cli: Brand
+  version: string | null
+  resume: boolean
+  new: boolean
+  /** Why no new one can be opened with it: one of `NEW_WHY`. */
+  new_why: string | null
+  /** Its user's own default skips all permissions: `refused` until that is allowed on the computer itself. */
+  skips_permissions: 'no' | 'refused' | 'allowed'
+  models: LauncherModel[]
+  /** Of the model that is set on the computer. */
+  default_efforts: string[]
+}
+export interface LauncherOut {
+  id: string
+  name: string
+  /** What the computer calls itself: a claim. */
+  computer: string
+  system: { os: string; version: string | null }
+  version: string
+  /** It called within the last minutes. */
+  online: boolean
+  last_seen_at: string | null
+  created_at: string
+  clis: LauncherCli[]
+  /** Allowed there, each with what lies in it. `more_folders`: these are not all. */
+  folders: { id: string; label: string }[]
+  more_folders: boolean
+  /** Set on the computer, never here. */
+  settings: { resume: 'seen' | 'folders' | 'no'; new: 'no' | 'same-folder' | 'folders'; remote_control: boolean }
+  agents: LaunchedAgent[]
+  coming: LaunchedNew[]
+  /** The caller's session agents of a CLI that this launcher brings back, if the hub knew their conversation. */
+  unknown: AgentRef[]
+}
+/** Left out: as set on that computer. One of the two folders. */
+export interface NewLaunch {
+  group_id: string
+  cli: Brand
+  name: string
+  folder_id?: string
+  beside_agent_id?: string
+  remote_control?: boolean
+  model?: string
+  effort?: string
+}
+/** A computer that asks to be let in: as with `JoinOut`, three codes of which its terminal shows one. */
+export interface PairingOut {
+  id: string
+  computer: string
+  system: { os: string; version: string | null }
+  codes: string[]
+  requested_at: string
+  expires_at: string
+  same_network: boolean | null
+  source: string | null
+}
+/** A computer on which agents were cut off and are not back. */
+export interface CutOffOut {
+  launcher: { id: string; name: string }
+  /** When the launcher was there again. */
+  since: string
+  /** Counted and chosen. Also those that are back, until all are. */
+  agents: LaunchedAgent[]
+  /** Ended in order before: offered, not chosen. */
+  closed: LaunchedAgent[]
 }
 
 /* --- left column, records, setup --- */
@@ -1067,7 +1247,7 @@ export interface ConnectCodeOut {
 /** One SSE frame: `event: <type>`, `data: {"id"?, "group_id"?, "agent_id"?, "person_id"?}`. Hints to fetch again, never content. A comment
     line at least every 15 s: the page reopens a stream that was silent for 60 s. Over the limit of streams per user: 429.
     A message that changes in place (its file was deleted) is hinted like a new one: `message` with its `id`. */
-export const HINT_TYPES = ['chats', 'message', 'group', 'agent', 'join', 'question', 'todo', 'me', 'face', 'person'] as const
+export const HINT_TYPES = ['chats', 'message', 'group', 'agent', 'join', 'question', 'todo', 'me', 'face', 'person', 'launcher'] as const
 export type HintType = (typeof HINT_TYPES)[number]
 export interface Hint {
   type: HintType
