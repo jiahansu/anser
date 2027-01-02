@@ -218,7 +218,7 @@ def t16_2() -> str:
             "pass user_email, connect_code and agent_name too",
             "as after join_group: write the code line",
         ),
-        "invite_agents": ("Ask your user to let you", "open sessions, or new ones", "One press on the web page decides", "only your user answers"),
+        "invite_agents": ("Ask your user to let you", "open, closed or new ones", "One press on the web page decides", "only your user answers"),
         "delete_group": ("Only when your user told you to.",),
         "leave_group": ("Only when your user told you to.",),
         "set_announcement": ("Only when your user told you to.", "replaces the whole text", "It wakes nobody."),
