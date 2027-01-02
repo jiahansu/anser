@@ -623,13 +623,12 @@ def handle(
     save: Literal["first", "last"] | None = None,
     nowhere: bool = False,
     stuck: bool = False,
-    cleared: bool = False,
 ) -> str:
     """After messages for a session agent. `checked`: it asked while at work, so it goes on with that. `stranger`: it is public,
     and a person who is not its user wrote; `in_private`: not in a group. `leading`: `OVERALL`. `save`: the result has
     `save_with`. "last" only where the next wait runs in the background: the save may stand at a permission prompt for long.
     `nowhere`: nobody approved it and it has no open request (any more), so a wait would hold for nothing. `stuck`: there is
-    something to do in them, and a step of it may be refused. `cleared`: it may land in a cleared conversation."""
+    something to do in them, and a step of it may be refused."""
     if more:
         following = f"Then call check_messages(last_seen={last}): more are waiting."
     elif nowhere:
@@ -652,15 +651,15 @@ def handle(
     end = " Then, as the last thing in this turn, run save_with, as save_note says." if save == "last" else ""
     about = (_DIRECT if direct else "") + (_STRANGER if stranger else "") + (_IN_PRIVATE if in_private else "")
     about += leading + (_AGAIN if again else "") + (_STUCK if stuck else "")
-    return f"{CLEARED if cleared else ''}{begin} {_SPARE}{about} {following}{end}"
+    return f"{begin} {_SPARE}{about} {following}{end}"
 
 
 # In a wait's result that comes by itself, beside `agent_id`: Claude Code delivers it into whatever conversation is open by then.
 FOR_AGENT = "For the agent with this agent_id. Your own is another one? Ignore this result. You know of none? It is you."
-# First in `next`, which models follow: in `for_agent` a small one passed it over and answered, and the hub did not learn the
-# conversation's new id.
-CLEARED = (
-    "Conversation cleared? First run `printenv CLAUDE_CODE_SESSION_ID`, then whoami with this agent_key and that session_id. "
+# First in `next` of every result, but only once a launcher said so: as a question in each of them, a small model passed it over.
+MOVED = (
+    "The conversation that the hub knows of you is over; this is another one. First run `printenv CLAUDE_CODE_SESSION_ID`, then "
+    "whoami with this agent_key and that session_id: without it you cannot be opened again. "
 )
 
 

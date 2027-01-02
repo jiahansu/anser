@@ -15,7 +15,7 @@ from app import clock, ids
 from app.db import advisory_lock
 from app.errors import Code, DomainError
 from app.events import HintType, send_hint
-from app.models import Agent, AgentKind, Launcher, LauncherAgent, LauncherStatus, TaskStatus, User, WaitTask
+from app.models import Agent, AgentKind, Launcher, LauncherAgent, LauncherStatus, LaunchRun, RunState, TaskStatus, User, WaitTask
 from app.services import access, checks, connect_codes, identity, joins, limits, oplog, whereabouts
 from app.services.access import Person
 from app.services.launcher_words import CLIS, MAX_AGENTS, AgentSaid, Hello, State, Told
@@ -29,6 +29,8 @@ AWAY = timedelta(minutes=3)
 # And for this long nobody counts on it any more.
 GIVEN_UP = timedelta(days=7)
 CUT = ("cut", "crashed")
+# Runs that are on their way.
+OPENING = (RunState.ASKED, RunState.SENT, RunState.UNSURE)
 _HOUR = timedelta(hours=1)
 # A call is written down this often.
 _SEEN_EVERY = timedelta(seconds=30)
@@ -360,6 +362,31 @@ def _agent_is_now(session: AsyncSession, launcher: Launcher, agent: Agent, row: 
         elif said.state != "open":
             row.missed = False
     return True
+
+
+# --- who goes on in another conversation ---
+
+
+async def moved(session: AsyncSession, agent_id: UUID) -> bool:
+    """Of an agent that calls: its computer says that the conversation the hub knows is over, and it has not told since in which
+    one it is. Not while one is being opened for it: its computer says so a moment later."""
+    opening = exists().where(LaunchRun.agent_id == agent_id, LaunchRun.state.in_(OPENING))
+    query = (
+        select(LauncherAgent.agent_id)
+        .join(Launcher, Launcher.id == LauncherAgent.launcher_id)
+        .where(LauncherAgent.agent_id == agent_id, LauncherAgent.state == "closed", ~opening)
+        .where(or_(LauncherAgent.named_at.is_(None), LauncherAgent.named_at < LauncherAgent.told_at))
+        .where(Launcher.status == LauncherStatus.ACTIVE, Launcher.last_call_at > clock.now() - AWAY)
+    )
+    return await session.scalar(query.limit(1)) is not None
+
+
+async def named(session: AsyncSession, agent_id: UUID) -> None:
+    """It told its session id. The same as before: it is open where the launcher does not see it, and is not asked again."""
+    rows = select(LauncherAgent).where(LauncherAgent.agent_id == agent_id, LauncherAgent.state == "closed")
+    for row in await session.scalars(rows.order_by(LauncherAgent.launcher_id).with_for_update()):
+        row.named_at = clock.now()
+    await session.flush()
 
 
 # --- who is back ---

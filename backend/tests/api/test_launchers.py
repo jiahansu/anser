@@ -12,12 +12,12 @@ from sqlalchemy import update
 from app import launcher_routes
 from app.errors import Code, DomainError
 from app.models import Agent, User
-from app.services import connect_codes, groups, invites, members, oplog
+from app.services import connect_codes, groups, identity, invites, launchers, members, oplog
 from app.services.identity import Credentials
 from app.settings import Settings
 from tests.api.conftest import OpenBrowser
 from tests.api.launcher import CLAUDE, Desk, FakeLauncher, NewLauncher, as_agent, let_in, run_by_name, waits
-from tests.support import FakeClock, World
+from tests.support import FakeClock, TestAgent, World
 
 INVALID = Code.INVALID_CONNECT_CODE
 
@@ -164,6 +164,64 @@ async def test_it_is_told_of_its_users_agents_by_a_tag_alone(desk: Desk, browser
     second = launcher(computer="laptop")
     await let_in(world, desk.page, desk.user, second)
     assert set(second.listed.values()) == set(one.listed.values()) and not set(second.listed) & set(one.listed)
+
+
+async def test_a_cleared_conversation_is_asked_which_one_it_is(desk: Desk, fake_clock: FakeClock) -> None:
+    """The launcher tells nothing of the new one, only that the one before is over; the agent's own calls say that it goes on."""
+    world, one, (api, docs, _) = desk.world, desk.launcher, desk.agents
+
+    async def moved(agent: TestAgent = api) -> bool:
+        async with world.db.transaction() as session:
+            return await launchers.moved(session, agent.id)
+
+    async def says(session_id: str) -> None:
+        fake_clock.advance(seconds=1)
+        await world.do(identity.authenticate, Credentials(agent_key=api.key, session_id=session_id, brand="claude-code"))
+        await world.do(launchers.named, api.id)
+        fake_clock.advance(seconds=1)
+        await one.poll()
+        await one.report()
+
+    was = one.sessions[0]
+    # Cut off is not cleared: then it is opened again as the same.
+    assert not await moved()
+    was.state = "open"
+    await one.report()
+    assert not await moved()
+    was.state = "closed"
+    await one.report()
+    assert await moved() and not await moved(docs)
+    # It says so, the launcher knows it by its new tag, and finds it there.
+    now = one.has("s-cleared", folder="works/api")
+    await says("s-cleared")
+    assert one.listed[one.tag(now)] == api.public_id and not await moved()
+    assert {e["agent"]["name"]: e["state"] for e in (await desk.computer())["agents"]}["api"] == "open"
+    # Cleared once more; this time it is where the launcher cannot look, and says the same as before: asked no further.
+    now.state = "closed"
+    await one.report()
+    assert await moved()
+    await says("s-cleared")
+    assert not await moved()
+
+
+async def test_who_is_just_being_opened_is_not_asked(desk: Desk, fake_clock: FakeClock) -> None:
+    """It calls before its computer has said that it is open. Nor while that computer is away: its word is old."""
+    world, one, agent = desk.world, desk.launcher, desk.agents[0]
+
+    async def moved() -> bool:
+        async with world.db.transaction() as session:
+            return await launchers.moved(session, agent.id)
+
+    one.sessions[0].state = "closed"
+    await one.report()
+    assert await moved()
+    await desk.restore(agent)
+    [command] = await one.poll()
+    assert not await moved()
+    await one.says(command["run"], "failed", "TIMED_OUT")
+    assert await moved()
+    fake_clock.advance(minutes=3, seconds=1)
+    assert not await moved()
 
 
 async def test_what_it_tells_is_shown_to_its_user(desk: Desk) -> None:

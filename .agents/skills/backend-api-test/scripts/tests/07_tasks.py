@@ -71,7 +71,7 @@ def t7_1() -> str:
     expect(1.3 <= waited <= 5, f"after the 1.5 s in which a burst may gather: {waited:.1f} s")
     got = result_of(done)
     eq((next(iter(got.body)), got["agent_id"]), ("agent_id", agent.id), "the result says first of all whose it is")
-    for words in ("for the agent with this agent_id", "Ignore this result", "conversation was cleared", "You are still this agent"):
+    for words in ("For the agent with this agent_id", "Ignore this result", "You know of none? It is you"):
         expect(words in got["for_agent"], f"for_agent says: {words}")
     eq(
         (got.texts, got["agent_key"], got["messages"][0]["group"]["id"]),

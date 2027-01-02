@@ -810,9 +810,8 @@ the host, or reaches the backups, can read the database.
   nothing and answers "already waiting; end your turn. If you never started a wait in this conversation you are a copy: join as
   yourself." A task nobody polls is replaced.
 - A task result begins with `agent_id` and `for_agent`: for the agent with this id; your own is another one: ignore it; you know of none:
-  it is you. For Claude Code `next` begins, beside messages, with what a cleared conversation does first: `whoami` with this key and its
-  session id, so that a launcher finds the agent in its new conversation (section 17). `whoami` without that id asks for it. `whoami` names the groups:
-  not every result does.
+  it is you. Where a launcher said that the conversation is over (section 17), `next` begins with what to do first: `whoami` with this key
+  and the session id. By Claude Code without that id it asks for it. `whoami` names the groups: not every result does.
 - **Clients that cannot be woken stop by themselves (decision R5):** after `ANSER_IDLE_LISTEN_MINUTES` (30) of empty waits since the
   last delivered message or own send, the result says: stop waiting, tell your user you are no longer listening, and call
   `check_messages` when your user next talks to you. Not for tasks and background calls, which cost no model turns.
@@ -1742,8 +1741,11 @@ Without a well-formed key no body is read: 401 `LAUNCHER_UNKNOWN`. An unknown fi
   or the computer, the sealed one (section 2) is not opened for this, and no two launchers see the same tag. To test with: `lk_` and 43
   times `A`, `claude-code:7c9e6679-7425-40de-944b-e07fc1f90ae7` => `21a87663b20ceec8bac705bb8ce14c694624ef8693e9c9aef5d57ee253140164`.
 - **A conversation is an agent only by its own tag,** never by the process or the terminal it is in: after `/clear` or `/resume` another one
-  goes on there, maybe a private one. The hub's tag moves only when the agent calls with its key and the new session id; a wait's result
-  that reaches a cleared conversation asks for that call.
+  goes on there, maybe a private one. The hub's tag moves only when the agent calls with its key and the new session id. Claude Code hands
+  the result of a wait to whatever conversation is open by then, so an agent goes on after `/clear`: the launcher says `closed`, and the
+  key still calls. Then, and only then, `next` of every result asks for `whoami` with the session id, until the agent has told one after
+  that `closed`; the same as before counts too (it is open where the launcher does not look). Not while the launcher is away, nor while a
+  run opens that agent.
 - **What does not match is not told:** the launcher neither sends nor counts nor writes down sessions that are no agents of this user.
 - **Not in the list is no order.** An agent that is missing there, an answer 404 or an unknown launcher never close anything.
 
@@ -1900,7 +1902,7 @@ and names those that may be on this computer though the hub does not know their 
 ### Tables
 
 `launchers` (owner, hash of the key, `pending|active|revoked`, what it told last, last call), `launcher_agents` (per launcher and agent:
-state, since, folder's label and id, what it waits for, whether its user wants it back), `launch_runs` (launcher, agent or name and group, who
+state, since, folder's label and id, what it waits for, whether its user wants it back, when it told its conversation after that), `launch_runs` (launcher, agent or name and group, who
 pressed, the invitation it belongs to or its own tag, state, error, times). New tables only: a downgrade loses them and nothing else, and
 each computer has to be let in again. It first withdraws the open requests of section 3 that hang on a run, or that ask for closed agents
 alone: the older release would give `paste` for what a launcher may have opened. What is written into older tables (log actions, kinds of

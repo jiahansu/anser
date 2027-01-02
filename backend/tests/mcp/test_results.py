@@ -93,7 +93,7 @@ def _with_the_key(messages: list[Item], *, more: bool, old: str | None = None) -
         "status": "messages",
         "messages": [results.inbox_message(item, _ME) for item in messages],
         "more": True,
-        "next": texts.handle(10**7, **say, save="first" if more else "last", cleared=True),
+        "next": texts.handle(10**7, **say, save="first" if more else "last"),
         "agent_id": "a-33333333",
         "agent_key": _KEY,
     } | _saving(60, old=old)
@@ -277,7 +277,7 @@ def test_the_largest_answers_fit_with_the_key() -> None:
         "status": "messages",
         "messages": [results.inbox_message(item, _ME)],
         "more": True,
-        "next": texts.handle(10**7, more=True, checked=False, direct=False, again=True, cleared=True),
+        "next": texts.handle(10**7, more=True, checked=False, direct=False, again=True),
         "agent_id": "a-33333333",
         "agent_key": _KEY,
     }

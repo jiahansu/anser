@@ -72,6 +72,7 @@ def upgrade() -> None:
         sa.Column("wait_seq", sa.BigInteger(), nullable=False),
         sa.Column("missed", sa.Boolean(), server_default=sa.text("false"), nullable=False),
         _time("back_at"),
+        _time("named_at"),
         sa.ForeignKeyConstraint(["agent_id"], ["agents.id"], name=op.f("fk_launcher_agents_agent_id")),
         sa.ForeignKeyConstraint(
             ["launcher_id"], ["launchers.id"], name=op.f("fk_launcher_agents_launcher_id"), ondelete="CASCADE"

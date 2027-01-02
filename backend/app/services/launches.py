@@ -19,11 +19,11 @@ from app.models import Agent, AgentInvite, Group, Launcher, LauncherAgent, Launc
 from app.services import access, checks, invite_facts, joins, launchers, limits, oplog, people
 from app.services.access import Person
 from app.services.launcher_words import Cli, RunSaid, State
+from app.services.launchers import OPENING
 from app.services.oplog import Action
 from app.settings import get_settings
 
 # A second press for the same agent finds these.
-OPENING = (RunState.ASKED, RunState.SENT, RunState.UNSURE)
 # As many are opened at a time: each one reads its whole conversation.
 _AT_A_TIME = 2
 # The next one begins at the latest when one has been open for this long.

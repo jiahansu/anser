@@ -252,7 +252,22 @@ def t20_3() -> str:
     newer.result(20)
     expect(extra.id in one.listed.values(), f"a new agent changes the list ({time.monotonic() - started:.0f} s)")
     ann().do("POST", f"/agents/{extra.id}/remove", None, 204)
-    return "tags of its user's agents alone; clis, models, folders; held, ended by a newer one, woken by a new agent"
+    # `/clear`: its conversation is over, says the computer, and it calls all the same. It is asked until it says in which one it is.
+    agent, _ = hers["three"]
+    mcp.drain(agent)
+    expect("printenv" not in agent.ok("check_messages")["next"], "nobody is asked while its conversation is open")
+    one.agents[agent.id] = "closed"
+    one.report()
+    for told in (agent.ok("check_messages"), agent.ok("send_message", group=group(), to="two", text="Still here."), agent.ok("whoami")):
+        expect("`printenv CLAUDE_CODE_SESSION_ID`" in told["next"], f"asked for its new conversation: {told['next']}")
+    fresh = str(uuid.uuid4())
+    agent.ok("whoami", session_id=fresh)
+    expect("printenv" not in agent.ok("check_messages")["next"], "said once, asked no more")
+    one.poll()
+    eq(one.listed.get(one.tag("claude-code", fresh)), agent.id, "the computer knows it by its new conversation")
+    one.agents[agent.id] = "open"
+    one.report()
+    return "tags of its user's agents alone; clis, models, folders; held, ended by a newer one, woken by a new agent; a cleared one is asked"
 
 
 def t20_4() -> str:

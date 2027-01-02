@@ -160,8 +160,7 @@ async def test_in_the_background_the_save_comes_last(
         f"Then, before you end your turn, call wait_for_messages(last_seen={last}), also if an answer was refused or blocked: no "
         "wait of yours is running now. Then, as the last thing in this turn, run save_with, as save_note says."
     )
-    begin = (texts.CLEARED if by == "task" else "") + "Handle these in order."
-    assert got["next"].startswith(begin) and got["next"].endswith(end)
+    assert got["next"].startswith("Handle these in order.") and got["next"].endswith(end)
     assert got["save_note"] == texts.save_note(60) and key not in got["save_with"]
     if by == "task":
         # Nothing of it is stored: a client that lost the answer gets another link. Each works once.
@@ -192,8 +191,7 @@ async def test_with_more_waiting_the_save_comes_first(
     result = await cli.result("tools/call", {"name": "wait_for_messages", "arguments": arguments})
     got = told((await cli.poll(result["taskId"]))["result"] if tasks else result)
     assert got["more"] is True and "approved" in got.texts[0]
-    begin = (texts.CLEARED if tasks else "") + "First run save_with"
-    assert got["next"].startswith(begin) and "check_messages(last_seen=" in got["next"]
+    assert got["next"].startswith("First run save_with") and "check_messages(last_seen=" in got["next"]
     rest = await cli.call("check_messages", agent_key=joined["agent_key"], last_seen=got["messages"][-1]["no"])
     assert rest.texts and "save_with" not in rest.body
 

@@ -642,6 +642,8 @@ class LauncherAgent(Base):
     missed: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     # When a missed one waited for messages again.
     back_at: Mapped[datetime | None]
+    # When the agent itself told last in which conversation it is, while the launcher said that the one the hub knows is over.
+    named_at: Mapped[datetime | None]
 
 
 class LaunchRun(Uuid7Mixin, Base):

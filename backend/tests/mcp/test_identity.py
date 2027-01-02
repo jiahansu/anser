@@ -7,14 +7,16 @@ import shutil
 import time
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 import httpx2
 import pytest
 from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.mcp_server import texts
 from app.models import Agent, Group, User
-from app.services import groups, joins, key_file, members, messages, sharing, standing, waits, whereabouts
+from app.services import groups, joins, key_file, launchers, members, messages, sharing, standing, waits, whereabouts
 from app.settings import Settings
 from app.texts import TRIGGER_WORDS
 from tests.mcp import clients
@@ -51,6 +53,39 @@ async def test_claude_code_says_in_which_conversation_it_is(
     assert texts.WHOAMI_SESSION not in both["next"] and both["next"].endswith(texts.WHOAMI)
     # Others send it by themselves.
     assert texts.WHOAMI_SESSION not in (await clients.codex(url, http, "s").call("whoami", agent_key=peer.key))["next"]
+
+
+async def test_a_cleared_conversation_first_says_which_one_it_is(
+    world: World, url: str, http: httpx2.AsyncClient, group: Group, agent: TestAgent, peer: TestAgent,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """In every result until it does, whatever it called. When that is: `tests/api/test_launchers.py`."""
+    gone = {agent.id}
+
+    async def moved(_: AsyncSession, agent_id: UUID) -> bool:
+        return agent_id in gone
+
+    async def named(_: AsyncSession, agent_id: UUID) -> None:
+        gone.discard(agent_id)
+
+    monkeypatch.setattr(launchers, "moved", moved)
+    monkeypatch.setattr(launchers, "named", named)
+    cli, key = clients.claude(url, http), {"agent_key": agent.key}
+    task = await cli.result("tools/call", {"name": "wait_for_messages", "arguments": key})
+    await world.send(peer, group, "are you there?")
+    await asyncio.sleep(0.1)
+    read = told((await cli.poll(task["taskId"]))["result"])
+    assert read.texts == ["are you there?"] and read["next"].startswith(f"{texts.MOVED}Handle these in order.")
+    assert "printenv CLAUDE_CODE_SESSION_ID" in texts.MOVED and "whoami with this agent_key and that session_id" in texts.MOVED
+    sent = await cli.call("send_message", **key, group="Alpha", to="peer", text="yes")
+    assert sent["sent"] is True and sent["next"].startswith(texts.MOVED.strip())
+    assert (await cli.call("check_messages", **key))["next"].startswith(texts.MOVED)
+    # Another agent is told nothing of it, and the key alone is no answer.
+    assert "printenv" not in (await clients.claude(url, http).call("check_messages", agent_key=peer.key))["next"]
+    await cli.call("whoami", **key)
+    assert gone
+    await cli.call("whoami", **key, session_id="0c4b2a50-3f0e-4c2e-9d53-5d1c7a2f6b11")
+    assert "printenv" not in (await cli.call("check_messages", **key))["next"]
 
 
 async def test_a_session_id_alone_is_no_credential(

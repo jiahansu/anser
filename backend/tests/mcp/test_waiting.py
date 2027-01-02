@@ -62,9 +62,7 @@ async def test_task_completes_when_a_message_arrives(
     # Claude Code hands the result to whatever conversation is open by then: it says whose it is, first of all.
     assert list(got.body)[:2] == ["agent_id", "for_agent"] and got["agent_id"] == agent.public_id
     assert "Your own is another one? Ignore" in got["for_agent"] and "You know of none? It is you" in got["for_agent"]
-    assert got["next"].startswith(
-        "Conversation cleared? First run `printenv CLAUDE_CODE_SESSION_ID`, then whoami with this agent_key"
-    )
+    assert got["next"].startswith("Handle these in order.")
     # The answer may have been lost: the same again, as often as the client asks.
     again = told((await cli.poll(task["taskId"]))["result"])
     assert again.texts == ["wake up"] and again["messages"][0]["no"] == got["messages"][0]["no"]
