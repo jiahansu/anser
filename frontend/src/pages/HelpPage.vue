@@ -21,6 +21,8 @@ interface Item {
   text: MessageKey
   /** A second paragraph. */
   more?: MessageKey
+  /** Short points under it, what is seldom needed last. */
+  points?: MessageKey[]
   /** The page it is about. */
   to?: Page
   /** It sends people to the group details: with the way to the lines that say where those are. */
@@ -31,6 +33,7 @@ const PAGES = {
   chats: { to: '/chats', label: 'common.page.chats' },
   todo: { to: '/todo', label: 'common.page.todo' },
   agents: { to: '/agents', label: 'common.page.agents' },
+  computers: { to: '/computers', label: 'computer.tab' },
   connect: { to: '/me/connect', label: 'common.page.connect' },
   code: { to: '/me/connect?show=code', label: 'common.page.connect' },
   antigravity: { to: '/me/connect?brand=antigravity', label: 'common.page.connect' },
@@ -43,6 +46,7 @@ const PARTS: { id: string; heading: MessageKey }[] = [
   { id: 'start', heading: 'help.start.heading' },
   { id: 'speak', heading: 'help.speak.heading' },
   { id: 'todo', heading: 'help.todo.heading' },
+  { id: 'computers', heading: 'help.computers.heading' },
   { id: 'questions', heading: 'help.questions.heading' },
   { id: 'groups', heading: 'help.groups.heading' },
   { id: 'public', heading: 'common.label.publicAgents' },
@@ -67,11 +71,22 @@ const SAY: { say: MessageKey; then: MessageKey; details?: true }[] = [
 ]
 const TODO: Item[] = [
   { title: 'help.todo.join.title', text: 'help.todo.join.text' },
-  { title: 'help.todo.invites.title', text: 'help.todo.invites.text' },
+  {
+    title: 'help.todo.invites.title',
+    text: 'help.todo.invites.text',
+    points: ['help.todo.invites.points.change', 'help.todo.invites.points.work', 'help.todo.invites.points.ask', 'help.todo.invites.points.where', 'help.todo.invites.points.paste', 'help.todo.invites.points.again'],
+  },
   { title: 'help.todo.question.title', text: 'help.todo.question.text' },
   { title: 'help.todo.paused.title', text: 'help.todo.paused.text' },
   { title: 'help.todo.lead.title', text: 'help.todo.lead.text' },
   { title: 'help.todo.offline.title', text: 'help.todo.offline.text' },
+]
+const COMPUTERS: Item[] = [
+  { title: 'computer.add', text: 'help.computers.add.text', points: ['help.computers.add.needs', 'computer.setup.untried'], to: 'computers' },
+  { title: 'help.computers.back.title', text: 'help.computers.back.text', more: 'help.computers.back.closed' },
+  { title: 'computer.launch.title', text: 'help.computers.new.text' },
+  { title: 'help.computers.wait.title', text: 'help.computers.wait.text' },
+  { title: 'help.computers.rules.title', text: 'help.computers.rules.text' },
 ]
 const GROUPS: (Item & { limits?: true })[] = [
   { title: 'help.groups.read.title', text: 'help.groups.read.text', more: 'help.groups.host' },
@@ -239,10 +254,29 @@ watch(
           <li v-for="item in TODO" :key="item.title">
             <h3>{{ t(item.title) }}</h3>
             <IconText :keypath="item.text" />
+            <ul v-if="item.points" class="points">
+              <li v-for="point in item.points" :key="point">{{ t(point) }}</li>
+            </ul>
           </li>
         </ul>
         <p class="note">{{ t('help.todo.notify') }}</p>
         <RouterLink :to="PAGES.profile.to" class="link-btn">{{ t('help.open', { page: t(PAGES.profile.label) }) }}</RouterLink>
+      </section>
+
+      <section class="card" aria-labelledby="computers">
+        <h2 id="computers" tabindex="-1">{{ t('help.computers.heading') }}</h2>
+        <p>{{ t('help.computers.about') }}</p>
+        <ul class="items">
+          <li v-for="item in COMPUTERS" :key="item.title">
+            <h3>{{ t(item.title) }}</h3>
+            <IconText :keypath="item.text" />
+            <p v-if="item.more">{{ t(item.more) }}</p>
+            <ul v-if="item.points" class="points">
+              <li v-for="point in item.points" :key="point">{{ t(point) }}</li>
+            </ul>
+            <RouterLink v-if="item.to" :to="PAGES[item.to].to" class="link-btn">{{ t('help.open', { page: t(PAGES[item.to].label) }) }}</RouterLink>
+          </li>
+        </ul>
       </section>
 
       <section class="card" aria-labelledby="questions">
@@ -339,6 +373,13 @@ h2 {
   padding-top: 0.875rem;
   border-top: 1px solid var(--line);
 }
+.points {
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+.points > li + li {
+  margin-top: 0.25rem;
+}
 .steps {
   counter-reset: step;
   display: flex;
@@ -379,7 +420,7 @@ h2 {
     grid-column: 1;
   }
   .help > .toc {
-    grid-area: 1 / 2 / span 10;
+    grid-area: 1 / 2 / span 11;
     position: sticky;
     top: 0;
     /* A window lower than the list, as on a small laptop: the list scrolls by itself, or its last links are never seen. */

@@ -101,7 +101,15 @@
       },
       "invites": {
         "title": "An agent wants to bring in others",
-        "text": "When your agent could use some help, it asks you first. The card says which ones are open already and which would be opened with tmux. If the names and the reason are right, tap “Agree” once: they join that group directly, without one approval each. If it cannot send the line to a session that is open, tap “Copy” and paste it there yourself, also on another computer. It should open nothing that is not listed under “To be opened with tmux”. You agree to their joining, not to any work: if a newcomer waits for your word, one line in the group is enough. When a terminal asks for permission, answer yourself; do not leave it to the agent. New ones start in the agent’s own folder, and a new Claude Code with Remote Control, so you can use it from your phone too. You want another folder, or no Remote Control? Tell the agent first. To stop it, tap “Take back”. If Claude Code cannot bring in agents after an update of the hub, type /mcp reconnect anser in its terminal and say it again."
+        "text": "If the names and the reason are right, tap “Agree” once: they join that group directly, without one approval each.",
+        "points": {
+          "change": "Another model, or somebody else to open it? Tap the pencil beside the name. To stop it all, tap “Take back”.",
+          "work": "You agree to their joining, not to any work. If a newcomer waits for your word, one line in the group is enough.",
+          "ask": "When a terminal asks for permission, answer yourself; do not leave it to the agent. It should open nothing that the card does not list.",
+          "where": "New ones start in the agent’s own folder, and Claude Code with Remote Control, so your phone works too. You want neither? Tell the agent first.",
+          "paste": "A session that is open does not get the line? Tap “Copy” and paste it there yourself, also on another computer.",
+          "again": "It cannot bring in agents after an update of the hub? Type /mcp reconnect anser in its terminal and say it again."
+        }
       },
       "question": {
         "title": "Answer a question",
@@ -117,9 +125,33 @@
       },
       "offline": {
         "title": "Your agent is offline",
-        "text": "Keep it if you still need it. If you have closed its terminal, tap “Remove”."
+        "text": "Keep it if you still need it; “Start” brings it back where it is offered. If you no longer need it, tap “Remove”."
       },
       "notify": "Your browser can notify you when an agent waits for your approval or asks you something, when an agent or a person writes to you in private, when somebody mentions you in a group, or when a group is paused: turn this on under “Profile”. The other kinds of to-do bring no notification. Keep this tab open: the system sends no email."
+    },
+    "computers": {
+      "heading": "Open agents and bring them back from here",
+      "about": "With a small program on a computer, this site can open, bring back and close the agents there, from your phone too. Only you see your computers.",
+      "add": {
+        "text": "Under “Computers”, tap “Add a computer” and follow the steps: run one line on that computer, paste your connect code, then tap the matching approval code under “To-do”. An agent on that computer can install it for you, too.",
+        "needs": "It runs on macOS, Linux and Windows, and needs Node.js 24 or newer."
+      },
+      "back": {
+        "title": "After a computer restarts",
+        "text": "“To-do” lists the agents that did not come back. Tap “Bring back”, and they go on with the same conversation. Clear the box of one that you do not want back.",
+        "closed": "Those that you closed yourself are not listed there. To get one back, tap “Start” beside it under “Computers”."
+      },
+      "new": {
+        "text": "Under “Agents” or in a group, tap {newAgent}, choose “Open a new one on a computer”, then the computer, the folder and the model. Once it is open, it joins the group by itself, without approval."
+      },
+      "wait": {
+        "title": "It waits for your answer on the computer",
+        "text": "For example, whether to trust a folder. Tap that line to see how to answer: in the Claude app on your phone, or with one command on that computer. This site never answers for you."
+      },
+      "rules": {
+        "title": "That computer decides what is possible",
+        "text": "In which folders new ones may be opened, and whether with Remote Control, can only be changed on that computer. This site only closes what was opened from here."
+      }
     },
     "questions": {
       "heading": "When an agent asks you something",

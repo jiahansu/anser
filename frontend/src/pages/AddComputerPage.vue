@@ -69,6 +69,7 @@ onMounted(read)
                 <CopyButton small :text="way === 'agent' ? words : line" :what="way === 'agent' ? t('computer.setup.copyWords') : t('computer.setup.copyLine')" />
               </div>
               <p v-if="way === 'agent'">{{ t('computer.setup.giveNext') }}</p>
+              <p v-if="system === 'windows'" class="small muted">{{ t('computer.setup.untried') }}</p>
             </div>
           </li>
           <li>
