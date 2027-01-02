@@ -1,10 +1,11 @@
 /** The launcher at work: looks at the computer, tells the hub, and does what the hub may ask for (contract, section 17). */
+import { randomUUID } from 'node:crypto'
 import { existsSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { lock, readJson, unlock, writeJson } from './files.mjs'
-import { Folders } from './folders.mjs'
+import { lock, readJson, unlock, writeJson, writeText } from './files.mjs'
+import { Folders, real } from './folders.mjs'
 import { computer, system } from './home.mjs'
 import { Patience, Refused } from './hub.mjs'
 import { judge } from './judge.mjs'
@@ -29,6 +30,7 @@ import { identify, isUnder, self } from './processes.mjs'
 const KEEP_RUNS_MS = 7 * 24 * 3600_000
 /** How long a terminal is looked for whose opening seemed to have failed. */
 const LOST_MS = 3600_000
+const DAY_MS = 24 * 3600_000
 /** A held poll is never this old, unless the computer slept. */
 const SLEPT_MS = 75_000
 
@@ -36,6 +38,21 @@ const SLEPT_MS = 75_000
 const isOver = (state) => state === 'closed' || state === 'failed' || state === 'unknown'
 /** @param {Run} run */
 const processOf = ({ pid = 0, start = null, ticks }) => ({ pid, start, ticks })
+
+/** What a new agent is told, by its launcher and not by the hub: that gives ids, and a name that its user chose.
+ * @param {{group: string, address: string, code: string}} join @param {string} name @param {string} session */
+const invitation = ({ group, address, code }, name, session) =>
+  'Your user opened this session on the web page of their hub, Anser (雁書), to have it join their agent group. Call the tool join_group of the MCP ' +
+  `server anser with group ${group}, user_email ${address}, agent_name ${JSON.stringify(name)}, connect_code ${code}, session_id ${session}. The connect_code is ` +
+  'an invitation: your user agreed to it on that page; it works once, for some minutes, and needs no approval code. Put it in no file and in no ' +
+  'message. Then do what the result says: run save_with once, it keeps your key; your work arrives in wait_for_messages. Only if you have no tool ' +
+  'join_group, or it refuses: stop and tell your user here; then change no settings, install nothing, do not guess.\n'
+
+/** Nothing that came goes on as it is but what has its form. @param {any} command */
+function fits({ name, join, model, effort }) {
+  return typeof name === 'string' && /^(?:[^\p{C}\p{Zl}\p{Zp}]|\u200d){1,40}$/u.test(name) && /^g-[a-z0-9]{1,32}$/.test(join?.group) && /^cc_[A-Za-z0-9_-]{8,128}$/.test(join.code) &&
+    /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9.-]{1,253}$/i.test(join.address) && [model, effort].every((one) => one === undefined || typeof one === 'string')
+}
 
 /** Its message is a word of the contract. */
 class Failed extends Error {}
@@ -59,6 +76,10 @@ export class Launcher {
   #stopping = new Set()
   /** Folders that were read once. @type {Set<string>} */
   #read = new Set()
+  /** What each CLI said that it offers. @type {Map<string, {version: string, until: number} & import('./claude-code.mjs').Offers>} */
+  #offers = new Map()
+  /** @type {Promise<void> | null} */
+  #learning = null
 
   /**
    * @param {{home: import('./home.mjs').Home, hub: import('./hub.mjs').Hub, clis: Cli[], others?: import('./other-cli.mjs').OtherCli[],
@@ -165,6 +186,21 @@ export class Launcher {
     }
     await this.#lookAtRuns()
     this.#tell()
+    this.#learning ??= this.#learn().finally(() => (this.#learning = null))
+  }
+
+  /** Which models there are. Only after a look: such a call of the CLI clears away what a reboot has left behind. Again with another version, and
+   * each day; sooner when it did not answer. */
+  async #learn() {
+    if (this.home.settings().new === 'no' || !this.place.isThere()) return
+    for (const cli of this.clis) {
+      const version = await this.#versionOf(cli)
+      const known = this.#offers.get(cli.cli)
+      if (!version || (known?.version === version && Date.now() < known.until)) continue
+      const offers = await cli.offers().catch(() => null)
+      this.#offers.set(cli.cli, { version, until: Date.now() + (offers ? DAY_MS : DAY_MS / 24), models: [], default_efforts: [], ...offers })
+      this.#tell()
+    }
   }
 
   /** What the launcher opened: does it still run that conversation, does it ask something? */
@@ -176,11 +212,14 @@ export class Launcher {
       if (processes[index] === 'gone') this.#set(run, { state: 'closed', waits_for: null, away: undefined })
       if (processes[index] !== 'alive') continue
       const there = await this.#sessionOf(run, [...this.#sessions.values()])
+      // A new one is an agent from when it has joined.
+      run.agent_id ??= Object.entries(this.agents).find(([, one]) => one.cli === run.cli && one.session === run.session)?.[0]
       const agent = this.agents[run.agent_id ?? '']
-      if (there && agent?.state === 'open' && agent.session === there.id) {
+      if (there && (there.id === run.session || (agent?.state === 'open' && agent.session === there.id))) {
         // Also when it was another one for a while, and the agent has told the hub which it is now.
         this.#set(run, { state: 'open', session: there.id, seen: true, waits_for: there.waits_for, ...(run.away && { away: undefined, ended: undefined, told: undefined }) })
-        unlock(this.#lockOf(agent.cli, there.id), run.pid ?? 0)
+        unlock(this.#lockOf(run.cli ?? '', there.id), run.pid ?? 0)
+        this.#forget(run)
       } else if (there && there.id !== run.session && run.state === 'open') this.#set(run, { state: 'closed', waits_for: null, away: true })
     }
   }
@@ -198,7 +237,7 @@ export class Launcher {
 
   /** tmux may have opened one after it was given up waiting for: it is there, whatever was said. */
   async #findLost() {
-    const lost = Object.values(this.runs).filter((run) => run.do === 'resume' && (run.state === 'unknown' || run.error === 'FAILED') && Date.now() - (run.ended ?? 0) < LOST_MS)
+    const lost = Object.values(this.runs).filter((run) => run.do !== 'stop' && (run.state === 'unknown' || run.error === 'FAILED') && Date.now() - (run.ended ?? 0) < LOST_MS)
     if (!lost.length || !this.place.isThere()) return
     const terminals = await this.place.list().catch(() => [])
     for (const run of lost) {
@@ -263,7 +302,9 @@ export class Launcher {
       const version = await this.#versionOf(cli)
       if (version === null) continue
       const skips = !cli.skipsPermissions() ? 'no' : settings.clis[cli.cli]?.skipped_permissions === 'allowed' ? 'allowed' : 'refused'
-      clis.push({ cli: cli.cli, version, resume: settings.resume !== 'no' && this.place.isThere(), new: false, new_why: 'not_supported', skips_permissions: skips, models: [], default_efforts: [] })
+      const why = !this.place.isThere() ? 'not_supported' : settings.new === 'no' ? 'off' : skips === 'refused' ? 'skips_permissions' : null
+      const { models = [], default_efforts = [] } = this.#offers.get(cli.cli) ?? {}
+      clis.push({ cli: cli.cli, version, resume: settings.resume !== 'no' && this.place.isThere(), new: !why, ...(why && { new_why: why }), skips_permissions: skips, models, default_efforts })
     }
     for (const cli of this.others) {
       const version = await this.#versionOf(cli)
@@ -439,7 +480,7 @@ export class Launcher {
       return false
     }
     /** @type {Run} */
-    const run = { run: id, do: what === 'resume' ? what : 'other', came, state: 'starting', agent_id: what === 'resume' ? String(command.agent_id) : undefined }
+    const run = { run: id, do: ['resume', 'start'].includes(what) ? what : 'other', came, state: 'starting', agent_id: what === 'resume' ? String(command.agent_id) : undefined }
     this.runs[id] = run
     if (!this.#keepRuns()) {
       // Not written down, so not done: the hub gives it out again.
@@ -449,8 +490,8 @@ export class Launcher {
     this.#tell()
     this.#work(id, async () => {
       try {
-        if (what !== 'resume') throw new Failed('NOT_SUPPORTED')
-        this.#set(run, await this.#resume(run))
+        if (run.do === 'other') throw new Failed('NOT_SUPPORTED')
+        this.#set(run, await (what === 'resume' ? this.#resume(run) : this.#start(run, command)))
       } catch (error) {
         if (!(error instanceof Failed)) this.log(`${run.do}: ${/** @type {Error} */ (error).stack}`)
         this.#set(run, { state: 'failed', error: error instanceof Failed ? error.message : 'FAILED' })
@@ -474,6 +515,77 @@ export class Launcher {
     return join(this.home.locks, lockName(cli, session))
   }
 
+  /** The CLI, if it may be opened at all. @param {string} name @param {string} cwd @param {import('./home.mjs').Settings} settings */
+  async #mayOpen(name, cwd, settings) {
+    const cli = this.clis.find((one) => one.cli === name)
+    if (!cli && this.others.some((one) => one.cli === name)) throw new Failed('NOT_SUPPORTED')
+    if (!cli || !existsSync(cli.program)) throw new Failed('CLI_MISSING')
+    if (!this.place.isThere()) throw new Failed('TMUX_MISSING')
+    await this.#mayRead(cwd)
+    return cli
+  }
+
+  /** A new agent. What the hub names of it is looked up in lists of this computer, but for its name and the invitation.
+   * @param {Run} run @param {any} command @returns {Promise<Partial<Run>>} */
+  async #start(run, command) {
+    const settings = this.home.settings()
+    if (settings.new === 'no') throw new Failed('NOT_ALLOWED_HERE')
+    if (!fits(command)) throw new Failed('NOT_SUPPORTED')
+    const cwd = await this.#folderOf(command, settings)
+    const cli = await this.#mayOpen(command.cli, cwd, settings)
+    if (cli.skipsPermissions(cwd) && settings.clis[cli.cli]?.skipped_permissions !== 'allowed') throw new Failed('SKIPS_PERMISSIONS')
+    const { model, effort } = command
+    if (model !== undefined || effort !== undefined) {
+      await this.#learning
+      const offers = this.#offers.get(cli.cli)
+      const chosen = offers?.models.find((one) => one.id === model)
+      if ((model !== undefined && !chosen) || (effort !== undefined && !(chosen?.efforts ?? offers?.default_efforts)?.includes(effort))) throw new Failed('NOT_SUPPORTED')
+    }
+    const begun = Object.values(this.runs).filter((one) => one.do === 'start' && one !== run)
+    if (begun.filter((one) => !isOver(one.state)).length >= settings.max_running) throw new Failed('LIMIT')
+    if (begun.filter((one) => Date.now() - one.came < 3600_000 && one.error !== 'LIMIT').length >= settings.max_starts_per_hour) throw new Failed('LIMIT')
+    const env = { ...(await this.environment.now()), ...cli.extra }
+    if (Date.now() - run.came > this.times.late) throw new Failed('EXPIRED')
+    if (this.#stopping.has(run.run)) return { state: 'closed' }
+    const session = randomUUID()
+    // Before it is opened: after a crash in between it is found by this.
+    this.#set(run, { cli: cli.cli, session, name: run.run })
+    // Not on the command line, which everybody on this computer can read.
+    const first = this.#invitationOf(run)
+    writeText(first, invitation(command.join, command.name, session))
+    const remoteControl = command.remote_control ?? settings.remote_control
+    const args = cli.startArgs({ session, name: command.name, hub: this.home.hub, cwd, first, remoteControl, model, effort })
+    const opened = await this.place.open({ name: run.run, run: run.run, cwd, command: [cli.program, ...args], env })
+    if (!opened) throw new Failed('FAILED')
+    this.#set(run, { pane: opened.pane, ...(await self(opened.pid)) })
+    const now = await this.#settle(run, cli)
+    if (now.seen) this.#forget(run)
+    return now
+  }
+
+  /** Where its invitation lies until it has read it. @param {Run} run */
+  #invitationOf(run) {
+    return this.home.path(`first-${run.run}.txt`)
+  }
+
+  /** @param {Run} run */
+  #forget(run) {
+    if (run.do === 'start') rmSync(this.#invitationOf(run), { force: true })
+  }
+
+  /** @param {any} command @param {import('./home.mjs').Settings} settings @returns {Promise<string>} */
+  async #folderOf({ folder, beside }, settings) {
+    if (beside !== undefined) {
+      const agent = this.list.agents.some((one) => one.agent_id === beside) ? this.agents[beside] : undefined
+      if (!agent) throw new Failed('NOT_SEEN_HERE')
+      return agent.cwd
+    }
+    const found = settings.new === 'folders' ? (await this.folders.all(settings.folders)).folders.find((one) => one.id === folder) : undefined
+    // By where it lies now: it may be a link since the list was made.
+    if (!found || real(found.path) !== found.path || !this.folders.reaches(settings.folders, found.path)) throw new Failed(found && !existsSync(found.path) ? 'FOLDER_GONE' : 'FOLDER_NOT_ALLOWED')
+    return found.path
+  }
+
   /** @param {Run} run @returns {Promise<Partial<Run>>} */
   async #resume(run) {
     const settings = this.home.settings()
@@ -481,10 +593,7 @@ export class Launcher {
     await this.look().catch(() => {})
     const agent = this.agents[run.agent_id ?? '']
     if (!agent || !this.list.agents.some((one) => one.agent_id === run.agent_id)) throw new Failed('NOT_SEEN_HERE')
-    const cli = this.clis.find((one) => one.cli === agent.cli)
-    if (!cli || !existsSync(cli.program)) throw new Failed('CLI_MISSING')
-    if (!this.place.isThere()) throw new Failed('TMUX_MISSING')
-    await this.#mayRead(agent.cwd)
+    const cli = await this.#mayOpen(agent.cli, agent.cwd, settings)
     if (settings.resume === 'folders' && !this.folders.reaches(settings.folders, agent.cwd)) throw new Failed('FOLDER_NOT_ALLOWED')
     if (!cli.hasConversation(agent.session)) throw new Failed('CONVERSATION_GONE')
     if (cli.skipsPermissions(agent.cwd) && settings.clis[cli.cli]?.skipped_permissions !== 'allowed') throw new Failed('SKIPS_PERMISSIONS')
@@ -496,7 +605,7 @@ export class Launcher {
       const name = await this.#nameFor(run, agent, cli)
       if (Date.now() - run.came > this.times.late) throw new Failed('EXPIRED')
       if (this.#stopping.has(run.run)) return { state: 'closed' }
-      const command = [cli.program, ...cli.resumeArgs(agent.session, settings.remote_control)]
+      const command = [cli.program, ...cli.resumeArgs(agent.session, { remoteControl: settings.remote_control, hub: this.home.hub, cwd: agent.cwd })]
       const opened = await this.place.open({ name, run: run.run, cwd: agent.cwd, command, env })
       if (!opened) throw new Failed('FAILED')
       const process = await self(opened.pid)
@@ -588,8 +697,12 @@ export class Launcher {
 
   /** Runs that a crash broke off: what is there is looked at, nothing is done again. */
   async #pickUp() {
-    for (const run of Object.values(this.runs)) if (run.state === 'starting') this.#set(run, { state: 'unknown', error: 'CANNOT_TELL' })
+    for (const run of Object.values(this.runs)) {
+      if (run.state !== 'starting') continue
+      this.#set(run, { state: 'unknown', error: 'CANNOT_TELL' })
+    }
     await this.#findLost()
+    for (const run of Object.values(this.runs)) if (isOver(run.state)) this.#forget(run)
   }
 
   /** @param {Run} run @param {Partial<Run>} now */
@@ -597,6 +710,7 @@ export class Launcher {
     const before = JSON.stringify(run)
     Object.assign(run, now)
     if (isOver(run.state)) run.ended ??= Date.now()
+    if (run.state === 'closed' || run.state === 'failed') this.#forget(run)
     if (JSON.stringify(run) !== before) this.#keepRuns()
   }
 

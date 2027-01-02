@@ -131,7 +131,7 @@ export class World {
 
   /** Those of the launcher. */
   opened() {
-    return this.calls().filter((one) => one.args.at(-1).startsWith('Anser:'))
+    return this.calls().filter((one) => /^(Anser:|Join the agent group)/.test(one.args.at(-1)))
   }
 
   /** The shell of its user, whose files export these. @param {Record<string, string>} more */

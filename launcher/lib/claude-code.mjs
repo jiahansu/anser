@@ -5,6 +5,7 @@
  * off. An internal format: what does not fit is not guessed at, `claude agents --json` is asked instead. Of these files only the fields
  * below are read; the other files of that folder are never opened.
  */
+import { spawn } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, readlinkSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -15,6 +16,8 @@ import { ask, identify } from './processes.mjs'
  * @typedef {{id: string, pid: number, start: number | null, ticks?: string, by?: number, cwd: string, waits_for: WaitsFor,
  *   passing: boolean, process: 'alive' | 'gone' | 'unknown'}} Session
  *   `passing`: one call of a program (`claude -p`), which says "interactive" of itself as well
+ * @typedef {{id: string, label: string, efforts: string[], older?: true}} Model
+ * @typedef {{models: Model[], default_efforts: string[]}} Offers what this CLI lets its user choose, here and now
  */
 
 const SESSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
@@ -41,6 +44,17 @@ function readEntry(entry) {
   const waits_for = entry.status === 'waiting' ? (WAITS[entry.waitingFor] ?? 'other') : null
   const passing = String(entry.entrypoint ?? '').startsWith('sdk')
   return { id: entry.sessionId, pid: entry.pid, start, ticks, by, cwd: entry.cwd, passing, waits_for }
+}
+
+/** The words of a list that may go on: the hub takes no others. @param {unknown} list @returns {string[]} */
+export const efforts = (list) => (Array.isArray(list) ? list.filter((one) => typeof one === 'string' && /^[a-z]{1,20}$/.test(one)).slice(0, 10) : [])
+
+/** @param {unknown} id @param {unknown} label @returns {{id: string, label: string} | null} */
+export function named(id, label) {
+  if (typeof id !== 'string' || !/^[a-z0-9.\-_[\]]{1,60}$/.test(id)) return null
+  // eslint-disable-next-line no-control-regex
+  const plain = typeof label === 'string' ? label.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 60) : ''
+  return { id, label: plain || id }
 }
 
 /** A container with the same home has processes of its own, and their numbers mean nothing here. @param {any} entry */
@@ -153,15 +167,94 @@ export class ClaudeCode {
     })
   }
 
+  /** @param {string} file @returns {any} null: none, or not to be read */
+  #read(file) {
+    try {
+      return JSON.parse(readFileSync(file, 'utf8'))
+    } catch {
+      return null
+    }
+  }
+
+  /** What `/model` would show, asked of the program itself without sending a prompt. No public format: what does not fit is left out, and nothing
+   * is guessed. The answer also names the account, which is not looked at. @returns {Promise<Offers | null>} */
+  async offers() {
+    const list = await this.#ask()
+    if (!Array.isArray(list)) return null
+    const models = list.flatMap((one) => {
+      const known = one?.value !== 'default' && named(one?.value, one?.displayName)
+      return known ? [{ ...known, efforts: efforts(one.supportedEffortLevels), ...(one.overflow === true && { older: /** @type {const} */ (true) }) }] : []
+    })
+    const own = this.#read(join(this.home, 'settings.json'))?.model
+    const set = list.find((one) => own && [one?.value, one?.resolvedModel].includes(own)) ?? list.find((one) => one?.value === 'default')
+    return { models: models.slice(0, 50), default_efforts: efforts(set?.supportedEffortLevels) }
+  }
+
+  /** @returns {Promise<unknown>} */
+  #ask() {
+    return new Promise((resolve) => {
+      const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--strict-mcp-config', '--no-session-persistence', '--tools', '']
+      const child = spawn(this.program, args, { env: this.env, cwd: homedir(), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
+      const end = (/** @type {unknown} */ answer) => {
+        clearTimeout(timer)
+        child.kill()
+        resolve(answer)
+      }
+      const timer = setTimeout(end, 20_000, null)
+      let text = ''
+      child.stdout.setEncoding('utf8').on('data', (part) => {
+        text += part
+        const lines = text.split('\n')
+        text = lines.pop() ?? ''
+        for (const line of lines) {
+          try {
+            const { type, response } = JSON.parse(line)
+            if (type === 'control_response') return end(response?.response?.models ?? null)
+          } catch {
+            return end(null)
+          }
+        }
+        if (text.length > 4_000_000) end(null)
+      })
+      child.stdin.on('error', () => {})
+      child.once('error', () => end(null)).once('exit', () => end(null))
+      child.stdin.write(`${JSON.stringify({ type: 'control_request', request_id: '1', request: { subtype: 'initialize' } })}\n`)
+    })
+  }
+
+  /** The entry of the hub, for one session, where its user has none that reaches this folder: nothing is written into their settings.
+   * @param {string} hub @param {string} cwd @returns {string[]} */
+  #hubArgs(hub, cwd) {
+    const own = this.#read(this.extra.CLAUDE_CONFIG_DIR ? join(this.home, '.claude.json') : join(homedir(), '.claude.json'))
+    const lists = [own?.mcpServers, own?.projects?.[cwd]?.mcpServers, this.#read(join(cwd, '.mcp.json'))?.mcpServers]
+    const known = lists.flatMap((list) => Object.values(list ?? {})).some((one) => {
+      try {
+        return new URL(one.url).origin === new URL(hub).origin
+      } catch {
+        return false
+      }
+    })
+    return known ? [] : ['--mcp-config', JSON.stringify({ mcpServers: { anser: { type: 'http', url: `${hub}/mcp` } } })]
+  }
+
+  /** A new one, that reads its invitation in the file `first`. Its id is ours: so it is known from its first moment on.
+   * @param {{session: string, name: string, hub: string, cwd: string, first: string, remoteControl: boolean, model?: string, effort?: string}} what */
+  startArgs({ session, name, hub, cwd, first, remoteControl, model, effort }) {
+    return [
+      ...(remoteControl ? ['--remote-control'] : []), ...this.#hubArgs(hub, cwd), '--session-id', session, `--name=${name}`, ...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : []),
+      '--append-system-prompt-file', first, "Join the agent group on the hub now, as your user's text in your instructions says."
+    ]
+  }
+
   /** The one line it is opened with again. Tried with real sessions (doc/cli_trials.md); without it an interrupted one stands still.
-   * @param {string} id @param {boolean} remoteControl */
-  resumeArgs(id, remoteControl) {
+   * @param {string} id @param {{remoteControl: boolean, hub: string, cwd: string}} how */
+  resumeArgs(id, { remoteControl, hub, cwd }) {
     if (!SESSION_ID.test(id)) throw new Error('not a session id')
     const line =
       'Anser: this session was closed and is open again. Call wait_for_messages with your agent_key; "already waiting" is good too: then end ' +
       `your turn. Key not known any more: call whoami with session_id ${id}. Do not join again.`
     // First, for it may take a name, and would take the line.
-    return [...(remoteControl ? ['--remote-control'] : []), '--resume', id, line]
+    return [...(remoteControl ? ['--remote-control'] : []), ...this.#hubArgs(hub, cwd), '--resume', id, line]
   }
 
   /** @param {string} screen @returns {WaitsFor} */
