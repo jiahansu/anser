@@ -48,8 +48,9 @@ class Session:
     state: str = "open"
     waits_for: str | None = None
     since: str = field(default_factory=lambda: clock.now().isoformat())
-    # Another one goes on where it was.
+    # Another one goes on where it was; it is open there again.
     cleared: bool = False
+    returned: bool = False
 
 
 class FakeLauncher:
@@ -104,8 +105,15 @@ class FakeLauncher:
 
     def clear(self, session: Session) -> Session:
         """`/clear` in its terminal: another conversation there, and nobody knows of it."""
-        session.state, session.cleared, session.since = "closed", True, clock.now().isoformat()
+        session.state, session.cleared, session.returned = "closed", True, False
+        session.since = clock.now().isoformat()
         return self.has(f"{session.id}-cleared", folder=session.folder)
+
+    def resume(self, session: Session) -> None:
+        """Back to it in the same terminal: the other one is gone from there."""
+        session.state, session.cleared, session.returned = "open", False, True
+        session.since = clock.now().isoformat()
+        self.sessions = [one for one in self.sessions if one.id != f"{session.id}-cleared"]
 
     def tag(self, session: Session) -> str:
         """As the launcher makes it, from nothing but its key and what it finds on its computer."""
@@ -134,6 +142,7 @@ class FakeLauncher:
                     "waits_for": one.waits_for,
                 }
                 | ({"cleared": True, "tag": self.tag(one)} if one.cleared and one.state == "closed" else {})
+                | ({"returned": True} if one.returned and one.state == "open" else {})
                 for agent, one in agents
                 if agent
             ],

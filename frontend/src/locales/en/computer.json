@@ -62,6 +62,7 @@
       "coming": "Opening new ones",
       "start": "Start",
       "startAria": "Start {name}",
+      "now": "{name}: {state}",
       "stop": "Close its window",
       "stopAria": "Close its window: {name}",
       "nameLabel": "Name of the computer",

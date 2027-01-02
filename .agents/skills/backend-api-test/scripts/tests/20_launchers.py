@@ -88,6 +88,12 @@ class Launcher:
         self.cleared[agent] = {"cleared": True, "tag": self.tag("claude-code", session), "since": datetime.now(UTC).isoformat()}
         self.report()
 
+    def resume(self, agent: str) -> None:
+        """Its user went back to it in the same terminal."""
+        self.agents[agent] = "open"
+        self.cleared[agent] = {"returned": True, "since": datetime.now(UTC).isoformat()}
+        self.report()
+
     def tag(self, cli: str, session: str) -> str:
         """Made on the computer, of the launcher's key and a conversation's id."""
         mine, its = hashlib.sha256(self.key.encode()).digest(), hashlib.sha256(f"{cli}:{session}".encode()).digest()
@@ -294,8 +300,18 @@ def t20_3() -> str:
 
 
 def cleared(one: Launcher, lid: str, agent: Agent, session: str, other: Agent) -> None:
-    """`/clear`: what waits there waits for nobody, and what is opened again is no copy of it."""
+    """`/clear`: what waits there waits for nobody, until its user goes back to it there; what is opened elsewhere is no copy of it."""
     mcp.drain(agent)
+    old = agent.start_task()["taskId"]
+    time.sleep(1)
+    one.clear(agent.id, session)
+    other.ok("send_message", group=group(), to="three", text="Cleared by mistake.")
+    time.sleep(3)
+    eq(agent.poll(old)["status"], "working", "it is not there")
+    one.resume(agent.id)
+    got = mcp.told(agent.poll_until_done(old)["result"])
+    eq([m["text"] for m in got["messages"]], ["Cleared by mistake."], "back in the same terminal it waits as before")
+    agent.ok("check_messages", last_seen=got["messages"][-1]["no"])
     old = agent.start_task()["taskId"]
     time.sleep(1)
     one.clear(agent.id, session)

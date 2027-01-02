@@ -133,7 +133,7 @@ def build(runtime: Runtime) -> APIRouter:
     async def report(request: Request) -> dict[str, Any]:
         state = await _said(request, State)
         async with db.transaction() as session:
-            await launchers.end_waits_of_cleared(session, _key(request), state)
+            await launchers.waits_of_cleared(session, _key(request), state)
             launcher = await launchers.calling(session, _key(request))
             await launchers.called(session, launcher)
             await launches.report(session, launcher, state)

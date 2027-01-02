@@ -1762,7 +1762,7 @@ Without a well-formed key no body is read: 401 `LAUNCHER_UNKNOWN`. An unknown fi
    models: [{id, label, efforts: [], older?: bool}], default_efforts: []}],
  folders: [{id, label}], more_folders?: bool,
  settings: {resume: seen|folders|no, new: no|same-folder|folders, remote_control: bool}, gave_up: bool,
- agents: [{agent_id, state, since, folder, folder_id, waits_for, run?, cleared?, tag?}],
+ agents: [{agent_id, state, since, folder, folder_id, waits_for, run?, cleared?, returned?, tag?}],
  runs: [{run, state: starting|open|closed|failed|unknown, error?, waits_for}]}
 ```
 
@@ -1790,6 +1790,8 @@ Without a well-formed key no body is read: 401 `LAUNCHER_UNKNOWN`. An unknown fi
   very process in which it had seen this agent open. Never where it merely does not see it. Only with `closed`, and then without `run`; with anything
   else it counts as absent. In every report with the same `since` until that conversation is open again. `tag`: that conversation's, by the list; the
   agent has another one by now: it went on elsewhere with its key, and this says nothing of it.
+- **`returned: true`: that conversation is open again in the very process in which it was cleared** (`/resume`). Only with `open`, and never of one that is open in
+  another window or was opened by a command: what is for the agent would come into the conversation that took its place.
 - `since`: by the clock of that computer, which may be ahead. Kept as told and compared with nothing but the next one; the page never shows
   one later than now.
 - `waits_for`: `null`, `trust`, `permission`, `question`, `resume`, `sign_in`, `other`. Never the CLI's own words. Told again after the launcher
@@ -1846,6 +1848,8 @@ already, by somebody else: `ALREADY_OPEN`. Not sure: `CANNOT_TELL`. Else: `FAILE
 - **What waited there waits for nobody,** once for each `since`: the agent no longer counts as waiting, nothing is delivered there, and the task is told as
   "working" for as long as its client asks, also after a new key or a removal: any end would begin a turn in a conversation that is not the agent's.
   A held call ends as replaced: it would end by itself within minutes.
+- **Back in the same terminal it waits as before:** agent and client still take the old task for its wait, so `returned` makes the newest one of those a wait again,
+  unless the agent waits elsewhere by then or a launcher opened it since.
 - **Opened by a launcher, an agent is no copy of its own old window:** a task from before the command goes the same way with the first wait after it, whether or not
   anybody saw that it was cleared, and brings nothing while the command is under way. The opening failed: that task goes on as it was.
 - **Where no launcher saw it** (none there; its look comes up to 30 s later) the hub cannot tell, and the next message comes into the new conversation. That

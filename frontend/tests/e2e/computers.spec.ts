@@ -5,6 +5,8 @@ import { API, dialog, expect, main, offered, choose, test } from './app.ts'
 import { asks, computers, launch, said } from './screens/computers.ts'
 
 const LIN = 'lin@example.com'
+/** What a screen reader is told besides of what stands there. */
+const heard = (page: Page) => page.locator('.sr-only[aria-live=polite]')
 const card = (page: Page, title: string) => main(page).getByRole('region', { name: title, exact: true })
 const item = (page: Page, kind: string) => main(page).locator(`.item[data-kind=${kind}]`)
 /** What the page asked the hub for, by the end of its path. */
@@ -132,11 +134,16 @@ test.describe('on the page of a computer', () => {
     const lid = await computers(mock)
     await page.goto(`/computers/${lid}`)
     const row = (name: string) => card(page, '這台電腦上的 agent').getByRole('listitem').filter({ hasText: name })
-    await row('簡報').getByRole('button', { name: '啟動 簡報' }).click()
+    await row('簡報').getByRole('button', { name: '啟動 簡報' }).press('Enter')
     await expect(row('簡報')).toContainText('排隊中')
     await expect(row('簡報').getByRole('button')).toHaveCount(0)
+    // The button is gone, and its row moves up once it is open: the focus stays with it, and what becomes of it is heard.
+    await expect(row('簡報')).toBeFocused()
+    await expect(heard(page)).toContainText('簡報：排隊中')
     await said(mock, '簡報', 'listening')
     await expect(row('簡報')).toContainText('待命中')
+    await expect(row('簡報')).toBeFocused()
+    await expect(heard(page)).toContainText('簡報：待命中')
     expect(await offered(page, '網站')).toEqual(['關閉視窗：網站'])
     await choose(page, '網站', '關閉視窗：網站')
     await expect(row('網站')).toContainText('正在關閉…')
@@ -381,13 +388,19 @@ test.describe('where an agent is shown', () => {
     // What cannot be opened from here has the same menu, and nothing beside it.
     for (const name of ['審稿', '簡報']) expect(await offered(page, name)).toEqual([`把 ${name} 踢出`, `移除 ${name}`])
     await expect(row('審稿').getByRole('button')).toHaveCount(1)
-    await row('簡報').getByRole('button', { name: '啟動 簡報' }).click()
+    await row('簡報').getByRole('button', { name: '啟動 簡報' }).press('Enter')
     await expect(row('簡報')).toContainText('排隊中')
+    await expect(row('簡報')).toBeFocused()
     await said(mock, '簡報', 'failed', { error: 'CONVERSATION_GONE' })
     await expect(row('簡報')).toContainText('它的對話已經刪除了')
-    await row('簡報').getByRole('button', { name: '啟動 簡報' }).click()
+    await expect(heard(page)).toContainText('簡報：它的對話已經刪除了')
+    await row('簡報').getByRole('button', { name: '啟動 簡報' }).press('Enter')
+    await expect(heard(page)).toContainText('簡報：排隊中')
     await said(mock, '簡報', 'listening')
+    // With its row goes the focus that it had.
     await expect(row('簡報')).toHaveCount(0)
+    await expect(heard(page)).toContainText('簡報：待命中')
+    await expect(page.getByRole('heading', { name: '你的離線 agent' })).toBeFocused()
   })
 
   test('its details name the computer, and start or close it there; those of somebody else say nothing of it', async ({ page, mock }) => {
@@ -398,8 +411,10 @@ test.describe('where an agent is shown', () => {
     await choose(page, '網站', '關閉視窗：網站')
     await said(mock, '網站', 'closed')
     await expect(details).toContainText('已關閉')
-    await details.getByRole('button', { name: '啟動 網站' }).click()
+    await details.getByRole('button', { name: '啟動 網站' }).press('Enter')
     await expect(details).toContainText('排隊中')
+    await expect(heard(page)).toContainText('網站：排隊中')
+    await expect(page.locator('body')).not.toBeFocused()
     await page.goto(`/agents/${(await mock.agent('opencode-重構')).id}/info`)
     await expect(details).toContainText('opencode-重構')
     await expect(details).not.toContainText('MacBook-Pro')

@@ -349,10 +349,14 @@ const away = (agent: OwnAgentOut) => [
   { label: t('common.action.kick'), name: t('common.action.kickOne', { name: agent.name }), danger: true, run: () => void (kicking.value = { id: agent.id, name: agent.name, groups: agent.groups }) },
   { label: t('common.action.remove'), name: t('common.action.removeOne', { name: agent.name }), danger: true, run: () => void (removing.value = { id: agent.id, name: agent.name, groups: agent.groups, linked: agent.session_linked }) },
 ]
-async function start(aid: string): Promise<void> {
+function start(aid: string, press: Event): Promise<void> {
   const { launcher, entry } = closedAt(aid)!
-  await starting.start(launcher, entry)
+  return starting.start(launcher, entry, press)
 }
+watch(
+  () => todo.value?.offline_agents,
+  () => keepFocus('offline'),
+)
 
 const kicking = ref<KickTarget | null>(null)
 const removing = ref<RemoveTarget | null>(null)
@@ -627,7 +631,7 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
                 </div>
                 <!-- One that can be opened again: that first, and the rest of all of them behind the "⋯". -->
                 <div v-if="anyClosed" class="acts-more">
-                  <button v-if="closedAt(agent.id)" type="button" class="btn" :disabled="starting.busy.has(agent.id)" :aria-label="t('computer.page.startAria', { name: agent.name })" @click="start(agent.id)">{{ t('computer.page.start') }}</button>
+                  <button v-if="closedAt(agent.id)" type="button" class="btn" :disabled="starting.busy.has(agent.id)" :aria-label="t('computer.page.startAria', { name: agent.name })" @click="start(agent.id, $event)">{{ t('computer.page.start') }}</button>
                   <MoreMenu :label="t('common.action.more', { name: agent.name })" :items="away(agent)" />
                 </div>
               </div>

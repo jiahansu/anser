@@ -125,6 +125,66 @@ async def test_its_end_is_told_once(room: Desk, fake_clock: FakeClock) -> None:
     assert await _hears(world, again) == ("working", [])
 
 
+async def test_back_in_the_same_terminal_it_waits_as_before(room: Desk, fake_clock: FakeClock) -> None:
+    """`/clear` by mistake, then `/resume`: the agent still takes its old wait for one, and its client asks for it."""
+    world, one, api = room.world, room.launcher, room.agents[0]
+    was = one.sessions[0]
+    old = await _waits(world, api)
+    one.clear(was)
+    await one.report()
+    await _message(room, fake_clock, "meanwhile")
+    assert await _hears(world, old) == ("working", []) and await _seen(room) == ("closed", "idle")
+    one.resume(was)
+    await one.report()
+    assert await _hears(world, old) == ("completed", ["meanwhile"]) and await _seen(room) == ("open", "listening")
+    await world.do(calls.begin, api.creds, 99)
+    # Said again, it brings nothing back that has ended; and a second time around is one more.
+    next_one = await _waits(world, api)
+    await one.report(agents=one.state()["agents"])
+    assert isinstance(await _asks(world, api), AlreadyWaiting)
+    one.clear(was)
+    await one.report()
+    assert await _hears(world, next_one) == ("working", []) and (await _seen(room))[1] == "idle"
+    one.resume(was)
+    await one.report()
+    await _hears(world, next_one)
+    assert isinstance(await _asks(world, api), AlreadyWaiting)
+
+
+async def test_open_in_another_window_the_old_one_stays_quiet(room: Desk, fake_clock: FakeClock) -> None:
+    """Opened again by hand, or by a launcher: what goes on in the first terminal is still not the agent."""
+    world, one, api = room.world, room.launcher, room.agents[0]
+    was = one.sessions[0]
+    old = await _waits(world, api)
+    one.clear(was)
+    await one.report()
+    was.state, was.cleared = "open", False
+    await one.report()
+    await _message(room, fake_clock, "hello")
+    assert await _hears(world, old) == ("working", []) and await _seen(room) == ("open", "idle")
+    new = await _waits(world, api)
+    # Then its user goes back to it in the first terminal too: it waits already.
+    one.resume(was)
+    await one.report()
+    assert await _hears(world, old) == ("working", []) and await _hears(world, new) == ("completed", ["hello"])
+
+
+async def test_opened_by_a_launcher_nothing_old_comes_back(room: Desk, fake_clock: FakeClock) -> None:
+    world, one, api = room.world, room.launcher, room.agents[0]
+    was = one.sessions[0]
+    old = await _waits(world, api)
+    one.clear(was)
+    await one.report()
+    await room.restore(api)
+    [command] = await one.poll()
+    fake_clock.advance(seconds=5)
+    one.resume(was)
+    await one.opens(command)
+    await _message(room, fake_clock, "hello")
+    assert await _hears(world, old) == ("working", [])
+    assert await _hears(world, await _waits(world, api)) == ("completed", ["hello"])
+
+
 @pytest.mark.parametrize("state", ["closed", "seen", "crashed"])
 async def test_not_seen_is_not_cleared(room: Desk, fake_clock: FakeClock, state: str) -> None:
     """Whoever errs there takes nothing from an agent that is at work."""

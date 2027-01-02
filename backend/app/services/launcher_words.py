@@ -218,6 +218,8 @@ class AgentSaid(_Said):
     waits_for: WaitsFor = None
     # It saw another conversation go on in the same process; `tag`: of the one that ended by it. With `closed` alone.
     cleared: Annotated[bool, BeforeValidator(lambda value: value is True)] = False
+    # It saw it open again in that very process. With `open` alone.
+    returned: Annotated[bool, BeforeValidator(lambda value: value is True)] = False
     tag: Annotated[
         str | None, BeforeValidator(lambda value: value if isinstance(value, str) and _TAG.fullmatch(value) else None)
     ] = None

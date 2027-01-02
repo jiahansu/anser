@@ -31,7 +31,7 @@ const panel = useId()
       <AnswerHere v-if="how.waits && open" :id="panel" :what="windowOf(there.entry)" :brand="there.entry.agent.brand" :waits="how.waits" />
       <p v-if="failed.get(aid)" class="error small" role="alert">{{ failed.get(aid) }}</p>
     </div>
-    <button v-if="startable(there.launcher, there.entry)" type="button" class="btn" :disabled="busy.has(aid)" :aria-label="t('computer.page.startAria', { name: there.entry.agent.name })" @click="start(there.launcher, there.entry)">
+    <button v-if="startable(there.launcher, there.entry)" type="button" class="btn" :disabled="busy.has(aid)" :aria-label="t('computer.page.startAria', { name: there.entry.agent.name })" @click="start(there.launcher, there.entry, $event)">
       {{ t('computer.page.start') }}
     </button>
     <MoreMenu v-else-if="closable(there.launcher, there.entry)" :label="t('common.action.more', { name: there.entry.agent.name })" :items="menu(there.launcher, there.entry)" />

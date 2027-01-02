@@ -1,10 +1,11 @@
 """The database side of waiting for mail: which wait is current, and the MCP tasks (section 4). The loop: app/waiting.py."""
 
+from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, delete, exists, func, or_, select, union, update
+from sqlalchemy import ColumnElement, and_, delete, exists, func, or_, select, union, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock, ids
@@ -141,6 +142,35 @@ async def leave(session: AsyncSession, agent: Agent) -> None:
     await _leave_tasks(session, agent)
     await presence.stop_listening(session, agent)
     await end_held(session, agent)
+
+
+def _may_come_back() -> ColumnElement[bool]:
+    return and_(WaitTask.reason == LEFT, ~_opened_anew())
+
+
+async def with_left(session: AsyncSession, agent_ids: Collection[UUID]) -> set[UUID]:
+    """Who of them has a task that `come_back` would take up."""
+    if not agent_ids:
+        return set()
+    return set(await session.scalars(select(WaitTask.agent_id).where(WaitTask.agent_id.in_(agent_ids), _may_come_back())))
+
+
+async def come_back(session: AsyncSession, agent: Agent) -> None:
+    """Its conversation is open again in the very process where its user had left it, as its launcher saw: agent and client
+    take the newest task from before for its wait. Not where it waits already. The agent must be locked."""
+    if agent.listen_until is not None and agent.listen_until > clock.now():
+        return
+    task = await session.scalar(
+        select(WaitTask)
+        .where(WaitTask.agent_id == agent.id, WaitTask.key_epoch == agent.key_epoch, _may_come_back())
+        .order_by(WaitTask.created_at.desc())
+        .limit(1)
+        .execution_options(populate_existing=True)
+    )
+    if task is None or await start(session, agent.id) is None:
+        return
+    task.status, task.reason, task.updated_at = TaskStatus.WORKING, None, clock.now()
+    await session.flush()
 
 
 async def _leave_tasks(session: AsyncSession, agent: Agent, *which: ColumnElement[bool]) -> None:

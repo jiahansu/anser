@@ -1857,7 +1857,7 @@ line says; once all wait for messages the card goes by itself, and the page says
 
 #### 23.3 The page of a computer
 Expect: 「關閉視窗」 gives a `stop`, 「啟動」 a `resume` of the same agent. `/clear`: 「已關閉」, though its window still asks; a
-message to it does not come there; 「啟動」 opens it, its first wait brings that message, and it is 「待命中」. A new name stands in the list at once.
+message to it does not come there; 「啟動」 opens it, its first wait brings that message, and it is 「待命中」. With the keyboard the focus stays on its row, and a screen reader hears each state. A new name stands in the list at once.
 
 #### 23.4 在電腦上開新的
 From the group's details. Expect: the `start` has the folder, the model and the effort that were chosen; the agent joins with what it was given, without a

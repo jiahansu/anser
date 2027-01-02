@@ -101,7 +101,7 @@ const NEW = { no: 'computer.rules.newWhat.no', 'same-folder': 'computer.rules.ne
           <ul v-else class="rows">
             <li v-for="entry in agents" :key="entry.agent.id" :class="{ 'has-acts': startable(computer, entry) }">
               <LaunchedRow :entry="entry"><MoreMenu v-if="closable(computer, entry)" :label="t('common.action.more', { name: entry.agent.name })" :items="menu(computer, entry)" /></LaunchedRow>
-              <button v-if="startable(computer, entry)" type="button" class="btn" :disabled="busy.has(entry.agent.id)" :aria-label="t('computer.page.startAria', { name: entry.agent.name })" @click="start(computer, entry)">
+              <button v-if="startable(computer, entry)" type="button" class="btn" :disabled="busy.has(entry.agent.id)" :aria-label="t('computer.page.startAria', { name: entry.agent.name })" @click="start(computer, entry, $event)">
                 {{ t('computer.page.start') }}
               </button>
               <p v-if="failed.get(entry.agent.id)" class="error small full" role="alert">{{ failed.get(entry.agent.id) }}</p>

@@ -302,18 +302,30 @@ def _openable() -> ColumnElement[bool]:
 # --- what it tells ---
 
 
-async def end_waits_of_cleared(session: AsyncSession, key: str | None, said: State) -> None:
+async def waits_of_cleared(session: AsyncSession, key: str | None, said: State) -> None:
     """Who was closed by `/clear` since the last report: what waited in that terminal waits for nobody any more, once for each
-    time. Before `calling`, which refuses a key that is none: agents are locked before launchers."""
+    time. Who is open there again waits as before. Before `calling`, which refuses a key that is none: agents are locked before
+    launchers."""
     cleared = {one.agent_id: one for one in said.agents if one.cleared and one.state == "closed"}
-    launcher = await session.scalar(select(Launcher).where(Launcher.key_hash == hash_of(key))) if cleared else None
+    returned = {one.agent_id: one for one in said.agents if one.returned and one.state == "open"}
+    told = cleared | returned
+    launcher = await session.scalar(select(Launcher).where(Launcher.key_hash == hash_of(key))) if told else None
     if launcher is None:
         return
-    own = await access.own_agents(session, Person(launcher.user_id), [*cleared])
+    own = await access.own_agents(session, Person(launcher.user_id), [*told])
 
     async def new() -> list[UUID]:
         rows = {row.agent_id: row for row in await session.scalars(known.execution_options(populate_existing=True))}
-        return [one.id for one in own if _is_cleared_anew(launcher, one, rows.get(one.id), cleared[one.public_id])]
+        left = await waits.with_left(session, [one.id for one in own if one.public_id in returned])
+        return [
+            one.id
+            for one in own
+            if (
+                _is_cleared_anew(launcher, one, rows.get(one.id), cleared[one.public_id])
+                if one.public_id in cleared
+                else one.id in left and _is_of_its_conversation(launcher, one, returned[one.public_id])
+            )
+        ]
 
     known = select(LauncherAgent).where(
         LauncherAgent.launcher_id == launcher.id, LauncherAgent.agent_id.in_([one.id for one in own])
@@ -322,7 +334,8 @@ async def end_waits_of_cleared(session: AsyncSession, key: str | None, said: Sta
         await lock_agents(session, ids_now)
         # Another report may have been faster, or the agent goes on elsewhere by now.
         for agent_id in await new():
-            await waits.leave(session, await session.get_one(Agent, agent_id))
+            agent = await session.get_one(Agent, agent_id)
+            await (waits.leave if agent.public_id in cleared else waits.come_back)(session, agent)
 
 
 async def called(session: AsyncSession, launcher: Launcher) -> None:
@@ -383,11 +396,15 @@ async def take(session: AsyncSession, launcher: Launcher, said: State) -> bool:
     return changed
 
 
-def _is_cleared(launcher: Launcher, agent: Agent, said: AgentSaid) -> bool:
-    """By the conversation that the agent has now: it may have gone on in another one before the launcher had the new list."""
-    if not said.cleared or said.state != "closed" or agent.session_hash is None:
+def _is_of_its_conversation(launcher: Launcher, agent: Agent, said: AgentSaid) -> bool:
+    """The agent may have gone on in another one before the launcher had the new list."""
+    if agent.session_hash is None:
         return False
     return said.tag in (None, ids.launcher_tag(launcher.key_hash, agent.session_hash))
+
+
+def _is_cleared(launcher: Launcher, agent: Agent, said: AgentSaid) -> bool:
+    return said.cleared and said.state == "closed" and _is_of_its_conversation(launcher, agent, said)
 
 
 def _is_cleared_anew(launcher: Launcher, agent: Agent, row: LauncherAgent | None, said: AgentSaid) -> bool:

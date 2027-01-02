@@ -62,6 +62,7 @@
       "coming": "正在打开新的",
       "start": "启动",
       "startAria": "启动 {name}",
+      "now": "{name}：{state}",
       "stop": "关闭窗口",
       "stopAria": "关闭窗口：{name}",
       "nameLabel": "电脑名称",
