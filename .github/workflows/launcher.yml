@@ -213,3 +213,29 @@ jobs:
         run: |
           npm install -g @anthropic-ai/claude-code
           ANSER_REAL_CLAUDE="$(npm prefix -g)\\claude.cmd" node --test --test-timeout=180000 test/real.ci.mjs
+
+  # For a while only: what fails now and then is looked for here, with a machine of its own each. Not in a release.
+  repeat:
+    name: Again and again, machine ${{ matrix.machine }}
+    runs-on: windows-11-arm
+    timeout-minutes: 50
+    strategy: { fail-fast: false, matrix: { machine: [1, 2] } }
+    defaults: { run: { shell: bash, working-directory: launcher } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "26", package-manager-cache: false }
+      - run: npm ci
+      - shell: pwsh
+        run: tzutil /s "Taipei Standard Time"
+      - run: |
+          bad=0
+          for round in 1 2 3 4 5 6 7 8; do
+            echo "== round $round, $(date +%T)"
+            timeout 420 node --test --test-force-exit --test-timeout=180000 test/promises.test.mjs test/launcher.test.mjs > said.txt 2>&1 || { bad=$((bad + 1)); echo "round $round failed"; sed -n '/failing tests/,$p' said.txt; }
+            grep -E '^ℹ (pass|fail|skipped|duration_ms)' said.txt || tail -n 40 said.txt
+            echo "longer than 9 s:"; grep -E '^ *[✔✖].*\((9[0-9]{3}|[0-9]{5,})(\.[0-9]+)?ms\)' said.txt | sort -u || true
+            echo "CANNOT_TELL in what was said:"; grep -n CANNOT_TELL said.txt | grep -v 'assert\.' | cut -c1-400 || true
+          done
+          echo "$bad of 8 rounds failed"; [ "$bad" = 0 ]

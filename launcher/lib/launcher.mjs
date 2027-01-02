@@ -25,7 +25,7 @@ import { below, identify, parents, self, startedFor } from './processes.mjs'
  *   waits_for?: string | null, told?: RunState, ended?: number, chosen?: Chosen}} Run
  *   `worker`: the CLI itself, where its command is a script around it. `seen`: it has said once which conversation it holds. `away`: another one
  *   goes on there. `told`: the state that the hub has taken in
- * @typedef {{folder?: number, look: number, settle: number, watch: number, late: number, between: number, chance: () => number, pace: number}} Times
+ * @typedef {{folder?: number, look: number, settle: number, again: number, watch: number, late: number, between: number, chance: () => number, pace: number}} Times
  *   `between`: the shortest time from one poll to the next, for a hub that answers at once again and again
  */
 
@@ -71,7 +71,13 @@ function odd({ name, join, model, effort, remote_control }) {
 }
 
 /** Its message is a word of the contract. */
-class Failed extends Error {}
+class Failed extends Error {
+  /** @param {string} word what the hub hears @param {string} [why] what only the log says */
+  constructor(word, why) {
+    super(word)
+    this.why = why
+  }
+}
 
 export class Launcher {
   #wake = new AbortController()
@@ -124,7 +130,7 @@ export class Launcher {
     this.version = version
     this.log = log
     /** @type {Times} */
-    this.times = { look: 30_000, settle: 60_000, watch: 500, late: 60_000, between: 1000, chance: Math.random, pace: 1, ...times }
+    this.times = { look: 30_000, settle: 60_000, again: 3000, watch: 500, late: 60_000, between: 1000, chance: Math.random, pace: 1, ...times }
     /** @type {Record<string, Known>} */
     this.agents = readJson(home.path('seen.json'), {})
     /** @type {{mark: string | null, agents: import('./judge.mjs').Listed[]}} */
@@ -662,6 +668,7 @@ export class Launcher {
         this.#set(run, await (what === 'resume' ? this.#resume(run) : this.#start(run, command)))
       } catch (error) {
         if (!(error instanceof Failed)) this.log(`${run.do}: ${/** @type {Error} */ (error).stack}`)
+        else if (error.why) this.log(`${run.do} ${run.agent_id ?? run.run}: ${error.message}: ${error.why}`)
         this.#set(run, { state: 'failed', error: error instanceof Failed ? error.message : 'FAILED' })
       }
       await this.look().catch(() => {})
@@ -787,8 +794,23 @@ export class Launcher {
     return found.path
   }
 
-  /** @param {Run} run @returns {Promise<Partial<Run>>} */
+  /** What has just ended is still listed for a moment, on Windows above all: who closes and presses at once is not to be told that nobody knows.
+   * @param {Run} run @returns {Promise<Partial<Run>>} */
   async #resume(run) {
+    const end = Date.now() + this.times.again
+    for (;;) {
+      try {
+        return await this.#reopen(run)
+      } catch (error) {
+        if (!(error instanceof Failed) || error.message !== 'CANNOT_TELL' || Date.now() > end || this.#ending) throw error
+      }
+      if (this.#stopping.has(run.run)) return { state: 'closed' }
+      await sleep(this.times.watch)
+    }
+  }
+
+  /** @param {Run} run @returns {Promise<Partial<Run>>} */
+  async #reopen(run) {
     const settings = this.home.settings()
     if (settings.resume === 'no') throw new Failed('NOT_ALLOWED_HERE')
     await this.look().catch(() => {})
@@ -799,8 +821,13 @@ export class Launcher {
     if (settings.resume === 'folders' && !(await this.folders.reaches(settings.folders, agent.cwd))) throw new Failed('FOLDER_NOT_ALLOWED')
     if (!cli.hasConversation(agent.session)) throw new Failed('CONVERSATION_GONE')
     if (cli.skipsPermissions(agent.cwd) && settings.clis[cli.cli]?.skipped_permissions !== 'allowed') throw new Failed('SKIPS_PERMISSIONS')
-    const held = await lock(this.#lockOf(agent.cli, agent.session), async (holder) => (await identify([holder]))[0], await self())
-    if (!held) throw new Failed('CANNOT_TELL')
+    let holder = 'nobody knows by whom'
+    const held = await lock(this.#lockOf(agent.cli, agent.session), async (one) => {
+      const [is] = await identify([one])
+      holder = `by process ${one.pid}, ${is}`
+      return is
+    }, await self())
+    if (!held) throw new Failed('CANNOT_TELL', `its conversation is held ${holder}`)
     let handed = false
     try {
       const env = { ...(await this.environment.now()), ...cli.extra }
@@ -841,21 +868,23 @@ export class Launcher {
       sessions = await cli.sessions()
       terminals = await this.place.list()
     } catch (error) {
-      this.log(`resume: ${/** @type {Error} */ (error).message}`)
-      throw new Failed('CANNOT_TELL')
+      throw new Failed('CANNOT_TELL', /** @type {Error} */ (error).message)
     }
     const here = sessions.filter((one) => one.id === agent.session)
     if (here.some((one) => one.process === 'alive')) throw new Failed('ALREADY_OPEN')
-    if (here.some((one) => one.process === 'unknown')) throw new Failed('CANNOT_TELL')
+    const unsure = here.find((one) => one.process === 'unknown')
+    if (unsure) throw new Failed('CANNOT_TELL', `its file names process ${unsure.pid}, and the system does not say since when that one runs`)
     const name = run.agent_id ?? ''
     const own = terminals.filter((one) => one.name === name || one.name.startsWith(`${name}-`))
     const silent = (/** @type {{run: string, pid: number}} */ { run: id, pid }) => id && !sessions.some((one) => one.pid === (this.runs[id]?.worker ?? pid) && one.process === 'alive')
-    if (own.some(silent)) throw new Failed('CANNOT_TELL')
-    const started = await startedFor(agent.session).catch(() => { throw new Failed('CANNOT_TELL') })
+    const asks = own.find(silent)
+    if (asks) throw new Failed('CANNOT_TELL', `process ${asks.pid} in its terminal has not said which conversation it has`)
+    const started = await startedFor(agent.session).catch((error) => { throw new Failed('CANNOT_TELL', error.message) })
     const all = started.length ? await parents() : new Map()
     // It goes on with another conversation by now. Else it still asks something, and no file says that this one is open.
     const on = (/** @type {number} */ pid) => sessions.some((one) => one.process === 'alive' && below(one.pid, pid, all) !== null)
-    if (!started.every(on)) throw new Failed('CANNOT_TELL')
+    const silently = started.find((pid) => !on(pid))
+    if (silently) throw new Failed('CANNOT_TELL', `process ${silently} was started for its conversation, and has not said that it has it`)
     return own.length ? `${name}-${run.run}` : name
   }
 

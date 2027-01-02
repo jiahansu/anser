@@ -13,7 +13,7 @@ import { join } from 'node:path'
 
 /** Longer than from one look to the next. It goes with whoever started it. */
 const IDLE_MS = 45_000
-/** Shorter only in tests. */
+/** For the second time that it is asked; the first has half of it, for somebody may wait. Shorter only in tests. */
 export const limit = { ms: 20_000 }
 const system = () => process.env.SystemRoot ?? 'C:\\Windows'
 /** Whole paths: by its name alone one that lies in the current folder would be taken. */
@@ -31,10 +31,10 @@ while ($null -ne ($l = [Console]::In.ReadLine())) {
   try {
     switch ($a[0]) {
       'starts' { foreach ($i in $a[1].Split(',')) {
-        $s = $null
+        $s = $null; $w = $false
         try { $s = [Diagnostics.Process]::GetProcessById([int]$i).StartTime } catch {}
-        if (-not $s) { try { foreach ($p in ([wmisearcher]"select CreationDate from Win32_Process where ProcessId = $([int]$i)").Get()) { if ($p.CreationDate) { $s = [Management.ManagementDateTimeConverter]::ToDateTime($p.CreationDate) } } } catch {} }
-        if ($s) { $o.WriteLine("$i $(([DateTimeOffset]$s).ToUnixTimeMilliseconds())") }
+        if (-not $s) { try { foreach ($p in ([wmisearcher]"select CreationDate from Win32_Process where ProcessId = $([int]$i)").Get()) { $w = $true; if ($p.CreationDate) { $s = [Management.ManagementDateTimeConverter]::ToDateTime($p.CreationDate) } } } catch { $w = $false } }
+        if ($s) { $o.WriteLine("$i $(([DateTimeOffset]$s).ToUnixTimeMilliseconds())") } elseif ($w) { $o.WriteLine("$i -") }
       } }
       'all' { foreach ($p in ([wmisearcher]'select ProcessId, ParentProcessId, CreationDate from Win32_Process').Get()) { if ($p.CreationDate) { $o.WriteLine("$($p.ProcessId) $($p.ParentProcessId) $(([DateTimeOffset][Management.ManagementDateTimeConverter]::ToDateTime($p.CreationDate)).ToUnixTimeMilliseconds())") } } }
       'with' { foreach ($p in ([wmisearcher]'select ProcessId, CommandLine from Win32_Process').Get()) { $t = $p.CommandLine; if ($t -and $t.Contains($a[1])) { $o.WriteLine("$($p.ProcessId) $(${TEXT})") } } }
@@ -116,7 +116,7 @@ function next(own) {
   question.timer = setTimeout(() => {
     own.child.kill()
     own.end()
-  }, limit.ms)
+  }, question.again ? limit.ms : limit.ms / 2)
   own.child.stdin.write(`${question.line}\n`)
 }
 

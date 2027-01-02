@@ -132,7 +132,7 @@ test('what stands in the way of a resume, each by its word, and nothing is opene
 
 test('a question before the session stands is told by its kind; the same agent is not opened beside it', async (t) => {
   const { world } = await rebooted(t)
-  const { launcher } = world.launcher()
+  const { launcher, log } = world.launcher()
   await until(all(world, 'cut', 'a-one'))
   world.behave({ asks: 'Do you trust the files in this folder? /a/very/private/path' })
   world.hub.ask({ run: 'r-1', do: 'resume', agent_id: 'a-one' })
@@ -140,6 +140,7 @@ test('a question before the session stands is told by its kind; the same agent i
   assert.equal(world.hub.agent('a-one').state, 'cut')
   world.hub.ask({ run: 'r-2', do: 'resume', agent_id: 'a-one' })
   await until(() => world.hub.run('r-2')?.error === 'CANNOT_TELL')
+  assert.match(log.join('\n'), /^resume a-one: CANNOT_TELL: its conversation is held by process \d+, alive$/m)
   writeFileSync(join(world.claudeHome, 'answered'), '')
   await until(() => world.hub.agent('a-one').state === 'open' && world.hub.run('r-1').waits_for === null)
   await launcher.look()
@@ -703,7 +704,7 @@ test('of two at once the first has the last place', async (t) => {
 })
 
 test('a model is known when the launcher has just started, and after one question without an answer', async (t) => {
-  const { world, launcher, end, start } = await works(t, { antigravity: unix })
+  const { world, launcher, end, start } = await works(t, { antigravity: !ofAgy.skip })
   await until(() => world.hub.report.clis.every(({ models }) => models.length))
   // One question a day, and this one gets no answer.
   const { now } = Date
@@ -724,7 +725,7 @@ test('a model is known when the launcher has just started, and after one questio
   for (const run of ['r-2', 'r-3', 'r-4']) await until(() => world.hub.run(run)?.state === 'open', () => `${run}: ${JSON.stringify(world.hub.run(run))}`)
 })
 
-for (const antigravity of unix ? [false, true] : [false]) {
+for (const antigravity of ofAgy.skip ? [false] : [false, true]) {
   test(`a terminal that comes late still has its invitation (${antigravity ? 'Antigravity' : 'Claude Code'})`, async (t) => {
     const { world, launcher, start } = await works(t, { antigravity })
     const { place } = launcher
