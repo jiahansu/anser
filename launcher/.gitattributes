@@ -2,5 +2,9 @@
 /pack.sh export-ignore
 /test export-ignore
 /.gitattributes export-ignore
+/CODE_MAP.md export-ignore
+/tsconfig.json export-ignore
+/package-lock.json export-ignore
 # Read by Unix shells, wherever they were checked out.
 *.sh text eol=lf
+*.mjs text eol=lf

@@ -1,0 +1,234 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { ClaudeCode } from '../lib/claude-code.mjs'
+import { lock, readJson, writeJson } from '../lib/files.mjs'
+import { cleanEnv, Home, isIn, nameOf } from '../lib/home.mjs'
+import { address, Hub, Patience, Refused } from '../lib/hub.mjs'
+import { judge } from '../lib/judge.mjs'
+import { isKey, lockName, makeKey, tagOf } from '../lib/key.mjs'
+import { identify, self } from '../lib/processes.mjs'
+import { PlayedHub } from './played/hub.mjs'
+
+const ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7'
+const OTHER = '11111111-2222-4333-8444-555555555555'
+
+/** @param {import('node:test').TestContext} t */
+function folder(t) {
+  const path = mkdtempSync(join(tmpdir(), 'anser-'))
+  t.after(() => rmSync(path, { recursive: true, force: true }))
+  return path
+}
+
+test('the tag is the one of the contract, and tells each launcher another', () => {
+  assert.equal(tagOf(`lk_${'A'.repeat(43)}`, 'claude-code', ID), '21a87663b20ceec8bac705bb8ce14c694624ef8693e9c9aef5d57ee253140164')
+  const key = makeKey()
+  assert.ok(isKey(key) && makeKey() !== key)
+  assert.notEqual(tagOf(key, 'claude-code', ID), tagOf(makeKey(), 'claude-code', ID))
+  assert.notEqual(tagOf(key, 'claude-code', ID), tagOf(key, 'codex', ID))
+  assert.ok(!lockName('claude-code', ID).includes(ID))
+})
+
+test('an address is https, or this computer; two hubs never share a name', () => {
+  assert.equal(address('https://Hub.example.com/'), 'https://hub.example.com')
+  assert.equal(address('http://127.0.0.1:8080'), 'http://127.0.0.1:8080')
+  for (const bad of ['http://hub.example.com', 'https://a:b@hub.example.com', 'https://hub.example.com/?x=1', 'file:///etc', 'hub']) assert.throws(() => address(bad))
+  assert.notEqual(nameOf('https://a-b.example.com'), nameOf('https://a.b.example.com'))
+  assert.match(nameOf('https://hub.example.com'), /^hub-example-com-[0-9a-f]{6}$/)
+})
+
+test('a file is whole or as before, and not readable by others; one that is broken is not "none"', (t) => {
+  const path = join(folder(t), 'a', 'one.json')
+  assert.equal(readJson(path, null), null)
+  writeJson(path, { a: 1 })
+  writeJson(path, { a: 2 })
+  assert.deepEqual(readJson(path, null), { a: 2 })
+  assert.deepEqual(readdirSync(join(path, '..')), ['one.json'])
+  if (process.platform !== 'win32') assert.equal(statSync(path).mode & 0o777, 0o600)
+  writeFileSync(path, '{"a":')
+  assert.throws(() => readJson(path, null))
+})
+
+test('a lock holds off others while its holder lives, and only then', async (t) => {
+  const path = join(folder(t), 'x.lock')
+  const look = async (/** @type {any} */ holder) => (await identify([holder]))[0]
+  const me = await self()
+  const free = await lock(path, look, me)
+  assert.ok(free)
+  assert.equal(await lock(path, look, me), null)
+  free()
+  const again = await lock(path, look, me)
+  assert.ok(again)
+  again()
+  // The same number, but another program since a reboot.
+  writeJson(path, { pid: process.pid, start: 1000 })
+  const taken = await Promise.all([1, 2, 3, 4].map(() => lock(path, look, me)))
+  assert.equal(taken.filter(Boolean).length, 1)
+  free()
+  assert.equal(await lock(path, look, me), null, 'given back twice, it would have freed the one of another')
+  writeFileSync(path, 'broken')
+  assert.equal(await lock(path, look, me), null)
+})
+
+test('a process is the one that it was only with its time', async () => {
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'])
+  await new Promise((done) => child.once('spawn', done))
+  const { pid, start } = await self(child.pid)
+  assert.ok(start && Math.abs(Date.now() - start) < 60_000, `started ${start && new Date(start).toISOString()}: read in another zone?`)
+  const states = () => identify([{ pid, start }, { pid, start: start - 3600_000 }, { pid, start: null }, { pid, start: null, by: start + 3000 }, { pid, start: null, by: start - 60_000 }])
+  assert.deepEqual(await states(), ['alive', 'gone', 'unknown', 'alive', 'gone'])
+  child.kill('SIGKILL')
+  await new Promise((done) => child.once('exit', done))
+  assert.deepEqual(new Set(await states()), new Set(['gone']))
+})
+
+test('what became of each agent', () => {
+  const now = 1_000_000_000
+  const at = { now, first: false, last: now - 30_000, stopped: false }
+  const list = [{ agent_id: 'a-1', cli: 'claude-code', tag: 't1' }]
+  const session = (/** @type {object} */ more) => ({ cli: 'claude-code', tag: 't1', id: ID, pid: 5, start: 1, cwd: '/p', idle: true, waits_for: null, process: 'alive', ...more })
+  const was = (/** @type {string} */ state, since = now - 1000) => ({ 'a-1': { cli: 'claude-code', session: ID, cwd: '/p', state, since, pid: 5 } })
+  const table = [
+    ['open now', {}, [session()], {}, 'open'],
+    ['never seen', {}, [], {}, undefined],
+    ['its file was left behind before the launcher came for the first time', {}, [session({ process: 'gone' })], { first: true }, 'cut'],
+    ['open at the last look, then the computer went', was('open'), [session({ process: 'gone' })], { first: true }, 'cut'],
+    ['the same, and its file is cleared away', was('open'), [], { first: true }, 'cut'],
+    ['the launcher was stopped by its user, the end was not seen', was('open'), [], { first: true, stopped: true }, 'seen'],
+    ['the launcher was stopped, and the computer went later', was('open'), [session({ process: 'gone' })], { first: true, stopped: true }, 'cut'],
+    ['ended by the shutdown, before the launcher was', was('closed', now - 60_000), [], { first: true }, 'cut'],
+    ['killed by the shutdown, before the launcher was', was('crashed', now - 60_000), [], { first: true }, 'cut'],
+    ['crashed an hour before the shutdown', was('crashed', now - 3600_000), [], { first: true }, 'crashed'],
+    ['ended by its user an hour before the shutdown', was('closed', now - 3600_000), [], { first: true }, 'closed'],
+    ['ended by its user, then the launcher was updated', was('closed', now - 60_000), [], { first: true, stopped: true }, 'closed'],
+    ['ended while the launcher looked on', was('open'), [], {}, 'closed'],
+    ['went without order while the launcher looked on', was('open'), [session({ process: 'gone' })], {}, 'crashed'],
+    ['ended in order, and one from before had left its file', was('open'), [session({ pid: 4, process: 'gone' })], {}, 'closed'],
+    ['cut stays cut', was('cut'), [], {}, 'cut'],
+    ['cut, a day and a boot later', was('cut', now - 86_400_000), [], { first: true }, 'cut'],
+    ['cut, and open again', was('cut'), [session({ pid: 9 })], {}, 'open'],
+    ['the system does not tell', was('open'), [session({ process: 'unknown' })], {}, 'open'],
+    ['the system does not tell, nor is it known from before', {}, [session({ process: 'unknown' })], {}, 'seen'],
+    ['another conversation goes on in its terminal', was('open'), [session({ id: OTHER, tag: 't2' })], {}, 'closed']
+  ]
+  for (const [what, before, sessions, more, state] of table) assert.equal(judge(before, sessions, list, { ...at, ...more })['a-1']?.state, state, what)
+  assert.deepEqual(Object.keys(judge({}, [session({ id: OTHER, tag: 't2' })], list, at)), [], 'no agent of this user: not even noted')
+  assert.equal(judge(was('open'), [session()], [], at)['a-1'].state, 'open', 'missing in the list: followed on')
+  assert.equal(judge(was('open'), [], [], { ...at, first: true })['a-1'].state, 'cut')
+  assert.deepEqual(judge(was('closed', now - 90 * 86_400_000), [], [], at), {}, 'long over')
+  assert.equal(judge(was('open', 5), [session()], list, at)['a-1'].since, 5, 'open since then')
+})
+
+test('the files of Claude Code', async (t) => {
+  const home = folder(t)
+  const claude = new ClaudeCode({ program: join(home, 'none'), home })
+  assert.deepEqual(await claude.sessions(), [], 'no folder yet')
+  mkdirSync(join(home, 'sessions'))
+  const put = (/** @type {number | string} */ name, /** @type {unknown} */ entry) => writeFileSync(join(home, 'sessions', `${name}`), JSON.stringify(entry))
+  const mine = await self()
+  const text = new Date(mine.start).toUTCString().replace(/^(\w+), (\d+) (\w+) (\d+) ([\d:]+) GMT$/, (_, day, date, month, year, time) => `${day} ${month} ${String(+date).padStart(2)} ${time} ${year}`)
+  put(`${process.pid}.json`, { pid: process.pid, sessionId: ID, cwd: '/p', procStart: text, startedAt: 1, status: 'waiting', waitingFor: 'permission prompt' })
+  put('notes.txt', 'nothing of ours')
+  put(`${process.pid}.key`, 'never opened')
+  const [one] = await claude.sessions()
+  assert.deepEqual([one.id, one.process, one.waits_for, one.idle], [ID, 'alive', 'permission', false])
+  put(`${process.pid}.json`, { pid: process.pid, sessionId: ID, cwd: '/p', procStart: 'Thu Jan  1 00:00:01 1998', status: 'waiting', waitingFor: 'something new' })
+  const [two] = await claude.sessions()
+  assert.deepEqual([two.process, two.waits_for], ['gone', 'other'])
+  put(`${process.pid}.json`, { pid: process.pid, sessionId: ID, cwd: '/p', procStart: 'a new way to say it', startedAt: Date.now() })
+  assert.equal((await claude.sessions())[0].process, 'alive')
+  if (process.platform === 'linux') {
+    put(`${process.pid}.json`, { pid: process.pid, sessionId: ID, cwd: '/p', procStart: '1', startedAt: 1, pidDomain: 'linux:x:pid:[1]' })
+    assert.equal((await claude.sessions())[0].process, 'unknown', 'in a container with the same home')
+  }
+  put(`${process.pid}.json`, { pid: process.pid, session: ID })
+  await assert.rejects(claude.sessions(), 'another format, and nobody to ask: not "none"')
+})
+
+test('the line of a resumed session is one argument, and its id is an id', () => {
+  const claude = new ClaudeCode({ program: '/x/claude' })
+  const args = claude.resumeArgs(ID, true)
+  assert.deepEqual(args.slice(0, 3), ['--remote-control', '--resume', ID])
+  assert.ok(args.length === 4 && args[3].includes(ID))
+  assert.ok(!claude.resumeArgs(ID, false).includes('--remote-control'))
+  for (const bad of ['--dangerously-skip-permissions', '', `${ID} x`, `$(${ID})`]) assert.throws(() => claude.resumeArgs(bad, false))
+})
+
+test('a CLI that skips permissions by any of its settings is found out', (t) => {
+  const home = folder(t)
+  const project = join(folder(t), 'p')
+  mkdirSync(join(project, '.claude'), { recursive: true })
+  const claude = new ClaudeCode({ program: 'x', home })
+  const put = (/** @type {string} */ path, /** @type {string} */ mode) => writeFileSync(path, JSON.stringify({ permissions: { defaultMode: mode } }))
+  assert.equal(claude.skipsPermissions(project), false)
+  put(join(home, 'settings.json'), 'auto')
+  assert.equal(claude.skipsPermissions(project), false)
+  put(join(project, '.claude', 'settings.local.json'), 'bypassPermissions')
+  assert.equal(claude.skipsPermissions(), false)
+  assert.equal(claude.skipsPermissions(project), true)
+  rmSync(join(project, '.claude', 'settings.local.json'))
+  writeFileSync(join(home, 'settings.json'), '{')
+  assert.equal(claude.skipsPermissions(project), true, 'not readable: not known to be harmless')
+})
+
+test('a folder is in another one by where it really lies', { skip: process.platform === 'win32' && 'links need rights there' }, (t) => {
+  const path = folder(t)
+  for (const name of ['work/shop', 'work-private', '..odd']) mkdirSync(join(path, name), { recursive: true })
+  symlinkSync(join(path, 'work-private'), join(path, 'work', 'link'))
+  const folders = [{ path: join(path, 'work') }, { path: join(path, 'gone') }]
+  assert.deepEqual(['work', 'work/shop', 'work-private', 'work/link', '..odd'].map((one) => isIn(folders, join(path, one))), [true, true, false, false, false])
+  assert.equal(isIn([{ path }], join(path, '..odd')), true)
+})
+
+test('who started the launcher is not handed on', (t) => {
+  const set = { CLAUDE_CODE_SESSION_ID: ID, CODEX_THREAD_ID: ID, CLAUDECODE: '1', ANTHROPIC_API_KEY: 'x', SOME_TOKEN: 'x' }
+  Object.assign(process.env, set)
+  t.after(() => Object.keys(set).forEach((name) => delete process.env[name]))
+  const env = cleanEnv(/** @type {any} */ ({ path: '/usr/bin' }))
+  assert.deepEqual(Object.keys(set).filter((name) => name in env), [])
+  assert.equal(env.PATH, '/usr/bin')
+  assert.ok(env.HOME || env.USERPROFILE)
+})
+
+test('only one answer of the hub is an end; what follows from each', async (t) => {
+  const played = await new PlayedHub().open()
+  t.after(() => played.close())
+  const hub = new Hub(played.address, makeKey())
+  const table = [
+    [401, 'LAUNCHER_REVOKED', 'revoked'], [401, 'LAUNCHER_UNKNOWN', 'seldom'], [403, 'OWNER_INACTIVE', 'seldom'], [403, 'USER_NOT_ACTIVE', 'seldom'],
+    [404, '', 'seldom'], [409, 'LAUNCHER_TOO_OLD', 'seldom'], [429, 'TOO_MANY', 'again'], [503, '', 'again'], [500, 'INTERNAL', 'again'], [400, 'BAD', 'no']
+  ]
+  for (const [status, code, kind] of table) {
+    played.instead = { status, error: code && { code, close: true } }
+    await assert.rejects(hub.poll(null), (/** @type {any} */ error) => error instanceof Refused && error.kind === kind && error.close === (kind === 'revoked'), `${status} ${code}`)
+  }
+  played.instead = { status: 503, headers: { 'Retry-After': '7' } }
+  await assert.rejects(hub.poll(null), (/** @type {any} */ error) => error.after === 7000)
+  await played.close()
+  await assert.rejects(hub.poll(null), (/** @type {any} */ error) => error.kind === 'again')
+  await played.open()
+})
+
+test('the wait grows, has an end, and is as long as the hub says', () => {
+  const most = new Patience(() => 1)
+  const waits = (/** @type {Refused} */ refused) => Array.from({ length: 14 }, () => most.next(refused))
+  assert.deepEqual([waits(new Refused('again', '')).at(0), waits(new Refused('again', '')).at(-1)], [1000, 60_000])
+  most.over()
+  assert.deepEqual([most.next(new Refused('seldom', '')), waits(new Refused('seldom', '')).at(-1)], [10_000, 600_000])
+  most.over()
+  assert.equal(most.next(new Refused('again', '', { after: 7000 })), 7000)
+  assert.equal(new Patience(() => 0).next(new Refused('again', '')), 500)
+})
+
+test('a key that is none is not used', (t) => {
+  process.env.ANSER_LAUNCHER_HOME = folder(t)
+  const home = new Home('https://hub.example.com')
+  home.keepKey('something')
+  assert.throws(() => home.key())
+  if (process.platform !== 'win32') assert.equal(statSync(home.path('key')).mode & 0o777, 0o600)
+  chmodSync(home.folder, 0o700)
+  assert.equal(readFileSync(home.path('key'), 'utf8'), 'something\n')
+})
