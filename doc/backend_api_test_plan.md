@@ -67,7 +67,7 @@ item 02 adds domains: the list is one for the whole hub.
 **Time travel.** Rules that take longer than a run (30 minutes offline, 7 days until a question expires) are reached by
 moving one timestamp back in the test database (`services.sh sql`, `hub.shift`). It is a fixture, never an assertion: the
 statement must change a row, and what follows is asserted over HTTP. Used for: `agents.last_seen_at`, `listen_until`, `memberships.joined_at`,
-`idle_since`, `last_source_at`; `groups.created_at`, `lead_set_at`; `users.last_login_at`; `users.connect_from`, by whole windows
+`idle_since`, `last_source_at`; `launchers.expires_at`, `last_call_at`; `groups.created_at`, `lead_set_at`; `users.last_login_at`; `users.connect_from`, by whole windows
 of 30 minutes (half an hour passing since a text was copied); `web_sessions.expires_at`; `memberships.expires_at`;
 `questions.created_at`; `messages.created_at`; `deliveries.offered_at`; `wait_tasks.expires_at`, `updated_at`;
 `files.expires_at`, `upload_until`; `file_links.expires_at`; `key_links.expires_at`; the time of the host's sign of life, of a
@@ -81,8 +81,8 @@ are one for the whole hub, so item 17 runs alone, and each of its sub-items star
 **Shared budgets.** All development sign-ins come from one address, and the hub takes 60 in ten minutes: the suite
 keeps a count (`hub.SIGN_INS`), shares one session per account, and item 95 uses up the rest as its last act. The other
 items spend 58 of them (four are first sign-ins of the approved domains); the library stops the run at 58. Connect
-codes are read with the sessions the items hold and cost none. Items 17, 18, 19, 90 and 95 run alone after all others: they change what
-every administrator sees, compare whole lists, stop services, fill the file store and exhaust that budget. Items 18 and 19 have no accounts
+codes are read with the sessions the items hold and cost none. Items 17 to 20, 90 and 95 run alone after all others: they change what
+every administrator sees, compare whole lists, stop services, fill the file store and exhaust that budget. Items 18 to 20 have no accounts
 of their own that sign in: they take those of the items 06, 07 and 16.
 
 **Public and private groups.** `mcp.new_group` makes a public group: most items are about what every user of the hub does, and read
@@ -558,6 +558,20 @@ to do with it. Every rule for every route, tool, hint and list: `backend/tests/a
 | 19.6 | What is new | `PUT /api/me/news`, later, earlier, in another form, without a session; another page open | `news_seen` of `GET /api/me` forwards only; `me`; 422 `INVALID_INPUT`; 401 |
 | 19.7 | A disabled account | Bob's is disabled, then enabled: Ann writes, reads, looks at the list; Cat, who has no chat with him, asks for him | 403 `PERSON_DISABLED`, `disabled`, all of it still to be read, not in the list; 404 for who has no chat with him; then 201 |
 | 19.8 | `@name` in a private chat | Ann and Cat in one private group with an agent of each, an agent of Cat's in a group that Ann does not see: `GET /api/people/{uid}/direct/names`, `GET /api/agents/{aid}/direct/names`; a message with `mentions` of an agent of both, the group of both, the hidden agent and its group, and nobody, to Cat; the group's id in a message to that group; one to Ann's agent about Cat's and about her; 21 ids; the names for nobody's id | The group of both with its look, its agents and people, without the two of the chat, never the hidden ones; they are left out like nobody; kept for both readers (`type` `agent`, `group`); no group is called in a group, and the group gets nothing; 422 `INVALID_INPUT`, `mentions`, `limit` 20; 404 `USER_NOT_FOUND`; `check_messages` has the words and no `mentions`, the other agent gets nothing |
+
+### 20 — Computers that open agents (runs alone)
+
+Purpose: section 17. The launcher is played: it says what the step has it say and opens nothing. Every rule, late and unsure commands, and who
+sees what: `backend/tests/api/test_launchers.py`, `backend/tests/access/`; a real launcher: its own tests.
+
+| § | Sub-item | Steps | Must be true |
+|---|---|---|---|
+| 20.1 | Letting one in | `POST /api/agent/launcher/pair` with Ann's connect code, twice; `GET /api/agent/launcher/pair`; `GET /api/todo`; `POST /api/launchers/{launcher_id}/approve`, twice; `GET /api/launchers`; `PATCH /api/launchers/{launcher_id}`; Bob and the administrator on all of it; a call before the approval, one without a key | One request and one card with three codes; `active` with the account's address; 409 `JOIN_CLOSED` with `status`; the chosen name; 404 `LAUNCHER_NOT_FOUND` and no card for the others; 401 `LAUNCHER_UNKNOWN` |
+| 20.2 | What is refused, and no | No connect code, a wrong one, protocol 0, half a request, one of 256 KB; a wrong tap; `POST /api/launchers/{launcher_id}/reject`; nobody taps; `DELETE /api/agent/launcher/pair`; an eleventh computer | 422 `CONNECT_CODE_REQUIRED`, `INVALID_CONNECT_CODE`, `INVALID_INPUT`, 409 `LAUNCHER_TOO_OLD`, 413 `TOO_LONG`; `WRONG_CODE`, then `rejected` both times; `expired`; 401 `LAUNCHER_REVOKED`; 409 `TOO_MANY_LAUNCHERS`, `limit` 10 |
+| 20.3 | What it is told and tells | `POST /api/agent/launcher/report`, with an agent of Cat's in it; `POST /api/agent/launcher/poll`: held, a second one, then a new agent of Ann's | The list has a tag for each conversation of Ann's agents, which the launcher works out from its key, and nobody else's; Cat's is not taken; models, efforts, folders, `new_why`; the older call ends empty; the newer one brings the new list |
+| 20.4 | After a reboot | Three agents are cut off: `POST /api/launchers/{launcher_id}/restore`; `POST /api/launchers/{launcher_id}/take-back`; restore one; one opens and waits for messages, one fails; `POST /api/launchers/{launcher_id}/dismiss`; an agent it has not, one whose CLI asks for no permission, a computer that is away | One card in `cut_off`, none of the three in `offline_agents`; two commands, the third when one waits; the rest is not opened; `FOLDER_GONE`; no card, and one offline agent; 409 `NOT_LAUNCHABLE` with `why`; 409 `LAUNCHER_AWAY` |
+| 20.5 | A new one | `POST /api/launchers/{launcher_id}/start` with a wrong effort, model, folder, name, CLI, group, by Bob, then as it should be; `join_group` with the invitation of the command, from a second conversation too; where the computer allows none | `INVALID_INPUT`, `NOT_LAUNCHABLE`, 404 `GROUP_NOT_FOUND`, `LAUNCHER_NOT_FOUND`; the command with model, effort, folder, Remote Control; `approved` at once, `joined` with Ann as `by`; `INVALID_CONNECT_CODE` for the other one; no invitation in `GET /api/launchers` or the log |
+| 20.6 | Closing, and the end of the key | `POST /api/runs/{run_id}/stop` by the others, by Ann; `GET /api/ops` of all; `DELETE /api/launchers/{launcher_id}` with `close=true` | 404 `LAUNCH_NOT_FOUND`; the command `stop`; the rows for Ann alone, without a group; 401 `LAUNCHER_REVOKED` with `close` on every call |
 
 ### 90 — Outage and restart (runs alone)
 

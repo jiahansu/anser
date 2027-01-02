@@ -38,6 +38,8 @@ _AT_ITS_USER = timedelta(days=1)
 # An answer may be lost: as long as no report names it, a command is given again this often.
 _AGAIN = timedelta(seconds=10)
 _HOUR = timedelta(hours=1)
+# Not one that is to be closed, nor one that somebody else opens.
+_MAY_BE_OPEN = (RunState.SENT, RunState.UNSURE, RunState.OPEN, RunState.FAILED, RunState.CLOSED)
 # `clis[].new_why` in the words of a run's error.
 _WHY = {"skips_permissions": "SKIPS_PERMISSIONS", "off": "NOT_ALLOWED_HERE"}
 
@@ -479,10 +481,13 @@ async def _is_now(session: AsyncSession, launcher: Launcher, run: LaunchRun, sai
     match said.state:
         case "starting" if run.state in (RunState.SENT, RunState.UNSURE):
             run.state, run.waits_for = RunState.SENT, said.waits_for
-        case "open" if going:
-            if pending:
-                run.state, run.opened_at, run.ended_at, run.error = RunState.OPEN, clock.now(), None, None
+        case "open" if run.state in _MAY_BE_OPEN:
+            if run.state != RunState.OPEN:
+                # Also after an end: its terminal was slow, or the agent goes on there in a new conversation.
+                run.state, run.opened_at, run.ended_at, run.error = RunState.OPEN, run.opened_at or clock.now(), None, None
                 _log(session, oplog.SYSTEM, Action.LAUNCH_OPENED, launcher, run, await _name(session, run))
+                if run.agent_id and (await session.get_one(Agent, run.agent_id)).removed_at:
+                    _close(run)
             run.waits_for = said.waits_for
         case "closed" if going or run.state == RunState.CLOSING:
             _end(run, RunState.CLOSED)

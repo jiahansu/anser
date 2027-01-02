@@ -1714,13 +1714,13 @@ opens no port. What it opened goes on without it.
 ### Calls of the launcher
 
 Under `/api/agent/launcher/` (Cloudflare's browser check is off for `/api/agent/` already). JSON, at most 256 KB; no cookie, no `X-Anser`.
-An unknown field is ignored, by both sides; an unknown word of a list counts as `other`, an unknown command is answered with
+Without a well-formed key no body is read: 401 `LAUNCHER_UNKNOWN`. An unknown field is ignored, by both sides; an unknown word of a list counts as `other`, an unknown command is answered with
 `NOT_SUPPORTED`.
 
 | Route | Body | Answer |
 |---|---|---|
 | `POST pair` | `{protocol, connect_code, computer, system, version}` | `{status, launcher_id, approval_code?, expires_at?}` |
-| `GET pair` | | `{status: pending\|active\|rejected\|expired, launcher_id, account?, ...}`; asked every 3 s, never held |
+| `GET pair` | | `{status: pending\|active\|rejected\|expired, launcher_id, account?, ...}`; asked every 3 s, never held. `rejected`, also by a new connect code, and `expired`: the same key may ask again with `POST pair` |
 | `POST poll` | `{protocol, list: mark\|null}` | Held up to 45 s: `{list?, commands}` |
 | `POST report` | What is so now, below | `{}` at once |
 | `DELETE pair` | | 204: its own key is dead |
@@ -1793,7 +1793,7 @@ An unknown field is ignored, by both sides; an unknown word of a list counts as 
   clock counts.
 - **Late is never:** what was not given out 15 minutes after the press, or after the one before it in the same press, is over. The launcher
   begins what it gets at once; where more than a minute has passed since it came (the computer slept), it opens nothing and says `EXPIRED`.
-  `stop` has no time: it stays until it is answered with `closed`.
+  `stop` has no time: it is given out again every 10 seconds until it is answered with `closed`.
 - **Before it gives out a `resume` the hub looks itself:** an agent that listens, or has called since this launcher came back, needs none.
   The run ends with `ALREADY_OPEN`.
 - **The launcher answers no question of a CLI, presses no key and adds no option that skips permissions.** Where the user's own default
@@ -1822,7 +1822,7 @@ One row per agent to be opened. At most one open run per agent over all computer
 |---|---|---|
 | `asked` | The press | `sent` when a `poll` takes it; `failed` when its time is over before, or `ALREADY_OPEN`; `taken_back` by its user; `handed` to the agent that asked (below) |
 | `sent` | | `open`, or `failed` with an error of the launcher; `unsure` after 5 minutes without a word, which a later report corrects; 15 minutes later it is `failed`, `CANNOT_TELL`, and the user may press again: the launcher looks before it opens |
-| `open` | The launcher | `closing`; `closed` when the launcher says so |
+| `open` | The launcher, also after `closed` or `failed`: the terminal was slow, or the agent goes on there in a new conversation after `/clear` | `closing`; `closed` when the launcher says so |
 | `closing` | From any state after `asked`: 「關閉」, the agent's removal by its own user, a revocation that closes | `closed` |
 
 - **Back is who listens** (section 6): a sign of life of its wait from after the opening, also of the wait it had before; of a held call
@@ -1841,7 +1841,8 @@ One row per agent to be opened. At most one open run per agent over all computer
 - It goes when all are back or removed, whoever opened them, or with 「不用了」, for those that it names; cut once more, they are on a new one.
 - No card for a computer that is away: after 3 minutes without a call.
 - **An agent that a launcher knows as `open`, `cut` or `crashed` is not in "offline" as well,** also while its computer is away; it is again
-  when that has been away for 7 days, or after 「不用了」. The others stay there, with 「啟動」 where a launcher that is there knows them.
+  when that has been away for 7 days, or after 「不用了」. The others stay there, with 「啟動」 where a launcher that is there knows them; so
+  do those that this computer cannot open (`barred`): no card offers them.
 
 ### New ones
 
@@ -1881,11 +1882,14 @@ without folders and ids of sessions, and names no group as its place: what has o
 |---|---|
 | `GET /launchers`, `PATCH /launchers/{lid} {name}`, `DELETE /launchers/{lid}?close=` | The caller's own; else 404 `LAUNCHER_NOT_FOUND` |
 | `POST /launchers/{lid}/approve {code}`, `/reject` | As a join (section 3) |
-| `POST /launchers/{lid}/restore {agent_ids}`, `POST /launchers/{lid}/take-back` | 202 `{runs}`; what was not given out yet. 409 `LAUNCHER_AWAY`. An agent that has an open run: that one |
-| `POST /launchers/{lid}/start {group_id, cli, name, folder_id? \| beside_agent_id?, remote_control?, model?, effort?}` | 202 `{run}` |
+| `POST /launchers/{lid}/restore {agent_ids}`, `POST /launchers/{lid}/take-back` | 202; 204: what was not given out yet. 409 `LAUNCHER_AWAY`, `NOT_LAUNCHABLE` with `why`. An agent that has an open run keeps that one |
+| `POST /launchers/{lid}/start {group_id, cli, name, folder_id? \| beside_agent_id?, remote_control?, model?, effort?}` | 202; the same refusals |
 | `POST /launchers/{lid}/dismiss {agent_ids}` | 「不用了」 |
-| `POST /runs/{rid}/stop` | 「關閉」 |
+| `POST /runs/{rid}/stop` | 「關閉」: 202; else 404 `LAUNCH_NOT_FOUND` |
 | `GET /todo` | Also `launchers` (to let in) and `cut_off` (one per computer) |
+
+The three with 202 have no body: what became of it stands in `GET /launchers`, which also says of an agent why it cannot be opened (`barred`),
+and names those that may be on this computer though the hub does not know their session (`unknown`: the computer's name fits, or none was told).
 
 ### Tables
 

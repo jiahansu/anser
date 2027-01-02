@@ -575,6 +575,27 @@ async def test_closing_what_was_opened_and_nothing_else(desk: Desk, browser: Ope
     assert await one.poll() == [{"run": second["run"], "do": "stop"}]
 
 
+async def test_what_has_ended_may_be_open_after_all(desk: Desk) -> None:
+    """After `/clear` the agent goes on in a new conversation; or a terminal was slow."""
+    one = desk.launcher
+    await desk.restore(desk.agents[0], desk.agents[1])
+    first, second = await one.poll()
+    await one.says(first["run"], "open")
+    await one.says(first["run"], "closed")
+    await one.says(second["run"], "failed", "FAILED")
+    await one.says(first["run"], "open")
+    await one.says(second["run"], "open")
+    runs = await desk.runs()
+    assert [(runs[name]["state"], runs[name]["error"]) for name in ("api", "docs")] == [("open", None)] * 2
+    await desk.page.post(f"/runs/{first['run']}/stop")
+    await one.says(first["run"], "open")  # not closed yet
+    assert await one.poll() == [{"run": first["run"], "do": "stop"}]
+    await one.says(second["run"], "closed")
+    await desk.world.do(members.remove_agent, desk.user.id, desk.agents[1].public_id)
+    await one.says(second["run"], "open")
+    assert {"run": second["run"], "do": "stop"} in await one.poll()
+
+
 async def test_the_key_ends_with_or_without_what_it_opened(
     desk: Desk, world: World, launcher: NewLauncher, browser: OpenBrowser
 ) -> None:

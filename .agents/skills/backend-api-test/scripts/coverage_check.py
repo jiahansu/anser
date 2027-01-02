@@ -63,6 +63,7 @@ def routes() -> list[str]:
     decorated = re.compile(r'@(?:router|app)\.(get|post|put|patch|delete)\(\s*"([^"]+)"')
     sources = [(path, "/api") for path in sorted((BACKEND / "api").glob("*.py"))]
     sources += [(BACKEND / "file_routes.py", "/files"), (BACKEND / "main.py", "")]
+    sources += [(BACKEND / "launcher_routes.py", "/api/agent/launcher")]
     for path, prefix in sources:
         for method, route in decorated.findall(path.read_text(encoding="utf-8")):
             name = f"{method.upper()} {prefix}{route}"
