@@ -447,11 +447,12 @@ for (const close of [true, false]) {
 }
 
 /** Two projects of its user, one agent open in the first. */
-async function works(t, settings = {}) {
+async function works(t, { antigravity = false, ...settings } = {}) {
   const world = await World.make(t)
   const one = await world.openByHand('works/shop')
   world.project('works/web')
   world.project('private')
+  if (antigravity) world.antigravity()
   world.set({ new: 'folders', folders: [{ path: world.project('works') }], ...settings })
   world.hub.know({ agent_id: 'a-one', session: one.session })
   const { launcher, log } = world.launcher()
@@ -561,6 +562,110 @@ test('a new agent whose folder has to be trusted first: told, its invitation wai
   assert.ok(!existsSync(world.home.path('first-r-2.txt')))
   writeFileSync(join(world.claudeHome, 'answered'), '')
   await until(() => world.hub.run('r-1').waits_for === null && !existsSync(world.home.path('first-r-1.txt')))
+})
+
+test('a new agent in Antigravity: its conversation is its own choice, and its invitation stays until it has joined', async (t) => {
+  const { world, start } = await works(t, { antigravity: true })
+  const agy = () => world.hub.report.clis.find(({ cli }) => cli === 'antigravity')
+  await until(() => agy()?.models.length)
+  assert.deepEqual([agy().version, agy().resume, agy().new, agy().default_efforts], ['1.6.7', false, true, ['low', 'high']])
+  assert.deepEqual(agy().models, [{ id: 'gem-4-neon', label: 'Gem Neon', efforts: ['low', 'high'] }, { id: 'gem-pro-neon', label: 'Orchestrator (Neon)', efforts: [] }])
+  start('r-1', { cli: 'antigravity', model: 'gem-4-neon', effort: 'low', remote_control: false })
+  await until(() => world.hub.run('r-1')?.state === 'open')
+  const [{ args, cwd, pid, env }] = world.agyOpened()
+  assert.deepEqual([args.slice(0, -2), cwd, env.AGY_CLI_DISABLE_AUTO_UPDATE], [['--no-server', '--model', 'gem-4-neon', '--effort', 'low'], join(world.folder, 'works', 'web'), undefined])
+  assert.ok(!args.join().includes('ic_'), 'on the command line')
+  await until(() => existsSync(join(world.agyHome, 'told.txt')))
+  const told = readFileSync(join(world.agyHome, 'told.txt'), 'utf8')
+  assert.ok(told.includes('connect_code ic_aninvitation. The') && !told.includes('session_id'), told)
+  assert.ok(existsSync(world.home.path('first-r-1.txt')), 'it may not have read it yet')
+  const session = world.agyIs(pid)
+  world.hub.know(...world.hub.agents, { agent_id: 'a-agy', cli: 'antigravity', session })
+  await until(() => world.hub.agent('a-agy')?.run === 'r-1' && !existsSync(world.home.path('first-r-1.txt')))
+  assert.equal(world.hub.agent('a-agy').folder, 'works/web')
+  assert.equal(world.hub.agent('a-one').state, 'open')
+  // Its user begins another conversation there: no agent, and not closed with it.
+  process.kill(pid, 'SIGUSR2')
+  await until(() => world.hub.agent('a-agy').state === 'closed' && world.hub.run('r-1').state === 'closed')
+  world.hub.ask({ run: 'r-1', do: 'stop' })
+  await until(() => !world.hub.commands.length)
+  await sleep(300)
+  assert.ok(process.kill(pid, 0))
+  // The agent goes on in it, and says so to the hub.
+  world.hub.know(...world.hub.agents.filter((one) => one.agent_id !== 'a-agy'), { agent_id: 'a-agy', cli: 'antigravity', session: world.agyIs(pid) })
+  await until(() => world.hub.agent('a-agy').state === 'open' && world.hub.run('r-1').state === 'open')
+  world.hub.ask({ run: 'r-1', do: 'stop' })
+  await until(() => world.hub.run('r-1').state === 'closed' && world.hub.agent('a-agy').state === 'closed')
+  assert.throws(() => process.kill(pid, 0))
+  world.hub.ask({ run: 'r-2', do: 'resume', agent_id: 'a-agy' })
+  await until(() => world.hub.run('r-2')?.error === 'NOT_SUPPORTED')
+  assert.equal(world.agyOpened().length, 1)
+})
+
+test('what stands in the way in Antigravity: this hub is not in its list, or it asks for nothing', async (t) => {
+  const { world, launcher, start } = await works(t, { antigravity: true })
+  const why = () => world.hub.report.clis.find(({ cli }) => cli === 'antigravity')?.new_why
+  const now = async (/** @type {string | undefined} */ word) => {
+    await launcher.look()
+    await until(() => why() === word, () => `${word}, not ${why()}`)
+  }
+  await now(undefined)
+  world.agyKnows('https://another.example.com')
+  await now('no_hub')
+  start('r-1', { cli: 'antigravity' })
+  await until(() => world.hub.run('r-1')?.error === 'NOT_SUPPORTED')
+  writeFileSync(join(world.folder, '.gemini', 'config', 'mcp_config.json'), '{"mcpServers": ')
+  await now(undefined)
+  world.agyKnows(world.hub.address)
+  world.agySet({ toolPermission: 'always-proceed' })
+  await now('skips_permissions')
+  start('r-2', { cli: 'antigravity' })
+  await until(() => world.hub.run('r-2')?.error === 'SKIPS_PERMISSIONS')
+  assert.equal(world.agyOpened().length, 0)
+  // Each CLI by its own word.
+  assert.equal(world.hub.report.clis[0].skips_permissions, 'no')
+})
+
+test('Antigravity asks first whether its folder is trusted: closed by a press, or known once it was answered', async (t) => {
+  const { world, start } = await works(t, { antigravity: true })
+  writeFileSync(join(world.agyHome, 'behave.json'), JSON.stringify({ asks: 'Do you trust the contents of this project?', permission: true }))
+  for (const run of ['r-1', 'r-2']) start(run, { cli: 'antigravity' })
+  await until(() => ['r-1', 'r-2'].every((run) => world.hub.run(run)?.waits_for === 'trust'))
+  world.hub.ask({ run: 'r-2', do: 'stop' })
+  await until(() => world.hub.run('r-2').state === 'closed')
+  assert.ok(!existsSync(world.home.path('first-r-2.txt')) && existsSync(world.home.path('first-r-1.txt')))
+  writeFileSync(join(world.agyHome, 'answered'), '')
+  // Then for the first tool of the hub.
+  await until(() => world.hub.run('r-1').waits_for === 'permission' && world.hub.run('r-1').state === 'open')
+  const pid = world.agyOpened().map((one) => one.pid).find((one) => existsSync(join(world.agyHome, `is-${one}`)))
+  world.hub.know(...world.hub.agents, { agent_id: 'a-agy', cli: 'antigravity', session: world.agyIs(pid) })
+  await until(() => world.hub.agent('a-agy')?.run === 'r-1' && world.hub.agent('a-agy').waits_for === 'permission')
+})
+
+test('one CLI that cannot be looked at keeps no other from being brought back', async (t) => {
+  const { world } = await rebooted(t)
+  world.antigravity()
+  const seen = JSON.parse(readFileSync(world.home.path('seen.json'), 'utf8'))
+  const session = '11111111-2222-4333-8444-555555555555'
+  writeFileSync(world.home.path('seen.json'), JSON.stringify({ ...seen, 'a-agy': { cli: 'antigravity', session, cwd: world.folder, state: 'open', since: 1 } }))
+  world.hub.know(...world.hub.agents, { agent_id: 'a-agy', cli: 'antigravity', session })
+  const { launcher, log } = world.launcher()
+  const [, agy] = launcher.clis
+  let dark = true
+  const sessions = agy.sessions.bind(agy)
+  agy.sessions = async () => {
+    if (dark) throw new Error('lsof did not answer')
+    return sessions()
+  }
+  await until(all(world, 'cut', 'a-one'))
+  assert.equal(world.hub.agent('a-agy').state, 'open', 'not known is not "closed"')
+  await sleep(600)
+  const said = log.filter((line) => line.includes('antigravity: lsof did not answer')).length
+  assert.ok(said >= 1 && said <= 2, `said ${said} times`)
+  world.hub.ask({ run: 'r-1', do: 'resume', agent_id: 'a-one' })
+  await until(() => world.hub.agent('a-one').run === 'r-1')
+  dark = false
+  await until(all(world, 'cut', 'a-agy'))
 })
 
 test('what a CLI offers is asked after the look, once, and a strange answer is none', async (t) => {

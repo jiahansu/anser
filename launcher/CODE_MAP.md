@@ -1,9 +1,10 @@
 # launcher/
 
 - `anser-launcher.mjs` — the program: its commands
-- `lib/launcher.mjs` — the service at work: look, report, poll, resume, stop
+- `lib/launcher.mjs` — the service at work: look, report, poll, resume, start, stop
 - `lib/judge.mjs` — what became of each agent; pure
-- `lib/claude-code.mjs` — what is known of this CLI: its sessions, its settings, how one is resumed
+- `lib/clis.mjs` — which CLI is which
+- `lib/claude-code.mjs`, `lib/antigravity.mjs` — what is known of each: its sessions, settings, models, how one is opened
 - `lib/other-cli.mjs` — CLIs that are only named to the hub
 - `lib/processes.mjs` — is it still the same process
 - `lib/tmux.mjs` — where agents live on Mac and Linux

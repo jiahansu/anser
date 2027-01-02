@@ -13,7 +13,8 @@ const PROGRAM = fileURLToPath(new URL('../anser-launcher.mjs', import.meta.url))
 
 /** @param {World} world @param {string[]} args @param {string} [input] */
 function command(world, args, input) {
-  const env = { ...process.env, ANSER_LAUNCHER_HOME: join(world.folder, 'l'), CLAUDE_CONFIG_DIR: world.claudeHome, PATH: [world.bin(), dirname(process.execPath), process.env.PATH].join(process.platform === 'win32' ? ';' : ':') }
+  // Nothing of whoever runs the tests is looked at.
+  const env = { ...process.env, HOME: world.folder, USERPROFILE: world.folder, ANSER_LAUNCHER_HOME: join(world.folder, 'l'), CLAUDE_CONFIG_DIR: world.claudeHome, PATH: [world.bin(), dirname(process.execPath), process.env.PATH].join(process.platform === 'win32' ? ';' : ':') }
   const child = spawn(process.execPath, [PROGRAM, ...args], { env, stdio: ['pipe', 'pipe', 'pipe'] })
   let out = ''
   for (const stream of [child.stdout, child.stderr]) stream.on('data', (part) => (out += part))

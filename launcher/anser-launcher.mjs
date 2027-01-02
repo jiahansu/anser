@@ -5,18 +5,17 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { Brake } from './lib/brake.mjs'
-import { ClaudeCode } from './lib/claude-code.mjs'
+import { CLIS, clisOf } from './lib/clis.mjs'
 import { Environment, plainEnv } from './lib/environment.mjs'
 import { lock, readJson, writeJson } from './lib/files.mjs'
 import { Home, root } from './lib/home.mjs'
 import { Hub, Refused } from './lib/hub.mjs'
 import { called, command as commandFile, newest, node, place, program, putInPlace, takeAway } from './lib/install.mjs'
 import { Launcher } from './lib/launcher.mjs'
-import { OtherCli } from './lib/other-cli.mjs'
 import { NotLetIn } from './lib/pair.mjs'
 import { ask, identify, self } from './lib/processes.mjs'
 import { serviceFor, startDetached } from './lib/service.mjs'
-import { addFolder, CLIS, lookAround, setup, TMUX_HINT, typed } from './lib/setup.mjs'
+import { addFolder, lookAround, setup, TMUX_HINT, typed } from './lib/setup.mjs'
 import { Terminal } from './lib/terminal.mjs'
 import { Tmux } from './lib/tmux.mjs'
 
@@ -24,7 +23,7 @@ import { Tmux } from './lib/tmux.mjs'
 const { version } = JSON.parse(readFileSync(new URL('package.json', import.meta.url), 'utf8'))
 const say = (/** @type {string} */ text) => console.log(text)
 
-const USE = `anser-launcher ${version}: opens your agents again after a reboot, when you press for it on your hub.
+const USE = `anser-launcher ${version}: opens your agents again after a reboot, and new ones, when you press for it on your hub.
 
   setup <address of the hub>     let this computer in, and say what may be done here
   status                         what it does, what it sees, what it may (--json)
@@ -36,7 +35,7 @@ const USE = `anser-launcher ${version}: opens your agents again after a reboot, 
   set resume seen | folders | no
   set new same-folder | folders | no
   set remote-control on | off
-  set skipped-permissions on | off
+  set skipped-permissions on | off [claude-code | antigravity]    may they be opened where you have set them to ask for none
   look-again                     after another CLI, tmux or Node.js was installed
   update                         to the newest release
   reset-identity                 forget which agents were seen here
@@ -72,15 +71,13 @@ async function run(home) {
   const end = new AbortController()
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(signal, () => end.abort())
   const settings = home.settings()
-  const claude = settings.clis['claude-code']
   // Windows starts it without anything to write to.
   const write = process.platform === 'win32' ? (/** @type {string} */ line) => appendFileSync(log, `${line}\n`) : console.error
   const note = (/** @type {string} */ line) => write(`${new Date().toISOString()} ${line}`)
   const launcher = new Launcher({
     home,
     hub: new Hub(home.hub, home.key(), end.signal),
-    clis: claude ? [new ClaudeCode({ ...claude, env: plainEnv(settings) })] : [],
-    others: Object.entries(settings.clis).filter(([cli]) => cli !== 'claude-code').map(([cli, { program }]) => new OtherCli({ cli, program, env: plainEnv(settings) })),
+    ...clisOf(settings),
     place: placeOf(home),
     environment: new Environment({ settings: () => home.settings(), log: note }),
     version,
@@ -155,10 +152,10 @@ async function facts(home) {
 async function status(home) {
   const now = await facts(home)
   if (values.json) return say(JSON.stringify(now, null, 1))
-  const allowed = now.clis['claude-code']?.skipped_permissions === 'allowed'
+  const allowed = Object.keys(now.clis).filter((cli) => now.clis[cli].skipped_permissions === 'allowed').map((cli) => CLIS[cli]?.name ?? cli)
   say(`${now.account ?? 'Nobody'} on ${now.hub} can open agents on this computer.
 ${now.revoked ? 'Revoked on the hub' : now.running ? 'Runs' : 'Does not run'}${now.autostart ? ', and starts when you sign in' : ', and does not start by itself'}.${now.trouble ? ` The hub does not take it: ${now.trouble}.` : ''}
-Open again: ${{ seen: 'what was seen here', folders: 'only in the folders below', no: 'nothing' }[now.resume]}. New ones: ${{ 'same-folder': 'where an agent of yours runs', folders: 'in the folders below', no: 'none' }[now.new]}.${allowed ? ' Also where Claude Code asks for no permission.' : ''}
+Open again: ${{ seen: 'what was seen here', folders: 'only in the folders below', no: 'nothing' }[now.resume]}. New ones: ${{ 'same-folder': 'where an agent of yours runs', folders: 'in the folders below', no: 'none' }[now.new]}.${allowed.length ? ` Also where ${allowed.join(' and ')} asks for no permission.` : ''}
 ${now.folders.map(({ path }) => `  ${path}\n`).join('')}${now.agents.length ? 'Agents seen here:' : 'No agent was seen here yet.'}`)
   for (const { agent_id, state, folder } of now.agents) say(`  ${agent_id.padEnd(14)} ${state.padEnd(8)} ${folder}${now.opened_here.some(({ name }) => name === agent_id) ? `   ${called()} open ${agent_id}` : ''}`)
 }
@@ -174,7 +171,7 @@ async function doctor(home) {
     [process.platform === 'win32' || (now.tmux !== null && existsSync(now.tmux)), 'tmux', `${TMUX_HINT}; then: ${called()} look-again`],
     ...Object.entries(now.clis).map(([cli, { program }]) => /** @type {[boolean, string, string]} */ ([existsSync(program), `${cli}: ${program}`, `${called()} look-again`]))
   ]
-  if (!now.clis['claude-code']) checks.push([false, 'Claude Code', `Install it; then: ${called()} look-again`])
+  if (!Object.keys(now.clis).some((cli) => CLIS[cli]?.Cli)) checks.push([false, 'Claude Code or Antigravity', `Install one; then: ${called()} look-again`])
   if (now.set_up) {
     const word = await new Hub(home.hub, home.key()).pairing().then(({ status }) => status, (error) => (error instanceof Refused ? error.word : 'FAILED'))
     checks.push([word === 'active', `the hub answers: ${word}`, `Look at ${home.hub}`])
@@ -212,14 +209,15 @@ async function letIn(home, terminal) {
   await stop(home)
   if (answers.autostart) await service?.install()
   await start(home)
-  for (let round = 0; round < 40 && !readJson(home.path('list.json'), { mark: null }).mark; round += 1) await sleep(250)
+  // Until it has looked with the hub's list in hand.
+  for (let round = 0; round < 120 && !readJson(home.path('last.json'), { mark: null }).mark; round += 1) await sleep(250)
   say('')
   await status(home)
   say('\nDone. You can close this terminal.')
 }
 
 /** @param {Home} home @param {string[]} words */
-function change(home, [what, to]) {
+function change(home, [what, to, which]) {
   const settings = home.settings()
   /** @type {Record<string, Record<string, () => void>>} */
   const known = {
@@ -227,9 +225,10 @@ function change(home, [what, to]) {
     new: Object.fromEntries(/** @type {const} */ (['same-folder', 'folders', 'no']).map((one) => [one, () => void (settings.new = one)])),
     'remote-control': { on: () => void (settings.remote_control = true), off: () => void (settings.remote_control = false) },
     'skipped-permissions': Object.fromEntries(['on', 'off'].map((one) => [one, () => {
-      const claude = settings.clis['claude-code']
-      if (!claude) throw new Error(`Claude Code is not here. Install it; then: ${called()} look-again`)
-      claude.skipped_permissions = one === 'on' ? 'allowed' : undefined
+      const here = Object.keys(settings.clis).filter((cli) => CLIS[cli]?.Cli && (which === undefined || cli === which))
+      if (!here.length) throw new Error(`${CLIS[which ?? '']?.name ?? 'Claude Code or Antigravity'} is not here. Install it; then: ${called()} look-again`)
+      for (const cli of here) settings.clis[cli].skipped_permissions = one === 'on' ? 'allowed' : undefined
+      say(`${here.map((cli) => CLIS[cli].name).join(', ')}: ${one}`)
     }]))
   }
   const act = Object.hasOwn(known, what ?? '') && Object.hasOwn(known[what], to ?? '') ? known[what][to] : null
@@ -341,7 +340,7 @@ const COMMANDS = {
     const home = only()
     const was = await running(home)
     await stop(home)
-    rmSync(home.path('seen.json'), { force: true })
+    for (const name of ['seen.json', 'chosen.json']) rmSync(home.path(name), { force: true })
     if (was) await start(home)
   }],
   uninstall: [0, () => asking((terminal) => uninstall(only(), terminal))],

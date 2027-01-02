@@ -5,6 +5,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSyn
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { Antigravity } from '../../lib/antigravity.mjs'
 import { ClaudeCode } from '../../lib/claude-code.mjs'
 import { Environment } from '../../lib/environment.mjs'
 import { find } from '../../lib/find.mjs'
@@ -39,7 +40,7 @@ export class World {
   static async make(t) {
     const world = new World()
     t.after(() => world.end())
-    world.folder = realpathSync(mkdtempSync(join(tmpdir(), 'anser-')))
+    world.folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'anser-')))
     process.env.ANSER_LAUNCHER_HOME = join(world.folder, 'l')
     world.claudeHome = join(world.folder, 'claude-home')
     mkdirSync(join(world.claudeHome, 'sessions'), { recursive: true })
@@ -167,6 +168,38 @@ export class World {
     this.set({ clis: { 'claude-code': { program: script } } })
   }
 
+  /** Antigravity is here too, and its user has given it this hub. */
+  antigravity() {
+    this.agy = join(this.folder, 'agy.mjs')
+    this.agyHome = join(this.folder, '.gemini', 'antigravity-cli')
+    copyFileSync(new URL('agy.mjs', import.meta.url), this.agy)
+    chmodSync(this.agy, 0o755)
+    mkdirSync(this.agyHome, { recursive: true })
+    mkdirSync(join(this.folder, '.gemini', 'config'), { recursive: true })
+    this.agySet({ model: 'Gem 4 Neon (High)' })
+    this.agyKnows(this.hub.address)
+    this.set({ clis: { ...this.home.settings().clis, antigravity: { program: this.agy } } })
+  }
+
+  agySet(settings) {
+    writeFileSync(join(this.agyHome, 'settings.json'), JSON.stringify(settings))
+  }
+
+  agyKnows(hub) {
+    writeFileSync(join(this.folder, '.gemini', 'config', 'mcp_config.json'), JSON.stringify({ mcpServers: { other: { command: 'x' }, anser: { serverUrl: `${hub}/mcp?wait=840` } } }))
+  }
+
+  /** Those of Antigravity. */
+  agyOpened() {
+    const file = join(this.agyHome, 'calls.jsonl')
+    return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []
+  }
+
+  /** Which conversation this process holds. @param {number} pid */
+  agyIs(pid) {
+    return readFileSync(join(this.agyHome, `is-${pid}`), 'utf8')
+  }
+
   /** A launcher at work. `end()` is a crash or a reboot: it goes without a word. */
   launcher(times = {}, { program = tmux ?? '', home = this.home } = {}) {
     const end = new AbortController()
@@ -175,7 +208,7 @@ export class World {
     const launcher = new Launcher({
       home,
       hub: new Hub(home.hub, home.key(), end.signal),
-      clis: [new ClaudeCode({ program: this.program, home: this.claudeHome, env })],
+      clis: [new ClaudeCode({ program: this.program, home: this.claudeHome, env }), ...(this.agy ? [new Antigravity({ program: this.agy, home: join(this.folder, '.gemini'), env })] : [])],
       place: this.place(program, home),
       environment: new Environment({ settings: () => this.env(), shell: this.shell ?? null }),
       version: '1.0.0',

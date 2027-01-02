@@ -72,6 +72,9 @@ function isElsewhere(entry) {
 
 export class ClaudeCode {
   cli = 'claude-code'
+  resumes = true
+  /** It takes ours, and has read what it is given when it tells its conversation. */
+  choosesId = false
 
   /** @param {{program: string, home?: string, env?: NodeJS.ProcessEnv}} options */
   constructor({ program, home, env }) {
@@ -222,6 +225,11 @@ export class ClaudeCode {
     })
   }
 
+  /** It gets an entry for the hub where it has none. @returns {boolean | undefined} */
+  knows() {
+    return true
+  }
+
   /** The entry of the hub, for one session, where its user has none that reaches this folder: nothing is written into their settings.
    * @param {string} hub @param {string} cwd @returns {string[]} */
   #hubArgs(hub, cwd) {
@@ -255,6 +263,11 @@ export class ClaudeCode {
       `your turn. Key not known any more: call whoami with session_id ${id}. Do not join again.`
     // First, for it may take a name, and would take the line.
     return [...(remoteControl ? ['--remote-control'] : []), ...this.#hubArgs(hub, cwd), ...(effort ? ['--effort', effort] : []), '--resume', id, line]
+  }
+
+  /** Its file says it. @param {() => Promise<string>} _screen @returns {Promise<WaitsFor>} */
+  async waits(_screen) {
+    return null
   }
 
   /** @param {string} screen @returns {WaitsFor} */
