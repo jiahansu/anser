@@ -226,7 +226,19 @@ test('what became of each agent', () => {
   assert.deepEqual([gone['a-1'].state, gone['a-1'].since], ['closed', now])
   assert.deepEqual(judge(gone, other({ start: 1 }), list, { ...at, now: now + 30_000 }), gone, 'the same, as often as it is looked at')
   assert.equal(judge(gone, [], list, { ...at, now: now + 60_000, first: true, last: now + 1000 })['a-1'].state, 'closed', 'its user closed it: not brought back')
-  assert.equal(judge(gone, [session({ pid: 8 })], list, at)['a-1'].cleared, undefined, 'open again')
+  const back = (/** @type {any} */ before, /** @type {any[]} */ ...sessions) => {
+    const { state, cleared, returned } = judge(before, sessions, list, { ...at, now: now + 30_000 })['a-1']
+    return [state, cleared, returned]
+  }
+  const noted = JSON.parse(JSON.stringify(gone))
+  assert.deepEqual(back(noted, session({ start: 1 })), ['open', undefined, true], 'in the very process, also over a start of the launcher')
+  assert.deepEqual(back(noted, session({ start: 3001 })), ['open', undefined, undefined], 'its number is that of another one')
+  assert.deepEqual(back(noted, session({ pid: 8, start: 1 })), ['open', undefined, undefined], 'open again elsewhere')
+  assert.deepEqual(back(noted, session({ start: 1 }), session({ pid: 8 })), ['open', undefined, undefined], 'in both')
+  const returned = judge(noted, [session({ start: 1 })], list, at)
+  assert.deepEqual(back(returned, session({ start: 1 })), ['open', undefined, true], 'for as long as it is open there')
+  assert.deepEqual(back(returned, session({ pid: 8 })), ['open', undefined, undefined])
+  assert.deepEqual(back(returned, ...other({ start: 1 })), ['closed', true, undefined], 'cleared once more')
   const moved = { 'a-1': { ...was('cut')['a-1'], session: OTHER } }
   table.push(['its conversation is another one by now, which was never here', moved, [], {}, undefined], ['the same, and that one is open', moved, [session()], {}, 'open'])
   for (const [what, before, sessions, more, state] of table) assert.equal(judge(before, sessions, list, { ...at, ...more })['a-1']?.state, state, what)
