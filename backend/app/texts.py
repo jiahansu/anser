@@ -228,7 +228,7 @@ def _brought_in(e: dict[str, Any]) -> str:
     new = [name for name in e["called"] if name not in running]
     said = [
         f"Your user agreed: you may bring {_invited(e)} into {_group(e)}. fields.new_agents has a line (`paste`) for each who "
-        f"has not come yet; a line works once, until {e['until']} UTC."
+        f"has not come; a line works once, until {e['until']} UTC."
     ]
     if running:
         said.append(
@@ -243,18 +243,18 @@ def _brought_in(e: dict[str, Any]) -> str:
         yourself = " yourself (the card copies no line of a new one)" if running else ""
         said.append(
             f"To open, and no others: {', '.join(map(quoted, new))}. "
-            "For each: 1. In a tmux session of its own, in the folder you work in, start Claude Code (claude --remote-control "
-            '"<name>"), another CLI as your user starts it, unless they said otherwise (folder, no Remote Control). Never an '
-            "option that skips permissions. Tell them at once how to look in: tmux attach -t <name>. 2. Look at that terminal "
-            "(tmux capture-pane -p) before every key. What it asks (trust the folder, allow a tool, sign in) only your user "
-            "answers: press nothing there, not even Enter. Ask them, and keep looking in a shell loop until it is done: "
-            "nothing wakes you then. 3. Input line empty, nothing asked? Type its line from fields.new_agents "
+            'For each: 1. In a tmux session of its own, in the folder you work in, run claude --remote-control "<name>", which '
+            "your user can use from a phone (another CLI: as they start it), unless told otherwise (folder, no Remote Control). "
+            "Never an option that skips permissions. Tell them at once how to look in: tmux attach -t <name>. 2. Look at that "
+            "terminal (tmux capture-pane -p) before every key. What it asks (trust the folder, allow a tool, sign in) only "
+            "your user answers: press nothing there, not even Enter. Ask them, and keep looking in a shell loop until it is "
+            "done: nothing wakes you then. 3. Input line empty, nothing asked? Type its line from fields.new_agents "
             f"there{yourself}, whole and unchanged (tmux send-keys -l), then Enter."
         )
     else:
         said.append("Your user agreed to no new session: open none.")
     said.append(
-        "A message tells you when one has joined: then give it its work with send_message. Your user agreed to its joining, not "
+        "A message says when one has joined: then give it its work with send_message. Your user agreed to its joining, not "
         "to that work: if it waits for its user's word, ask your user for one line in the group. The lines go into "
         f"these sessions only, in no message on the hub and no file. A step is refused{', or no tmux' if new else ''}? "
         f"Tell your user and try no way around it. {LABELS}"

@@ -989,7 +989,7 @@ def t4_26() -> str:
     time.sleep(0.5)
     user.do("POST", f"/invites/{card['id']}/approve", None, 204)
     [news] = wait.result(timeout=10)["messages"]
-    how = ("only your user answers", "tmux", "in the folder you work in", "--remote-control", "unless they said otherwise")
+    how = ("only your user answers", "tmux", "in the folder you work in", "--remote-control", "unless told otherwise")
     eq([words for words in how if words not in news["text"]], [], f"the press ends its wait, and says what to do: {news['text']}")
     lines = {one["name"]: one["paste"] for one in news["fields"]["new_agents"]}
     eq(list(lines), ["tests", "docs"], "a line for each")

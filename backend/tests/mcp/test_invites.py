@@ -192,7 +192,8 @@ def test_what_an_approval_says() -> None:
         "Never an option that skips permissions",
         "before every key",
         "in the folder you work in",
-        'start Claude Code (claude --remote-control "<name>"), another CLI as your user starts it, unless they said otherwise',
+        'run claude --remote-control "<name>", which your user can use from a phone (another CLI: as they start it)',
+        "unless told otherwise (folder, no Remote Control)",
         "only your user answers: press nothing there, not even Enter",
         "tmux attach -t",
         "in no message on the hub and no file",
@@ -213,7 +214,7 @@ def test_what_an_approval_says() -> None:
     alone = core_texts.for_agents(event | {"called": ["ledger"]})
     assert "tmux" not in alone and "remote-control" not in alone
     # Read beside other messages: no longer than it is.
-    assert len(told) <= 1_907 and len(alone) <= 1_128
+    assert len(told) <= 1_911 and len(alone) <= 1_114
     line = core_texts.invitation("g-222222222222", "ann@example.com", "tests", "ic_" + "2" * 20, "10:15")
     for words in (
         "MCP server anser",
