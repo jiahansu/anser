@@ -695,6 +695,51 @@ test('more folders than the hub takes: those that its user has named are all the
   assert.equal(world.opened()[0].cwd, join(world.folder, 'elsewhere', 'big', 'last'))
 })
 
+for (const how of ['by hand', 'from the page']) {
+  test(`/clear closes an agent that was opened ${how}: told apart, its window left alone, and its own conversation comes back beside it`, async (t) => {
+    const { world, one, end } = await works(t)
+    let [pid, agent] = [one.pid, 'a-one']
+    if (how === 'from the page') {
+      world.hub.ask({ run: 'r-0', do: 'start', cli: 'claude-code', name: 'web', folder: world.hub.report.folders.find((/** @type {any} */ { label }) => label === 'works/web').id, join: { group: 'g-abc123', address: 'someone@example.com', code: 'ic_aninvitation' } })
+      await until(() => world.hub.run('r-0')?.state === 'open')
+      const { args } = world.opened()[0]
+      const session = args[args.indexOf('--session-id') + 1]
+      agent = 'a-new'
+      world.hub.know(...world.hub.agents, { agent_id: agent, session })
+      await until(() => world.hub.agent(agent)?.run === 'r-0')
+      pid = /** @type {number} */ (world.pidOf(session))
+    }
+    const session = world.sessions().find((each) => each.pid === pid).sessionId
+    const cleared = randomUUID()
+    world.change(pid, { sessionId: cleared })
+    await until(() => world.hub.agent(agent).state === 'closed')
+    const { since, cleared: said, run } = world.hub.agent(agent)
+    assert.deepEqual([said, run], [true, undefined])
+    const { reports } = world.hub
+    // The same in each report, until it is open again.
+    world.hub.know(...world.hub.agents, { agent_id: 'a-other', session: randomUUID() })
+    world.set({ remote_control: false })
+    await until(() => !world.hub.report.settings.remote_control)
+    assert.deepEqual([world.hub.agent(agent).since, world.hub.agent(agent).cleared], [since, true])
+    await end()
+    world.hub.reports = []
+    world.launcher()
+    await until(() => world.hub.agent(agent)?.cleared && world.hub.agent(agent).since === since)
+    const before = world.opened().length
+    world.hub.ask({ run: 'r-1', do: 'resume', agent_id: agent })
+    await until(() => world.hub.agent(agent).run === 'r-1' && world.hub.agent(agent).state === 'open')
+    assert.ok(!('cleared' in world.hub.agent(agent)))
+    const { args } = world.opened()[before]
+    assert.equal(args[args.indexOf('--resume') + 1], session)
+    assert.equal(world.pidOf(cleared), pid, 'the window of its user')
+    world.hub.ask({ run: 'r-1', do: 'stop' })
+    await until(() => world.hub.agent(agent).state === 'closed')
+    assert.ok(!('cleared' in world.hub.agent(agent)) && world.pidOf(cleared) === pid)
+    const all = JSON.stringify([reports, world.hub.bodies]) + readdirSync(world.home.folder).filter((name) => name.endsWith('.json')).map((name) => readFileSync(world.home.path(name), 'utf8')).join()
+    assert.ok(!all.includes(cleared), 'the new conversation is no agent: nobody notes it')
+  })
+}
+
 test('of two at once the first has the last place', async (t) => {
   const { world, start } = await works(t, { max_running: 1 })
   start('r-1')
@@ -762,6 +807,13 @@ for (const looked of [true, false]) {
       world.hub.know(...world.hub.agents, { agent_id: 'a-agy', cli: 'antigravity', session: world.agyIs(pid) })
       await until(all(world, 'open', 'a-agy'))
       assert.equal(world.hub.agent('a-agy').run, undefined)
+      // And once more, with one that is an agent.
+      const now = world.agyIs(pid)
+      process.kill(pid, 'SIGUSR2')
+      await until(() => world.agyIs(pid) !== now)
+      await launcher.look()
+      await until(() => world.hub.agent('a-agy').state === 'closed')
+      assert.equal(world.hub.agent('a-agy').cleared, true)
     }
     world.hub.ask({ run: 'r-1', do: 'stop' })
     await until(() => world.hub.run('r-1').state === 'closed' && !world.hub.commands.length)

@@ -177,6 +177,28 @@ test('what became of each agent', () => {
     ['the system does not tell, nor is it known from before', {}, [session({ process: 'unknown' })], {}, 'seen'],
     ['another conversation goes on in its terminal', was('open'), [session({ id: OTHER, tag: 't2' })], {}, 'closed']
   ]
+  // Said only when the process is certainly the one that it was open in.
+  const in5 = (/** @type {object} */ since) => ({ 'a-1': { ...was('open')['a-1'], ...since } })
+  const other = (/** @type {object} */ more) => [session({ id: OTHER, tag: 't2', start: null, ...more })]
+  for (const [what, before, sessions, more, cleared] of /** @type {[string, any, any[], object, boolean][]} */ ([
+    ['cleared', in5({ start: 1 }), other({ start: 1 }), {}, true],
+    ['cleared on Linux', in5({ start: null, ticks: '77', by: 1 }), other({ ticks: '77', by: 1 }), {}, true],
+    ['cleared on Windows', in5({ start: null, by: 9 }), other({ by: 9 }), {}, true],
+    ['cleared while the launcher was away', in5({ start: 1 }), other({ start: 1 }), { first: true }, true],
+    ['the number is that of another one now', in5({ start: 1 }), other({ start: 3001 }), {}, false],
+    ['the same, on Linux', in5({ ticks: '77', by: 1 }), other({ ticks: '78', by: 1 }), {}, false],
+    ['nobody noted since when it ran', in5({}), other({ start: 1, by: 9 }), {}, false],
+    ['it has ended by now', in5({ start: 1 }), other({ start: 1, process: 'gone' }), {}, false],
+    ['the system does not tell', in5({ start: 1 }), other({ start: 1, process: 'unknown' }), {}, false],
+    ['ended, and another one is open elsewhere', in5({ start: 1 }), other({ start: 1, pid: 6 }), {}, false],
+    ['open in another terminal too', in5({ start: 1 }), [...other({ start: 1 }), session({ pid: 6 })], {}, false],
+    ['it was closed before that', { 'a-1': { ...in5({ start: 1 })['a-1'], state: 'closed' } }, other({ start: 1 }), {}, false]
+  ])) assert.equal(judge(before, sessions, list, { ...at, ...more })['a-1']?.cleared ?? false, cleared, what)
+  const gone = judge(in5({ start: 1 }), other({ start: 1 }), list, at)
+  assert.deepEqual([gone['a-1'].state, gone['a-1'].since], ['closed', now])
+  assert.deepEqual(judge(gone, other({ start: 1 }), list, { ...at, now: now + 30_000 }), gone, 'the same, as often as it is looked at')
+  assert.equal(judge(gone, [], list, { ...at, now: now + 60_000, first: true, last: now + 1000 })['a-1'].state, 'closed', 'its user closed it: not brought back')
+  assert.equal(judge(gone, [session({ pid: 8 })], list, at)['a-1'].cleared, undefined, 'open again')
   const moved = { 'a-1': { ...was('cut')['a-1'], session: OTHER } }
   table.push(['its conversation is another one by now, which was never here', moved, [], {}, undefined], ['the same, and that one is open', moved, [session()], {}, 'open'])
   for (const [what, before, sessions, more, state] of table) assert.equal(judge(before, sessions, list, { ...at, ...more })['a-1']?.state, state, what)

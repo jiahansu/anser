@@ -9,7 +9,6 @@ import { spawn } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { Calls } from './calls.mjs'
 import { call, commandOf } from './command.mjs'
 import { identify } from './processes.mjs'
 
@@ -95,7 +94,6 @@ function isElsewhere(entry) {
 }
 
 export class ClaudeCode {
-  #calls = new Calls()
   cli = 'claude-code'
   resumes = true
   /** It takes ours, and has read what it is given when it tells its conversation. */
@@ -188,15 +186,6 @@ export class ClaudeCode {
   /** @param {string} id */
   hasConversation(id) {
     return this.#filesOf(id).length > 0
-  }
-
-  /** Which of the conversations that are open here has made this call? (lib/calls.mjs) @param {string[]} calls @returns {Promise<Map<string, string>>}
-   * its id, where it is one alone, and certainly open */
-  async whoCalled(calls) {
-    const open = (await this.sessions()).filter((one) => one.process !== 'gone')
-    const sure = new Set(open.filter((one) => one.process === 'alive' && !one.passing).map((one) => one.id))
-    const found = await this.#calls.find([...new Set(open.map((one) => one.id))].map((id) => ({ files: this.#filesOf(id), is: id })), calls)
-    return new Map([...found].filter(([, id]) => sure.has(id)))
   }
 
   /** Would it start without asking for permissions, by its user's own settings? One that cannot be read counts as yes.
