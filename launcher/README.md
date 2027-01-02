@@ -25,8 +25,9 @@ On Windows: Windows 10 of 2019 or newer, and Node.js 24 or newer. In PowerShell:
 & ([scriptblock]::Create((irm https://<your hub>/launcher/install.ps1))) https://<your hub>
 ```
 
-The Windows version has been tried on test machines only, and not yet with a Claude Code that somebody had signed in to. If something does not
-work there, please tell us: https://github.com/jiahansu/anser/issues
+What has been tried: on Linux all of it, with a Claude Code that somebody had signed in to. On a Mac that as well, but the installation itself on test
+machines only. On Windows everything on test machines only, and not yet with a Claude Code that somebody had signed in to. If something does not
+work, please tell us: https://github.com/jiahansu/anser/issues
 
 It asks for the connect code of your hub, shows a code that you press there too, and asks what may be done on this computer. Ctrl-C at any
 question changes nothing. Run it once more to change your answers: Enter keeps what is set.
