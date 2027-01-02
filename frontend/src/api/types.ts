@@ -101,6 +101,7 @@ export const ERROR_CODES = [
   'BACKUP_HOST_AWAY',
   'LAUNCHER_NOT_FOUND',
   'LAUNCHER_AWAY',
+  'TOO_MANY_LAUNCHERS',
   'LAUNCH_NOT_FOUND',
   'NOT_LAUNCHABLE',
 ] as const
@@ -114,7 +115,7 @@ export interface ErrorOut {
       `alias`, `display_name`, `email`, `brand`, `domain`, `allowed_sources`, one of BackupSettings, or whatever a malformed
       request got wrong). */
   field?: string
-  /** `TOO_LONG`: bytes. `INVALID_INPUT` of a name: characters. `TOO_MANY_DOMAINS`: entries. `TOO_MANY_STREAMS`: streams. */
+  /** `TOO_LONG`: bytes. `INVALID_INPUT` of a name: characters. `TOO_MANY_DOMAINS`, `TOO_MANY_LAUNCHERS`: entries. `TOO_MANY_STREAMS`: streams. */
   limit?: number
   /** Seconds; also the `Retry-After` header. */
   retry_after?: number
@@ -898,6 +899,8 @@ export interface LaunchedAgent {
   /** Why it cannot be opened from here, as far as the computer told beforehand: a word of `LAUNCH_ERRORS`. Such a one stays among the
       offline ones of the to-do and is on no `CutOffOut`. */
   barred: string | null
+  /** It was there since it is told to be like this: it waited or called, or another computer has it open. */
+  back: boolean
   /** The newest one, while it says more than `state`. */
   run: LaunchRun | null
 }
@@ -905,7 +908,8 @@ export interface LaunchedAgent {
 export interface LaunchedNew {
   name: string
   cli: Brand
-  group: GroupRef
+  /** Null: the caller sees that group no more. */
+  group: GroupRef | null
   folder: string | null
   run: LaunchRun
 }

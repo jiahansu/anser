@@ -68,8 +68,10 @@ def upgrade() -> None:
         sa.Column("folder", sa.Text(), nullable=True),
         sa.Column("folder_ref", sa.Text(), nullable=True),
         sa.Column("waits_for", sa.Text(), nullable=True),
+        sa.Column("cleared", sa.Boolean(), server_default=sa.text("false"), nullable=False),
         _time("told_at", nullable=False),
         sa.Column("wait_seq", sa.BigInteger(), nullable=False),
+        _time("called_at"),
         sa.Column("missed", sa.Boolean(), server_default=sa.text("false"), nullable=False),
         _time("back_at"),
         sa.ForeignKeyConstraint(["agent_id"], ["agents.id"], name=op.f("fk_launcher_agents_agent_id")),
@@ -79,14 +81,6 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("launcher_id", "agent_id", name=op.f("pk_launcher_agents")),
     )
     op.create_index("ix_launcher_agents_agent_id", "launcher_agents", ["agent_id"])
-    op.create_table(
-        "agent_calls",
-        sa.Column("agent_id", sa.Uuid(), nullable=False),
-        sa.Column("call", sa.Text(), nullable=False),
-        _time("called_at", nullable=False),
-        sa.ForeignKeyConstraint(["agent_id"], ["agents.id"], name=op.f("fk_agent_calls_agent_id")),
-        sa.PrimaryKeyConstraint("agent_id", name=op.f("pk_agent_calls")),
-    )
     op.create_table(
         "launch_runs",
         sa.Column("public_id", sa.Text(), nullable=False),
@@ -160,5 +154,5 @@ def downgrade() -> None:
         "UPDATE invite_requests SET status = 'withdrawn', decided_at = now() WHERE status IN ('pending', 'approved')"
         " AND id IN (SELECT request_id FROM launch_runs WHERE request_id IS NOT NULL)"
     )
-    for table in ("launch_runs", "agent_calls", "launcher_agents", "launchers"):
+    for table in ("launch_runs", "launcher_agents", "launchers"):
         op.drop_table(table)

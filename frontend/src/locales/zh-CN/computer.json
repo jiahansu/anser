@@ -34,6 +34,7 @@
     "answer": {
       "phone": "用手机：在 Claude app 里打开它的对话（它要开启了 Remote Control）。",
       "here": "在那台电脑：终端输入这一行。",
+      "own": "在那台电脑：回到你打开它的窗口回答。",
       "copy": "这一行"
     },
     "error": {
@@ -61,11 +62,13 @@
       "coming": "正在打开新的",
       "start": "启动",
       "startAria": "启动 {name}",
+      "now": "{name}：{state}",
       "stop": "关闭窗口",
       "stopAria": "关闭窗口：{name}",
       "nameLabel": "电脑名称",
       "gone": "找不到这台电脑。",
       "unknown": "{names} 还不能从这里启动。下次打开时，粘贴这一句：",
+      "unknownSay": "请带着 session_id 调用雁书的 whoami。",
       "unknownCopy": "这一句"
     },
     "rules": {
@@ -151,7 +154,7 @@
       "runWindows": "在那台电脑的 PowerShell 粘贴这一行。",
       "copyLine": "安装命令",
       "give": "把这段话粘贴给那台电脑上的 agent。",
-      "words": "请在这台电脑安装雁书的 launcher。执行这一行，被拦下来就告诉我，不要绕过：\n\n{line}\n\n最后它会打印一行给我执行的命令：把那一行原样给我，不要自己执行。",
+      "words": "请在这台电脑安装雁书的 launcher。执行这一行；被拦下来就不要绕过，把这一行原样给我，我自己执行：\n\n{line}\n\n最后它会打印一行给我执行的命令：把那一行原样给我，不要自己执行。",
       "copyWords": "这段话",
       "giveNext": "装好后，它会给你一行命令，由你在终端执行。",
       "code": "它问连接码时，粘贴这个。",

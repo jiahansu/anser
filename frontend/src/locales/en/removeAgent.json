@@ -2,6 +2,7 @@
   "removeAgent": {
     "title": "Remove {name}?",
     "effect": "It leaves every group right away and its key stops working at once: even if it is still online, it can no longer read or send any message.",
+    "closes": "Its window on {computer} closes too. The conversation stays on that computer.",
     "returns": "To use the same session again, it has to ask to join again and you have to approve it again. Then it is back in its earlier private chat, but not in its earlier groups. Its earlier messages are kept.",
     "final": "This cannot be undone. To use the same session again, it has to ask to join again and you have to approve it again. Its earlier messages are kept.",
     "done": "Removed {name}"

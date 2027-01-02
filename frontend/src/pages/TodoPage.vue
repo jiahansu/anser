@@ -26,7 +26,7 @@ import { brandLook } from '../lib/brand.ts'
 import { useNow } from '../lib/clock.ts'
 import { faceOf } from '../lib/faces.ts'
 import { agentNote, dateTime, duration, joinTarget, listTime, pauseReason, warningText } from '../lib/format.ts'
-import { runStanding } from '../lib/launch.ts'
+import { isBack, runStanding } from '../lib/launch.ts'
 import { startable, useLaunching } from '../lib/launching.ts'
 import { onLost } from '../lib/lost.ts'
 import { useChats } from '../stores/chats.ts'
@@ -154,10 +154,16 @@ const turnAway = (pairing: PairingOut) => act('joins', pairing.id, () => api.rej
 const onCut = (cut: CutOffOut, run: () => Promise<unknown>) => act('cut', cut.launcher.id, run, '')
 watch(
   () => todo.value?.cut_off,
-  (now, before) => {
-    // Said only when they came back, not when the user let them go.
-    for (const was of before ?? []) if (!let_go.delete(was.launcher.id) && !now?.some(({ launcher }) => launcher.id === was.launcher.id)) said.cut = t('computer.cut.allBack', { computer: was.launcher.name })
+  async (now, before) => {
     if (now?.length) said.cut = ''
+    for (const was of before ?? []) {
+      if (let_go.delete(was.launcher.id) || !now || now.some(({ launcher }) => launcher.id === was.launcher.id)) continue
+      // The card goes as well with a computer that has no connection, or with an agent that is removed.
+      await launchers.load().catch(() => {})
+      const there = launchers.byId(was.launcher.id)
+      const back = was.agents.every(({ agent }) => there?.agents.some((entry) => entry.agent.id === agent.id && isBack(entry)))
+      if (there?.online && back && !todo.value?.cut_off.length) said.cut = t('computer.cut.allBack', { computer: there.name })
+    }
   },
 )
 const let_go = new Set<string>()
@@ -336,17 +342,21 @@ function closedAt(aid: string) {
 /** After a press: how far it is, or why not. */
 function opening(aid: string) {
   const run = launchers.holder(aid)?.entry.run
-  return run ? runStanding(run, now.value) : null
+  return run && !run.listening ? runStanding(run, now.value) : null
 }
 const anyClosed = computed(() => !!todo.value?.offline_agents.some(({ id }) => closedAt(id)))
 const away = (agent: OwnAgentOut) => [
   { label: t('common.action.kick'), name: t('common.action.kickOne', { name: agent.name }), danger: true, run: () => void (kicking.value = { id: agent.id, name: agent.name, groups: agent.groups }) },
   { label: t('common.action.remove'), name: t('common.action.removeOne', { name: agent.name }), danger: true, run: () => void (removing.value = { id: agent.id, name: agent.name, groups: agent.groups, linked: agent.session_linked }) },
 ]
-async function start(aid: string): Promise<void> {
+function start(aid: string, press: Event): Promise<void> {
   const { launcher, entry } = closedAt(aid)!
-  await starting.start(launcher, entry)
+  return starting.start(launcher, entry, press)
 }
+watch(
+  () => todo.value?.offline_agents,
+  () => keepFocus('offline'),
+)
 
 const kicking = ref<KickTarget | null>(null)
 const removing = ref<RemoveTarget | null>(null)
@@ -621,7 +631,7 @@ const nothing = computed(() => todo.value && !chats.count && !todo.value.invites
                 </div>
                 <!-- One that can be opened again: that first, and the rest of all of them behind the "⋯". -->
                 <div v-if="anyClosed" class="acts-more">
-                  <button v-if="closedAt(agent.id)" type="button" class="btn" :disabled="starting.busy.has(agent.id)" :aria-label="t('computer.page.startAria', { name: agent.name })" @click="start(agent.id)">{{ t('computer.page.start') }}</button>
+                  <button v-if="closedAt(agent.id)" type="button" class="btn" :disabled="starting.busy.has(agent.id)" :aria-label="t('computer.page.startAria', { name: agent.name })" @click="start(agent.id, $event)">{{ t('computer.page.start') }}</button>
                   <MoreMenu :label="t('common.action.more', { name: agent.name })" :items="away(agent)" />
                 </div>
               </div>

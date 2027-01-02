@@ -160,6 +160,7 @@ export const useLive = defineStore('live', () => {
     refreshPeople()
     // The "public" mark of an agent that is only referred to comes from this list.
     if (!directory.agents) quiet(directory.loadAgents())
+    if (launchers.all) quiet(launchers.load())
   }
 
   let opened = false

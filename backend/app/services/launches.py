@@ -15,8 +15,21 @@ from app import clock, ids
 from app.db import advisory_lock
 from app.errors import Code, DomainError
 from app.events import wake_agents
-from app.models import Agent, AgentInvite, Group, Launcher, LauncherAgent, LauncherStatus, LaunchRun, RunKind, RunState, User
-from app.services import access, checks, invite_facts, joins, launchers, limits, oplog, people, waits
+from app.models import (
+    Agent,
+    AgentInvite,
+    Group,
+    InviteRequest,
+    InviteStatus,
+    Launcher,
+    LauncherAgent,
+    LauncherStatus,
+    LaunchRun,
+    RunKind,
+    RunState,
+    User,
+)
+from app.services import access, checks, invite_facts, joins, launchers, limits, oplog, people, presence
 from app.services.access import Person
 from app.services.launcher_words import Cli, RunSaid, State, Told
 from app.services.launchers import OPENING
@@ -277,12 +290,17 @@ async def leave(session: AsyncSession, key: str | None) -> None:
 
 async def _dismiss(session: AsyncSession, launcher: Launcher, *, close: bool, **reason: str) -> None:
     launcher.status, launcher.revoked_at, launcher.close_all = LauncherStatus.REVOKED, clock.now(), close
-    launcher.shown_online = False
+    launcher.shown_online, launcher.told = False, {}
     unfinished = select(LaunchRun).where(
         LaunchRun.launcher_id == launcher.id, LaunchRun.state.in_((*OPENING, RunState.OPEN, RunState.CLOSING))
     )
-    for run in await session.scalars(unfinished.with_for_update()):
-        if run.state == RunState.ASKED and run.request_id and run.kind == RunKind.START:
+    along = (
+        await session.scalars(_along(LaunchRun).where(LaunchRun.launcher_id == launcher.id).with_for_update(of=LaunchRun))
+    ).all()
+    for run in (*along, *(await session.scalars(unfinished.with_for_update()))):
+        if run in along:
+            finish(run, RunState.TAKEN_BACK)
+        elif run.state == RunState.ASKED and run.request_id and run.kind == RunKind.START:
             # Its user agreed to a new one: the agent that asked opens it (services/invite_runs.py).
             finish(run, RunState.FAILED, "NOT_ALLOWED_HERE")
         elif run.state == RunState.ASKED:
@@ -304,22 +322,21 @@ async def _dismiss(session: AsyncSession, launcher: Launcher, *, close: bool, **
 async def give(session: AsyncSession, launcher: Launcher) -> Given:
     """Locked. What it shall do now: every stop, and openings as long as no more than two are on their way."""
     now = clock.now()
+    along = await _go_along(session, launcher)
     fresh = and_(LaunchRun.state == RunState.OPEN, LaunchRun.opened_at > now - _SETTLED)
     query = select(LaunchRun).where(
         LaunchRun.launcher_id == launcher.id, or_(LaunchRun.state.in_((*OPENING, RunState.CLOSING)), fresh)
     )
     runs = list(await session.scalars(query.order_by(LaunchRun.id).with_for_update().execution_options(populate_existing=True)))
-    if not runs:
-        return Given([], busy=False)
     changed = await _time_is_up(session, launcher, runs)
-    changed |= await _settle(session, runs)
+    changed |= await _settle(session, runs) | along
     commands = []
     for run in runs:
         unheard = run.given_at is None or run.given_at <= now - _AGAIN
         if run.state == RunState.CLOSING and unheard:
             commands.append({"run": run.public_id, "do": "stop"})
             run.given_at = now
-        elif run.state == RunState.SENT and run.heard_at is None and unheard:
+        elif run.state in (RunState.SENT, RunState.UNSURE) and run.heard_at is None and unheard and _in_time(run, now):
             commands.append(await _command(session, launcher, run))
             run.given_at = now
     under_way = sum(run.state in (RunState.SENT, RunState.OPEN) and run.waits_for is None and run.back_at is None for run in runs)
@@ -335,13 +352,16 @@ async def give(session: AsyncSession, launcher: Launcher) -> Given:
         run.state, run.sent_at, run.given_at, run.heard_at = RunState.SENT, now, now, None
         if run.agent_id:
             run.wait_seq = await session.scalar(select(Agent.wait_seq).where(Agent.id == run.agent_id))
-            await waits.nobody_polls(session, run.agent_id)
         commands.append(await _command(session, launcher, run))
         under_way += 1
     await session.flush()
     if changed:
         await launchers.hint(session, launcher)
     return Given(commands, busy=any(run.state in (RunState.ASKED, RunState.SENT, RunState.CLOSING) for run in runs))
+
+
+def _in_time(run: LaunchRun, now: datetime) -> bool:
+    return run.sent_at is not None and now < run.sent_at + _LATE
 
 
 async def _is_closing(session: AsyncSession, run: LaunchRun) -> bool:
@@ -361,9 +381,15 @@ async def _hindered(session: AsyncSession, launcher: Launcher, run: LaunchRun) -
     row = await session.get(LauncherAgent, (launcher.id, agent.id))
     if row is None or agent.removed_at is not None:
         return "NOT_SEEN_HERE"
-    waits = select(Agent.id).where(Agent.id == agent.id, launchers.waited_since(LauncherAgent.wait_seq, LauncherAgent.told_at))
-    waits = waits.join(LauncherAgent, (LauncherAgent.agent_id == Agent.id) & (LauncherAgent.launcher_id == launcher.id))
-    if row.state == "open" or await session.scalar(waits) is not None:
+    signs = select(launchers.called_since(), launchers.open_elsewhere()).join_from(
+        LauncherAgent, Agent, LauncherAgent.agent_id == Agent.id
+    )
+    since, elsewhere = (
+        await session.execute(signs.where(LauncherAgent.launcher_id == launcher.id, LauncherAgent.agent_id == agent.id))
+    ).one()
+    # Long ago it may have ended unseen: the launcher looks as well. Of one that was cleared it knows: who uses its key now is
+    # another conversation.
+    if row.state == "open" or elsewhere or (since and not row.cleared and not presence.is_offline(agent)):
         return "ALREADY_OPEN"
     return launchers.told(launcher).barred(agent.brand)
 
@@ -398,8 +424,10 @@ async def _command(session: AsyncSession, launcher: Launcher, run: LaunchRun) ->
 
 
 async def _tag(session: AsyncSession, run: LaunchRun) -> str:
-    """Its own, or that of the invitation which an agent asked for."""
-    return run.tag or (await session.get_one(AgentInvite, run.invite_id)).tag
+    """Its own, or that of the invitation which an agent asked for. Of one that was used and is no more: good for nothing."""
+    if run.invite_id:
+        return (await session.get_one(AgentInvite, run.invite_id)).tag
+    return run.tag or ids.new_connect_tag()
 
 
 # --- what time does ---
@@ -453,13 +481,59 @@ async def _settle(session: AsyncSession, runs: Sequence[LaunchRun]) -> bool:
 
 
 def _is_back() -> Any:
-    return launchers.waited_since(func.coalesce(LaunchRun.wait_seq, -1), LaunchRun.sent_at)
+    return launchers.run_waited()
+
+
+# --- one that two agents asked for ---
+
+
+def _along(*what: Any) -> Any:
+    """Closed ones whose opening had been asked for already, by another agent: that run does it."""
+    other = aliased(LaunchRun)
+    return (
+        select(*(what or (LaunchRun, other)))
+        .join(other, other.id == LaunchRun.press)
+        .join(InviteRequest, InviteRequest.id == LaunchRun.request_id)
+        .where(
+            InviteRequest.status == InviteStatus.APPROVED,
+            or_(
+                LaunchRun.state == RunState.PROPOSED,
+                and_(LaunchRun.state == RunState.FAILED, LaunchRun.error != "ALREADY_OPEN"),
+            ),
+        )
+    )
+
+
+async def _go_along(session: AsyncSession, launcher: Launcher) -> bool:
+    """What became of the one holds for the other. Went it away with its request, this one is asked for itself."""
+    changed = False
+    query = _along().where(LaunchRun.launcher_id == launcher.id).order_by(LaunchRun.id).with_for_update(of=LaunchRun)
+    for run, other in (await session.execute(query.execution_options(populate_existing=True))).all():
+        before = (run.state, run.error)
+        if other.back_at or other.error == "ALREADY_OPEN":
+            finish(run, RunState.FAILED, "ALREADY_OPEN")
+            run.back_at = other.back_at
+        elif other.state in (RunState.CLOSED, RunState.FAILED):
+            if before != (RunState.FAILED, why := other.error or "FAILED"):
+                finish(run, RunState.FAILED, why)
+        elif other.state != RunState.TAKEN_BACK:
+            run.state, run.error, run.ended_at = RunState.PROPOSED, None, None
+        elif not other.request_id or (await session.get_one(InviteRequest, other.request_id)).status == InviteStatus.APPROVED:
+            finish(run, RunState.TAKEN_BACK)
+        elif (another := await session.scalar(opening([run.agent_id]))) is not None:
+            run.press = another.id
+        else:
+            run.state, run.asked_at, run.press = RunState.ASKED, clock.now(), run.request_id
+            await asked(session, launcher, run, oplog.by_user(run.user_id))
+        changed |= before != (run.state, run.error)
+    await session.flush()
+    return changed
 
 
 async def overdue(session: AsyncSession) -> list[UUID]:
     """For the sweeper: launchers with runs that time may end, or whose agents may be back, whether they call or not."""
     recent = and_(LaunchRun.state == RunState.OPEN, LaunchRun.back_at.is_(None))
-    query = select(LaunchRun.launcher_id).where(or_(LaunchRun.state.in_(OPENING), recent)).distinct()
+    query = select(LaunchRun.launcher_id).where(or_(LaunchRun.state.in_(OPENING), recent)).union(_along(LaunchRun.launcher_id))
     return sorted(await session.scalars(query))
 
 
@@ -468,7 +542,7 @@ async def look_after(session: AsyncSession, launcher_id: UUID) -> None:
     open_ones = and_(LaunchRun.state == RunState.OPEN, LaunchRun.back_at.is_(None))
     query = select(LaunchRun).where(LaunchRun.launcher_id == launcher_id, or_(LaunchRun.state.in_(OPENING), open_ones))
     runs = list(await session.scalars(query.order_by(LaunchRun.id).with_for_update()))
-    if await _time_is_up(session, launcher, runs) | await _settle(session, runs):
+    if await _time_is_up(session, launcher, runs) | await _settle(session, runs) | await _go_along(session, launcher):
         await changed(session, launcher)
 
 
@@ -478,7 +552,8 @@ async def look_after(session: AsyncSession, launcher_id: UUID) -> None:
 async def report(session: AsyncSession, launcher: Launcher, said: State) -> None:
     """Locked. All of it, as it is now."""
     launchers.check_protocol(said.protocol)
-    if await launchers.take(session, launcher, said) | await _heard(session, launcher, said.runs):
+    new = await launchers.take(session, launcher, said) | await _heard(session, launcher, said.runs)
+    if new | await _go_along(session, launcher):
         await changed(session, launcher)
 
 
@@ -510,18 +585,21 @@ async def _is_now(session: AsyncSession, launcher: Launcher, run: LaunchRun, sai
         case "open" if run.state in _MAY_BE_OPEN:
             if run.state != RunState.OPEN:
                 # Also after an end: its terminal was slow, or the agent goes on there in a new conversation.
-                run.state, run.opened_at, run.ended_at, run.error = RunState.OPEN, run.opened_at or clock.now(), None, None
-                _log(session, oplog.SYSTEM, Action.LAUNCH_OPENED, launcher, run, await _name(session, run))
+                run.state, run.error = RunState.OPEN, None
+                if run.opened_at is None:
+                    run.opened_at = clock.now()
+                    _log(session, oplog.SYSTEM, Action.LAUNCH_OPENED, launcher, run, await _name(session, run))
                 if run.agent_id and (await session.get_one(Agent, run.agent_id)).removed_at:
                     close(run)
             run.waits_for = said.waits_for
         case "closed" if going or run.state == RunState.CLOSING:
+            if not _ended_before(run):
+                _log(session, oplog.SYSTEM, Action.LAUNCH_CLOSED, launcher, run, await _name(session, run))
             finish(run, RunState.CLOSED)
-            _log(session, oplog.SYSTEM, Action.LAUNCH_CLOSED, launcher, run, await _name(session, run))
         case "failed" if run.state == RunState.CLOSING:
             finish(run, RunState.CLOSED)
         case "failed" if going and not (lost and run.error == said.error):
-            _fail(session, launcher, run, said.error or "FAILED", await _name(session, run))
+            _fail(session, launcher, run, said.error or "FAILED", await _name(session, run), first=not _ended_before(run))
         case "unknown" if run.state == RunState.SENT:
             run.state = RunState.UNSURE
 
@@ -529,9 +607,15 @@ async def _is_now(session: AsyncSession, launcher: Launcher, run: LaunchRun, sai
 # --- parts ---
 
 
-def _fail(session: AsyncSession, launcher: Launcher, run: LaunchRun, why: str, name: str) -> None:
+def _ended_before(run: LaunchRun) -> bool:
+    """Once it was open. A launcher may tell of its end again and again; the log has the first."""
+    return run.opened_at is not None and run.ended_at is not None and run.ended_at >= run.opened_at
+
+
+def _fail(session: AsyncSession, launcher: Launcher, run: LaunchRun, why: str, name: str, *, first: bool = True) -> None:
     finish(run, RunState.FAILED, why)
-    _log(session, oplog.SYSTEM, Action.LAUNCH_FAILED, launcher, run, name, error=why)
+    if first:
+        _log(session, oplog.SYSTEM, Action.LAUNCH_FAILED, launcher, run, name, error=why)
 
 
 async def _name(session: AsyncSession, run: LaunchRun) -> str:

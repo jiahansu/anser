@@ -34,6 +34,7 @@
     "answer": {
       "phone": "On your phone: open its conversation in the Claude app (Remote Control must be on).",
       "here": "On that computer: type this line in a terminal.",
+      "own": "On that computer: answer in the window where you opened it.",
       "copy": "this command"
     },
     "error": {
@@ -61,11 +62,13 @@
       "coming": "Opening new ones",
       "start": "Start",
       "startAria": "Start {name}",
+      "now": "{name}: {state}",
       "stop": "Close its window",
       "stopAria": "Close its window: {name}",
       "nameLabel": "Name of the computer",
       "gone": "This computer was not found.",
       "unknown": "{names} cannot be started from here yet. When you next open them, paste this:",
+      "unknownSay": "Call Anser’s whoami with your session_id.",
       "unknownCopy": "this line"
     },
     "rules": {
@@ -151,7 +154,7 @@
       "runWindows": "Paste this line in PowerShell on that computer.",
       "copyLine": "the install command",
       "give": "Paste this text to an agent on that computer.",
-      "words": "Please install the Anser launcher on this computer. Run this line; if it is blocked, tell me and do not work around it:\n\n{line}\n\nAt the end it prints a command for me to run: give me that line unchanged and do not run it yourself.",
+      "words": "Please install the Anser launcher on this computer. Run this line; if it is blocked, do not work around it, but give me the line unchanged and I run it myself:\n\n{line}\n\nAt the end it prints a command for me to run: give me that line unchanged and do not run it yourself.",
       "copyWords": "the text",
       "giveNext": "When it is installed, the agent gives you a command to run in a terminal.",
       "code": "When it asks for the connect code, paste this one.",

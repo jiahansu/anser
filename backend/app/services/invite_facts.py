@@ -54,6 +54,7 @@ class Closed(NamedTuple):
     run: LaunchRun
     agent: Agent
     name: str
+    member: bool  # of that group, now
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,10 +68,12 @@ class InviteView:
     closed: list[Closed]
     computer: str | None  # where a launcher opens some of them
 
-    def called(self, *, missing: bool = False) -> list[str]:
-        """Those asked for. `missing`: only who has not come."""
+    def called(self, *, missing: bool = False, to_group: bool = False) -> list[str]:
+        """Those asked for. `missing`: only who has not come. `to_group`: everybody in the group reads it, so without a closed one
+        that is not in it."""
         new = [one.invite.name for one in self.invited if not (missing and one.agent_id)]
-        return new + [one.name for one in self.closed if not (missing and one.run.told_at)]
+        closed = [one for one in self.closed if one.member or not to_group]
+        return new + [one.name for one in closed if not (missing and one.run.told_at)]
 
 
 def requests() -> Select[*Found]:
@@ -140,7 +143,7 @@ async def views(session: AsyncSession, rows: Sequence[Row[*Found] | Found]) -> l
         for run, computer, closed_one, name in await session.execute(_runs(list(invited))):
             computers[run.request_id] = computer
             if run.kind == RunKind.RESUME:
-                closed[run.request_id].append(Closed(run, closed_one, name or closed_one.name))
+                closed[run.request_id].append(Closed(run, closed_one, name or closed_one.name, name is not None))
             else:
                 runs[run.invite_id] = run
         for invite, public_id, name in await session.execute(query):

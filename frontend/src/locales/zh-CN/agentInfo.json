@@ -52,7 +52,7 @@
       "title": "连接信息",
       "session": "Session ID",
       "copySession": " Session ID",
-      "sessionTyped": "由 agent 自己填写，平台没有核实。清除对话（/clear）后，可能还是上一个对话的。",
+      "sessionTyped": "由 agent 自己填写，平台没有核实。",
       "sessionOpen": "要在别处继续这个对话，请先关闭它的终端。",
       "source": "来源 IP（最近一次调用）",
       "copySource": " IP",

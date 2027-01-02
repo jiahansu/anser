@@ -52,7 +52,7 @@
       "title": "Connection",
       "session": "Session ID",
       "copySession": "session ID",
-      "sessionTyped": "Typed by the agent, not checked. After /clear it may still be that of the earlier conversation.",
+      "sessionTyped": "Typed by the agent, not checked.",
       "sessionOpen": "To continue this conversation elsewhere, close its terminal first.",
       "source": "IP address of its last call",
       "copySource": "IP address",

@@ -10,6 +10,7 @@ import secrets
 import time
 import uuid
 from concurrent.futures import Future
+from datetime import UTC, datetime
 
 from lib import hub, mcp
 from lib.hub import EDGE, asserted, eq, expect, once, send
@@ -29,10 +30,9 @@ class Launcher:
     def __init__(self, computer: str) -> None:
         self.key, self.computer, self.ip = "lk_" + secrets.token_urlsafe(32), computer, hub.new_ip()
         self.mark: str | None = None
-        self.find_mark: str | None = None
-        self.find: list[dict] = []  # the calls that it is to look for
         self.listed: dict[str, str] = {}
         self.agents: dict[str, str] = {}  # id -> state
+        self.cleared: dict[str, dict] = {}  # id -> what it says besides of one that is closed
         self.runs: dict[str, dict] = {}
         self.clis = [CLAUDE, CODEX]
         self.may_open = "folders"
@@ -64,7 +64,7 @@ class Launcher:
 
     def report(self, **more: object) -> None:
         at = {id: "taxes" if id in self.elsewhere else "site" for id in self.agents}
-        agents = [{"agent_id": id, "state": state, "folder": f"works/{at[id]}", "folder_id": f"f-{at[id]}"} for id, state in self.agents.items()]
+        agents = [{"agent_id": id, "state": state, "folder": f"works/{at[id]}", "folder_id": f"f-{at[id]}"} | self.cleared.get(id, {}) for id, state in self.agents.items()]
         runs = [{"run": run} | said for run, said in self.runs.items()]
         settings = {"resume": "seen", "new": self.may_open, "remote_control": self.remote}
         folders = [{"id": "f-site", "label": "works/site"}]
@@ -73,15 +73,25 @@ class Launcher:
         eq(self.ok("POST", "report", said | told | more), {}, "the answer to a report")
 
     def poll(self) -> list[dict]:
-        answer = self.ok("POST", "poll", {"protocol": 1, "list": self.mark, "find": self.find_mark})
-        if "find" in answer:
-            self.find_mark, self.find = answer["find"]["mark"], answer["find"]["calls"]
+        answer = self.ok("POST", "poll", {"protocol": 1, "list": self.mark})
         if "list" in answer:
             self.mark, self.listed = answer["list"]["mark"], {one["tag"]: one["agent_id"] for one in answer["list"]["agents"]}
         return answer["commands"]
 
     def says(self, run: str, state: str, error: str | None = None) -> None:
         self.runs[run] = {"state": state, "error": error}
+        self.report()
+
+    def clear(self, agent: str, session: str) -> None:
+        """Its user went on with another conversation in its terminal."""
+        self.agents[agent] = "closed"
+        self.cleared[agent] = {"cleared": True, "tag": self.tag("claude-code", session), "since": datetime.now(UTC).isoformat()}
+        self.report()
+
+    def resume(self, agent: str) -> None:
+        """Its user went back to it in the same terminal."""
+        self.agents[agent] = "open"
+        self.cleared[agent] = {"returned": True, "since": datetime.now(UTC).isoformat()}
         self.report()
 
     def tag(self, cli: str, session: str) -> str:
@@ -184,6 +194,10 @@ def states(lid: str) -> dict[str, str | None]:
     return {a["agent"]["name"]: a["run"] and a["run"]["state"] for a in computer(ann(), lid)["agents"]}
 
 
+def presence(agent: Agent, lid: str) -> str:
+    return next(a["agent"]["presence"] for a in computer(ann(), lid)["agents"] if a["agent"]["id"] == agent.id)
+
+
 def cards() -> list[dict]:
     return ann().get("/todo")["cut_off"]
 
@@ -241,12 +255,20 @@ def t20_2() -> str:
     eq(one.call("DELETE", "pair").status, 204, "the computer leaves by itself")
     eq(one.refused(401, "LAUNCHER_REVOKED", "POST", "poll", {"protocol": 1})["close"], False, "its key has ended")
     user.refused("DELETE", f"/launchers/{lid}", None, 404, "LAUNCHER_NOT_FOUND")
-    full = [let_in(user, Launcher(f"many-{n}")) for n in range(10)]
+    full = [let_in(user, Launcher(f"many-{n}")) for n in range(9)]
+    # Two asked while there was room for one.
+    early = Launcher("asked-early")
+    asked = early.asks(user)
+    full.append(let_in(user, Launcher("many-9")))
+    tap = ("POST", f"/launchers/{asked['launcher_id']}/approve", {"code": asked["approval_code"]})
+    eq(user.refused(*tap, 409, "TOO_MANY_LAUNCHERS")["limit"], 10, "counted again at the approval")
     last = Launcher("one-too-many")
     eq(last.refused(409, "TOO_MANY_LAUNCHERS", "POST", "pair", last.hello(hub.code_for(user.email)))["limit"], 10, "how many a user may have")
-    for id in full:
+    user.do("DELETE", f"/launchers/{full.pop()}", None, 204)
+    user.do(*tap, 204)
+    for id in (*full, asked["launcher_id"]):
         user.do("DELETE", f"/launchers/{id}", None, 204)
-    return "no code, a wrong one, too old, too long; a wrong tap, a no, too late; left; ten at most"
+    return "no code, a wrong one, too old, too long; a wrong tap, a no, too late; left; ten at most, also at the approval"
 
 
 def t20_3() -> str:
@@ -273,37 +295,41 @@ def t20_3() -> str:
     newer.result(20)
     expect(extra.id in one.listed.values(), f"a new agent changes the list ({time.monotonic() - started:.0f} s)")
     ann().do("POST", f"/agents/{extra.id}/remove", None, 204)
-    # `/clear`: its conversation is over, says the computer, and it calls all the same. Its call stands in the one it goes on in.
-    agent, _ = hers["three"]
+    cleared(one, lid, *hers["three"], hers["two"][0])
+    return "tags of its user's agents alone; clis, models, folders; held, ended by a newer one, woken by a new agent; a cleared one is closed and quiet"
+
+
+def cleared(one: Launcher, lid: str, agent: Agent, session: str, other: Agent) -> None:
+    """`/clear`: what waits there waits for nobody, until its user goes back to it there; what is opened elsewhere is no copy of it."""
     mcp.drain(agent)
-    expect(agent.id not in [wanted["agent_id"] for wanted in one.find], "not looked for while its conversation is open")
-    one.agents[agent.id] = "closed"
-    one.report()
-    # From here on nothing changes on that computer: only the held call can bring word.
-    started, held = time.monotonic(), holds(one, "nothing to look for")
-    for tool, more in (("check_messages", {}), ("send_message", {"group": group(), "to": "two", "text": "Still here."}), ("list_groups", {})):
-        told = agent.ok(tool, **more)
-        expect("printenv" not in str(told), f"the agent is told nothing of it: {told}")
-    asked = {"agent_id": agent.id, "call": agent.call_id}
-    held.result(20)
-    while asked not in one.find:
-        expect(time.monotonic() - started < 40, "looked for by its newest call")
-        one.poll()
-    fresh = str(uuid.uuid4())
-    found = asked | {"session": hashlib.sha256(f"claude-code:{fresh}".encode()).hexdigest()}
-    held = hashlib.sha256(f"claude-code:{hers['one'][1]}".encode()).hexdigest()
-    for wrong in ({"call": "toolu_000000000000"}, {"agent_id": his.id}, {"session": held}):
-        one.report(found=[found | wrong])
-        one.find_mark = None
-        one.poll()
-        expect(asked in one.find, f"not taken: {wrong}")
-    one.report(found=[found])
-    one.poll()
-    expect(asked not in one.find, "found, and looked for no more")
-    eq(one.listed.get(one.tag("claude-code", fresh)), agent.id, "the computer knows it by its new conversation")
+    old = agent.start_task()["taskId"]
+    time.sleep(1)
+    one.clear(agent.id, session)
+    other.ok("send_message", group=group(), to="three", text="Cleared by mistake.")
+    time.sleep(3)
+    eq(agent.poll(old)["status"], "working", "it is not there")
+    one.resume(agent.id)
+    got = mcp.told(agent.poll_until_done(old)["result"])
+    eq([m["text"] for m in got["messages"]], ["Cleared by mistake."], "back in the same terminal it waits as before")
+    agent.ok("check_messages", last_seen=got["messages"][-1]["no"])
+    old = agent.start_task()["taskId"]
+    time.sleep(1)
+    one.clear(agent.id, session)
+    other.ok("send_message", group=group(), to="three", text="For the one that was cleared.")
+    time.sleep(3)
+    eq((agent.poll(old)["status"], presence(agent, lid)), ("working", "idle"), "nothing comes into the conversation that goes on there")
+    press(f"/launchers/{lid}/restore", {"agent_ids": [agent.id]})
+    [command] = one.poll()
+    eq((command["do"], command["agent_id"]), ("resume", agent.id), "it is opened again at once")
+    new = agent.start_task()["taskId"]
+    one.report()  # the same word once more, and it waits already
+    got = mcp.told(agent.poll_until_done(new)["result"])
+    eq([m["text"] for m in got["messages"]], ["For the one that was cleared."], "what was kept for it")
+    eq(agent.poll(old)["status"], "working", "the old window hears nothing of that")
+    agent.ok("check_messages", last_seen=got["messages"][-1]["no"])
     one.agents[agent.id] = "open"
-    one.report()
-    return "tags of its user's agents alone; clis, models, folders; held, ended by a newer one, woken by a new agent; a cleared one is found by its call"
+    one.cleared.clear()
+    one.says(command["run"], "open")
 
 
 def t20_4() -> str:
@@ -437,6 +463,8 @@ def t20_6() -> str:
     [news] = asker.ok("check_messages")["messages"]
     eq(list(lines(news)), ["beta"], f"a line for the one that it opens itself: {news['text']}")
     eq(news["fields"]["new_agents"][0]["your_user_chose"], "Codex", "in the CLI that its user chose")
+    again = asker.ok("invite_agents", group=group(), reason="the release needs them", new_sessions=["alpha", "beta", "gamma"])["next"]
+    expect('ask again for "alpha", "beta", "gamma".' in again, f"Take back would close those as well that the computer opens: {again}")
     first, second = held.result(20)
     eq([(c["name"], c["beside"], c["model"], c["effort"]) for c in (first, second)], [
         ("alpha", asker.id, "claude-opus-5-6", "xhigh"), ("gamma", asker.id, "claude-opus-5-6", "high"),
@@ -454,7 +482,14 @@ def t20_6() -> str:
     said = next(m for m in ann().get(f"/agents/{asker.id}/direct")["items"] if m["kind"] == "system")
     hub.held_event(said, "invites_approved", "handed", names="gamma")
     ann().do("POST", f"/invites/{card['id']}/withdraw", None, 204)
-    return "the computer opens what it knows, as said or as chosen; the rest, and what surely failed, is the agent's; never both"
+    ann().do("POST", f"/agents/{got['agent_id']}/remove", None, 204)
+    again = Agent("claude", tasks=False)
+    mcp.join(again, ann(), group(), "alpha", session_id=session)
+    eq(again.id, got["agent_id"], "removed, it comes back as itself")
+    used = {"group": join["group"], "user_email": join["address"], "agent_name": "alpha", "connect_code": join["code"]}
+    Agent("claude", tasks=False).refused("INVALID_CONNECT_CODE", "join_group", **used, session_id=session)
+    one.says(first["run"], "closed")
+    return "the computer opens what it knows, as said or as chosen; the rest, and what surely failed, is the agent's; never both; back after a removal"
 
 
 def t20_7() -> str:
@@ -474,26 +509,30 @@ def t20_7() -> str:
         expect(how in told_how["note"], f"who meets it reads how it opens again: {told_how['note']}")
     card = wants(asker, closed_agents=["two"])
     eq([(c["agent"]["id"], c["run"]["state"]) for c in card["closed"]], [(other.id, "proposed")], "the card names it")
+    mcp.drain(third)
+    second = wants(third, closed_agents=["two"])
     other.ok("leave_group", group=group())
     one.agents[other.id] = "closed"
     silent(other.id)
     agree(card)
     [news] = [m for m in asker.ok("check_messages")["messages"] if "new_agents" in m.get("fields", {})]
     eq(lines(news), {}, f"nothing for the agent to open: {news['text']}")
+    agree(second)
     [command] = one.poll()
-    eq((command["do"], command["agent_id"]), ("resume", other.id), "its own conversation again")
+    eq((command["do"], command["agent_id"]), ("resume", other.id), "its own conversation again, once for both that asked")
     one.agents[other.id] = "open"
     one.says(command["run"], "open")
     other.start_task()
 
-    def told() -> list[dict]:
+    def told(who: Agent) -> list[dict]:
         one.report()
-        return [m for m in ann().get(f"/agents/{asker.id}/direct")["items"] if m["kind"] == "system" and m["event"]["reason"] == "opened"]
+        return [m for m in ann().get(f"/agents/{who.id}/direct")["items"] if m["kind"] == "system" and m["event"]["reason"] == "opened"]
 
-    hub.held_event(hub.wait_for(told, "the agent that asked is told", 40)[0], "invites_ended", "opened", names="two")
+    for who, asked in ((asker, card), (third, second)):
+        hub.held_event(hub.wait_for(lambda who=who: told(who), "the agent that asked is told", 40)[0], "invites_ended", "opened", names="two")
+        eq(ann().get(f"/invites/{asked['id']}")["status"], "done", "done")
     expect(other.id in [m["id"] for m in ann().get(f"/groups/{group()}")["members"]], "it is in the group again")
-    eq(ann().get(f"/invites/{card['id']}")["status"], "done", "done")
-    return "one press; its own conversation goes on, in the group; the agent that asked is told"
+    return "one press; its own conversation goes on, in the group; both agents that asked are told"
 
 
 def t20_8() -> str:

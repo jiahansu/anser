@@ -101,7 +101,7 @@ const NEW = { no: 'computer.rules.newWhat.no', 'same-folder': 'computer.rules.ne
           <ul v-else class="rows">
             <li v-for="entry in agents" :key="entry.agent.id" :class="{ 'has-acts': startable(computer, entry) }">
               <LaunchedRow :entry="entry"><MoreMenu v-if="closable(computer, entry)" :label="t('common.action.more', { name: entry.agent.name })" :items="menu(computer, entry)" /></LaunchedRow>
-              <button v-if="startable(computer, entry)" type="button" class="btn" :disabled="busy.has(entry.agent.id)" :aria-label="t('computer.page.startAria', { name: entry.agent.name })" @click="start(computer, entry)">
+              <button v-if="startable(computer, entry)" type="button" class="btn" :disabled="busy.has(entry.agent.id)" :aria-label="t('computer.page.startAria', { name: entry.agent.name })" @click="start(computer, entry, $event)">
                 {{ t('computer.page.start') }}
               </button>
               <p v-if="failed.get(entry.agent.id)" class="error small full" role="alert">{{ failed.get(entry.agent.id) }}</p>
@@ -110,8 +110,8 @@ const NEW = { no: 'computer.rules.newWhat.no', 'same-folder': 'computer.rules.ne
           <div v-if="unknown" class="part">
             <p class="small wrap">{{ t('computer.page.unknown', { names: unknown }) }}</p>
             <div class="beside told">
-              <p class="code grow">{{ t('help.speak.check.say') }}</p>
-              <CopyButton small :text="t('help.speak.check.say')" :what="t('computer.page.unknownCopy')" />
+              <p class="code grow">{{ t('computer.page.unknownSay') }}</p>
+              <CopyButton small :text="t('computer.page.unknownSay')" :what="t('computer.page.unknownCopy')" />
             </div>
           </div>
         </section>

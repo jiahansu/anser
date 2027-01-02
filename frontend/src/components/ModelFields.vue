@@ -9,7 +9,11 @@ const effort = defineModel<string>('effort', { required: true })
 const props = defineProps<{ cli?: LauncherCli }>()
 const models = computed(() => ({ newer: props.cli?.models.filter(({ older }) => !older) ?? [], older: props.cli?.models.filter(({ older }) => older) ?? [] }))
 const efforts = computed(() => (model.value ? props.cli?.models.find(({ id }) => id === model.value)?.efforts : props.cli?.default_efforts) ?? [])
-watch(efforts, (now) => now.includes(effort.value) || (effort.value = ''))
+watch(
+  () => props.cli,
+  (now) => now && !now.models.some(({ id }) => id === model.value) && (model.value = ''),
+)
+watch(efforts, (now) => !props.cli || now.includes(effort.value) || (effort.value = ''))
 </script>
 
 <template>

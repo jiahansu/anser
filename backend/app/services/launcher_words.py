@@ -3,12 +3,12 @@ label is a line that people can read. Nothing here is believed for more than wha
 
 import re
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
-from app import clock
+from app import ids
 from app.errors import DomainError
 from app.services import checks
 
@@ -22,11 +22,10 @@ ERRORS = (
 # Why no new one can be opened with a CLI that is there.
 NEW_WHY = ("skips_permissions", "not_supported", "no_hub", "off")
 MAX_AGENTS = 500
-# Calls that a launcher looks for at one time.
-FIND_AT_ONCE = 20
 _MAX_LABEL = 100
 _ID = re.compile(r"[0-9A-Za-z._-]{1,60}")
 _WORD = re.compile(r"[a-z0-9._\[\]-]{1,60}")
+_TAG = re.compile(r"[0-9a-f]{64}")
 _VERSION = re.compile(r"[0-9A-Za-z][0-9A-Za-z._+ -]{0,39}")
 
 
@@ -55,12 +54,12 @@ def _version(value: Any) -> str | None:
 
 
 def _instant(value: Any) -> datetime | None:
-    """By the clock of that computer, which may be wrong."""
+    """By the clock of that computer, which may be wrong: kept as told, for it is compared with what is told next."""
     try:
         told = datetime.fromisoformat(value) if isinstance(value, str) else None
-    except ValueError:
+        return told.astimezone(UTC) if told and told.tzinfo else None
+    except (ValueError, OverflowError):
         return None
-    return min(told, clock.now()) if told and told.tzinfo else None
 
 
 def _first(limit: int) -> BeforeValidator:
@@ -74,6 +73,15 @@ def _words(limit: int) -> AfterValidator:
     return AfterValidator(kept)
 
 
+def _about(field: str, ref: re.Pattern[str], limit: int) -> BeforeValidator:
+    """Entries that say of what they speak. An odd one is left out: the rest of the report counts."""
+
+    def known(one: Any) -> bool:
+        return isinstance(one, dict) and isinstance(one.get(field), str) and ref.fullmatch(one[field]) is not None
+
+    return BeforeValidator(lambda value: [one for one in value if known(one)][:limit] if isinstance(value, list) else value)
+
+
 def _only[T](keep: Callable[[T], bool]) -> AfterValidator:
     return AfterValidator(lambda given: [one for one in given if keep(one)])
 
@@ -82,7 +90,6 @@ Label = Annotated[str | None, BeforeValidator(_line)]
 Version = Annotated[str | None, BeforeValidator(_version)]
 Instant = Annotated[datetime | None, BeforeValidator(_instant)]
 WaitsFor = Annotated[str | None, _one_of("other", "trust", "permission", "question", "resume", "sign_in", "other")]
-Ref = Annotated[str, Field(max_length=40)]
 
 
 class _Said(BaseModel):
@@ -203,29 +210,28 @@ class Told(_Said):
 
 
 class AgentSaid(_Said):
-    agent_id: Ref
+    agent_id: str
     state: Annotated[Literal["open", "cut", "crashed", "closed", "seen"], _one_of("seen", "open", "cut", "crashed", "closed")]
     since: Instant = None
     folder: Label = None
     folder_id: Annotated[str | None, BeforeValidator(_id)] = None
     waits_for: WaitsFor = None
+    # It saw another conversation go on in the same process; `tag`: of the one that ended by it. With `closed` alone.
+    cleared: Annotated[bool, BeforeValidator(lambda value: value is True)] = False
+    # It saw it open again in that very process. With `open` alone.
+    returned: Annotated[bool, BeforeValidator(lambda value: value is True)] = False
+    tag: Annotated[
+        str | None, BeforeValidator(lambda value: value if isinstance(value, str) and _TAG.fullmatch(value) else None)
+    ] = None
 
 
 class RunSaid(_Said):
-    run: Ref
+    run: str
     state: Annotated[
         Literal["starting", "open", "closed", "failed", "unknown"], _one_of("unknown", "starting", "open", "closed", "failed")
     ]
     error: Annotated[str | None, _one_of("FAILED", *ERRORS)] = None
     waits_for: WaitsFor = None
-
-
-class Found(_Said):
-    """The conversation in which an agent's call stands: SHA-256 of `claude-code:<session id>`, as the hub keeps it."""
-
-    agent_id: Ref
-    call: Annotated[str, Field(max_length=100)]
-    session: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 
 class State(Told):
@@ -235,12 +241,10 @@ class State(Told):
     version: Version = None
     computer: str = Field("", max_length=2000)
     system: System = System()
-    agents: Annotated[list[AgentSaid], _first(MAX_AGENTS)] = []
-    runs: Annotated[list[RunSaid], _first(MAX_AGENTS)] = []
-    found: Annotated[list[Found], _first(FIND_AT_ONCE)] = []
+    agents: Annotated[list[AgentSaid], _about("agent_id", ids.AGENT_ID, MAX_AGENTS)] = []
+    runs: Annotated[list[RunSaid], _about("run", ids.RUN_ID, MAX_AGENTS)] = []
 
 
 class Poll(_Said):
     protocol: int
     list: Annotated[str | None, Field(max_length=100)] = None
-    find: Annotated[str | None, Field(max_length=100)] = None

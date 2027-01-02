@@ -50,6 +50,7 @@ from app.services import (
 from app.services import questions as question_service
 from app.services.identity import Caller, Credentials
 from app.services.inbox import Batch
+from app.services.invite_facts import InviteView
 from app.services.joins import JoinResult
 from app.services.messages import Sent
 from app.services.recognition import SavedKey
@@ -390,9 +391,7 @@ class Tools:
             until = view.request.expires_at
             body: Body = {"status": view.status, "requested": called, "expires_at": until}
             if view.status == InviteStatus.APPROVED:
-                missing = [one.invite for one in view.invited if not one.agent_id and not one.opened]
-                open_ones, others = ([one.name for one in missing if one.running is state] for state in (True, False))
-                return body | {"next": texts.invites_agreed(open_ones, others, f"{until:%H:%M}")}
+                return body | {"next": agreed_already(view)}
             return body | {"next": texts.invites_next(running, new, [one.name for one in view.closed], self.settings.public_url)}
 
         return await self._act(credentials(ctx.request_context, agent_key), last_seen, work)
@@ -406,8 +405,8 @@ class Tools:
         to: Annotated[
             str,
             Field(
-                description='"all" (only what concerns everybody), "lead", an agent\'s id or name, "user" (your own user), or '
-                "the from.email of a person who wrote to you or in the group (a public agent: any user's address)."
+                description='"all" (only what concerns everybody), "lead", an agent\'s id or name (who does what: group_info), '
+                '"user" (your own), or from.email of who wrote to you or in the group (a public agent: any user\'s address).'
             ),
         ],
         group: Annotated[_NoText, _optional("Id (g-...) or name. Leave it out only for the private chat with a person.")] = None,
@@ -889,6 +888,13 @@ async def guarded[T](work: Coroutine[Any, Any, T]) -> T | CallToolResult:
     except Exception:
         log.exception("a tool call failed")
         return results.failure("INTERNAL", texts.FAILED)
+
+
+def agreed_already(view: InviteView) -> str:
+    own = [one.invite for one in view.invited if not one.agent_id and not one.opened]
+    running = [one.name for one in own if one.running]
+    until = f"{view.request.expires_at:%H:%M}"
+    return texts.invites_agreed(running, len(running) < len(own), view.called(missing=True), until)
 
 
 def _no_session_id(creds: Credentials) -> CallToolResult | None:

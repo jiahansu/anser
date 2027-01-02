@@ -77,9 +77,25 @@ export const screens: Screen[] = [
     await computers(mock)
     await mock.do('launcher', 'set', 'MacBook-Pro', { remote_control: false })
   }, after: launch },
+  { name: 'dialog-launch-away', path: `/g/${API}/info`, before: (mock) => computers(mock), after: async (page, mock) => {
+    await launch(page)
+    await mock.do('launcher', 'turn', 'MacBook-Pro', { online: false })
+    await expect(dialog(page).getByRole('status')).toContainText('MacBook-Pro')
+    await dialog(page).getByRole('status').scrollIntoViewIfNeeded()
+  } },
   { name: 'dialog-launch-no-folder', path: '/agents', before: async (mock) => {
     await mock.do('launcher', 'add', (await mock.user(LIN)).id, 'MacBook-Pro', [])
   }, after: launch },
   { name: 'agent-info-computer', path: info('網站') },
+  { name: 'dialog-remove-agent-computer', path: info('網站'), after: async (page) => {
+    await page.getByRole('button', { name: tr('agentInfo.remove.action') }).click()
+    await opened(page, tr('removeAgent.title', { name: '網站' }))
+    await expect(dialog(page)).toContainText(tr('removeAgent.closes', { computer: 'MacBook-Pro' }))
+  } },
+  { name: 'agent-info-computer-own', path: async (mock) => {
+    await computers(mock)
+    await mock.do('launcher', 'byHand', 'MacBook-Pro', '網站', 'permission')
+    return `/agents/${(await mock.agent('網站')).id}/info`
+  }, after: (page) => page.getByRole('button', { name: tr('computer.waits.permission') }).click() },
   { name: 'agent-info-computer-closed', path: info('簡報') },
 ]

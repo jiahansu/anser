@@ -70,6 +70,8 @@ export function describeOp(op: OpOut, faces?: Face[]): string {
   const text = (key: string) => (typeof op.detail[key] === 'string' ? (op.detail[key] as string) : '')
   const who = op.actor.type === 'system' ? t('common.label.system') : op.actor.name
   const agent = op.agent?.name || text('name') || t('ops.unnamed.agent')
+  /** Those of a request. None: each of them is out of the group by now. */
+  const names = text('names') || t('ops.unnamed.agent')
   /** The name of a group or a file stands in quotes in every sentence: what somebody chose cannot pass for the hub's own words. */
   const group = op.group?.name || text('group_name') || text('name') || t('ops.unnamed.group')
   const person = op.user && faced(op.user.name, op.user.id === op.actor.id ? null : op.user, faces)
@@ -91,15 +93,15 @@ export function describeOp(op: OpOut, faces?: Face[]): string {
       if (text('reason') === 'out') return t('ops.text.join_rejected.out', { agent, group })
       return request(text('reason') === 'wrong_code' ? 'join_wrong_code' : 'join_rejected')
     case 'invites_requested':
-      return t('ops.text.invites_requested', { agent, group, names: text('names') })
+      return t('ops.text.invites_requested', { agent, group, names })
     case 'invites_approved':
-      return t('ops.text.invites_approved', { who, agent, group, names: text('names') })
+      return t('ops.text.invites_approved', { who, agent, group, names })
     case 'invites_rejected':
-      return t('ops.text.invites_rejected', { who, agent, group, names: text('names') })
+      return t('ops.text.invites_rejected', { who, agent, group, names })
     case 'invites_expired':
-      return t('ops.text.invites_expired', { agent, group, names: text('names') })
+      return t('ops.text.invites_expired', { agent, group, names })
     case 'invites_withdrawn':
-      return op.actor.type === 'system' ? t('ops.text.invites_withdrawn.other', { agent, group, names: text('names') }) : t('ops.text.invites_withdrawn.user', { who, group, names: text('names') })
+      return op.actor.type === 'system' ? t('ops.text.invites_withdrawn.other', { agent, group, names }) : t('ops.text.invites_withdrawn.user', { who, group, names })
     case 'member_invited':
       return t('ops.text.member_invited', { who, agent, group })
     // Who shared the file stands in `agent` or, for a person, in `user`; whoever did something with it is the actor.

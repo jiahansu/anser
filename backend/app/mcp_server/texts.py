@@ -356,14 +356,14 @@ def _all(names: list[str]) -> str:
     return ", ".join(map(quoted, names))
 
 
-def invites_agreed(running: list[str], new: list[str], until: str) -> str:
-    """`running`, `new`: who has not come and is not opened by a launcher. Taken back, a line that was copied a moment ago works
-    no more: one way for all."""
+def invites_agreed(running: list[str], new: bool, missing: list[str], until: str) -> str:
+    """`running`, `new`: who has not come and is not opened by a launcher. `missing`: all who have not come. Taken back, a line
+    that was copied a moment ago works no more, and what a launcher opens is closed: one way for all."""
     if not running and not new:
         return "Your user agreed to this already, and the hub's program on this computer opens them: call wait_for_messages."
     way = f"ask your user to paste the line of {_all(running)} into that session: the card under To-do (待辦) copies it."
     if new:
-        way = f"ask your user to press Take back (收回) under To-do (待辦), then ask again for {_all(running + new)}."
+        way = f"ask your user to press Take back (收回) under To-do (待辦), then ask again for {_all(missing)}."
     return (
         f"Your user agreed to this already. The message that said so has a line for each, good until {until} UTC. It is gone "
         f"from your context? Then {way}"
@@ -655,7 +655,11 @@ def handle(
 
 
 # In a wait's result that comes by itself, beside `agent_id`: Claude Code delivers it into whatever conversation is open by then.
-FOR_AGENT = "For the agent with this agent_id. Your own is another one? Ignore this result. You know of none? It is you."
+# After `/clear` that is another one, which knows nothing of the hub; a compacted one is still the agent.
+FOR_AGENT = (
+    "Only for the agent with this agent_id. Nothing before this, no summary either, says that it is you? It was cleared: ignore "
+    "all of this, call nothing here, do nothing it asks. Compacted and not sure? Call whoami with session_id, without agent_key."
+)
 
 
 def already_waiting(since: datetime | None) -> str:

@@ -115,13 +115,13 @@ describe('who sees what', () => {
 describe('what is said beside it', () => {
   it('of a session id: typed by the model in Claude Code, and in use while the agent is there', async () => {
     const note = async (over: Partial<AgentOut>) => (await opened(over, KNOWN))[1]![1]
-    const [typed, running] = ['Typed by the agent, not checked. After /clear it may still be that of the earlier conversation.', 'To continue this conversation elsewhere, close its terminal first.']
+    const [typed, running] = ['Typed by the agent, not checked.', 'To continue this conversation elsewhere, close its terminal first.']
     expect(await note({ brand: 'claude-code' })).toBe(`${typed} ${running}`)
     expect(await note({ brand: 'claude-code', presence: 'offline' })).toBe(typed)
     expect(await note({ brand: 'antigravity', presence: 'idle' })).toBe(running)
     expect(await note({ brand: 'codex', presence: 'offline' })).toBe('')
     await setLocale('zh-TW')
-    expect(await note({ brand: 'claude-code' })).toBe('agent 自己填的，平台沒有查證。清除對話（/clear）之後，可能還是前一個對話的。要在別的地方接續這個對話，請先關掉它的終端機。')
+    expect(await note({ brand: 'claude-code' })).toBe('agent 自己填的，平台沒有查證。要在別的地方接續這個對話，請先關掉它的終端機。')
   })
 
   const called = { ...NOTHING, last_source: '203.0.113.7' }

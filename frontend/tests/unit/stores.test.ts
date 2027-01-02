@@ -7,6 +7,7 @@ import { useDirectory } from '../../src/stores/directory.ts'
 import { useDrafts } from '../../src/stores/drafts.ts'
 import { forgetGroup } from '../../src/stores/forget.ts'
 import { useLive } from '../../src/stores/live.ts'
+import { useLaunchers } from '../../src/stores/launchers.ts'
 import { browser, useSession } from '../../src/stores/session.ts'
 import { mergeMessages, useThreads } from '../../src/stores/threads.ts'
 import { agent, fakeFetch, file, group, message, own, person, Reply, sender, todo } from './samples.ts'
@@ -34,6 +35,35 @@ function server(all: MessageOut[], size = 3) {
     return { items: [...items].reverse(), next: items.length && from > 0 ? items[0]!.id : null, later: items.length && to < all.length ? items.at(-1)!.id : null }
   }
 }
+
+describe('computers', () => {
+  const at = (name: string) => ({ items: [{ id: 'l-1', name, online: true, agents: [] }] })
+  it('are read again after the connection broke, where they were read before', async () => {
+    let name = 'before'
+    const { calls } = fakeFetch({ 'GET /me': () => me, 'GET /chats': noChats, 'GET /todo': () => todo(), 'GET /agents': () => ({ items: [], next: null }), 'GET /launchers': () => at(name) })
+    await useSession().load()
+    useLive().handle({ type: 'face' })
+    await settle()
+    expect(calls).not.toContain('GET /launchers')
+    await useLaunchers().load()
+    name = 'after'
+    useLive().handle({ type: 'face' })
+    await settle()
+    expect(useLaunchers().all?.map((one) => one.name)).toEqual(['after'])
+  })
+
+  it('of one account are gone with it, also those that were still on their way', async () => {
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    fakeFetch({ 'GET /launchers': async () => (await held, at('of the first')) })
+    const launchers = useLaunchers()
+    const first = launchers.load()
+    launchers.reset()
+    answer()
+    await first
+    expect(launchers.all).toBeNull()
+  })
+})
 
 describe('threads', () => {
   it('merges by id, in time order, taking the newer copy', () => {

@@ -108,11 +108,12 @@ export default {
         await desk.up(by(last.agent_id), last.run);
         waits(by(last.agent_id));
         await expect(cut).toHaveCount(0, { timeout: 20_000 });
+        await expect(main(page).getByText(/上的 agent 都回來了。$/)).toBeVisible();
       },
     },
     {
       id: "23.3",
-      name: "The page of the computer: one is closed and started again; a cleared conversation stays the same agent; another name",
+      name: "The page of the computer: one is closed and started again; /clear closes one, and what was sent to it waits until it is started; another name",
       async fn(page) {
         const { id } = await mine();
         await signInAs(page, ana, `/computers/${id}`);
@@ -128,18 +129,26 @@ export default {
         waits(docs);
         await expect(row(page, docs)).toContainText("待命中", { timeout: 20_000 });
 
-        // `/clear`: another conversation goes on there with the same key.
-        const before = desk.tag(api);
-        await desk.down(api);
+        // `/clear`: its terminal stays open with another conversation, and its client still asks for what the agent waited for.
+        await desk.clear(api);
         await expect(row(page, api)).toContainText("已關閉");
-        api.session = crypto.randomUUID();
-        desk.has(api, "open");
-        await desk.report();
-        await api.take();
-        await desk.poll();
-        await desk.up(api, desk.opened.get(api));
-        assert(!desk.listed.has(before) && desk.listed.get(desk.tag(api)) === api.id, "known by its new conversation");
-        await expect(row(page, api)).not.toContainText("已關閉");
+        const text = `For the one before ${s.tag}.`;
+        await docs.send(text, api.name, group.id);
+        await row(page, api).getByRole("button", { name: `啟動 ${api.name}` }).press("Enter");
+        await expect(row(page, api)).toBeFocused();
+        await expect(page.locator(".sr-only[aria-live=polite]")).toContainText(`${api.name}：`);
+        const [back] = await desk.commands(1);
+        equal([back.do, back.agent_id], ["resume", api.id], "what it is told after /clear");
+        const returned = s.agent("claude");
+        Object.assign(returned, { key: api.key, id: api.id, name: api.name, session: api.session, seen: api.seen });
+        const got = await returned.wait();
+        assert(got.messages?.some((one) => one.text === text), `what was kept for it: ${JSON.stringify(got).slice(0, 300)}`);
+        assert(!api.inbox.some((one) => one.text === text), "nothing of it in the new conversation");
+        api.close();
+        api.seen = returned.seen;
+        await desk.up(api, back.run);
+        waits(api);
+        await expect(row(page, api)).toContainText("待命中", { timeout: 20_000 });
 
         await main(page).getByRole("button", { name: new RegExp(`^改名：`) }).click();
         await main(page).getByLabel("電腦名稱").fill(s.label("Desk"));

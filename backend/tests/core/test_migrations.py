@@ -48,7 +48,7 @@ INSTALLED: dict[str, str] = {
     "0017_messages_looked_at.py": "c0d6b329f95ac163f42f78ce785fd18664fc65835c1b233cee0cb2899cbef867",
     "0018_agent_looks.py": "a5beaf16dc1da7b978ed73d4be5c99e86ea790b555fef953061dd68c24f69cbd",
     "0019_sessions_that_run.py": "2fbb76a76f6bac7ff3eb0a5163c3e11bf55a0d818bfc9e5bcf400022a5c90df5",
-    "0020_launchers.py": "27041f11755e3ddc1e4e58b7c6af79d7499e3de2be314ab7d1ced4efdbf0b632",
+    "0020_launchers.py": "4b5c538ffe68ce3b22689c57a1a4cb851efd5aca50d2651dc6b450bf5e0d00d6",
     "0021_agent_purpose.py": "5c348695be5f4de0f9e954d77d9382591ff8b34db3185ea527cbc4e94f37f141",
 }
 

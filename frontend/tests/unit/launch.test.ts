@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { LAUNCH_ERRORS, WAITS_FOR, type CutOffOut, type LaunchedAgent, type LauncherCli, type LauncherOut, type LaunchRun } from '../../src/api/types.ts'
 import { t } from '../../src/i18n/index.ts'
-import { errorOf, missing, noNewThere, runStanding, standing, systemName } from '../../src/lib/launch.ts'
+import { errorOf, missing, noNewThere, runStanding, standing, systemName, windowOf } from '../../src/lib/launch.ts'
 import { closable, startable } from '../../src/lib/launching.ts'
 import { own } from './samples.ts'
 
 const now = new Date('2027-01-02T10:00:00Z')
 const ago = (seconds: number) => new Date(now.getTime() - seconds * 1000).toISOString()
 const run = (over: Partial<LaunchRun> = {}): LaunchRun => ({ id: 'r-1', state: 'open', listening: false, error: null, waits_for: null, asked_at: ago(60), opened_at: ago(30), ...over })
-const there = (over: Partial<LaunchedAgent> = {}): LaunchedAgent => ({ agent: own('a-1', { presence: 'offline' }), state: 'cut', since: null, folder: 'works/website', folder_id: 'f-1', waits_for: null, barred: null, run: null, ...over })
+const there = (over: Partial<LaunchedAgent> = {}): LaunchedAgent => ({ agent: own('a-1', { presence: 'offline' }), state: 'cut', since: null, folder: 'works/website', folder_id: 'f-1', waits_for: null, barred: null, back: false, run: null, ...over })
 const computer = (over: Partial<LauncherOut> = {}): LauncherOut => ({
   id: 'l-1', name: 'Studio', computer: 'studio.local', system: { os: 'macos', version: '27' }, version: '1.0.0', online: true, last_seen_at: ago(5), created_at: ago(9000),
   clis: [{ cli: 'claude-code', new: true } as LauncherCli], folders: [], more_folders: false, settings: { resume: 'seen', new: 'folders', remote_control: true }, agents: [], coming: [], unknown: [], ...over,
@@ -52,9 +52,26 @@ describe('how an agent on a computer is', () => {
     expect(standing(there({ state: 'of_a_later_launcher' as 'seen' }), now)).toEqual({ text: t('computer.state.seen'), kind: 'off' })
   })
 
-  it('counts as missing until it is back', () => {
-    const agents = [there(), there({ run: run({ state: 'asked' }) }), there({ run: run({ listening: true }) }), there({ state: 'open' })]
-    expect(missing({ agents, closed: [there({ state: 'closed' })] } as unknown as CutOffOut, now)).toBe(2)
+  it('was back once and asks something now: that is what its user has to know, until it waits for messages again', () => {
+    const back = (presence: 'listening' | 'offline', waits_for: string | null) => there({ agent: own('a-1', { presence }), state: 'open', waits_for, back: true, run: run({ listening: true, waits_for, opened_at: ago(3600) }) })
+    expect(standing(back('offline', 'permission'), now)).toMatchObject({ kind: 'you', waits: 'permission' })
+    expect(standing(back('offline', null), now)).toEqual({ text: t('computer.state.running'), kind: 'back' })
+    expect(standing(back('offline', null), now, 'computer.state.back')).toEqual({ text: t('computer.state.back'), kind: 'back' })
+    expect(standing(back('listening', 'permission'), now)).toEqual({ text: t('status.presence.listening'), kind: 'back' })
+    // Of a wait from before it was opened again: the run knows better.
+    expect(standing(there({ agent: own('a-1', { presence: 'listening' }), state: 'open', run: run() }), now)).toMatchObject({ kind: 'busy' })
+    expect(runStanding(run({ state: 'closing', listening: true }), now)).toMatchObject({ kind: 'busy' })
+  })
+
+  it('counts as missing until it is back, wherever that was', () => {
+    const agents = [there(), there({ run: run({ state: 'asked' }) }), there({ run: run({ listening: true }) }), there({ back: true }), there({ state: 'open' })]
+    expect(missing({ agents, closed: [there({ state: 'closed' })] } as unknown as CutOffOut)).toBe(3)
+    expect(standing(there({ back: true }), now, 'computer.state.back')).toEqual({ text: t('computer.state.back'), kind: 'back' })
+    expect(standing(there({ back: true }), now)).toEqual({ text: t('computer.state.cut'), kind: 'off' })
+  })
+
+  it('has a window that the launcher can show only while what it opened is open', () => {
+    expect([there({ state: 'open', run: run() }), there({ state: 'open', run: run({ state: 'unsure' }) }), there({ state: 'open' }), there({ run: run({ state: 'failed' }) })].map(windowOf)).toEqual(['a-1', 'a-1', null, null])
   })
 })
 

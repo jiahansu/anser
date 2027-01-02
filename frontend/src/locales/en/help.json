@@ -150,7 +150,7 @@
       },
       "clear": {
         "title": "After /clear in Claude Code",
-        "text": "It stays the same agent. Only when this site cannot find it, the program looks for one id in the Claude Code conversations that are open on that computer, including those that never joined Anser. What they say is not written down and never leaves that computer."
+        "text": "To clear the conversation closes the agent, and what is sent to it is kept. To go on with it, press “Start” beside it under “Computers”: that opens the conversation from before. To let the new one in as well, connect it again: that is another agent."
       },
       "rules": {
         "title": "That computer decides what is possible",
@@ -248,7 +248,7 @@
       },
       "cleared": {
         "title": "You cleared the conversation, and the agent no longer knows the group",
-        "text": "Copy the text again under “Connect an agent”, paste it to the agent and approve it once more."
+        "text": "To clear the conversation closes that agent. To go on with it, return to the conversation from before; to let the new one in, copy the text again under “Connect an agent”, paste it and approve it once more. Without the small program on that computer, the next message still appears in the new conversation, which passes over it; the agent gets it again once it is back."
       },
       "lost": {
         "title": "The agent says it lost its key and asks for your connect code",

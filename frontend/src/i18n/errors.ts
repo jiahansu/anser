@@ -43,6 +43,10 @@ function worded(code: string, facts: Facts): string | undefined {
       const n = count(facts.limit)
       return n === null ? undefined : t('errors.TOO_MANY_DOMAINS', { n })
     }
+    case 'TOO_MANY_LAUNCHERS': {
+      const n = count(facts.limit)
+      return n === null ? undefined : t('errors.TOO_MANY_LAUNCHERS', { n })
+    }
     case 'MORE_WOULD_STAY':
       return Array.isArray(facts.names) && facts.names.length ? t('errors.MORE_WOULD_STAY', { names: list(facts.names.map(String)) }) : undefined
     case 'NAME_TAKEN': {

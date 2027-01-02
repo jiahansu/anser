@@ -2,24 +2,26 @@
 press and the queue, new ones, closing, and the end of its key."""
 
 import asyncio
-import hashlib
-from collections.abc import Callable
+import json
+from collections.abc import Awaitable, Callable
+from datetime import datetime, timedelta
 from typing import Any
+from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
 from sqlalchemy import update
 
-from app import launcher_routes
+from app import clock, ids, launcher_routes
 from app.errors import Code, DomainError
-from app.models import Agent, User
-from app.services import calls, connect_codes, groups, invites, members, oplog
+from app.models import Agent, Launcher, LaunchRun, User
+from app.services import calls, connect_codes, group_people, groups, invites, members, oplog, presence
 from app.services import waits as waiting
 from app.services.identity import Credentials
 from app.settings import Settings
 from tests.api.conftest import OpenBrowser
 from tests.api.launcher import CLAUDE, Desk, FakeLauncher, NewLauncher, as_agent, let_in, run_by_name, waits
-from tests.support import FakeClock, TestAgent, World
+from tests.support import FakeClock, TestAgent, World, refused
 
 INVALID = Code.INVALID_CONNECT_CODE
 
@@ -73,6 +75,24 @@ async def test_a_computer_is_let_in_with_the_code_of_its_terminal(
     third = launcher(computer="web.local")
     await let_in(world, ann, user, third)
     assert [one["name"] for one in (await ann.get("/launchers"))["items"]] == ["The big one", "web.local", "web.local 2"]
+
+
+async def test_a_waiting_request_goes_to_whose_code_came_last(world: World, browser: OpenBrowser, launcher: NewLauncher) -> None:
+    """A setup that was broken off leaves its key on the computer. Else somebody else would let in who sits there now."""
+    ann, bob = await world.user(), await world.user("bob")
+    first, second = await browser(ann), await browser(bob)
+    one = launcher()
+    asked = await one.pair(await world.connect_code(ann))
+    # A code that is nobody's moves nothing.
+    assert await one.pair("cc_" + "x" * 30) == asked and len((await first.get("/todo"))["launchers"]) == 1
+    again = await one.pair(await world.connect_code(bob))
+    assert again["approval_code"] != asked["approval_code"] and (await first.get("/todo"))["launchers"] == []
+    for page, code in ((first, asked["approval_code"]), (first, again["approval_code"])):
+        await page.refused(404, "LAUNCHER_NOT_FOUND", "POST", f"/launchers/{asked['launcher_id']}/approve", {"code": code})
+    await second.post(f"/launchers/{again['launcher_id']}/approve", {"code": again["approval_code"]})
+    # Once it is let in it stays with that user until it leaves.
+    assert (await one.pair(await world.connect_code(ann)))["status"] == "active"
+    assert (await one.ok("GET", "pair"))["account"] == "bob@example.com"
 
 
 async def test_a_wrong_tap_or_no_tap_lets_nobody_in(
@@ -166,112 +186,6 @@ async def test_it_is_told_of_its_users_agents_by_a_tag_alone(desk: Desk, browser
     second = launcher(computer="laptop")
     await let_in(world, desk.page, desk.user, second)
     assert set(second.listed.values()) == set(one.listed.values()) and not set(second.listed) & set(one.listed)
-
-
-async def _calls(world: World, agent: TestAgent, number: int) -> str:
-    """A tool call, with the id that Claude Code gives it."""
-    call = f"toolu_{number:012}"
-    await world.do(calls.begin, Credentials(agent_key=agent.key, call=call, brand="claude-code"))
-    return call
-
-
-async def test_a_conversation_is_found_by_the_call_that_stands_in_it(desk: Desk, fake_clock: FakeClock) -> None:
-    """After `/clear` the agent goes on in one that the hub does not know, and nobody has to ask it."""
-    world, one, api = desk.world, desk.launcher, desk.agents[0]
-
-    async def state() -> str:
-        return {e["agent"]["name"]: e["state"] for e in (await desk.computer())["agents"]}["api"]
-
-    was = one.sessions[0]
-    was.state = "closed"
-    await one.report()
-    # A call from before it was seen open is nothing to look for later.
-    await _calls(world, api, 9)
-    was.state = "open"
-    await one.report()
-    was.calls.add(await _calls(world, api, 1))
-    await one.poll()
-    assert one.find == []
-    was.state = "closed"
-    await one.report()
-    await one.poll()
-    # It has said nothing since: there is nothing to look for.
-    assert one.find == [] and await state() == "closed"
-    now = one.has("s-cleared", folder="works/api")
-    private = one.has("s-private", folder="works/api")
-    fake_clock.advance(seconds=1)
-    first = await _calls(world, api, 2)
-    await one.poll()
-    assert one.find == [{"agent_id": api.public_id, "call": first}]
-    # An answer that was lost comes again; one that came does not.
-    one.find, one.find_mark = [], None
-    await one.poll()
-    assert [wanted["call"] for wanted in one.find] == [first]
-    assert await one.ok("POST", "poll", {"protocol": 1, "list": one.mark, "find": one.find_mark}) == {"commands": []}
-    fake_clock.advance(seconds=1)
-    now.calls |= {first, await _calls(world, api, 3)}
-    await one.looks()
-    assert one.listed[one.tag(now)] == api.public_id and one.tag(private) not in one.listed
-    assert await state() == "open" and one.find == []
-    # The key was replaced by nobody, and its next call is one like any other.
-    await _calls(world, api, 4)
-    await one.poll()
-    assert one.find == []
-
-
-async def test_what_is_found_counts_for_the_newest_call_of_ones_own_agent(
-    desk: Desk, launcher: NewLauncher, browser: OpenBrowser, fake_clock: FakeClock
-) -> None:
-    world, one, (api, docs, web) = desk.world, desk.launcher, desk.agents
-    strange = launcher(computer="laptop")
-    bob = await world.user("bob")
-    await let_in(world, await browser(bob), bob, strange)
-    for session in one.sessions:
-        session.state = "closed"
-    await one.report()
-    old = await _calls(world, api, 1)
-    fake_clock.advance(seconds=1)
-    call = await _calls(world, api, 2)
-    other = one.has("s-other")
-    session = hashlib.sha256(b"claude-code:s-other").hexdigest()
-    found = {"agent_id": api.public_id, "call": call, "session": session}
-    await strange.report(found=[found])
-    await strange.poll()
-    assert strange.find == []
-    for wrong in ({"call": old}, {"agent_id": "a-nobody1"}, {"agent_id": docs.public_id}):
-        await one.report(found=[found | wrong])
-    await one.refused(422, Code.INVALID_INPUT, "POST", "report", one.state() | {"found": [found | {"session": "s-other"}]})
-    # Another agent is in that conversation: it stays where it was.
-    await one.report(found=[found | {"session": hashlib.sha256(b"claude-code:s-web").hexdigest()}])
-    await one.poll()
-    assert one.tag(other) not in one.listed and one.listed[one.tag(one.sessions[2])] == web.public_id
-    await one.report(found=[found])
-    await one.poll()
-    assert one.listed[one.tag(other)] == api.public_id
-
-
-async def test_an_agent_that_the_hub_knew_in_no_conversation_is_found(desk: Desk, fake_clock: FakeClock) -> None:
-    """It joined without its session id. Only while a launcher is there to look; one that is open on another computer is not
-    looked for, nor is one that is removed."""
-    world, one, api = desk.world, desk.launcher, desk.agents[0]
-    new = await world.agent(desk.user, desk.group, name="new")
-    here = one.has("s-new", folder="works/new")
-    fake_clock.advance(minutes=3, seconds=1)
-    here.calls.add(await _calls(world, new, 1))
-    await one.report()
-    await one.poll()
-    assert one.find == []
-    here.calls.add(await _calls(world, new, 2))
-    await one.looks()
-    assert one.listed[one.tag(here)] == new.public_id
-    one.sessions[0].state = "closed"
-    await one.report()
-    await _calls(world, api, 3)
-    await one.poll()
-    assert [wanted["agent_id"] for wanted in one.find] == [api.public_id]
-    await desk.page.post(f"/agents/{api.public_id}/remove")
-    await one.poll()
-    assert one.find == [] and one.find_mark is None
 
 
 async def test_what_it_tells_is_shown_to_its_user(desk: Desk) -> None:
@@ -509,6 +423,27 @@ async def test_a_new_one_joins_with_the_invitation_of_its_run(desk: Desk, browse
     assert (said[0]["type"], said[0]["agent"], said[0]["by"], said[0]["inviter"]) == ("joined", "tests", "Ann", None)
 
 
+async def test_one_that_an_administrator_removed_comes_back_without_its_old_invitation(desk: Desk) -> None:
+    """Its run goes on, for its window stays open."""
+    world, one = desk.world, desk.launcher
+    await desk.start()
+    [command] = await one.poll()
+    creds = Credentials(session_id="s-tests", brand="claude-code")
+    wanted = {"email": "ann@example.com", "code": command["join"]["code"], "group_ref": desk.group.public_id}
+    new = await as_agent(world, await world.do(invites.join, creds, **wanted))
+    await world.do(members.remove_agent, (await world.user("root", admin=True)).id, new.public_id)
+    await world.approve(desk.user.id, await world.join_id(await world.request(desk.user, desk.group, "tests", creds)))
+    async with refused(INVALID):
+        await world.do(invites.join, creds, **wanted)
+    # Not named by a report yet: it is given out again, with a code that is good for nothing.
+    async with world.db.transaction() as session:
+        await session.execute(update(LaunchRun).values(given_at=None))
+    [again] = await one.poll()
+    assert again["run"] == command["run"]
+    async with refused(INVALID):
+        await world.do(invites.join, Credentials(brand="claude-code"), **(wanted | {"code": again["join"]["code"]}))
+
+
 async def test_what_ends_the_invitation_of_a_run(desk: Desk, fake_clock: FakeClock, settings: Settings) -> None:
     world, one = desk.world, desk.launcher
 
@@ -589,14 +524,14 @@ async def test_where_a_new_one_may_be_opened(desk: Desk, browser: OpenBrowser, l
     await (await browser(bob)).refused(404, "LAUNCHER_NOT_FOUND", "POST", at, body | {"folder_id": "f-site"})
     # Of one that is closed only an allowed folder; where it was cut off it was open a moment ago.
     session = desk.launcher.sessions[0]
-    for state, folder, refused in (
+    for state, folder, barred in (
         ("closed", "works/taxes", True),
         ("closed", "works/site", False),
         ("cut", "works/taxes", False),
     ):
         session.state, session.folder = state, folder
         await desk.launcher.report()
-        if refused:
+        if barred:
             assert await why(beside_agent_id=api.public_id) == "FOLDER_NOT_ALLOWED"
         else:
             await desk.start(folder_id=None, beside_agent_id=api.public_id)
@@ -642,7 +577,7 @@ async def test_closing_what_was_opened_and_nothing_else(desk: Desk, browser: Ope
 
 
 async def test_what_has_ended_may_be_open_after_all(desk: Desk) -> None:
-    """After `/clear` the agent goes on in a new conversation; or a terminal was slow."""
+    """Its terminal was slow."""
     one = desk.launcher
     await desk.restore(desk.agents[0], desk.agents[1])
     first, second = await one.poll()
@@ -744,36 +679,267 @@ async def test_a_held_poll_ends_with_a_press_and_a_newer_one_ends_it(
     await desk.launcher.http.aclose()
 
 
-async def test_a_held_poll_ends_when_one_calls_that_is_to_be_found(
-    world: World, live_app: FastAPI, sessions: Callable[..., Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Nothing changes on that computer then, so its launcher reports nothing by itself."""
-    user = await world.user()
-    desk = await Desk(world, user, await sessions(live_app, user), FakeLauncher(live_app)).fill()
-    one, api = desk.launcher, desk.agents[0]
-    one.sessions[0].state = "closed"
-    await one.report()
-    await one.poll()
-    monkeypatch.setattr(launcher_routes, "HOLD_SECONDS", 30.0)
-    monkeypatch.setattr(launcher_routes, "_LOOK_SELDOM", 30.0)
-    held = asyncio.create_task(one.poll())
-    await asyncio.sleep(0.3)
-    assert not held.done()
-    call = await _calls(world, api, 1)
-    await asyncio.wait_for(held, 5)
-    assert one.find == [{"agent_id": api.public_id, "call": call}]
-    # Asked once; the next call is another one to look for.
-    held = asyncio.create_task(one.poll())
-    await asyncio.sleep(0.3)
-    assert not held.done()
-    newer = await _calls(world, api, 2)
-    await asyncio.wait_for(held, 5)
-    assert [wanted["call"] for wanted in one.find] == [newer]
-    await one.http.aclose()
-
-
 async def test_a_group_that_is_gone_gets_nobody(desk: Desk) -> None:
     other = await desk.world.group(desk.user, "Gone")
     await desk.start(group_id=other.public_id)
     await desk.world.do(groups.delete, oplog.by_user(desk.user.id), other.public_id)
     assert await desk.launcher.poll() == []
+
+
+# --- what the review of 2027-01-02 found ---
+
+
+async def _waits_held(world: World, agent: TestAgent) -> None:
+    """A held call that is over before anybody looks."""
+    ticket = await world.do(waiting.start, agent.id)
+    assert ticket is not None
+    await world.do(waiting.look, agent.id, clock.now(), ticket, listen_seconds=20)
+    await world.do(waiting.finish, agent.id, ticket)
+
+
+async def _waits_as_task(world: World, agent: TestAgent) -> None:
+    caller = await world.do(calls.begin, Credentials(agent_key=agent.key), waiting=True)
+    task = await world.do(waiting.open_task, caller)
+    assert isinstance(task, waiting.TaskView)
+    await world.do(waiting.cancel_task, task.task_id)
+
+
+@pytest.mark.parametrize("wait", [_waits_held, _waits_as_task], ids=["held", "task"])
+@pytest.mark.parametrize("order", ["waits first", "open first"])
+async def test_who_waited_once_is_back(
+    desk: Desk, fake_clock: FakeClock, wait: Callable[[World, TestAgent], Awaitable[None]], order: str
+) -> None:
+    """Its user opened it in a terminal. Nobody looked while it waited, and by now it is at work."""
+    world, one, (api, docs, web) = desk.world, desk.launcher, desk.agents
+    fake_clock.advance(seconds=5)
+    for agent, session in zip((api, docs), one.sessions, strict=False):
+        if order == "waits first":
+            await wait(world, agent)
+        session.state = "open"
+        await one.report()
+        if order == "open first":
+            await wait(world, agent)
+    fake_clock.advance(seconds=5)
+    [missing] = (await desk.page.get("/todo"))["cut_off"]
+    assert {entry["agent"]["name"]: entry["back"] for entry in missing["agents"]} == {"api": True, "docs": True, "web": False}
+    await wait(world, web)
+    assert (await desk.page.get("/todo"))["cut_off"] == []
+    await world.sweep()
+    fake_clock.advance(hours=1)
+    assert (await desk.page.get("/todo"))["cut_off"] == []
+
+
+async def test_who_was_opened_and_waited_once_is_back(desk: Desk, fake_clock: FakeClock) -> None:
+    world, one, docs = desk.world, desk.launcher, desk.agents[1]
+    await desk.restore(docs)
+    [command] = await one.poll()
+    await one.opens(command)
+    fake_clock.advance(seconds=1)
+    assert not (await desk.runs())["docs"]["listening"]
+    await _waits_held(world, docs)
+    assert (await desk.runs())["docs"]["listening"]
+
+
+async def test_the_end_of_a_key_is_no_wait(desk: Desk) -> None:
+    """A new key ends the held calls of the old one. That brings nobody back."""
+    world, docs = desk.world, desk.agents[1]
+    async with world.db.transaction() as session:
+        agent = await session.get_one(Agent, docs.id, with_for_update=True)
+        await waiting.end_held(session, agent)
+    [missing] = (await desk.page.get("/todo"))["cut_off"]
+    assert [entry["back"] for entry in missing["agents"]] == [False] * 3
+    await _waits_held(world, docs)
+    [missing] = (await desk.page.get("/todo"))["cut_off"]
+    assert [entry["back"] for entry in missing["agents"]] == [False, True, False]
+
+
+async def test_a_clock_that_is_ahead(desk: Desk, fake_clock: FakeClock) -> None:
+    """What its user lets go stays away, whatever the time is there. Nothing is shown as of later than now."""
+    one = desk.launcher
+    for session in one.sessions:
+        session.state, session.since = "cut", (clock.now() + timedelta(minutes=5)).isoformat()
+    await one.report()
+    assert all(datetime.fromisoformat(entry["since"]) <= clock.now() for entry in (await desk.computer())["agents"])
+    await desk.page.post(f"/launchers/{desk.lid}/dismiss", {"agent_ids": [agent.public_id for agent in desk.agents]})
+    for _ in range(3):
+        fake_clock.advance(minutes=1)
+        await one.report()
+        assert (await desk.page.get("/todo"))["cut_off"] == []
+    one.boot()
+    one.sessions[0].since = (clock.now() + timedelta(minutes=9)).isoformat()
+    await one.report()
+    [missing] = (await desk.page.get("/todo"))["cut_off"]
+    assert [entry["agent"]["name"] for entry in missing["agents"]] == ["api"]
+
+
+async def test_what_another_computer_has_open_is_not_opened(
+    desk: Desk, browser: OpenBrowser, launcher: NewLauncher, fake_clock: FakeClock
+) -> None:
+    """The same folders are on both."""
+    docs = desk.agents[1]
+    other = launcher(computer="laptop")
+    await let_in(desk.world, desk.page, desk.user, other)
+    other.has("s-docs", folder="works/docs")
+    await desk.restore(docs)
+    await other.report()
+    [missing] = (await desk.page.get("/todo"))["cut_off"]
+    assert {entry["agent"]["name"]: entry["back"] for entry in missing["agents"]} == {"api": False, "docs": True, "web": False}
+    assert await desk.launcher.poll() == []
+    assert (await run_by_name(desk, "docs")).error == "ALREADY_OPEN"
+    # That one is away: nobody knows.
+    fake_clock.advance(minutes=4)
+    await desk.launcher.report()
+    await desk.restore(docs)
+    assert [command["do"] for command in await desk.launcher.poll()] == ["resume"]
+
+
+async def test_who_called_since_is_not_opened(desk: Desk, fake_clock: FakeClock) -> None:
+    """It is at work where its launcher does not see it. What is held from before is no call since."""
+    world, (api, docs, _) = desk.world, desk.agents
+    fake_clock.advance(seconds=5)
+    await world.do(calls.begin, docs.creds)
+    async with world.db.transaction() as session:
+        await presence.touch(session, await session.get_one(Agent, api.id), listen_seconds=20)
+    await desk.restore(api, docs)
+    [command] = await desk.launcher.poll()
+    assert command["agent_id"] == api.public_id
+    assert (await run_by_name(desk, "docs")).error == "ALREADY_OPEN"
+    # It was long ago: whatever it was is over.
+    fake_clock.advance(minutes=31)
+    await desk.launcher.report()
+    await desk.restore(docs)
+    assert docs.public_id in [command.get("agent_id") for command in await desk.launcher.poll()]
+
+
+async def test_a_command_that_got_lost_is_given_again_for_a_quarter_of_an_hour(desk: Desk, fake_clock: FakeClock) -> None:
+    await desk.restore(desk.agents[0])
+    [command] = await desk.launcher.poll()
+    fake_clock.advance(minutes=6)
+    await desk.world.sweep()
+    assert (await desk.runs())["api"]["state"] == "unsure"
+    assert await desk.launcher.poll() == [command]
+    assert await desk.launcher.poll() == []
+    fake_clock.advance(minutes=10)
+    assert await desk.launcher.poll() == []
+    await desk.restore(desk.agents[1])
+    [second] = await desk.launcher.poll()
+    await desk.launcher.says(second["run"], "starting")
+    fake_clock.advance(minutes=6)
+    await desk.world.sweep()
+    # Named once: the launcher has it.
+    assert await desk.launcher.poll() == []
+
+
+async def test_the_log_names_the_first_opening_and_the_first_end(desk: Desk) -> None:
+    one = desk.launcher
+    await desk.restore(desk.agents[0], desk.agents[1])
+    first, second = await one.poll()
+    await one.says(second["run"], "failed", "FAILED")
+    for _ in range(3):
+        for run in (first, second):
+            await one.says(run["run"], "open")
+            await one.says(run["run"], "closed")
+    for _ in range(3):
+        await one.says(first["run"], "open")
+        await one.says(first["run"], "failed", "FAILED")
+    rows = [(row["action"], row["agent"]["name"]) for row in (await desk.page.get("/ops"))["items"] if row["agent"]]
+    told = sorted(row for row in rows if row[0] in ("launch_opened", "launch_closed", "launch_failed"))
+    assert told == [
+        ("launch_closed", "api"),
+        ("launch_closed", "docs"),
+        ("launch_failed", "docs"),
+        ("launch_opened", "api"),
+        ("launch_opened", "docs"),
+    ]
+
+
+async def test_one_odd_entry_does_not_lose_the_report(desk: Desk) -> None:
+    one = desk.launcher
+    state = one.state()
+    odd: list[Any] = [
+        {"agent_id": "a-\ud800", "state": "open"},
+        {"agent_id": 7, "state": "open"},
+        {"state": "open"},
+        "open",
+        None,
+    ]
+    state["agents"] = [*odd, *(entry | {"state": "open"} for entry in state["agents"])]
+    state["runs"] = [{"run": "r-\ud800", "state": "open"}, {"run": None, "state": "open"}]
+    state["found"] = [
+        {"agent_id": "\ud800", "call": "x", "session": "0" * 64},
+        {"agent_id": desk.agents[0].public_id, "call": "x"},
+    ]
+    answer = await one.http.post(
+        "/api/agent/launcher/report", content=json.dumps(state), headers={"Authorization": f"Bearer {one.key}"}
+    )
+    assert answer.status_code == 200, answer.text
+    assert {entry["state"] for entry in (await desk.computer())["agents"]} == {"open"}
+    odd_ids = json.dumps({"agent_ids": ["\ud800", desk.agents[0].public_id]})
+    answer = await desk.page.http.post(
+        f"/api/launchers/{desk.lid}/dismiss", content=odd_ids, headers={"X-Anser": "1", "Content-Type": "application/json"}
+    )
+    assert answer.status_code == 204, answer.text
+
+
+async def test_too_many_at_the_approval(
+    desk: Desk, launcher: NewLauncher, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two asked while there was room for one. The request stays: one is removed, and the same tap lets it in."""
+    monkeypatch.setattr(settings, "launchers_per_user", 2)
+    second, third = launcher(computer="laptop"), launcher(computer="desk")
+    asked = [await one.pair(await desk.world.connect_code(desk.user)) for one in (second, third)]
+    codes = [(f"/launchers/{one['launcher_id']}/approve", {"code": one["approval_code"]}) for one in asked]
+    await desk.page.post(*codes[0])
+    error = await desk.page.refused(409, "TOO_MANY_LAUNCHERS", "POST", *codes[1])
+    assert error["limit"] == 2
+    assert [one["computer"] for one in (await desk.page.get("/todo"))["launchers"]] == ["desk"]
+    await desk.page.delete(f"/launchers/{desk.lid}")
+    await desk.page.post(*codes[1])
+    assert (await third.ok("GET", "pair"))["status"] == "active"
+
+
+async def test_what_is_forgotten_of_a_computer(desk: Desk, fake_clock: FakeClock, settings: Settings) -> None:
+    async def row() -> Launcher:
+        async with desk.world.db.transaction() as session:
+            return await session.get_one(Launcher, UUID(desk.lid))
+
+    assert (await row()).source_ip
+    fake_clock.advance(minutes=settings.join_ttl_minutes)
+    await desk.world.sweep()
+    assert (await row()).source_ip is None
+    await desk.launcher.report()
+    assert (await row()).told
+    await desk.page.delete(f"/launchers/{desk.lid}")
+    assert (await row()).told == {}
+
+
+async def test_a_new_one_for_a_group_that_its_user_sees_no_more(desk: Desk) -> None:
+    """It stands there, for it may have to be closed, and names no group."""
+    world, other = desk.world, await desk.world.user("bob")
+    hidden = await world.group(other, name="Beta", private=True)
+    await world.invite(other, hidden, desk.user)
+    await desk.start(group_id=hidden.public_id)
+    [command] = await desk.launcher.poll()
+    await desk.launcher.says(command["run"], "open")
+    [coming] = (await desk.computer())["coming"]
+    assert coming["group"]["name"] == "Beta"
+    await world.do(group_people.remove, other.id, hidden.public_id, desk.user.id)
+    [coming] = (await desk.computer())["coming"]
+    assert (coming["group"], coming["run"]["id"], coming["name"]) == (None, command["run"], "tests")
+    await desk.page.post(f"/runs/{command['run']}/stop")
+
+
+@pytest.mark.parametrize(
+    ("text", "secret"),
+    [
+        ("lk_" + "A" * 43, True),
+        ("lk_3fK9sQm2Zr7TbVx0LpYw8NcHd5EgUjA1iOoRtSeWq6M", True),
+        ("the key is lk_3fK9sQm2Zr7TbVx0LpYw8NcHd...", True),
+        ("call lk_get_connection_state() first", False),
+        ("lk_customer_status_codes_of_the_last_quarter", False),
+        ("LK_GET_2_CONNECTION_STATES_OF_LINKS", False),
+        ("lk_short", False),
+    ],
+)
+def test_the_key_of_a_launcher_in_a_text(text: str, secret: bool) -> None:
+    assert ids.contains_launcher_key(text) is secret

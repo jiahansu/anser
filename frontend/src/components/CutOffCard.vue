@@ -4,7 +4,7 @@ import { computed, reactive, ref, useId, watch } from 'vue'
 import type { CutOffOut, LaunchedAgent } from '../api/types.ts'
 import { t } from '../i18n/index.ts'
 import { useNow } from '../lib/clock.ts'
-import { isBusy, missing, standing } from '../lib/launch.ts'
+import { isBusy, missing, standing, windowOf } from '../lib/launch.ts'
 import ActionRow from './ActionRow.ts'
 import AnswerHere from './AnswerHere.vue'
 import AppAvatar from './AppAvatar.vue'
@@ -26,11 +26,11 @@ watch(
   () => picked.clear(),
 )
 const how = (entry: LaunchedAgent) => standing(entry, now.value, 'computer.state.back')
-/** Can be asked for: not there, and not on its way. Open and only late is not asked for again: it is there. */
-const open = (entry: LaunchedAgent) => entry.state !== 'open' && !isBusy(entry.run)
+/** Can be asked for: not there or elsewhere, and not on its way. Open and only late is not asked for again: it is there. */
+const open = (entry: LaunchedAgent) => entry.state !== 'open' && !isBusy(entry.run) && !entry.back
 const isPicked = (entry: LaunchedAgent, usual: boolean) => open(entry) && (picked.get(entry.agent.id) ?? usual)
 const wanted = computed(() => [...props.cut.agents.filter((entry) => isPicked(entry, true)), ...props.cut.closed.filter((entry) => isPicked(entry, false))].map(({ agent }) => agent.id))
-const left = computed(() => missing(props.cut, now.value))
+const left = computed(() => missing(props.cut))
 /** Pressed: from now on it is about how far they are. */
 const begun = computed(() => props.cut.agents.some(({ run }) => run))
 const queued = computed(() => [...props.cut.agents, ...props.cut.closed].some(({ run }) => run?.state === 'asked'))
@@ -61,10 +61,10 @@ const name = computed(() => props.cut.launcher.name)
               <AppAvatar :brand="entry.agent.brand" :worn="entry.agent.look" :size="34" />
               <span class="grow wrap">
                 <strong>{{ entry.agent.name }}</strong> <span v-if="entry.folder" class="tiny muted">{{ entry.folder }}</span>
-                <span v-if="entry.run || entry.state === 'open'" class="how"><LaunchState :open="shown.has(entry.agent.id)" :standing="how(entry)" :panel="`${self}-${entry.agent.id}`" @update:open="(now) => (now ? shown.add(entry.agent.id) : shown.delete(entry.agent.id))" /></span>
+                <span v-if="entry.run || entry.state === 'open' || entry.back" class="how"><LaunchState :open="shown.has(entry.agent.id)" :standing="how(entry)" :panel="`${self}-${entry.agent.id}`" @update:open="(now) => (now ? shown.add(entry.agent.id) : shown.delete(entry.agent.id))" /></span>
               </span>
             </component>
-            <AnswerHere v-if="how(entry).waits && shown.has(entry.agent.id)" :id="`${self}-${entry.agent.id}`" :what="entry.agent.id" :brand="entry.agent.brand" :waits="how(entry).waits!" />
+            <AnswerHere v-if="how(entry).waits && shown.has(entry.agent.id)" :id="`${self}-${entry.agent.id}`" :what="windowOf(entry)" :brand="entry.agent.brand" :waits="how(entry).waits!" />
           </li>
         </ul>
       </component>

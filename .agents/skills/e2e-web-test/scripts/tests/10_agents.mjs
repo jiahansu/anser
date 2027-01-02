@@ -279,7 +279,7 @@ export default {
         await expect(runs(page).locator(".fact > .tiny:first-child")).toHaveText(["連入 IP，最後一次呼叫的來源", "Session ID"]);
         await expect(fact(page, "主機名稱")).toHaveText("主機名稱，由它的電腦回報，沒有查證Ledger-PC.example.com");
         await expect(fact(page, "Session ID").locator("bdi")).toHaveText(alpha.session);
-        await expect(fact(page, "Session ID")).toContainText("agent 自己填的，平台沒有查證。清除對話（/clear）之後，可能還是前一個對話的。要在別的地方接續這個對話，請先關掉它的終端機。");
+        await expect(fact(page, "Session ID")).toContainText("agent 自己填的，平台沒有查證。要在別的地方接續這個對話，請先關掉它的終端機。");
         const { host_name, connection } = await ana.web.get(`/agents/${alpha.id}`);
         equal([host_name, connection.session_id, connection.session_linked], ["Ledger-PC.example.com", alpha.session, true], "host_name and connection, from the API");
         await expect(fact(page, "連入 IP").locator("bdi")).toHaveText(connection.last_source);
