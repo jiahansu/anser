@@ -1,0 +1,133 @@
+/**
+ * What only Windows itself can tell, by one PowerShell that answers line by line and goes when nobody has asked for a while: to start one for each
+ * question takes longer than all its answers.
+ *
+ * Nothing but .NET in it: a cmdlet is first looked for in all modules, which took longer than 20 s on some computers, and finds those of
+ * PowerShell 7 where that one has started us. Its answers are ASCII; text comes in base64.
+ *
+ * When a process began is refused to us for those of other accounts, and a number of before a reboot is often one of theirs by now: WMI tells it,
+ * but takes longer.
+ */
+import { spawn } from 'node:child_process'
+import { join } from 'node:path'
+
+/** Longer than from one look to the next. It goes with whoever started it. */
+const IDLE_MS = 45_000
+const LIMIT_MS = 20_000
+const system = () => process.env.SystemRoot ?? 'C:\\Windows'
+/** Whole paths: by its name alone one that lies in the current folder would be taken. */
+export const inSystem = (/** @type {string[]} */ ...names) => join(system(), 'System32', ...names)
+export const powershell = () => inSystem('WindowsPowerShell', 'v1.0', 'powershell.exe')
+
+/** Without the modules of PowerShell 7. @param {NodeJS.ProcessEnv} [env] */
+export const plain = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([name]) => name.toLowerCase() !== 'psmodulepath'))
+
+const TEXT = '[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$t))'
+const SCRIPT = `
+$o = [Console]::Out
+while ($null -ne ($l = [Console]::In.ReadLine())) {
+  $a = $l.Split(' ')
+  try {
+    switch ($a[0]) {
+      'starts' { foreach ($i in $a[1].Split(',')) {
+        $s = $null
+        try { $s = [Diagnostics.Process]::GetProcessById([int]$i).StartTime } catch {}
+        if (-not $s) { try { foreach ($p in ([wmisearcher]"select CreationDate from Win32_Process where ProcessId = $([int]$i)").Get()) { if ($p.CreationDate) { $s = [Management.ManagementDateTimeConverter]::ToDateTime($p.CreationDate) } } } catch {} }
+        if ($s) { $o.WriteLine("$i $(([DateTimeOffset]$s).ToUnixTimeMilliseconds())") }
+      } }
+      'all' { foreach ($p in ([wmisearcher]'select ProcessId, ParentProcessId, CreationDate from Win32_Process').Get()) { if ($p.CreationDate) { $o.WriteLine("$($p.ProcessId) $($p.ParentProcessId) $(([DateTimeOffset][Management.ManagementDateTimeConverter]::ToDateTime($p.CreationDate)).ToUnixTimeMilliseconds())") } } }
+      'with' { foreach ($p in ([wmisearcher]'select ProcessId, CommandLine from Win32_Process').Get()) { $t = $p.CommandLine; if ($t -and $t.Contains($a[1])) { $o.WriteLine("$($p.ProcessId) $(${TEXT})") } } }
+      'value' { $n = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($a[2])); $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($a[1]))); if ($k) { $t = $k.GetValue($n, $null, 'DoNotExpandEnvironmentNames'); if ($t -is [byte[]]) { $t = $t[0] }; if ($null -ne $t) { $o.WriteLine(${TEXT}) } } }
+      'path' { $k = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment'); $k.SetValue('Path', [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($a[1])), 'ExpandString'); [Environment]::SetEnvironmentVariable('ANSER_LAUNCHER_TOLD', $null, 'User') }
+    }
+    $o.WriteLine('.')
+  } catch { $t = $_.Exception.Message; $o.WriteLine("! $(${TEXT})") }
+  $o.Flush()
+}`
+
+/** @typedef {{line: string, done: (lines: string[] | null) => void, timer?: NodeJS.Timeout}} Question */
+/** @typedef {{child: import('node:child_process').ChildProcessWithoutNullStreams, open: Question | null, waiting: Question[], idle?: NodeJS.Timeout}} Shell */
+/** @type {Shell | null} */
+let shell = null
+
+/** @returns {Shell} */
+function opened() {
+  if (shell) return shell
+  const child = spawn(powershell(), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', SCRIPT], { env: plain(), cwd: system(), windowsHide: true, stdio: 'pipe' })
+  /** @type {Shell} */
+  const own = { child, open: null, waiting: [] }
+  shell = own
+  let text = ''
+  /** @type {string[]} */
+  let lines = []
+  const answered = (/** @type {string[] | null} */ what) => {
+    const { open } = own
+    own.open = null
+    clearTimeout(open?.timer)
+    open?.done(what)
+    next(own)
+  }
+  child.stdout.setEncoding('latin1').on('data', (part) => {
+    text += part
+    for (let end; (end = text.indexOf('\n')) >= 0; text = text.slice(end + 1)) {
+      const line = text.slice(0, end).trim()
+      if (line !== '.' && !line.startsWith('!')) lines.push(line)
+      else answered(line === '.' ? lines.splice(0) : (lines.splice(0), null))
+    }
+  })
+  child.stderr.resume()
+  child.stdin.on('error', () => {})
+  const end = () => {
+    if (shell === own) shell = null
+    for (const one of [own.open, ...own.waiting.splice(0)]) {
+      clearTimeout(one?.timer)
+      one?.done(null)
+    }
+    own.open = null
+  }
+  child.once('error', end).once('exit', end)
+  // It keeps nobody from ending.
+  child.unref()
+  for (const stream of [child.stdin, child.stdout, child.stderr]) /** @type {any} */ (stream).unref?.()
+  return own
+}
+
+/** @param {Shell} own */
+function next(own) {
+  clearTimeout(own.idle)
+  if (own.open) return
+  const question = own.waiting.shift()
+  if (!question) {
+    own.idle = setTimeout(() => {
+      // The next question is for another one.
+      if (shell === own) shell = null
+      own.child.stdin.end()
+    }, IDLE_MS).unref()
+    return
+  }
+  own.open = question
+  // One that hangs is ended; the next question starts another.
+  question.timer = setTimeout(() => {
+    if (shell === own) shell = null
+    own.child.kill()
+  }, LIMIT_MS)
+  own.child.stdin.write(`${question.line}\n`)
+}
+
+/** @param {string[]} words without spaces @returns {Promise<string[] | null>} null: no answer, which is never "none" */
+export const tell = (...words) =>
+  new Promise((done) => {
+    const own = opened()
+    own.waiting.push({ line: words.join(' '), done })
+    next(own)
+  })
+
+export const packed = (/** @type {string} */ text) => Buffer.from(text, 'utf8').toString('base64')
+export const unpacked = (/** @type {string} */ text) => Buffer.from(text, 'base64').toString('utf8')
+
+/** A value below HKEY_CURRENT_USER, variables in it as they are written. @param {string} key @param {string} name
+ * @returns {Promise<string | null | undefined>} null: there is none; undefined: no answer */
+export async function registry(key, name) {
+  const lines = await tell('value', packed(key), packed(name))
+  return lines ? (lines[0] === undefined ? null : unpacked(lines[0])) : undefined
+}

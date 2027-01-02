@@ -1,0 +1,34 @@
+# launcher/
+
+- `anser-launcher.mjs` — the program: its commands
+- `lib/launcher.mjs` — the service at work: look, report, poll, resume, start, stop
+- `lib/judge.mjs` — what became of each agent; pure
+- `lib/clis.mjs` — which CLI is which
+- `lib/claude-code.mjs`, `lib/antigravity.mjs` — what is known of each: its sessions, settings, models, how one is opened
+- `lib/calls.mjs` — in which open conversation a call was made; the only one that reads what stands in them
+- `lib/other-cli.mjs` — CLIs that are only named to the hub
+- `lib/processes.mjs` — is it still the same process
+- `lib/place.mjs` — where agents live on this system: one of the next two
+- `lib/tmux.mjs` — on Mac and Linux
+- `lib/holders.mjs`, `lib/holder.mjs` — on Windows: a process for each terminal, and who asks it
+- `lib/packages.mjs` — what of the two packages for that is taken along
+- `lib/windows.mjs` — what only Windows itself can tell, by one PowerShell
+- `lib/command.mjs` — how a program is started, also one that npm installed on Windows
+- `lib/environment.mjs` — what the login shell of the user exports, for the agents
+- `lib/home.mjs` — its folder per hub, settings
+- `lib/folders.mjs` — folders by id and label, never by path
+- `lib/look.mjs` — looks into folders, in a process of its own
+- `lib/pair.mjs` — letting this computer in
+- `lib/setup.mjs` — the questions of `setup`
+- `lib/terminal.mjs` — asks at the terminal; broken off is no answer
+- `lib/service.mjs` — started at the sign-in: launchd, systemd, Windows
+- `lib/brake.mjs` — an end to starting again and again
+- `lib/install.mjs` — the program in its place
+- `lib/source.mjs` — where a version comes from: the hubs, or GitHub
+- `install.sh`, `install.ps1` — fetch from the hub, check the sum, call `install`
+- `test/played/` — hub, CLI and computer that the tests play with
+- `test/promises.test.mjs` — what README and contract promise, where it once did not hold
+- `test/install.ci.mjs` — a real installation, from the setup to the removal; on machines of a CI only
+- `test/real.ci.mjs` — the real Claude Code, not signed in; where `ANSER_REAL_CLAUDE` names one
+- `pack.sh` — the files of a release, and of the image of a hub
+- `newer.sh` — a changed launcher has a higher version than the last release
