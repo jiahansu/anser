@@ -122,6 +122,10 @@ lint() {
   done
   # The stand-in for the host takes Ubuntu's packages as they come.
   out=$(docker run -q --rm -i hadolint/hadolint:v2.17.0 hadolint --ignore DL3008 --ignore SC2016 - < "$TESTS_DIR/host/Dockerfile" 2>&1); is "hadolint tests/host" "" "$out"
+  # Without .dockerignore the build of the page would get the whole folder of a release, its logo too, and say nothing.
+  for f in LICENSE launcher/pack.sh launcher/node_modules/x launcher/test/x brand/brand.json backend/x frontend/x private/x secrets/x .env .git/x; do mkdir -p "$d.top/$(dirname "$f")"; echo x > "$d.top/$f"; done
+  cp "$ROOT/.dockerignore" "$d.top/"; out=$(printf 'FROM scratch\nCOPY --from=repository . /\n' | docker build -q --build-context "repository=$d.top" -o "$d.got" - 2>&1)
+  is "of the top folder a build gets the launcher and the license, and nothing else" "LICENSE launcher/pack.sh" "$(cd "$d.got" && find . -type f | sed 's|^\./||' | LC_ALL=C sort | xargs)"
   out=$(grep -hE '^FROM |^ +image: ' "$ROOT/backend/Dockerfile" "$ROOT/frontend/Dockerfile" "$ROOT/deploy/age/Dockerfile" "$ROOT/docker-compose.yml" |
     grep -vE '@sha256:[0-9a-f]{64}( AS [a-z]+)?$|^FROM (scratch|node|heic-\$\{HEIC_DECODER:-0\}) AS |image: \$\{COMPOSE_PROJECT_NAME\}-')
   is "every image from elsewhere is named by digest" "" "$out"
