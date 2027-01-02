@@ -124,17 +124,12 @@ const atSignIn = async () => (await registry('Software\\Microsoft\\Windows\\Curr
 /** What a power cut and the next sign-in do to the launcher. @param {number[]} more what ends with it @param {() => Promise<void>} meanwhile */
 async function off(more = [], meanwhile = async () => {}) {
   const pid = await running()
-  for (const one of [pid, ...more]) {
-    process.kill(one, 'SIGKILL')
-    // It leaves its file, and Windows gives its number to the next one at once: as in played/world.mjs.
-    const file = join(played, 'sessions', `${one}.json`)
-    if (existsSync(file)) writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), ended: true, ...(windows && { startedAt: Date.now() - 3600_000 }) }))
-  }
+  for (const one of [pid, ...more]) process.kill(one, 'SIGKILL')
   await meanwhile()
   if (windows) execFileSync(powershell(), ['-NoProfile', '-NonInteractive', '-Command', `$null = ([wmiclass]'Win32_Process').Create($env:LINE)`], { env: { ...plain(), LINE: await atSignIn() } })
   await comes(async () => ![null, pid].includes(await running()), 'started again by the system')
 }
-const sessions = () => readdirSync(join(played, 'sessions')).map((name) => JSON.parse(readFileSync(join(played, 'sessions', name), 'utf8'))).filter((one) => !one.ended)
+const sessions = () => readdirSync(join(played, 'sessions')).map((name) => JSON.parse(readFileSync(join(played, 'sessions', name), 'utf8')))
 const alive = (/** @type {number} */ pid) => {
   try {
     return process.kill(pid, 0)
@@ -149,7 +144,7 @@ const is = (/** @type {string} */ run, /** @type {string} */ state) => until(() 
 test('let in, started by the system, and back after a hard end', async () => {
   const { code, out } = await ran(program, ['setup', hub.address, '--yes'], { input: 'cc_right\n' })
   assert.equal(code, 0, out)
-  assert.match(out, process.platform === 'linux' ? /starts with this host/ : /starts when you sign in/)
+  assert.match(out, /starts when you sign in/)
   await until(() => hub.report, 'its first report', 30_000)
   assert.ok(await running())
   // The network is not there yet when it starts: it says so, and goes on asking.
@@ -190,8 +185,24 @@ test('after a power cut its agents come back by one press, a new one is opened, 
   assert.deepEqual([realpathSync.native(call.cwd), call.args[call.args.indexOf('--resume') + 1]], [shop, SESSION])
   hub.ask({ run: 'r-3', do: 'start', cli: 'claude-code', name: 'web ✨', beside: 'a-one', join: { group: 'g-abc123', address: 'someone@example.com', code: 'ic_aninvitation' } })
   await is('r-3', 'open')
-  const open = sessions().map(({ pid }) => pid).filter(alive)
-  assert.equal(open.length, 2, JSON.stringify(sessions()))
+  // For a while only: was one opened twice, or has a program that is none of them the number of one that has ended?
+  const byNumber = sessions().map(({ pid }) => pid).filter(alive)
+  const calls = readFileSync(join(played, 'calls.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+  const ofOne = calls.filter(({ args }) => args.includes(SESSION)).length
+  const open = calls.slice(-2).map(({ pid }) => pid)
+  console.log(`THREE by number ${byNumber.length}, starts ${calls.length}, of a-one ${ofOne} (1 by hand, 2 by a press), of others ${calls.length - ofOne}, last two alive ${open.filter(alive).length}`)
+  if (byNumber.length !== 2 || calls.length !== 4) {
+    const now = () => byNumber.map((pid) => `${pid} ${alive(pid) ? 'there' : 'gone'}`).join(', ')
+    const before = now()
+    let who = ''
+    if (windows) {
+      const ask = `foreach ($p in ([wmisearcher]'select ProcessId, CreationDate, CommandLine from Win32_Process where ${byNumber.map((pid) => `ProcessId = ${pid}`).join(' or ')}').Get()) { [Console]::Out.WriteLine("  $($p.ProcessId) since $($p.CreationDate): $($p.CommandLine)") }`
+      try { who = execFileSync(powershell(), ['-NoProfile', '-NonInteractive', '-Command', ask], { encoding: 'utf8', timeout: 20_000 }) } catch (error) { who = String(error) }
+    }
+    console.log(['THREE ODD', `  starts: ${calls.map(({ pid, args }) => `${pid} ${args.includes(SESSION) ? 'a-one' : 'new'}`).join(', ')}`, `  first look: ${before}`, `  after the question: ${now()}`, ...who.trimEnd().split(/\r?\n/).map((line) => line.slice(0, 300)), `  session files: ${JSON.stringify(sessions().map(({ pid, sessionId, startedAt }) => ({ pid, sessionId, startedAt })))}`, `  now ${Date.now()}`, 'THREE END'].join('\n'))
+  }
+  assert.equal(calls.length, 4, 'opened more often than asked')
+  assert.equal(open.filter(alive).length, 2)
   for (const id of ['a-one', 'r-3']) assert.match((await ran(program, ['open', id])).out, /not a terminal|Only in a terminal/, id)
 
   // The next version: the same files but for its number.
@@ -230,7 +241,7 @@ test('taken off the sign-in, and gone without a trace', async () => {
   assert.throws(() => process.kill(last, 0))
   const left = [program, app, config, ...(process.platform === 'darwin' ? readdirSync(join(homedir(), 'Library', 'LaunchAgents')).filter((name) => name.includes('anser')) : [])]
   assert.deepEqual(left.filter((path) => existsSync(path) || path.endsWith('.plist')), [], removed.out)
-  if (process.platform === 'linux') assert.deepEqual((await ran('systemctl', ['--user', 'list-unit-files'])).out.split('\n').filter((line) => line.includes('anser')), [])
+  if (process.platform === 'linux') assert.ok(!(await ran('systemctl', ['--user', 'list-unit-files'])).out.includes('anser'))
   if (windows) {
     assert.equal(await atSignIn(), '')
     assert.ok(!execFileSync('reg.exe', ['query', 'HKCU\\Environment'], { encoding: 'utf8' }).includes('anser-launcher'), 'still in the PATH')

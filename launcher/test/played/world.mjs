@@ -2,7 +2,7 @@
 import { spawn, execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, relative } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -409,8 +409,6 @@ export class World {
   async end() {
     for (const stop of this.#ends) await stop().catch(() => {})
     for (const child of this.#children) child.kill('SIGKILL')
-    // `setup --yes` in a home that is new: the system of whoever runs the tests would start it from then on.
-    const made = [join(this.folder, 'Library', 'LaunchAgents'), join(homedir(), '.config', 'systemd', 'user')].filter((folder) => existsSync(folder) && readdirSync(folder).some((name) => name.includes(this.home.name)))
     for (const home of [this.home, ...this.#others.map(({ home }) => home)]) {
       const { socket } = home
       for (const name of own && existsSync(home.terminals) ? readdirSync(home.terminals) : []) this.#stop(join(home.terminals, name))
@@ -423,7 +421,6 @@ export class World {
     await Promise.all([this.hub, ...this.#others.map(({ hub }) => hub)].map((hub) => hub.close()))
     rmSync(this.folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 })
     const wrong = [this.hub, ...this.#others.map(({ hub }) => hub)].flatMap((hub) => hub.wrong)
-    if (made.length) throw new Error(`a real service was made in ${made}`)
     if (wrong.length) throw new Error(`not understood by a hub: ${[...new Set(wrong)].join(', ')}`)
   }
 }

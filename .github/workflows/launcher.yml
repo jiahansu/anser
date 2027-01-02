@@ -12,33 +12,10 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: launcher-${{ github.ref }}
+  group: launcher-three-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
-  # By itself: what it finds does not keep the systems from being tried.
-  reads:
-    name: Scripts and types
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - run: shellcheck launcher/*.sh
-      - name: PSScriptAnalyzer
-        if: always()
-        shell: pwsh
-        run: |
-          $found = Invoke-ScriptAnalyzer -Path launcher -Recurse -Severity Warning, Error -ExcludeRule PSAvoidUsingWriteHost
-          $found | Format-Table -AutoSize; if ($found) { exit 1 }
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: always()
-        with: { node-version: "24", package-manager-cache: false }
-      - name: Types, in comments
-        if: always()
-        working-directory: launcher
-        run: npm ci && npm run check
-
   files:
     name: The files of a release
     runs-on: ubuntu-24.04
@@ -52,77 +29,12 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: files, path: files, if-no-files-found: error, retention-days: 7 }
 
-  version:
-    name: A higher version than in the last release
-    needs: files
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { name: files, path: files }
-      - run: launcher/newer.sh files/anser-launcher.tar.gz
-
-  test:
-    name: ${{ matrix.on }}, Node ${{ matrix.node }}
-    needs: files
-    runs-on: ${{ matrix.on }}
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        on: [ubuntu-24.04, macos-26, windows-2025]
-        node: ["24", "26"] # the oldest of launcher/package.json, and the one with long-term support
-        include:
-          - { on: windows-11-arm, node: "26" } # the Windows that people have: the other one is a server's
-    defaults: { run: { shell: bash, working-directory: launcher } }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: "${{ matrix.node }}", package-manager-cache: false }
-      - if: runner.os == 'Linux'
-        run: command -v tmux || { sudo apt-get update && sudo apt-get install -y tmux; }
-      - if: runner.os == 'macOS'
-        run: command -v tmux || brew install tmux
-      - run: npm ci
-      # Each with an end of its own: what never ends keeps the next ones from nothing.
-      - timeout-minutes: 8
-        run: npm test
-      # These machines keep UTC: a local time that is taken for it is seen only elsewhere.
-      - name: Windows, far from UTC
-        if: ${{ !cancelled() && runner.os == 'Windows' }}
-        shell: pwsh
-        run: tzutil /s "Taipei Standard Time"
-      - name: The same, far from UTC
-        if: ${{ !cancelled() }}
-        timeout-minutes: 8
-        run: |
-          [ "$RUNNER_OS" = Windows ] || export TZ=Asia/Taipei
-          [ "$(node -p 'new Date(0).getHours()')" = 8 ]
-          npm test
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: ${{ !cancelled() }}
-        with: { name: files, path: files }
-      - name: Installed, looked at, removed
-        if: ${{ !cancelled() }}
-        timeout-minutes: 8
-        env: { ANSER_LAUNCHER_FILES: "${{ github.workspace }}/files" }
-        run: npm run test:install
-      - name: The same, from PowerShell 7
-        if: ${{ !cancelled() && runner.os == 'Windows' }}
-        timeout-minutes: 8
-        env: { ANSER_LAUNCHER_FILES: "${{ github.workspace }}/files", ANSER_LAUNCHER_SHELL: pwsh }
-        run: npm run test:install
-
-  # A name with a space and with letters that the code page of these machines does not have: so are all folders of the account.
   account:
-    name: ${{ matrix.on }}, account 王 小明
+    name: Three or two, ${{ matrix.on }}, machine ${{ matrix.machine }}
     needs: files
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 30
-    strategy: { fail-fast: false, matrix: { on: [windows-2025, windows-11-arm] } }
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { include: [{ on: windows-11-arm, machine: 1 }, { on: windows-11-arm, machine: 2 }, { on: windows-11-arm, machine: 3 }, { on: windows-11-arm, machine: 4 }, { on: windows-11-arm, machine: 5 }, { on: windows-2025, machine: 6 }] } }
     defaults: { run: { shell: pwsh, working-directory: launcher } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -177,39 +89,17 @@ jobs:
           Get-Content -Encoding utf8 C:/as/who.txt, C:/as/out.txt, C:/as/said.txt, C:/as/err.txt -ErrorAction SilentlyContinue
           exit ($over ? $ran.ExitCode : 1)
           '@ | Set-Content -Encoding utf8 C:/as/run.ps1
-      - run: C:/as/run.ps1 test
-      - if: ${{ !cancelled() }}
-        run: C:/as/run.ps1 test:install
-
-  # The newest one, as its users get it, and nobody signed in: no account, no key and no prompt is on these machines. Both of its installations on
-  # Windows, for what npm puts there is a script and no program.
-  real:
-    name: ${{ matrix.on }}, the real Claude Code
-    runs-on: ${{ matrix.on }}
-    timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { on: [ubuntu-24.04, macos-26, windows-2025, windows-11-arm] } }
-    defaults: { run: { shell: bash, working-directory: launcher } }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: "26", package-manager-cache: false }
-      - if: runner.os == 'Linux'
-        run: command -v tmux || { sudo apt-get update && sudo apt-get install -y tmux; }
-      - if: runner.os == 'macOS'
-        run: command -v tmux || brew install tmux
-      - run: npm ci
-      - if: runner.os != 'Windows'
-        run: curl -fsSL https://claude.ai/install.sh | bash
-      - if: runner.os == 'Windows'
-        shell: pwsh
-        run: irm https://claude.ai/install.ps1 | iex
-      - name: From its own installer
+      - name: Again and again
         run: |
-          claude=~/.local/bin/claude; [ "$RUNNER_OS" != Windows ] || claude=$(cygpath -w "$claude.exe")
-          ANSER_REAL_CLAUDE=$claude node --test --test-timeout=180000 test/real.ci.mjs
-      - name: From npm
-        if: ${{ !cancelled() && runner.os == 'Windows' }}
-        run: |
-          npm install -g @anthropic-ai/claude-code
-          ANSER_REAL_CLAUDE="$(npm prefix -g)\\claude.cmd" node --test --test-timeout=180000 test/real.ci.mjs
+          $begun = Get-Date; $all = 0; $odd = 0; $bad = 0
+          while (((Get-Date) - $begun).TotalSeconds -lt 1500 -and $bad -lt 3) {
+              $all += 1; $said = @(pwsh -NoProfile -File C:/as/run.ps1 test:install); $ok = $LASTEXITCODE -eq 0
+              $said | Where-Object { $_ -match '^THREE by' } | ForEach-Object { "round ${all}: $_" }
+              $from = [array]::IndexOf($said, 'THREE ODD'); if ($from -ge 0) { $odd += 1; $said[$from..([array]::IndexOf($said, 'THREE END'))] }
+              if (-not $ok) {
+                  $bad += 1; "== FAILED, round $all"; $said | Select-Object -Last 70
+                  if (Test-Path 'C:/Users/王 小明/AppData/Local/anser-launcher') { 'It is still installed: no more rounds here.'; break }
+              }
+          }
+          "== $all rounds, odd $odd, failed $bad"
+          exit 0

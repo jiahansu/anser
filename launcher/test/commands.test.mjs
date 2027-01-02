@@ -394,7 +394,8 @@ test('at the end of the setup: connected only when the hub answers the launcher 
     world.hub.instead = { status: 403, error: { code: 'OWNER_INACTIVE' } }
     return { status: 'active', account: 'someone@example.com' }
   }
-  const { out, done } = command(world, ['setup', world.hub.address, '--yes'])
+  rmSync(world.home.folder, { recursive: true })
+  const { out, done } = command(world, ['setup', world.hub.address, '--yes'], 'cc_right\n')
   assert.equal(await done, 0, out())
   assert.match(out(), /this host is not connected to http\S+ yet: see below\.\n +- The hub does not take it: OWNER_INACTIVE\. .*\n +\S.* doctor\n/)
   assert.doesNotMatch(out(), /is complete|is connected|close this terminal/)
@@ -609,7 +610,7 @@ test('which folders are allowed: shown by the status, and by allow and disallow 
   assert.ok((await ran('allow'))[1].startsWith(`Allowed:\n  ${works}\nTo add one, `))
   const [code, out] = await ran('disallow')
   assert.equal(code, 0)
-  assert.ok(out.startsWith(`Allowed:\n  ${works}\nTo take away ${works}: `) && / disallow .*works["']?\n/.test(out), out)
+  assert.ok(out.startsWith(`Allowed:\n  ${works}\nTo take away ${works}: `) && /disallow \S*works\S*\n/.test(out), out)
   assert.deepEqual(world.home.settings().folders, [{ path: works }])
   world.set({ new: 'same-folder' })
   assert.match((await ran('allow'))[1], /They are not used now: .* set new folders/)
