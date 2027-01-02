@@ -8,7 +8,7 @@ import { own } from './samples.ts'
 const now = new Date('2027-01-02T10:00:00Z')
 const ago = (seconds: number) => new Date(now.getTime() - seconds * 1000).toISOString()
 const run = (over: Partial<LaunchRun> = {}): LaunchRun => ({ id: 'r-1', state: 'open', listening: false, error: null, waits_for: null, asked_at: ago(60), opened_at: ago(30), ...over })
-const there = (over: Partial<LaunchedAgent> = {}): LaunchedAgent => ({ agent: own('a-1', { presence: 'offline' }), state: 'cut', since: null, folder: 'works/website', folder_id: 'f-1', waits_for: null, barred: null, run: null, ...over })
+const there = (over: Partial<LaunchedAgent> = {}): LaunchedAgent => ({ agent: own('a-1', { presence: 'offline' }), state: 'cut', since: null, folder: 'works/website', folder_id: 'f-1', waits_for: null, barred: null, back: false, run: null, ...over })
 const computer = (over: Partial<LauncherOut> = {}): LauncherOut => ({
   id: 'l-1', name: 'Studio', computer: 'studio.local', system: { os: 'macos', version: '27' }, version: '1.0.0', online: true, last_seen_at: ago(5), created_at: ago(9000),
   clis: [{ cli: 'claude-code', new: true } as LauncherCli], folders: [], more_folders: false, settings: { resume: 'seen', new: 'folders', remote_control: true }, agents: [], coming: [], unknown: [], ...over,

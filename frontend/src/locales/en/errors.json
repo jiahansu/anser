@@ -118,6 +118,7 @@
     "BACKUP_HOST_AWAY": "The backup job on the host gives no sign of life, so a backup would not start. Ask whoever runs the host to check it first.",
     "LAUNCHER_NOT_FOUND": "This computer cannot be found. It may have been removed.",
     "LAUNCHER_AWAY": "This computer is not connected. Nothing was opened.",
+    "TOO_MANY_LAUNCHERS": "The limit is {n} computer. Remove it, then press again. | The limit is {n} computers. Remove one, then press again.",
     "LAUNCH_NOT_FOUND": "This start cannot be found. It may be over.",
     "NOT_LAUNCHABLE": "This computer cannot open it from here."
   }

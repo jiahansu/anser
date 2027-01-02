@@ -241,12 +241,20 @@ def t20_2() -> str:
     eq(one.call("DELETE", "pair").status, 204, "the computer leaves by itself")
     eq(one.refused(401, "LAUNCHER_REVOKED", "POST", "poll", {"protocol": 1})["close"], False, "its key has ended")
     user.refused("DELETE", f"/launchers/{lid}", None, 404, "LAUNCHER_NOT_FOUND")
-    full = [let_in(user, Launcher(f"many-{n}")) for n in range(10)]
+    full = [let_in(user, Launcher(f"many-{n}")) for n in range(9)]
+    # Two asked while there was room for one.
+    early = Launcher("asked-early")
+    asked = early.asks(user)
+    full.append(let_in(user, Launcher("many-9")))
+    tap = ("POST", f"/launchers/{asked['launcher_id']}/approve", {"code": asked["approval_code"]})
+    eq(user.refused(*tap, 409, "TOO_MANY_LAUNCHERS")["limit"], 10, "counted again at the approval")
     last = Launcher("one-too-many")
     eq(last.refused(409, "TOO_MANY_LAUNCHERS", "POST", "pair", last.hello(hub.code_for(user.email)))["limit"], 10, "how many a user may have")
-    for id in full:
+    user.do("DELETE", f"/launchers/{full.pop()}", None, 204)
+    user.do(*tap, 204)
+    for id in (*full, asked["launcher_id"]):
         user.do("DELETE", f"/launchers/{id}", None, 204)
-    return "no code, a wrong one, too old, too long; a wrong tap, a no, too late; left; ten at most"
+    return "no code, a wrong one, too old, too long; a wrong tap, a no, too late; left; ten at most, also at the approval"
 
 
 def t20_3() -> str:
@@ -454,7 +462,14 @@ def t20_6() -> str:
     said = next(m for m in ann().get(f"/agents/{asker.id}/direct")["items"] if m["kind"] == "system")
     hub.held_event(said, "invites_approved", "handed", names="gamma")
     ann().do("POST", f"/invites/{card['id']}/withdraw", None, 204)
-    return "the computer opens what it knows, as said or as chosen; the rest, and what surely failed, is the agent's; never both"
+    ann().do("POST", f"/agents/{got['agent_id']}/remove", None, 204)
+    again = Agent("claude", tasks=False)
+    mcp.join(again, ann(), group(), "alpha", session_id=session)
+    eq(again.id, got["agent_id"], "removed, it comes back as itself")
+    used = {"group": join["group"], "user_email": join["address"], "agent_name": "alpha", "connect_code": join["code"]}
+    Agent("claude", tasks=False).refused("INVALID_CONNECT_CODE", "join_group", **used, session_id=session)
+    one.says(first["run"], "closed")
+    return "the computer opens what it knows, as said or as chosen; the rest, and what surely failed, is the agent's; never both; back after a removal"
 
 
 def t20_7() -> str:
@@ -474,26 +489,30 @@ def t20_7() -> str:
         expect(how in told_how["note"], f"who meets it reads how it opens again: {told_how['note']}")
     card = wants(asker, closed_agents=["two"])
     eq([(c["agent"]["id"], c["run"]["state"]) for c in card["closed"]], [(other.id, "proposed")], "the card names it")
+    mcp.drain(third)
+    second = wants(third, closed_agents=["two"])
     other.ok("leave_group", group=group())
     one.agents[other.id] = "closed"
     silent(other.id)
     agree(card)
     [news] = [m for m in asker.ok("check_messages")["messages"] if "new_agents" in m.get("fields", {})]
     eq(lines(news), {}, f"nothing for the agent to open: {news['text']}")
+    agree(second)
     [command] = one.poll()
-    eq((command["do"], command["agent_id"]), ("resume", other.id), "its own conversation again")
+    eq((command["do"], command["agent_id"]), ("resume", other.id), "its own conversation again, once for both that asked")
     one.agents[other.id] = "open"
     one.says(command["run"], "open")
     other.start_task()
 
-    def told() -> list[dict]:
+    def told(who: Agent) -> list[dict]:
         one.report()
-        return [m for m in ann().get(f"/agents/{asker.id}/direct")["items"] if m["kind"] == "system" and m["event"]["reason"] == "opened"]
+        return [m for m in ann().get(f"/agents/{who.id}/direct")["items"] if m["kind"] == "system" and m["event"]["reason"] == "opened"]
 
-    hub.held_event(hub.wait_for(told, "the agent that asked is told", 40)[0], "invites_ended", "opened", names="two")
+    for who, asked in ((asker, card), (third, second)):
+        hub.held_event(hub.wait_for(lambda who=who: told(who), "the agent that asked is told", 40)[0], "invites_ended", "opened", names="two")
+        eq(ann().get(f"/invites/{asked['id']}")["status"], "done", "done")
     expect(other.id in [m["id"] for m in ann().get(f"/groups/{group()}")["members"]], "it is in the group again")
-    eq(ann().get(f"/invites/{card['id']}")["status"], "done", "done")
-    return "one press; its own conversation goes on, in the group; the agent that asked is told"
+    return "one press; its own conversation goes on, in the group; both agents that asked are told"
 
 
 def t20_8() -> str:

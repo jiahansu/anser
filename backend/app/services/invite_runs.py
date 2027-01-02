@@ -215,9 +215,13 @@ async def press(session: AsyncSession, request: InviteRequest, user: User, chang
     for run in runs:
         if run.kind == RunKind.RESUME:
             if (earlier := on_their_way.get(run.agent_id)) is not None:
-                # Its user pressed on the page as well: it is opened once, and then belongs here.
-                earlier.request_id, earlier.group_id = request.id, run.group_id
-                await session.delete(run)
+                # It is opened once.
+                if earlier.request_id is None and earlier.launcher_id == launcher.id:
+                    # Its user pressed on the page as well: then it belongs here.
+                    earlier.request_id, earlier.group_id = request.id, run.group_id
+                    await session.delete(run)
+                else:
+                    run.asked_at, run.press = clock.now(), earlier.id
                 continue
         elif (change := chosen.get(run.invite_id)) is not None:
             if change.cli and not change.by_agent:
@@ -257,7 +261,7 @@ async def joined(session: AsyncSession, invite: AgentInvite, agent: Agent) -> No
     launcher = await session.get_one(Launcher, launcher_id, with_for_update={"key_share": True})
     run = (await session.scalars(select(LaunchRun).where(LaunchRun.invite_id == invite.id).with_for_update())).one()
     if run.state not in (RunState.HANDED, RunState.TAKEN_BACK):
-        run.agent_id = agent.id
+        run.agent_id, run.wait_seq = agent.id, agent.wait_seq
         await session.flush()
         await launchers.hint(session, launcher)
 

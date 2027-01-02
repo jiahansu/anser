@@ -8,9 +8,10 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, delete, exists, func, literal, or_, select, update
+from sqlalchemy import ColumnElement, Select, and_, delete, exists, func, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app import clock, ids
 from app.db import advisory_lock
@@ -24,7 +25,6 @@ from app.models import (
     LauncherAgent,
     LauncherStatus,
     RunState,
-    TaskStatus,
     User,
     WaitTask,
 )
@@ -99,14 +99,8 @@ async def pair(session: AsyncSession, key: str | None, hello: Hello, address: st
     if (known := await _asked_before(session, key_hash)) is not None:
         return known
     settings = get_settings()
-    of_user = select(func.count()).select_from(Launcher).where(Launcher.user_id == user.id)
-    if (await session.scalar(of_user.where(Launcher.status == LauncherStatus.ACTIVE)) or 0) >= settings.launchers_per_user:
-        raise DomainError(
-            Code.TOO_MANY_LAUNCHERS,
-            f"This account has {settings.launchers_per_user} computers already. Remove one on the web page first.",
-            limit=settings.launchers_per_user,
-        )
-    waiting = of_user.where(Launcher.status == LauncherStatus.PENDING, Launcher.expires_at > clock.now())
+    await _room_for_one(session, user.id)
+    waiting = _how_many(user.id).where(Launcher.status == LauncherStatus.PENDING, Launcher.expires_at > clock.now())
     if (await session.scalar(waiting) or 0) >= settings.max_pending_new:
         raise DomainError(Code.TOO_MANY_PENDING, "Too many computers wait for this user's approval. Decide on them first.")
     await limits.hit(session, f"pair:{user.id}", settings.joins_per_email, _HOUR, locked=True)
@@ -127,6 +121,18 @@ async def pair(session: AsyncSession, key: str | None, hello: Hello, address: st
     await session.flush()
     await hint(session, launcher)
     return launcher
+
+
+def _how_many(user_id: UUID) -> Select[int]:
+    return select(func.count()).select_from(Launcher).where(Launcher.user_id == user_id)
+
+
+async def _room_for_one(session: AsyncSession, user_id: UUID) -> None:
+    limit = get_settings().launchers_per_user
+    if (await session.scalar(_how_many(user_id).where(Launcher.status == LauncherStatus.ACTIVE)) or 0) >= limit:
+        raise DomainError(
+            Code.TOO_MANY_LAUNCHERS, f"This account has {limit} computers already. Remove one on the web page first.", limit=limit
+        )
 
 
 def hash_of(key: str | None) -> bytes:
@@ -215,6 +221,8 @@ async def approve(session: AsyncSession, user_id: UUID, launcher_id: UUID, code:
     """As with a join: the code that its terminal shows lets it in, any other one of the card turns it away for good."""
     launcher = await _pending(session, user_id, launcher_id)
     right = ids.same_code(code, launcher.code or "")
+    if right:
+        await _room_for_one(session, user_id)
     await _decide(session, launcher, LauncherStatus.ACTIVE if right else LauncherStatus.REJECTED)
     if not right:
         raise DomainError(
@@ -385,12 +393,13 @@ def _agent_is_now(session: AsyncSession, launcher: Launcher, agent: Agent, row: 
     anew = row.state != said.state or (said.state in CUT and row.since != said.since)
     for name, value in facts.items():
         setattr(row, name, value)
-    if anew:
-        row.state, row.told_at, row.wait_seq = said.state, clock.now(), agent.wait_seq
-        if said.state in CUT:
-            row.missed, row.back_at = True, None
-        elif said.state != "open":
-            row.missed = False
+    if anew and said.state == "open" and row.state in CUT:
+        # Opened again: it may have waited before its launcher said so.
+        row.state = said.state
+    elif anew:
+        row.state, row.told_at, row.wait_seq, row.back_at = said.state, clock.now(), agent.wait_seq, None
+        if said.state != "open":
+            row.missed = said.state in CUT
     return True
 
 
@@ -446,7 +455,14 @@ async def found(session: AsyncSession, launcher: Launcher, said: Found) -> bool:
     may stand where it was before. Takes agent locks: in a transaction of its own."""
     [agent] = await access.own_agents(session, Person(launcher.user_id), [said.agent_id]) or [None]
     asked = agent and await session.scalar(select(AgentCall.call).where(AgentCall.agent_id == agent.id))
-    if agent is None or asked != said.call or agent.brand != _FOUND_BY_CALL or agent.removed_at is not None:
+    if (
+        agent is None
+        or asked is None
+        or said.session is None
+        or asked != said.call
+        or agent.brand != _FOUND_BY_CALL
+        or agent.removed_at is not None
+    ):
         return False
     try:
         await identity.move(session, agent, bytes.fromhex(said.session))
@@ -461,10 +477,35 @@ async def found(session: AsyncSession, launcher: Launcher, said: Found) -> bool:
 
 
 def waited_since(seq: ColumnElement[int], since: ColumnElement[Any]) -> ColumnElement[bool]:
-    """Of an agent: it waits for messages, and this is no wait from before. The held call of a computer that went off looks alive
-    for minutes: only a newer one counts. A task goes on over an interruption: somebody asked for it since."""
-    asked = exists().where(WaitTask.agent_id == Agent.id, WaitTask.status == TaskStatus.WORKING, WaitTask.polled_at > since)
-    return and_(Agent.listen_until > clock.now(), or_(Agent.wait_seq > seq, asked.correlate_except(WaitTask)))
+    """Of an agent: it has waited for messages, if only for a moment, and this was no wait from before. The held call of a
+    computer that went off looks alive for minutes: only a newer one counts. A task goes on over an interruption: somebody asked
+    for it since."""
+    asked = exists().where(WaitTask.agent_id == Agent.id, WaitTask.polled_at > since)
+    return or_(Agent.wait_seq > seq, asked.correlate_except(WaitTask))
+
+
+def called_since() -> ColumnElement[bool]:
+    """Of `LauncherAgent` and its agent: it waited or called since it is told like this. Of a call from a conversation that no
+    launcher sees: `last_seen_at` moves with a held call of before, too."""
+    calls = exists().where(AgentCall.agent_id == LauncherAgent.agent_id, AgentCall.called_at > LauncherAgent.told_at)
+    return or_(waited_since(LauncherAgent.wait_seq, LauncherAgent.told_at), calls.correlate_except(AgentCall))
+
+
+def open_elsewhere() -> ColumnElement[bool]:
+    """Of `LauncherAgent`: by the word of another computer that is there."""
+    other = aliased(LauncherAgent)
+    found = exists().where(
+        other.agent_id == LauncherAgent.agent_id,
+        other.launcher_id != LauncherAgent.launcher_id,
+        other.state == "open",
+        Launcher.id == other.launcher_id,
+        _there(),
+    )
+    return found.correlate_except(other, Launcher)
+
+
+def is_back() -> ColumnElement[bool]:
+    return or_(LauncherAgent.back_at.is_not(None), called_since(), open_elsewhere())
 
 
 async def settle(session: AsyncSession) -> set[UUID]:
@@ -472,7 +513,7 @@ async def settle(session: AsyncSession) -> set[UUID]:
     back = (
         select(LauncherAgent)
         .join(Agent, Agent.id == LauncherAgent.agent_id)
-        .where(LauncherAgent.missed, LauncherAgent.back_at.is_(None), waited_since(LauncherAgent.wait_seq, LauncherAgent.told_at))
+        .where(LauncherAgent.missed, LauncherAgent.back_at.is_(None), is_back())
     )
     now = clock.now()
     touched = set()
@@ -508,7 +549,10 @@ async def let_go(session: AsyncSession, user_id: UUID, launcher_id: UUID, agent_
 
 
 async def sweep(session: AsyncSession) -> None:
-    """What time alone ends, and nothing else tells."""
+    """What time alone ends, and nothing else tells. Also from where a computer asked that is in by now, or not."""
+    over = (Launcher.status != LauncherStatus.PENDING) & (Launcher.expires_at <= clock.now())
+    of_old = select(Launcher.id).where(over, Launcher.source_ip.is_not(None)).with_for_update(key_share=True, skip_locked=True)
+    await session.execute(update(Launcher).where(Launcher.id.in_(of_old)).values(source_ip=None))
     late = (Launcher.status == LauncherStatus.PENDING) & (Launcher.expires_at <= clock.now())
     silent = Launcher.shown_online & (Launcher.last_call_at <= clock.now() - AWAY)
     query = select(Launcher).where(or_(late, silent)).order_by(Launcher.id).with_for_update(skip_locked=True)

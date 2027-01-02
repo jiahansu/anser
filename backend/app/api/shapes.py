@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import texts
+from app import clock, texts
 from app.errors import Code, DomainError
 from app.models import (
     ActorType,
@@ -26,6 +26,7 @@ from app.models import (
     ApprovedDomain,
     FileState,
     Group,
+    InviteStatus,
     Launcher,
     LaunchRun,
     Message,
@@ -542,13 +543,14 @@ class LaunchedAgentOut(BaseModel):
     folder_id: str | None
     waits_for: str | None
     barred: str | None
+    back: bool
     run: LaunchRunOut | None
 
 
 class LaunchedNewOut(BaseModel):
     name: str
     cli: str
-    group: GroupRef
+    group: GroupRef | None
     folder: str | None
     run: LaunchRunOut
 
@@ -944,6 +946,13 @@ def _invited_run(run: LaunchRun) -> InvitedRunOut:
     )
 
 
+def _closed_run(run: LaunchRun, status: InviteStatus) -> InvitedRunOut:
+    """Agreed to and still proposed: it is opened for another agent that asked for it, too."""
+    shown = _invited_run(run)
+    along = status == InviteStatus.APPROVED and run.state == RunState.PROPOSED
+    return shown.model_copy(update={"state": RunState.ASKED}) if along else shown
+
+
 def _run_facts(run: LaunchRun, *, back: bool) -> dict[str, Any]:
     return {
         "id": run.public_id,
@@ -976,7 +985,8 @@ def invite(view: InviteView) -> InviteOut:
             for one in view.invited
         ],
         closed=[
-            ClosedOut(agent=agent_ref(one.agent, _look(one.agent), one.name), run=_invited_run(one.run)) for one in view.closed
+            ClosedOut(agent=agent_ref(one.agent, _look(one.agent), one.name), run=_closed_run(one.run, view.status))
+            for one in view.closed
         ],
         computer=view.computer,
         status=view.status,
@@ -1014,11 +1024,12 @@ def _launched(one: computers.AgentThere) -> LaunchedAgentOut:
     return LaunchedAgentOut(
         agent=agent(one.view),
         state=row.state,
-        since=row.since,
+        since=min(row.since, clock.now()) if row.since else None,
         folder=row.folder,
         folder_id=row.folder_ref,
         waits_for=row.waits_for,
         barred=one.barred,
+        back=one.back,
         run=_launch(one.run) if one.run else None,
     )
 
@@ -1043,7 +1054,7 @@ def launcher(one: computers.Computer) -> LauncherOut:
             LaunchedNewOut(
                 name=entry.run.run.name or "",
                 cli=entry.run.run.cli or "",
-                group=group_ref(entry.group),
+                group=group_ref(entry.group) if entry.group else None,
                 folder=entry.run.run.folder,
                 run=_launch(entry.run),
             )

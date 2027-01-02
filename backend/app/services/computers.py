@@ -6,13 +6,13 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock
 from app.models import Agent, AgentKind, Group, Launcher, LauncherAgent, LaunchRun, Presence, RunKind, RunState
-from app.services import directory, launchers, whereabouts
+from app.services import access, directory, launchers, whereabouts
 from app.services.access import Person
 from app.services.directory import AgentView
 from app.services.launcher_words import Told
@@ -34,13 +34,13 @@ class AgentThere:
     row: LauncherAgent
     barred: str | None
     run: RunView | None
-    back: bool  # it waits for messages since it was missed
+    back: bool  # it was there since it is told like this: it waited or called, or another computer has it open
 
 
 @dataclass(frozen=True, slots=True)
 class Coming:
     run: RunView
-    group: Group
+    group: Group | None  # None: its user sees that group no more
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,10 +66,9 @@ async def of_user(session: AsyncSession, user_id: UUID) -> list[Computer]:
     if not found:
         return []
     ids = [one.id for one in found]
-    since = launchers.waited_since(LauncherAgent.wait_seq, LauncherAgent.told_at)
     rows = (
         await session.execute(
-            select(LauncherAgent, or_(LauncherAgent.back_at.is_not(None), since))
+            select(LauncherAgent, launchers.is_back())
             .join(Agent, Agent.id == LauncherAgent.agent_id)
             .where(LauncherAgent.launcher_id.in_(ids))
         )
@@ -88,7 +87,7 @@ async def of_user(session: AsyncSession, user_id: UUID) -> list[Computer]:
         if not view.ended and view.agent.disabled_at is None
     }
     runs = await _newest(session, ids)
-    coming = await _coming(session, ids)
+    coming = await _coming(session, user_id, ids)
     return [_computer(one, rows, views, runs, coming.get(one.id, []), lost_ids) for one in found]
 
 
@@ -150,16 +149,16 @@ async def _newest(session: AsyncSession, launcher_ids: list[UUID]) -> dict[tuple
 def _back() -> object:
     return or_(
         LaunchRun.back_at.is_not(None),
-        func.coalesce(launchers.waited_since(func.coalesce(LaunchRun.wait_seq, -1), LaunchRun.sent_at), False),
+        func.coalesce(launchers.waited_since(LaunchRun.wait_seq, LaunchRun.sent_at), False),
     )
 
 
-async def _coming(session: AsyncSession, launcher_ids: list[UUID]) -> dict[UUID, list[Coming]]:
+async def _coming(session: AsyncSession, user_id: UUID, launcher_ids: list[UUID]) -> dict[UUID, list[Coming]]:
     """New ones that have not joined."""
     late = (LaunchRun.state == RunState.FAILED) & (LaunchRun.ended_at > clock.now() - _TOLD_FOR)
     query = (
         select(LaunchRun, Group)
-        .join(Group, Group.id == LaunchRun.group_id)
+        .outerjoin(Group, and_(Group.id == LaunchRun.group_id, access.sees_group(Person(user_id))))
         .where(
             LaunchRun.launcher_id.in_(launcher_ids),
             LaunchRun.kind == RunKind.START,

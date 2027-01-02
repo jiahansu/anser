@@ -103,7 +103,7 @@ export class Launchers {
   #agent = (computer: Computer, aid: string): LaunchedAgent => {
     const { state, since, folder, waits_for } = computer.agents.get(aid)!
     const run = computer.runs.findLast((one) => one.agent === aid && one.state !== 'proposed' && one.state !== 'taken_back')
-    return { agent: this.world.agentOut(this.world.agent(aid), computer.owner), state, since, folder, folder_id: folder && folderId(folder), waits_for, barred: this.#barred(computer, aid), run: run && run.state !== 'closed' ? this.#run(run) : null }
+    return { agent: this.world.agentOut(this.world.agent(aid), computer.owner), state, since, folder, folder_id: folder && folderId(folder), waits_for, barred: this.#barred(computer, aid), back: this.#listens(aid), run: run && run.state !== 'closed' ? this.#run(run) : null }
   }
   #barred(computer: Computer, aid: string): string | null {
     const cli = computer.clis.find((one) => one.cli === this.world.agent(aid).brand)

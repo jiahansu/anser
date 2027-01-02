@@ -9,7 +9,7 @@ import pytest
 from app import launcher_routes
 from app.errors import Code, DomainError
 from app.models import Agent, RunState
-from app.services import invite_runs, invites, members
+from app.services import invite_runs, invites, members, sharing
 from app.services.identity import Credentials
 from app.services.launcher_words import Cli, understood
 from tests.api.launcher import ANTIGRAVITY, CLAUDE, CODEX, OPUS, Desk, as_agent, run_of, waits
@@ -376,3 +376,129 @@ def test_a_persons_words_for_a_model(said: str | None, means: tuple[str | None, 
 def test_two_that_fit_are_none() -> None:
     twin = OPUS | {"id": "other-opus-5-6", "label": "Opus 5.6"}
     assert understood(Cli.model_validate(CLAUDE | {"models": [OPUS, twin]}), "opus 5.6") is None
+
+
+async def _asked_by_two(desk: Desk, api: TestAgent, *, same: bool) -> tuple[TestAgent, Any, str, str]:
+    """`api` and another agent that is open there ask for `web`, and their user agrees to both."""
+    world, docs = desk.world, desk.agents[1]
+    desk.launcher.sessions[1].state = "open"
+    await desk.launcher.report()
+    await waits(world, docs)
+    group = desk.group
+    if not same:
+        # Both know `web` from the first group; `docs` asks in another.
+        group = await world.group(desk.user, name="Beta")
+        await world.do(sharing.add_to_group, desk.user.id, group.public_id, docs.public_id)
+    await world.drain(docs)
+    first = await ask(desk, api, closed=["web"])
+    second = str((await world.do(invites.ask, docs.id, group.public_id, [], WHY, closed=["web"])).request.id)
+    for request in (first, second):
+        await press(desk, request)
+    for agent in (api, docs):
+        assert 'opens "web" again' in (await told(desk, agent))[0]
+    return docs, group, first, second
+
+
+@pytest.mark.parametrize("same", [True, False], ids=["one group", "two groups"])
+async def test_a_closed_one_that_two_asked_for_is_opened_once(desk: Desk, api: TestAgent, *, same: bool) -> None:
+    world, one, web = desk.world, desk.launcher, desk.agents[2]
+    docs, group, first, second = await _asked_by_two(desk, api, same=same)
+    [command] = await one.poll()
+    assert command["agent_id"] == web.public_id
+    assert [(await card(desk, request))["closed"][0]["run"]["state"] for request in (first, second)] == ["sent", "asked"]
+    await one.opens(command)
+    await world.sweep()
+    assert await world.drain(docs) == [] and await one.poll() == []
+    await waits(world, web)
+    await world.sweep()
+    for agent in (api, docs):
+        text, _ = await told(desk, agent)
+        assert text.startswith("Open again, as you asked for") and '"web"' in text
+    for request in (first, second):
+        shown = await card(desk, request)
+        assert shown["status"] == "done" and [entry["run"]["listening"] for entry in shown["closed"]] == [True]
+    for each in (desk.group, group):
+        assert web.public_id in {m["id"] for m in (await desk.page.get(f"/groups/{each.public_id}"))["members"]}
+
+
+async def test_what_becomes_of_the_one_holds_for_both(desk: Desk, api: TestAgent) -> None:
+    one = desk.launcher
+    _, _, first, second = await _asked_by_two(desk, api, same=True)
+
+    async def shown(request: str) -> tuple[str, str | None]:
+        run = (await card(desk, request))["closed"][0]["run"]
+        return run["state"], run["error"]
+
+    [command] = await one.poll()
+    await one.says(command["run"], "failed", "FAILED")
+    assert await shown(first) == await shown(second) == ("failed", "FAILED")
+    # Its terminal was slow.
+    await one.says(command["run"], "open")
+    assert (await shown(first), await shown(second)) == (("open", None), ("asked", None))
+    await waits(desk.world, desk.agents[2])
+    await desk.world.sweep()
+    assert [(await card(desk, request))["status"] for request in (first, second)] == ["done", "done"]
+
+
+async def test_taken_back_by_one_it_is_opened_for_the_other(desk: Desk, api: TestAgent) -> None:
+    one, web = desk.launcher, desk.agents[2]
+    docs, _, first, second = await _asked_by_two(desk, api, same=True)
+    await desk.page.post(f"/invites/{first}/withdraw")
+    [command] = await one.poll()
+    assert command["agent_id"] == web.public_id
+    assert (await card(desk, second))["closed"][0]["run"]["id"] == command["run"]
+    await one.opens(command)
+    await waits(desk.world, web)
+    await desk.world.sweep()
+    assert '"web"' in (await told(desk, docs))[0]
+
+
+@pytest.mark.parametrize("revoked", [False, True])
+async def test_what_its_user_closes_is_over_for_both(desk: Desk, api: TestAgent, *, revoked: bool) -> None:
+    """「其餘的不要開」 or the removal of the computer."""
+    _, _, first, second = await _asked_by_two(desk, api, same=True)
+    if revoked:
+        await desk.page.delete(f"/launchers/{desk.lid}")
+    else:
+        await desk.page.post(f"/launchers/{desk.lid}/take-back")
+        assert await desk.launcher.poll() == []
+    await desk.world.sweep()
+    assert [(await card(desk, r))["closed"][0]["run"]["state"] for r in (first, second)] == ["taken_back"] * 2
+
+
+async def test_the_log_of_the_group_names_no_closed_agent_from_elsewhere(desk: Desk, api: TestAgent) -> None:
+    """Who is in the group reads it, and does not know of the other group."""
+    world = desk.world
+    hidden = await world.group(desk.user, name="Beta", private=True)
+    await world.do(sharing.add_to_group, desk.user.id, hidden.public_id, api.public_id)
+    diary = await world.agent(desk.user, hidden, name="diary", session_id="s-diary")
+    desk.launcher.has("s-diary", state="closed")
+    await desk.launcher.poll()
+    await desk.launcher.report()
+    await world.go_offline(diary)
+    await world.drain(api)
+    request = await ask(desk, api, "tests", closed=["diary", "docs"])
+    await press(desk, request)
+    await desk.page.post(f"/invites/{request}/withdraw")
+    rows = [row for row in (await desk.page.get("/ops"))["items"] if row["action"].startswith("invites_")]
+    assert [row["detail"]["names"] for row in rows] == ["tests, docs"] * 3
+
+
+@pytest.mark.parametrize("how", ["stop", "revoked"])
+async def test_closed_by_its_user_it_lets_nobody_in(desk: Desk, api: TestAgent, how: str) -> None:
+    one = desk.launcher
+    request = await ask(desk, api, "tests", "notes")
+    await press(desk, request)
+    first, second = await one.poll()
+    await one.says(first["run"], "open")
+    if how == "stop":
+        await desk.page.post(f"/runs/{first['run']}/stop")
+    else:
+        await desk.page.delete(f"/launchers/{desk.lid}", close=True)
+    async with refused(Code.INVALID_CONNECT_CODE):
+        await comes(desk, first["join"], "tests")
+    if how == "stop":
+        await one.says(first["run"], "closed")
+        async with refused(Code.INVALID_CONNECT_CODE):
+            await comes(desk, first["join"], "tests")
+        await comes(desk, second["join"], "notes")

@@ -118,6 +118,7 @@
     "BACKUP_HOST_AWAY": "主機上的備份工作沒有動靜，按了也不會開始。請先請管理主機的人檢查。",
     "LAUNCHER_NOT_FOUND": "找不到這台電腦，可能已經移除了。",
     "LAUNCHER_AWAY": "這台電腦沒有連線，什麼都沒有開。",
+    "TOO_MANY_LAUNCHERS": "最多 {n} 台電腦，已經滿了。先移除一台，再按一次。",
     "LAUNCH_NOT_FOUND": "找不到這次啟動，可能已經結束了。",
     "NOT_LAUNCHABLE": "這台電腦不能從這裡開啟它。"
   }

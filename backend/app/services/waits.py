@@ -4,14 +4,28 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import delete, exists, func, select, update
+from sqlalchemy import delete, exists, func, select, union, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock, ids
 from app.db import lock_agent
 from app.errors import Code, DomainError
 from app.events import wake_agents
-from app.models import QUIET, Agent, AgentKind, Delivery, DeliveryState, Message, MessageKind, TaskStatus, User, WaitTask
+from app.models import (
+    QUIET,
+    Agent,
+    AgentKind,
+    Delivery,
+    DeliveryState,
+    Launcher,
+    LauncherAgent,
+    LaunchRun,
+    Message,
+    MessageKind,
+    TaskStatus,
+    User,
+    WaitTask,
+)
 from app.services import checks, identity, inbox, presence, whereabouts
 from app.services.identity import Caller
 from app.services.inbox import Batch
@@ -120,7 +134,17 @@ async def end_held(session: AsyncSession, agent: Agent) -> None:
     agent.wait_seq += 1
     agent.listen_until = None
     await session.flush()
+    await _no_wait(session, agent)
     await wake_agents(session, [agent.id])
+
+
+async def _no_wait(session: AsyncSession, agent: Agent) -> None:
+    """The count went up and nobody waited: who counts from some number on (section 17, "Back") goes along."""
+    counting = [select(one.launcher_id).where(one.agent_id == agent.id) for one in (LauncherAgent, LaunchRun)]
+    launchers = select(Launcher.id).where(Launcher.id.in_(union(*counting)))
+    await session.execute(launchers.order_by(Launcher.id).with_for_update(key_share=True))
+    for one in (LauncherAgent, LaunchRun):
+        await session.execute(update(one).where(one.agent_id == agent.id).values(wait_seq=one.wait_seq + 1))
 
 
 @dataclass(frozen=True, slots=True)

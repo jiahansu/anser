@@ -24,7 +24,11 @@ _KEY = re.compile(rf"ak_(?P<id>[{_ID_ALPHABET}]{{8}})(?P<mac>[A-Za-z0-9_-]{{43}}
 _KEY_IN_TEXT = re.compile(rf"(?<![A-Za-z0-9_-])ak_[{_ID_ALPHABET}]{{8}}[A-Za-z0-9_-]{{8,}}")
 # Of a launcher (section 17): 32 random bytes, made on its computer.
 _LAUNCHER_KEY = re.compile(r"lk_[A-Za-z0-9_-]{43}")
-_LAUNCHER_KEY_IN_TEXT = re.compile(r"(?<![A-Za-z0-9_-])lk_[A-Za-z0-9_-]{16,}")
+# Whole, or cut and still random: a capital, a small letter and a digit in a row of 24. `lk_get_connection_state` passes.
+_LAUNCHER_KEY_IN_TEXT = re.compile(
+    r"(?<![A-Za-z0-9_-])lk_(?:[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])"
+    r"|(?=[a-z0-9_-]*[A-Z])(?=[A-Z0-9_-]*[a-z])(?=[A-Za-z_-]*[0-9])[A-Za-z0-9_-]{24,})"
+)
 # The path of an upload or download link (section 13), also when its token was cut: whoever has it has the file.
 FILE_LINK_PATHS = {"upload": "/files/up/", "download": "/files/dl/"}
 # Of the link that hands an agent its key file (section 2).
@@ -56,6 +60,9 @@ def new_group_id() -> str:
 
 def new_question_id() -> str:
     return "q-" + _random(_ID_ALPHABET, 8)
+
+
+RUN_ID = re.compile(rf"r-[{_ID_ALPHABET}]{{8}}")
 
 
 def new_run_id() -> str:
@@ -161,7 +168,7 @@ def is_launcher_key(key: str) -> bool:
 
 
 def contains_launcher_key(text: str) -> bool:
-    """Also one that was cut; no word of 16 letters begins with `lk_`."""
+    """Also one that was cut."""
     return _LAUNCHER_KEY_IN_TEXT.search(text) is not None
 
 

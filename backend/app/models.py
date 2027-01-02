@@ -631,7 +631,7 @@ class LauncherAgent(Base):
     agent_id: Mapped[UUID] = mapped_column(ForeignKey("agents.id"), primary_key=True)
     # open, cut, crashed, closed, seen.
     state: Mapped[str]
-    # By the computer's clock.
+    # By the computer's clock, which may be ahead.
     since: Mapped[datetime | None]
     # The last two names of its path, and the launcher's id for it.
     folder: Mapped[str | None]
@@ -642,7 +642,7 @@ class LauncherAgent(Base):
     wait_seq: Mapped[int] = mapped_column(BigInteger)
     # It was cut off, and its user has neither got it back nor said that it may stay away.
     missed: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
-    # When a missed one waited for messages again.
+    # When a missed one waited for messages or called again.
     back_at: Mapped[datetime | None]
 
 
@@ -707,7 +707,7 @@ class LaunchRun(Uuid7Mixin, Base):
     invite_id: Mapped[UUID | None] = mapped_column(ForeignKey("agent_invites.id"), unique=True)
     tag: Mapped[str | None] = mapped_column(unique=True)
     connect_epoch: Mapped[int | None]
-    # The same for all of one press.
+    # The same for all of one press. Of one that goes along with the opening for another request: the id of that run.
     press: Mapped[UUID]
     state: Mapped[str] = mapped_column(default=RunState.ASKED)
     error: Mapped[str | None]
@@ -721,7 +721,7 @@ class LaunchRun(Uuid7Mixin, Base):
     ended_at: Mapped[datetime | None]
     # The agent that asked for a closed one was told that it is back.
     told_at: Mapped[datetime | None]
-    # `agents.wait_seq` when it was given out, and when the agent waited for messages after the opening.
+    # `agents.wait_seq` when it was given out or a new one joined, and when the agent waited for messages after that.
     wait_seq: Mapped[int | None] = mapped_column(BigInteger)
     back_at: Mapped[datetime | None]
 

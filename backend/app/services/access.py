@@ -459,11 +459,12 @@ async def find_agent(session: AsyncSession, viewer: Person, ref: str) -> Agent:
 
 async def own_agents(session: AsyncSession, viewer: Person, refs: Collection[str]) -> list[Agent]:
     """Of these public ids the ones of this user's own agents, in that order; the others are passed over."""
-    if not refs:
+    wanted = [ref for ref in dict.fromkeys(refs) if ids.AGENT_ID.fullmatch(ref)]
+    if not wanted:
         return []
-    found = await session.scalars(select(Agent).where(Agent.public_id.in_(refs), Agent.user_id == viewer.user_id))
+    found = await session.scalars(select(Agent).where(Agent.public_id.in_(wanted), Agent.user_id == viewer.user_id))
     known = {agent.public_id: agent for agent in found}
-    return [known[ref] for ref in dict.fromkeys(refs) if ref in known]
+    return [known[ref] for ref in wanted if ref in known]
 
 
 async def companions(session: AsyncSession, agent: Agent, ref: str) -> list[Agent]:

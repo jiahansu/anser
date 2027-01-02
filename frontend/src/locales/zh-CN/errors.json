@@ -118,6 +118,7 @@
     "BACKUP_HOST_AWAY": "主机上的备份任务没有响应，点了也不会开始。请先让管理主机的人检查。",
     "LAUNCHER_NOT_FOUND": "找不到这台电脑，可能已经移除了。",
     "LAUNCHER_AWAY": "这台电脑没有连接，什么都没有开。",
+    "TOO_MANY_LAUNCHERS": "最多 {n} 台电脑，已经满了。先移除一台，再按一次。",
     "LAUNCH_NOT_FOUND": "找不到这次启动，可能已经结束了。",
     "NOT_LAUNCHABLE": "这台电脑不能从这里打开它。"
   }

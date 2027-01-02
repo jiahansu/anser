@@ -462,6 +462,8 @@ async def join(session: AsyncSession, creds: Credentials, *, email: str, code: s
     invite.agent_id = agent.id
     if isinstance(invite, AgentInvite):
         invite.used_at = now
+    else:
+        invite.wait_seq = agent.wait_seq
     await session.flush()
     if isinstance(invite, AgentInvite):
         await invite_runs.joined(session, invite, agent)
@@ -524,9 +526,16 @@ async def _by_code(session: AsyncSession, code: str) -> _Behind | None:
     )
     if not hmac.compare_digest(parsed.raw if parsed else "", right) or invite is None or row is None:
         return None
+    closed = select(LaunchRun.id).where(LaunchRun.invite_id == invite.id, LaunchRun.state.in_(_CLOSED))
+    if await session.scalar(closed):
+        return None
     # `done`: every invitation of the request was used, this one too.
     used = invite.agent_id is not None and row[0].status == InviteStatus.DONE and row[0].expires_at > clock.now()
     return _Behind(invite, row[3], row[4], row) if used or invite_facts.state(row) == InviteStatus.APPROVED else None
+
+
+# What a launcher opened for it was closed: it lets nobody in any more.
+_CLOSED = (RunState.CLOSING, RunState.CLOSED)
 
 
 async def _started(session: AsyncSession, tag: str) -> _Behind | None:
@@ -695,7 +704,7 @@ def _log(
         agent_id=view.agent.id,
         user_id=view.request.user_id,
         name=view.name,
-        names=", ".join(view.called(missing=missing)),
+        names=", ".join(view.called(missing=missing, to_group=True)),
         **detail,
     )
 
