@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { test as plain } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pair } from '../lib/pair.mjs'
+import { Untold } from '../lib/windows.mjs'
 import { none, ofTmux, tmux, unix, until, World } from './played/world.mjs'
 
 const test = (/** @type {string} */ name, /** @type {(t: import('node:test').TestContext) => Promise<void>} */ body, options = { skip: none }) => plain(name, options, body)
@@ -255,6 +256,24 @@ test('what has just ended may still be listed: looked at again before it is said
   await until(() => other.hub.run('r-1')?.error === 'CANNOT_TELL')
   assert.match(second.log.join('\n'), new RegExp(`^resume a-0: CANNOT_TELL: process ${stays.pid} was started for its conversation`, 'm'))
   assert.deepEqual([log.filter((line) => line.includes('CANNOT')), other.opened().length], [[], 0])
+})
+
+test('the system refuses to tell what runs: asked again after a while, and not for ever', async (t) => {
+  for (const [lasts, state] of /** @type {const} */ ([[700, 'open'], [Infinity, 'failed']])) {
+    const { world } = await cut(t)
+    const { launcher, log } = world.launcher({ again: 0, refused: 2400 })
+    await until(() => world.hub.agent('a-0')?.state === 'cut')
+    const list = launcher.place.list.bind(launcher.place)
+    const since = Date.now()
+    launcher.place.list = async () => {
+      if (Date.now() - since > lasts) return list()
+      throw new Untold('Quota violation')
+    }
+    resume(world)
+    await is(world, 'r-1', state)
+    assert.equal(world.opened().length, state === 'open' ? 1 : 0)
+    if (state === 'failed') assert.ok(Date.now() - since > 2400 && world.hub.run('r-1').error === 'CANNOT_TELL' && log.includes('resume a-0: CANNOT_TELL: not known what runs: Quota violation'), log.join())
+  }
 })
 
 test('a terminal that is found late holds its conversation against another hub too', async (t) => {
