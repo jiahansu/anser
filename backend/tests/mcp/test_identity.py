@@ -40,14 +40,17 @@ CALLS: dict[str, dict[str, Any]] = {
 }
 
 
-async def test_claude_code_says_in_which_conversation_it_is(url: str, http: httpx2.AsyncClient, agent: TestAgent) -> None:
+async def test_claude_code_says_in_which_conversation_it_is(
+    url: str, http: httpx2.AsyncClient, agent: TestAgent, peer: TestAgent
+) -> None:
     """Cleared, it calls with the key alone: a launcher would look for it in the conversation before."""
     cli = clients.claude(url, http)
     alone = await cli.call("whoami", agent_key=agent.key)
     assert alone["next"].startswith(texts.WHOAMI_SESSION) and alone["next"].endswith(texts.WHOAMI)
     both = await cli.call("whoami", agent_key=agent.key, session_id="0c4b2a50-3f0e-4c2e-9d53-5d1c7a2f6b11")
     assert texts.WHOAMI_SESSION not in both["next"] and both["next"].endswith(texts.WHOAMI)
-    assert texts.WHOAMI_SESSION not in (await clients.codex(url, http, "s").call("whoami", agent_key=agent.key))["next"]
+    # Others send it by themselves.
+    assert texts.WHOAMI_SESSION not in (await clients.codex(url, http, "s").call("whoami", agent_key=peer.key))["next"]
 
 
 async def test_a_session_id_alone_is_no_credential(
