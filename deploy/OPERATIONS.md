@@ -105,6 +105,7 @@ a logo of your own the id of the logo follows: `1a2b3c4-d5e6f7a`.
   safety copy is made), and everything decided since is undone as by a restore: do again what it lists ("Backups", "A restore").
   If the form is the same, all data stays. Before it asks, it says when the version it leaves was put in and when that
   dump was made; a way back that is days old is marked, because a fault of today then has another cause (often `.env`).
+  Asking changes nothing (only a database that is down is started).
   Shared files are not touched. A version that was left is not started by `up` again unless you name it (`remote.sh up <id>`)
   or bring it again with `code`.
 - `rollback` over the update that brought the sign-in with Google (it changes the form of the database) follows the same rule: with

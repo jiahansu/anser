@@ -781,6 +781,11 @@ start_db() { # fails early when the server keeps crashing, as with a damaged vol
   done
   return 1
 }
+# For a look: a database that answers stays the container it is. The release at hand may name another image than the one that
+# runs, and Compose would make the container anew.
+see_db() {
+  [ "$(docker inspect -f '{{.State.Health.Status}}' "$(compose ps -q --status running db)" 2>/dev/null)" = healthy ] || start_db
+}
 sql() { compose exec -T db psql -qX -v ON_ERROR_STOP=1 -U anser -d postgres -c "$1"; }
 
 # Dumped and read back inside the container, so only a complete archive leaves it.
@@ -1035,7 +1040,7 @@ restore() { # [<generation> | newest | stage | opened | <dump>] [--from <destina
   use_release
   if [ -z "$look$fresh" ]; then
     echo "$P" > "$DIR/project"
-    start_db || die "The database does not start, so nothing can be loaded into it. If its data is damaged: remote.sh restore --fresh ${file:-$generation} (OPERATIONS.md, 'The database does not start')"
+    see_db || die "The database does not start, so nothing can be loaded into it. If its data is damaged: remote.sh restore --fresh ${file:-$generation} (OPERATIONS.md, 'The database does not start')"
   fi
   stay_private "$look"
   if [ -n "$generation" ]; then
@@ -1369,7 +1374,7 @@ rollback() { # [--yes] [--open-all-groups]
   need_env
   if [ -e "$DIR/rollback.next" ]; then
     use_release
-    start_db || die "The database does not start. OPERATIONS.md, 'The database does not start'"
+    see_db || die "The database does not start. OPERATIONS.md, 'The database does not start'"
     cut=$(sed -n 's/^release=//p' "$DIR/rollback.next")
     settle
     to=$(rollback_value release)
@@ -1383,7 +1388,7 @@ rollback() { # [--yes] [--open-all-groups]
   tried=$(rollback_value tried)
   docker image inspect "$P-backend:previous" "$P-web:previous" >/dev/null 2>&1 || die "The images of version $to are gone. Copy that version again ('code') and run 'up'."
   use_release "$to"
-  start_db || die "The database does not start. OPERATIONS.md, 'The database does not start'"
+  see_db || die "The database does not start. OPERATIONS.md, 'The database does not start'"
   groups=$(private_here) || die "The database does not answer, so nobody knows whether groups are private in it. Nothing was changed."
   case "$groups" in
     none | open) ;;
@@ -1427,6 +1432,8 @@ rollback() { # [--yes] [--open-all-groups]
         ;;
     esac
   fi
+  # Decided: now with the image of that version.
+  start_db || die "The database does not start. OPERATIONS.md, 'The database does not start'"
   if [ -n "$lost" ]; then
     echo "The data goes back to $dump, made $made."
     load_dump "$BACKUPS/$dump"

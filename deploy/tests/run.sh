@@ -915,6 +915,7 @@ stub_source() { # folder: committed and tested, so that "code" takes it
 cid() { docker ps -aq --filter "label=com.docker.compose.project=$P" --filter "label=com.docker.compose.service=$1" --filter label=com.docker.compose.oneoff=False; }
 db() { docker exec -i "$(cid db)" psql -qtAX -U anser -d anser -c "$1" < /dev/null; }
 inside() { docker exec "$(cid web)" curl -s -m 10 "$@"; }
+db_is() { docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(cid db)"; } # another one after it was made anew or started again
 status_of() { docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' "$(cid "$1")" 2>/dev/null; }
 releases() { # in the order "code" brought them
   # shellcheck disable=SC2016
@@ -2493,7 +2494,7 @@ release() {
 }
 
 rollback() {
-  local out r1 r3 dump
+  local out r1 r3 dump pin at
   linux_host rollback cron docker-compose.yml:deploy/tests/compose.stub.yml "$WORK/rollback-src" || return
   stub_source "$SRC"
   trap 'clean $P' EXIT
@@ -2501,8 +2502,10 @@ rollback() {
   remote code >/dev/null; r1=$(newest); out=$(remote up); ran "first version" 0 $? "$out"
   db "create table alembic_version as select 'r1' as version_num; create table t as select 'one' as v"
 
-  # A version that never becomes healthy, after a migration that changed the database.
-  r3=$(next_release 3 UNHEALTHY)
+  # A version that never becomes healthy, after a migration that changed the database. It names the database's image in another way, as
+  # after an update of the pin: Compose makes the container anew for each of the two.
+  pin=$(pins | grep '^postgres:'); sed -i '' "s|image: postgres:|image: docker.io/library/postgres:|" "$SRC/docker-compose.yml"
+  r3=$(next_release 3 UNHEALTHY); at=$(db_is)
   out=$(remote up); is "a version that does not become healthy fails 'up'" 1 $?; has "and points to rollback" "To return to version $r1: remote.sh rollback" "$out"
   is "the images of the old version are kept" "$r1 $r1" "$(label "$P-backend:previous") $(label "$P-web:previous")"
   db "update alembic_version set version_num = 'r3'; update t set v = 'written by the bad version'"
@@ -2515,6 +2518,7 @@ rollback() {
     "$(h "cd anser/backups && { [ -e $dump ] && echo yes || echo no; ls | grep -c ^anser_update_; ls | grep -c ^anser_update_2020; }" | xargs)"
   out=$(remote status); has "status shows what is installed and what runs" "FAIL +$r1 is installed, but the containers run: backend=$r3 web=$r3" "$out"
   has "status names the way back" "- +'rollback' returns to $r1" "$out"
+  is "the new version has a container of its own for the database" "docker.io/library/$pin another" "$(docker inspect -f '{{.Config.Image}}' "$(cid db)") $([ "$at" = "$(db_is)" ] && echo the same || echo another)"; at=$(db_is)
   out=$(remote rollback); is "rollback asks first" 1 $?; has "and says what is lost" "the data goes back to anser_update_.*everything written since then is lost" "$out"
   has "and that what was shut out since is back" 'accounts, rights, agents, keys and people of groups that were taken away since are back' "$out"
   has "with the time of that dump" 'the data goes back to anser_update_[0-9_]+\.dump, made 20[0-9-]+ [0-9:]+: everything written since' "$out"
@@ -2524,9 +2528,11 @@ rollback() {
   h 'touch -d "40 days ago" anser/rollback'
   out=$(remote rollback); has "a way back that is weeks old is named as such" "NOTE: that was 40 days ago\\. If $r3 worked until a change of \\.env or of the host, going back does not help" "$out"
   h 'touch anser/rollback'
-  is "nothing changed yet" "written by the bad version" "$(db 'select v from t')"
+  is "nothing changed yet" "written by the bad version" "$(db 'select v from t')"; is "and the database was not even started again" "$at" "$(db_is)"
+  docker stop "$(cid db)" > /dev/null; out=$(remote rollback); has "asked while the database is down: it is started" "the data goes back to anser_update_" "$out"
   out=$(remote rollback --yes); ran "rollback" 0 $? "$out"
   has "rollback: the old version runs" "ok +$r1\$" "$out"; has "rollback: healthy" 'ok +backend: .*healthy' "$out"
+  is "rollback: the database has the image of the old version" "$pin" "$(docker inspect -f '{{.Config.Image}}' "$(cid db)")"
   is "rollback: the data from before the update" "one r1" "$(db 'select v, version_num from t, alembic_version' | tr '|' ' ')"
   is "rollback: a safety copy of what was replaced" 1 "$(h "find anser/backups -name 'anser_restore_*' | wc -l")"
   out=$(remote up); ran "up after a rollback" 0 $? "$out"; has "does not start the version that was left" "^Version $r1, running: $r1" "$out"
@@ -2627,7 +2633,7 @@ EOF
 # The update to private groups, with the real backend of both versions and its database. The page is the stub's.
 OPEN=${OPEN:-e4bc94e}
 private() {
-  local out before new old gid quiet early aid tower who list i at dump safe was url=http://localhost:18187 me=admin@example.com
+  local out before new old gid quiet early aid tower who list i at kept dump safe was url=http://localhost:18187 me=admin@example.com
   local schema; schema=$(printf '%s\n' "$ROOT"/backend/migrations/versions/[0-9]*.py | tail -n 1); schema=${schema##*/}; schema=${schema%%_*}
   if ! git -C "$ROOT" cat-file -e "$OPEN^{commit}" 2>/dev/null; then echo "skip the update to private groups from $OPEN: this copy of the repository does not have it"; return; fi
   linux_host private cron docker-compose.yml:deploy/tests/compose.stub.yml:deploy/compose.local.yml "$WORK/private-src" --network host --cap-add SYS_ADMIN --security-opt apparmor=unconfined || return
@@ -2722,11 +2728,13 @@ private() {
   has "it goes on by itself, and there is a way back" "The groups have no people yet.*OPERATIONS\\.md, 'When the first start fails'.*To return to version $old: remote\\.sh rollback" "$out"
   is "nothing is served, nothing half done" "0 0 no" "$(db 'select (select count(*) from group_people), (select count(*) from groups where owner_id is not null)' | tr '|' ' ') $([ "$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$url/api/me")" = 503 ] && echo no || echo yes)"
   is "the list is still there" yes "$(h "[ -e $list ] && echo yes || echo no")"
-  out=$(remote rollback); hasnt "rollback would open nothing yet" 'OPEN|open-all' "$out"; has "" "the data goes back to anser_update_" "$out"
+  kept=$(db_is); out=$(remote rollback); hasnt "rollback would open nothing yet" 'OPEN|open-all' "$out"; has "" "the data goes back to anser_update_" "$out"
+  is "asked only: the database goes on as it was" "$kept" "$(db_is)"
   # No group was private yet: a restore by hand may end with the old version, too.
   dump=$(h "sed -n 's/^dump=//p' anser/rollback")
   out=$(remote restore "$dump" --yes); ran "a restore while no group was ever private" 0 $? "$out"; is "goes on with the version that is installed" "$old 0009 running healthy" "$(state)"
   out=$(remote up "$new"); is "up: the first start fails again" 1 $?
+  kept=$(db_is)
   # The cause goes away just when "rollback" has looked: it comes by itself.
   root "cat > /etc/docker-before; chmod 755 /etc/docker-before" <<EOF
 #!/bin/sh
@@ -2738,13 +2746,13 @@ sql 'drop trigger no on ops_status; drop function no'
 for i in \$(seq 90); do [ "\$(sql "select count(*) from ops_status where name = 'group_people'")" = 1 ] && exit 0; sleep 1; done
 EOF
   out=$(remote rollback --yes); is "rollback, while the first start comes through: refused" 1 $?; root 'rm /etc/docker-before'
-  has "" 'filled the groups while this was at work.*Nothing was changed' "$out"
+  has "" 'filled the groups while this was at work.*Nothing was changed' "$out"; is "nor was the database" "$kept" "$(db_is)"
   is "and the new version goes on" "yes $new $schema running healthy" "$(healthy backend 90) $(state)"; is "status: they are filled" "- groups filled: yes, 2 groups, 3 people" "$(marker)"
 
   # That "up" did not end well, so the old version is still the installed one, and the groups are private: a restore does not start it.
   i=$(cid backend); at=$(h 'stat -c %Y anser/rollback'); h "mv anser/releases/$new anser/aside"
   out=$(remote restore "$early" --yes); is "restore, when no version that knows private groups is there: refused" 1 $?; has "" "Version $old knows no private groups.*Nothing was changed" "$out"
-  h "mv anser/aside anser/releases/$new"; is "nothing was changed" "$i $new $schema running healthy" "$(cid backend) $(state)"
+  h "mv anser/aside anser/releases/$new"; is "nothing was changed" "$i $new $schema running healthy $kept" "$(cid backend) $(state) $(db_is)"
   # With the dump from before, the first start fails again. The marker is gone, but not that people were told that groups are private.
   out=$(remote restore "$dump" --yes); is "restore of the dump from before the update; its first start fails" 1 $?; has "it goes on with the new version" "Version $new goes on, not $old" "$out"
   is "which serves nothing" "503 $new $schema - groups filled: no" "$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$url/api/me") $(label "$(cid backend)") $(db 'select version_num from alembic_version') $(marker)"
