@@ -11,12 +11,15 @@
 - `lib/environment.mjs` — what the login shell of the user exports, for the agents
 - `lib/home.mjs` — its folder per hub, settings
 - `lib/folders.mjs` — folders by id and label, never by path
+- `lib/look.mjs` — looks into folders, in a process of its own
 - `lib/pair.mjs` — letting this computer in
 - `lib/setup.mjs` — the questions of `setup`
+- `lib/terminal.mjs` — asks at the terminal; broken off is no answer
 - `lib/service.mjs` — started at the sign-in: launchd, systemd, Windows
 - `lib/brake.mjs` — an end to starting again and again
 - `lib/install.mjs` — the program in its place; updates
 - `install.sh`, `install.ps1` — fetch, check the sum, call `install`
 - `test/played/` — hub, CLI and computer that the tests play with
+- `test/promises.test.mjs` — what README and contract promise, where it once did not hold
 - `test/install.ci.mjs` — a real installation; on machines of a CI only
 - `pack.sh` — the files of a release

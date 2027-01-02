@@ -5,6 +5,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSyn
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
 import { Antigravity } from '../../lib/antigravity.mjs'
 import { ClaudeCode } from '../../lib/claude-code.mjs'
 import { Environment } from '../../lib/environment.mjs'
@@ -18,6 +19,23 @@ import { PlayedHub } from './hub.mjs'
 
 export const tmux = process.platform === 'win32' ? null : find('tmux')
 export const TIMES = { look: 100, settle: 3000, watch: 30, late: 60_000, between: 20, chance: () => 0, pace: 0.02 }
+
+export const PROGRAM = fileURLToPath(new URL('../../anser-launcher.mjs', import.meta.url))
+
+/** Nothing of whoever runs the tests is looked at. @param {World} world @returns {NodeJS.ProcessEnv} */
+export const commandEnv = (world) => ({
+  ...process.env, HOME: world.folder, USERPROFILE: world.folder, ANSER_LAUNCHER_HOME: join(world.folder, 'l'), CLAUDE_CONFIG_DIR: world.claudeHome, XDG_CONFIG_HOME: '', XDG_DATA_HOME: '',
+  PATH: [world.bin(), dirname(process.execPath), ...(tmux ? [dirname(tmux)] : []), process.env.PATH].join(delimiter)
+})
+
+/** A command of the program, without a terminal. @param {World} world @param {string[]} args @param {string} [input] @param {Record<string, string>} [more] */
+export function command(world, args, input, more = {}) {
+  const child = spawn(process.execPath, [PROGRAM, ...args], { env: { ...commandEnv(world), ...more }, stdio: ['pipe', 'pipe', 'pipe'] })
+  let out = ''
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', (part) => (out += part))
+  child.stdin.end(input)
+  return { child, out: () => out, done: new Promise((done) => child.once('close', done)) }
+}
 
 /** @template T @param {() => T} what @param {string} [hope] @returns {Promise<NonNullable<T>>} */
 export async function until(what, hope = String(what), limit = 10_000) {
@@ -138,7 +156,7 @@ export class World {
   /** The shell of its user, whose files export these. @param {Record<string, string>} more */
   exports(more) {
     this.shell = join(this.folder, 'shell')
-    writeFileSync(this.shell, `#!/bin/sh\n${Object.entries(more).map(([name, value]) => `export ${name}='${value}'`).join('\n')}\nshift 3; eval "$1"\n`)
+    writeFileSync(this.shell, `#!/bin/sh\nexport PATH='${dirname(process.execPath)}':"$PATH"\n${Object.entries(more).map(([name, value]) => `export ${name}='${value}'`).join('\n')}\nshift 3; eval "$1"\n`)
     chmodSync(this.shell, 0o755)
   }
 
@@ -240,5 +258,7 @@ export class World {
     }
     await Promise.all([this.hub, ...this.#others.map(({ hub }) => hub)].map((hub) => hub.close()))
     rmSync(this.folder, { recursive: true, force: true })
+    const wrong = [this.hub, ...this.#others.map(({ hub }) => hub)].flatMap((hub) => hub.wrong)
+    if (wrong.length) throw new Error(`not understood by a hub: ${[...new Set(wrong)].join(', ')}`)
   }
 }

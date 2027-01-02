@@ -1,26 +1,14 @@
 /** The program itself, as its user and the service start it. */
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { fileURLToPath } from 'node:url'
 import { Home } from '../lib/home.mjs'
 import { pair } from '../lib/pair.mjs'
-import { tmux, until, World } from './played/world.mjs'
-
-const PROGRAM = fileURLToPath(new URL('../anser-launcher.mjs', import.meta.url))
-
-/** @param {World} world @param {string[]} args @param {string} [input] */
-function command(world, args, input) {
-  // Nothing of whoever runs the tests is looked at.
-  const env = { ...process.env, HOME: world.folder, USERPROFILE: world.folder, ANSER_LAUNCHER_HOME: join(world.folder, 'l'), CLAUDE_CONFIG_DIR: world.claudeHome, PATH: [world.bin(), dirname(process.execPath), process.env.PATH].join(process.platform === 'win32' ? ';' : ':') }
-  const child = spawn(process.execPath, [PROGRAM, ...args], { env, stdio: ['pipe', 'pipe', 'pipe'] })
-  let out = ''
-  for (const stream of [child.stdout, child.stderr]) stream.on('data', (part) => (out += part))
-  child.stdin.end(input)
-  return { child, out: () => out, done: new Promise((done) => child.once('close', done)) }
-}
+import { typed } from './played/terminal.mjs'
+import { command, PROGRAM, tmux, until, World } from './played/world.mjs'
 
 test('let in with the connect code: shown what to press, told whose agents may come, and at work at once', async (t) => {
   const world = await World.make(t)
@@ -32,7 +20,7 @@ test('let in with the connect code: shown what to press, told whose agents may c
   world.atEnd(() => command(world, ['stop']).done)
   const wrong = command(world, ['setup', world.hub.address], 'cc_wrong\n')
   assert.equal(await wrong.done, 1)
-  assert.match(wrong.out(), /Not let in: CONNECT_CODE_INVALID/)
+  assert.match(wrong.out(), /Not let in: INVALID_CONNECT_CODE/)
   const { out, done } = command(world, ['setup', `${world.hub.address}/`], 'cc_right\n')
   assert.equal(await done, 0, out())
   assert.match(out(), /Approval code: ABC-DEF[^]*It runs\.[^]*someone@example\.com on http:\/\/127\.0\.0\.1:\d+ can open agents on this computer[^]*a-one +open /)
@@ -154,4 +142,150 @@ test('its folder taken away by hand: it ends, and makes nothing again', async (t
   rmSync(world.home.folder, { recursive: true })
   assert.equal(await done, 'stopped')
   assert.ok(!existsSync(world.home.folder))
+})
+
+const atTerminal = { skip: !tmux && 'no tmux here' }
+
+for (const [key, where] of [['C-c', 'the last question'], ['C-d', 'the last question'], ['C-c', 'the account'], ['C-c', 'the wait for the press']]) {
+  test(`broken off with ${key} at ${where}: no answer, and nothing is left`, atTerminal, async (t) => {
+    const world = await World.make(t)
+    rmSync(world.home.folder, { recursive: true })
+    world.hub.pairing = { status: where === 'the wait for the press' ? 'pending' : 'active', account: 'someone@example.com' }
+    const at = typed(world, ['setup', world.hub.address])
+    await at.sees(/Connect code/)
+    at.type('cc_right')
+    await at.sees(/Waiting \.\.\./)
+    if (where !== 'the wait for the press') await at.sees(/Is that right\?/)
+    if (where === 'the last question') {
+      at.type('y')
+      await at.sees(/Number \[1\]:/)
+    }
+    at.press(key)
+    await at.sees(/exit 130/)
+    assert.match(at.screen(), /not let in, and nothing starts here/)
+    assert.ok(!existsSync(world.home.folder) && world.hub.left)
+  })
+}
+
+test('set up once more: no code, what was set stays, and breaking off changes nothing', atTerminal, async (t) => {
+  const world = await World.make(t)
+  world.hub.pairing = { status: 'active', account: 'someone@example.com' }
+  world.atEnd(() => command(world, ['stop']).done)
+  world.set({ new: 'no', remote_control: false, clis: { 'claude-code': { program: world.program, home: world.claudeHome, skipped_permissions: 'allowed' } } })
+  const was = [readFileSync(world.home.path('config.json'), 'utf8'), world.home.key()]
+  for (const key of ['C-c', 'C-d']) {
+    const off = typed(world, ['setup', world.hub.address])
+    await off.sees(/Number \[2\]:/)
+    off.press(key)
+    await off.sees(/exit 130/)
+    assert.match(off.screen(), /Nothing was changed/)
+    assert.deepEqual([readFileSync(world.home.path('config.json'), 'utf8'), world.home.key()], was)
+  }
+  assert.ok(!world.hub.left && !world.hub.paired)
+  const kept = () => {
+    const { new: fresh, remote_control, clis } = world.home.settings()
+    return [fresh, remote_control, clis['claude-code'].skipped_permissions, world.home.key()]
+  }
+  const same = kept()
+  const at = typed(world, ['setup', world.hub.address])
+  await at.sees(/Number \[2\]:/)
+  at.type('')
+  // Not asked where nothing could start it, as in a container.
+  await at.sees(/Start the launcher whenever|exit 0/)
+  if (!/exit 0/.test(at.screen())) at.type('')
+  await at.sees(/exit 0/)
+  assert.deepEqual(kept(), same)
+  // Nobody there to be asked.
+  for (const more of [[], ['--yes']]) {
+    const silent = command(world, ['setup', world.hub.address, ...more])
+    // With `--yes` a first setup would have it start at the sign-in; this one has not, and keeps that.
+    assert.equal(await silent.done, 0, silent.out())
+    assert.match(silent.out(), /does not start by itself/)
+    assert.deepEqual(kept(), same)
+  }
+})
+
+test('the first question answered with no: taken back, and the program can be removed', atTerminal, async (t) => {
+  const world = await World.make(t)
+  rmSync(world.home.folder, { recursive: true })
+  const install = command(world, ['install'])
+  assert.equal(await install.done, 0, install.out())
+  const at = typed(world, ['setup', world.hub.address])
+  await at.sees(/Connect code/)
+  at.type('cc_right')
+  await at.sees(/Is that right\?/)
+  at.type('')
+  await at.sees(/exit 0/)
+  assert.ok(!existsSync(world.home.folder) && world.hub.left)
+  const file = join(world.folder, '.local', 'bin', 'anser-launcher')
+  assert.ok(existsSync(file))
+  const away = command(world, ['uninstall', '--yes'])
+  assert.equal(await away.done, 0, away.out())
+  assert.ok(!existsSync(file) && !existsSync(join(world.folder, 'l')))
+})
+
+/** @param {World} world @param {string} version */
+function release(world, version) {
+  const files = world.project('files')
+  const app = join(world.project('unpacked'), 'anser-launcher')
+  cpSync(dirname(PROGRAM), app, { recursive: true, filter: (path) => !/node_modules|[\\/]test/.test(path) })
+  writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'anser-launcher', version, type: 'module' }))
+  execFileSync('tar', ['-czf', join(files, 'anser-launcher.tar.gz'), '-C', dirname(app), 'anser-launcher'])
+  writeFileSync(join(files, 'anser-launcher.sha256'), `${createHash('sha256').update(readFileSync(join(files, 'anser-launcher.tar.gz'))).digest('hex')}  anser-launcher.tar.gz\n`)
+  return files
+}
+
+test('updated only when its user says so, and what ran is then the new one', atTerminal, async (t) => {
+  const world = await World.make(t)
+  world.atEnd(() => command(world, ['stop']).done)
+  const ANSER_LAUNCHER_FILES = release(world, '9.9.9')
+  assert.equal(await command(world, ['start']).done, 0)
+  const version = () => JSON.parse(readFileSync(world.home.path('running.lock'), 'utf8')).version
+  const before = version()
+  const at = typed(world, ['update'], { ANSER_LAUNCHER_FILES })
+  await at.sees(/Update .* to 9\.9\.9\?/)
+  at.press('C-c')
+  await at.sees(/exit 130/)
+  const app = join(world.folder, '.local', 'share', 'anser-launcher')
+  assert.ok(!existsSync(app))
+  const yes = typed(world, ['update'], { ANSER_LAUNCHER_FILES, XDG_DATA_HOME: '' })
+  await yes.sees(/Update .* to 9\.9\.9\?/)
+  yes.type('y')
+  await yes.sees(/exit \d/)
+  assert.match(yes.screen(), /Updated to 9\.9\.9/)
+  assert.notEqual(before, '9.9.9')
+  assert.equal(version(), '9.9.9')
+})
+
+test('a shell that says nothing is named to its user, and a word of the hub explained', async (t) => {
+  const world = await World.make(t)
+  writeFileSync(world.home.path('shell.json'), JSON.stringify({ at: 1, ok: false }))
+  writeFileSync(world.home.path('trouble.json'), JSON.stringify({ at: 1, word: 'LAUNCHER_TOO_OLD' }))
+  for (const name of ['status', 'doctor']) {
+    const one = command(world, [name])
+    await one.done
+    assert.match(one.out(), /login shell/, name)
+    if (name === 'status') assert.match(one.out(), /A newer launcher is needed: .*update/)
+  }
+})
+
+test('not set up: said, and ended in order, so that nothing starts it again and again', async (t) => {
+  const world = await World.make(t)
+  rmSync(world.home.path('key'))
+  const one = command(world, ['run', '--hub', world.hub.address])
+  assert.equal(await one.done, 0)
+  assert.match(one.out(), /Not set up/)
+})
+
+test('the last hub is removed, and agents of one removed before are still in reach', atTerminal, async (t) => {
+  const world = await World.make(t)
+  world.set({ tmux })
+  const socket = join(world.folder, 'l', 'abcdef.tmux')
+  const old = (/** @type {string[]} */ ...args) => execFileSync(tmux ?? '', ['-S', socket, '-f', '/dev/null', ...args], { encoding: 'utf8' })
+  old('new-session', '-d', '-s', 'a-one', 'sleep', '600')
+  world.atEnd(async () => old('kill-server'))
+  const last = command(world, ['uninstall', '--yes'])
+  assert.equal(await last.done, 0, last.out())
+  assert.ok(!existsSync(world.home.folder))
+  assert.match(old('list-sessions'), /a-one/)
 })

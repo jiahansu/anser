@@ -1,16 +1,15 @@
 /** The launcher at work: looks at the computer, tells the hub, and does what the hub may ask for (contract, section 17). */
 import { randomUUID } from 'node:crypto'
 import { existsSync, realpathSync, rmSync, statSync } from 'node:fs'
-import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { lock, readJson, unlock, writeJson, writeText } from './files.mjs'
-import { Folders, real } from './folders.mjs'
+import { Folders } from './folders.mjs'
 import { computer, system } from './home.mjs'
 import { Patience, Refused } from './hub.mjs'
 import { judge } from './judge.mjs'
 import { lockName, tagOf } from './key.mjs'
-import { identify, isUnder, self } from './processes.mjs'
+import { below, identify, self, startedFor } from './processes.mjs'
 
 /**
  * @typedef {import('./judge.mjs').Known} Known
@@ -24,7 +23,7 @@ import { identify, isUnder, self } from './processes.mjs'
  *   waits_for?: string | null, told?: RunState, ended?: number, chosen?: Chosen}} Run
  *   `worker`: the CLI itself, where its command is a script around it. `seen`: it has said once which conversation it holds. `away`: another one
  *   goes on there. `told`: the state that the hub has taken in
- * @typedef {{look: number, settle: number, watch: number, late: number, between: number, chance: () => number, pace: number}} Times
+ * @typedef {{folder?: number, look: number, settle: number, watch: number, late: number, between: number, chance: () => number, pace: number}} Times
  *   `between`: the shortest time from one poll to the next, for a hub that answers at once again and again
  */
 
@@ -70,6 +69,7 @@ export class Launcher {
   #wake = new AbortController()
   #nap = new AbortController()
   #dirty = false
+  #ending = false
   #sent = ''
   /** CLIs that were looked at since the launcher came. @type {Set<string>} */
   #looked = new Set()
@@ -105,7 +105,7 @@ export class Launcher {
     this.others = others
     this.place = place
     this.environment = environment
-    this.folders = new Folders(home)
+    this.folders = new Folders(home, { limit: times.folder, news: () => this.#tell() })
     this.version = version
     this.log = log
     /** @type {Times} */
@@ -129,7 +129,10 @@ export class Launcher {
   /** Until `until` is aborted, or the key is revoked. @param {AbortSignal} until @returns {Promise<'stopped' | 'revoked'>} */
   async work(until) {
     const end = new AbortController()
-    const stop = () => end.abort()
+    const stop = () => {
+      this.#ending = true
+      end.abort()
+    }
     until.addEventListener('abort', stop, { once: true })
     if (until.aborted) stop()
     await this.#pickUp()
@@ -140,7 +143,9 @@ export class Launcher {
       until.removeEventListener('abort', stop)
       end.abort()
       this.#wake.abort()
+      this.#ending = true
       await Promise.all([...others, ...this.#jobs.values()])
+      this.folders.end()
     }
     return this.revoked ? 'revoked' : 'stopped'
   }
@@ -211,15 +216,13 @@ export class Launcher {
     this.last = now
     this.#note('last.json', { at: now, mark: this.list.mark ?? undefined })
     if (!dark.size) rmSync(this.home.path('stopped.json'), { force: true })
-    for (const { state, cwd } of Object.values(after)) {
-      if (state !== 'open' || this.#read.has(cwd)) continue
-      // macOS asks its user once whether a program may read Documents and the like: now, while they sit here, and not after a reboot.
-      this.#read.add(cwd)
-      readdir(cwd).catch(() => {})
-    }
+    // macOS asks its user once whether a program may read Documents and the like: now, while they sit here, and not after a reboot.
+    const unread = Object.values(after).filter(({ state, cwd }) => state === 'open' && !this.#read.has(cwd)).map(({ cwd }) => cwd)
+    for (const cwd of unread) this.#read.add(cwd)
+    this.folders.meet(unread)
     await this.#lookAtRuns()
     this.#tell()
-    this.#learning ??= this.#learn().finally(() => (this.#learning = null))
+    this.#learning ??= this.#learn().catch((error) => this.log(`offers: ${error.message}`)).finally(() => (this.#learning = null))
     if (dark.size) throw new Error([...dark].map(([cli, error]) => `${cli}: ${/** @type {Error} */ (error).message}`).join('; '))
   }
 
@@ -262,6 +265,11 @@ export class Launcher {
         unlock(this.#lockOf(run.cli ?? '', there.id), run.pid ?? 0)
         if (run.agent_id || !this.#cliOf(run)?.choosesId) this.#forget(run)
       } else if (there && there.id !== run.session && run.state === 'open') this.#set(run, { state: 'closed', waits_for: null, away: true })
+      // It still asks something, or does again.
+      else if (!there && run.state === 'open' && !run.seen) {
+        const asks = this.#cliOf(run)?.asks(await this.place.screen(run.pane ?? '').catch(() => ''))
+        this.#set(run, { waits_for: asks ?? run.waits_for ?? 'other' })
+      }
     }
   }
 
@@ -270,11 +278,15 @@ export class Launcher {
   async #sessionOf(run, sessions) {
     const direct = sessions.filter((one) => one.pid === (run.worker ?? run.pid))
     if (direct.length || run.worker) return direct.find((one) => one.id === run.session) ?? direct[0]
+    // Another conversation too: one that goes on there is not to be taken for none. The nearest: what it starts in turn is further below.
+    let found, steps = Infinity
     for (const one of sessions) {
-      if ((run.session ? one.id !== run.session : 'cli' in one && one.cli !== run.cli) || one.process !== 'alive' || !(await isUnder(one.pid, run.pid ?? 0))) continue
-      run.worker = one.pid
-      return one
+      if (one.process !== 'alive' || (one.passing && one.id !== run.session) || ('cli' in one && run.cli && one.cli !== run.cli)) continue
+      const step = await below(one.pid, run.pid ?? 0)
+      if (step !== null && (one.id === run.session || step < steps)) [found, steps] = [one, one.id === run.session ? -1 : step]
     }
+    if (found) run.worker = found.pid
+    return found
   }
 
   /** @param {Run} run @param {Session} session */
@@ -285,11 +297,14 @@ export class Launcher {
   /** tmux may have opened one after it was given up waiting for: it is there, whatever was said. */
   async #findLost() {
     const lost = Object.values(this.runs).filter((run) => run.do !== 'stop' && (run.state === 'unknown' || run.error === 'FAILED') && Date.now() - (run.ended ?? 0) < LOST_MS)
-    if (!lost.length || !this.place.isThere()) return
+    if (!lost.length) return
     const terminals = await this.place.list().catch(() => [])
     for (const run of lost) {
       const open = terminals.find((one) => one.run === run.run)
-      if (open) this.#set(run, { state: 'open', error: undefined, ended: undefined, told: undefined, ...(await this.#known(run, open)) })
+      if (!open) continue
+      this.#set(run, { state: 'open', error: undefined, ended: undefined, told: undefined, ...(await this.#known(run, open)) })
+      // Its opening held the lock no longer: while it asks something nobody else knows that this conversation is open.
+      if (run.session && !run.seen) await lock(this.#lockOf(run.cli ?? '', run.session), async (holder) => (await identify([holder]))[0], processOf(run))
     }
   }
 
@@ -302,9 +317,19 @@ export class Launcher {
   /** @param {AbortSignal} end @param {() => void} stop */
   async #looks(end, stop) {
     let trouble = ''
+    let gone = false
     while (!end.aborted) {
-      // Its folder was taken away by hand: the next file would make it again.
-      if (!this.home.isSetUp()) return stop()
+      // Its folder was taken away by hand, and a file more would make it again. Twice: a drive may be away for a moment.
+      if (this.home.isGone()) {
+        if (gone) {
+          this.log(`${this.home.folder} is not there any more: it ends`)
+          return stop()
+        }
+        gone = true
+        await sleep(this.times.look, undefined, { signal: end }).catch(() => {})
+        continue
+      }
+      gone = false
       try {
         await this.look()
         trouble = ''
@@ -360,7 +385,8 @@ export class Launcher {
       if (version !== null) clis.push({ cli: cli.cli, version, resume: false, new: false, new_why: 'not_supported', skips_permissions: 'no', models: [], default_efforts: [] })
     }
     const runs = Object.values(this.runs)
-    const { folders, more } = await this.folders.all(settings.folders)
+    // Their names are told only where one of them may be chosen.
+    const { folders, more } = settings.new === 'folders' && this.place.isThere() ? this.folders.all(settings.folders) : { folders: [], more: false }
     return {
       version: this.version,
       computer: computer(),
@@ -376,7 +402,9 @@ export class Launcher {
         const run = one.state === 'open' && runs.find((each) => each.agent_id === agent_id && each.state === 'open' && (each.worker ?? each.pid) === one.pid)
         const since = new Date(one.since).toISOString()
         const { id: folder_id, label: folder } = this.folders.one(one.cwd)
-        return [{ agent_id, state: one.state, since, folder, folder_id, waits_for: one.waits_for ?? (run && run.waits_for) ?? null, ...(run && { run: run.run }) }]
+        // What was open before the launcher came is not known to be so before the first look.
+        const state = one.state === 'open' && !this.#looked.has(one.cli) ? 'seen' : one.state
+        return [{ agent_id, state, since, folder, folder_id, waits_for: one.waits_for ?? (run ? run.waits_for : null) ?? null, ...(run && { run: run.run }) }]
       }),
       runs: runs
         .filter((run) => !isOver(run.state) || run.told !== run.state)
@@ -485,7 +513,7 @@ export class Launcher {
    * @returns {Promise<boolean>} all of it */
   async closeAll() {
     for (let round = 1; round <= 5; round += 1) {
-      const terminals = this.place.isThere() ? await this.place.list().catch(() => null) : []
+      const terminals = await this.place.list().catch(() => null)
       const closed = terminals && (await Promise.all(terminals.filter((one) => one.run).map(async ({ run: id }) => {
         const run = (this.runs[id] ??= { run: id, do: 'resume', came: Date.now(), state: 'unknown' })
         const done = await this.#close(run).catch(() => false)
@@ -519,6 +547,12 @@ export class Launcher {
         if (closed) this.#set(run, { state: 'closed', error: undefined, waits_for: null })
         this.#stopping.delete(id)
         await this.look().catch(() => {})
+        const agent = this.agents[run.agent_id ?? '']
+        if (closed && run.seen && agent?.session === run.session && ['closed', 'crashed'].includes(agent.state)) {
+          // Its user wants it closed: no reboot after it makes that something to be brought back.
+          Object.assign(agent, { state: 'closed', pressed: true })
+          this.#note('seen.json', this.agents)
+        }
       })
       return !known
     }
@@ -616,7 +650,6 @@ export class Launcher {
     writeText(first, invitation(command.join, command.name, session))
     const args = cli.startArgs({ session: session ?? '', name: command.name, hub: this.home.hub, cwd, first, remoteControl, model, effort })
     const opened = await this.place.open({ name: run.run, run: run.run, cwd, command: [cli.program, ...args], env })
-    if (!opened) throw new Failed('FAILED')
     this.#set(run, { pane: opened.pane, ...(await self(opened.pid)) })
     const now = await this.#settle(run, cli)
     if (now.seen && !cli.choosesId) this.#forget(run)
@@ -640,9 +673,18 @@ export class Launcher {
       if (!agent) throw new Failed('NOT_SEEN_HERE')
       return agent.cwd
     }
-    const found = settings.new === 'folders' ? (await this.folders.all(settings.folders)).folders.find((one) => one.id === folder) : undefined
+    if (settings.new !== 'folders') throw new Failed('FOLDER_NOT_ALLOWED')
+    const named = () => this.folders.all(settings.folders).folders.find((one) => one.id === folder)
+    let found = named()
+    if (!found) {
+      // None was looked at yet, or it is a new one.
+      await Promise.all(settings.folders.map((one) => this.folders.now(one.path)))
+      found = named()
+    }
+    if (!found) throw new Failed('FOLDER_NOT_ALLOWED')
+    await this.#mayRead(found.path)
     // By where it lies now: it may be a link since the list was made.
-    if (!found || real(found.path) !== found.path || !this.folders.reaches(settings.folders, found.path)) throw new Failed(found && !existsSync(found.path) ? 'FOLDER_GONE' : 'FOLDER_NOT_ALLOWED')
+    if (this.folders.one(found.path).path !== found.path || !(await this.folders.reaches(settings.folders, found.path))) throw new Failed('FOLDER_NOT_ALLOWED')
     return found.path
   }
 
@@ -655,7 +697,7 @@ export class Launcher {
     if (!agent || !this.list.agents.some((one) => one.agent_id === run.agent_id)) throw new Failed('NOT_SEEN_HERE')
     const cli = await this.#mayOpen(agent.cli, agent.cwd, settings)
     if (!cli.resumes) throw new Failed('NOT_SUPPORTED')
-    if (settings.resume === 'folders' && !this.folders.reaches(settings.folders, agent.cwd)) throw new Failed('FOLDER_NOT_ALLOWED')
+    if (settings.resume === 'folders' && !(await this.folders.reaches(settings.folders, agent.cwd))) throw new Failed('FOLDER_NOT_ALLOWED')
     if (!cli.hasConversation(agent.session)) throw new Failed('CONVERSATION_GONE')
     if (cli.skipsPermissions(agent.cwd) && settings.clis[cli.cli]?.skipped_permissions !== 'allowed') throw new Failed('SKIPS_PERMISSIONS')
     const held = await lock(this.#lockOf(agent.cli, agent.session), async (holder) => (await identify([holder]))[0], await self())
@@ -669,14 +711,13 @@ export class Launcher {
       const { remote_control: remoteControl, effort } = /** @type {Chosen} */ (this.chosen[run.agent_id ?? ''] ?? settings)
       const command = [cli.program, ...cli.resumeArgs(agent.session, { remoteControl, effort, hub: this.home.hub, cwd: agent.cwd })]
       const opened = await this.place.open({ name, run: run.run, cwd: agent.cwd, command, env })
-      if (!opened) throw new Failed('FAILED')
       const process = await self(opened.pid)
       // While it asks something first, no file says that this conversation is open: until then the lock is its own, for launchers of other hubs too.
       held.hand(process)
       handed = true
       this.#set(run, { cli: agent.cli, session: agent.session, name, pane: opened.pane, ...process })
       const now = await this.#settle(run, cli)
-      if (now.seen || now.state !== 'open') held.free()
+      if (now.seen || (now.state && now.state !== 'open')) held.free()
       return now
     } finally {
       if (!handed) held.free()
@@ -685,8 +726,7 @@ export class Launcher {
 
   /** @param {string} path */
   async #mayRead(path) {
-    // While macOS asks its user, this does not come back.
-    const code = await Promise.race([readdir(path).then(() => '', (error) => error.code), sleep(10_000, 'EPERM', { ref: false })])
+    const { code } = await this.folders.now(path)
     if (code) throw new Failed(code === 'ENOENT' || code === 'ENOTDIR' ? 'FOLDER_GONE' : 'FOLDER_NOT_ALLOWED')
   }
 
@@ -708,6 +748,11 @@ export class Launcher {
     const own = terminals.filter((one) => one.name === name || one.name.startsWith(`${name}-`))
     const silent = (/** @type {{run: string, pid: number}} */ { run: id, pid }) => id && !sessions.some((one) => one.pid === (this.runs[id]?.worker ?? pid) && one.process === 'alive')
     if (own.some(silent)) throw new Failed('CANNOT_TELL')
+    for (const pid of await startedFor(agent.session)) {
+      // It goes on with another conversation by now. Else it still asks something, and no file says that this one is open.
+      const on = await Promise.all(sessions.filter((one) => one.process === 'alive').map((one) => below(one.pid, pid)))
+      if (on.every((steps) => steps === null)) throw new Failed('CANNOT_TELL')
+    }
     return own.length ? `${name}-${run.run}` : name
   }
 
@@ -717,6 +762,8 @@ export class Launcher {
     const end = Date.now() + this.times.settle
     for (;;) {
       await sleep(this.times.watch)
+      // It goes: left as it is written down, and found by the next one.
+      if (this.#ending && !this.revoked) return {}
       if ((await identify([processOf(run)]))[0] === 'gone') return { state: 'failed', error: 'FAILED' }
       const here = await this.#sessionOf(run, await cli.sessions().catch(() => []))
       if (here && (!run.session || here.id === run.session)) return { state: 'open', session: here.id, seen: true, waits_for: await this.#waits(run, here) }
@@ -729,15 +776,16 @@ export class Launcher {
   /** Closes what was opened under this run if it is still that: the same process with the same conversation. If another one goes on there, or
    * nobody can say which, it is left. @param {Run} run @returns {Promise<boolean>} this agent is not open there any more */
   async #close(run) {
-    const terminals = this.place.isThere() ? await this.place.list() : []
+    const terminals = await this.place.list().catch(() => null)
     if (!run.pid) {
+      if (!terminals) return false
       const terminal = terminals.find((one) => one.run === run.run)
       if (!terminal) return true
       Object.assign(run, await this.#known(run, terminal))
     }
     const [process] = await identify([processOf(run)])
     if (process === 'gone') return true
-    const terminal = terminals.find((one) => one.run === run.run && one.pid === run.pid)
+    const terminal = terminals?.find((one) => one.run === run.run && one.pid === run.pid)
     if (process === 'unknown' || !terminal) return false
     const sessions = []
     for (const cli of this.clis) if (!run.cli || run.cli === cli.cli) sessions.push(...(await cli.sessions()))
@@ -761,9 +809,12 @@ export class Launcher {
 
   /** Runs that a crash broke off: what is there is looked at, nothing is done again. */
   async #pickUp() {
+    const terminals = await this.place.list().catch(() => null)
     for (const run of Object.values(this.runs)) {
       if (run.state !== 'starting') continue
-      this.#set(run, { state: 'unknown', error: 'CANNOT_TELL' })
+      // tmux says that there is none: after a power cut nothing is open. One that it still opens is found later all the same.
+      const none = terminals && !terminals.some((one) => one.run === run.run)
+      this.#set(run, none ? { state: 'failed', error: 'FAILED' } : { state: 'unknown', error: 'CANNOT_TELL' })
     }
     await this.#findLost()
     for (const run of Object.values(this.runs)) if (isOver(run.state)) this.#forget(run)

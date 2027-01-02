@@ -1,6 +1,6 @@
 /** Where the launcher keeps its things, and what was set on this computer. One folder for each hub: a second one never meets the first. */
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { homedir, hostname, release } from 'node:os'
 import { join } from 'node:path'
 import { readJson, writeJson, writeText } from './files.mjs'
@@ -10,7 +10,7 @@ import { ask } from './processes.mjs'
 
 /**
  * @typedef {{program: string, home?: string, skipped_permissions?: 'allowed'}} CliSettings
- * @typedef {{hub: string, launcher_id?: string, account?: string, path?: string, lang?: string, tmux?: string, clis: Record<string, CliSettings>,
+ * @typedef {{hub: string, launcher_id?: string, account?: string, path?: string, lang?: string, tmux?: string, env?: Record<string, string>, clis: Record<string, CliSettings>,
  *   folders: {path: string}[], resume: 'seen' | 'folders' | 'no', new: 'no' | 'same-folder' | 'folders',
  *   remote_control: boolean, max_running: number, max_starts_per_hour: number}} Settings `max_...`: for new agents, never for those that come back
  */
@@ -60,6 +60,16 @@ export class Home {
 
   isSetUp() {
     return existsSync(this.path('key'))
+  }
+
+  /** Taken away by hand, and not only out of reach for a moment. */
+  isGone() {
+    try {
+      statSync(this.path('key'))
+      return false
+    } catch (error) {
+      return ['ENOENT', 'ENOTDIR'].includes(/** @type {NodeJS.ErrnoException} */ (error).code ?? '')
+    }
   }
 
   /** @returns {Settings} */
