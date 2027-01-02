@@ -34,9 +34,9 @@ while ($null -ne ($l = [Console]::In.ReadLine())) {
     switch ($a[0]) {
       'starts' { foreach ($i in $a[1].Split(',')) {
         $s = $null; $w = $false
-        $q = ''; try { $s = [Diagnostics.Process]::GetProcessById([int]$i).StartTime } catch { $q = $_.Exception.Message -replace '\\s+', '_' }
+        try { $s = [Diagnostics.Process]::GetProcessById([int]$i).StartTime } catch {}
         if (-not $s) { try { foreach ($p in ([wmisearcher]"select CreationDate from Win32_Process where ProcessId = $([int]$i)").Get()) { $w = $true; if ($p.CreationDate) { $s = [Management.ManagementDateTimeConverter]::ToDateTime($p.CreationDate) } } } catch { $w = $false } }
-        if ($s) { $o.WriteLine("$i $(([DateTimeOffset]$s).ToUnixTimeMilliseconds())") } elseif ($w) { $o.WriteLine("$i - $q") }
+        if ($s) { $o.WriteLine("$i $(([DateTimeOffset]$s).ToUnixTimeMilliseconds())") } elseif ($w) { $o.WriteLine("$i -") }
       } }
       'above' { $h = @{}; foreach ($i in $a[1].Split(',')) { $n = [int]$i; for ($j = 0; $j -lt ${STEPS} -and $n -gt 0; $j++) {
         if ($h.Contains($n)) { $n = $h[$n]; continue }

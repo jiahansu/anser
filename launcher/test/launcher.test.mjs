@@ -6,7 +6,6 @@ import { basename, dirname, join } from 'node:path'
 import { test as plain } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { tagOf } from '../lib/key.mjs'
-import { dump } from '../lib/processes.mjs'
 import { none, ofAgy, ofTmux, tmux, unix, until, World } from './played/world.mjs'
 
 const test = (/** @type {string} */ name, /** @type {(t: import('node:test').TestContext) => Promise<void>} */ body, options = { skip: none }) => plain(name, options, body)
@@ -283,20 +282,13 @@ test('a CLI that takes its time to end is waited for, and the hub is not asked w
   const { world, one } = await rebooted(t)
   world.launcher()
   await until(all(world, 'cut', 'a-one'))
-  world.behave({ ends_after: 1500, dump: process.env.ANSER_DUMP_PROCESSES })
+  world.behave({ ends_after: 1500 })
   world.hub.ask({ run: 'r-1', do: 'resume', agent_id: 'a-one' })
   await until(() => world.hub.agent('a-one').run === 'r-1')
   const { polls } = world.hub
   world.hub.ask({ run: 'r-1', do: 'stop' })
-  const pressed = Date.now()
   await until(() => world.hub.run('r-1').state === 'closed')
-  const at = Date.now()
-  const left = world.pidOf(one.session)
-  if (left) {
-    await until(() => !world.pidOf(one.session))
-    dump('TEST pressed', pressed, 'closed told', at, 'pid', left, 'really ended', Date.now())
-  }
-  assert.ok(!left, `closed after ${at - pressed} ms, ended ${Date.now() - at} ms later`)
+  assert.ok(!world.pidOf(one.session))
   assert.ok(world.hub.polls - polls <= 20, `${world.hub.polls - polls} polls`)
 })
 
