@@ -40,7 +40,9 @@ async def test_the_card_from_the_request_to_the_last_one(browser: OpenBrowser, w
         "host_name": None,
         "group": {"id": group.public_id, "name": "Alpha"},
         "reason": WHY,
-        "invited": [{"id": one["id"], "name": one["name"], "running": False, "agent_id": None} for one in card["invited"]],
+        "invited": [
+            {"id": one["id"], "name": one["name"], "running": False, "agent_id": None, "run": None} for one in card["invited"]
+        ],
         "status": "pending",
     }
     assert [one["name"] for one in card["invited"]] == ["tests", "docs"]

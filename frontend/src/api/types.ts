@@ -339,7 +339,8 @@ export const SYSTEM_EVENTS = [
     `group_made_private` also come without one. `out`: a person is not in the group (any more). The page has a text for each (`events.<type>.<reason>`); the backend holds the same table (`texts.REASONS`). */
 export const EVENT_REASONS = {
   join_rejected: ['wrong_code', 'out'],
-  invites_ended: ['undecided', 'late', 'withdrawn'],
+  invites_approved: ['handed'],
+  invites_ended: ['undecided', 'late', 'withdrawn', 'opened'],
   kicked: ['kicked', 'removed', 'owner_disabled', 'out'],
   removed: ['taken_out', 'disabled'],
   aliased: ['set', 'removed'],
@@ -781,8 +782,12 @@ export interface InviteOut {
   /** Its own words, one line. */
   reason: string
   /** As they were named, or as they are called in the group since they came. `running`: a session that is open already, by that
-      agent's word; else it opens a new one. `id`: of its line. */
-  invited: { id: string; name: string; running: boolean; agent_id: string | null }[]
+      agent's word; else a new one is opened. `id`: of its line. `run`: where a launcher could open it, or does. */
+  invited: { id: string; name: string; running: boolean; agent_id: string | null; run: InvitedRun | null }[]
+  /** Agents of its user that are to be opened again. */
+  closed: { agent: AgentRef; run: InvitedRun }[]
+  /** Name of the computer whose launcher opens some of them. */
+  computer: string | null
   /** `approved`: the invitations work. `done`: all came. `withdrawn`: by the user, or by what ends them. */
   status: 'pending' | 'approved' | 'done' | 'rejected' | 'expired' | 'withdrawn'
   requested_at: string
@@ -820,6 +825,32 @@ export interface TodoOut {
 
 /** What became of one agent that was to be opened. `asked`: waits its turn. `sent`: the computer has it. `unsure`: and says nothing. `handed`: the agent
     that asked opens it itself. */
+/** What an agent asked for and a launcher opens. `proposed` until its user decides; `handed`: the agent that asked opens it. */
+export interface InvitedRun {
+  id: string
+  launcher_id: string
+  state: 'proposed' | LaunchState
+  error: string | null
+  waits_for: string | null
+  folder: string | null
+  cli: string | null
+  /** Null: as set on that computer. */
+  model: string | null
+  effort: string | null
+  remote_control: boolean | null
+  /** Words for model and effort that the computer knows no match for; else null. */
+  said: string | null
+}
+
+/** Body of `POST /invites/{id}/approve`, which may be left out: how one new agent is opened. */
+export interface InviteChange {
+  invite_id: string
+  by_agent?: boolean
+  model?: string | null
+  effort?: string | null
+  remote_control?: boolean | null
+}
+
 export type LaunchState = 'asked' | 'sent' | 'unsure' | 'open' | 'closing' | 'closed' | 'failed' | 'taken_back' | 'handed'
 
 export interface LaunchRun {

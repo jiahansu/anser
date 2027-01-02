@@ -92,6 +92,8 @@ def _optional(description: str, **more: Any) -> Any:
 
 
 _TEXT = {"type": "string"}
+# One of `new_sessions`; a name alone is taken, too.
+_NEW_ONE = {"type": "object", "properties": {"name": _TEXT, "as": _TEXT}, "required": ["name"]}
 # One entry of `questions`; `forms.take` understands more than this.
 _ENTRY = {
     "type": "object",
@@ -366,23 +368,27 @@ class Tools:
         group: GroupRef,
         reason: Annotated[str, _about("invite_reason")],
         running_sessions: Annotated[Any, _about("invite_running", type="array", items=_TEXT)] = None,
-        new_sessions: Annotated[Any, _about("invite_new", type="array", items=_TEXT)] = None,
+        new_sessions: Annotated[Any, _about("invite_new", type="array", items=_NEW_ONE)] = None,
+        closed_agents: Annotated[Any, _about("invite_closed", type="array", items=_TEXT)] = None,
         agent_key: AgentKey = None,
         last_seen: LastSeen = None,
     ) -> CallToolResult:
         """The invitations themselves come with the message that its user agreed (`invite_facts.lines`), never here."""
 
         async def work(session: AsyncSession, caller: Caller) -> Body:
-            view = await invites.ask(session, caller.agent_id, group, new_sessions, reason, running=running_sessions)
-            called = [one.invite.name for one in view.invited]
+            view = await invites.ask(
+                session, caller.agent_id, group, new_sessions, reason, running=running_sessions, closed=closed_agents
+            )
+            called = view.called()
             running = [one.invite.name for one in view.invited if one.invite.running]
+            new = [one.invite.name for one in view.invited if not one.invite.running]
             until = view.request.expires_at
             body: Body = {"status": view.status, "requested": called, "expires_at": until}
             if view.status == InviteStatus.APPROVED:
-                missing = [one.invite for one in view.invited if not one.agent_id]
+                missing = [one.invite for one in view.invited if not one.agent_id and not one.opened]
                 open_ones, others = ([one.name for one in missing if one.running is state] for state in (True, False))
                 return body | {"next": texts.invites_agreed(open_ones, others, f"{until:%H:%M}")}
-            return body | {"next": texts.invites_next(running, called[len(running) :], self.settings.public_url)}
+            return body | {"next": texts.invites_next(running, new, [one.name for one in view.closed], self.settings.public_url)}
 
         return await self._act(credentials(ctx.request_context, agent_key), last_seen, work)
 

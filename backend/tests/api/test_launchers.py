@@ -2,111 +2,29 @@
 press and the queue, new ones, closing, and the end of its key."""
 
 import asyncio
-from collections.abc import AsyncIterator, Callable
-from datetime import timedelta
+from collections.abc import Callable
 from typing import Any
 
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import select, update
+from sqlalchemy import update
 
-from app import clock, launcher_routes
+from app import launcher_routes
 from app.errors import Code, DomainError
-from app.models import Agent, LaunchRun, User
+from app.models import Agent, User
 from app.services import connect_codes, groups, invites, members, oplog
 from app.services.identity import Credentials
 from app.settings import Settings
 from tests.api.conftest import OpenBrowser
-from tests.api.launcher import CLAUDE, FakeLauncher
-from tests.api.support import Browser
-from tests.support import FakeClock, TestAgent, World
+from tests.api.launcher import CLAUDE, Desk, FakeLauncher, NewLauncher, as_agent, let_in, run_by_name, waits
+from tests.support import FakeClock, World
 
 INVALID = Code.INVALID_CONNECT_CODE
-type NewLauncher = Callable[..., FakeLauncher]
 
 
 @pytest.fixture(autouse=True)
 def _short_polls(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(launcher_routes, "HOLD_SECONDS", 0.0)
-
-
-@pytest.fixture
-async def launcher(app: FastAPI) -> AsyncIterator[NewLauncher]:
-    made: list[FakeLauncher] = []
-
-    def new(**where: Any) -> FakeLauncher:
-        made.append(FakeLauncher(app, **where))
-        return made[-1]
-
-    yield new
-    for one in made:
-        await one.http.aclose()
-
-
-async def let_in(world: World, page: Browser, user: User, one: FakeLauncher) -> str:
-    """Paired, approved on the page, and it has the list. Its id."""
-    asked = await one.pair(await world.connect_code(user))
-    await page.post(f"/launchers/{asked['launcher_id']}/approve", {"code": asked["approval_code"]})
-    await one.poll()
-    return asked["launcher_id"]
-
-
-async def waits(world: World, *agents: TestAgent) -> None:
-    """They wait for messages, with a new held call."""
-    async with world.db.transaction() as session:
-        now = clock.now()
-        here = update(Agent).where(Agent.id.in_([one.id for one in agents]))
-        await session.execute(
-            here.values(wait_seq=Agent.wait_seq + 1, listen_until=now + timedelta(minutes=14), last_seen_at=now)
-        )
-
-
-async def run_of(world: World, ref: str) -> LaunchRun:
-    async with world.db.transaction() as session:
-        return (await session.scalars(select(LaunchRun).where(LaunchRun.public_id == ref))).one()
-
-
-class Desk:
-    """One user, their page, a group, and a computer that is let in with three agents, all cut off by a reboot."""
-
-    def __init__(self, world: World, user: User, page: Browser, one: FakeLauncher) -> None:
-        self.world, self.user, self.page, self.launcher = world, user, page, one
-
-    async def fill(self) -> "Desk":
-        self.group = await self.world.group(self.user)
-        self.agents = [
-            await self.world.agent(self.user, self.group, name=name, session_id=f"s-{name}") for name in ("api", "docs", "web")
-        ]
-        self.lid = await let_in(self.world, self.page, self.user, self.launcher)
-        for one in self.agents:
-            self.launcher.has(f"s-{one.name}", folder=f"works/{one.name}")
-        await self.launcher.report()
-        await self.world.go_offline(*self.agents)
-        self.launcher.boot()
-        await self.launcher.report()
-        return self
-
-    async def computer(self) -> Any:
-        [found] = (await self.page.get("/launchers"))["items"]
-        return found
-
-    async def restore(self, *agents: TestAgent) -> None:
-        wanted = [one.public_id for one in agents or self.agents]
-        await self.page.post(f"/launchers/{self.lid}/restore", {"agent_ids": wanted})
-
-    async def runs(self) -> dict[str, Any]:
-        """By the agent's name."""
-        return {one["agent"]["name"]: one["run"] for one in (await self.computer())["agents"]}
-
-    async def start(self, **more: Any) -> None:
-        body = {"group_id": self.group.public_id, "cli": "claude-code", "name": "tests", "folder_id": "f-site"} | more
-        await self.page.post(f"/launchers/{self.lid}/start", {k: v for k, v in body.items() if v is not None})
-
-
-@pytest.fixture
-async def desk(world: World, browser: OpenBrowser, launcher: NewLauncher) -> Desk:
-    user = await world.user()
-    return await Desk(world, user, await browser(user), launcher()).fill()
 
 
 # --- letting it in ---
@@ -351,13 +269,6 @@ async def test_who_is_there_already_is_not_opened(desk: Desk) -> None:
     assert (await run_by_name(desk, "api")).error == "ALREADY_OPEN"
 
 
-async def run_by_name(desk: Desk, name: str) -> LaunchRun:
-    async with desk.world.db.transaction() as session:
-        agent = next(one for one in desk.agents if one.name == name)
-        query = select(LaunchRun).where(LaunchRun.agent_id == agent.id).order_by(LaunchRun.id.desc()).limit(1)
-        return (await session.scalars(query)).one()
-
-
 async def test_the_rest_can_be_taken_back(desk: Desk) -> None:
     await desk.restore()
     await desk.launcher.poll()
@@ -463,10 +374,6 @@ async def test_a_new_one_joins_with_the_invitation_of_its_run(desk: Desk, browse
     assert (entry["run"]["listening"], entry["folder_id"]) == (True, "f-site")
     said = [m["event"] for m in (await page.get(f"/groups/{desk.group.public_id}/messages"))["items"] if m["kind"] == "system"]
     assert (said[0]["type"], said[0]["agent"], said[0]["by"], said[0]["inviter"]) == ("joined", "tests", "Ann", None)
-
-
-async def as_agent(world: World, joined: Any) -> TestAgent:
-    return TestAgent(joined.caller.agent_id, joined.caller.public_id, "", joined.name, Credentials())
 
 
 async def test_what_ends_the_invitation_of_a_run(desk: Desk, fake_clock: FakeClock, settings: Settings) -> None:

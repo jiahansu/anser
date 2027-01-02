@@ -910,6 +910,8 @@ SELECT to_regclass('op_logs') IS NOT NULL AS known \gset
   WHERE o.created_at > :'since' AND (o.action IN ('user_disabled', 'user_enabled', 'user_rejected', 'user_withdrawn', 'admin_revoked',
     'admin_granted', 'domain_removed', 'domain_added', 'agent_removed', 'standing_disabled', 'standing_enabled',
     'standing_sources', 'key_rotated', 'person_left', 'invitation_withdrawn')
+    -- With a reason the launcher left by itself: nobody has its key any more.
+    OR o.action = 'launcher_revoked' AND o.detail->>'reason' IS NULL
     -- By hand. With a reason, or with another one, it followed from one of those above. Not a group made private: "unrepeat" does that.
     OR o.action IN ('member_kicked', 'member_removed', 'person_removed', 'made_private') AND o.detail->>'reason' IS NULL
     OR o.action = 'owner_set' AND o.detail->>'reason' = 'handed_over')
@@ -920,7 +922,7 @@ SELECT to_regclass('op_logs') IS NOT NULL AS known \gset
 SQL
   ) || list='not known'
   case "$list" in
-    '') echo "Since this dump nobody was shut out or left a group: no account, administrator, approved domain, agent, key or person of a group." ;;
+    '') echo "Since this dump nobody was shut out or left a group: no account, administrator, approved domain, agent, key, launcher or person of a group." ;;
     'not known') from_memory ;;
     *)
       UNDONE=$BACKUPS/undone_$(date +%Y%m%d_%H%M%S).txt
@@ -937,7 +939,7 @@ from_memory() {
   echo "NOTE: what was decided after this dump was made cannot be read here. Do it again first, from memory: accounts disabled"
   echo "      or withdrawn, administrators, approved domains and agents taken away, agents taken out of groups, keys of always-on agents replaced,"
   echo "      limits on their addresses, agents no longer public, people who left a group or were removed from it, invitations"
-  echo "      withdrawn, groups handed over."
+  echo "      withdrawn, groups handed over, computers that may no longer open agents."
 }
 again() { [ -z "$UNDONE" ] || echo "Before you tell anybody: do again what is listed above; until then it is undone."; }
 

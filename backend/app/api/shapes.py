@@ -27,6 +27,7 @@ from app.models import (
     FileState,
     Group,
     Launcher,
+    LaunchRun,
     Message,
     MessageKind,
     OpLog,
@@ -34,6 +35,7 @@ from app.models import (
     Presence,
     Question,
     QuestionStatus,
+    RunState,
     User,
     UserStatus,
 )
@@ -448,11 +450,36 @@ class JoinOut(BaseModel):
     public: bool
 
 
+class InvitedRunOut(BaseModel):
+    """`proposed` until its user decides; `handed`: the agent that asked opens it."""
+
+    id: str
+    launcher_id: UUID
+    state: str
+    error: str | None
+    waits_for: str | None
+    folder: str | None
+    cli: str | None
+    model: str | None
+    effort: str | None
+    remote_control: bool | None
+    # Of model and effort, where the computer knows no such.
+    said: str | None
+
+
 class InvitedOut(BaseModel):
     id: UUID
     name: str
     running: bool  # a session that is open already; else a new one that the agent opens
     agent_id: str | None  # once it came
+    run: InvitedRunOut | None  # where a launcher could open it, or does
+
+
+class ClosedOut(BaseModel):
+    """An agent of its user that is to be opened again."""
+
+    agent: AgentRef
+    run: InvitedRunOut
 
 
 class LineOut(BaseModel):
@@ -468,6 +495,9 @@ class InviteOut(BaseModel):
     group: GroupRef
     reason: str
     invited: list[InvitedOut]
+    closed: list[ClosedOut]
+    # Where a launcher opens some of them.
+    computer: str | None
     status: str
     requested_at: datetime
     # Of the wait for a decision, then of the invitations.
@@ -904,6 +934,22 @@ def join(view: JoinView) -> JoinOut:
     )
 
 
+def _invited_run(run: LaunchRun) -> InvitedRunOut:
+    return InvitedRunOut(
+        id=run.public_id,
+        launcher_id=run.launcher_id,
+        state=run.state,
+        error=run.error,
+        waits_for=run.waits_for,
+        folder=run.folder,
+        cli=run.cli,
+        model=run.model,
+        effort=run.effort,
+        remote_control=run.remote_control,
+        said=run.said if run.state == RunState.HANDED else None,
+    )
+
+
 def invite(view: InviteView) -> InviteOut:
     """For the agent's own user."""
     request = view.request
@@ -914,8 +960,19 @@ def invite(view: InviteView) -> InviteOut:
         group=group_ref(view.group),
         reason=request.reason,
         invited=[
-            InvitedOut(id=one.invite.id, name=one.name, running=one.invite.running, agent_id=one.agent_id) for one in view.invited
+            InvitedOut(
+                id=one.invite.id,
+                name=one.name,
+                running=one.invite.running,
+                agent_id=one.agent_id,
+                run=_invited_run(one.run) if one.run else None,
+            )
+            for one in view.invited
         ],
+        closed=[
+            ClosedOut(agent=agent_ref(one.agent, _look(one.agent), one.name), run=_invited_run(one.run)) for one in view.closed
+        ],
+        computer=view.computer,
         status=view.status,
         requested_at=request.created_at,
         expires_at=request.expires_at,

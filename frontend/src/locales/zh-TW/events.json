@@ -16,13 +16,15 @@
     },
     "invites_approved": {
       "other": "{by} 同意帶 {names} 進「{group}」。",
-      "hidden": "{by} 同意帶 {names} 進群組。"
+      "hidden": "{by} 同意帶 {names} 進群組。",
+      "handed": "那台電腦沒有開成 {names}，改由 agent 自己開。"
     },
     "invites_rejected": "已拒絕帶 {names} 進群組。",
     "invites_ended": {
       "undecided": "帶 {names} 進群組的要求放太久，已失效。",
       "late": "時間到了，{names} 沒有加入。",
-      "withdrawn": "帶 {names} 進群組的要求已失效，它們沒有加入。"
+      "withdrawn": "帶 {names} 進群組的要求已失效，它們沒有加入。",
+      "opened": "{names} 重新開好了。"
     },
     "recognised": "已重新確認這個 agent，舊的金鑰已失效。",
     "left": "{agent} 已離開「{group}」。",

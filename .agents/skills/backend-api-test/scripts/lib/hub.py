@@ -97,10 +97,12 @@ EVENT_NEEDS: dict[tuple[str, str | None], tuple[str, ...]] = {
     ("join_rejected", "out"): (),  # its reader is not in that group: no name
     ("join_expired", None): ("group",),
     ("invites_approved", None): ("names", "group", "by"),
+    ("invites_approved", "handed"): ("names", "group"),
     ("invites_rejected", None): ("names", "group"),
     ("invites_ended", "undecided"): ("names", "group"),
     ("invites_ended", "late"): ("names", "group"),
     ("invites_ended", "withdrawn"): ("names", "group"),
+    ("invites_ended", "opened"): ("names", "group"),
     ("recognised", None): (),
     ("left", None): ("agent", "group"),
     ("kicked", "kicked"): ("agent", "by", "group"),

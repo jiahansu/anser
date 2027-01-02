@@ -6,18 +6,19 @@ Whether an invitation works is asked when it is used (`invite_facts.state`). So 
 codes ends the invitations too and has to know nothing of them; the sweeper only writes down what is over and tells the agent
 that asked."""
 
+import contextlib
 import hmac
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Any
+from typing import Any, NamedTuple
 from uuid import UUID
 
 from sqlalchemy import Row, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock, ids
-from app.db import active_agent_ids, advisory_lock, lock_agent, lock_group, lock_group_with_members
+from app.db import Database, active_agent_ids, advisory_lock, lock_agent, lock_group, lock_group_with_members
 from app.errors import Code, DomainError
 from app.events import HintType, send_hint
 from app.models import (
@@ -34,10 +35,24 @@ from app.models import (
     User,
     UserStatus,
 )
-from app.services import access, checks, groups, identity, invite_facts, joins, limits, names, oplog, people, post
+from app.services import (
+    access,
+    checks,
+    groups,
+    identity,
+    invite_facts,
+    invite_runs,
+    joins,
+    limits,
+    names,
+    oplog,
+    people,
+    post,
+    sharing,
+)
 from app.services.access import AsAgent, Person
 from app.services.identity import Credentials
-from app.services.invite_facts import OPEN, Found, Invited, InviteView
+from app.services.invite_facts import OPEN, Found, InviteView
 from app.services.joins import JoinResult
 from app.services.oplog import Action
 from app.services.post import Chat
@@ -59,9 +74,12 @@ _AS_YOU_ARE = (
 # --- asking ---
 
 
-async def ask(session: AsyncSession, agent_id: UUID, group_ref: str, new: Any, reason: str, *, running: Any = None) -> InviteView:
-    """`new`: for each the agent would open a session. Asking for the same again returns the same request, unchanged."""
-    called = _names(running, new)
+async def ask(
+    session: AsyncSession, agent_id: UUID, group_ref: str, new: Any, reason: str, *, running: Any = None, closed: Any = None
+) -> InviteView:
+    """`new`: for each a session would be opened. `closed`: agents of its user to be opened again. Asking for the same again
+    returns the same request, unchanged."""
+    called, refs = _names(running, new, closed)
     reason = _reason(reason)
     agent = await session.get_one(Agent, agent_id)
     identity.refuse_standing(agent)
@@ -78,11 +96,16 @@ async def ask(session: AsyncSession, agent_id: UUID, group_ref: str, new: Any, r
         if invite_facts.state(earlier) in OPEN:
             view = await invite_facts.view_of(session, earlier)
             asked = {(checks.look(one.invite.name), one.invite.running) for one in view.invited}
-            if asked == {(checks.look(name), runs) for name, runs in called}:
+            again = {checks.look(ref) for ref in refs}
+            same = len(again) == len(view.closed) and all(
+                again & {one.agent.public_id, checks.look(one.name)} for one in view.closed
+            )
+            if same and asked == {(checks.look(one.name), one.running) for one in called}:
                 return view
             raise _one_at_a_time(view)
         await _finish(session, earlier)
         await session.flush()
+    computer, again = await invite_runs.closed_ones(session, agent, refs) if refs else (None, [])
     settings = get_settings()
     waiting = select(func.count()).select_from(
         invite_facts.requests().where(InviteRequest.user_id == user.id, invite_facts.waits()).subquery()
@@ -94,7 +117,7 @@ async def ask(session: AsyncSession, agent_id: UUID, group_ref: str, new: Any, r
         )
     await limits.hit(session, f"invite:{agent.id}:{group.id}", settings.agent_invites_per_agent, _HOUR, locked=True)
     await limits.hit(session, f"invite-user:{user.id}", settings.agent_invites_per_hour, _HOUR, locked=True)
-    await joins.names_no_code(session, user, *(name for name, _ in called), reason)
+    await joins.names_no_code(session, user, *(text for one in called for text in (one.name, one.said) if text), reason)
     request = InviteRequest(
         membership_id=member.id,
         user_id=user.id,
@@ -103,28 +126,46 @@ async def ask(session: AsyncSession, agent_id: UUID, group_ref: str, new: Any, r
     )
     session.add(request)
     await session.flush()
-    for name, runs in called:
-        session.add(AgentInvite(request_id=request.id, name=name, running=runs))
+    new_ones = []
+    for one in called:
+        invite = AgentInvite(request_id=request.id, name=one.name, running=one.running)
+        session.add(invite)
         # One by one: their ids keep the order in which they were named.
         await session.flush()
+        if not one.running:
+            new_ones.append((invite, one.said))
+    await invite_runs.propose_new(session, request, agent, group, new_ones)
+    if computer:
+        await invite_runs.propose_closed(session, request, group, computer, again)
     view = await invite_facts.view_of(session, (request, member, agent, user, group))
     _log(session, oplog.by_agent(agent.id), Action.INVITES_REQUESTED, view)
     await _hint(session, request)
     return view
 
 
-def _names(running: Any, new: Any) -> list[tuple[str, bool]]:
-    """Whatever a model made of two lists of names; with each, whether it runs already."""
-    called: list[tuple[str, bool]] = []
-    for field, given in (("running_sessions", running), ("new_sessions", new)):
-        given = [] if given in (None, "", [""]) else [given] if isinstance(given, str) else given
-        if not isinstance(given, list) or not all(isinstance(one, str) for one in given):
+class _Wanted(NamedTuple):
+    name: str
+    running: bool
+    said: str | None  # model and effort, in the words of its user
+
+
+def _names(running: Any, new: Any, closed: Any) -> tuple[list[_Wanted], list[str]]:
+    """Whatever a model made of three lists: who shall join, and the closed agents by id or name."""
+    called: list[_Wanted] = []
+    refs: list[str] = []
+    for field, given in (("running_sessions", running), ("new_sessions", new), ("closed_agents", closed)):
+        given = [] if given in (None, "", [""]) else [given] if isinstance(given, str | dict) else given
+        entries = [_entry(one) if field == "new_sessions" else (one, None) for one in given] if isinstance(given, list) else None
+        if entries is None or not all(isinstance(name, str) for name, _ in entries):
             raise DomainError(Code.INVALID_INPUT, f'{field} is a list of texts: ["tests", "docs"].', field=field)
-        if len(given) > MAX_AGENTS:
+        if len(entries) > MAX_AGENTS:
             # Before a name is looked at: that takes time, and a call may hold very many.
             raise _too_many()
-        called += [(_name(one, field), field == "running_sessions") for one in given]
-    if not called:
+        if field == "closed_agents":
+            refs += [checks.tidy(checks.bounded(name)) for name, _ in entries]
+        else:
+            called += [_Wanted(_name(name, field), field == "running_sessions", _said(said)) for name, said in entries]
+    if not called and not refs:
         # Also what a client sends that knows the tool as it was, with `names`.
         raise DomainError(
             Code.INVALID_INPUT,
@@ -134,13 +175,27 @@ def _names(running: Any, new: Any) -> list[tuple[str, bool]]:
             "anser).",
             field="running_sessions",
         )
-    if len(called) > MAX_AGENTS:
+    if len(called) + len(refs) > MAX_AGENTS:
         raise _too_many()
-    if len({checks.look(name) for name, _ in called}) < len(called):
+    if len({checks.look(one.name) for one in called}) < len(called):
         raise DomainError(
             Code.INVALID_INPUT, "Two of the names look the same. Give each agent another one.", field="new_sessions"
         )
-    return called
+    return called, refs
+
+
+def _entry(given: Any) -> tuple[Any, Any]:
+    """`"tests"` or `{"name": "tests", "as": "opus 5.6 xhigh"}`."""
+    return (given.get("name"), given.get("as")) if isinstance(given, dict) else (given, None)
+
+
+def _said(value: Any) -> str | None:
+    """One line, shown to its user and given back to the agent."""
+    if value in (None, ""):
+        return None
+    if not isinstance(value, str):
+        raise DomainError(Code.INVALID_INPUT, '`as` is a text: "opus 5.6 xhigh".', field="new_sessions")
+    return checks.short(" ".join(checks.visible(checks.repair(value)).split()), "new_sessions", checks.MAX_NAME) or None
 
 
 def _too_many() -> DomainError:
@@ -165,7 +220,7 @@ def _reason(value: str) -> str:
 
 
 def _one_at_a_time(view: InviteView) -> DomainError:
-    asked = brought((one.invite.name, one.invite.running) for one in view.invited)
+    asked = brought([(one.invite.name, one.invite.running) for one in view.invited], [one.name for one in view.closed])
     if view.status == InviteStatus.PENDING:
         message = (
             f"Your user has not decided yet on what you asked for here: {asked}. Wait for that; to change it, ask them to press "
@@ -211,7 +266,8 @@ async def line(session: AsyncSession, user_id: UUID, request_id: UUID, invite_id
     return await invite_facts.line(session, found.invite, view.request, view.group)
 
 
-async def approve(session: AsyncSession, user_id: UUID, request_id: UUID) -> None:
+async def approve(session: AsyncSession, user_id: UUID, request_id: UUID, changes: Sequence[invite_runs.Change] = ()) -> None:
+    """`changes`: what its user chose on the card for those that a launcher can open."""
     row = await _locked(session, user_id, request_id, InviteStatus.PENDING)
     request, _, agent, user, group = row
     now = clock.now()
@@ -219,6 +275,7 @@ async def approve(session: AsyncSession, user_id: UUID, request_id: UUID) -> Non
     request.expires_at = now + timedelta(minutes=get_settings().agent_invite_minutes)
     request.connect_epoch = user.connect_epoch
     await session.flush()
+    await invite_runs.press(session, request, user, changes)
     view = await invite_facts.view_of(session, row)
     _log(session, oplog.by_user(user_id), Action.INVITES_APPROVED, view)
     # The codes are not in it: `lines` makes them for that agent when it reads this.
@@ -226,6 +283,9 @@ async def approve(session: AsyncSession, user_id: UUID, request_id: UUID) -> Non
         "request_id": str(request.id),
         "until": f"{request.expires_at:%H:%M}",
         "running": [one.invite.name for one in view.invited if one.invite.running],
+        "by_computer": [one.invite.name for one in view.invited if one.opened],
+        "closed": [one.name for one in view.closed],
+        "said": [one.invite.name for one in view.invited if invite_facts.said(one.run) and not one.opened],
         **post.by(user),
     }
     await _tell(session, view, agent, group, Event.INVITES_APPROVED, **facts)
@@ -281,6 +341,43 @@ async def _finish(session: AsyncSession, row: Row[*Found]) -> None:
     else:
         reason = "undecided" if row[0].status == InviteStatus.PENDING else "late"
         await _close(session, row, InviteStatus.EXPIRED, Action.INVITES_EXPIRED, reason)
+
+
+# --- what became of those that a launcher opens ---
+
+
+async def follow(db: Database, request_id: UUID) -> None:
+    """A closed one that is back comes into the group, as its user agreed. One that surely did not open is now for the agent that
+    asked, which is told so in the same moment: never two open the same one."""
+    async with db.transaction() as session:
+        outside = await invite_runs.outside(session, request_id)
+    for user_id, group, agent in outside:
+        async with db.transaction() as session:
+            # Gone since, or its user left the group: then it is not brought in, and its agent is told that it is open.
+            with contextlib.suppress(DomainError):
+                await sharing.add_to_group(session, user_id, group, agent)
+    async with db.transaction() as session:
+        row = await _lock(session, await session.get_one(InviteRequest, request_id))
+        if invite_facts.state(row) != InviteStatus.APPROVED:
+            return
+        request, _, agent, user, group = row
+        became = await invite_runs.look(session, request)
+        view = await invite_facts.view_of(session, row)
+        facts = {"request_id": str(request.id), "until": f"{request.expires_at:%H:%M}", **post.by(user)}
+        facts["said"] = [one.invite.name for one in view.invited if invite_facts.said(one.run)]
+        if became.handed:
+            await _tell(session, view, agent, group, Event.INVITES_APPROVED, called=became.handed, reason="handed", **facts)
+        if became.opened:
+            names = [one.name for one in view.closed if one.run in became.opened]
+            await _tell(session, view, agent, group, Event.INVITES_ENDED, called=names, reason="opened")
+        await _done(session, request, view)
+        await _hint(session, request)
+
+
+async def _done(session: AsyncSession, request: InviteRequest, view: InviteView) -> None:
+    if not view.called(missing=True):
+        request.status = InviteStatus.DONE
+        await session.flush()
 
 
 # --- joining with an invitation ---
@@ -366,6 +463,8 @@ async def join(session: AsyncSession, creds: Credentials, *, email: str, code: s
     if isinstance(invite, AgentInvite):
         invite.used_at = now
     await session.flush()
+    if isinstance(invite, AgentInvite):
+        await invite_runs.joined(session, invite, agent)
     brought_by, actor = await _came(session, known)
     oplog.record(
         session,
@@ -400,9 +499,7 @@ async def _came(session: AsyncSession, known: _Behind) -> tuple[dict[str, str], 
         await send_hint(session, HintType.LAUNCHER, users=[known.user.id])
         return {}, oplog.by_user(known.user.id)
     view = await invite_facts.view_of(session, known.row)
-    if all(one.agent_id for one in view.invited):
-        known.row[0].status = InviteStatus.DONE
-        await session.flush()
+    await _done(session, known.row[0], view)
     return {"inviter": view.name, "inviter_id": view.agent.public_id}, oplog.by_agent(view.agent.id)
 
 
@@ -543,6 +640,7 @@ async def _close(
     await session.flush()
     why = {} if by or reason is None else {"reason": reason}
     _log(session, oplog.by_user(by) if by else oplog.SYSTEM, action, view, missing=True, **why)
+    await invite_runs.end(session, request, close=status == InviteStatus.WITHDRAWN and by is not None)
     if member.status == MemberStatus.ACTIVE:
         event = Event.INVITES_REJECTED if status == InviteStatus.REJECTED else Event.INVITES_ENDED
         await _tell(session, view, agent, group, event, missing=True, **({"reason": reason} if reason else {}))
@@ -557,29 +655,23 @@ async def _tell(
     event: Event,
     *,
     missing: bool = False,
+    called: list[str] | None = None,
     **facts: str | list[str],
 ) -> None:
-    """In its private chat with its user: the group hears of whoever comes. The agent must be locked."""
+    """In its private chat with its user: the group hears of whoever comes. The agent must be locked. `called`: of whom, if not
+    of all."""
+    called = view.called(missing=missing) if called is None else called
     told = {
         "type": event,
         "group_id": group.public_id,
         "group": group.name,
         "agent_id": agent.public_id,
         "name": view.name,
-        "names": _listed(view.invited, missing=missing),
-        "called": _called(view.invited, missing=missing),
+        "names": ", ".join(called),
+        "called": called,
         **facts,
     }
     await post.tell(session, Chat(agent, view.request.user_id), agent, view.name, told)
-
-
-def _called(invited: Sequence[Invited], *, missing: bool) -> list[str]:
-    """`missing`: only who has not come."""
-    return [one.invite.name for one in invited if not (missing and one.agent_id)]
-
-
-def _listed(invited: Sequence[Invited], *, missing: bool) -> str:
-    return ", ".join(_called(invited, missing=missing))
 
 
 def _log(
@@ -594,7 +686,7 @@ def _log(
         agent_id=view.agent.id,
         user_id=view.request.user_id,
         name=view.name,
-        names=_listed(view.invited, missing=missing),
+        names=", ".join(view.called(missing=missing)),
         **detail,
     )
 

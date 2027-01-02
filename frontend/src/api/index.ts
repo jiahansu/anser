@@ -18,6 +18,7 @@ import type {
   GroupIcon,
   GroupOut,
   HelpOut,
+  InviteChange,
   InviteOut,
   LauncherOut,
   LineOut,
@@ -132,7 +133,7 @@ export const api = {
   stopRun: (id: string) => http.post(`/runs/${enc(id)}/stop`),
   inviteRequest: (id: string) => http.get<InviteOut>(`/invites/${enc(id)}`),
   inviteLine: (id: string, line: string) => http.get<LineOut>(`/invites/${enc(id)}/lines/${enc(line)}`),
-  approveInvite: (id: string) => http.post(`/invites/${enc(id)}/approve`),
+  approveInvite: (id: string, changes: InviteChange[] = []) => http.post(`/invites/${enc(id)}/approve`, { changes }),
   rejectInvite: (id: string) => http.post(`/invites/${enc(id)}/reject`),
   /** After the approval: whoever has not come cannot any more. */
   withdrawInvite: (id: string) => http.post(`/invites/${enc(id)}/withdraw`),

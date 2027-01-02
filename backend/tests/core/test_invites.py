@@ -9,7 +9,7 @@ from sqlalchemy import select, text
 
 from app import ids
 from app.errors import Code, DomainError
-from app.models import Agent, Group, InviteRequest, InviteStatus, MemberStatus, Message, OpLog, User
+from app.models import Agent, AgentInvite, Group, InviteRequest, InviteStatus, MemberStatus, Message, OpLog, User
 from app.services import (
     aliases,
     directory,
@@ -63,7 +63,8 @@ async def lines_of(world: World, agent: TestAgent) -> dict[str, str]:
         found = await session.scalars(select(InviteRequest.id).order_by(InviteRequest.id.desc()))
         row = await session.get_one(Agent, agent.id)
         for request_id in found:
-            event = {"type": Event.INVITES_APPROVED, "request_id": str(request_id)}
+            called = list(await session.scalars(select(AgentInvite.name).where(AgentInvite.request_id == request_id)))
+            event = {"type": Event.INVITES_APPROVED, "request_id": str(request_id), "called": called}
             given = await invite_facts.lines(session, row, event)
             if given and given["new_agents"]:
                 return {one["name"]: one["paste"] for one in given["new_agents"]}

@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator, Awaitable, Callable
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
@@ -11,6 +12,7 @@ from app.models import User
 from app.runtime import Runtime
 from app.services import web_sessions
 from app.settings import Settings
+from tests.api.launcher import Desk, FakeLauncher, NewLauncher
 from tests.api.support import Browser
 from tests.support import World
 
@@ -58,3 +60,22 @@ async def sessions(world: World) -> AsyncIterator[Callable[..., Awaitable[Browse
 def browser(app: FastAPI, sessions: Callable[..., Awaitable[Browser]]) -> OpenBrowser:
     """`await browser(user)`: signed in as this user; `await browser(None)`: not signed in. `ip=`: where it sits."""
     return lambda user, **where: sessions(app, user, **where)
+
+
+@pytest.fixture
+async def launcher(app: FastAPI) -> AsyncIterator[NewLauncher]:
+    made: list[FakeLauncher] = []
+
+    def new(**where: Any) -> FakeLauncher:
+        made.append(FakeLauncher(app, **where))
+        return made[-1]
+
+    yield new
+    for one in made:
+        await one.http.aclose()
+
+
+@pytest.fixture
+async def desk(world: World, browser: OpenBrowser, launcher: NewLauncher) -> Desk:
+    user = await world.user()
+    return await Desk(world, user, await browser(user), launcher()).fill()

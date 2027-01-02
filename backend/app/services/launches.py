@@ -15,10 +15,10 @@ from app import clock, ids
 from app.db import advisory_lock
 from app.errors import Code, DomainError
 from app.events import wake_agents
-from app.models import Agent, Group, Launcher, LauncherAgent, LauncherStatus, LaunchRun, RunKind, RunState, User
+from app.models import Agent, AgentInvite, Group, Launcher, LauncherAgent, LauncherStatus, LaunchRun, RunKind, RunState, User
 from app.services import access, checks, invite_facts, joins, launchers, limits, oplog, people
 from app.services.access import Person
-from app.services.launcher_words import RunSaid, State
+from app.services.launcher_words import Cli, RunSaid, State
 from app.services.oplog import Action
 from app.settings import get_settings
 
@@ -80,7 +80,7 @@ async def restore(session: AsyncSession, user_id: UUID, launcher_id: UUID, agent
             select(LauncherAgent.agent_id).where(LauncherAgent.launcher_id == launcher.id, LauncherAgent.agent_id.in_(wanted))
         )
     )
-    on_their_way = {run.agent_id: run for run in await session.scalars(_opening(wanted))}
+    on_their_way = {run.agent_id: run for run in await session.scalars(opening(wanted))}
     press = uuid4()
     runs = []
     for agent in agents:
@@ -98,13 +98,13 @@ async def restore(session: AsyncSession, user_id: UUID, launcher_id: UUID, agent
             session.add(run)
             # One by one: their ids keep the order in which they were named.
             await session.flush()
-            _log(session, oplog.by_user(user_id), Action.LAUNCH_ASKED, launcher, run, agent.name)
+            await asked(session, launcher, run, oplog.by_user(user_id))
         runs.append(run)
-    await _changed(session, launcher)
+    await changed(session, launcher)
     return runs
 
 
-def _opening(agent_ids: Collection[UUID]) -> Any:
+def opening(agent_ids: Collection[UUID]) -> Any:
     return select(LaunchRun).where(
         LaunchRun.kind == RunKind.RESUME, LaunchRun.agent_id.in_(agent_ids), LaunchRun.state.in_(OPENING)
     )
@@ -119,12 +119,7 @@ async def start(session: AsyncSession, user_id: UUID, launcher_id: UUID, new: Ne
     cli = told.cli(new.cli)
     if cli is None or not cli.new:
         raise _not_launchable(_WHY.get((cli and cli.new_why) or "", "NOT_SUPPORTED"))
-    for field, word, offered in (
-        ("model", new.model, [one.id for one in cli.models]),
-        ("effort", new.effort, cli.efforts(new.model)),
-    ):
-        if word is not None and word not in offered:
-            raise DomainError(Code.INVALID_INPUT, f"That computer does not offer this {field}.", field=field)
+    offered(cli, new.model, new.effort)
     label, beside = await _folder(session, launcher, new)
     user = await session.get_one(User, user_id)
     await joins.names_no_code(session, user, name)
@@ -148,9 +143,20 @@ async def start(session: AsyncSession, user_id: UUID, launcher_id: UUID, new: Ne
     )
     session.add(run)
     await session.flush()
-    _log(session, oplog.by_user(user_id), Action.LAUNCH_ASKED, launcher, run, name)
-    await _changed(session, launcher)
+    await asked(session, launcher, run, oplog.by_user(user_id))
+    await changed(session, launcher)
     return run
+
+
+async def asked(session: AsyncSession, launcher: Launcher, run: LaunchRun, actor: oplog.Actor) -> None:
+    _log(session, actor, Action.LAUNCH_ASKED, launcher, run, await _name(session, run))
+
+
+def offered(cli: Cli, model: str | None, effort: str | None) -> None:
+    """Nothing but what that computer named."""
+    for field, word, known in (("model", model, [one.id for one in cli.models]), ("effort", effort, cli.efforts(model))):
+        if word is not None and word not in known:
+            raise DomainError(Code.INVALID_INPUT, f"That computer does not offer this {field}.", field=field)
 
 
 async def _folder(session: AsyncSession, launcher: Launcher, new: New) -> tuple[str | None, UUID | None]:
@@ -181,9 +187,13 @@ async def _pressed(session: AsyncSession, user_id: UUID, launcher_id: UUID) -> L
     await advisory_lock(session, f"joins:{user_id}")
     launcher = await _own(session, user_id, launcher_id)
     if not launchers.is_there(launcher):
-        raise DomainError(Code.LAUNCHER_AWAY, "That computer is off or not connected now. Nothing was started.")
+        raise away()
     await limits.hit(session, f"launch:{user_id}", get_settings().launches_per_hour, _HOUR, locked=True)
     return launcher
+
+
+def away() -> DomainError:
+    return DomainError(Code.LAUNCHER_AWAY, "That computer is off or not connected now. Nothing was started.")
 
 
 async def _own(session: AsyncSession, user_id: UUID, launcher_id: UUID) -> Launcher:
@@ -199,8 +209,8 @@ async def take_back(session: AsyncSession, user_id: UUID, launcher_id: UUID) -> 
     query = select(LaunchRun).where(LaunchRun.launcher_id == launcher.id, LaunchRun.state == RunState.ASKED)
     runs = list(await session.scalars(query.order_by(LaunchRun.id).with_for_update()))
     for run in runs:
-        _end(run, RunState.TAKEN_BACK)
-    await _changed(session, launcher)
+        finish(run, RunState.TAKEN_BACK)
+    await changed(session, launcher)
     return runs
 
 
@@ -209,13 +219,13 @@ async def stop(session: AsyncSession, user_id: UUID, run_ref: str) -> None:
     found = await access.find_run(session, Person(user_id), run_ref)
     launcher = await _own(session, user_id, found.launcher_id)
     await session.refresh(found, with_for_update=True)
-    if _close(found):
-        await _changed(session, launcher)
+    if close(found):
+        await changed(session, launcher)
 
 
-def _close(run: LaunchRun) -> bool:
+def close(run: LaunchRun) -> bool:
     if run.state == RunState.ASKED:
-        _end(run, RunState.TAKEN_BACK)
+        finish(run, RunState.TAKEN_BACK)
     elif run.state in (RunState.SENT, RunState.UNSURE, RunState.OPEN):
         run.state, run.given_at, run.waits_for = RunState.CLOSING, None, None
     else:
@@ -223,7 +233,7 @@ def _close(run: LaunchRun) -> bool:
     return True
 
 
-def _end(run: LaunchRun, state: RunState, error: str | None = None) -> None:
+def finish(run: LaunchRun, state: RunState, error: str | None = None) -> None:
     run.state, run.error, run.waits_for, run.ended_at = state, error, None, clock.now()
 
 
@@ -234,8 +244,8 @@ async def close_removed(session: AsyncSession, agent: Agent) -> None:
         launcher = await session.get_one(Launcher, launcher_id, with_for_update={"key_share": True}, populate_existing=True)
         runs = select(LaunchRun).where(LaunchRun.launcher_id == launcher_id, LaunchRun.agent_id == agent.id)
         for run in await session.scalars(runs.with_for_update()):
-            _close(run)
-        await _changed(session, launcher)
+            close(run)
+        await changed(session, launcher)
 
 
 # --- its key ends ---
@@ -265,17 +275,20 @@ async def _dismiss(session: AsyncSession, launcher: Launcher, *, close: bool, **
         LaunchRun.launcher_id == launcher.id, LaunchRun.state.in_((*OPENING, RunState.OPEN, RunState.CLOSING))
     )
     for run in await session.scalars(unfinished.with_for_update()):
-        if run.state == RunState.ASKED:
-            _end(run, RunState.TAKEN_BACK)
+        if run.state == RunState.ASKED and run.request_id and run.kind == RunKind.START:
+            # Its user agreed to a new one: the agent that asked opens it (services/invite_runs.py).
+            finish(run, RunState.FAILED, "NOT_ALLOWED_HERE")
+        elif run.state == RunState.ASKED:
+            finish(run, RunState.TAKEN_BACK)
         elif close or run.state == RunState.CLOSING:
-            _end(run, RunState.CLOSED)
+            finish(run, RunState.CLOSED)
         elif run.state != RunState.OPEN:
-            _end(run, RunState.FAILED, "CANNOT_TELL")
+            finish(run, RunState.FAILED, "CANNOT_TELL")
     for row in await session.scalars(select(LauncherAgent).where(LauncherAgent.launcher_id == launcher.id)):
         await session.delete(row)
     name = launcher.name
     oplog.record(session, oplog.by_user(launcher.user_id), Action.LAUNCHER_REVOKED, user_id=launcher.user_id, name=name, **reason)
-    await _changed(session, launcher)
+    await changed(session, launcher)
 
 
 # --- what it fetches ---
@@ -369,9 +382,14 @@ async def _command(session: AsyncSession, run: LaunchRun) -> dict[str, Any]:
         "join": {
             "group": group.public_id,
             "address": (await people.addresses_of(session, user))[0],
-            "code": invite_facts.derived(run.tag or "", run.connect_epoch or 0),
+            "code": invite_facts.derived(await _tag(session, run), run.connect_epoch or 0),
         },
     }
+
+
+async def _tag(session: AsyncSession, run: LaunchRun) -> str:
+    """Its own, or that of the invitation which an agent asked for."""
+    return run.tag or (await session.get_one(AgentInvite, run.invite_id)).tag
 
 
 # --- what time does ---
@@ -441,7 +459,7 @@ async def look_after(session: AsyncSession, launcher_id: UUID) -> None:
     query = select(LaunchRun).where(LaunchRun.launcher_id == launcher_id, or_(LaunchRun.state.in_(OPENING), open_ones))
     runs = list(await session.scalars(query.order_by(LaunchRun.id).with_for_update()))
     if await _time_is_up(session, launcher, runs) | await _settle(session, runs):
-        await _changed(session, launcher)
+        await changed(session, launcher)
 
 
 # --- what it tells ---
@@ -450,10 +468,8 @@ async def look_after(session: AsyncSession, launcher_id: UUID) -> None:
 async def report(session: AsyncSession, launcher: Launcher, said: State) -> None:
     """Locked. All of it, as it is now."""
     launchers.check_protocol(said.protocol)
-    changed = await launchers.take(session, launcher, said)
-    changed |= await _heard(session, launcher, said.runs)
-    if changed:
-        await _changed(session, launcher)
+    if await launchers.take(session, launcher, said) | await _heard(session, launcher, said.runs):
+        await changed(session, launcher)
 
 
 async def _heard(session: AsyncSession, launcher: Launcher, said: Sequence[RunSaid]) -> bool:
@@ -487,13 +503,13 @@ async def _is_now(session: AsyncSession, launcher: Launcher, run: LaunchRun, sai
                 run.state, run.opened_at, run.ended_at, run.error = RunState.OPEN, run.opened_at or clock.now(), None, None
                 _log(session, oplog.SYSTEM, Action.LAUNCH_OPENED, launcher, run, await _name(session, run))
                 if run.agent_id and (await session.get_one(Agent, run.agent_id)).removed_at:
-                    _close(run)
+                    close(run)
             run.waits_for = said.waits_for
         case "closed" if going or run.state == RunState.CLOSING:
-            _end(run, RunState.CLOSED)
+            finish(run, RunState.CLOSED)
             _log(session, oplog.SYSTEM, Action.LAUNCH_CLOSED, launcher, run, await _name(session, run))
         case "failed" if run.state == RunState.CLOSING:
-            _end(run, RunState.CLOSED)
+            finish(run, RunState.CLOSED)
         case "failed" if going and not (lost and run.error == said.error):
             _fail(session, launcher, run, said.error or "FAILED", await _name(session, run))
         case "unknown" if run.state == RunState.SENT:
@@ -504,7 +520,7 @@ async def _is_now(session: AsyncSession, launcher: Launcher, run: LaunchRun, sai
 
 
 def _fail(session: AsyncSession, launcher: Launcher, run: LaunchRun, why: str, name: str) -> None:
-    _end(run, RunState.FAILED, why)
+    finish(run, RunState.FAILED, why)
     _log(session, oplog.SYSTEM, Action.LAUNCH_FAILED, launcher, run, name, error=why)
 
 
@@ -519,7 +535,7 @@ def _log(
     oplog.record(session, actor, action, agent_id=run.agent_id, user_id=run.user_id, name=name, computer=launcher.name, **detail)
 
 
-async def _changed(session: AsyncSession, launcher: Launcher) -> None:
+async def changed(session: AsyncSession, launcher: Launcher) -> None:
     await session.flush()
     await wake_agents(session, [launcher.id])
     await launchers.hint(session, launcher)

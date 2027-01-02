@@ -139,6 +139,32 @@ class Cli(_Said):
         return next((one.efforts for one in self.models if one.id == model), [])
 
 
+# What people put around the two.
+_AROUND = {"model", "effort", "with", "at", "and"}
+
+
+def _bare(words: str) -> str:
+    return "".join(one for one in re.findall(r"[a-z0-9]+", words.lower()) if one not in _AROUND)
+
+
+def understood(cli: Cli, said: str | None) -> tuple[str | None, str | None] | None:
+    """Model and effort in a person's words ("opus 5.6 xhigh"), by the names that this computer told: case, blanks and punctuation
+    do not count, and the end of an id will do. None: not known, or it fits two."""
+    wanted = _bare(said or "")
+    if not wanted:
+        return None if said and said.strip() else (None, None)
+    found = {(None, effort) for effort in cli.default_efforts if _bare(effort) == wanted}
+    for model in cli.models:
+        parts = re.findall(r"[a-z0-9]+", (model.id or "").lower())
+        names = {"".join(parts[at:]) for at in range(len(parts) - 1) if not parts[at].isdigit()} | {_bare(model.label or "")}
+        names |= {"".join(parts)}
+        for effort in (None, *model.efforts):
+            word = _bare(effort or "")
+            if any(wanted in (name + word, word + name) for name in names if name):
+                found.add((model.id, effort))
+    return found.pop() if len(found) == 1 else None
+
+
 class Folder(_Said):
     id: Annotated[str | None, BeforeValidator(_id)]
     label: Label = None

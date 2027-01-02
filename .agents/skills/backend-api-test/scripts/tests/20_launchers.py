@@ -145,11 +145,15 @@ def waits(agent: Agent) -> None:
     agent.start_task()
 
 
+def silent(*agents: str) -> None:
+    ids = ", ".join(f"'{id}'" for id in agents)
+    hub.shift(f"UPDATE agents SET last_seen_at = now() - interval '2 hours', listen_until = now() - interval '1 hour' WHERE public_id IN ({ids})")
+    hub.sql(f"UPDATE wait_tasks SET polled_at = now() - interval '1 hour', updated_at = now() - interval '1 hour' WHERE agent_id IN (SELECT id FROM agents WHERE public_id IN ({ids}))")
+
+
 def reboot(one: Launcher) -> None:
     """All that was open there is cut off, and nobody waits."""
-    ids = ", ".join(f"'{id}'" for id in one.agents)
-    hub.shift(f"UPDATE agents SET last_seen_at = now() - interval '2 hours', listen_until = now() - interval '1 hour' WHERE public_id IN ({ids})")
-    hub.sql(f"UPDATE wait_tasks SET updated_at = now() - interval '1 hour' WHERE agent_id IN (SELECT id FROM agents WHERE public_id IN ({ids}))")
+    silent(*one.agents)
     one.report()
     one.agents = dict.fromkeys(one.agents, "cut")
     one.report()
@@ -334,7 +338,96 @@ def t20_5() -> str:
     return "what is refused; the command; joined with its own invitation, once, for one conversation; no invitation in what the page reads"
 
 
+def wants(agent: Agent, **who: object) -> dict:
+    """It asks, and its user sees the card."""
+    agent.ok("invite_agents", group=group(), reason="the release needs them", **who)
+    return next(card for card in ann().get("/todo")["invites"] if card["agent"]["id"] == agent.id and card["status"] == "pending")
+
+
+def agree(card: dict, *changes: dict) -> None:
+    ann().do("POST", f"/invites/{card['id']}/approve", {"changes": list(changes)}, 204)
+
+
+def lines(message: dict) -> dict[str, str]:
+    return {one["name"]: one["paste"] for one in message["fields"]["new_agents"]}
+
+
 def t20_6() -> str:
+    one, _ = site()
+    asker, _ = agents()["one"]
+    one.agents[asker.id] = "open"
+    # What an item before opened holds no place in the queue.
+    one.runs = {run: {"state": "closed", "error": None} for run in one.runs}
+    one.report()
+    mcp.drain(asker)
+    card = wants(asker, new_sessions=[{"name": "alpha", "as": "Opus 5.6 (xhigh)"}, {"name": "beta", "as": "haiku 9"}, "gamma"])
+    eq(card["computer"], "site.local", "the card names the computer")
+    eq([(new["name"], new["run"]["state"], new["run"]["model"], new["run"]["effort"]) for new in card["invited"]], [
+        ("alpha", "proposed", "claude-opus-5-6", "xhigh"), ("beta", "handed", None, None), ("gamma", "proposed", None, None),
+    ], "what its user said of the model, in the names of that computer; what it does not know is the agent's")  # fmt: skip
+    held = hub.spawn(one.poll)
+    time.sleep(1)
+    expect(not held.done(), "nothing before the press")
+    third = card["invited"][2]["id"]
+    wrong = {"invite_id": third, "model": "claude-opus-5-6", "effort": "low"}
+    ann().refused("POST", f"/invites/{card['id']}/approve", {"changes": [wrong]}, 422, "INVALID_INPUT")
+    agree(card, wrong | {"effort": "high"})
+    [news] = asker.ok("check_messages")["messages"]
+    eq(list(lines(news)), ["beta"], f"a line for the one that it opens itself: {news['text']}")
+    eq(news["fields"]["new_agents"][0]["as"], "haiku 9", "with what its user said")
+    first, second = held.result(20)
+    eq([(c["name"], c["beside"], c["model"], c["effort"]) for c in (first, second)], [
+        ("alpha", asker.id, "claude-opus-5-6", "xhigh"), ("gamma", asker.id, "claude-opus-5-6", "high"),
+    ], "beside the agent that asked; the other one as chosen on the card")  # fmt: skip
+    hub.no_connect_code(ann().get("/todo"), "the to-do")
+    join, session = first["join"], str(uuid.uuid4())
+    new = Agent("claude", tasks=False)
+    got = new.ok("join_group", group=join["group"], user_email=join["address"], agent_name="alpha", connect_code=join["code"], session_id=session)
+    eq(got["status"], "active", "in at once")
+    one.says(first["run"], "open")
+    mcp.drain(asker)
+    one.says(second["run"], "failed", "FOLDER_GONE")
+    [news] = asker.ok("check_messages")["messages"]
+    eq(list(lines(news)), ["gamma"], f"what surely did not open is now the agent's: {news['text']}")
+    said = next(m for m in ann().get(f"/agents/{asker.id}/direct")["items"] if m["kind"] == "system")
+    hub.held_event(said, "invites_approved", "handed", names="gamma")
+    ann().do("POST", f"/invites/{card['id']}/withdraw", None, 204)
+    return "the computer opens what it knows, as said or as chosen; the rest, and what surely failed, is the agent's; never both"
+
+
+def t20_7() -> str:
+    one, _ = site()
+    (asker, _), (other, _) = agents()["one"], agents()["two"]
+    silent(other.id)
+    one.agents |= {asker.id: "open", other.id: "closed"}
+    one.report()
+    mcp.drain(asker)
+    asker.refused("INVALID_TARGET", "invite_agents", group=group(), reason="to go on", closed_agents=["nobody"])
+    card = wants(asker, closed_agents=["two"])
+    eq([(c["agent"]["id"], c["run"]["state"]) for c in card["closed"]], [(other.id, "proposed")], "the card names it")
+    other.ok("leave_group", group=group())
+    one.agents[other.id] = "closed"
+    silent(other.id)
+    agree(card)
+    [news] = [m for m in asker.ok("check_messages")["messages"] if "new_agents" in m.get("fields", {})]
+    eq(lines(news), {}, f"nothing for the agent to open: {news['text']}")
+    [command] = one.poll()
+    eq((command["do"], command["agent_id"]), ("resume", other.id), "its own conversation again")
+    one.agents[other.id] = "open"
+    one.says(command["run"], "open")
+    other.start_task()
+
+    def told() -> list[dict]:
+        one.report()
+        return [m for m in ann().get(f"/agents/{asker.id}/direct")["items"] if m["kind"] == "system" and m["event"]["reason"] == "opened"]
+
+    hub.held_event(hub.wait_for(told, "the agent that asked is told", 40)[0], "invites_ended", "opened", names="two")
+    expect(other.id in [m["id"] for m in ann().get(f"/groups/{group()}")["members"]], "it is in the group again")
+    eq(ann().get(f"/invites/{card['id']}")["status"], "done", "done")
+    return "one press; its own conversation goes on, in the group; the agent that asked is told"
+
+
+def t20_8() -> str:
     one, lid = site()
     press(f"/launchers/{lid}/start", {"group_id": group(), "cli": "claude-code", "name": "short", "folder_id": "f-site"})
     [command] = one.poll()
@@ -364,5 +457,7 @@ STEPS = [
     ("20.3", "What it is told and tells; the held call", t20_3),
     ("20.4", "After a reboot: bring back what was cut off", t20_4),
     ("20.5", "A new agent, and its own invitation", t20_5),
-    ("20.6", "Closing; the log; the end of the key", t20_6),
+    ("20.6", "An agent asks for new ones, and the computer opens them", t20_6),
+    ("20.7", "An agent asks for closed ones", t20_7),
+    ("20.8", "Closing; the log; the end of the key", t20_8),
 ]

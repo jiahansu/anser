@@ -338,4 +338,4 @@ async def test_lists_take_a_fixed_number_of_queries(browser: OpenBrowser, world:
             await world.do(files.delete_by_user, boss if where else ann, gone.public_id)
     assert len((await client.get("/chats"))["groups"]) == 5 and len((await client.get("/todo"))["joins"]) == 5
     assert await queries() == few
-    assert max(few.values()) <= 40, few
+    assert max(few.values()) <= 41, few

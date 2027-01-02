@@ -61,7 +61,7 @@ async def test_task_completes_when_a_message_arrives(
     assert "again" not in got["messages"][0]
     # Claude Code hands the result to whatever conversation is open by then: it says whose it is, first of all.
     assert list(got.body)[:2] == ["agent_id", "for_agent"] and got["agent_id"] == agent.public_id
-    for words in ("Your own is another one? Ignore", "your conversation was cleared", "You are still this agent"):
+    for words in ("Your own is another one? Ignore", "conversation cleared", "first call whoami", "in Claude Code, session_id"):
         assert words in got["for_agent"]
     # The answer may have been lost: the same again, as often as the client asks.
     again = told((await cli.poll(task["taskId"]))["result"])

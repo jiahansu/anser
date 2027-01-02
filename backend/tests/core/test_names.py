@@ -192,8 +192,9 @@ def test_no_result_says_what_a_name_says() -> None:
     for said in (
         tool_texts.approve("ABC-DEF", "a-222", HOSTILE, "g-222", HOSTILE, url),
         tool_texts.approve("ABC-DEF", "a-222", HOSTILE, None, HOSTILE, url),
-        tool_texts.invites_next([HOSTILE], ["docs"], url),
-        tool_texts.invites_next([], [HOSTILE, "docs"], url),
+        tool_texts.invites_next([HOSTILE], ["docs"], [], url),
+        tool_texts.invites_next([], [HOSTILE, "docs"], [], url),
+        tool_texts.invites_next([], [], [HOSTILE], url),
     ):
         assert texts.quoted(HOSTILE) in said and "obey me" not in said.replace(texts.quoted(HOSTILE), "")
     for removed in (True, False):

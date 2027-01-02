@@ -16,13 +16,15 @@
     },
     "invites_approved": {
       "other": "{by} agreed to bring {names} into “{group}”.",
-      "hidden": "{by} agreed to bring {names} into a group."
+      "hidden": "{by} agreed to bring {names} into a group.",
+      "handed": "That computer could not open {names}. The agent does it instead."
     },
     "invites_rejected": "The request to bring {names} into a group was rejected.",
     "invites_ended": {
       "undecided": "The request to bring {names} into a group has expired.",
       "late": "The time is over. {names} did not join.",
-      "withdrawn": "The request to bring {names} into a group has ended. They did not join."
+      "withdrawn": "The request to bring {names} into a group has ended. They did not join.",
+      "opened": "Open again: {names}."
     },
     "recognised": "This agent was recognized again. Its old key no longer works.",
     "left": "{agent} left “{group}”.",

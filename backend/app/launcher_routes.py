@@ -21,7 +21,7 @@ from app.db import is_unavailable, unavailable
 from app.errors import Code, DomainError
 from app.models import LauncherStatus, User
 from app.runtime import Runtime
-from app.services import launchers, launches, people
+from app.services import invite_runs, invites, launchers, launches, people
 from app.services.identity import bearer_key
 from app.services.launcher_words import Hello, Poll, State
 
@@ -136,6 +136,9 @@ def build(runtime: Runtime) -> APIRouter:
             launcher = await launchers.calling(session, _key(request))
             await launchers.called(session, launcher)
             await launches.report(session, launcher, state)
+            waiting = await invite_runs.due(session, launcher.id)
+        for request_id in waiting:
+            await invites.follow(db, request_id)
         return {}
 
     @router.post("/poll")

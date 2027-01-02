@@ -13,6 +13,7 @@ from app.services import (
     files,
     group_people,
     groups,
+    invite_runs,
     invites,
     joins,
     key_file,
@@ -59,6 +60,10 @@ async def run_all(db: Database) -> None:
     for launcher_id in opening:
         async with db.transaction() as session:
             await launches.look_after(session, launcher_id)
+    async with db.transaction() as session:
+        changed = await invite_runs.due(session)
+    for request_id in changed:
+        await invites.follow(db, request_id)
     async with db.transaction() as session:
         unanswered = await questions.overdue(session)
     for question_id in unanswered:

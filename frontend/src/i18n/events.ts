@@ -20,12 +20,14 @@ function chosen({ type, reason, group, inviter }: SystemEvent, apart: boolean): 
     case 'join_expired':
       return group === null ? ['events.join_expired.hidden'] : ['events.join_expired.other', 'group']
     case 'invites_approved':
+      if (reason === 'handed') return ['events.invites_approved.handed', 'names']
       return group === null ? ['events.invites_approved.hidden', 'by', 'names'] : ['events.invites_approved.other', 'by', 'names', 'group']
     case 'invites_rejected':
       return ['events.invites_rejected', 'names']
     case 'invites_ended':
       if (reason === 'undecided') return ['events.invites_ended.undecided', 'names']
       if (reason === 'late') return ['events.invites_ended.late', 'names']
+      if (reason === 'opened') return ['events.invites_ended.opened', 'names']
       return reason === 'withdrawn' ? ['events.invites_ended.withdrawn', 'names'] : null
     case 'recognised':
       return ['events.recognised']

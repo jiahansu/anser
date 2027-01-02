@@ -46,7 +46,8 @@
   - `directory.py` — groups, members, agents for lists
   - `presence.py` — listening, idle, offline
   - `joins.py` / `members.py` — begin / end of a membership; who may ask; removal of an agent; the three codes of a request
-  - `invites.py` — an agent brings in others: asked, decided, taken back, joined; `invite_facts.py`: what a request is now, its invitations, who brought whom
+  - `invites.py` — an agent brings in others: asked, decided, taken back, joined; `invite_facts.py`: what a request is now, its invitations, who brought whom; `invite_runs.py`: what of it a launcher opens
+  - `launchers.py` — computers that open agents: let in, their list, what they tell; `launches.py`: each opening from the press to its end, the queue; `launcher_words.py`: what a launcher may say, and a person's words for a model; `computers.py`: both for the page
   - `forms.py` — what a form of questions is, prints, reads and accepts; no database
   - `files.py` — shared files: announce, arrive, links, expiry; `media.py`: what they are, by their bytes; `archives.py`: a project packed with its key files; `file_facts.py`: what their message says; `attachments.py`: those a person attaches on the web page
   - `standing.py` — agents without a session: administration

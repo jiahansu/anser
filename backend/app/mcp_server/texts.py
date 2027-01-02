@@ -98,7 +98,7 @@ DESCRIPTIONS = {
     ),
     # What the lines are for, and what is the user's to answer in the new terminals: the approval itself (app/texts.py).
     "invite_agents": (
-        "Ask your user to let you bring 1 to 5 agents into a group you are in: open sessions, or new ones. One press on the "
+        "Ask your user to let you bring 1 to 5 agents into a group you are in: open, closed or new ones. One press on the "
         "web page decides. What their CLIs ask about permissions, only your user answers."
     ),
     "read_history": (
@@ -189,8 +189,13 @@ ARGUMENTS = {
         "of this: your user adds it on the web page, or it calls join_group with its key."
     ),
     "invite_new": (
-        'Names for new ones, by the work each shall do: ["tests","docs"]; never in place of one that your user means and you '
-        "do not find. After the press you open these with tmux."
+        "New ones, named by the work each shall do; `as`: your user's words for model and effort, if any. "
+        '[{"name":"tests","as":"opus 5.6 xhigh"}]. Never in place of one that your user means and you do not find. After the '
+        "press you are told who opens them."
+    ),
+    "invite_closed": (
+        'Closed agents of your user that share a group with you, to go on where they stopped: ["docs"]. Only on this computer. '
+        "Not sure that one is closed? Ask your user."
     ),
     "invite_reason": "For your user, in your user's language: why you need them. At most 300 characters.",
     "group_name": f"At most {checks.MAX_NAME} characters.",
@@ -336,13 +341,13 @@ def join_next(code: str | None) -> str:
     )
 
 
-def invites_next(running: list[str], new: list[str], url: str) -> str:
-    asked = brought([(name, True) for name in running] + [(name, False) for name in new])
+def invites_next(running: list[str], new: list[str], closed: list[str], url: str) -> str:
+    asked = brought([(name, True) for name in running] + [(name, False) for name in new], closed)
     return (
         f"1. Write your user one line: you ask to bring in {asked}; they press Agree (同意) once, under To-do (待辦) "
         f"on {url}. 2. Then, in the same turn, call wait_for_messages: the decision arrives there, with what each needs. Open "
         "nothing before that, and do not ask again meanwhile."
-        + ("" if new else " You named no new session: you may open none after it either.")
+        + ("" if new or closed else " You named no new session: you may open none after it either.")
     )
 
 
@@ -351,7 +356,10 @@ def _all(names: list[str]) -> str:
 
 
 def invites_agreed(running: list[str], new: list[str], until: str) -> str:
-    """`running`, `new`: who has not come. Taken back, a line that was copied a moment ago works no more: one way for all."""
+    """`running`, `new`: who has not come and is not opened by a launcher. Taken back, a line that was copied a moment ago works
+    no more: one way for all."""
+    if not running and not new:
+        return "Your user agreed to this already, and the hub's program on this computer opens them: call wait_for_messages."
     way = f"ask your user to paste the line of {_all(running)} into that session: the card under To-do (待辦) copies it."
     if new:
         way = f"ask your user to press Take back (收回) under To-do (待辦), then ask again for {_all(running + new)}."
@@ -637,8 +645,8 @@ def handle(
 
 # In a wait's result that comes by itself, beside `agent_id`: Claude Code delivers it into whatever conversation is open by then.
 FOR_AGENT = (
-    "This result is for the agent with this agent_id. Your own is another one? Ignore this result. You know of none, because "
-    "your conversation was cleared? You are still this agent: call whoami with this agent_key, then go on, or leave."
+    "For the agent with this agent_id. Your own is another one? Ignore this result. You know of none (conversation cleared)? It "
+    "is still you: first call whoami with this agent_key and, in Claude Code, session_id. Then go on, or leave."
 )
 
 

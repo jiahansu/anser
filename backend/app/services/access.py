@@ -466,6 +466,26 @@ async def own_agents(session: AsyncSession, viewer: Person, refs: Collection[str
     return [known[ref] for ref in dict.fromkeys(refs) if ref in known]
 
 
+async def companions(session: AsyncSession, agent: Agent, ref: str) -> list[Agent]:
+    """Of its own user's agents those that share a group with this one and have this id or name there: no others does it know."""
+    mine = select(Membership.group_id).where(Membership.agent_id == agent.id, Membership.status == MemberStatus.ACTIVE)
+    query = (
+        select(Agent, Membership.name)
+        .join(Membership, Membership.agent_id == Agent.id)
+        .where(
+            Membership.group_id.in_(mine),
+            Membership.status == MemberStatus.ACTIVE,
+            Agent.user_id == agent.user_id,
+            Agent.id != agent.id,
+            Agent.removed_at.is_(None),
+        )
+        .order_by(Agent.id)
+    )
+    wanted, look = checks.ref(ref), checks.look(checks.tidy(ref))
+    found = {one.id: one for one, name in await session.execute(query) if one.public_id == wanted or checks.look(name) == look}
+    return list(found.values())
+
+
 def launcher_not_found() -> DomainError:
     return DomainError(Code.LAUNCHER_NOT_FOUND, "There is no such computer.")
 

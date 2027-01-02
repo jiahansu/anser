@@ -492,7 +492,8 @@ shows when the backup was made and whether it is as this hub stored it, and asks
 one changes nothing), dumps the live one, and swaps them. The settings of the backup itself stay as they are on this host.
 Everything decided since then is undone: whoever was disabled is active again, and back are the rights of former administrators,
 approved domains that were taken away, removed agents, agents and people taken out of a group, withdrawn invitations, the owner a group had
-then, an always-on agent's old key and the addresses it was limited to, and agents that have stopped being public.
+then, an always-on agent's old key and the addresses it was limited to, agents that have stopped being public, and computers that were
+no longer allowed to open agents.
 
 **No restore opens a group:** one that was public on that day is private afterwards, for it may have been made private since. `restore`
 names them by id (not the deleted ones), and their owners can make them public again. Before the backend serves anything it finishes
@@ -516,6 +517,7 @@ backend goes on by itself. `remote.sh logs backend`: a line `groups not shut aft
    | `agent removed`, `no longer public` | The agent's user, on the Agents page; an administrator only where they see it |
    | `member kicked`, `member removed` | The agent's user or the group's owner, in the group |
    | `person removed`, `invitation withdrawn`, `handed over` | The owner whom the group had on that day, in its details |
+   | `launcher revoked` | That person, on the Agents page: their computer could open agents again |
    | `person left` | That person, in the group's details, or its owner removes them. Until then they and their agents read along again |
 
    What the page does not find was not there on that day: nothing to do. With these exceptions:

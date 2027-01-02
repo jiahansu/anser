@@ -12,7 +12,7 @@ from app.api.http import Body, Me, Route, Session, client_ip
 from app.api.shapes import ChatsOut, DirectChat, InviteOut, JoinOut, LineOut, Listing, QuestionOut, TodoOut
 from app.errors import Code, DomainError
 from app.models import QuestionStatus
-from app.services import directory, forms, invites, joins, questions, todo
+from app.services import directory, forms, invite_runs, invites, joins, questions, todo
 from app.services.access import Person
 
 router = APIRouter(route_class=Route)
@@ -28,6 +28,20 @@ class Answer(Body):
 
     text: str | None = None
     answers: list[FormAnswer] | None = None
+
+
+class Change(Body):
+    """How one new agent is opened: as chosen on the card. Left out: as set on that computer."""
+
+    invite_id: UUID
+    by_agent: bool = False  # by the agent that asked, and not by the launcher
+    model: str | None = Field(None, max_length=60)
+    effort: str | None = Field(None, max_length=60)
+    remote_control: bool | None = None
+
+
+class Agreed(Body):
+    changes: list[Change] = Field([], max_length=invites.MAX_AGENTS)
 
 
 class Tapped(Body):
@@ -107,8 +121,9 @@ async def invite_line(me: Me, invite_id: UUID, line_id: UUID, session: Session) 
 
 
 @router.post("/invites/{invite_id}/approve", status_code=204)
-async def approve_invite(me: Me, invite_id: UUID, session: Session) -> None:
-    await invites.approve(session, me.id, invite_id)
+async def approve_invite(me: Me, invite_id: UUID, session: Session, body: Agreed | None = None) -> None:
+    changes = body.changes if body else []
+    await invites.approve(session, me.id, invite_id, [invite_runs.Change(**one.model_dump()) for one in changes])
 
 
 @router.post("/invites/{invite_id}/reject", status_code=204)

@@ -562,7 +562,7 @@ to do with it. Every rule for every route, tool, hint and list: `backend/tests/a
 ### 20 — Computers that open agents (runs alone)
 
 Purpose: section 17. The launcher is played: it says what the step has it say and opens nothing. Every rule, late and unsure commands, and who
-sees what: `backend/tests/api/test_launchers.py`, `backend/tests/access/`; a real launcher: its own tests.
+sees what: `backend/tests/api/test_launchers.py`, `backend/tests/api/test_launched_invites.py`, `backend/tests/access/`; a real launcher: its own tests.
 
 | § | Sub-item | Steps | Must be true |
 |---|---|---|---|
@@ -571,7 +571,9 @@ sees what: `backend/tests/api/test_launchers.py`, `backend/tests/access/`; a rea
 | 20.3 | What it is told and tells | `POST /api/agent/launcher/report`, with an agent of Cat's in it; `POST /api/agent/launcher/poll`: held, a second one, then a new agent of Ann's | The list has a tag for each conversation of Ann's agents, which the launcher works out from its key, and nobody else's; Cat's is not taken; models, efforts, folders, `new_why`; the older call ends empty; the newer one brings the new list |
 | 20.4 | After a reboot | Three agents are cut off: `POST /api/launchers/{launcher_id}/restore`; `POST /api/launchers/{launcher_id}/take-back`; restore one; one opens and waits for messages, one fails; `POST /api/launchers/{launcher_id}/dismiss`; an agent it has not, one whose CLI asks for no permission, a computer that is away | One card in `cut_off`, none of the three in `offline_agents`; two commands, the third when one waits; the rest is not opened; `FOLDER_GONE`; no card, and one offline agent; 409 `NOT_LAUNCHABLE` with `why`; 409 `LAUNCHER_AWAY` |
 | 20.5 | A new one | `POST /api/launchers/{launcher_id}/start` with a wrong effort, model, folder, name, CLI, group, by Bob, then as it should be; `join_group` with the invitation of the command, from a second conversation too; where the computer allows none | `INVALID_INPUT`, `NOT_LAUNCHABLE`, 404 `GROUP_NOT_FOUND`, `LAUNCHER_NOT_FOUND`; the command with model, effort, folder, Remote Control; `active` at once, `joined` with Ann as `by`; `INVALID_CONNECT_CODE` for the other one; no invitation in `GET /api/launchers` or the log |
-| 20.6 | Closing, and the end of the key | `POST /api/runs/{run_id}/stop` by the others, by Ann; `GET /api/ops` of all; `DELETE /api/launchers/{launcher_id}` with `close=true` | 404 `LAUNCH_NOT_FOUND`; the command `stop`; the rows for Ann alone, without a group; 401 `LAUNCHER_REVOKED` with `close` on every call |
+| 20.6 | An agent asks for new ones | `invite_agents` with three `new_sessions`: words for a model that the computer knows, for one that it does not, none; `POST /api/invites/{invite_id}/approve` with `changes`: a wrong effort, then a right one; `join_group` with the invitation of a command; one fails with `FOLDER_GONE` | The card: computer, `proposed` with model and effort, `handed`; nothing for the launcher before the press; 422 `INVALID_INPUT`; the agent gets `paste` and `as` for the one that the computer does not know, and nothing for the others; commands beside the agent that asked; after the failure `invites_approved` with reason `handed`, and its `paste` |
+| 20.7 | An agent asks for closed ones | `invite_agents` with `closed_agents`: one it does not know, one that is closed; that one leaves the group; the press; the launcher opens it and it waits | `INVALID_TARGET`; the card names it; nothing for the agent to open; the command `resume`; `invites_ended` with reason `opened`; it is in the group; the request is `done` |
+| 20.8 | Closing, and the end of the key | `POST /api/runs/{run_id}/stop` by the others, by Ann; `GET /api/ops` of all; `DELETE /api/launchers/{launcher_id}` with `close=true` | 404 `LAUNCH_NOT_FOUND`; the command `stop`; the rows for Ann alone, without a group; 401 `LAUNCHER_REVOKED` with `close` on every call |
 
 ### 90 — Outage and restart (runs alone)
 

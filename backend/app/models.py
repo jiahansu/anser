@@ -686,6 +686,8 @@ class LaunchRun(Uuid7Mixin, Base):
     remote_control: Mapped[bool | None]
     model: Mapped[str | None]
     effort: Mapped[str | None]
+    # What the agent that asked said of the two, as its user had put it.
+    said: Mapped[str | None]
     # What an agent asked for, and its invitation there. Else the run has one of its own, made from tag and epoch like those of
     # `agent_invites`.
     request_id: Mapped[UUID | None] = mapped_column(ForeignKey("invite_requests.id"))
@@ -704,6 +706,8 @@ class LaunchRun(Uuid7Mixin, Base):
     heard_at: Mapped[datetime | None]
     opened_at: Mapped[datetime | None]
     ended_at: Mapped[datetime | None]
+    # The agent that asked for a closed one was told that it is back.
+    told_at: Mapped[datetime | None]
     # `agents.wait_seq` when it was given out, and when the agent waited for messages after the opening.
     wait_seq: Mapped[int | None] = mapped_column(BigInteger)
     back_at: Mapped[datetime | None]
