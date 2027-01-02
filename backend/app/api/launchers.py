@@ -4,7 +4,7 @@ fetches it, and a hint tells when something came of it."""
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 from pydantic import Field
 
 from app.api import shapes
@@ -69,8 +69,9 @@ async def reject(me: Me, launcher_id: UUID, session: Session) -> None:
 
 
 @router.post("/launchers/{launcher_id}/restore", status_code=202)
-async def restore(me: Me, launcher_id: UUID, body: Agents, session: Session) -> None:
+async def restore(me: Me, launcher_id: UUID, body: Agents, session: Session) -> Response:
     await launches.restore(session, me.id, launcher_id, body.agent_ids)
+    return Response(status_code=202)
 
 
 @router.post("/launchers/{launcher_id}/take-back", status_code=204)
@@ -80,7 +81,7 @@ async def take_back(me: Me, launcher_id: UUID, session: Session) -> None:
 
 
 @router.post("/launchers/{launcher_id}/start", status_code=202)
-async def start(me: Me, launcher_id: UUID, body: NewLaunch, session: Session) -> None:
+async def start(me: Me, launcher_id: UUID, body: NewLaunch, session: Session) -> Response:
     new = launches.New(
         group=body.group_id,
         cli=body.cli,
@@ -92,6 +93,7 @@ async def start(me: Me, launcher_id: UUID, body: NewLaunch, session: Session) ->
         effort=body.effort,
     )
     await launches.start(session, me.id, launcher_id, new)
+    return Response(status_code=202)
 
 
 @router.post("/launchers/{launcher_id}/dismiss", status_code=204)
@@ -101,6 +103,7 @@ async def dismiss(me: Me, launcher_id: UUID, body: Agents, session: Session) -> 
 
 
 @router.post("/runs/{run_id}/stop", status_code=202)
-async def stop(me: Me, run_id: str, session: Session) -> None:
+async def stop(me: Me, run_id: str, session: Session) -> Response:
     """Closes what was opened with this run."""
     await launches.stop(session, me.id, run_id)
+    return Response(status_code=202)

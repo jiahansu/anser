@@ -90,6 +90,7 @@ async def pair(session: AsyncSession, key: str | None, hello: Hello, address: st
     await limits.hit(session, f"pair:{user.id}", settings.joins_per_email, _HOUR, locked=True)
     computer = whereabouts.host_name(hello.computer) or hello.system.os
     await joins.names_no_code(session, user, computer)
+    code = await joins.free_code(session)
     # A refused or forgotten one may ask again with its key, also somebody else.
     launcher = await session.scalar(select(Launcher).where(Launcher.key_hash == key_hash).with_for_update())
     if launcher is None:
@@ -98,7 +99,7 @@ async def pair(session: AsyncSession, key: str | None, hello: Hello, address: st
     launcher.user_id, launcher.status = user.id, LauncherStatus.PENDING
     launcher.name, launcher.computer, launcher.source_ip = computer, computer, address
     _is_now(launcher, hello)
-    launcher.code = await joins.free_code(session)
+    launcher.code = code
     launcher.created_at, launcher.decided_at = clock.now(), None
     launcher.expires_at = launcher.created_at + timedelta(minutes=settings.join_ttl_minutes)
     await session.flush()

@@ -384,7 +384,7 @@ async def _time_is_up(session: AsyncSession, launcher: Launcher, runs: Sequence[
         moved = select(LaunchRun.press, func.max(LaunchRun.sent_at)).where(
             LaunchRun.launcher_id == launcher.id, LaunchRun.press.in_(presses), LaunchRun.sent_at.is_not(None)
         )
-        last = dict((await session.execute(moved.group_by(LaunchRun.press))).tuples().all())
+        last = {row[0]: row[1] for row in await session.execute(moved.group_by(LaunchRun.press))}
     changed = False
     for run in runs:
         if run.state == RunState.ASKED:

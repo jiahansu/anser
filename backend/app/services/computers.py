@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import func, or_, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock
@@ -140,7 +141,7 @@ async def _newest(session: AsyncSession, launcher_ids: list[UUID]) -> dict[tuple
         select(LaunchRun, _back())
         .join(Agent, Agent.id == LaunchRun.agent_id)
         .where(LaunchRun.launcher_id.in_(launcher_ids), LaunchRun.state != RunState.PROPOSED)
-        .distinct(LaunchRun.launcher_id, LaunchRun.agent_id)
+        .ext(distinct_on(LaunchRun.launcher_id, LaunchRun.agent_id))
         .order_by(LaunchRun.launcher_id, LaunchRun.agent_id, LaunchRun.id.desc())
     )
     return {(run.launcher_id, run.agent_id): RunView(run, back) for run, back in await session.execute(query) if run.agent_id}

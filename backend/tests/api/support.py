@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import re
 import socket
 import sys
 from collections.abc import AsyncIterator
@@ -43,7 +44,8 @@ def check_answer(method: str, path: str, response: httpx2.Response) -> None:
     wanted = route.type if route else NOT_CALLED.get((method, path))
     assert route or wanted, f"{method} {path}: neither called by the page nor listed in NOT_CALLED"
     if wanted is None:
-        status = 202 if (method, path) in ACCEPTED else 204
+        later = any(m == method and re.fullmatch(re.sub(r"\{\w+\}", "[^/]+", p), path) for m, p in ACCEPTED)
+        status = 202 if later else 204
         assert (response.status_code, response.content) == (status, b""), f"{method} {path}: the page expects no content"
         return
     problems = contract.types().problems(wanted, response.json())
@@ -119,8 +121,8 @@ class Browser:
     async def patch(self, path: str, body: object) -> None:
         await self._ok("PATCH", path, body)
 
-    async def delete(self, path: str) -> None:
-        await self._ok("DELETE", path)
+    async def delete(self, path: str, **query: object) -> None:
+        await self._ok("DELETE", path, **query)
 
     async def who_stays(self, gid: str) -> dict[str, object]:
         """What the owner of a public group reads before making it private, as the page sends it."""
