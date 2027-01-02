@@ -12,14 +12,14 @@ from sqlalchemy import update
 
 from app import launcher_routes
 from app.errors import Code, DomainError
-from app.models import Agent, User
+from app.models import Agent, LaunchRun, User
 from app.services import calls, connect_codes, groups, invites, members, oplog
 from app.services import waits as waiting
 from app.services.identity import Credentials
 from app.settings import Settings
 from tests.api.conftest import OpenBrowser
 from tests.api.launcher import CLAUDE, Desk, FakeLauncher, NewLauncher, as_agent, let_in, run_by_name, waits
-from tests.support import FakeClock, TestAgent, World
+from tests.support import FakeClock, TestAgent, World, refused
 
 INVALID = Code.INVALID_CONNECT_CODE
 
@@ -509,6 +509,27 @@ async def test_a_new_one_joins_with_the_invitation_of_its_run(desk: Desk, browse
     assert (said[0]["type"], said[0]["agent"], said[0]["by"], said[0]["inviter"]) == ("joined", "tests", "Ann", None)
 
 
+async def test_one_that_an_administrator_removed_comes_back_without_its_old_invitation(desk: Desk) -> None:
+    """Its run goes on, for its window stays open."""
+    world, one = desk.world, desk.launcher
+    await desk.start()
+    [command] = await one.poll()
+    creds = Credentials(session_id="s-tests", brand="claude-code")
+    wanted = {"email": "ann@example.com", "code": command["join"]["code"], "group_ref": desk.group.public_id}
+    new = await as_agent(world, await world.do(invites.join, creds, **wanted))
+    await world.do(members.remove_agent, (await world.user("root", admin=True)).id, new.public_id)
+    await world.approve(desk.user.id, await world.join_id(await world.request(desk.user, desk.group, "tests", creds)))
+    async with refused(INVALID):
+        await world.do(invites.join, creds, **wanted)
+    # Not named by a report yet: it is given out again, with a code that is good for nothing.
+    async with world.db.transaction() as session:
+        await session.execute(update(LaunchRun).values(given_at=None))
+    [again] = await one.poll()
+    assert again["run"] == command["run"]
+    async with refused(INVALID):
+        await world.do(invites.join, Credentials(brand="claude-code"), **(wanted | {"code": again["join"]["code"]}))
+
+
 async def test_what_ends_the_invitation_of_a_run(desk: Desk, fake_clock: FakeClock, settings: Settings) -> None:
     world, one = desk.world, desk.launcher
 
@@ -589,14 +610,14 @@ async def test_where_a_new_one_may_be_opened(desk: Desk, browser: OpenBrowser, l
     await (await browser(bob)).refused(404, "LAUNCHER_NOT_FOUND", "POST", at, body | {"folder_id": "f-site"})
     # Of one that is closed only an allowed folder; where it was cut off it was open a moment ago.
     session = desk.launcher.sessions[0]
-    for state, folder, refused in (
+    for state, folder, barred in (
         ("closed", "works/taxes", True),
         ("closed", "works/site", False),
         ("cut", "works/taxes", False),
     ):
         session.state, session.folder = state, folder
         await desk.launcher.report()
-        if refused:
+        if barred:
             assert await why(beside_agent_id=api.public_id) == "FOLDER_NOT_ALLOWED"
         else:
             await desk.start(folder_id=None, beside_agent_id=api.public_id)

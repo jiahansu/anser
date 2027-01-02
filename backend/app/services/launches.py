@@ -398,8 +398,10 @@ async def _command(session: AsyncSession, launcher: Launcher, run: LaunchRun) ->
 
 
 async def _tag(session: AsyncSession, run: LaunchRun) -> str:
-    """Its own, or that of the invitation which an agent asked for."""
-    return run.tag or (await session.get_one(AgentInvite, run.invite_id)).tag
+    """Its own, or that of the invitation which an agent asked for. Of one that was used and is no more: good for nothing."""
+    if run.invite_id:
+        return (await session.get_one(AgentInvite, run.invite_id)).tag
+    return run.tag or ids.new_connect_tag()
 
 
 # --- what time does ---

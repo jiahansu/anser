@@ -1,6 +1,7 @@
 """What an agent asks its user for and a launcher opens (sections 3 and 17): new ones, closed ones, and those that the agent
 opens itself after all. Played by a launcher of the tests."""
 
+import re
 from typing import Any
 
 import pytest
@@ -12,7 +13,7 @@ from app.services import invite_runs, invites, members
 from app.services.identity import Credentials
 from app.services.launcher_words import Cli, understood
 from tests.api.launcher import ANTIGRAVITY, CLAUDE, CODEX, OPUS, Desk, as_agent, run_of, waits
-from tests.support import FakeClock, TestAgent
+from tests.support import FakeClock, TestAgent, refused
 
 WHY = "the release needs tests"
 
@@ -208,6 +209,32 @@ async def test_a_launcher_that_is_silent(desk: Desk, api: TestAgent, fake_clock:
     assert list(lines) == ["tests"] and "now you do" in text
     # It is back, too late.
     assert await desk.launcher.poll() == []
+
+
+@pytest.mark.parametrize("by_code", [True, False], ids=["by code", "by invitation"])
+@pytest.mark.parametrize("handed", [True, False], ids=["handed", "launched"])
+async def test_one_that_was_removed_can_come_back(desk: Desk, api: TestAgent, *, handed: bool, by_code: bool) -> None:
+    """Whoever opened it. Its invitation of before gives its key to nobody."""
+    world, one = desk.world, desk.launcher
+    request = await ask(desk, api, "tests", "notes")
+    tests, _ = (new["id"] for new in (await card(desk, request))["invited"])
+    await press(desk, request, *([{"invite_id": tests, "by_agent": True}] if handed else []))
+    _, lines = await told(desk, api)
+    joins = {command["name"]: command["join"] for command in await one.poll()}
+    if handed:
+        [code] = re.findall(r"ic_[0-9a-z]{20}", lines["tests"])
+        joins["tests"] = joins["notes"] | {"code": code}
+    new = await comes(desk, joins["tests"], "tests")
+    await world.do(members.remove_agent, desk.user.id, new.public_id)
+    if by_code:
+        here = Credentials(session_id="s-tests", brand="claude-code")
+        await world.approve(desk.user.id, await world.join_id(await world.request(desk.user, desk.group, "tests", here)))
+    else:
+        await comes(desk, joins["notes"], "tests")
+    assert (await world.row(new)).removed_at is None
+    async with refused(Code.INVALID_CONNECT_CODE):
+        await comes(desk, joins["tests"], "tests")
+    assert (await card(desk, request))["id"] == request
 
 
 async def test_taken_back(desk: Desk, api: TestAgent) -> None:

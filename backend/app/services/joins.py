@@ -17,7 +17,18 @@ from app import clock, ids
 from app.db import advisory_lock, lock_agent, lock_agents, lock_group, lock_groups, lock_groups_with_members
 from app.errors import Code, DomainError
 from app.events import HintType, send_hint, wake_agents
-from app.models import Agent, AgentInvite, Group, Launcher, LauncherStatus, Membership, MemberStatus, RequestKind, User
+from app.models import (
+    Agent,
+    AgentInvite,
+    Group,
+    Launcher,
+    LauncherStatus,
+    LaunchRun,
+    Membership,
+    MemberStatus,
+    RequestKind,
+    User,
+)
 from app.services import (
     access,
     checks,
@@ -311,8 +322,7 @@ async def bring_back(session: AsyncSession, agent: Agent, actor: oplog.Actor) ->
     public, and nothing of what it had not read. The agent must be locked, and its session before it."""
     now = clock.now()
     await _withdraw_all(session, agent)
-    # Of before: whoever shows a used one in that conversation is given the key.
-    await session.execute(delete(AgentInvite).where(AgentInvite.agent_id == agent.id))
+    await _no_invitation_of_before(session, agent)
     await identity.rebind(session, agent)
     # Also the computer's name: it came with the key that died.
     agent.key_epoch, agent.key_file, agent.host_name = agent.key_issued, None, None
@@ -323,6 +333,16 @@ async def bring_back(session: AsyncSession, agent: Agent, actor: oplog.Actor) ->
     oplog.record(session, actor, Action.AGENT_RETURNED, agent_id=agent.id, user_id=agent.user_id, name=agent.name)
     await send_hint(session, HintType.AGENT, agent_id=agent.public_id, users=await access.watchers_of(session, agent))
     await send_hint(session, HintType.CHATS, users=[agent.user_id])
+
+
+async def _no_invitation_of_before(session: AsyncSession, agent: Agent) -> None:
+    """Whoever shows a used one in that conversation is given the key. The runs of launchers stay (section 17)."""
+    used = select(AgentInvite.id).where(AgentInvite.agent_id == agent.id)
+    its = or_(LaunchRun.agent_id == agent.id, LaunchRun.invite_id.in_(used))
+    of = Launcher.id.in_(select(LaunchRun.launcher_id).where(its))
+    await session.execute(select(Launcher.id).where(of).order_by(Launcher.id).with_for_update(key_share=True))
+    await session.execute(update(LaunchRun).where(its).values(tag=None, invite_id=None))
+    await session.execute(delete(AgentInvite).where(AgentInvite.agent_id == agent.id))
 
 
 def codes_of(membership: Membership) -> list[str]:
