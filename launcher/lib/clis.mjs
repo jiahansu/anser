@@ -13,7 +13,8 @@ export const CLIS = {
 
 /** @param {import('./home.mjs').Settings} settings */
 export function clisOf(settings) {
-  const env = plainEnv(settings)
+  // With the proxy and the certificate of its company: a list of models comes from outside.
+  const env = { ...plainEnv(settings), ...settings.env }
   /** @type {(ClaudeCode | Antigravity)[]} */
   const clis = []
   /** @type {OtherCli[]} */

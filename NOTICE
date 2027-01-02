@@ -24,6 +24,7 @@ Material of others that a build adds:
   your own in their place: frontend/vendor/libheif/NOTICE.txt; the licences: LICENSES.txt beside it.
 - The files of the launcher hold parts of node-pty (MIT License, Copyright (c) 2018 Microsoft Corporation, 2016 Daniel Imms, 2012-2015 Christopher
   Jeffrey) and @xterm/headless (MIT License, Copyright (c) 2017-2019 The xterm.js authors, 2014-2016 SourceLair Private Company, 2012-2013
-  Christopher Jeffrey), for terminals on Windows. Texts: launcher/licenses/node-pty.txt and xterm.txt.
+  Christopher Jeffrey; parts of it of Visual Studio Code, Microsoft Corporation), for terminals on Windows; one line of node-pty is changed
+  (launcher/lib/packages.mjs). Texts: launcher/licenses/node-pty.txt and xterm.txt.
 - Packages of npm and PyPI under licences of their own, named in frontend/package-lock.json and backend/uv.lock. Their texts: licenses/packages.txt of
   the built page (frontend/scripts/licenses.ts), and the folder of each Python package in the image of the backend.

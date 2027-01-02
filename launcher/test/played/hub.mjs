@@ -43,9 +43,10 @@ export class PlayedHub {
   #held = new Set()
   #round = 0
 
-  async open() {
+  /** @param {number} [port] to come back where it was */
+  async open(port = 0) {
     this.server = createServer((request, response) => this.#answer(request, response).catch((error) => response.destroy(error)))
-    await new Promise((done) => this.server.listen(0, '127.0.0.1', done))
+    await new Promise((done) => this.server.listen(port, '127.0.0.1', done))
     this.address = `http://127.0.0.1:${this.server.address().port}`
     return this
   }
@@ -116,6 +117,9 @@ export class PlayedHub {
     response.writeHead(200, { 'Content-Type': name.includes('install') ? 'text/plain; charset=utf-8' : 'application/octet-stream', 'Cache-Control': 'no-store' }).end(readFileSync(join(this.files, name)))
   }
 
+  /** What it says to this key alone, whatever it is asked. @type {Record<string, {status: number, error: {code: string}}>} */
+  says = {}
+
   async #answer(request, response) {
     if (!request.url.startsWith('/api/')) return this.#give(request.url, response)
     let text = ''
@@ -130,6 +134,7 @@ export class PlayedHub {
     const body = text ? JSON.parse(text) : undefined
     const refused = () => say(this.instead.status, this.instead.error && { error: this.instead.error }, this.instead.headers)
     if (!key) return say(401, { error: { code: 'LAUNCHER_UNKNOWN', message: '' } })
+    if (this.says[key]) return say(this.says[key].status, { error: { message: '', ...this.says[key].error } })
     this.key = key
     if (route === 'POST pair') {
       this.paired = body
@@ -142,6 +147,7 @@ export class PlayedHub {
     if (route === 'GET pair') return say(200, { launcher_id: 'l-1', ...(typeof this.pairing === 'function' ? this.pairing() : this.pairing) })
     if (route === 'DELETE pair') {
       this.left = true
+      this.forgot = key
       return say(204)
     }
     if (route === 'POST report') {

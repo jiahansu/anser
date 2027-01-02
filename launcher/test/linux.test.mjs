@@ -1,6 +1,6 @@
 /** Started by a manager that knows nothing of what a shell exports. The real systemd: install.ci.mjs. */
 import assert from 'node:assert/strict'
-import { chmodSync, copyFileSync, existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { typed } from './played/terminal.mjs'
@@ -48,10 +48,38 @@ test('the Node.js that it was set up with is gone: said, and a restart mends it'
   writeFileSync(unit, readFileSync(unit, 'utf8').replace(process.execPath, '/gone/node'))
   const doctor = command(world, ['doctor'])
   await doctor.done
-  assert.match(doctor.out(), /MISSING what starts it is of an older version, or names a Node\.js that is gone\n.*restart/)
+  assert.match(doctor.out(), /MISSING what starts it is of an older version, or names a Node\.js that is gone\n.*start/)
   const mended = command(world, ['restart'])
   assert.equal(await mended.done, 0, mended.out())
   assert.ok(!readFileSync(unit, 'utf8').includes('/gone/node'))
+})
+
+test('the Node.js went with an update, and then the computer: whatever is run first, what was open is still to be brought back', options, async (t) => {
+  const { world, unit } = await managed(t)
+  world.set({ clis: { 'claude-code': { program: world.program, home: world.claudeHome } } })
+  const one = await world.openByHand('shop')
+  world.hub.know({ agent_id: 'a-one', session: one.session })
+  await command(world, ['autostart', 'on']).done
+  await until(() => world.hub.agent('a-one')?.state === 'open')
+  const off = async () => {
+    const { pid } = JSON.parse(readFileSync(world.home.path('running.lock'), 'utf8'))
+    process.kill(pid, 'SIGKILL')
+    await until(() => !existsSync(`/proc/${pid}`) || readFileSync(`/proc/${pid}/stat`, 'utf8').includes(') Z'), 'the end of the launcher')
+  }
+  await off()
+  await one.kill('SIGTERM')
+  writeFileSync(unit, readFileSync(unit, 'utf8').replace(process.execPath, '/gone/node'))
+  const files = [unit, ...readdirSync(world.home.folder).map((name) => world.home.path(name))].map((path) => /** @type {const} */ ([path, readFileSync(path, 'utf8')]))
+  for (const words of [['start'], ['restart'], ['look-again'], ['autostart', 'on'], ['setup', world.hub.address, '--yes']]) {
+    for (const [path, text] of files) writeFileSync(path, text)
+    world.hub.reports = []
+    const does = command(world, words)
+    assert.equal(await does.done, 0, does.out())
+    await until(() => world.hub.agent('a-one'), () => `${words}: a report\n${does.out()}`)
+    assert.equal(world.hub.agent('a-one').state, 'cut', words.join(' '))
+    assert.ok(!readFileSync(unit, 'utf8').includes('/gone/node'), words.join(' '))
+    await off()
+  }
 })
 
 test('no start at the sign-in any more, after a second setup', options, async (t) => {

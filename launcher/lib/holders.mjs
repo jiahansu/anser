@@ -18,15 +18,28 @@ const here = dirname(dirname(fileURLToPath(import.meta.url)))
 const OLDEST = 18309
 const LIMIT_MS = 20_000
 /** What a program may have left switched on: another screen, the mouse, pasting in brackets, other keys, no cursor. */
-const PLAIN = '\x1b[?1049l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1006l\x1b[?2004l\x1b[?2026l\x1b[<u\x1b[>4m\x1b[?25h\x1b[0m\r\n'
+const PLAIN = '\x1b[?1049l\x1b[?1l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1006l\x1b[?2004l\x1b[?2026l\x1b[<u\x1b[>4m\x1b[?25h\x1b[0m\r\n'
 
 /** @typedef {{name: string, run: string, pid: number, holder: import('./processes.mjs').Process, pipe: string, word: string}} Held */
 
+/** Does anybody hold this pipe? Its name was made up for one holder, so that is then the one. @param {string} pipe @returns {Promise<boolean>} */
+const isHeld = (pipe) =>
+  new Promise((resolve) => {
+    const socket = connect(pipe)
+    const say = (/** @type {boolean} */ is) => {
+      socket.destroy()
+      resolve(is)
+    }
+    socket.setTimeout(3000, () => say(true)).once('connect', () => say(true))
+      .on('error', (error) => say(!['ENOENT', 'ECONNREFUSED'].includes(/** @type {NodeJS.ErrnoException} */ (error).code ?? '')))
+  })
+
 export class Holders {
-  /** @param {{folder: string, copies: string}} where `folder`: a file for each terminal; `copies`: what they run from */
-  constructor({ folder, copies }) {
+  /** @param {{folder: string, copies: string, limit?: number}} where `folder`: a file for each terminal; `copies`: what they run from */
+  constructor({ folder, copies, limit = LIMIT_MS }) {
     this.folder = folder
     this.copies = copies
+    this.limit = limit
   }
 
   isThere() {
@@ -97,7 +110,7 @@ export class Holders {
     })
   }
 
-  /** One whose program has ended is only about to go. @returns {Promise<Held[]>} throws when it is not known whether one still runs */
+  /** One whose program has ended is only about to go. @returns {Promise<Held[]>} */
   async #held() {
     const held = (existsSync(this.folder) ? readdirSync(this.folder) : []).filter((name) => name.endsWith('.json')).flatMap((name) => {
       try {
@@ -108,8 +121,8 @@ export class Holders {
       }
     })
     const states = held.length ? await identify(held.map(({ holder }) => holder)) : []
-    if (states.includes('unknown')) throw new Error('not known which terminals are open')
-    return held.filter((one, index) => (states[index] === 'alive' ? isThere(one.pid) : rmSync(one.file, { force: true })))
+    const there = await Promise.all(held.map(({ pipe }, index) => (states[index] === 'unknown' ? isHeld(pipe) : states[index] === 'alive')))
+    return held.filter((one, index) => (there[index] ? isThere(one.pid) : rmSync(one.file, { force: true })))
   }
 
   /** @returns {Promise<{name: string, run: string, pid: number, pane: string}[]>} */
@@ -132,7 +145,7 @@ export class Holders {
     if (!socket) return ''
     return new Promise((resolve, reject) => {
       let text = ''
-      socket.setTimeout(LIMIT_MS, () => socket.destroy(new Error('the terminal does not answer')))
+      socket.setTimeout(this.limit, () => socket.destroy(new Error('the terminal does not answer')))
       socket.on('data', (part) => (text += part)).once('end', () => resolve(text)).once('error', reject).once('close', () => reject(new Error('the terminal is gone')))
     })
   }
@@ -142,9 +155,16 @@ export class Holders {
     return this.#answer(pane, 'screen')
   }
 
-  /** @param {string} pane */
+  /** One that does not answer is ended by its number: whoever asks has looked whose it is. @param {string} pane */
   async close(pane) {
-    await this.#answer(pane, 'end')
+    try {
+      await this.#answer(pane, 'end')
+    } catch {
+      for (const { pid, holder } of (await this.#held()).filter(({ run }) => run === pane)) {
+        // 0 would be this very process and all around it.
+        for (const one of [pid, holder.pid].filter((each) => each > 0 && isThere(each))) process.kill(one, 'SIGKILL')
+      }
+    }
   }
 
   /** Into the terminal of whoever asks, until they leave it (Ctrl-b d, as in tmux) or it ends. @param {string} name @returns {Promise<number>} */
@@ -158,7 +178,8 @@ export class Holders {
     let waits = false
     const typed = (/** @type {string} */ text) => {
       let send = ''
-      for (const key of text) {
+      // Ctrl-b, where the program has asked for keys of the longer kind.
+      for (const key of text.replace(/\x1b\[(?:98;5u|27;5;98~)/g, '\x02')) {
         if (waits && key === 'd') return socket.end()
         if (!waits && key === '\x02') waits = true
         else {
@@ -171,14 +192,19 @@ export class Holders {
     const sized = () => say(size())
     stdin.setRawMode(true).setEncoding('utf8').on('data', typed).resume()
     stdout.on('resize', sized)
-    try {
-      return await new Promise((resolve) => {
-        socket.on('data', (part) => stdout.write(part)).on('error', () => {}).once('close', () => resolve(0))
-      })
-    } finally {
-      stdout.off('resize', sized)
-      stdin.off('data', typed).setRawMode(false).pause()
-      stdout.write(PLAIN)
-    }
+    let shown = false
+    let why = 'it said nothing'
+    await new Promise((resolve) => {
+      socket.on('data', (part) => {
+        shown = true
+        stdout.write(part)
+      }).on('error', (error) => (why = error.message)).once('close', resolve)
+    })
+    stdout.off('resize', sized)
+    stdin.off('data', typed).setRawMode(false).pause()
+    // EPERM: it was opened by a launcher with the rights of an administrator.
+    if (!shown) throw new Error(`The terminal of ${name} does not answer: ${why}.${/EPERM|EACCES/.test(why) ? ' Try it in a window that runs as administrator.' : ''}`)
+    stdout.write(PLAIN)
+    return 0
   }
 }

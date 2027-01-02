@@ -5,9 +5,10 @@ import { dirname, resolve } from 'node:path'
 import { CLIS, clisOf } from './clis.mjs'
 import { find, lastingPath } from './find.mjs'
 import { real } from './folders.mjs'
+import { FRESH } from './home.mjs'
 import { Hub } from './hub.mjs'
 import { tagOf } from './key.mjs'
-import { pair } from './pair.mjs'
+import { begun, pair } from './pair.mjs'
 import { own, placeOf } from './place.mjs'
 import { lingers, linger } from './service.mjs'
 
@@ -50,7 +51,7 @@ export function addFolder(settings, path) {
 /** Where its user keeps projects, as far as the agents that are open here tell: the folders above theirs.
  * @param {import('./home.mjs').Home} home @param {ReturnType<typeof clisOf>['clis']} clis @returns {Promise<string[]>} */
 async function guessed(home, clis) {
-  const hub = new Hub(home.hub, home.key())
+  const hub = new Hub(home.hub, home.key(FRESH))
   const { list } = await hub.poll(null)
   const tags = new Set(list?.agents?.map((/** @type {{tag: string}} */ one) => one.tag))
   const above = await Promise.all(clis.map(async (cli) =>
@@ -70,22 +71,26 @@ export async function askLinger(terminal) {
 /**
  * @param {import('./home.mjs').Home} home @param {import('./terminal.mjs').Terminal} terminal
  * @param {{version: string, service: import('./service.mjs').Service | null, account: string | null}} with `account`: it is let in already, for this one
- * @returns {Promise<{autostart: boolean} | null>} null: its user said no
+ * @returns {Promise<{autostart: boolean, settings: Settings} | null>} null: its user said no. Nothing is written down but a new key, beside the old one
  */
 export async function setup(home, terminal, { version, service, account }) {
-  const first = account === null
+  const first = !home.isSetUp()
   const settings = home.settings()
   lookAround(settings)
-  if (!placeOf(home, settings).isThere()) say(`${own ? 'This Windows is too old' : 'tmux is missing'}: no agent can be opened. ${HINT}`)
+  const place = placeOf(home, settings)
+  if (!place.isThere()) say(`${own ? 'This Windows is too old' : 'tmux is missing'}: no agent can be opened. ${HINT}`)
+  else if (!own && (await place.version())?.old) say(`This tmux is ${(await place.version())?.version}, and 3.0 or newer is needed: no agent can be opened.`)
   if (process.env.WSL_DISTRO_NAME) say('This is WSL: agents opened from the hub end when its last window is closed, and it does not start with the computer.')
   const found = Object.entries(settings.clis).map(([cli, { program }]) => `  ${cli.padEnd(12)} ${program}${clisOf(settings).clis.some((one) => one.cli === cli && one.resumes && one.command) ? '' : '  (cannot be opened yet)'}`)
   say(found.length ? `Found:\n${found.join('\n')}` : 'None of the CLIs was found: claude, codex, agy. Install one, then run this again.')
 
-  if (first) {
-    home.keep(settings)
-    const code = await terminal.line(`Connect code, from ${home.hub}: `)
-    account = await pair(home, { code, version, until: terminal.broken, show: (approval) => say(`\nApproval code: ${approval}\nOn ${home.hub} press the same one. Waiting ...`) })
-    say('')
+  if (account === null) {
+    account = await begun(home)
+    if (account === null) {
+      const code = await terminal.line(`Connect code, from ${home.hub}: `)
+      account = await pair(home, { code, version, until: terminal.broken, show: (approval) => say(`\nApproval code: ${approval}\nOn ${home.hub} press the same one. Waiting ...`) })
+      say('')
+    }
     if (terminal.asks() && !(await terminal.yes(`${account} on ${home.hub} can then open agents on this computer, as you. Is that right?`, false))) return null
   } else say(`Let in on ${home.hub} already, for ${account}. Enter keeps what is set.`)
   settings.account = account ?? ''
@@ -94,7 +99,7 @@ export async function setup(home, terminal, { version, service, account }) {
   if (terminal.asks()) {
     const may = await terminal.pick('May the hub open new agents here too, when you press for it?', ['Yes', 'No: only open again what was open here'], settings.new === 'no' ? 1 : 0)
     if (may === 1) settings.new = 'no'
-    else await askFolders(home, terminal, settings, clis)
+    else await askFolders(terminal, settings, first ? await guessed(home, clis).catch(() => []) : settings.new === 'same-folder' ? [] : settings.folders.map((one) => one.path))
     for (const cli of clis.filter((one) => one.skipsPermissions())) {
       const is = settings.clis[cli.cli].skipped_permissions === 'allowed'
       const yes = await terminal.yes(`${CLIS[cli.cli].name} is set to run everything without asking for permission. May agents be opened like that from the hub?`, is)
@@ -106,29 +111,35 @@ export async function setup(home, terminal, { version, service, account }) {
   const autostart = service !== null && (await terminal.yes('Start the launcher whenever you sign in to this computer?', first || was, terminal.usual ? first || was : was))
   if (autostart) await askLinger(terminal)
   terminal.broken.throwIfAborted()
-  // Only now: whoever breaks off before has changed nothing.
-  home.keep(settings)
-  return { autostart }
+  return { autostart, settings }
 }
 
-/** @param {import('./home.mjs').Home} home @param {import('./terminal.mjs').Terminal} terminal @param {Settings} settings @param {ReturnType<typeof clisOf>['clis']} clis */
-async function askFolders(home, terminal, settings, clis) {
-  const guess = !settings.folders.length ? await guessed(home, clis).catch(() => []) : settings.folders.map((one) => one.path)
-  say(`Which folders hold your projects? A new agent may then be opened in each of them and in every folder right inside. The hub is told the names of all these folders, for you to choose from.${guess.length ? `\n${guess.map((one) => `  ${one}`).join('\n')}` : ''}`)
-  const words = { first: guess.length ? 'Enter: these. Or a folder of yours, or - for none: ' : 'Folder (Enter: only where an agent of mine runs already): ', more: 'One more (Enter: no more): ' }
+/** @param {import('./terminal.mjs').Terminal} terminal @param {Settings} settings @param {string[]} usual what Enter means: what is set, or a guess where nothing is yet */
+async function askFolders(terminal, settings, usual) {
+  say(`Which folders hold your projects? A new agent may then be opened in each of them and in every folder right inside. The hub is told the names of all these folders, for you to choose from. Beside an agent of yours that is open here, or was when the computer went off, it may be opened in any case.${usual.length ? `\n${usual.map((one) => `  ${one}`).join('\n')}` : ''}`)
+  const first = usual.length ? 'Enter: these. Or others in their place, or - for none: ' : 'Folder (Enter: none, only beside an agent of mine): '
+  const before = settings.folders
   settings.folders = []
-  for (;;) {
-    const path = await terminal.line(settings.folders.length ? words.more : words.first)
-    const chosen = path && path !== '-' ? [path] : !path && !settings.folders.length ? guess : []
-    for (const one of chosen) {
-      if (typed(one) === real(homedir())) say('  That is your whole home folder: each folder in it.')
-      try {
-        say(`  ${addFolder(settings, one)}`)
-      } catch (error) {
-        say(`  ${/** @type {Error} */ (error).message}`)
-      }
+  const add = (/** @type {string} */ one) => {
+    if (typed(one) === real(homedir())) say('  That is your whole home folder: each folder in it.')
+    try {
+      say(`  ${addFolder(settings, one)}`)
+    } catch (error) {
+      say(`  ${/** @type {Error} */ (error).message}`)
     }
-    if (!path || path === '-') break
   }
-  settings.new = settings.folders.length ? 'folders' : 'same-folder'
+  for (;;) {
+    const path = await terminal.line(settings.folders.length ? 'One more (Enter: no more): ' : first)
+    if (path && path !== '-') {
+      add(path)
+      continue
+    }
+    if (!path && !settings.folders.length) {
+      // As it is set, also a folder that is not there at the moment, or one that is allowed without being used now.
+      if (before.length) settings.folders = before
+      else usual.forEach(add)
+      return void (settings.new = usual.length && settings.folders.length ? 'folders' : 'same-folder')
+    }
+    return void (settings.new = settings.folders.length ? 'folders' : 'same-folder')
+  }
 }

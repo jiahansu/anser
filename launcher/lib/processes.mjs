@@ -6,11 +6,14 @@
  */
 import { execFile } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
+import { uptime } from 'node:os'
 import { tell, unpacked } from './windows.mjs'
 
 /** @typedef {{start: number, ticks?: string, ended: boolean}} Seen */
 
 const TOLERANCE_MS = 2000
+/** The clock may have been set since. */
+const CLOCK_MS = 60_000
 
 /** @param {string} program @param {string[]} args @param {{timeout?: number, env?: NodeJS.ProcessEnv, cwd?: string}} [options]
  * @returns {Promise<{code: number | null, out: string, err: string}>} never rejects: null is "did not run or not in time" */
@@ -65,7 +68,8 @@ async function readMac(pids) {
 
 /** @param {number[]} pids @returns {Promise<Map<number, Seen>>} */
 async function readWindows(pids) {
-  const lines = (await tell('starts', pids.join(','))) ?? []
+  const there = pids.filter(isThere)
+  const lines = there.length ? ((await tell('starts', there.join(','))) ?? []) : []
   return new Map(lines.map((line) => line.split(' ').map(Number)).map(([pid, start]) => [pid, { start, ended: false }]))
 }
 
@@ -89,12 +93,14 @@ export async function read(pids) {
  */
 export async function identify(list) {
   const seen = await read(list.map((one) => one.pid))
+  const boot = Date.now() - uptime() * 1000 - CLOCK_MS
   return list.map(({ pid, start, ticks, by }) => {
     // 0 and less mean whole groups to the system.
     if (!Number.isSafeInteger(pid) || pid <= 0) return 'unknown'
     if (!isThere(pid)) return 'gone'
     const now = seen.get(pid)
-    if (!now) return 'unknown'
+    // Whatever has that number now: what ran before the computer came up does not run.
+    if (!now) return (start ?? by ?? Infinity) < boot ? 'gone' : 'unknown'
     if (now.ended) return 'gone'
     if (ticks !== undefined && now.ticks !== undefined) return ticks === now.ticks ? 'alive' : 'gone'
     if (start === null) return by === undefined ? 'unknown' : now.start <= by + TOLERANCE_MS ? 'alive' : 'gone'
