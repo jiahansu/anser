@@ -17,7 +17,7 @@ import { below, identify, self, startedFor } from './processes.mjs'
  * @typedef {import('./claude-code.mjs').ClaudeCode | import('./antigravity.mjs').Antigravity} Cli
  * @typedef {import('./claude-code.mjs').Session} Session
  * @typedef {'starting' | 'open' | 'closed' | 'failed' | 'unknown'} RunState
- * @typedef {{remote_control: boolean, effort?: string}} Chosen what its user chose for a new agent, and its conversation does not keep
+ * @typedef {{remote_control: boolean, model?: string, effort?: string}} Chosen what its user chose for a new agent, and its conversation does not keep
  * @typedef {{run: string, do: string, came: number, state: RunState, agent_id?: string, cli?: string, session?: string, name?: string,
  *   pane?: string, pid?: number, start?: number | null, ticks?: string, worker?: number, seen?: boolean, away?: boolean, error?: string,
  *   waits_for?: string | null, told?: RunState, ended?: number, chosen?: Chosen}} Run
@@ -264,7 +264,9 @@ export class Launcher {
         this.#set(run, { state: 'open', session: there.id, seen: true, waits_for: await this.#waits(run, there), ...(run.away && { away: undefined, ended: undefined, told: undefined }) })
         unlock(this.#lockOf(run.cli ?? '', there.id), run.pid ?? 0)
         if (run.agent_id || !this.#cliOf(run)?.choosesId) this.#forget(run)
-      } else if (there && there.id !== run.session && run.state === 'open') this.#set(run, { state: 'closed', waits_for: null, away: true })
+      } else if (there && run.do === 'resume' && !run.seen && run.state === 'open' && this.#cliOf(run)?.choosesId && !this.#cliOf(run)?.hasConversation(run.session ?? '')) this.#set(run, await this.#wrong(run))
+      // Its conversation is there, so this one was begun by its user.
+      else if (there && there.id !== run.session && run.state === 'open') this.#set(run, { state: 'closed', waits_for: null, away: true })
       // It still asks something, or does again.
       else if (!there && run.state === 'open' && !run.seen) {
         const asks = this.#cliOf(run)?.asks(await this.place.screen(run.pane ?? '').catch(() => ''))
@@ -644,7 +646,7 @@ export class Launcher {
     const session = cli.choosesId ? undefined : randomUUID()
     const remoteControl = command.remote_control ?? settings.remote_control
     // Before it is opened: after a crash in between it is found by this.
-    this.#set(run, { cli: cli.cli, session, name: run.run, chosen: { remote_control: remoteControl, effort } })
+    this.#set(run, { cli: cli.cli, session, name: run.run, chosen: { remote_control: remoteControl, model, effort } })
     // Not on the command line, which everybody on this computer can read.
     const first = this.#invitationOf(run)
     writeText(first, invitation(command.join, command.name, session))
@@ -708,8 +710,11 @@ export class Launcher {
       const name = await this.#nameFor(run, agent, cli)
       if (Date.now() - run.came > this.times.late) throw new Failed('EXPIRED')
       if (this.#stopping.has(run.run)) return { state: 'closed' }
-      const { remote_control: remoteControl, effort } = /** @type {Chosen} */ (this.chosen[run.agent_id ?? ''] ?? settings)
-      const command = [cli.program, ...cli.resumeArgs(agent.session, { remoteControl, effort, hub: this.home.hub, cwd: agent.cwd })]
+      const { remote_control: remoteControl, model, effort } = /** @type {Chosen} */ (this.chosen[run.agent_id ?? ''] ?? settings)
+      const offered = this.#offers.get(cli.cli)?.models ?? []
+      // With one that is offered no more it would not start.
+      const own = offered.length && model && !offered.some((one) => one.id === model) ? {} : { model, effort }
+      const command = [cli.program, ...cli.resumeArgs(agent.session, { remoteControl, ...own, hub: this.home.hub, cwd: agent.cwd })]
       const opened = await this.place.open({ name, run: run.run, cwd: agent.cwd, command, env })
       const process = await self(opened.pid)
       // While it asks something first, no file says that this conversation is open: until then the lock is its own, for launchers of other hubs too.
@@ -767,6 +772,7 @@ export class Launcher {
       if ((await identify([processOf(run)]))[0] === 'gone') return { state: 'failed', error: 'FAILED' }
       const here = await this.#sessionOf(run, await cli.sessions().catch(() => []))
       if (here && (!run.session || here.id === run.session)) return { state: 'open', session: here.id, seen: true, waits_for: await this.#waits(run, here) }
+      if (here && cli.choosesId) return this.#wrong(run)
       const asks = cli.asks(await this.place.screen(run.pane ?? ''))
       if (asks) return { state: 'open', waits_for: asks }
       if (Date.now() > end || this.#stopping.has(run.run)) return { state: 'open', waits_for: 'other' }
@@ -799,12 +805,24 @@ export class Launcher {
     }
     // It has told its conversation before and tells none now: it is just ending, or cannot be read.
     if (!there && run.seen) return false
-    await this.place.close(terminal.pane)
+    return this.#end(run)
+  }
+
+  /** @param {Run} run @returns {Promise<boolean>} */
+  async #end(run) {
+    await this.place.close(run.pane ?? '')
     for (let round = 0; round < 40; round += 1) {
       if ((await identify([processOf(run)]))[0] === 'gone') return true
       await sleep(250)
     }
     return false
+  }
+
+  /** It should go on with a conversation and has begun another one: nobody has asked for that. @param {Run} run @returns {Promise<Partial<Run>>} */
+  async #wrong(run) {
+    this.log(`resume: ${run.cli} has begun another conversation; it is closed again`)
+    await this.#end(run)
+    return { state: 'failed', error: 'CONVERSATION_GONE' }
   }
 
   /** Runs that a crash broke off: what is there is looked at, nothing is done again. */

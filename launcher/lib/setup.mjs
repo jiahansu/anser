@@ -80,7 +80,7 @@ export async function setup(home, terminal, { version, service, account }) {
   lookAround(settings)
   if (!opens) say('On Windows the hub is told which agents are open here. They cannot be opened from there yet.')
   else if (!settings.tmux) say(`tmux is missing: no agent can be opened until it is there. ${TMUX_HINT}`)
-  const found = Object.entries(settings.clis).map(([cli, { program }]) => `  ${cli.padEnd(12)} ${program}${opens ? ({ 'claude-code': '', antigravity: '  (new ones only)' }[cli] ?? '  (cannot be opened yet)') : ''}`)
+  const found = Object.entries(settings.clis).map(([cli, { program }]) => `  ${cli.padEnd(12)} ${program}${opens ? (CLIS[cli]?.Cli ? '' : '  (cannot be opened yet)') : ''}`)
   say(found.length ? `Found:\n${found.join('\n')}` : 'None of the CLIs was found: claude, codex, agy. Install one, then run this again.')
 
   if (first) {

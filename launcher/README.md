@@ -6,7 +6,7 @@ each in its own folder, with its own conversation. New agents can be opened from
 | | Opens again | Opens new ones |
 |---|---|---|
 | Claude Code | yes | yes |
-| Antigravity | no | yes, once your hub is in its list: `agy mcp add anser https://<your hub>/mcp` |
+| Antigravity | yes | yes, once your hub is in its list: `agy mcp add anser https://<your hub>/mcp` |
 | Codex | no | no |
 
 It runs on your computer, under your account, without administrator rights. It calls your hub, nobody can call it: no port is open.
@@ -63,6 +63,10 @@ said yes to that at the setup (`loginctl enable-linger`). Without that, signing 
 
 - A script of yours named `claude` or `agy` that skips permissions counts as skipping them. What such a script calls in turn is not looked at.
 - In WSL it lives only as long as a window of WSL is open, and does not start with the computer.
+- Antigravity does not keep model and effort with a conversation. What you chose on the page for an agent is used again; one that you opened
+  yourself comes back with the model of your settings.
+- Antigravity asks before it uses a tool of the hub, until you have said once in its terminal that it always may. An agent that waits for that is
+  shown on the page.
 - A session that was opened by hand and still asks its first question is known by how it was started. If that cannot be seen, and you press for the
   same agent at that moment, it could be opened a second time.
 

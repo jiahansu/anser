@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test as plain } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { tmux, until, World } from './played/world.mjs'
@@ -568,7 +568,7 @@ test('a new agent in Antigravity: its conversation is its own choice, and its in
   const { world, start } = await works(t, { antigravity: true })
   const agy = () => world.hub.report.clis.find(({ cli }) => cli === 'antigravity')
   await until(() => agy()?.models.length)
-  assert.deepEqual([agy().version, agy().resume, agy().new, agy().default_efforts], ['1.6.7', false, true, ['low', 'high']])
+  assert.deepEqual([agy().version, agy().resume, agy().new, agy().default_efforts], ['1.6.7', true, true, ['low', 'high']])
   assert.deepEqual(agy().models, [{ id: 'gem-4-neon', label: 'Gem Neon', efforts: ['low', 'high'] }, { id: 'gem-pro-neon', label: 'Orchestrator (Neon)', efforts: [] }])
   start('r-1', { cli: 'antigravity', model: 'gem-4-neon', effort: 'low', remote_control: false })
   await until(() => world.hub.run('r-1')?.state === 'open')
@@ -597,9 +597,80 @@ test('a new agent in Antigravity: its conversation is its own choice, and its in
   world.hub.ask({ run: 'r-1', do: 'stop' })
   await until(() => world.hub.run('r-1').state === 'closed' && world.hub.agent('a-agy').state === 'closed')
   assert.throws(() => process.kill(pid, 0))
+  // Back in the same one, where it was, with what was chosen for it: that is not kept with the conversation.
+  const now = world.agyIs(pid)
   world.hub.ask({ run: 'r-2', do: 'resume', agent_id: 'a-agy' })
-  await until(() => world.hub.run('r-2')?.error === 'NOT_SUPPORTED')
+  await until(() => world.hub.run('r-2')?.state === 'open' && world.hub.agent('a-agy').state === 'open')
+  const back = world.agyOpened()[1]
+  assert.deepEqual([back.args.slice(0, -1), back.cwd], [['--no-server', '--model', 'gem-4-neon', '--effort', 'low', '--conversation', now, '--prompt-interactive'], cwd])
+  assert.ok(back.args.at(-1).includes(`whoami with session_id ${now}`) && world.agyIs(back.pid) === now)
+})
+
+/** An agent of Antigravity was open, then the computer went off. */
+async function agyCut(t) {
+  const { world } = await rebooted(t)
+  world.antigravity()
+  const session = '11111111-2222-4333-8444-555555555555'
+  const file = join(world.agyHome, 'conversations', `${session}.db`)
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, 'its messages')
+  const seen = JSON.parse(readFileSync(world.home.path('seen.json'), 'utf8'))
+  writeFileSync(world.home.path('seen.json'), JSON.stringify({ ...seen, 'a-agy': { cli: 'antigravity', session, cwd: world.folder, state: 'open', since: 1 } }))
+  world.hub.know(...world.hub.agents, { agent_id: 'a-agy', cli: 'antigravity', session })
+  world.launcher()
+  await until(all(world, 'cut', 'a-agy'))
+  const resume = (/** @type {string} */ run) => world.hub.ask({ run, do: 'resume', agent_id: 'a-agy' })
+  return { world, session, file, resume }
+}
+const runs = (/** @type {number} */ pid) => {
+  try {
+    return process.kill(pid, 0)
+  } catch {
+    return false
+  }
+}
+
+test('Antigravity comes back after a reboot, once, with the model of its settings where none was chosen', async (t) => {
+  const { world, session, resume } = await agyCut(t)
+  resume('r-1')
+  await until(() => world.hub.run('r-1')?.state === 'open' && world.hub.agent('a-agy').state === 'open')
+  const [{ args, cwd, pid }] = world.agyOpened()
+  assert.deepEqual([args.slice(0, -2), cwd, world.agyIs(pid)], [['--no-server', '--remote-control', '--conversation', session], world.folder, session])
+  resume('r-2')
+  await until(() => world.hub.run('r-2')?.error === 'ALREADY_OPEN')
   assert.equal(world.agyOpened().length, 1)
+})
+
+test('Antigravity begins another conversation where the old one is gone: looked for before, and closed again if it happens', async (t) => {
+  const { world, file, resume } = await agyCut(t)
+  rmSync(file)
+  resume('r-1')
+  await until(() => world.hub.run('r-1')?.error === 'CONVERSATION_GONE')
+  assert.equal(world.agyOpened().length, 0)
+  writeFileSync(file, 'its messages')
+  world.agyBehave({ forgets: true })
+  resume('r-2')
+  await until(() => world.hub.run('r-2')?.error === 'CONVERSATION_GONE')
+  assert.ok(world.agyOpened().length === 1 && !runs(world.agyOpened()[0].pid))
+  // The same where it asks something before.
+  world.agyBehave({ forgets: true, asks: 'Do you trust the contents of this project?' })
+  resume('r-3')
+  await until(() => world.hub.run('r-3')?.waits_for === 'trust')
+  rmSync(file)
+  writeFileSync(join(world.agyHome, 'answered'), '')
+  await until(() => world.hub.run('r-3').error === 'CONVERSATION_GONE')
+  assert.ok(!runs(world.agyOpened()[1].pid))
+})
+
+test('Antigravity goes on with its conversation, and its user begins another one at once: that is left open', async (t) => {
+  const { world, resume } = await agyCut(t)
+  world.agyBehave({ forgets: true, asks: 'Do you trust the contents of this project?' })
+  resume('r-1')
+  await until(() => world.hub.run('r-1')?.waits_for === 'trust')
+  writeFileSync(join(world.agyHome, 'answered'), '')
+  await until(() => world.hub.run('r-1').state === 'closed')
+  await sleep(300)
+  assert.ok(runs(world.agyOpened()[0].pid))
 })
 
 test('what stands in the way in Antigravity: this hub is not in its list, or it asks for nothing', async (t) => {
@@ -628,7 +699,7 @@ test('what stands in the way in Antigravity: this hub is not in its list, or it 
 
 test('Antigravity asks first whether its folder is trusted: closed by a press, or known once it was answered', async (t) => {
   const { world, start } = await works(t, { antigravity: true })
-  writeFileSync(join(world.agyHome, 'behave.json'), JSON.stringify({ asks: 'Do you trust the contents of this project?', permission: true }))
+  world.agyBehave({ asks: 'Do you trust the contents of this project?', permission: true })
   for (const run of ['r-1', 'r-2']) start(run, { cli: 'antigravity' })
   await until(() => ['r-1', 'r-2'].every((run) => world.hub.run(run)?.waits_for === 'trust'))
   world.hub.ask({ run: 'r-2', do: 'stop' })

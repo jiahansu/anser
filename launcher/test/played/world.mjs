@@ -199,6 +199,11 @@ export class World {
     this.set({ clis: { ...this.home.settings().clis, antigravity: { program: this.agy } } })
   }
 
+  agyBehave(how) {
+    writeFileSync(join(this.agyHome, 'behave.json'), JSON.stringify(how))
+  }
+
+  /** @param {object} settings */
   agySet(settings) {
     writeFileSync(join(this.agyHome, 'settings.json'), JSON.stringify(settings))
   }
@@ -257,7 +262,7 @@ export class World {
       }
     }
     await Promise.all([this.hub, ...this.#others.map(({ hub }) => hub)].map((hub) => hub.close()))
-    rmSync(this.folder, { recursive: true, force: true })
+    rmSync(this.folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 })
     const wrong = [this.hub, ...this.#others.map(({ hub }) => hub)].flatMap((hub) => hub.wrong)
     if (wrong.length) throw new Error(`not understood by a hub: ${[...new Set(wrong)].join(', ')}`)
   }
