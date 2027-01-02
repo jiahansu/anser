@@ -7,7 +7,8 @@ import { homedir, tmpdir, userInfo } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { plain, powershell } from '../lib/windows.mjs'
+import { nameOf } from '../lib/home.mjs'
+import { plain, powershell, registry } from '../lib/windows.mjs'
 import { PlayedHub } from './played/hub.mjs'
 import { shim, until } from './played/world.mjs'
 
@@ -99,16 +100,15 @@ test('another file than the one that the sums name is not installed', async () =
   assert.match(out.replace(/\s+/g, ' '), /is not the file that/)
 })
 
-const RUN = ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run']
-/** What stands there for the sign-in, or nothing. */
-const atSignIn = () => execFileSync('reg.exe', RUN, { encoding: 'utf8' }).split(/\r?\n/).find((line) => line.includes('anser-launcher'))?.split('REG_SZ')[1].trim() ?? ''
+/** What stands in the registry for the sign-in, or nothing. */
+const atSignIn = async () => (await registry('Software\\Microsoft\\Windows\\CurrentVersion\\Run', `anser-launcher-${nameOf(hub.address)}`)) ?? ''
 
 /** What a power cut and the next sign-in do to the launcher. @param {number[]} more what ends with it @param {() => Promise<void>} meanwhile */
 async function off(more = [], meanwhile = async () => {}) {
   const pid = await running()
   for (const one of [pid, ...more]) process.kill(one, 'SIGKILL')
   await meanwhile()
-  if (windows) execFileSync(powershell(), ['-NoProfile', '-NonInteractive', '-Command', `$null = ([wmiclass]'Win32_Process').Create($env:LINE)`], { env: { ...plain(), LINE: atSignIn() } })
+  if (windows) execFileSync(powershell(), ['-NoProfile', '-NonInteractive', '-Command', `$null = ([wmiclass]'Win32_Process').Create($env:LINE)`], { env: { ...plain(), LINE: await atSignIn() } })
   await comes(async () => ![null, pid].includes(await running()), 'started again by the system')
 }
 const sessions = () => readdirSync(join(played, 'sessions')).map((name) => JSON.parse(readFileSync(join(played, 'sessions', name), 'utf8')))
@@ -209,7 +209,7 @@ test('taken off the sign-in, and gone without a trace', async () => {
   assert.deepEqual(left.filter((path) => existsSync(path) || path.endsWith('.plist')), [], removed.out)
   if (process.platform === 'linux') assert.ok(!(await ran('systemctl', ['--user', 'list-unit-files'])).out.includes('anser'))
   if (windows) {
-    assert.equal(atSignIn(), '')
+    assert.equal(await atSignIn(), '')
     assert.ok(!execFileSync('reg.exe', ['query', 'HKCU\\Environment'], { encoding: 'utf8' }).includes('anser-launcher'), 'still in the PATH')
   }
   rmSync(tools, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 })

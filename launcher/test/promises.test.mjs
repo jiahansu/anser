@@ -26,8 +26,8 @@ async function cut(t, count = 1) {
   world.hub.know(...open.map(({ session }, index) => ({ agent_id: `a-${index}`, session })))
   const before = world.launcher()
   await until(() => open.every((_, index) => world.hub.agent(`a-${index}`)?.state === 'open'))
-  for (const one of open) await one.kill('SIGKILL')
   await before.end()
+  for (const one of open) await one.kill('SIGKILL')
   world.hub.reports = []
   return { world, open }
 }

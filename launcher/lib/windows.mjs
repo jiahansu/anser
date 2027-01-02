@@ -13,7 +13,8 @@ import { join } from 'node:path'
 
 /** Longer than from one look to the next. It goes with whoever started it. */
 const IDLE_MS = 45_000
-const LIMIT_MS = 20_000
+/** Shorter only in tests. */
+export const limit = { ms: 20_000 }
 const system = () => process.env.SystemRoot ?? 'C:\\Windows'
 /** Whole paths: by its name alone one that lies in the current folder would be taken. */
 export const inSystem = (/** @type {string[]} */ ...names) => join(system(), 'System32', ...names)
@@ -45,8 +46,8 @@ while ($null -ne ($l = [Console]::In.ReadLine())) {
   $o.Flush()
 }`
 
-/** @typedef {{line: string, done: (lines: string[] | null) => void, timer?: NodeJS.Timeout}} Question */
-/** @typedef {{child: import('node:child_process').ChildProcessWithoutNullStreams, open: Question | null, waiting: Question[], idle?: NodeJS.Timeout}} Shell */
+/** @typedef {{line: string, done: (lines: string[] | null) => void, again?: boolean, timer?: NodeJS.Timeout}} Question `again`: one PowerShell has gone over it */
+/** @typedef {{child: import('node:child_process').ChildProcessWithoutNullStreams, open: Question | null, waiting: Question[], idle?: NodeJS.Timeout, end: () => void}} Shell */
 /** @type {Shell | null} */
 let shell = null
 
@@ -55,7 +56,20 @@ function opened() {
   if (shell) return shell
   const child = spawn(powershell(), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', SCRIPT], { env: plain(), cwd: system(), windowsHide: true, stdio: 'pipe' })
   /** @type {Shell} */
-  const own = { child, open: null, waiting: [] }
+  const own = {
+    child, open: null, waiting: [],
+    // Now and then one hangs: what it has not answered is asked once more, of another one.
+    end: () => {
+      if (shell === own) shell = null
+      const left = [own.open, ...own.waiting.splice(0)].flatMap((one) => one ?? [])
+      own.open = null
+      for (const one of left) {
+        clearTimeout(one.timer)
+        if (one.again) one.done(null)
+        else put({ ...one, again: true })
+      }
+    }
+  }
   shell = own
   let text = ''
   /** @type {string[]} */
@@ -77,15 +91,7 @@ function opened() {
   })
   child.stderr.resume()
   child.stdin.on('error', () => {})
-  const end = () => {
-    if (shell === own) shell = null
-    for (const one of [own.open, ...own.waiting.splice(0)]) {
-      clearTimeout(one?.timer)
-      one?.done(null)
-    }
-    own.open = null
-  }
-  child.once('error', end).once('exit', end)
+  child.once('error', own.end).once('exit', own.end)
   // It keeps nobody from ending.
   child.unref()
   for (const stream of [child.stdin, child.stdout, child.stderr]) /** @type {any} */ (stream).unref?.()
@@ -106,21 +112,23 @@ function next(own) {
     return
   }
   own.open = question
-  // One that hangs is ended; the next question starts another.
+  // Not only ended: until its end is told nothing would keep this program from ending.
   question.timer = setTimeout(() => {
-    if (shell === own) shell = null
     own.child.kill()
-  }, LIMIT_MS)
+    own.end()
+  }, limit.ms)
   own.child.stdin.write(`${question.line}\n`)
 }
 
 /** @param {string[]} words without spaces @returns {Promise<string[] | null>} null: no answer, which is never "none" */
-export const tell = (...words) =>
-  new Promise((done) => {
-    const own = opened()
-    own.waiting.push({ line: words.join(' '), done })
-    next(own)
-  })
+export const tell = (...words) => new Promise((done) => put({ line: words.join(' '), done }))
+
+/** @param {Question} question */
+function put(question) {
+  const own = opened()
+  own.waiting.push(question)
+  next(own)
+}
 
 export const packed = (/** @type {string} */ text) => Buffer.from(text, 'utf8').toString('base64')
 export const unpacked = (/** @type {string} */ text) => Buffer.from(text, 'base64').toString('utf8')

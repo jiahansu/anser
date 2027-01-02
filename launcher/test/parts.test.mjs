@@ -100,6 +100,22 @@ test('a number of before a reboot is told from whatever has it now, also where t
   assert.ok(!states.includes('unknown') && states.filter((one) => one === 'alive').length > states.length / 2, states.join())
 })
 
+test('a PowerShell that hangs: asked once more, and then no answer, but never an end of the program', { skip: process.platform === 'win32' && 'played by a shell' }, async (t) => {
+  const system = folder(t)
+  const program = join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  mkdirSync(join(program, '..'), { recursive: true })
+  for (const [hangs, answer] of /** @type {const} */ ([[0, '["1 2"]'], [1, '["1 2"]'], [2, 'null']])) {
+    rmSync(join(system, 'started'), { force: true })
+    writeFileSync(program, `#!/bin/sh\necho >> '${system}/started'\nif [ $(wc -l < '${system}/started') -le ${hangs} ]; then exec sleep 20; fi\nwhile read line; do echo '1 2'; echo .; done\n`, { mode: 0o755 })
+    const script = `import { limit, tell } from ${JSON.stringify(new URL('../lib/windows.mjs', import.meta.url).href)}; limit.ms = 1000; console.log(JSON.stringify(await tell('starts', '1')))`
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, SystemRoot: system } })
+    let out = ''
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (part) => (out += part))
+    const code = await new Promise((done) => child.once('close', done))
+    assert.deepEqual([code, out.trim()], [0, answer], `${hangs} hang`)
+  }
+})
+
 test('a process is the one that it was only with its time', async () => {
   const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'])
   await new Promise((done) => child.once('spawn', done))
