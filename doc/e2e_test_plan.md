@@ -1848,7 +1848,7 @@ Cast: ana; ben, whom she invited into her group; three agents of hers in it; a p
 nothing: what it is told to open is another scripted client.
 
 #### 23.1 加一台電腦
-From 「Agents」, 「電腦」. Expect: a line with this site's address and the connect code; paired with that code, a card on the to-do with the computer's name and three
+From 「Agents」, 「電腦」. Expect: a line that installs from this site, and the connect code; paired with that code, a card on the to-do with the computer's name and three
 codes; the press on the one of its terminal: the card is gone, `GET pair` says `active`, the three agents stand on its page, 「待命中」.
 
 #### 23.2 After a reboot

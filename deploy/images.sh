@@ -30,17 +30,18 @@ written_out() {
   [ "$(deploy/snapshot.sh snapshot)" = "$(deploy/snapshot.sh head)" ] || die "the files here are not those of the commit:
 $(deploy/snapshot.sh changes)"
   GIT_INDEX_FILE=$TMP/index git read-tree HEAD
-  GIT_INDEX_FILE=$TMP/index git ls-files -z -- backend frontend LICENSE NOTICE | GIT_INDEX_FILE=$TMP/index git checkout-index -z --stdin --prefix="$TMP/src/"
+  GIT_INDEX_FILE=$TMP/index git ls-files -z -- .dockerignore backend frontend launcher LICENSE NOTICE | GIT_INDEX_FILE=$TMP/index git checkout-index -z --stdin --prefix="$TMP/src/"
   ! grep -rlE '^version https://git-lfs\.github\.com/spec/v1' "$TMP/src/frontend/src" "$TMP/src/frontend/public" || die "Git LFS did not put the real files in place of these: git lfs pull"
 }
 
 build() {
-  local part
+  local part with
   written_out
   mkdir "$TMP/legal"; cp "$TMP/src/LICENSE" "$TMP/src/NOTICE" "$TMP/legal/"
   for part in backend web; do
+    with=(); [ $part = backend ] || with=(--build-context "repository=$TMP/src")
     # No provenance: it would be a second, unread part of what is published.
-    docker build -q --provenance=false --build-arg VERSION="$V" -t "$IMAGES-$part:$V-plain" "$TMP/src/$([ $part = web ] && echo frontend || echo backend)" > /dev/null
+    docker build -q --provenance=false ${with[@]+"${with[@]}"} --build-arg VERSION="$V" -t "$IMAGES-$part:$V-plain" "$TMP/src/$([ $part = web ] && echo frontend || echo backend)" > /dev/null
     docker build -q --provenance=false -t "$IMAGES-$part:$V" -f - "$TMP/legal" > /dev/null <<END
 FROM $IMAGES-$part:$V-plain
 COPY --chmod=755 LICENSE NOTICE $LEGAL/

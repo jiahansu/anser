@@ -123,7 +123,7 @@ lint() {
   # The stand-in for the host takes Ubuntu's packages as they come.
   out=$(docker run -q --rm -i hadolint/hadolint:v2.17.0 hadolint --ignore DL3008 --ignore SC2016 - < "$TESTS_DIR/host/Dockerfile" 2>&1); is "hadolint tests/host" "" "$out"
   out=$(grep -hE '^FROM |^ +image: ' "$ROOT/backend/Dockerfile" "$ROOT/frontend/Dockerfile" "$ROOT/deploy/age/Dockerfile" "$ROOT/docker-compose.yml" |
-    grep -vE '@sha256:[0-9a-f]{64}( AS [a-z]+)?$|^FROM (scratch|heic-\$\{HEIC_DECODER:-0\}) AS |image: \$\{COMPOSE_PROJECT_NAME\}-')
+    grep -vE '@sha256:[0-9a-f]{64}( AS [a-z]+)?$|^FROM (scratch|node|heic-\$\{HEIC_DECODER:-0\}) AS |image: \$\{COMPOSE_PROJECT_NAME\}-')
   is "every image from elsewhere is named by digest" "" "$out"
   # The host builds for its own processor: a pin must name the list of all platforms, not the image of one. What a
   # registry holds under a digest never changes, so each answer is asked for once and kept.
@@ -163,7 +163,7 @@ print("; ".join(bad))' "$cache")
   out=$(grep -nE 'prune|docker (system|builder|container) |compose[^|;&]* down\b|--rmi|--volumes|docker (rm|kill|stop|restart|update) ' "$ROOT/deploy/host.sh" "$ROOT/deploy/remote.sh" "$ROOT"/deploy/backup*.sh |
     grep -vE 'docker image prune -f --filter "\$OURS"|:[0-9]+:prune\(\) \{|:[0-9]+: +prune$|:[0-9]+:#|there 1800 prune |backup_target\.sh:[0-9]+: +prune\)')
   is "the scripts prune only images with the project's label, and remove no container, network or cache by hand" "" "$out"
-  out=$(git -C "$ROOT" grep -n -i -E --untracked 'launchd|launchctl|filevault|pmset|sysadminctl|docker desktop|\.plist' -- . \
+  out=$(git -C "$ROOT" grep -n -i -E --untracked 'launchd([^i]|$)|launchctl|filevault|pmset|sysadminctl|docker desktop|\.plist' -- . \
     ':!doc/protocol_survey.md' ':!deploy/tests/run.sh' ':!*.lock' ':!*package-lock.json' ':!launcher/' | cut -c1-160)
   is "the host is a Linux machine: nothing but the launcher, which runs on its users' own, speaks of a mechanism of macOS" "" "$out"
 
@@ -873,6 +873,8 @@ stub_files() { # folder: what "code" takes, with the stub in place of the applic
 BEFORE=${BEFORE:-6d9373d}
 # Such a release plays one that always had today's name.
 renamed() { LC_ALL=C find "$1" -type f -not -path '*/.git/*' -print0 | LC_ALL=C xargs -0 grep -lIi --null yanshu | xargs -0 perl -pi -e 's/Yanshu/Anser/g; s/yanshu/anser/g; s/YANSHU/ANSER/g'; find "$1" -depth -name '*yanshu*' -not -path '*/.git/*' | while read -r f; do mv "$f" "${f%/*}/$(basename "$f" | sed s/yanshu/anser/g)"; done; }
+# Of a whole commit what a host builds from; not every version has all of it.
+whole_before() { local f all=(); while IFS= read -r f; do all+=("$f"); done < <(git -C "$ROOT" ls-tree --name-only "$1" | grep -xE 'backend|frontend|launcher|deploy|docker-compose\.yml|LICENSE|\.(env\.example|gitignore|gitattributes|dockerignore)'); git -C "$ROOT" archive "$1" "${all[@]}"; }
 before_files() { # folder
   local files=(deploy docker-compose.yml .env.example .gitignore .gitattributes backend/Dockerfile backend/docker-entrypoint.sh frontend/Dockerfile frontend/nginx.conf frontend/.dockerignore)
   mkdir -p "$1" && git -C "$ROOT" cat-file -e "$BEFORE^{commit}" 2>/dev/null && git -C "$ROOT" archive "$BEFORE" "${files[@]}" | tar -xf - -C "$1" && renamed "$1"
@@ -2028,7 +2030,7 @@ gate() {
     printf '#!/bin/sh\nexec /usr/bin/rsync "$@"\n' > "$SHIMS/rsync"; chmod +x "$SHIMS/rsync"
     echo "# release 3" >> "$SRC/deploy/tests/stub_backend.py"; id2=$(commit "$SRC" third); tested "$SRC"
     out=$(remote code); ran "code with the system's own rsync" 0 $? "$out"
-    is "brings the same files" "$(cd "$SRC" && git ls-files backend frontend deploy docker-compose.yml .env.example ':(exclude,glob)*/doc/**' | wc -l | tr -d ' ')" "$(h "find $rel/$id2 -type f ! -name VERSION ! -name API_TEST ! -name ARRIVED | wc -l")"
+    is "brings the same files" "$(cd "$SRC" && git ls-files backend frontend launcher deploy docker-compose.yml .env.example LICENSE .dockerignore ':(exclude,glob)*/doc/**' | wc -l | tr -d ' ')" "$(h "find $rel/$id2 -type f ! -name VERSION ! -name API_TEST ! -name ARRIVED | wc -l")"
     rm "$SHIMS/rsync"
   fi
 
@@ -2964,14 +2966,14 @@ copied() { # folder or file...: into the source of the test, without what is mad
   rsync -a --delete --exclude .git --exclude node_modules --exclude .venv --exclude dist --exclude __pycache__ --exclude '.*_cache' --exclude test-results --exclude '.env' --exclude '*.log' --exclude api_test \
     "$@" "$SRC/"
 }
-whole_files() { copied "$ROOT/backend" "$ROOT/frontend" "$ROOT/deploy" "$ROOT/docker-compose.yml" "$ROOT/.env.example" "$ROOT/.gitignore" "$ROOT/.gitattributes"; }
+whole_files() { copied "$ROOT/backend" "$ROOT/frontend" "$ROOT/launcher" "$ROOT/deploy" "$ROOT/docker-compose.yml" "$ROOT/LICENSE" "$ROOT/.dockerignore" "$ROOT/.env.example" "$ROOT/.gitignore" "$ROOT/.gitattributes"; }
 # "moving" with the real images of both versions, and their migrations.
 moving_real() {
   local out before old dump url=http://localhost:18184 me=admin@example.com
   linux_host moving_real cron docker-compose.yml:deploy/compose.local.yml "$WORK/moving_real-src" --network host || return
   mkdir -p "$SRC"
   if ! git -C "$ROOT" cat-file -e "$BEFORE^{commit}" 2>/dev/null; then echo "skip the way over from $BEFORE: this copy of the repository does not have it"; clean "$P"; return; fi
-  git -C "$ROOT" archive "$BEFORE" backend frontend deploy docker-compose.yml .env.example .gitignore .gitattributes | tar -xf - -C "$SRC"; renamed "$SRC"
+  whole_before "$BEFORE" | tar -xf - -C "$SRC"; renamed "$SRC"
   commit "$SRC" >/dev/null; tested "$SRC"
   remote setup $url $me > /dev/null; henv ANSER_DEV_LOGIN=true NET_PREFIX=10.213.101 WEB_PORT=18184 "COMPOSE_PROJECT_NAME=$P"
   out=$(remote code && remote up); has "$BEFORE runs" 'web: running \(healthy\)' "$out"; before=$(newest)
@@ -3024,7 +3026,7 @@ together() {
   linux_host together cron docker-compose.yml:deploy/compose.local.yml "$WORK/together-src" --network host "${MOUNTS[@]}" || return
   mkdir -p "$SRC"
   if ! git -C "$ROOT" cat-file -e "$BEFORE^{commit}" 2>/dev/null; then echo "skip all parts together from $BEFORE: this copy of the repository does not have it"; clean "$P"; return; fi
-  git -C "$ROOT" archive "$BEFORE" backend frontend deploy docker-compose.yml .env.example .gitignore .gitattributes | tar -xf - -C "$SRC"; renamed "$SRC"
+  whole_before "$BEFORE" | tar -xf - -C "$SRC"; renamed "$SRC"
   commit "$SRC" >/dev/null; tested "$SRC"
   remote setup $url $me > /dev/null; henv ANSER_DEV_LOGIN=true NET_PREFIX=10.213.102 WEB_PORT=18185 "COMPOSE_PROJECT_NAME=$P"
   out=$(remote code && remote up); has "$BEFORE runs" 'web: running \(healthy\)' "$out"; before=$(newest)
@@ -3347,7 +3349,8 @@ heic() {
   look() { docker run --rm --entrypoint sh "$p-web:v$1" -c "$2" 2>&1; }
   for v in '' 0 1; do
     at=$SECONDS
-    out=$(docker build -q --build-arg "HEIC_DECODER=$v" -t "$p-web:v$v" "$src" 2>&1); ran "HEIC_DECODER=$v: the web page builds" 0 $? "$out"
+    out=$(docker build -q --build-context "repository=$ROOT" --build-arg "HEIC_DECODER=$v" -t "$p-web:v$v" "$src" 2>&1); ran "HEIC_DECODER=$v: the web page builds" 0 $? "$out"
+    is "HEIC_DECODER=$v: the launcher's four files are in it" "anser-launcher.sha256 anser-launcher.tar.gz install.ps1 install.sh" "$(look "$v" 'ls /usr/share/nginx/html/launcher | xargs')"
     is "HEIC_DECODER=$v: nginx can read all of it" "" "$(look "$v" 'find /usr/share/nginx/html /etc/nginx/csp /etc/nginx/templates \( -type d ! -perm -005 -o ! -perm -004 \) | head -n 3')"
     [ -z "${TIMES:-}" ] || echo "     $((SECONDS - at)) s"
   done
@@ -3422,7 +3425,7 @@ images() {
   export ANSER_IMAGES=$p
   clean $p; clean $p-bad; trap 'clean '$p'; clean '$p-bad EXIT
   P=$p SRC=$src
-  whole_files; cp -R "$ROOT/LICENSE" "$ROOT/NOTICE" "$ROOT/.githooks" "$ROOT/.gitleaks.toml" "$src/"
+  whole_files; cp -R "$ROOT/NOTICE" "$ROOT/.githooks" "$ROOT/.gitleaks.toml" "$src/"
   has "nothing without a commit" 'not a git repository|not the top folder|no commit' "$("$src/deploy/images.sh" build 9.9.9 2>&1)"
   commit "$src" > /dev/null
   # Beside the files of the commit, as on the machine of somebody who runs a hub: what git ignores, and a logo of their own.
@@ -3505,7 +3508,7 @@ platforms() {
   clean $p; trap 'clean '$p EXIT
   for a in amd64 arm64; do
     out=$(docker build -q --platform linux/$a -t $p-backend:$a "$ROOT/backend" 2>&1); ran "linux/$a: the backend builds" 0 $? "$out"
-    out=$(docker build -q --platform linux/$a -t $p-web:$a "$ROOT/frontend" 2>&1); ran "linux/$a: the web page builds" 0 $? "$out"
+    out=$(docker build -q --build-context "repository=$ROOT" --platform linux/$a -t $p-web:$a "$ROOT/frontend" 2>&1); ran "linux/$a: the web page builds" 0 $? "$out"
     out=$(docker build -q --platform linux/$a -t $p-age:$a "$ROOT/deploy/age" 2>&1); ran "linux/$a: the age tool builds" 0 $? "$out"
     is "linux/$a: all three are for that processor" "$a $a $a" "$(docker image inspect -f '{{.Architecture}}' $p-backend:$a $p-web:$a $p-age:$a 2>&1 | xargs)"
     out=$([ $a = amd64 ] && echo x86_64 || echo aarch64)

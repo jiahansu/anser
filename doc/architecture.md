@@ -1278,7 +1278,7 @@ are logged without parameters.
   backend sends its own `Content-Security-Policy` or `X-Content-Type-Options` (file bytes), that one goes out alone.
   The page's policy lets media come from this site only (`media-src 'self'`). A paused player reads nothing: nginx ends its answer
   after 60 s (`send_timeout`) and the player asks for the rest when it plays on.
-  Every answer carries `X-Robots-Tag: noindex`: no search engine lists a hub.
+  Every answer carries `X-Robots-Tag: noindex`: no search engine lists a hub. `/launcher/`: section 17.
 - **What belongs to one installation** and to nobody else (the host's name, its logo, notes) lies in `private/`, a folder that git never
   takes; `deploy/private.sh` finds it, also from a worktree. Without it everything builds, passes its tests and runs with the product's
   own logo alone, unless `private/deploy.env` says `ANSER_LOGO=required`: then nothing is tested or sent without the installation's. That one is a folder (`brand.json`: `{name, logo, width, height?}`, and the picture) that nginx serves under `/brand/` from a mount:
@@ -1702,6 +1702,23 @@ and words from fixed lists, never a command, a path, an option or free text. Wha
 
 One launcher per account of a computer and hub, for the agents of the user who let it in and of nobody else. It only calls out (HTTPS) and
 opens no port. What it opened goes on without it.
+
+### Where it comes from
+
+- **Each hub gives it itself (decision):** the image of its page packs `launcher/` (`pack.sh`) and serves four files without a sign-in, all
+  with `no-store`: `/launcher/install.sh`, `/launcher/install.ps1`, `/launcher/anser-launcher.tar.gz`, `/launcher/anser-launcher.sha256`.
+  Anything else under `/launcher/` is 404, never the page: an installer must not take a page for a program. They are the bytes of the
+  release, where the two scripts are called `anser-launcher-install.*`. So a hub and what is installed from it are of one version, and
+  GitHub need not be within reach.
+- **「加一台電腦」** shows the line for that system with the site's own address, for its user or in words for an agent:
+  `curl -fsSL https://<hub>/launcher/install.sh | sh -s -- https://<hub>`, in PowerShell
+  `& ([scriptblock]::Create((irm https://<hub>/launcher/install.ps1))) https://<hub>`. The script checks the archive's sum, needs no
+  administrator and ends with `anser-launcher setup https://<hub>`. From the releases on GitHub instead: an option of the script, in
+  `launcher/README.md`.
+- The sum finds a broken download, not a hub that somebody has taken over: who installs from a hub trusts it with this computer.
+- **`anser-launcher update`** asks every hub that this computer is let in on, takes the newest version and never an older one, says what
+  from where, and asks. No hub can ask for an update, and nothing looks for one by itself. What is newer is told by the version in
+  `launcher/package.json` alone: a release that changes `launcher/` raises it.
 
 ### Letting it in
 

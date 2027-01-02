@@ -60,7 +60,7 @@ export default {
         await list(page).getByRole("link", { name: "電腦", exact: true }).click();
         await list(page).getByRole("link", { name: "加一台電腦" }).last().click();
         await main(page).getByRole("radio", { name: "macOS / Linux" }).check();
-        await expect(main(page).locator("pre")).toContainText(`anser-launcher-install.sh | sh -s -- ${BASE_URL}`);
+        await expect(main(page).locator("pre")).toContainText(`curl -fsSL ${BASE_URL}/launcher/install.sh | sh -s -- ${BASE_URL}`);
         const code = (await main(page).locator("strong").filter({ hasText: /^cc_/ }).innerText()).trim();
         const asked = await desk.pair(code);
         equal(asked.status, "pending", "before the press");

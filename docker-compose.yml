@@ -81,6 +81,8 @@ services:
     image: ${COMPOSE_PROJECT_NAME}-web:${ANSER_VERSION:-dev}
     build:
       context: ./frontend
+      # For launcher/ and LICENSE alone: .dockerignore.
+      additional_contexts: { repository: . }
       args: { VERSION: "${ANSER_VERSION:-dev}", HEIC_DECODER: "${HEIC_DECODER:-0}" }
     environment:
       ANSER_TUNNEL_IP: ${NET_PREFIX:-10.213.71}.10

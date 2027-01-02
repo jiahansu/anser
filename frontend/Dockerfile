@@ -24,7 +24,19 @@ WORKDIR /nginx
 # hadolint ignore=DL3006
 FROM heic-${HEIC_DECODER:-0} AS heic
 
-FROM node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS build
+FROM node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS node
+
+# The top folder of the repository, by --build-context repository=<it> (docker-compose.yml); without that it is empty and the next stage ends.
+FROM scratch AS repository
+
+# What a computer gets that is let in here: the program's files of this very version, the same bytes as in the release.
+FROM node AS launcher
+WORKDIR /src
+COPY --from=repository LICENSE ./
+COPY --from=repository launcher launcher
+RUN --mount=type=cache,target=/root/.npm bash launcher/pack.sh /out && mv /out/anser-launcher-install.sh /out/install.sh && mv /out/anser-launcher-install.ps1 /out/install.ps1
+
+FROM node AS build
 WORKDIR /src
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
@@ -37,6 +49,7 @@ FROM nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c0
 RUN rm -rf /usr/share/nginx/html/* /etc/nginx/conf.d/*
 # --chmod: a checkout under umask 077 has files that nginx's user could not read.
 COPY --chmod=755 --from=build /src/dist /usr/share/nginx/html
+COPY --chmod=755 --from=launcher /out /usr/share/nginx/html/launcher
 # The image's entrypoint renders this into /tmp/nginx.conf, so the root file system can stay read-only.
 COPY --chmod=755 nginx.conf /etc/nginx/templates/nginx.conf.template
 COPY --chmod=755 --from=heic /nginx/ /etc/nginx/csp/

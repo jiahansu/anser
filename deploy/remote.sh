@@ -346,9 +346,9 @@ pointers() { # folder
 }
 
 # A release is the commit HEAD: only what is committed, and of that what the host builds and runs. Beside it brand/, the
-# installation's own logo: outside every build context, so that no image can hold it.
+# installation's own logo: sent to no build, so that no image can hold it.
 code() {
-  local what=(backend frontend deploy docker-compose.yml .env.example) info version snapshot head brand found
+  local what=(backend frontend launcher deploy docker-compose.yml .env.example LICENSE .dockerignore) info version snapshot head brand found
   [ $# = 0 ] || usage
   cd "$ROOT"
   info=$("$ROOT/deploy/snapshot.sh") || exit 1

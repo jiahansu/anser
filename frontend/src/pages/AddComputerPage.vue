@@ -8,10 +8,9 @@ import PaneHeader from '../components/PaneHeader.vue'
 import { t } from '../i18n/index.ts'
 import { useConnectCode } from '../lib/connectCode.ts'
 import { clock } from '../lib/format.ts'
-import { SOURCE } from '../lib/versions.ts'
 
-/** From the releases and not from here: who breaks into the hub puts no program on anybody's computer. */
-const FILES = `${SOURCE}/releases/latest/download/anser-launcher-install`
+/** From this very site, which also gives the program (nginx.conf): of the same version, and where no other site is within reach. */
+const FILES = `${location.origin}/launcher/install`
 const LINES = {
   unix: { label: 'macOS / Linux', line: `curl -fsSL ${FILES}.sh | sh -s -- ${location.origin}` },
   windows: { label: 'Windows', line: `& ([scriptblock]::Create((irm ${FILES}.ps1))) ${location.origin}` },
