@@ -108,6 +108,10 @@ of Windows always does.
 - A script of yours named `claude` or `agy` that skips permissions counts as skipping them. What such a script calls in turn is not looked at.
 - Windows may refuse for some minutes to tell what runs. Then nothing is opened, for it might be open already: press again a little later.
 - It looks every half minute. If the computer goes off right after a `/clear`, the conversation of before counts as cut off, and comes back with the others.
+- Until it has looked, a message for a cleared agent goes into the new conversation. That one is told to leave it alone, and the agent gets it again once
+  it is opened.
+- A conversation made with `/branch` still knows the key of its agent and may say that it waits for messages. Once the agent is opened again, they all go
+  to the agent.
 - Windows, shut down and switched on again with its "fast startup": restoring after that has not been tried, only after a restart that was played.
 - On Windows a `claude` that is a script of your own is not opened: only `claude.exe`, and what npm installs.
 - On Windows Antigravity is not opened: who holds one of its conversations cannot be told there, so it could be opened twice.
