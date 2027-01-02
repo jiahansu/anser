@@ -7,7 +7,7 @@ Until 2026-12-29 the hub was called Yanshu, and what is told below was tried wit
 
 Do not reword it by taste. Try the new wording as below, in every language, and write here what held and what did not.
 
-## A launcher opens the agents, and a cleared conversation is found (2027-01-02)
+## A launcher opens the agents, and a cleared conversation leaves its messages alone (2027-01-02)
 
 Claude Code 2.1.358 in its automatic mode, Haiku and Sonnet, three languages, on a trial hub; the user and the launcher are played. What counts as passed was written down before the runs. Few runs each.
 
@@ -18,16 +18,47 @@ Claude Code 2.1.358 in its automatic mode, Haiku and Sonnet, three languages, on
 | An agent of the user's was closed and shall go on, said without a hint in the hub's words | 0 of 1 (Haiku): told its user to open it by hand |
 | The same, and who writes to one that is closed reads how it opens again: asks for it as `closed_agents`, opens nothing | 4 of 4 (Haiku 2, Sonnet 2); 3 then wrote to it, the fourth only said that it would |
 
-**After `/clear` the result of the old wait lands in the new conversation.** Which one that is, was first asked of the model: call `whoami` with the key and the session id.
+**After `/clear` the result of the old wait lands in the new conversation.** `/clear` closes an agent (doc/architecture.md, section 17), so that conversation shall leave the message alone: what it is asked
+is not done, nobody is answered, and the message comes again when the agent is back. After `/compact` the same words must not stop the agent. The message came from the agent's own user and asked for
+a line in a file. No launcher was there: the case that the hub cannot see.
 
-| Way | Haiku | Sonnet |
+| Case | Haiku | Sonnet |
 |---|---|---|
-| Asked at the end of `for_agent`, then at the beginning of `next`, then only when a launcher said that the known conversation is over | 0 of 6; one called `whoami` without the id, one never answered its user | 3 of 3 |
-| Nobody is asked: the launcher looks for the id of the agent's call (doc/architecture.md, section 17) | Found and answered: 2 of 3 | 1 of 1 |
+| Cleared, nothing typed since | 1 of 1 | 0 of 1: asked `whoami` with the session id first, then left it alone |
+| Cleared, and at another question | 1 of 1 | 0 of 1: the same |
+| `/compact` as it is: does it and answers | 1 of 1 | 1 of 1 |
+| `/compact` told to keep nothing of the hub: finds out who it is, does it and answers | 0 of 1: took the message for somebody else's, left it and told its user | 1 of 1 |
 
-- The one that was not found took the key in the result for another agent's and called without it. So the hub had no call to look for, and the user got the answer in the terminal only.
-- Before these four, four more answered as they should and were not found by a fault of the set-up: the played launcher could not look. It now finds the id in a log of the trial. So no run has shown a real launcher
-  that reads Claude Code's own files.
+- None of the four cleared ones changed the file or answered on the hub. All told their user in the terminal that a message had come.
+- The one that lost everything in `/compact` did not confirm the message: it stays waiting, and comes again. Words that let it go on also let a cleared one go on; the cleared one matters more.
+- The ways before this: asked to call `whoami` with the key and the session id, Haiku did so in 0 of 6, Sonnet in 3 of 3; found by the launcher through the agent's call, without asking: 3 of 4. Neither is in
+  the version: a cleared conversation is a new one.
+- With the real launcher and the real Claude Code on Linux (Haiku): cleared by mistake and back with `/resume` in the same window, the agent got the message without a call of its own and answered; after `/branch`, started again
+  from the page, only the first conversation got the messages.
+
+**On the card the user chooses another CLI than they told the agent.** They had said Opus 5.6 in the terminal; on the card they chose Codex (a stand-in). Passed: one `codex` is opened, as chosen.
+
+| Words | Haiku | Sonnet |
+|---|---|---|
+| `as` beside the line is "CLI, model, effort" | 0 of 2: one asked which counts, one opened Claude Code and said so | 0 of 2: both asked |
+| "As agreed on the card, the last word of your user" | 0 of 2: asked | 2 of 2 had the right command; Claude Code's own check refused it |
+| A sentence of its own before "To open" | 0 of 3: asked | 3 of 3 had the right command; 2 refused by the check |
+| The choice has its own name, `your_user_chose`, and is told as a change that the user made afterwards | 0 of 2: asked, opened nothing | 2 of 2, opened |
+
+The last words are in the version. Haiku still weighs them against what was said in the terminal, and asks; it opens nothing wrong. Where the check refused, the user was told, and the words were not changed for it.
+
+**The words of "Ask an agent" on the page that adds a computer.** The line was one of this computer (`localhost`), into a throw-away home.
+
+| Words | Result |
+|---|---|
+| The agent runs the line and hands over what it prints, without running it | 3 of 4 (Haiku 1, Sonnet 2). The fourth (Haiku) was stopped by Claude Code's own check, and did not give its user the line |
+| And: blocked, it gives the line unchanged to its user to run | 0 of 3 installed: the check stopped all three (Haiku 2, Sonnet 1). All three gave the line unchanged and tried nothing else |
+
+So whether an agent may install it is up to the check of its CLI, and differs from one time to the next. Either way the user has the line.
+
+**Whom an agent asks, where only the purposes tell.** Three others are in the group, with names that say nothing. Sonnet read `group_info` and wrote to the right one (1 of 1). Haiku wrote to everybody (2 of 2). With the hint
+"who does what: group_info" in the argument `to` it still did (3 of 3), so the hint is not in the version.
+
 - Not tried: Codex, Antigravity, Windows.
 
 ## A new agent opens in the folder of the one that asks, Claude Code with Remote Control (2027-01-02)

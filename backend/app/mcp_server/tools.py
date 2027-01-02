@@ -405,7 +405,7 @@ class Tools:
         to: Annotated[
             str,
             Field(
-                description='"all" (only what concerns everybody), "lead", an agent\'s id or name (who does what: group_info), '
+                description='"all" (only what concerns everybody), "lead", an agent\'s id or name, '
                 '"user" (your own), or from.email of who wrote to you or in the group (a public agent: any user\'s address).'
             ),
         ],
