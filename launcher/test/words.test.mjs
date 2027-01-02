@@ -27,8 +27,8 @@ test('each language says the same things, with the same values in them', () => {
 })
 
 test('the two kinds of Chinese are not mixed, and each has the word of the page for this program', () => {
-  for (const [language, other] of /** @type {const} */ ([['zh-TW', '小工具'], ['zh-CN', '小程式']])) {
-    for (const [key, text] of Object.entries(LANGUAGES[language])) assert.ok(!OTHER[language].test(text) && !text.includes(other), `${language} ${key}: ${text}`)
+  for (const [language, other] of /** @type {const} */ ([['zh-TW', /小程式|小工具|启动器/], ['zh-CN', /小程序|小工具|啟動器/]])) {
+    for (const [key, text] of Object.entries(LANGUAGES[language])) assert.ok(!OTHER[language].test(text) && !other.test(text), `${language} ${key}: ${text}`)
   }
 })
 

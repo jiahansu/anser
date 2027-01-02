@@ -8,17 +8,21 @@
 import { spawn } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { call, commandOf } from './command.mjs'
+import { called } from './folders.mjs'
 import { identify } from './processes.mjs'
 
 /**
  * @typedef {'trust' | 'permission' | 'question' | 'resume' | 'sign_in' | 'other' | null} WaitsFor
- * @typedef {{id: string, pid: number, start: number | null, ticks?: string, by?: number, cwd: string, waits_for: WaitsFor,
+ * @typedef {{id: string, pid: number, start: number | null, ticks?: string, by?: number, cwd: string | null, waits_for: WaitsFor,
  *   passing: boolean, process: 'alive' | 'gone' | 'unknown'}} Session
- *   `passing`: one call of a program (`claude -p`), which says "interactive" of itself as well
+ *   `cwd` null: its process is not where it belongs, and nobody says where. `passing`: one call of a program (`claude -p`), which says "interactive" of
+ *   itself as well
  * @typedef {{id: string, label: string, efforts: string[], older?: true}} Model
  * @typedef {{models: Model[], default_efforts: string[]}} Offers what this CLI lets its user choose, here and now
+ * @typedef {{folders: string[], names?: string[], at: number}} Lies where a conversation may belong, there or not, and when it was written to last.
+ *   `names`: what its CLI calls that folder, where others that it does not list may have the same name
  */
 
 const SESSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
@@ -188,6 +192,56 @@ export class ClaudeCode {
     return this.#filesOf(id).length > 0
   }
 
+  /** @type {{mark: string, ids: string[]}} */
+  #kept = { mark: '', ids: [] }
+
+  /** The conversations that lie here, open or not, by the names of their files: none is opened. The same list as long as none has come or gone. */
+  kept() {
+    const projects = join(this.home, 'projects')
+    /** @type {string[]} */
+    let folders = []
+    try {
+      folders = readdirSync(projects, { withFileTypes: true }).filter((one) => one.isDirectory()).map(({ name }) => join(projects, name))
+    } catch (error) {
+      if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') throw error
+    }
+    const mark = folders.map((folder) => {
+      const is = statSync(folder, { throwIfNoEntry: false })
+      return `${folder} ${is?.mtimeMs} ${is?.ctimeMs}`
+    }).join('\n')
+    const inside = (/** @type {string} */ folder) => {
+      try {
+        return readdirSync(folder)
+      } catch {
+        // Another account's, maybe: no reason to know nothing of all the others.
+        return []
+      }
+    }
+    if (mark !== this.#kept.mark) this.#kept = { mark, ids: folders.flatMap(inside).filter((name) => name.endsWith('.jsonl')).map((name) => name.slice(0, -6)).filter((id) => SESSION_ID.test(id)) }
+    return this.#kept.ids
+  }
+
+  /** Its folder is not read out of the conversation: of the folders that Claude Code has been in, by its own list, those that give this name. Of a
+   * repository only the root stands there, whatever folder or worktree of it a conversation was in.
+   * @param {string} id @returns {Promise<Lies | null>} null: it is not here */
+  async lies(id) {
+    const files = this.#filesOf(id)
+    if (!files.length) return null
+    const names = files.map((file) => basename(dirname(file)))
+    const folders = new Set(Object.keys(this.#own()?.projects ?? {}).filter((path) => names.includes(called(path))).map((path) => resolve(path)))
+    return { folders: [...folders], names, at: Math.max(...files.map((file) => statSync(file).mtimeMs)) }
+  }
+
+  /** Could one be open that `sessions` does not know? */
+  async hides() {
+    return false
+  }
+
+  /** What it notes about itself beside its settings. @returns {any} */
+  #own() {
+    return this.#read(this.extra.CLAUDE_CONFIG_DIR ? join(this.home, '.claude.json') : join(homedir(), '.claude.json'))
+  }
+
   /** Would it start without asking for permissions, by its user's own settings? One that cannot be read counts as yes.
    * @param {string} [cwd] also the settings of this folder */
   skipsPermissions(cwd) {
@@ -268,7 +322,7 @@ export class ClaudeCode {
   /** The entry of the hub, for one session, where its user has none that reaches this folder: nothing is written into their settings.
    * @param {string} hub @param {string} cwd @returns {string[]} */
   #hubArgs(hub, cwd) {
-    const own = this.#read(this.extra.CLAUDE_CONFIG_DIR ? join(this.home, '.claude.json') : join(homedir(), '.claude.json'))
+    const own = this.#own()
     const lists = [own?.mcpServers, own?.projects?.[cwd]?.mcpServers, this.#read(join(cwd, '.mcp.json'))?.mcpServers]
     const known = lists.flatMap((list) => Object.values(list ?? {})).some((one) => {
       try {

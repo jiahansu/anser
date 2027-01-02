@@ -2,8 +2,10 @@
 import { fork } from 'node:child_process'
 import { createHmac, randomBytes } from 'node:crypto'
 import { realpathSync } from 'node:fs'
+import { readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { readJson, writeJson } from './files.mjs'
 import { node } from './install.mjs'
@@ -14,6 +16,8 @@ const MOST = 200
 const KEEP_MS = 5 * 60_000
 /** How long it is waited for. After that it goes on by itself: while macOS asks its user, a second one would only ask once more. */
 const LIMIT_MS = 10_000
+/** Whether folders are there is waited for no longer. */
+const THERE_MS = 2000
 
 /** @typedef {{id: string, label: string, path: string}} Folder */
 /** @typedef {{real: string, code: string, inside: string[]}} Seen `code`: empty, or why it cannot be read; `SLOW`: no answer yet */
@@ -36,6 +40,38 @@ export function labelOf(path) {
   if (path === home) return '~'
   const above = dirname(path)
   return above === path || above === dirname(above) || above === home ? basename(path) || path : `${basename(above)}/${basename(path)}`
+}
+
+/** What Claude Code calls a folder: of most signs only the number is left, so several may have one name. @param {string} path */
+export const called = (path) => path.replace(/[^a-zA-Z0-9]/g, '-')
+
+/** Every folder that is there and that it calls so. Links are none: it goes by where a folder lies. Only what leads to one of them is read.
+ * @param {string} name @param {string} root @param {typeof readdir} [list]
+ * @returns {Promise<string[] | null>} null: one may not be read on this Mac, or does not answer, so there may be more */
+export async function alike(name, root, list = readdir) {
+  /** @type {string[]} */
+  const found = []
+  /** @param {string} above @param {string} rest */
+  const into = async (above, rest) => {
+    const inside = await list(above, { withFileTypes: true }).catch((error) => {
+      // What this account may not list is nobody's of its own.
+      if (['ENOENT', 'ENOTDIR', 'EACCES'].includes(error.code)) return []
+      throw error
+    })
+    for (const one of inside) {
+      if (!one.isDirectory()) continue
+      for (const word of new Set([called(one.name), called(one.name.normalize('NFC'))])) {
+        if (rest === word) found.push(join(above, one.name))
+        else if (rest.startsWith(`${word}-`)) await into(join(above, one.name), rest.slice(word.length + 1))
+      }
+    }
+  }
+  try {
+    if (name.startsWith(called(root))) await into(root, name.slice(root.length))
+    return found
+  } catch {
+    return null
+  }
 }
 
 export class Folders {
@@ -103,6 +139,28 @@ export class Folders {
     const seen = await Promise.race([this.#look([path])[0], /** @type {Promise<Seen>} */ (late)])
     clearTimeout(timer)
     return seen
+  }
+
+  /** Whether each of them was there, by the last answer. @type {Map<string, boolean>} */
+  #there = new Map()
+  /** @type {Map<string, string[] | null>} */
+  #alike = new Map()
+  /** @type {Promise<void> | null} */
+  #asking = null
+  stat = stat
+
+  /** Are they there, and which others have these names to Claude Code? One after the other: a drive that is gone holds up one thread, and not all
+   * that there are. @param {string[]} paths @param {[string, string][]} [names] each with its root
+   * @returns {Promise<{there: Map<string, boolean>, alike: Map<string, string[] | null>}>} one that is missing here has not answered */
+  async there(paths, names = []) {
+    this.#asking ??= (async () => {
+      this.#there = new Map()
+      this.#alike = new Map()
+      for (const path of new Set(paths)) this.#there.set(path, await this.stat(path).then(() => true, ({ code }) => code !== 'ENOENT' && code !== 'ENOTDIR'))
+      for (const [name, root] of new Map(names)) this.#alike.set(name, await alike(name, root))
+    })().finally(() => (this.#asking = null))
+    await Promise.race([this.#asking, sleep(THERE_MS, undefined, { ref: false })])
+    return { there: this.#there, alike: this.#alike }
   }
 
   /** Looked at soon, and nobody waits. @param {string[]} paths */

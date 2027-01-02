@@ -3,10 +3,10 @@
 /**
  * @typedef {import('./claude-code.mjs').Session & {cli: string, tag: string}} Tagged
  * @typedef {'open' | 'cut' | 'crashed' | 'closed' | 'seen'} State
- * @typedef {{cli: string, session: string, cwd: string, state: State, since: number, pid?: number, start?: number | null, ticks?: string, by?: number,
+ * @typedef {{cli: string, session: string, cwd: string | null, state: State, since: number, pid?: number, start?: number | null, ticks?: string, by?: number,
  *   waits_for?: import('./claude-code.mjs').WaitsFor, pressed?: true, cleared?: true, returned?: true}} Known `pressed`: closed because its user pressed for it;
  *   `cleared`: closed because its user went on with another conversation in the same process (`/clear`, `/branch`, `/resume`), which stays noted;
- *   `returned`: open again in that very process
+ *   `returned`: open again in that very process. `cwd` null: not known
  * @typedef {{agent_id: string, cli: string, tag: string}} Listed
  */
 
@@ -57,7 +57,8 @@ function next(old, mine, all, { now, first, last, stopped }) {
   const living = mine.filter((one) => one.process === 'alive')
   const here = living.find((one) => one.pid === old?.pid) ?? living[0]
   if (here) {
-    const { cli, id: session, cwd, pid, start, ticks, by, waits_for } = here
+    const { cli, id: session, pid, start, ticks, by, waits_for } = here
+    const cwd = here.cwd ?? old?.cwd ?? null
     // Open elsewhere too: nobody knows which of them waits.
     const returned = old && isSame(old, here) && (old.returned || (old.cleared && living.length === 1))
     return { cli, session, cwd, state: 'open', since: old?.state === 'open' ? old.since : now, pid, start, ticks, by, waits_for, ...(returned && { returned }) }
@@ -83,5 +84,5 @@ function next(old, mine, all, { now, first, last, stopped }) {
   return left && over(left.cli, left.id, left.cwd, 'cut', now)
 }
 
-/** @param {string} cli @param {string} session @param {string} cwd @param {State} state @param {number} since @returns {Known} */
+/** @param {string} cli @param {string} session @param {string | null} cwd @param {State} state @param {number} since @returns {Known} */
 const over = (cli, session, cwd, state, since) => ({ cli, session, cwd, state, since })

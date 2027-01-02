@@ -47,12 +47,14 @@ if (args[0] === '--version') {
       process.exit(0)
     }, behave.ends_after ?? 0)
   }
-  for (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(signal, end)
+  for (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(signal, () => behave.deaf !== signal && end())
   setInterval(() => {}, 1000)
   const open = () => {
     mkdirSync(sessions, { recursive: true })
     const entry = { entrypoint: process.env.PLAYED_ENTRY ?? 'cli', pid: process.pid, sessionId: args[args.indexOf(args.includes('--session-id') ? '--session-id' : '--resume') + 1], cwd: process.cwd(), startedAt: Date.now() - Math.round(process.uptime() * 1000), procStart: startText(), version: '9.8.7', kind: 'interactive', status: 'idle' }
     writeFileSync(file, JSON.stringify(entry))
+    // At work before its first word: on a Mac a terminal that goes meanwhile is waited for for good.
+    for (const until = Date.now() + (behave.busy ?? 0); Date.now() < until; );
     console.log(`ready\n${behave.says ?? ''}`)
   }
   if (behave.asks) {

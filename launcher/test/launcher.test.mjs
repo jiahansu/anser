@@ -5,7 +5,9 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, sy
 import { basename, dirname, join } from 'node:path'
 import { test as plain } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { readJson } from '../lib/files.mjs'
 import { tagOf } from '../lib/key.mjs'
+import { isThere } from '../lib/processes.mjs'
 import { none, ofAgy, ofTmux, tmux, unix, until, World } from './played/world.mjs'
 
 const test = (/** @type {string} */ name, /** @type {(t: import('node:test').TestContext) => Promise<void>} */ body, options = { skip: none }) => plain(name, options, body)
@@ -608,6 +610,67 @@ test('taken back while it is being opened, at any moment: closed, and nothing is
   assert.deepEqual([await world.place().list(), world.sessions().filter(({ pid }) => pid !== one.pid)], [[], []])
   assert.deepEqual(readdirSync(world.home.folder).filter((name) => name.startsWith('first-')), [])
   assert.ok(runs.every((run) => world.hub.run(run).state === 'closed'), 'closed, and told as something else later')
+})
+
+test('one that does not hear that its terminal goes is ended all the same, and only that one', ofTmux, async (t) => {
+  const { world, start } = await works(t)
+  for (const [index, behave] of [{ deaf: 'SIGHUP' }, { busy: 1500 }].entries()) {
+    world.behave(behave)
+    const [run, other] = [`r-${index}`, `r-${index}-beside`]
+    for (const one of [other, run]) {
+      start(one)
+      await until(() => world.hub.run(one)?.state === 'open')
+      if (one === other) await sleep(1500)
+    }
+    const [{ pid: beside }, { pid }] = world.opened().slice(-2)
+    world.hub.ask({ run, do: 'stop' })
+    await until(() => world.hub.run(run).state === 'closed')
+    assert.deepEqual([isThere(pid), isThere(beside), world.hub.run(other).state], [false, true, 'open'])
+  }
+})
+
+test('its terminal is gone with its tmux, and a new tmux counts from the start: only what was meant is ended', ofTmux, async (t) => {
+  const { world, start } = await works(t)
+  world.behave({ deaf: 'SIGHUP' })
+  start('r-1')
+  await until(() => world.hub.run('r-1')?.state === 'open')
+  const [{ pid }] = world.opened()
+  world.tmux('kill-server')
+  await sleep(500)
+  assert.ok(isThere(pid))
+  world.behave({})
+  start('r-2')
+  await until(() => world.hub.run('r-2')?.state === 'open')
+  const { pid: other } = world.opened()[1]
+  const panes = readJson(world.home.path('runs.json'), /** @type {any} */ ({}))
+  assert.equal(panes['r-1'].pane, panes['r-2'].pane)
+  world.hub.ask({ run: 'r-1', do: 'stop' })
+  await until(() => world.hub.run('r-1').state === 'closed')
+  assert.deepEqual([isThere(pid), isThere(other), (await world.place().list()).map(({ run }) => run)], [false, true, ['r-2']])
+})
+
+test('behind a script: closed when the CLI itself has ended too, also where the script is over already', ofTmux, async (t) => {
+  const { world } = await rebooted(t)
+  world.wrap()
+  world.behave({ deaf: 'SIGHUP' })
+  const { launcher } = world.launcher()
+  await until(all(world, 'cut', 'a-one'))
+  for (const gone of [false, true]) {
+    const run = `r-${gone}`
+    world.hub.ask({ run, do: 'resume', agent_id: 'a-one' })
+    await until(() => world.hub.run(run)?.state === 'open' && world.hub.agent('a-one').run === run)
+    const { pid } = world.opened().at(-1)
+    if (gone) {
+      world.tmux('kill-server')
+      await sleep(500)
+      await launcher.look()
+      assert.deepEqual([isThere(pid), world.hub.agent('a-one').state, world.hub.agent('a-one').run], [true, 'open', run])
+    }
+    world.hub.ask({ run, do: 'stop' })
+    await until(() => world.hub.run(run).state === 'closed')
+    assert.ok(!isThere(pid))
+    await until(() => world.hub.agent('a-one').state === 'closed')
+  }
 })
 
 test('a new agent in Antigravity: its conversation is its own choice, and its invitation stays until it has joined', async (t) => {

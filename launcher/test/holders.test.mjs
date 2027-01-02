@@ -114,6 +114,8 @@ test('whoever opened it is gone before it says so: it goes on', only, async (t) 
   const command = [process.execPath, '-e', 'setInterval(() => {}, 1000)']
   child.send({ file: join(world.home.terminals, 'r-1.json'), name: 'a-one', run: 'r-1', cwd: world.folder, command, line: process.platform === 'win32' ? '-e "setInterval(() => {}, 1000)"' : undefined, env: process.env, cols: 100, rows: 30 }, () => child.disconnect())
   child.unref()
+  // It may not have come so far that the end of this world knows of it.
+  world.atEnd(async () => void child.kill('SIGKILL'))
   await until(async () => (await place.list()).length, 'its terminal')
   await sleep(500)
   assert.equal((await place.list()).length, 1)

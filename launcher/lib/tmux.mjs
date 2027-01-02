@@ -103,6 +103,9 @@ export class Tmux {
     })
   }
 
+  /** Closed, it only tells what runs in it, once, and that may not hear it. */
+  tells = true
+
   /** This one only: windows that its user opened beside it stay. @param {string} pane */
   async close(pane) {
     await this.#call(['kill-pane', '-t', pane])

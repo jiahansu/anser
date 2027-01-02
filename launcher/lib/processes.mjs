@@ -5,7 +5,7 @@
  * 3f7d0b97c36dc0dae3815ce3e64ed19836c8ed6b, MIT License, Copyright (c) 2026 Lovecast Inc. (licenses/orca.txt).
  */
 import { execFile } from 'node:child_process'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { uptime } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { mustTell, STEPS, tell, unpacked } from './windows.mjs'
@@ -164,26 +164,28 @@ export function below(pid, by, all) {
   return null
 }
 
+/** @param {string[]} lines @returns {[number, string[]][]} */
+const apart = (lines) => lines.map((line) => /^\s*(\d+) (.*)$/.exec(line)).flatMap((match) => (match ? [[Number(match[1]), match[2].split(' ')]] : []))
+
+/** With what each was started, on Linux and Mac. @param {{own?: boolean}} [which] only those of this account @returns {Promise<[number, string[]][]>} */
+export async function commandLines({ own = false } = {}) {
+  if (process.platform !== 'linux') return apart((await ask('/bin/ps', [own ? 'xww' : 'axww', '-o', 'pid=,command='])).out.split('\n'))
+  return readdirSync('/proc').filter((name) => /^\d+$/.test(name)).map((name) => {
+    try {
+      if (own && statSync(`/proc/${name}`).uid !== process.getuid?.()) return [Number(name), []]
+      return [Number(name), readFileSync(`/proc/${name}/cmdline`, 'utf8').split('\0')]
+    } catch {
+      return [Number(name), []]
+    }
+  })
+}
+
 /** Processes that were started for this conversation: one that still asks something has told nobody else. Not tmux, nor a shell with a line of
  * commands: their arguments name what they started once. @param {string} session @returns {Promise<number[]>} */
 export async function startedFor(session) {
-  /** @type {[number, string[]][]} */
-  let all = []
-  if (process.platform === 'linux') {
-    all = readdirSync('/proc').filter((name) => /^\d+$/.test(name)).map((name) => {
-      try {
-        return [Number(name), readFileSync(`/proc/${name}/cmdline`, 'utf8').split('\0')]
-      } catch {
-        return [Number(name), []]
-      }
-    })
-  } else {
-    // Nothing else may get into what Windows is asked.
-    if (process.platform === 'win32' && !/^[0-9a-f-]{36}$/.test(session)) throw new Error('no id of a conversation')
-    const told = process.platform === 'win32' ? await mustTell('with', session) : (await ask('/bin/ps', ['axww', '-o', 'pid=,command='])).out.split('\n')
-    const lines = process.platform === 'win32' ? told.map((line) => line.replace(/ .*/, (text) => ` ${unpacked(text.trim()).replaceAll('"', '')}`)) : told
-    all = lines.map((line) => /^\s*(\d+) (.*)$/.exec(line)).flatMap((match) => (match ? [[Number(match[1]), match[2].split(' ')]] : []))
-  }
+  // Nothing else may get into what Windows is asked.
+  if (process.platform === 'win32' && !/^[0-9a-f-]{36}$/.test(session)) throw new Error('no id of a conversation')
+  const all = process.platform === 'win32' ? apart((await mustTell('with', session)).map((line) => line.replace(/ .*/, (text) => ` ${unpacked(text.trim()).replaceAll('"', '')}`))) : await commandLines()
   return all.filter(([, words]) => {
     const at = words.findIndex((one, index) => one === session && /^(--resume|-r|--session-id|--conversation)$/.test(words[index - 1]) || /^--(resume|session-id|conversation)=/.test(one) && one.endsWith(`=${session}`))
     return at > 0 && !/(^|\/)tmux/.test(words[0]) && !words.slice(1, at).includes('-c')

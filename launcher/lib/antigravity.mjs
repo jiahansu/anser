@@ -4,15 +4,20 @@
  * Whoever has a conversation open holds a file of its own, `<home>/antigravity-cli/presence/<id>.lock`. The file stays when it is over: only
  * who holds it counts, and how it ended cannot be told. An internal format, and the id of a new one is its own choice: known from then on.
  */
-import { readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { again, efforts, named, scriptSkips } from './claude-code.mjs'
 import { call, commandOf } from './command.mjs'
-import { ask, read } from './processes.mjs'
+import { ask, commandLines, read } from './processes.mjs'
 
 /** @typedef {import('./claude-code.mjs').Session} Session */
 
+/** From this version on its background service marks what it has open. */
+const MARKS = [1, 5, 30]
+/** What of it goes on in the background. */
+const SERVICES = /^(\/.*\/)?agy (remote-control|server)( |$)/
 const LOCK = /([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.lock$/
 /** @type {[RegExp, import('./claude-code.mjs').WaitsFor][]} */
 const SCREENS = [
@@ -35,8 +40,9 @@ export class Antigravity {
   /** @type {Record<string, string>} */
   extra = {}
 
-  /** @param {{program: string, home?: string, env?: NodeJS.ProcessEnv}} options */
-  constructor({ program, home, env }) {
+  /** @param {{program: string, home?: string, env?: NodeJS.ProcessEnv, running?: () => Promise<[number, string[]][]>}} options */
+  constructor({ program, home, env, running = () => commandLines({ own: true }) }) {
+    this.running = running
     this.program = program
     this.command = commandOf(program)
     this.home = home ?? join(homedir(), '.gemini')
@@ -56,7 +62,14 @@ export class Antigravity {
     }
     const held = process.platform === 'darwin' ? await this.#heldOnMac(folder) : process.platform === 'linux' ? this.#heldOnLinux(folder) : []
     const since = held.length ? await read(held.map(({ pid }) => pid)) : new Map()
-    return held.map((one) => ({ ...one, start: since.get(one.pid)?.start ?? null, ticks: since.get(one.pid)?.ticks, waits_for: null, passing: false, process: /** @type {const} */ ('alive') }))
+    // Its background service runs in no folder of its user's, and holds conversations of any.
+    const services = held.length ? await this.#running(SERVICES).catch(() => null) : []
+    const places = new Map()
+    for (const { pid, id, cwd } of held) {
+      const service = services?.includes(pid) || cwd === dirname(cwd) || (!services && cwd === homedir())
+      if (service || cwd === homedir()) places.set(id, (await this.#folderOf(id)) ?? (service ? null : cwd))
+    }
+    return held.map((one) => ({ ...one, cwd: places.has(one.id) ? places.get(one.id) : one.cwd, start: since.get(one.pid)?.start ?? null, ticks: since.get(one.pid)?.ticks, waits_for: null, passing: false, process: /** @type {const} */ ('alive') }))
   }
 
   /** @param {string} folder */
@@ -203,6 +216,79 @@ export class Antigravity {
   /** @param {string} id */
   hasConversation(id) {
     return (statSync(join(this.home, 'antigravity-cli', 'conversations', `${id}.db`), { throwIfNoEntry: false })?.size ?? 0) > 0
+  }
+
+  /** @type {{mark: string, ids: string[]}} */
+  #kept = { mark: '', ids: [] }
+
+  /** The conversations that lie here, open or not, by the names of their files. The same list as long as none has come or gone. */
+  kept() {
+    const folder = join(this.home, 'antigravity-cli', 'conversations')
+    const mark = String(statSync(folder, { throwIfNoEntry: false })?.mtimeMs ?? '')
+    if (mark !== this.#kept.mark) this.#kept = { mark, ids: mark ? readdirSync(folder).flatMap((name) => /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.db$/.exec(name)?.[1] ?? []) : [] }
+    return this.#kept.ids
+  }
+
+  /** @param {string} id @returns {Promise<import('./claude-code.mjs').Lies | null>} */
+  async lies(id) {
+    const cwd = await this.#folderOf(id)
+    const at = statSync(join(this.home, 'antigravity-cli', 'conversations', `${id}.db`), { throwIfNoEntry: false })?.mtimeMs
+    return at ? { folders: cwd ? [cwd] : [], at } : null
+  }
+
+  /** @type {Map<string, string>} */
+  #folders = new Map()
+
+  /** Its folder, by the list that it keeps of its conversations. That holds titles and texts as well: only this one field is asked for. Several
+   * folders: not known. @param {string} id */
+  async #folderOf(id) {
+    const known = this.#folders.get(id)
+    if (known) return known
+    const file = join(this.home, 'antigravity-cli', 'conversation_summaries.db')
+    const where = pathToFileURL(file)
+    // Nobody has it open: all stands in this one file, and a mere look leaves none beside it.
+    if (!existsSync(`${file}-wal`)) where.searchParams.set('immutable', '1')
+    const { emitWarning } = process
+    try {
+      // An older Node.js says at the first use that this is new to it.
+      process.emitWarning = () => {}
+      const { DatabaseSync } = await import('node:sqlite')
+      const list = new DatabaseSync(where, { readOnly: true })
+      try {
+        const folders = JSON.parse(String(list.prepare('SELECT workspace_uris FROM conversation_summaries WHERE conversation_id = ?').get(id)?.workspace_uris))
+        if (!Array.isArray(folders) || folders.length !== 1) return null
+        const folder = fileURLToPath(folders[0])
+        this.#folders.set(id, folder)
+        return folder
+      } finally {
+        list.close()
+      }
+    } catch {
+      // None yet, or of another version.
+      return null
+    } finally {
+      process.emitWarning = emitWarning
+    }
+  }
+
+  /** @param {RegExp} what @returns {Promise<number[]>} */
+  async #running(what) {
+    return (await this.running()).filter(([, words]) => what.test(words.join(' '))).map(([pid]) => pid)
+  }
+
+  /** Could one be open that `sessions` does not know? Its background service did not mark them before 1.5.30, and goes on as it was after an
+   * update. It writes down which version it is. */
+  async hides() {
+    const services = await this.#running(/^(\/.*\/)?agy remote-control serve( |$)/)
+    if (!services.length) return false
+    try {
+      const { pid, version } = JSON.parse(readFileSync(join(this.home, 'antigravity-cli', 'daemon', 'cli-server.json'), 'utf8'))
+      const numbers = String(version).split('.').map(Number)
+      const first = MARKS.findIndex((one, index) => one !== numbers[index])
+      return services.some((one) => one !== pid) || (first >= 0 && !(numbers[first] > MARKS[first]))
+    } catch {
+      return true
+    }
   }
 
   /** Could a process that was started then have begun with this conversation? Not with one of before, nor with this one if it has begun another one
