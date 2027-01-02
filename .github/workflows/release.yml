@@ -1,6 +1,6 @@
 # A release: an annotated tag on a commit of main that ci.yml has passed; its text is the text of the release's page. Builds the two images
-# for both processors, looks into them, runs the backend API test on them, and publishes those very images, a Compose file for them and the
-# test's evidence. Started by hand it publishes nothing. "remote.sh code" takes the evidence like its own: it compares files, not machines (deploy/OPERATIONS.md, "Another
+# for both processors, looks into them, runs the backend API test on them, and publishes those very images, a Compose file for them, the
+# launcher and the test's evidence. Started by hand it publishes nothing. "remote.sh code" takes the evidence like its own: it compares files, not machines (deploy/OPERATIONS.md, "Another
 # checkout deploys than the one that tested"). The job that runs the project's code cannot write; the two that can run none of it, and each writes in one place.
 name: release
 on:
@@ -40,6 +40,20 @@ jobs:
           curl -fsSL -o /tmp/gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_$kind.tar.gz"
           echo "$sum  /tmp/gitleaks.tar.gz" | sha256sum -c
           sudo tar -xzf /tmp/gitleaks.tar.gz -C /usr/local/bin gitleaks
+      - name: The launcher, as launcher.yml has tested it
+        if: matrix.processor == 'amd64'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          # That runs only when the launcher changes: any commit of main will do that has the same files.
+          files=$(git rev-parse HEAD:launcher)
+          for one in $(gh run list --workflow launcher.yml --branch main --status success --limit 100 --json headSha --jq '.[].headSha'); do
+            [ "$(git rev-parse -q --verify "$one:launcher")" != "$files" ] || { tested=$one; break; }
+          done
+          [ -n "${tested:-}" ] || { echo "::error::launcher.yml has not passed with these files: start it by hand on main, then run this job again"; exit 1; }
+          echo "tested at $tested"; launcher/pack.sh "$RUNNER_TEMP/launcher" # not among the files that the API test notes
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.processor == 'amd64'
+        with: { name: launcher, path: "${{ runner.temp }}/launcher", if-no-files-found: error, retention-days: 7 }
       - run: deploy/images.sh build "$VERSION"
       - run: deploy/images.sh check "$VERSION"
       - run: API_TEST_IMAGES=$VERSION python3 .agents/skills/backend-api-test/scripts/run_api_tests.py
@@ -106,8 +120,10 @@ jobs:
         with: { name: api_test }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: images-amd64 }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: launcher }
       - name: The release's page
         env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", TAG: "${{ github.ref_name }}" }
         run: |
           text=$(gh api "repos/$GH_REPO/git/tags/$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" --jq .message)
-          gh release create "$TAG" api_test.tar.gz compose.yaml --verify-tag --title "$TAG" --notes "$text"
+          gh release create "$TAG" api_test.tar.gz compose.yaml anser-launcher* --verify-tag --title "$TAG" --notes "$text"

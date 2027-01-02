@@ -1,0 +1,6 @@
+# What a release does not hold.
+/pack.sh export-ignore
+/test export-ignore
+/.gitattributes export-ignore
+# Read by Unix shells, wherever they were checked out.
+*.sh text eol=lf
