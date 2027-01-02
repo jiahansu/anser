@@ -149,7 +149,16 @@ export class World {
     this.#children.add(child)
     const gone = new Promise((done) => child.once('exit', done))
     await until(() => existsSync(this.file(child.pid)), 'the session file')
-    return { session, cwd, pid: child.pid, kill: async (signal) => { child.kill(signal); await gone } }
+    return { session, cwd, pid: child.pid, kill: async (signal) => {
+      child.kill(signal)
+      await gone
+      this.#longAgo(child.pid)
+    } }
+  }
+
+  /** Windows gives the number of what has ended to the next one at once, which would pass for it here: a real one has run for longer than a moment. @param {number} pid */
+  #longAgo(pid) {
+    if (windows && existsSync(this.file(pid))) this.change(pid, { startedAt: Date.now() - 3600_000 })
   }
 
   file(pid) {
@@ -308,11 +317,19 @@ export class World {
 
   /** What is known when something never came. */
   told() {
+    try {
+      return this.#told()
+    } catch (error) {
+      return `\n${error}`
+    }
+  }
+
+  #told() {
     const now = Date.now()
     const ago = (/** @type {number | undefined} */ at) => (at ? `${((now - at) / 1000).toFixed(1)}s` : 'not over')
     const held = own && existsSync(this.home.terminals) ? readdirSync(this.home.terminals) : []
     return [
-      '', ...this.#launchers.flatMap(({ launcher, log }) => [`runs ${JSON.stringify(launcher.runs)}`, `log ${JSON.stringify(log.slice(-10))}`]), `terminals ${held}`,
+      '', ...this.#launchers.flatMap(({ launcher, log }) => [`runs ${JSON.stringify(launcher.runs)}`, `log ${JSON.stringify(log.slice(-10))}`]), `agents ${JSON.stringify([this.hub, ...this.#others.map(({ hub }) => hub)].map((hub) => hub.report?.agents.map((one) => `${one.agent_id} ${one.state}`)))}`, `sessions ${JSON.stringify(this.sessions().map(({ pid, sessionId, startedAt }) => [pid, sessionId.slice(0, 4), ago(startedAt)]))}`, `terminals ${held}`,
       `steps ago ${[...this.#steps.filter((one) => !one[2]), ...this.#steps.slice(-15)].map(([what, from, to, how]) => `${what} ${ago(from)}-${ago(to)} ${how ?? ''}`).join(', ')}`
     ].join('\n')
   }
@@ -326,6 +343,7 @@ export class World {
     try {
       const { pid, holder } = JSON.parse(readFileSync(file, 'utf8'))
       for (const one of [pid, holder.pid]) process.kill(one, 'SIGKILL')
+      this.#longAgo(pid)
     } catch {
       // It has ended.
     }

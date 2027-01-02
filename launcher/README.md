@@ -16,13 +16,13 @@ It runs on your computer, under your account, without administrator rights. It c
 On Mac and Linux: Node.js 24 or newer, and tmux 3.0 or newer. Then the line that your hub shows under 「電腦」 (Computers):
 
 ```sh
-curl -fsSL https://github.com/jiahansu/anser/releases/latest/download/anser-launcher-install.sh | sh -s -- https://<your hub>
+curl -fsSL https://<your hub>/launcher/install.sh | sh -s -- https://<your hub>
 ```
 
 On Windows: Windows 10 of 2019 or newer, and Node.js 24 or newer. In PowerShell:
 
 ```powershell
-& ([scriptblock]::Create((irm https://github.com/jiahansu/anser/releases/latest/download/anser-launcher-install.ps1))) https://<your hub>
+& ([scriptblock]::Create((irm https://<your hub>/launcher/install.ps1))) https://<your hub>
 ```
 
 The Windows version has been tried on test machines only, and not yet with a Claude Code that somebody had signed in to. If something does not
@@ -30,6 +30,33 @@ work there, please tell us: https://github.com/jiahansu/anser/issues
 
 It asks for the connect code of your hub, shows a code that you press there too, and asks what may be done on this computer. Ctrl-C at any
 question changes nothing. Run it once more to change your answers.
+
+### Where the program comes from
+
+From your hub: the installer, the program, and each later version. **Whoever runs your hub can therefore put any program into it, and it runs
+under your account.** The installer compares the program with a sum (SHA-256), but that comes from the same hub: it shows a broken download, not a
+hub that somebody has broken into.
+
+To take it from the releases of the project on GitHub instead, now and at each update:
+
+```sh
+curl -fsSL https://github.com/jiahansu/anser/releases/latest/download/anser-launcher-install.sh | sh -s -- https://<your hub> --from-github
+```
+
+```powershell
+& ([scriptblock]::Create((irm https://github.com/jiahansu/anser/releases/latest/download/anser-launcher-install.ps1))) https://<your hub> -FromGitHub
+```
+
+If your hub has no launcher to give, or cannot be reached, the installer says so and stops. It never goes to GitHub by itself.
+
+### Updates
+
+Only when you run `anser-launcher update`, which says what it would take and from where, and asks. Nothing looks for updates by itself, and no
+hub can ask for one.
+
+One program serves all hubs that this computer is let in on. If these have different versions, `update` takes the newest, whichever hub has it,
+and never an older one than you have; `update --hub https://<one of them>` asks only that one. The installer of a hub with an older version leaves
+the newer one in its place.
 
 ## What it does
 

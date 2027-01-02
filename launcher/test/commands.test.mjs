@@ -1,16 +1,16 @@
 /** The program itself, as its user and the service start it. */
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { Home } from '../lib/home.mjs'
 import { takePackages } from '../lib/packages.mjs'
 import { pair } from '../lib/pair.mjs'
-import { inSystem } from '../lib/windows.mjs'
+import { inSystem, powershell } from '../lib/windows.mjs'
 import { typed } from './played/terminal.mjs'
-import { command, none as nowhere, PROGRAM, tmux, until, World } from './played/world.mjs'
+import { command, commandEnv, none as nowhere, PROGRAM, tmux, until, World } from './played/world.mjs'
 
 const windows = process.platform === 'win32'
 
@@ -143,7 +143,7 @@ test('an agent is looked at and typed to in the terminal of its user, and goes o
   const world = await World.make(t)
   if (tmux) world.set({ tmux })
   const place = world.place()
-  const script = "process.stdin.on('data', (text) => console.log(`got <${String(text).trim()}> at ${process.stdout.columns}`)); console.log('\\x1b[31mred\\x1b[0m and 中文')"
+  const script = "process.stdin.on('data', (text) => console.log(`got <${String(text).trim()}> at ${process.stdout.getWindowSize()[0]}`)); console.log('\\x1b[31mred\\x1b[0m and 中文')"
   const { pid, pane } = await place.open({ name: 'a-one', run: 'r-1', cwd: world.folder, command: [process.execPath, '-e', script] })
   await until(() => place.screen(pane).then((text) => text.includes('中文')), 'its first line')
   const at = typed(world, ['open', 'a-one'])
@@ -252,39 +252,110 @@ test('the first question answered with no: taken back, and the program can be re
   assert.ok(!existsSync(file) && !existsSync(join(world.folder, 'l')))
 })
 
-/** @param {World} world @param {string} version */
-function release(world, version) {
-  const files = world.project('files')
-  const app = join(world.project('unpacked'), 'anser-launcher')
+/** The files of a release, as a hub gives them. @param {World} world @param {string} version @param {import('./played/hub.mjs').PlayedHub} [hub] */
+function release(world, version, hub = world.hub) {
+  const files = world.project(`files ${version}`)
+  const app = join(world.project(`unpacked ${version}`), 'anser-launcher')
   cpSync(dirname(PROGRAM), app, { recursive: true, filter: (path) => !/node_modules|[\\/]test/.test(path) })
   takePackages(dirname(PROGRAM), app)
   writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'anser-launcher', version, type: 'module' }))
-  // Another one, as of Git, takes `C:` for a computer.
-  execFileSync(windows ? inSystem('tar.exe') : 'tar', ['-czf', join(files, 'anser-launcher.tar.gz'), '-C', dirname(app), 'anser-launcher'])
+  // The one of Windows, for that of Git takes `C:` for a computer; with no folder in its words, whose letters it may not know.
+  execFileSync(windows ? inSystem('tar.exe') : 'tar', ['-czf', 'anser-launcher.tar.gz', 'anser-launcher'], { cwd: dirname(app) })
+  renameSync(join(dirname(app), 'anser-launcher.tar.gz'), join(files, 'anser-launcher.tar.gz'))
   writeFileSync(join(files, 'anser-launcher.sha256'), `${createHash('sha256').update(readFileSync(join(files, 'anser-launcher.tar.gz'))).digest('hex')}  anser-launcher.tar.gz\n`)
+  for (const kind of ['sh', 'ps1']) cpSync(join(dirname(PROGRAM), `install.${kind}`), join(files, `anser-launcher-install.${kind}`))
+  hub.files = files
   return files
 }
 
 test('updated only when its user says so, and what ran is then the new one', atTerminal, async (t) => {
   const world = await World.make(t)
   world.atEnd(() => command(world, ['stop']).done)
-  const ANSER_LAUNCHER_FILES = release(world, '9.9.9')
+  release(world, '9.9.9')
   assert.equal(await command(world, ['start']).done, 0)
   const version = () => JSON.parse(readFileSync(world.home.path('running.lock'), 'utf8')).version
   const before = version()
-  const at = typed(world, ['update'], { ANSER_LAUNCHER_FILES })
-  await at.sees(/Update .* to 9\.9\.9\?/)
+  const at = typed(world, ['update'])
+  await at.sees(/Update .* to 9\.9\.9, from http:.*\?/)
   at.press('C-c')
   await at.sees(/exit 130/)
   const app = windows ? join(world.folder, 'l', 'app') : join(world.folder, '.local', 'share', 'anser-launcher')
   assert.ok(!existsSync(app))
-  const yes = typed(world, ['update'], { ANSER_LAUNCHER_FILES, XDG_DATA_HOME: '' })
-  await yes.sees(/Update .* to 9\.9\.9\?/)
+  const yes = typed(world, ['update'])
+  await yes.sees(/Update .* to 9\.9\.9, from/)
   yes.type('y')
   await yes.sees(/exit \d/)
   assert.match(yes.screen(), /Updated to 9\.9\.9/)
   assert.notEqual(before, '9.9.9')
   assert.equal(version(), '9.9.9')
+})
+
+test('several hubs: the newest that one of them has, never an older one, and none that is not let in', async (t) => {
+  const world = await World.make(t)
+  world.atEnd(() => command(world, ['stop', '--hub', world.hub.address]).done)
+  const other = await world.second()
+  const app = windows ? join(world.folder, 'l', 'app') : join(world.folder, '.local', 'share', 'anser-launcher')
+  const now = () => (existsSync(app) ? JSON.parse(readFileSync(join(app, 'package.json'), 'utf8')).version : null)
+  const update = async (/** @type {string[]} */ ...more) => {
+    const one = command(world, ['update', '--yes', ...more])
+    return { code: await one.done, out: one.out() }
+  }
+  // Both are older than the launcher, and answer with their page.
+  let said = await update()
+  assert.equal(said.code, 1)
+  for (const { address } of [world.hub, other.hub]) assert.ok(said.out.includes(`${address} has no launcher to give yet`), said.out)
+  release(world, '0.9.0')
+  said = await update()
+  assert.match(said.out, /is newer than 0\.9\.0/)
+  assert.ok(said.out.includes(`${other.hub.address} has no launcher`), said.out)
+  release(world, '1.9.0')
+  release(world, '1.10.0', other.hub)
+  assert.match((await update('--hub', 'https://strange.example.com')).out, /Not set up/)
+  assert.equal(now(), null)
+  said = await update()
+  assert.ok(said.code === 0 && said.out.includes('Updated to 1.10.0'), said.out)
+  assert.equal(now(), '1.10.0')
+  // The installer of a hub that has an older one.
+  const files = release(world, '1.9.0')
+  const older = await installed(world)
+  assert.match(older, /1\.10\.0 is here already, and newer/)
+  assert.equal(now(), '1.10.0')
+  // Another file than the one that the sums name.
+  writeFileSync(join(files, 'anser-launcher.tar.gz'), 'something else')
+  said = await update('--hub', world.hub.address)
+  assert.ok(said.code === 1 && /is not the file that/.test(said.out), said.out)
+})
+
+/** With the installer of its hub, as an agent runs it. @param {World} world @param {string[]} more @returns {Promise<string>} what it says */
+async function installed(world, ...more) {
+  const script = join(dirname(PROGRAM), `install.${windows ? 'ps1' : 'sh'}`)
+  const [file, args] = windows ? [powershell(), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script]] : ['sh', [script]]
+  const child = spawn(file, [...args, ...(more.length ? more : [world.hub.address])], { env: { ...commandEnv(world), CI: 'true' }, stdio: ['ignore', 'pipe', 'pipe'] })
+  let out = ''
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', (part) => (out += part))
+  const code = await new Promise((done) => child.once('close', done))
+  // PowerShell breaks the lines of an error.
+  return `${code} ${windows && code ? out.replace(/\s+/g, ' ') : out}`
+}
+
+test('installed from its hub: the program of that one, and what is wrong is said', async (t) => {
+  const world = await World.make(t)
+  const program = windows ? join(world.folder, 'l', 'bin', 'anser-launcher.cmd') : join(world.folder, '.local', 'bin', 'anser-launcher')
+  for (const [address, word] of [['http://hub.example.com', /begins with https/], ['http://localhost:1@hub.example.com', /begins with https/], ['hub.example.com', /begins with https/], ['', /Which hub/]]) {
+    assert.match(await installed(world, .../** @type {string[]} */ ([address])), /** @type {RegExp} */ (word))
+  }
+  assert.match(await installed(world), /^1 [^]*has no launcher to give yet: it is of an older version/)
+  const files = release(world, '9.9.9')
+  rmSync(join(files, 'anser-launcher.sha256'))
+  assert.match(await installed(world), /^1 [^]*has no launcher to give/)
+  assert.ok(!existsSync(program))
+  release(world, '9.9.9')
+  world.hub.fetched = []
+  const said = await installed(world)
+  assert.match(said, /^0 /)
+  assert.ok(said.trimEnd().endsWith(`setup ${world.hub.address}`), said)
+  assert.deepEqual(world.hub.fetched, ['/launcher/anser-launcher.sha256', '/launcher/anser-launcher.tar.gz'])
+  assert.ok(existsSync(program))
 })
 
 test('a shell that says nothing is named to its user, and a word of the hub explained', async (t) => {

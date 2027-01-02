@@ -9,15 +9,16 @@ import { CLIS, clisOf } from './lib/clis.mjs'
 import { Environment, plainEnv } from './lib/environment.mjs'
 import { lock, readJson, writeJson } from './lib/files.mjs'
 import { Home, root } from './lib/home.mjs'
-import { Hub, Refused } from './lib/hub.mjs'
+import { address, Hub, Refused } from './lib/hub.mjs'
 import { find } from './lib/find.mjs'
-import { called, command as commandFile, inPath, newest, node, place, program, putInPlace, takeAway } from './lib/install.mjs'
+import { called, command as commandFile, inPath, installed, node, place, program, putInPlace, takeAway } from './lib/install.mjs'
 import { Launcher } from './lib/launcher.mjs'
 import { NotLetIn } from './lib/pair.mjs'
 import { ask, identify, self } from './lib/processes.mjs'
 import { lingers, serviceFor, startDetached } from './lib/service.mjs'
 import { nothingOpen, own, placeOf } from './lib/place.mjs'
 import { addFolder, askLinger, HINT, lookAround, setup, typed } from './lib/setup.mjs'
+import { fromGitHub, GITHUB, keepSource, newer, newestOf } from './lib/source.mjs'
 import { BrokenOff, Terminal } from './lib/terminal.mjs'
 import { Tmux } from './lib/tmux.mjs'
 
@@ -39,7 +40,7 @@ const USE = `anser-launcher ${version}: opens your agents again after a reboot, 
   set remote-control on | off
   set skipped-permissions on | off [claude-code | antigravity]    may they be opened where you have set them to ask for none
   look-again                     after another CLI, tmux or Node.js was installed
-  update                         to the newest release
+  update                         to the newest version that your hubs have; --from-github: to the one on GitHub
   reset-identity                 forget which agents were seen here
   uninstall                      agents that are open stay open
 
@@ -47,7 +48,7 @@ More than one hub is set up here? Then add --hub <address>.`
 
 /** @param {Home} home */
 const whatOf = (home) => ({
-  name: `anser-launcher-${home.name}`, command: [node(), program(), 'run', '--hub', home.hub], log: home.path('launcher.log'),
+  name: `anser-launcher-${home.name}`, command: [node(), program(), 'run', '--hub', home.hub, ...(process.platform === 'win32' ? ['--log'] : [])], log: home.path('launcher.log'),
   // A service has not what a shell exports, this folder neither.
   env: { ANSER_LAUNCHER_HOME: root(), ...home.settings().env }
 })
@@ -76,8 +77,22 @@ const meaning = (word, home) => ({
   EXPIRED: 'Nobody pressed in time. Run this again.'
 })[word] ?? 'It tries again by itself.'
 
+/** Windows starts it with nothing to write to, and would keep a file that its shell writes to from everybody else. @param {string} file */
+function sayTo(file) {
+  const write = (/** @type {string} */ line) => {
+    try {
+      appendFileSync(file, `${line}\n`)
+    } catch {
+      // Its folder is gone.
+    }
+  }
+  console.log = console.error = write
+  process.on('uncaughtExceptionMonitor', (error) => write(String(error?.stack ?? error)))
+}
+
 /** What a service starts. @param {Home} home */
 async function run(home) {
+  if (values.log) sayTo(home.path('launcher.log'))
   // Said and ended in order: what starts it again after a fall would do so for good.
   if (!home.isSetUp()) return console.error(`Not set up: ${called()} setup ${home.hub}`)
   const held = await lock(home.path('running.lock'), async (holder) => (await identify([holder]))[0], /** @type {import('./lib/processes.mjs').Process & {version: string}} */ ({ ...(await self()), version }))
@@ -87,9 +102,7 @@ async function run(home) {
   const end = new AbortController()
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(signal, () => end.abort())
   const settings = home.settings()
-  // Windows starts it without anything to write to.
-  const write = process.platform === 'win32' ? (/** @type {string} */ line) => appendFileSync(log, `${line}\n`) : console.error
-  const note = (/** @type {string} */ line) => write(`${new Date().toISOString()} ${line}`)
+  const note = (/** @type {string} */ line) => console.error(`${new Date().toISOString()} ${line}`)
   const brake = new Brake(home.path('starts.json'))
   // Before anything that can fall over.
   const goes = brake.begin(Date.now())
@@ -332,20 +345,30 @@ async function renew() {
 
 /** @param {Terminal} terminal */
 async function update(terminal) {
-  const fresh = await newest()
+  const { hub } = values
+  const github = Boolean(values['from-github']) || (!hub && fromGitHub())
+  // Only from those that its user has let in.
+  const hubs = Home.all().map((home) => home.hub)
+  const sites = github ? [GITHUB] : hub ? hubs.filter((one) => one === address(hub)) : hubs
+  if (!sites.length) throw new Error(`Not set up: ${called()} setup ${hub ?? '<address of the hub>'}`)
+  const { newest, troubles, done } = await newestOf(sites)
   try {
-    if (fresh.version === version) {
+    if (!newest) throw new Error(`${troubles.join('\n')}\nNothing was changed.`)
+    for (const trouble of troubles) say(trouble)
+    const { site, version: fresh, folder } = newest
+    const from = site === GITHUB ? 'GitHub' : site
+    if (!newer(fresh, version)) {
       await renew()
-      return say(`${version} is the newest.`)
+      return say(fresh === version ? `${version} is the newest.` : `${version} is newer than ${fresh}, the newest from ${from}. Nothing was changed.`)
     }
-    if (!(await terminal.yes(`Update ${version} to ${fresh.version}? Agents that are open stay open.`, true))) return say(`There is ${fresh.version}. To update: ${called()} update --yes`)
+    if (!(await terminal.yes(`Update ${version} to ${fresh}, from ${from}? Agents that are open stay open.`, true))) return say(`There is ${fresh}. To update: ${called()} update --yes`)
     // The new one puts itself into its place, and starts anew what runs.
-    const { code, out, err } = await ask(node(), [join(fresh.folder, 'anser-launcher.mjs'), 'install'], { timeout: 300_000 })
+    const { code, out, err } = await ask(node(), [join(folder, 'anser-launcher.mjs'), 'install', ...(github ? ['--from-github'] : [])], { timeout: 300_000 })
     if (out.trim()) say(out.trim())
     if (code !== 0) throw new Error(err.trim() || 'It could not be put into its place.')
-    say(`Updated to ${fresh.version}.`)
+    say(`Updated to ${fresh}.`)
   } finally {
-    fresh.done()
+    done()
   }
 }
 
@@ -365,6 +388,7 @@ async function uninstall(home, terminal) {
 async function removeProgram(tmux) {
   await inPath(false)
   takeAway()
+  keepSource(false)
   if (!(await nothingOpen(tmux))) return
   try {
     rmSync(root(), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
@@ -454,7 +478,11 @@ const COMMANDS = {
   })],
   // The two below are the installer's.
   install: [0, async () => {
+    const there = installed()
+    // Another hub may have an older one, and this one serves all of them.
+    if (there && newer(there, version)) return say(`${there} is here already, and newer than this ${version}: it stays.`)
     putInPlace()
+    keepSource(Boolean(values['from-github']))
     await inPath(true)
     await renew()
   }],
@@ -463,9 +491,9 @@ const COMMANDS = {
 
 const { positionals, values } = (() => {
   try {
-    return parseArgs({ allowPositionals: true, options: { json: { type: 'boolean' }, yes: { type: 'boolean' }, hub: { type: 'string' }, version: { type: 'boolean' } } })
+    return parseArgs({ allowPositionals: true, options: { json: { type: 'boolean' }, yes: { type: 'boolean' }, hub: { type: 'string' }, version: { type: 'boolean' }, 'from-github': { type: 'boolean' }, log: { type: 'boolean' } } })
   } catch {
-    return { positionals: [], values: /** @type {{json?: boolean, yes?: boolean, hub?: string, version?: boolean}} */ ({}) }
+    return { positionals: [], values: /** @type {{json?: boolean, yes?: boolean, hub?: string, version?: boolean, 'from-github'?: boolean, log?: boolean}} */ ({}) }
   }
 })()
 const [name = '', ...words] = positionals
