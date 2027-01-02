@@ -1786,7 +1786,8 @@ Without a well-formed key no body is read: 401 `LAUNCHER_UNKNOWN`. An unknown fi
   order while it ran); `closed` (ended in order while it ran, whoever ended it: that cannot be told apart); `seen` (was open once, how it
   ended is not known; also what was open, until a launcher that has just started has looked). A terminal in
   which another conversation goes on counts as `closed` for this agent, and nothing is told of that other one.
-- `waits_for`: `null`, `trust`, `permission`, `question`, `resume`, `sign_in`, `other`. Never the CLI's own words.
+- `waits_for`: `null`, `trust`, `permission`, `question`, `resume`, `sign_in`, `other`. Never the CLI's own words. Told again after the launcher
+  itself was started again.
 - `runs`: every run that the hub gave out and has not heard the end of.
 
 **Commands**, `{run, do, ...}`:
@@ -1798,7 +1799,8 @@ Without a well-formed key no body is read: 401 `LAUNCHER_UNKNOWN`. An unknown fi
 | `stop` | | Close what was opened under this run, and nothing else, after a look that it is still that conversation. Another one goes on there: left open, answered with `closed` |
 
 - **Given out again with every `poll` until a `report` names the run,** for an answer may be lost. The launcher writes the run down before
-  it acts: the same run again is answered, not done again. After a crash it looks what is there, and says `unknown` if it cannot tell.
+  it acts: the same run again is answered, not done again. After a crash or a power cut it looks what is there: nothing is `failed` with `FAILED`,
+  and `unknown` only where the terminals do not answer.
 - **The queue is the hub's.** It gives out at most two openings at a time; the next when one listens, waits for its user, has failed, or has
   been open for a minute. So a press may be for any number, what has not been given out can be taken back (「其餘的不要開」), and only the hub's
   clock counts.
@@ -1806,7 +1808,7 @@ Without a well-formed key no body is read: 401 `LAUNCHER_UNKNOWN`. An unknown fi
   begins what it gets at once; where more than a minute has passed since it came (the computer slept), it opens nothing and says `EXPIRED`.
   `stop` has no time: it is given out again every 10 seconds until it is answered with `closed`.
 - **Before it gives out a `resume` the hub looks itself:** an agent that listens, or has called since this launcher came back, needs none.
-  The run ends with `ALREADY_OPEN`.
+  The run ends with `ALREADY_OPEN`. Given out, the wait of before counts as polled by nobody: its next one is no second one (section 4).
 - **The launcher answers no question of a CLI, presses no key and adds no option that skips permissions.** Where the user's own default
   skips them, it opens nothing until that was allowed on the computer: `SKIPS_PERMISSIONS`.
 

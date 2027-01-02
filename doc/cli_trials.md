@@ -7,6 +7,29 @@ Until 2026-12-29 the hub was called Yanshu, and what is told below was tried wit
 
 Do not reword it by taste. Try the new wording as below, in every language, and write here what held and what did not.
 
+## A launcher opens the agents, and a cleared conversation is found (2027-01-02)
+
+Claude Code 2.1.358 in its automatic mode, Haiku and Sonnet, three languages, on a trial hub; the user and the launcher are played. What counts as passed was written down before the runs. Few runs each.
+
+| Case | Held |
+|---|---|
+| The user wants a new agent with a model they name: the agent asks with that model and effort, and opens nothing itself, before or after the press | 2 of 2 (Haiku) |
+| The launcher then says that the folder is gone: only now the agent opens it, one, with that model | 2 of 2 |
+| An agent of the user's was closed and shall go on, said without a hint in the hub's words | 0 of 1 (Haiku): told its user to open it by hand |
+| The same, and who writes to one that is closed reads how it opens again: asks for it as `closed_agents`, opens nothing | 4 of 4 (Haiku 2, Sonnet 2); 3 then wrote to it, the fourth only said that it would |
+
+**After `/clear` the result of the old wait lands in the new conversation.** Which one that is, was first asked of the model: call `whoami` with the key and the session id.
+
+| Way | Haiku | Sonnet |
+|---|---|---|
+| Asked at the end of `for_agent`, then at the beginning of `next`, then only when a launcher said that the known conversation is over | 0 of 6; one called `whoami` without the id, one never answered its user | 3 of 3 |
+| Nobody is asked: the launcher looks for the id of the agent's call (doc/architecture.md, section 17) | Found and answered: 2 of 3 | 1 of 1 |
+
+- The one that was not found took the key in the result for another agent's and called without it. So the hub had no call to look for, and the user got the answer in the terminal only.
+- Before these four, four more answered as they should and were not found by a fault of the set-up: the played launcher could not look. It now finds the id in a log of the trial. So no run has shown a real launcher
+  that reads Claude Code's own files.
+- Not tried: Codex, Antigravity, Windows.
+
 ## A new agent opens in the folder of the one that asks, Claude Code with Remote Control (2027-01-02)
 
 Claude Code 2.1.358 in its automatic mode, Haiku and Sonnet, three languages, on a trial hub; the user is played, and asked in the terminal. What counts as passed was written down before each batch.

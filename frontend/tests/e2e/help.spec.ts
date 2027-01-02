@@ -70,10 +70,11 @@ test('each part of the contents leads to its own, again after the reader has scr
   await expect(links).toHaveText(HEADINGS.slice(2))
   // The addresses people pass on: never renamed.
   expect(await links.evaluateAll((all) => all.map((link) => link.getAttribute('href')))).toEqual(['film', 'start', 'speak', 'todo', 'computers', 'questions', 'groups', 'public', 'trouble', 'ask'].map((id) => `/help#${id}`))
-  await links.nth(5).click()
+  const groups = links.filter({ hasText: '群組、群主' })
+  await groups.click()
   await led(page, 'groups')
   await main(page).locator('.pane-body').evaluate((pane) => pane.scrollTo(0, 0))
-  await links.nth(5).click()
+  await groups.click()
   await led(page, 'groups')
 })
 
