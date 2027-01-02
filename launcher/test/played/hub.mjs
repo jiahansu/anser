@@ -40,6 +40,8 @@ export class PlayedHub {
   instead = null
   /** The folder with the files of a release that it gives; null: it is older than the launcher. @type {string | null} */
   files = null
+  /** What it says of the letters of an installer; empty: nothing, as GitHub. */
+  letters = '; charset=utf-8'
   /** What was asked for beside the web API. @type {string[]} */
   fetched = []
   #held = new Set()
@@ -102,7 +104,7 @@ export class PlayedHub {
     const name = { '/launcher/install.sh': 'anser-launcher-install.sh', '/launcher/install.ps1': 'anser-launcher-install.ps1', '/launcher/anser-launcher.tar.gz': 'anser-launcher.tar.gz', '/launcher/anser-launcher.sha256': 'anser-launcher.sha256' }[url]
     if (!this.files) return response.writeHead(200, { 'Content-Type': 'text/html' }).end('<!doctype html>\n<title>Anser</title>\n')
     if (!name || !existsSync(join(this.files, name))) return response.writeHead(404, { 'Content-Type': 'text/html' }).end('<h1>404</h1>')
-    response.writeHead(200, { 'Content-Type': name.includes('install') ? 'text/plain; charset=utf-8' : 'application/octet-stream', 'Cache-Control': 'no-store' }).end(readFileSync(join(this.files, name)))
+    response.writeHead(200, { 'Content-Type': name.includes('install') && this.letters ? `text/plain${this.letters}` : 'application/octet-stream', 'Cache-Control': 'no-store' }).end(readFileSync(join(this.files, name)))
   }
 
   /** What it says to this key alone, whatever it is asked. @type {Record<string, {status: number, error: {code: string}}>} */

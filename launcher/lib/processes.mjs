@@ -7,6 +7,7 @@
 import { execFile } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { uptime } from 'node:os'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { mustTell, STEPS, tell, unpacked } from './windows.mjs'
 
 /** @typedef {{start: number | null, ticks?: string, ended: boolean}} Seen `start` null: the system answers, and keeps that to itself */
@@ -14,6 +15,8 @@ import { mustTell, STEPS, tell, unpacked } from './windows.mjs'
 const TOLERANCE_MS = 2000
 /** The clock may have been set since. */
 const CLOCK_MS = 60_000
+/** From one refusal to the next question. */
+const AGAIN_MS = 1000
 
 /** @param {string} program @param {string[]} args @param {{timeout?: number, env?: NodeJS.ProcessEnv, cwd?: string}} [options]
  * @returns {Promise<{code: number | null, out: string, err: string}>} never rejects: null is "did not run or not in time" */
@@ -92,6 +95,17 @@ export async function read(pids) {
  * @returns {Promise<('alive' | 'gone' | 'unknown')[]>} "unknown" is never to be read as "gone"
  */
 export async function identify(list) {
+  const first = await look(list)
+  const refused = list.filter((_, index) => first[index] === 'refused')
+  if (!refused.length) return /** @type {any[]} */ (first)
+  // Refused for a moment, one of ours may be running all the same: twice, and it is another account's.
+  await sleep(AGAIN_MS)
+  const second = await look(refused)
+  return first.map((state) => (state === 'refused' ? second.shift() : state)).map((state) => (state === 'refused' || !state ? 'gone' : state))
+}
+
+/** @param {Process[]} list @returns {Promise<('alive' | 'gone' | 'unknown' | 'refused')[]>} `refused`: its time was told once, and is not now */
+async function look(list) {
   const seen = await read(list.map((one) => one.pid))
   const boot = Date.now() - uptime() * 1000 - CLOCK_MS
   return list.map(({ pid, start, ticks, by }) => {
@@ -101,9 +115,9 @@ export async function identify(list) {
     const now = seen.get(pid)
     if (now?.ended) return 'gone'
     if (!now || now.start === null) {
-      // Once it was told, and now it is refused: another account's. Else, whatever has that number: what ran before the computer came up does not
-      // run. Windows counts on from before a shutdown with its "fast startup".
-      return (now && start !== null) || (start ?? by ?? Infinity) < boot ? 'gone' : 'unknown'
+      // Whatever has that number: what ran before the computer came up does not run. Windows counts on from before a shutdown with its "fast startup".
+      if ((start ?? by ?? Infinity) < boot) return 'gone'
+      return now && start !== null ? 'refused' : 'unknown'
     }
     if (ticks !== undefined && now.ticks !== undefined) return ticks === now.ticks ? 'alive' : 'gone'
     if (start === null) return by === undefined ? 'unknown' : now.start <= by + TOLERANCE_MS ? 'alive' : 'gone'

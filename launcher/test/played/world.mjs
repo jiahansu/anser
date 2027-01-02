@@ -38,7 +38,7 @@ const ours = () => Object.fromEntries(Object.entries(process.env).filter(([name]
 
 /** Nothing of whoever runs the tests is looked at. @param {World} world @returns {NodeJS.ProcessEnv} */
 export const commandEnv = (world) => ({
-  ...ours(), HOME: world.folder, USERPROFILE: world.folder, ANSER_LAUNCHER_HOME: join(world.folder, 'l'), CLAUDE_CONFIG_DIR: world.claudeHome, XDG_CONFIG_HOME: '', XDG_DATA_HOME: '',
+  ...ours(), HOME: world.folder, USERPROFILE: world.folder, ANSER_LAUNCHER_HOME: join(world.folder, 'l'), ANSER_LAUNCHER_LANGUAGE: 'en', CLAUDE_CONFIG_DIR: world.claudeHome, XDG_CONFIG_HOME: '', XDG_DATA_HOME: '',
   PATH: [world.bin(), dirname(process.execPath), ...(tmux ? [dirname(tmux)] : []), process.env.PATH].join(delimiter)
 })
 
@@ -82,6 +82,8 @@ export class World {
   /** @type {{launcher: Launcher, log: string[]}[]} */
   #launchers = []
   #ends = []
+  /** When each began that was ended here, by its number. @type {Map<number, number>} */
+  #ended = new Map()
   #children = new Set()
   /** @type {{hub: PlayedHub, home: Home}[]} */
   #others = []
@@ -158,7 +160,9 @@ export class World {
 
   /** Windows gives the number of what has ended to the next one at once, which would pass for it here: a real one has run for longer than a moment. @param {number} pid */
   #longAgo(pid) {
-    if (windows && existsSync(this.file(pid))) this.change(pid, { startedAt: Date.now() - 3600_000 })
+    if (!existsSync(this.file(pid))) return
+    if (windows) this.change(pid, { startedAt: Date.now() - 3600_000 })
+    this.#ended.set(pid, JSON.parse(readFileSync(this.file(pid), 'utf8')).startedAt)
   }
 
   file(pid) {
@@ -176,8 +180,9 @@ export class World {
 
   /** The living process of this conversation, if there is one. @param {string} session @returns {number | undefined} */
   pidOf(session) {
-    return this.sessions().find(({ pid, sessionId }) => {
-      if (sessionId !== session) return false
+    return this.sessions().find(({ pid, sessionId, startedAt }) => {
+      // What was ended here leaves its file, and its number may be another program's by now.
+      if (sessionId !== session || this.#ended.get(pid) === startedAt) return false
       try {
         return process.kill(pid, 0)
       } catch {

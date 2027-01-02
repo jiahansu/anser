@@ -44,10 +44,10 @@ function ran(file, args, { input = '', env = {} } = {}) {
   })
 }
 
-/** The very line that the page of a hub shows. */
-const installer = () => windows
-  ? ran(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `& ([scriptblock]::Create((irm ${hub.address}/launcher/install.ps1))) ${hub.address}`])
-  : ran('sh', ['-c', `curl -fsSL ${hub.address}/launcher/install.sh | sh -s -- ${hub.address}`])
+/** The very line that the page of a hub shows. @param {string} [address] @param {string} [language] named, and what it says is then read as UTF-8 */
+const installer = (address = hub.address, language = '') => windows
+  ? ran(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `${language && '[Console]::OutputEncoding = [Text.Encoding]::UTF8; '}& ([scriptblock]::Create((irm ${hub.address}/launcher/install.ps1))) ${address}${language && ` -Language ${language}`}`])
+  : ran('sh', ['-c', `curl -fsSL ${hub.address}/launcher/install.sh | sh -s -- ${address}${language && ` --language ${language}`}`])
 const running = async () => JSON.parse((await ran(program, ['status', '--json'])).out).running
 
 async function comes(/** @type {() => Promise<unknown>} */ what, /** @type {string} */ hope) {
@@ -98,6 +98,23 @@ test('another file than the one that the sums name is not installed', async () =
   hub.files = FILES
   assert.notEqual(code, 0)
   assert.match(out.replace(/\s+/g, ' '), /is not the file that/)
+})
+
+test('in Chinese when that is named, whatever letters the download is taken for', async () => {
+  // As GitHub gives it: no word about its letters.
+  hub.letters = ''
+  const wrong = await installer('http://hub.example.com', 'zh-TW')
+  assert.notEqual(wrong.code, 0)
+  assert.match(wrong.out.replace(/\s+/g, ''), /雁書的網址要用https:\/\/開頭，後面不要加別的：/)
+  const right = await installer(hub.address, 'zh-CN')
+  hub.letters = '; charset=utf-8'
+  assert.equal(right.code, 0, right.out)
+  assert.match(right.out, /请用户自己在终端运行这一行：/)
+  assert.ok(/anser-launcher(\.cmd)?"? setup http/.test(right.last) && right.last.endsWith(hub.address), right.last)
+  // It stays so, until somebody says otherwise.
+  assert.match((await ran(program, ['dance'])).out, /卸载小工具/)
+  assert.equal((await ran(program, ['set', 'language', 'en'])).code, 0)
+  assert.match((await ran(program, ['dance'])).out, /agents that are open stay open/)
 })
 
 /** What stands in the registry for the sign-in, or nothing. */

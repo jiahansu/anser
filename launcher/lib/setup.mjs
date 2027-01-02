@@ -1,5 +1,5 @@
 /** `setup`: lets this computer in on a hub, and asks what may be done here. Once more: what was answered before stays, but for what is asked. */
-import { readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { dirname, resolve } from 'node:path'
 import { CLIS, clisOf } from './clis.mjs'
@@ -8,13 +8,16 @@ import { real } from './folders.mjs'
 import { FRESH } from './home.mjs'
 import { Hub } from './hub.mjs'
 import { tagOf } from './key.mjs'
+import { t } from './language.mjs'
 import { begun, pair } from './pair.mjs'
 import { own, placeOf } from './place.mjs'
 import { lingers, linger } from './service.mjs'
+import { NO, YES } from './terminal.mjs'
 
 /** @typedef {import('./home.mjs').Settings} Settings */
 
 const say = (/** @type {string} */ text) => console.log(text)
+const windows = process.platform === 'win32'
 
 /** What a service does not know of itself, and without which it would not reach the hub where a company reads all traffic or has a proxy. */
 const NET = ['NODE_EXTRA_CA_CERTS', 'NODE_USE_SYSTEM_CA', 'NODE_USE_ENV_PROXY', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy']
@@ -34,7 +37,8 @@ export function lookAround(settings) {
   if (settings.clis['claude-code']) settings.clis['claude-code'].home = process.env.CLAUDE_CONFIG_DIR || undefined
 }
 
-export const HINT = process.platform === 'win32' ? 'Windows 10 of 2019 or newer is needed' : process.platform === 'darwin' ? 'brew install tmux' : 'your package manager has it, for example: sudo apt install tmux'
+/** What agents lack to have a terminal. */
+export const hint = () => (windows ? t('hint.windows') : process.platform === 'darwin' ? 'brew install tmux' : t('hint.linux'))
 
 /** As its user typed it. @param {string} path */
 export const typed = (path) => real(resolve(path.replace(/^~(?=[/\\]|$)/, homedir())))
@@ -42,8 +46,16 @@ export const typed = (path) => real(resolve(path.replace(/^~(?=[/\\]|$)/, homedi
 /** @param {Settings} settings @param {string} path */
 export function addFolder(settings, path) {
   const folder = typed(path)
-  // Read, not only looked at: macOS asks for such a folder now, while somebody sits here.
-  readdirSync(folder)
+  try {
+    // Read, not only looked at: macOS asks for such a folder now, while somebody sits here.
+    readdirSync(folder)
+  } catch (error) {
+    const { code = '' } = /** @type {NodeJS.ErrnoException} */ (error)
+    if (code === 'ENOENT') throw new Error(t('folder.missing', { folder }))
+    if (code === 'ENOTDIR') throw new Error(t('folder.file', { folder }))
+    if (code === 'EACCES' || code === 'EPERM') throw new Error(t('folder.refused', { folder }))
+    throw error
+  }
   if (!settings.folders.some((one) => one.path === folder)) settings.folders.push({ path: folder })
   return folder
 }
@@ -63,9 +75,9 @@ async function guessed(home, clis) {
  * @param {import('./terminal.mjs').Terminal} terminal */
 export async function askLinger(terminal) {
   if ((await lingers()) !== false) return
-  if (await terminal.yes('Also while nobody is signed in, as on a server? Without this, agents opened from the hub end when you sign out. (loginctl enable-linger)', true)) {
-    await linger().catch((error) => say(`${error.message}\nAgents opened from the hub end when you sign out. An administrator can change that: sudo loginctl enable-linger ${userInfo().username}`))
-  } else say('It starts when you sign in, and agents opened from the hub end when you sign out. To change that: loginctl enable-linger')
+  if (await terminal.yes(t('setup.linger'), true)) {
+    await linger().catch((error) => say(`${error.message}\n${t('setup.linger_failed', { command: `sudo loginctl enable-linger ${userInfo().username}` })}`))
+  } else say(t('setup.linger_no'))
 }
 
 /**
@@ -78,68 +90,79 @@ export async function setup(home, terminal, { version, service, account }) {
   const settings = home.settings()
   lookAround(settings)
   const place = placeOf(home, settings)
-  if (!place.isThere()) say(`${own ? 'This Windows is too old' : 'tmux is missing'}: no agent can be opened. ${HINT}`)
-  else if (!own && (await place.version())?.old) say(`This tmux is ${(await place.version())?.version}, and 3.0 or newer is needed: no agent can be opened.`)
-  if (process.env.WSL_DISTRO_NAME) say('This is WSL: agents opened from the hub end when its last window is closed, and it does not start with the computer.')
-  const found = Object.entries(settings.clis).map(([cli, { program }]) => `  ${cli.padEnd(12)} ${program}${clisOf(settings).clis.some((one) => one.cli === cli && one.resumes && one.command) ? '' : '  (cannot be opened yet)'}`)
-  say(found.length ? `Found:\n${found.join('\n')}` : 'None of the CLIs was found: claude, codex, agy. Install one, then run this again.')
+  if (!place.isThere()) say(t(own ? 'setup.no_windows' : 'setup.no_tmux', { hint: hint() }))
+  else if (!own && (await place.version())?.old) say(t('setup.old_tmux', { version: (await place.version())?.version }))
+  if (process.env.WSL_DISTRO_NAME) say(t('setup.wsl'))
+  const found = Object.entries(settings.clis).map(([cli, { program }]) => `  ${cli.padEnd(12)} ${program}${clisOf(settings).clis.some((one) => one.cli === cli && one.resumes && one.command) ? '' : `  ${t('setup.not_yet')}`}`)
+  say(found.length ? `${t('setup.found')}\n${found.join('\n')}` : t('setup.no_clis'))
 
   if (account === null) {
     account = await begun(home)
     if (account === null) {
-      const code = await terminal.line(`Connect code, from ${home.hub}: `)
-      account = await pair(home, { code, version, until: terminal.broken, show: (approval) => say(`\nApproval code: ${approval}\nOn ${home.hub} press the same one. Waiting ...`) })
+      const code = await terminal.line(t('setup.code', { hub: home.hub }))
+      account = await pair(home, { code, version, until: terminal.broken, show: (approval) => say(`\n${t('setup.approval', { code: approval, hub: home.hub })}`) })
       say('')
     }
-    if (terminal.asks() && !(await terminal.yes(`${account} on ${home.hub} can then open agents on this computer, as you. Is that right?`, false))) return null
-  } else say(`Let in on ${home.hub} already, for ${account}. Enter keeps what is set.`)
+    if (terminal.asks() && !(await terminal.yes(t('setup.right', { account, hub: home.hub }), false))) return null
+  } else say(t('setup.known', { account, hub: home.hub }))
   settings.account = account ?? ''
 
   const { clis } = clisOf(settings)
   if (terminal.asks()) {
-    const may = await terminal.pick('May the hub open new agents here too, when you press for it?', ['Yes', 'No: only open again what was open here'], settings.new === 'no' ? 1 : 0)
+    const may = await terminal.pick(t('setup.new'), [t('setup.new_yes'), t('setup.new_no')], settings.new === 'no' ? 1 : 0, [YES, NO])
     if (may === 1) settings.new = 'no'
-    else await askFolders(terminal, settings, first ? await guessed(home, clis).catch(() => []) : settings.new === 'same-folder' ? [] : settings.folders.map((one) => one.path))
+    else await askFolders(terminal, settings, first, first ? await guessed(home, clis).catch(() => []) : settings.new === 'same-folder' ? [] : settings.folders.map((one) => one.path))
     for (const cli of clis.filter((one) => one.skipsPermissions())) {
       const is = settings.clis[cli.cli].skipped_permissions === 'allowed'
-      const yes = await terminal.yes(`${CLIS[cli.cli].name} is set to run everything without asking for permission. May agents be opened like that from the hub?`, is)
+      const yes = await terminal.yes(t('setup.skipped', { cli: CLIS[cli.cli].name }), is)
       settings.clis[cli.cli].skipped_permissions = yes ? 'allowed' : undefined
     }
   }
 
   const was = (await service?.isThere()) ?? false
-  const autostart = service !== null && (await terminal.yes('Start the launcher whenever you sign in to this computer?', first || was, terminal.usual ? first || was : was))
+  const autostart = service !== null && (await terminal.yes(t('setup.autostart'), first || was, terminal.usual ? first || was : was))
   if (autostart) await askLinger(terminal)
   terminal.broken.throwIfAborted()
   return { autostart, settings }
 }
 
-/** @param {import('./terminal.mjs').Terminal} terminal @param {Settings} settings @param {string[]} usual what Enter means: what is set, or a guess where nothing is yet */
-async function askFolders(terminal, settings, usual) {
-  say(`Which folders hold your projects? A new agent may then be opened in each of them and in every folder right inside. The hub is told the names of all these folders, for you to choose from. Beside an agent of yours that is open here, or was when the computer went off, it may be opened in any case.${usual.length ? `\n${usual.map((one) => `  ${one}`).join('\n')}` : ''}`)
-  const first = usual.length ? 'Enter: these. Or others in their place, or - for none: ' : 'Folder (Enter: none, only beside an agent of mine): '
+/** A folder that is dragged into a terminal comes with quotes, or with a backslash before each space. @param {string} text */
+const undragged = (text) => /^(['"])(.+)\1$/.exec(text)?.[2] ?? (windows || existsSync(typed(text)) ? text : text.replace(/\\(.)/g, '$1'))
+
+/** @param {import('./terminal.mjs').Terminal} terminal @param {Settings} settings @param {boolean} guessed by us, not set by its user
+ * @param {string[]} usual what Enter means: what is set, or a guess where nothing is yet */
+async function askFolders(terminal, settings, guessed, usual) {
+  const example = windows ? 'C:\\works' : '~/works'
   const before = settings.folders
   settings.folders = []
-  const add = (/** @type {string} */ one) => {
-    if (typed(one) === real(homedir())) say('  That is your whole home folder: each folder in it.')
+  /** @param {string} path */
+  const add = (path) => {
+    if (typed(path) === real(homedir())) say(`  ${t('setup.folder_home')}`)
     try {
-      say(`  ${addFolder(settings, one)}`)
+      say(`  ${t('setup.folder_added', { folder: addFolder(settings, path) })}`)
     } catch (error) {
       say(`  ${/** @type {Error} */ (error).message}`)
     }
   }
-  for (;;) {
-    const path = await terminal.line(settings.folders.length ? 'One more (Enter: no more): ' : first)
-    if (path && path !== '-') {
-      add(path)
-      continue
-    }
-    if (!path && !settings.folders.length) {
-      // As it is set, also a folder that is not there at the moment, or one that is allowed without being used now.
-      if (before.length) settings.folders = before
-      else usual.forEach(add)
-      return void (settings.new = usual.length && settings.folders.length ? 'folders' : 'same-folder')
-    }
-    return void (settings.new = settings.folders.length ? 'folders' : 'same-folder')
+  say(t('setup.folders'))
+  let which = 1
+  if (usual.length) {
+    say(`${t(guessed ? 'setup.folders_guessed' : 'setup.folders_set')}\n${usual.map((one) => `  ${one}`).join('\n')}`)
+    which = await terminal.pick('', [t('setup.folders_these'), t('setup.folders_others'), t('setup.folders_none')], 0, [[...YES, 'these'], ['other', 'others'], [...NO, 'none', '-']])
   }
+  if (which === 0 && guessed) usual.forEach(add)
+  // As it is set, also a folder that is not there at the moment.
+  else if (which === 0) settings.folders = before
+  else if (which === 1) {
+    for (;;) {
+      const path = undragged(await terminal.line(settings.folders.length ? t('setup.folder_more') : t('setup.folder', { example })))
+      if (!path || path === '-') break
+      // "these", "yes": no path, and whoever typed it is not helped by where it would lie.
+      if (!/[\\/~]|^\.+$/.test(path) && !existsSync(path)) say(`  ${t('folder.odd', { text: path, example })}`)
+      else add(path)
+    }
+    // Allowed, without being used now.
+    if (!settings.folders.length && !usual.length && before.length) return void Object.assign(settings, { folders: before, new: 'same-folder' })
+  }
+  settings.new = settings.folders.length ? 'folders' : 'same-folder'
 }

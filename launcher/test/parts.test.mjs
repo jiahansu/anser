@@ -129,12 +129,16 @@ test('what Windows says against a question is kept, and the next one is answered
   assert.deepEqual(JSON.parse(stdout), ['Nicht gefunden', null, ['1 2']])
 })
 
-test('on Windows a number whose time is refused is another account\'s, if it was told once; without any answer nothing is known', { skip: process.platform === 'win32' && 'played by a shell' }, async (t) => {
+test('on Windows a number whose time is refused twice is another account\'s, if it was told once; without any answer nothing is known', { skip: process.platform === 'win32' && 'played by a shell' }, async (t) => {
   const system = folder(t)
   const program = join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
   mkdirSync(join(program, '..'), { recursive: true })
   const now = Date.now()
-  for (const [says, answers] of /** @type {const} */ ([[`echo "${process.pid} -"`, ['gone', 'unknown', 'unknown']], [`echo "${process.pid} ${now}"`, ['alive', 'unknown', 'alive']], ['true', ['unknown', 'unknown', 'unknown']]])) {
+  const refused = `echo "${process.pid} -"`
+  // Once is not enough: one that runs here may be refused for a moment.
+  const then = (/** @type {string} */ later) => `if [ -e "$SystemRoot/asked" ]; then ${later}; else ${refused}; : > "$SystemRoot/asked"; fi`
+  for (const [says, answers] of /** @type {const} */ ([[then(`echo "${process.pid} ${now}"`), ['alive', 'unknown', 'unknown']], [then('true'), ['unknown', 'unknown', 'unknown']], [refused, ['gone', 'unknown', 'unknown']], [`echo "${process.pid} ${now}"`, ['alive', 'unknown', 'alive']], ['true', ['unknown', 'unknown', 'unknown']]])) {
+    rmSync(join(system, 'asked'), { force: true })
     writeFileSync(program, `#!/bin/sh\nwhile read line; do ${says}; echo .; done\n`, { mode: 0o755 })
     const script = `Object.defineProperty(process, 'platform', { value: 'win32' }); const { identify } = await import(${JSON.stringify(new URL('../lib/processes.mjs', import.meta.url).href)})
       const pid = ${process.pid}; console.log(JSON.stringify(await identify([{ pid, start: ${now} }, { pid, start: null }, { pid, start: null, by: ${now} }])))`

@@ -1,4 +1,5 @@
 /** The hub, as the launcher reaches it: outgoing calls only, each with the launcher's key. What an answer means: contract, section 17. */
+import { t } from './language.mjs'
 
 export const PROTOCOL = 1
 const HELD_MS = 45_000
@@ -20,8 +21,8 @@ export class Refused extends Error {
 export function address(text) {
   const url = new URL(text.trim())
   const here = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && here)) throw new Error('The address of a hub begins with https://')
-  if (url.username || url.password || url.search || url.hash) throw new Error('Only the address of the hub, nothing behind it')
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && here)) throw new Error(t('hub.https'))
+  if (url.username || url.password || url.search || url.hash) throw new Error(t('hub.only'))
   return url.origin + url.pathname.replace(/\/+$/, '')
 }
 

@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readJson, writeJson } from './files.mjs'
 import { root } from './home.mjs'
+import { t } from './language.mjs'
 import { ask } from './processes.mjs'
 import { inSystem } from './windows.mjs'
 
@@ -33,16 +34,16 @@ async function fetched(site, name) {
     })
     if (response.ok) return Buffer.from(await response.arrayBuffer())
   } catch {
-    throw new Error(`${site} cannot be reached from here.`)
+    throw new Error(t('source.away', { site }))
   }
-  if (response.status >= 500 || response.status === 429) throw new Error(`${site} does not give the launcher just now (HTTP ${response.status}).`)
+  if (response.status >= 500 || response.status === 429) throw new Error(t('source.not_now', { site, status: response.status }))
   return null
 }
 
 /** The sum of its archive. An older hub answers with its page, whatever it is asked for. @param {string} site */
 async function sumOf(site) {
   const line = /^([0-9a-f]{64}) [ *]anser-launcher\.tar\.gz$/m.exec((await fetched(site, SUMS))?.toString() ?? '')
-  if (!line) throw new Error(`${site} has no launcher to give yet: it is of an older version.`)
+  if (!line) throw new Error(t('source.old', { site }))
   return line[1]
 }
 
@@ -51,7 +52,7 @@ async function sumOf(site) {
 /** @param {string} site @param {string} sum @param {string} work @returns {Promise<Release>} */
 async function unpacked(site, sum, work) {
   const archive = await fetched(site, ARCHIVE)
-  if (!archive || createHash('sha256').update(archive).digest('hex') !== sum) throw new Error(`${site}: ${ARCHIVE} is not the file that ${SUMS} names.`)
+  if (!archive || createHash('sha256').update(archive).digest('hex') !== sum) throw new Error(t('source.sum', { site, archive: ARCHIVE, sums: SUMS }))
   const to = mkdtempSync(join(work, 'of-'))
   writeFileSync(join(to, ARCHIVE), archive)
   // By its bare name: on Windows tar knows only the letters of the system's code page.

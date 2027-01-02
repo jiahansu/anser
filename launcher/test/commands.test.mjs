@@ -31,7 +31,7 @@ test('let in with the connect code: shown what to press, told whose agents may c
   assert.match(wrong.out(), /Not let in: INVALID_CONNECT_CODE/)
   const { out, done } = command(world, ['setup', `${world.hub.address}/`], 'cc_right\n')
   assert.equal(await done, 0, out())
-  assert.match(out(), /Approval code: ABC-DEF[^]*It runs\.[^]*someone@example\.com on http:\/\/127\.0\.0\.1:\d+ can open agents on this computer[^]*a-one +open /)
+  assert.match(out(), /Approval code: ABC-DEF[^]*It runs\.[^]*someone@example\.com on http:\/\/127\.0\.0\.1:\d+ can open agents on this computer[^]*a-one +open [^]*The installation is complete: /)
   assert.match(out(), /does not start by itself/, 'nobody was asked')
   assert.equal(world.hub.key, world.home.key())
   assert.ok(!out().includes(world.home.key()) && !out().includes('cc_right'))
@@ -231,7 +231,7 @@ for (const [key, where] of [['C-c', 'the last question'], ['C-d', 'the last ques
     if (where !== 'the wait for the press') await at.sees(/Is that right\?/)
     if (where === 'the last question') {
       at.type('y')
-      await at.sees(/Number \[1\]:/)
+      await at.sees(/Enter key for 1:/)
     }
     at.press(key)
     await at.sees(/exit 130/)
@@ -248,7 +248,7 @@ test('set up once more: no code, what was set stays, and breaking off changes no
   const was = [readFileSync(world.home.path('config.json'), 'utf8'), world.home.key()]
   for (const key of ['C-c', 'C-d']) {
     const off = typed(world, ['setup', world.hub.address])
-    await off.sees(/Number \[2\]:/)
+    await off.sees(/Enter key for 2:/)
     off.press(key)
     await off.sees(/exit 130/)
     assert.match(off.screen(), /Nothing was changed/)
@@ -261,7 +261,7 @@ test('set up once more: no code, what was set stays, and breaking off changes no
   }
   const same = kept()
   const at = typed(world, ['setup', world.hub.address])
-  await at.sees(/Number \[2\]:/)
+  await at.sees(/Enter key for 2:/)
   at.type('')
   // Not asked where nothing could start it, as in a container.
   await at.sees(/Start the launcher whenever|exit 0/)
@@ -330,16 +330,18 @@ test('the window is closed after the press on the page: the next setup asks whos
   const status = command(world, ['status'])
   assert.equal(await status.done, 1)
   assert.match(status.out(), /Not set up/)
+  // The end of its input may come before the end of its terminal: that is a setup broken off, as with Ctrl-D.
+  if (!existsSync(world.home.path('key.new'))) return assert.ok(world.hub.left && !existsSync(world.home.folder))
   const key = readFileSync(world.home.path('key.new'), 'utf8').trim()
   const next = typed(world, ['setup', world.hub.address])
   await next.sees(/stranger@example\.com on .* Is that right\?/)
-  assert.doesNotMatch(next.screen(), /Connect code|Enter keeps/)
+  assert.doesNotMatch(next.screen(), /Connect code|it stays as it is set/)
   next.type('y')
-  await next.sees(/Number \[1\]:/)
+  await next.sees(/Enter key for 1:/)
   next.type('')
-  await next.sees(/Folder \(Enter: none/)
+  await next.sees(/Path of a folder, such as/)
   next.type('')
-  await next.sees(/whenever you sign in to this computer\? \[Y\/n\]|exit 0/)
+  await next.sees(/whenever you sign in to this computer\? \[y\/n, the Enter key means y\]|exit 0/)
   if (!/exit 0/.test(next.screen())) next.type('n')
   await next.sees(/exit 0/)
   assert.equal(world.home.key(), key)
@@ -401,9 +403,9 @@ test('Enter at each question of a later setup changes nothing, whatever is open'
   for (const [what, folders] of /** @type {const} */ ([['same-folder', []], ['same-folder', [{ path: away }]], ['folders', [{ path: world.project('works') }, { path: away }]]])) {
     world.set({ new: what, folders, clis })
     const at = typed(world, ['setup', world.hub.address])
-    await at.sees(/Number \[1\]:/)
+    await at.sees(/Enter key for 1:/)
     at.type('')
-    await at.sees(/for none:|Folder \(Enter: none/)
+    await at.sees(/Path of a folder, such as|1\) These folders[^]*Enter key for 1:/)
     at.type('')
     await at.sees(/whenever you sign in to this computer\?|exit 0/)
     if (!/exit 0/.test(at.screen())) at.type('')
@@ -411,6 +413,143 @@ test('Enter at each question of a later setup changes nothing, whatever is open'
     const now = world.home.settings()
     assert.deepEqual([now.new, now.folders], [what, folders])
   }
+})
+
+/** Somebody's first setup, up to the first question after that for the account. @param {World} world @param {Record<string, string>} [more] */
+async function firstSetup(world, more = {}) {
+  rmSync(world.home.folder, { recursive: true, force: true })
+  world.atEnd(() => command(world, ['stop', '--hub', world.hub.address]).done)
+  world.hub.pairing = { status: 'active', account: 'someone@example.com' }
+  const { session } = await world.openByHand('works/shop')
+  world.hub.know({ agent_id: 'a-one', session })
+  const at = typed(world, ['setup', world.hub.address], more)
+  await at.sees(/(Connect code, from|請輸入連接碼).*[:：]/)
+  at.type('cc_right')
+  await at.sees(/Is that right\?|這是你的帳號嗎？/)
+  return at
+}
+/** @param {Awaited<ReturnType<typeof firstSetup>>} at @param {string} [answer] */
+async function toTheEnd(at, answer = '') {
+  await at.sees(/whenever you sign in to this computer\?|要自動啟動小程式嗎|exit 0/)
+  // Not asked where nothing could start it, as in a container.
+  if (!/exit 0/.test(at.screen())) at.type(answer)
+  await at.sees(/exit 0/)
+}
+
+test('answers in words are understood, others are told what to type, and a Backspace leaves the question', atTerminal, async (t) => {
+  const world = await World.make(t)
+  const at = await firstSetup(world)
+  at.keys('maybex')
+  await at.sees(/maybex/)
+  at.press('BSpace')
+  await at.sees(/Is that right\? \[y\/n, the Enter key means n\] maybe$/m)
+  at.type('')
+  await at.sees(/Please type y for yes or n for no, or only press the Enter key for no\./)
+  at.type('YES')
+  await at.sees(/Enter key for 1:/)
+  at.type('7')
+  await at.sees(/“7” is none of these\. Type a number from 1 to 2, or only press the Enter key for 1\./)
+  at.type('Yes')
+  await at.sees(/Your agents work in these:\n.*works\n +1\) These folders[^]*Enter key for 1:/)
+  at.type('these')
+  await at.sees(/Allowed: .*works/)
+  await toTheEnd(at, 'n')
+  assert.deepEqual([world.home.settings().new, world.home.settings().folders], ['folders', [{ path: join(world.folder, 'works') }]])
+})
+
+test('folders that are none: said in plain words, asked again, and at the end it is complete, with what is left to do', atTerminal, async (t) => {
+  const world = await World.make(t)
+  const at = await firstSetup(world)
+  at.type('y')
+  await at.sees(/Enter key for 1:/)
+  at.type('1')
+  await at.sees(/1\) These folders[^]*Enter key for 1:/)
+  at.type('others')
+  await at.sees(/Path of a folder, such as/)
+  at.type('these')
+  await at.sees(/“these” is not the path of a folder\. A path looks like this: .*works/)
+  at.type(join(world.folder, 'none'))
+  await at.sees(/This folder is not there: .*none/)
+  at.type(world.program)
+  await at.sees(/This is a file, not a folder: /)
+  at.type('')
+  await toTheEnd(at, 'n')
+  const screen = at.screen()
+  assert.doesNotMatch(screen, /ENOENT|ENOTDIR|scandir/)
+  assert.match(screen, /The installation is complete: this computer is connected to [^]*Not switched on\. When you want it, run the line below it:\n +- New agents in a folder of your own\.[^\n]*\n +\S.* allow <folder>/)
+  assert.deepEqual([world.home.settings().new, world.home.settings().folders], ['same-folder', []])
+})
+
+test('the whole setup in Chinese, with no English sentence in it', atTerminal, async (t) => {
+  const world = await World.make(t)
+  const at = await firstSetup(world, { ANSER_LAUNCHER_LANGUAGE: 'zh-TW' })
+  at.type('ｙ')
+  await at.sees(/可以在這台電腦上開新的 agent 嗎？\n +1\) 可以\n +2\) 不可以[^]*直接按 Enter 鍵選 1：/)
+  at.type('不')
+  await at.sees(/沒有「不」這個選項|要自動啟動小程式嗎|exit 0/)
+  await toTheEnd(at, '否')
+  const screen = at.screen()
+  assert.match(screen, /安裝完成，這台電腦已經連上 [^]*- 開新的 agent\n +\S.* set new same-folder/)
+  assert.match(screen, /a-one +開著 /)
+  assert.deepEqual(screen.split('\n').filter((line) => /[a-z]{2,} [a-z]{2,} [a-z]{2,}/i.test(line) && !/anser-launcher|^exit/.test(line)), [])
+  assert.equal(world.home.settings().new, 'no')
+})
+
+test('the language: of the system, for this once, or from now on', async (t) => {
+  const world = await World.make(t)
+  const ran = async (/** @type {string[]} */ args, more = {}) => {
+    const one = command(world, args, undefined, { ANSER_LAUNCHER_LANGUAGE: '', LC_ALL: 'zh_CN.UTF-8', TERM: 'xterm', ...more })
+    return [await one.done, one.out()]
+  }
+  // Windows itself is asked there, and where it writes to no terminal it is English.
+  if (!windows) {
+    assert.match((await ran(['status']))[1], /小工具没有在运行/)
+    assert.match((await ran(['status'], { LC_ALL: 'zh_HK.UTF-8' }))[1], /小程式沒有在執行/)
+    assert.match((await ran(['status'], { LC_ALL: 'zh_TW.Big5' }))[1], /Does not run/)
+  }
+  const file = join(world.folder, 'l', 'language.json')
+  const [code, out] = await ran(['set', 'language', 'zh-TW'])
+  assert.deepEqual([code, out.trim()], [0, '從現在起使用繁體中文。'])
+  assert.match((await ran(['status']))[1], /小程式沒有在執行/)
+  assert.match((await ran(['status', '--language', 'en']))[1], /Does not run/)
+  assert.match((await ran(['status']))[1], /小程式沒有在執行/, 'the other one was for once')
+  assert.equal(JSON.parse((await ran(['status', '--json']))[1]).new, 'same-folder')
+  assert.match((await ran(['dance']))[1], /移除小程式/)
+  assert.equal((await ran(['set', 'language', 'klingon']))[0], 2)
+  assert.equal((await ran(['status', '--language', 'klingon']))[0], 2)
+  assert.ok(existsSync(file))
+  await ran(['set', 'language', 'auto'])
+  assert.ok(!existsSync(file))
+  // Named at the installation it stays, and goes with the program.
+  assert.equal((await ran(['install', '--language', 'zh-CN']))[0], 0)
+  assert.match((await ran(['status']))[1], /小工具没有在运行/)
+  assert.match((await ran(['uninstall', '--yes']))[1], /已卸载/)
+  assert.ok(!existsSync(file))
+})
+
+test('which folders are allowed: shown by the status, and by allow and disallow with none named', async (t) => {
+  const world = await World.make(t)
+  const ran = async (/** @type {string[]} */ ...args) => {
+    const one = command(world, args)
+    return [await one.done, one.out()]
+  }
+  assert.match((await ran('status'))[1], /Folders where new agents may be opened: none\.\nTo add one: \S.* allow <folder>\n/)
+  for (const word of ['allow', 'disallow']) {
+    const [code, out] = await ran(word)
+    assert.equal(code, 0)
+    assert.match(out, /^No folder is allowed now\./)
+    assert.equal(/To add one: \S.* allow <folder>/.test(out), word === 'allow')
+  }
+  const works = world.project('works')
+  await ran('allow', works)
+  assert.ok((await ran('status'))[1].includes(`Folders where new agents may be opened:\n  ${works}\n\n`))
+  assert.ok((await ran('allow'))[1].startsWith(`Allowed:\n  ${works}\nTo add one: `))
+  const [code, out] = await ran('disallow')
+  assert.equal(code, 0)
+  assert.ok(out.startsWith(`Allowed:\n  ${works}\nTo take one away: `), out)
+  assert.deepEqual(world.home.settings().folders, [{ path: works }])
+  world.set({ new: 'same-folder' })
+  assert.match((await ran('allow'))[1], /They are not used now: .* set new folders/)
 })
 
 test('the first question answered with no: taken back, and the program can be removed', atTerminal, async (t) => {
@@ -510,7 +649,7 @@ test('several hubs: the newest that one of them has, never an older one, and non
 async function installed(world, ...more) {
   const script = join(dirname(PROGRAM), `install.${windows ? 'ps1' : 'sh'}`)
   const [file, args] = windows ? [powershell(), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script]] : ['sh', [script]]
-  const child = spawn(file, [...args, ...(more.length ? more : [world.hub.address])], { env: { ...commandEnv(world), CI: 'true' }, stdio: ['ignore', 'pipe', 'pipe'] })
+  const child = spawn(file, [...args, ...(more.length ? more : [world.hub.address])], { env: { ...commandEnv(world), CI: 'true', LC_ALL: 'en_US.UTF-8' }, stdio: ['ignore', 'pipe', 'pipe'] })
   let out = ''
   for (const stream of [child.stdout, child.stderr]) stream.on('data', (part) => (out += part))
   const code = await new Promise((done) => child.once('close', done))
@@ -556,6 +695,20 @@ test('not set up: said, and ended in order, so that nothing starts it again and 
   const one = command(world, ['run', '--hub', world.hub.address])
   assert.equal(await one.done, 0)
   assert.match(one.out(), /Not set up/)
+})
+
+test('removed on the page first: it can be removed here all the same, and says nothing that is not so', async (t) => {
+  const world = await World.make(t)
+  world.hub.revokedKey = world.home.key()
+  writeFileSync(world.home.path('revoked.json'), JSON.stringify({ at: Date.now(), close: false, done: true }))
+  // What the next sign-in starts: it ends in order, and is not started again.
+  const run = command(world, ['run'])
+  assert.equal(await run.done, 0)
+  assert.match(run.out(), /Revoked on/)
+  const last = command(world, ['uninstall', '--yes'])
+  assert.equal(await last.done, 0, last.out())
+  assert.equal(last.out().trim(), 'Removed.')
+  assert.ok(!existsSync(world.home.folder))
 })
 
 test('the last hub is removed, and agents of one removed before are still in reach', atTerminal, async (t) => {

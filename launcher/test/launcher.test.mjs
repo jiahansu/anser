@@ -583,6 +583,33 @@ test('a new agent whose folder has to be trusted first: told, its invitation wai
   await until(() => world.hub.run('r-1').waits_for === null && !existsSync(world.home.path('first-r-1.txt')))
 })
 
+test('taken back while it is being opened, at any moment: closed, and nothing is left or comes after', async (t) => {
+  const { world, one, start } = await works(t)
+  await one.kill('SIGKILL')
+  await until(() => world.hub.agent('a-one').state !== 'open')
+  world.set({ max_starts_per_hour: 100 })
+  const runs = []
+  for (const behave of [{}, { asks: 'Do you trust the files in this folder?' }]) {
+    world.behave(behave)
+    // Before its window is there, while it opens, and about when it is told as open.
+    for (const what of ['start', 'resume']) {
+      for (const after of [0, 300, 600]) {
+        const run = `r${runs.length}`
+        if (what === 'start') start(run)
+        else world.hub.ask({ run, do: 'resume', agent_id: 'a-one' })
+        await sleep(after)
+        world.hub.ask({ run, do: 'stop' })
+        await until(() => world.hub.run(run)?.state === 'closed')
+        runs.push(run)
+      }
+    }
+  }
+  await sleep(500)
+  assert.deepEqual([await world.place().list(), world.sessions().filter(({ pid }) => pid !== one.pid)], [[], []])
+  assert.deepEqual(readdirSync(world.home.folder).filter((name) => name.startsWith('first-')), [])
+  assert.ok(runs.every((run) => world.hub.run(run).state === 'closed'), 'closed, and told as something else later')
+})
+
 test('a new agent in Antigravity: its conversation is its own choice, and its invitation stays until it has joined', async (t) => {
   const { world, start } = await works(t, { antigravity: true })
   const agy = () => world.hub.report.clis.find(({ cli }) => cli === 'antigravity')

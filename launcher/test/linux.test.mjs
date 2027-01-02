@@ -87,7 +87,7 @@ test('no start at the sign-in any more, after a second setup', options, async (t
   await command(world, ['autostart', 'on']).done
   assert.ok(existsSync(unit))
   const at = typed(world, ['setup', world.hub.address])
-  await at.sees(/Number \[1\]/)
+  await at.sees(/Enter key for 1/)
   at.type('2')
   await at.sees(/whenever you sign in/)
   at.type('n')

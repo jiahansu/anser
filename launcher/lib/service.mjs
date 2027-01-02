@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { writeText } from './files.mjs'
 import { root } from './home.mjs'
+import { t } from './language.mjs'
 import { ask } from './processes.mjs'
 import { inSystem, plain, registry } from './windows.mjs'
 
@@ -115,7 +116,7 @@ function launchd(what) {
     if (!(await isLoaded())) return
     await ask('/bin/launchctl', ['bootout', `${domain}/${what.name}`], { timeout: 40_000 })
     for (let round = 0; (await isLoaded()) && round < 100; round += 1) await sleep(250)
-    if (await isLoaded()) throw new ServiceError(`launchctl bootout ${domain}/${what.name}: it is still there`)
+    if (await isLoaded()) throw new ServiceError(t('service.stays', { command: `launchctl bootout ${domain}/${what.name}` }))
   }
   return {
     file,
@@ -202,7 +203,7 @@ function runKey(what) {
   const line = `${forWindows(inSystem('conhost.exe'))} --headless ${forWindows(file)}`
   const value = async (/** @type {string} */ key) => {
     const now = await registry(key, what.name)
-    if (now === undefined) throw new Error('Windows does not say what it starts at the sign-in. Try again.')
+    if (now === undefined) throw new Error(t('service.untold'))
     return now
   }
   const taken = (/** @type {string} */ key) => ask(reg, ['delete', `HKCU\\${key}`, '/v', what.name, '/f'])
@@ -211,7 +212,7 @@ function runKey(what) {
     isThere: async () => (await value(RUN)) !== null && Number((await value(APPROVED)) ?? 0) % 2 === 0,
     isCurrent: async () => (await value(RUN)) === line && existsSync(file) && readFileSync(file, 'utf8') === startScript(what),
     install: async () => {
-      if (line.length > 260) throw new Error(`Windows starts nothing with so long a path at the sign-in: ${file}`)
+      if (line.length > 260) throw new Error(t('service.long', { file }))
       mkdirSync(dirname(file), { recursive: true })
       writeText(file, startScript(what))
       await must(reg, ['add', `HKCU\\${RUN}`, '/v', what.name, '/t', 'REG_SZ', '/f', '/d', line])

@@ -20,6 +20,8 @@
 - `lib/pair.mjs` — letting this computer in
 - `lib/setup.mjs` — the questions of `setup`
 - `lib/terminal.mjs` — asks at the terminal; broken off is no answer
+- `lib/language.mjs` — which language is spoken at the terminal, and how wide it is
+- `lib/words-*.mjs` — all that is said there, one file per language; the installers have theirs in themselves
 - `lib/service.mjs` — started at the sign-in: launchd, systemd, Windows
 - `lib/brake.mjs` — an end to starting again and again
 - `lib/install.mjs` — the program in its place

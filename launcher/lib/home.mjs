@@ -5,6 +5,7 @@ import { homedir, hostname, release } from 'node:os'
 import { join } from 'node:path'
 import { readJson, writeJson, writeText } from './files.mjs'
 import { isKey } from './key.mjs'
+import { t } from './language.mjs'
 import { address } from './hub.mjs'
 import { ask } from './processes.mjs'
 
@@ -89,7 +90,7 @@ export class Home {
   /** @returns {string} */
   key(name = 'key') {
     const key = readFileSync(this.path(name), 'utf8').trim()
-    if (!isKey(key)) throw new Error(`${this.path(name)} holds no key of a launcher`)
+    if (!isKey(key)) throw new Error(t('key.odd', { file: this.path(name) }))
     return key
   }
 

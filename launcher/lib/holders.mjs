@@ -7,6 +7,7 @@ import { connect } from 'node:net'
 import { release } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { t } from './language.mjs'
 import { identify, isThere } from './processes.mjs'
 import { node } from './install.mjs'
 import { packages, takePackages } from './packages.mjs'
@@ -145,8 +146,8 @@ export class Holders {
     if (!socket) return ''
     return new Promise((resolve, reject) => {
       let text = ''
-      socket.setTimeout(this.limit, () => socket.destroy(new Error('the terminal does not answer')))
-      socket.on('data', (part) => (text += part)).once('end', () => resolve(text)).once('error', reject).once('close', () => reject(new Error('the terminal is gone')))
+      socket.setTimeout(this.limit, () => socket.destroy(new Error(t('terminal.silent'))))
+      socket.on('data', (part) => (text += part)).once('end', () => resolve(text)).once('error', reject).once('close', () => reject(new Error(t('terminal.gone'))))
     })
   }
 
@@ -171,7 +172,7 @@ export class Holders {
   async show(name) {
     const { stdin, stdout } = process
     const size = () => ({ cols: stdout.columns, rows: stdout.rows })
-    if (!stdin.isTTY || !stdout.isTTY) throw new Error('Only in a terminal.')
+    if (!stdin.isTTY || !stdout.isTTY) throw new Error(t('open.no_terminal'))
     const socket = await this.#asked((one) => one.name === name, { do: 'show', ...size() })
     if (!socket) return 1
     const say = (/** @type {object} */ what) => socket.write(`${JSON.stringify(what)}\n`)
@@ -193,7 +194,7 @@ export class Holders {
     stdin.setRawMode(true).setEncoding('utf8').on('data', typed).resume()
     stdout.on('resize', sized)
     let shown = false
-    let why = 'it said nothing'
+    let why = t('open.nothing_said')
     await new Promise((resolve) => {
       socket.on('data', (part) => {
         shown = true
@@ -203,7 +204,7 @@ export class Holders {
     stdout.off('resize', sized)
     stdin.off('data', typed).setRawMode(false).pause()
     // EPERM: it was opened by a launcher with the rights of an administrator.
-    if (!shown) throw new Error(`The terminal of ${name} does not answer: ${why}.${/EPERM|EACCES/.test(why) ? ' Try it in a window that runs as administrator.' : ''}`)
+    if (!shown) throw new Error([t('open.silent', { name, why }), ...(/EPERM|EACCES/.test(why) ? [t('open.administrator')] : [])].join(t('between.sentences')))
     stdout.write(PLAIN)
     return 0
   }

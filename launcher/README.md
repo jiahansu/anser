@@ -30,7 +30,19 @@ machines only. On Windows everything on test machines only, and not yet with a C
 work, please tell us: https://github.com/jiahansu/anser/issues
 
 It asks for the connect code of your hub, shows a code that you press there too, and asks what may be done on this computer. Ctrl-C at any
-question changes nothing. Run it once more to change your answers: Enter keeps what is set.
+question changes nothing. Run it once more to change your answers: a question where you only press the Enter key stays as it is set. At the end it
+says that the installation is complete, and what you have not switched on.
+
+### Language
+
+What you read in the terminal is in Traditional Chinese, Simplified Chinese or English, as your system is set. To choose it yourself:
+
+```sh
+anser-launcher set language zh-TW    # or zh-CN, en; auto: as the system is
+```
+
+At the installation already: `--language zh-TW` behind the address, on Windows `-Language zh-TW`. The log and `--json` are always in English, and
+so is what a program reads on Windows instead of a terminal.
 
 ### Where the program comes from
 
@@ -68,7 +80,8 @@ the newer one in its place.
   one on the page. Only then.
 - When you press for it on the page, it opens an agent's own conversation again, in a tmux window of its own, on
   Windows in a terminal that the launcher keeps without a window. To see it: `anser-launcher open <agent>`. Ctrl-b d leaves it, and it goes on.
-- When you press for a new agent, it opens one in a folder that you have allowed here (`anser-launcher allow <folder>`), or beside an agent of
+- When you press for a new agent, it opens one in a folder that you have allowed here (`anser-launcher allow <folder>`; `anser-launcher allow` alone
+  shows which these are), or beside an agent of
   yours that is open, or was when the computer went off. Beside one that you have closed: only in a folder that is allowed. It gets the model
   and effort that you chose from what the CLI itself offers. The agent joins your group with an invitation that works once. It lies in a file
   that only you can read, and is deleted when the agent has it, at the latest half an hour later.

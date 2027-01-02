@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { readJson } from './files.mjs'
 import { find } from './find.mjs'
 import { root } from './home.mjs'
+import { t } from './language.mjs'
 import { takePackages } from './packages.mjs'
 import { packed, registry, tell } from './windows.mjs'
 
@@ -56,7 +57,7 @@ function forShell(path) {
 /** From where it was unpacked into its place. What runs from there goes on: it has read its files. @param {string} [from] */
 export function putInPlace(from = here) {
   const to = place()
-  if (existsSync(command()) && !readFileSync(command(), 'utf8').includes(MARK)) throw new Error(`${command()} is there already, and is not from this installer. Move it away first.`)
+  if (existsSync(command()) && !readFileSync(command(), 'utf8').includes(MARK)) throw new Error(t('install.foreign', { file: command() }))
   if (from !== to) {
     const [fresh, old] = [`${to}.new`, `${to}.old`]
     for (const one of [fresh, old]) patient(() => rmSync(one, { recursive: true, force: true }))

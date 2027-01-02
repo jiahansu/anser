@@ -25,7 +25,7 @@ function terminals() {
 }
 
 const [{ spawn }, headless] = tmux ? [/** @type {any} */ ({}), /** @type {any} */ ({})] : terminals()
-const KEYS = { 'C-b': '\x02', 'C-c': '\x03', 'C-d': '\x04' }
+const KEYS = { 'C-b': '\x02', 'C-c': '\x03', 'C-d': '\x04', BSpace: '\x7f' }
 
 /** @typedef {import('./world.mjs').World} World */
 let count = 0
