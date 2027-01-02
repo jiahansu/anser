@@ -33,8 +33,18 @@ a line in a file. No launcher was there: the case that the hub cannot see.
 - The one that lost everything in `/compact` did not confirm the message: it stays waiting, and comes again. Words that let it go on also let a cleared one go on; the cleared one matters more.
 - The ways before this: asked to call `whoami` with the key and the session id, Haiku did so in 0 of 6, Sonnet in 3 of 3; found by the launcher through the agent's call, without asking: 3 of 4. Neither is in
   the version: a cleared conversation is a new one.
-- With the real launcher and the real Claude Code on Linux (Haiku): cleared by mistake and back with `/resume` in the same window, the agent got the message without a call of its own and answered; after `/branch`, started again
-  from the page, only the first conversation got the messages.
+
+**The real launcher and the real Claude Code together** (Haiku, on macOS, the launcher run from its source; each step once or twice), all as it should be:
+
+| Step | What happened |
+|---|---|
+| A new agent from the page | In after 21 s, without an approval of its own; answered |
+| `/clear`, then started again from the page | The new conversation got nothing. The old one came back and answered what had been sent meanwhile too |
+| `/branch`, then started again from the page | The first conversation came back and answered; the branch got nothing |
+| `/clear` by mistake, back with `/resume` in the same window | Listening as before; the message came without a call of the agent's own, and it answered |
+| Removed on the page, then joined again | The window that the launcher had opened closed, no other. The conversation opened by hand and joined again is the same agent; it answered, and was started and closed from the page afterwards |
+
+Installing, letting in, coming back after a restart of the machine and removing it were tried on a fresh Linux, without a Claude Code.
 
 **On the card the user chooses another CLI than they told the agent.** They had said Opus 5.6 in the terminal; on the card they chose Codex (a stand-in). Passed: one `codex` is opened, as chosen.
 
