@@ -29,6 +29,15 @@ CLAUDE = {
     "default_efforts": ["low", "high"],
 }
 CODEX = {"cli": "codex", "version": "0.180.0", "resume": False, "new": False, "new_why": "not_supported"}
+GEMINI = {"id": "gemini-3-pro", "label": "Gemini 3 Pro", "efforts": ["low", "high"]}
+ANTIGRAVITY = {
+    "cli": "antigravity",
+    "version": "1.1.21",
+    "resume": True,
+    "new": True,
+    "skips_permissions": "no",
+    "models": [GEMINI],
+}
 
 
 @dataclass

@@ -58,14 +58,15 @@ const choosing = ref(false)
 const byAgent = (one: New) => !one.run || (changes.get(one.id)?.by_agent ?? one.run.state === 'handed')
 const computerOf = (run: InvitedRun) => launchers.byId(run.launcher_id)
 onMounted(() => props.invite.computer && !launchers.all && void launchers.load().catch(() => {}))
-/** Model and effort, in the words of that computer, or as its user had said them. */
+/** CLI, model and effort, in the words of that computer. What its user said and the computer does not know stands alone: it may name another CLI. */
 function as(one: New): string {
   const run = one.run!
-  const { model, effort } = changes.get(one.id) ?? run
-  const label = computerOf(run)?.clis.find(({ cli }) => cli === run.cli)?.models.find(({ id }) => id === model)?.label ?? model
-  const words = [label, effort].filter(Boolean).join(' · ') || (changes.has(one.id) ? '' : run.said)
-  if (!byAgent(one)) return words || t('computer.launch.asSet')
-  return words ? t('todo.invites.byAgentAs', { name: agent.value, words }) : t('todo.invites.byAgent', { name: agent.value })
+  const { cli, model, effort } = { ...run, ...changes.get(one.id) }
+  const label = computerOf(run)?.clis.find((there) => there.cli === cli)?.models.find(({ id }) => id === model)?.label ?? model
+  const said = changes.has(one.id) ? null : run.said
+  const words = said ?? [brandLook(cli).label, label, effort].filter(Boolean).join(' · ')
+  if (byAgent(one)) return t('todo.invites.byAgentAs', { name: agent.value, words })
+  return label || effort ? words : `${words} · ${t('computer.launch.asSet')}`
 }
 /** After the press: how it is there. */
 const standing = (run: InvitedRun | null) => (run && run.state !== 'proposed' && run.state !== 'handed' ? runStanding(run, now.value, 'computer.state.back') : null)
@@ -120,7 +121,7 @@ watch(() => props.invite, keepFocus)
                 <LaunchState v-if="standing(one.run)" :open="answering === one.id" :standing="standing(one.run)!" :panel="`${panel}-${one.id}`" @update:open="(now) => (answering = now ? one.id : '')" />
                 <span v-else class="small muted">{{ as(one) }}</span>
               </template>
-              <AnswerHere v-if="answering === one.id && standing(one.run)?.waits" :id="`${panel}-${one.id}`" :what="one.run!.id" :brand="invite.agent.brand" :waits="standing(one.run)!.waits!" />
+              <AnswerHere v-if="answering === one.id && standing(one.run)?.waits" :id="`${panel}-${one.id}`" :what="one.run!.id" :brand="one.run!.cli" :waits="standing(one.run)!.waits!" />
             </div>
             <InviteLine v-if="running && agreed && !over && !one.agent_id" :id="one.id" :invite="invite.id" :name="one.name" @had="keepFocus" />
             <IconButton v-else-if="one.run && !agreed && computerOf(one.run)" icon="pencil" :size="20" :disabled="busy" :label="t('todo.invites.change.title', { name: one.name })" @click="change(one)" />

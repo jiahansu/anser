@@ -185,11 +185,12 @@ test.describe('a new agent on a computer', () => {
 test.describe('an agent asks for others, and its computer opens them', () => {
   test('the card says what is opened where and as what; one is changed before the press, and each then says how far it is', async ({ page, mock }) => {
     await asks(mock)
+    await mock.do('launcher', 'withAntigravity', 'MacBook-Pro')
     const sent = asked(page, '/approve')
     await page.goto('/todo')
     const asking = item(page, 'invites')
     await expect(asking).toContainText('Claude Code，想帶 4 個 agent 進「API v2 遷移」')
-    await expect(asking.getByRole('list', { name: '要開的' }).getByRole('listitem')).toHaveText(['測試Opus 5.6 · xhigh', '說明文件照電腦設定', '翻譯由 網站 自己開：gpt 7 high'])
+    await expect(asking.getByRole('list', { name: '要開的' }).getByRole('listitem')).toHaveText(['測試Claude Code · Opus 5.6 · xhigh', '說明文件Claude Code · 照電腦設定', '翻譯由 網站 自己開：gpt 7 high'])
     await expect(asking.getByRole('list', { name: '要重新打開的' }).getByRole('listitem')).toHaveText(['簡報'])
     await expect(asking).toContainText('新的會開在 MacBook-Pro 的 works/website。')
 
@@ -198,16 +199,36 @@ test.describe('an agent asks for others, and its computer opens them', () => {
     await dialog(page).getByLabel('由誰開').selectOption('MacBook-Pro')
     await dialog(page).getByLabel('模型').selectOption({ label: 'Sonnet 5.6' })
     await dialog(page).getByRole('button', { name: '儲存' }).click()
-    await expect(asking.getByRole('listitem').filter({ hasText: '翻譯' })).toHaveText('翻譯Sonnet 5.6')
+    await expect(asking.getByRole('listitem').filter({ hasText: '翻譯' })).toHaveText('翻譯Claude Code · Sonnet 5.6')
     // Put away again without a word: nothing changes.
     await asking.getByRole('button', { name: '怎麼開 測試' }).click()
     await expect(dialog(page).getByLabel('思考強度')).toHaveValue('xhigh')
     await dialog(page).getByRole('button', { name: '取消' }).click()
+    // Another CLI: what is there, with its own models; of one that opens no new ones it says why.
+    await asking.getByRole('button', { name: '怎麼開 說明文件' }).click()
+    const cli = dialog(page).getByLabel('CLI')
+    await expect(cli.getByRole('option')).toHaveText(['Claude Code', 'Antigravity', 'Codex（還不支援）'])
+    await expect(cli.getByRole('option', { name: 'Codex' })).toBeDisabled()
+    await dialog(page).getByLabel('模型').selectOption({ label: 'Fable 5.2' })
+    await cli.selectOption('antigravity')
+    await expect(dialog(page).getByLabel('模型')).toHaveValue('')
+    await expect(dialog(page).getByRole('checkbox')).toHaveCount(0)
+    await dialog(page).getByLabel('模型').selectOption({ label: 'Gemini 3 Pro' })
+    await dialog(page).getByLabel('思考強度').selectOption('high')
+    await dialog(page).getByRole('button', { name: '儲存' }).click()
+    await expect(asking.getByRole('listitem').filter({ hasText: '說明文件' })).toHaveText('說明文件Antigravity · Gemini 3 Pro · high')
     await asking.getByRole('button', { name: '同意 網站 帶進 agent' }).click()
 
     const coming = card(page, '帶進來的 agent').locator('.item')
     await expect(coming).toBeFocused()
-    expect(sent).toEqual([{ changes: [expect.objectContaining({ by_agent: false, model: 'claude-sonnet-5-6', effort: null, remote_control: true })] }])
+    expect(sent).toEqual([
+      {
+        changes: [
+          { invite_id: expect.any(String), by_agent: false, cli: 'claude-code', model: 'claude-sonnet-5-6', effort: null, remote_control: true },
+          { invite_id: expect.any(String), by_agent: false, cli: 'antigravity', model: 'gemini-3-pro', effort: 'high' },
+        ],
+      },
+    ])
     await expect(coming).not.toContainText('新的終端機問你權限時')
     await said(mock, '測試', 'open', { waits_for: 'trust' })
     await coming.getByRole('button', { name: '在電腦上等你回答：要不要信任這個資料夾' }).click()
@@ -229,7 +250,16 @@ test.describe('an agent asks for others, and its computer opens them', () => {
     // That is a matter of the agent then.
     await expect(dialog(page).getByRole('checkbox')).toHaveCount(0)
     await dialog(page).getByRole('button', { name: '儲存' }).click()
-    await expect(asking.getByRole('listitem').filter({ hasText: '測試' })).toHaveText('測試由 網站 自己開：Opus 5.6 · xhigh')
+    await expect(asking.getByRole('listitem').filter({ hasText: '測試' })).toHaveText('測試由 網站 自己開：Claude Code · Opus 5.6 · xhigh')
+    // It opens any CLI that is there; the computer does not, and says so again once it is to open it.
+    await asking.getByRole('button', { name: '怎麼開 測試' }).click()
+    await dialog(page).getByLabel('CLI').selectOption({ label: 'Codex' })
+    await dialog(page).getByLabel('由誰開').selectOption('MacBook-Pro')
+    await expect(dialog(page).getByLabel('CLI')).toHaveValue('claude-code')
+    await dialog(page).getByLabel('由誰開').selectOption({ label: '網站，用 tmux' })
+    await dialog(page).getByLabel('CLI').selectOption({ label: 'Codex' })
+    await dialog(page).getByRole('button', { name: '儲存' }).click()
+    await expect(asking.getByRole('listitem').filter({ hasText: '測試' })).toHaveText('測試由 網站 自己開：Codex')
     await asking.getByRole('button', { name: '同意 網站 帶進 agent' }).click()
     await expect(card(page, '帶進來的 agent')).toContainText('新的終端機問你權限時，請你自己回答。網站 會告訴你怎麼打開它們。')
   })

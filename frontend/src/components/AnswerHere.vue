@@ -6,7 +6,7 @@ import { openLine } from '../lib/launch.ts'
 import CopyButton from './CopyButton.vue'
 
 /** `what`: the agent's id, or that of its start while it has not joined. */
-defineProps<{ what: string; brand: Brand; waits: string }>()
+defineProps<{ what: string; brand: Brand | null; waits: string }>()
 /** The others come before the conversation is there, so a phone does not see it yet. */
 const ON_PHONE = ['permission', 'question']
 </script>

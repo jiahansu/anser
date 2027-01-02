@@ -35,6 +35,7 @@ class Change(Body):
 
     invite_id: UUID
     by_agent: bool = False  # by the agent that asked, and not by the launcher
+    cli: Literal["claude-code", "codex", "antigravity"] | None = None  # left out: as the card said
     model: str | None = Field(None, max_length=60)
     effort: str | None = Field(None, max_length=60)
     remote_control: bool | None = None

@@ -1858,7 +1858,7 @@ From the group's details. Expect: the `start` has the folder, the model and the 
 card, and stands in the group by itself; the same invitation a second time: `INVALID_CONNECT_CODE`.
 
 #### 23.5 An agent asks for another
-`invite_agents` with "haiku 4.5". Expect: the card names the model and the computer; the press gives a `start`; once it has joined the page says so and the agent
+`invite_agents` with "haiku 4.5". Expect: the card names CLI, model and computer; the press gives a `start`; once it has joined the page says so and the agent
 that asked is told, and never got a line to paste.
 
 #### 23.6 Nobody else, and the end

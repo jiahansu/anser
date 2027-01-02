@@ -396,10 +396,13 @@ def t20_6() -> str:
     third = card["invited"][2]["id"]
     wrong = {"invite_id": third, "model": "claude-opus-5-6", "effort": "low"}
     ann().refused("POST", f"/invites/{card['id']}/approve", {"changes": [wrong]}, 422, "INVALID_INPUT")
-    agree(card, wrong | {"effort": "high"})
+    other_cli = {"invite_id": third, "cli": "codex"}
+    eq(ann().refused("POST", f"/invites/{card['id']}/approve", {"changes": [other_cli]}, 409, "NOT_LAUNCHABLE")["why"], "NOT_SUPPORTED", "a CLI")
+    beta = {"invite_id": card["invited"][1]["id"], "by_agent": True, "cli": "codex"}
+    agree(card, wrong | {"effort": "high"}, beta)
     [news] = asker.ok("check_messages")["messages"]
     eq(list(lines(news)), ["beta"], f"a line for the one that it opens itself: {news['text']}")
-    eq(news["fields"]["new_agents"][0]["as"], "haiku 9", "with what its user said")
+    eq(news["fields"]["new_agents"][0]["as"], "Codex", "in the CLI that its user chose")
     first, second = held.result(20)
     eq([(c["name"], c["beside"], c["model"], c["effort"]) for c in (first, second)], [
         ("alpha", asker.id, "claude-opus-5-6", "xhigh"), ("gamma", asker.id, "claude-opus-5-6", "high"),

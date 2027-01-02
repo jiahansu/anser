@@ -52,6 +52,8 @@ class Change:
 
     invite_id: UUID
     by_agent: bool = False
+    # None: as the card said.
+    cli: str | None = None
     model: str | None = None
     effort: str | None = None
     remote_control: bool | None = None
@@ -218,8 +220,10 @@ async def press(session: AsyncSession, request: InviteRequest, user: User, chang
                 await session.delete(run)
                 continue
         elif (change := chosen.get(run.invite_id)) is not None:
-            cli = told.cli(run.cli or "")
-            if cli:
+            if change.cli and not change.by_agent:
+                launches.opener(told, change.cli)
+            run.cli = change.cli or run.cli
+            if cli := told.cli(run.cli or ""):
                 launches.offered(cli, change.model, change.effort)
             run.model, run.effort, run.remote_control = change.model, change.effort, change.remote_control
             run.said = None

@@ -237,6 +237,8 @@ export class Launchers {
   /** Its user agreed, with what they changed for it. */
   agreed(rid: string, change?: InviteChange): void {
     const [computer, run] = this.#find(rid)
+    if (change?.cli && !change.by_agent && !computer.clis.find(({ cli }) => cli === change.cli)?.new) throw new Refusal(409, 'NOT_LAUNCHABLE', 'That computer cannot open it from here.', { why: 'NOT_SUPPORTED' })
+    run.cli = change?.cli ?? run.cli
     if (change) run.asked = { model: change.model ?? null, effort: change.effort ?? null, remote_control: change.remote_control ?? null, said: null }
     if (run.state === 'proposed' || change) run.state = change?.by_agent ? 'handed' : 'asked'
     this.#hint(computer.owner)
@@ -380,6 +382,12 @@ export class Launchers {
     })
     this.#hint(owner)
     return lid
+  }
+  /** Antigravity as well is installed on that computer. */
+  withAntigravity(computer: string): void {
+    const one = this.computers.find(({ name }) => name === computer)!
+    one.clis = [CLAUDE, ANTIGRAVITY, CODEX]
+    this.#hint(one.owner)
   }
   /** From now on a test says each step. */
   hold(): void {

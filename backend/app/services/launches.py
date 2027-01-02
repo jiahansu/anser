@@ -18,7 +18,7 @@ from app.events import wake_agents
 from app.models import Agent, AgentInvite, Group, Launcher, LauncherAgent, LauncherStatus, LaunchRun, RunKind, RunState, User
 from app.services import access, checks, invite_facts, joins, launchers, limits, oplog, people, waits
 from app.services.access import Person
-from app.services.launcher_words import Cli, RunSaid, State
+from app.services.launcher_words import Cli, RunSaid, State, Told
 from app.services.launchers import OPENING
 from app.services.oplog import Action
 from app.settings import get_settings
@@ -115,10 +115,7 @@ async def start(session: AsyncSession, user_id: UUID, launcher_id: UUID, new: Ne
     name = checks.agent_name(new.name)
     launcher = await _pressed(session, user_id, launcher_id)
     told = launchers.told(launcher)
-    cli = told.cli(new.cli)
-    if cli is None or not cli.new:
-        raise _not_launchable(_WHY.get((cli and cli.new_why) or "", "NOT_SUPPORTED"))
-    offered(cli, new.model, new.effort)
+    offered(opener(told, new.cli), new.model, new.effort)
     label, beside = await _folder(session, launcher, new)
     user = await session.get_one(User, user_id)
     await joins.names_no_code(session, user, name)
@@ -149,6 +146,14 @@ async def start(session: AsyncSession, user_id: UUID, launcher_id: UUID, new: Ne
 
 async def asked(session: AsyncSession, launcher: Launcher, run: LaunchRun, actor: oplog.Actor) -> None:
     _log(session, actor, Action.LAUNCH_ASKED, launcher, run, await _name(session, run))
+
+
+def opener(told: Told, name: str) -> Cli:
+    """The CLI of that name, if that computer opens new ones in it."""
+    cli = told.cli(name)
+    if cli is None or not cli.new:
+        raise _not_launchable(_WHY.get((cli and cli.new_why) or "", "NOT_SUPPORTED"))
+    return cli
 
 
 def offered(cli: Cli, model: str | None, effort: str | None) -> None:

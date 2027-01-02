@@ -3,10 +3,9 @@
 import { computed, ref, watch } from 'vue'
 import { errorText } from '../api/client.ts'
 import { api } from '../api/index.ts'
-import { NEW_WHY, type Brand, type LaunchedAgent, type LauncherCli } from '../api/types.ts'
-import { byName, list, t, tCode } from '../i18n/index.ts'
-import { brandLook } from '../lib/brand.ts'
-import { allowLine, noNewThere } from '../lib/launch.ts'
+import type { Brand, LaunchedAgent } from '../api/types.ts'
+import { byName, list, t } from '../i18n/index.ts'
+import { allowLine, cliName, noNewThere } from '../lib/launch.ts'
 import { toast } from '../lib/toast.ts'
 import { useChats } from '../stores/chats.ts'
 import { useLaunchers } from '../stores/launchers.ts'
@@ -59,11 +58,6 @@ const folders = computed(() => {
 const allowed = computed(() => allowLine())
 const clis = computed(() => computer.value?.clis ?? [])
 const chosen = computed(() => clis.value.find((one) => one.cli === cli.value))
-/** One that is there and opens no new ones says why. */
-const cliName = (one: LauncherCli) => {
-  const label = brandLook(one.cli).label
-  return one.new ? label : t('computer.launch.cannot', { computer: label, why: tCode('computer.newWhy', NEW_WHY.find((why) => why === one.new_why) ?? 'not_supported')! })
-}
 watch(open, (now) => {
   if (!now) return
   error.value = name.value = ''

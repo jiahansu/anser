@@ -12,7 +12,7 @@ from app import clock
 from app.errors import DomainError
 from app.services import checks
 
-CLIS = ("claude-code", "codex", "antigravity")
+CLIS = {"claude-code": "Claude Code", "codex": "Codex", "antigravity": "Antigravity"}
 # Of a run (section 17, "Errors of a run").
 ERRORS = (
     *("NOT_SEEN_HERE", "FOLDER_GONE", "FOLDER_NOT_ALLOWED", "FOLDER_NOT_TRUSTED", "CONVERSATION_GONE", "CLI_MISSING"),

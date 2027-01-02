@@ -553,7 +553,7 @@ the host, or reaches the backups, can read the database.
   and at times the command with `--remote-control` (`cli_trials.md`): its user then says in that terminal that it may go on.
 - **The invitation:** `ic_` + a tag of its own (8 random chars) + 12 chars of HMAC-SHA256(`ANSER_KEY_SECRET`, tag + the account's epoch at the
   press), in the alphabet of the ids. Never stored. The agent that asked gets it in `fields.new_agents: [{name, session, as?, paste}]`
-  (`session`: `running` or `new`; `as`: model and effort, where they were named), without those that a launcher opens, of its own copy of
+  (`session`: `running` or `new`; `as`: model and effort, and the CLI if it is not the asking agent's, where they were named), without those that a launcher opens, of its own copy of
   the approval, made anew each time it reads that message, without those that were used. Of a session that is open its user gets it too, for the copy button
   of the card: `GET /invites/{id}/lines/{line_id}`, for who agreed alone, until it is used or over; of a new one never. Nowhere else: not in
   the stored text, `read_history`, `whoami`, the answer of the tool, any other answer of the web API, what the page shows, the log or a dump. A message, a question or a file name with one in it is refused
@@ -1071,7 +1071,7 @@ it": section 2, "The people of a group"; else 403 `FORBIDDEN`.
 | `POST /admin/standing-agents {name, brand, public?}`, `PATCH /admin/standing-agents/{aid} {name?, disabled?, allowed_sources?}`, `POST /admin/standing-agents/{aid}/rotate-key` | Admins; create and rotate return `agent_key` once |
 | `GET /agent/wake` | For agents, not browsers: Bearer key, no cookie; 401 without; may carry `?host=`; section 2 |
 | `GET /joins?status=pending`, `POST /joins/{id}/approve {code}`, `POST /joins/{id}/reject` | Only the named user. `kind: join \| create \| recognise` |
-| `GET /invites/{id}`, `POST /invites/{id}/approve`, `/reject`, `/withdraw` | Requests of agents to bring in others (section 3): only the user they ask; GET in any state, how one ended that a page still shows, with who opens each (`run`). `approve` takes `{changes: [{invite_id, by_agent?, model?, effort?, remote_control?}]}` for those that a launcher can open (section 17; 409 `LAUNCHER_AWAY` where closed ones are asked for). 204; 404 `JOIN_NOT_FOUND`, 409 `JOIN_CLOSED` (`status`) |
+| `GET /invites/{id}`, `POST /invites/{id}/approve`, `/reject`, `/withdraw` | Requests of agents to bring in others (section 3): only the user they ask; GET in any state, how one ended that a page still shows, with who opens each (`run`). `approve` takes `{changes: [{invite_id, by_agent?, cli?, model?, effort?, remote_control?}]}` for those that a launcher can open (section 17; 409 `LAUNCHER_AWAY` where closed ones are asked for). 204; 404 `JOIN_NOT_FOUND`, 409 `JOIN_CLOSED` (`status`) |
 | `GET /invites/{id}/lines/{line_id}` | `{line}`: what that user pastes into a session that is open, while the request is `approved` and the session has not come. Else, and of a new one, 404 `JOIN_NOT_FOUND` |
 | `GET /questions?status=open`, `POST /questions/{id}/answer {text}`, for a form `{answers: [{picked, own_words}]}`, one per question in order | Questions asked of the caller, one in a private group only while in it; 409 `QUESTION_CLOSED` when settled, before anything is said about the answer |
 | `GET /questions/{id}` | One question asked of the caller, in any state: how one ended that a page still shows as open. Else 404 `QUESTION_NOT_FOUND` |
@@ -1870,7 +1870,8 @@ One row per agent to be opened. At most one open run per agent over all computer
   xhigh"}`). The hub looks the model up among `models`, by `label` and `id`, without regard to case and punctuation, also by the end of its
   id (`opus 5.6` is `claude-opus-5-6`), and the effort among those of that model. Found: the launcher's; not known, or it fits two: that new one is the agent's to
   open, as without a launcher, and it reads the words again beside its `paste`. The card then names the computer, the folder (that of the
-  agent that asks), Remote Control, model and effort; the user can change them, or leave the opening to the agent. Until the press it is `proposed`, and no launcher hears of it. After it the agent
+  agent that asks), Remote Control, and for each new one CLI, model and effort; the user can change them (a CLI that opens new ones
+  there), or leave the opening to the agent (any CLI there). Until the press it is `proposed`, and no launcher hears of it. After it the agent
   is told to open nothing, and the hub tells it how it ended. When the user takes the request back (「收回」), what was opened and has not
   joined is closed; when its time is over it stays open:
 

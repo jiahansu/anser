@@ -1,6 +1,7 @@
 /** How an agent on a computer is, in words: what the launcher told, and what the hub sees of it itself. */
-import { WAITS_FOR, type CutOffOut, type LaunchedAgent, type LauncherOut, type LaunchRun } from '../api/types.ts'
+import { NEW_WHY, WAITS_FOR, type CutOffOut, type LaunchedAgent, type LauncherCli, type LauncherOut, type LaunchRun } from '../api/types.ts'
 import { t, tCode, type MessageKey } from '../i18n/index.ts'
+import { brandLook } from './brand.ts'
 
 /** As long as this an agent that was opened may take until it waits for messages. */
 const SOON = 3 * 60_000
@@ -59,6 +60,11 @@ export function noNewThere(one: LauncherOut): string | null {
   if (!one.online) return t('computer.launch.away')
   if (one.settings.new === 'no') return t('computer.launch.notAllowed')
   return one.clis.some((cli) => cli.new) ? null : t('computer.launch.noCli')
+}
+/** One that is there and opens no new ones says why. */
+export function cliName(one: LauncherCli): string {
+  const label = brandLook(one.cli).label
+  return one.new ? label : t('computer.launch.cannot', { computer: label, why: tCode('computer.newWhy', NEW_WHY.find((why) => why === one.new_why) ?? 'not_supported')! })
 }
 /** A system as people call it; one that this page does not know by its own word. */
 const SYSTEMS: Record<string, string> = { macos: 'macOS', linux: 'Linux', windows: 'Windows' }

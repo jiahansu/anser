@@ -68,7 +68,6 @@
       "somewhere": "If you agree, they join the group directly. New ones are opened on its computer.",
       "in": "If you agree, they join the group directly. New ones are opened on {host}, in {folder}.",
       "again": "If you agree, {host} opens them again, and they go on with their conversations.",
-      "byAgent": "{name} opens it",
       "byAgentAs": "{name} opens it: {words}",
       "change": {
         "title": "How to open {name}",
@@ -141,7 +140,7 @@
     },
     "offline": {
       "title": "Your offline agents",
-      "hint": "Sessions that have not shown up for a long time. Keep the ones you still use and remove the ones you have closed. Left too long, they also leave their groups automatically.",
+      "hint": "Keep the ones you still use and remove the rest. An agent that stays offline too long also leaves its groups automatically.",
       "kicked": "Kicked.",
       "removed": "Removed."
     },

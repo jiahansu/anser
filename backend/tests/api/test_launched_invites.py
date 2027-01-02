@@ -11,7 +11,7 @@ from app.models import Agent, RunState
 from app.services import invite_runs, invites, members
 from app.services.identity import Credentials
 from app.services.launcher_words import Cli, understood
-from tests.api.launcher import CLAUDE, OPUS, Desk, as_agent, run_of, waits
+from tests.api.launcher import ANTIGRAVITY, CLAUDE, CODEX, OPUS, Desk, as_agent, run_of, waits
 from tests.support import FakeClock, TestAgent
 
 WHY = "the release needs tests"
@@ -110,6 +110,36 @@ async def test_it_is_opened_as_chosen_on_the_card(desk: Desk, api: TestAgent) ->
     *_, last = await desk.world.drain(api)
     [line] = last.fields["new_agents"]
     assert (line["name"], line["as"]) == ("notes", "high") and "tmux" in last.text and '"tests": open nothing' in last.text
+
+
+async def test_another_cli_is_chosen_on_the_card(desk: Desk, api: TestAgent) -> None:
+    desk.launcher.clis = [CLAUDE, CODEX, ANTIGRAVITY]
+    await desk.launcher.report()
+    request = await ask(desk, api, "tests", {"name": "notes", "as": "opus 5.6"}, "docs")
+    found = (await card(desk, request))["invited"]
+    assert {new["run"]["cli"] for new in found} == {"claude-code"}
+    tests, notes, docs = (new["id"] for new in found)
+    at = f"/invites/{request}/approve"
+    # It opens none of these, and has no such model in that CLI.
+    why = await desk.page.refused(409, "NOT_LAUNCHABLE", "POST", at, {"changes": [{"invite_id": tests, "cli": "codex"}]})
+    assert why["why"] == "NOT_SUPPORTED"
+    wrong = {"invite_id": tests, "cli": "antigravity", "model": "claude-opus-5-6"}
+    await desk.page.refused(422, "INVALID_INPUT", "POST", at, {"changes": [wrong]})
+    await desk.page.refused(422, "INVALID_INPUT", "POST", at, {"changes": [{"invite_id": tests, "cli": "vim"}]})
+    chosen = wrong | {"model": "gemini-3-pro", "effort": "high"}
+    await press(
+        desk, request, chosen, {"invite_id": notes, "cli": "codex", "by_agent": True}, {"invite_id": docs, "by_agent": True}
+    )
+    [command] = await desk.launcher.poll()
+    assert [command[key] for key in ("name", "cli", "model", "effort")] == ["tests", "antigravity", "gemini-3-pro", "high"]
+    # The agent is told of a CLI only where it is not its own.
+    *_, last = await desk.world.drain(api)
+    assert [(line["name"], line.get("as")) for line in last.fields["new_agents"]] == [("notes", "Codex"), ("docs", None)]
+    assert "`as` beside a line: CLI" in last.text
+    # What surely did not open there is the agent's, in the same CLI.
+    await desk.launcher.says(command["run"], "failed", "FOLDER_GONE")
+    *_, last = await desk.world.drain(api)
+    assert [(line["name"], line["as"]) for line in last.fields["new_agents"]] == [("tests", "Antigravity gemini-3-pro high")]
 
 
 async def test_what_the_computer_does_not_know_is_for_the_agent(desk: Desk, api: TestAgent) -> None:

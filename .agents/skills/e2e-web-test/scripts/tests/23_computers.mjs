@@ -181,7 +181,7 @@ export default {
         await web.drain();
         await web.tool("invite_agents", { group: group.id, reason: "The release notes need somebody", new_sessions: [{ name: `notes ${s.tag}`, as: "haiku 4.5" }] });
         const asking = item(page, "invites");
-        await expect(asking).toContainText("Haiku 4.5");
+        await expect(asking).toContainText("Claude Code · Haiku 4.5");
         await expect(asking).toContainText(s.label("Desk"));
         await asking.getByRole("button", { name: `同意 ${web.name} 帶進 agent` }).click();
         const [start] = await desk.commands(1);

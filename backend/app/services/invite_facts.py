@@ -28,6 +28,7 @@ from app.models import (
 )
 from app.services import access, people
 from app.services.access import Person
+from app.services.launcher_words import CLIS
 from app.settings import get_settings
 from app.texts import Event
 
@@ -224,7 +225,7 @@ async def lines(session: AsyncSession, agent: Agent, event: dict[str, Any] | Non
             {
                 "name": one.invite.name,
                 "session": "running" if one.invite.running else "new",
-                **({"as": words} if (words := said(one.run)) else {}),
+                **({"as": words} if (words := said(one.run, agent)) else {}),
                 "paste": await line(session, one.invite, request, group),
             }
             for one in (await view_of(session, row)).invited
@@ -233,9 +234,13 @@ async def lines(session: AsyncSession, agent: Agent, event: dict[str, Any] | Non
     }
 
 
-def said(run: LaunchRun | None) -> str | None:
-    """Model and effort: as its user had put it, or as chosen on the page."""
-    return (run.said or " ".join(filter(None, (run.model, run.effort))) or None) if run else None
+def said(run: LaunchRun | None, asker: Agent) -> str | None:
+    """Model and effort, and the CLI where it is another than that of the agent that asked: as its user had put it, or as chosen
+    on the page."""
+    if run is None:
+        return None
+    other = CLIS.get(run.cli or "") if run.cli != asker.brand else None
+    return run.said or " ".join(filter(None, (other, run.model, run.effort))) or None
 
 
 # --- who brought it in ---

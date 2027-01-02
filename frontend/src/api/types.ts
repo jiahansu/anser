@@ -829,7 +829,7 @@ export interface TodoOut {
 export interface InvitedRun extends LaunchRun {
   launcher_id: string
   folder: string | null
-  cli: string | null
+  cli: Brand | null
   /** Null: as set on that computer. */
   model: string | null
   effort: string | null
@@ -842,6 +842,8 @@ export interface InvitedRun extends LaunchRun {
 export interface InviteChange {
   invite_id: string
   by_agent?: boolean
+  /** One that opens new ones there, or any that is there if the agent opens it. */
+  cli?: Brand
   model?: string | null
   effort?: string | null
   remote_control?: boolean | null

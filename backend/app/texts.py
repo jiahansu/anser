@@ -264,7 +264,7 @@ def _brought_in(e: dict[str, Any]) -> str:
             f"To open, and no others: {_all(new)}. "
             'For each: 1. In a tmux session of its own, in the folder you work in, run claude --remote-control "<name>", which '
             "your user can use from a phone (another CLI: as they start it), unless told otherwise (folder, no Remote Control"
-            f"{'; `as` beside a line: model and effort' if e.get('said') else ''}). "
+            f"{'; `as` beside a line: CLI, model, effort' if e.get('said') else ''}). "
             "Never an option that skips permissions. Tell them at once how to look in: tmux attach -t <name>. 2. Look at that "
             "terminal (tmux capture-pane -p) before every key. What it asks (trust the folder, allow a tool, sign in) only "
             "your user answers: press nothing there, not even Enter. Ask them, and keep looking in a shell loop until it is "

@@ -285,7 +285,7 @@ async def approve(session: AsyncSession, user_id: UUID, request_id: UUID, change
         "running": [one.invite.name for one in view.invited if one.invite.running],
         "by_computer": [one.invite.name for one in view.invited if one.opened],
         "closed": [one.name for one in view.closed],
-        "said": [one.invite.name for one in view.invited if invite_facts.said(one.run) and not one.opened],
+        "said": [one.invite.name for one in view.invited if invite_facts.said(one.run, agent) and not one.opened],
         **post.by(user),
     }
     await _tell(session, view, agent, group, Event.INVITES_APPROVED, **facts)
@@ -364,7 +364,7 @@ async def follow(db: Database, request_id: UUID) -> None:
         became = await invite_runs.look(session, request)
         view = await invite_facts.view_of(session, row)
         facts = {"request_id": str(request.id), "until": f"{request.expires_at:%H:%M}", **post.by(user)}
-        facts["said"] = [one.invite.name for one in view.invited if invite_facts.said(one.run)]
+        facts["said"] = [one.invite.name for one in view.invited if invite_facts.said(one.run, agent)]
         if became.handed:
             await _tell(session, view, agent, group, Event.INVITES_APPROVED, called=became.handed, reason="handed", **facts)
         if became.opened:
