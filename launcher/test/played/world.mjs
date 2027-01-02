@@ -240,5 +240,7 @@ export class World {
     }
     await Promise.all([this.hub, ...this.#others.map(({ hub }) => hub)].map((hub) => hub.close()))
     rmSync(this.folder, { recursive: true, force: true })
+    const wrong = [this.hub, ...this.#others.map(({ hub }) => hub)].flatMap((hub) => hub.wrong)
+    if (wrong.length) throw new Error(`not understood by a hub: ${[...new Set(wrong)].join(', ')}`)
   }
 }

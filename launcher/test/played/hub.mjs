@@ -2,6 +2,28 @@
 import { createServer } from 'node:http'
 import { tagOf } from '../../lib/key.mjs'
 
+const WAITS = [null, 'trust', 'permission', 'question', 'resume', 'sign_in', 'other']
+const ERRORS = ['NOT_SEEN_HERE', 'FOLDER_GONE', 'FOLDER_NOT_ALLOWED', 'FOLDER_NOT_TRUSTED', 'CONVERSATION_GONE', 'CLI_MISSING', 'TMUX_MISSING', 'SKIPS_PERMISSIONS', 'NOT_ALLOWED_HERE',
+  'NOT_SUPPORTED', 'LIMIT', 'EXPIRED', 'ALREADY_OPEN', 'CANNOT_TELL', 'FAILED']
+
+/** The words of the contract (section 17), and nothing but them. @param {any} body @returns {string[]} */
+function wrong({ clis, folders, settings, agents, runs, gave_up }) {
+  /** @type {[string, boolean][]} */
+  const rules = [
+    ...agents.flatMap((one) => [[`waits_for ${one.waits_for}`, WAITS.includes(one.waits_for)], [`state ${one.state}`, ['open', 'cut', 'crashed', 'closed', 'seen'].includes(one.state)],
+      [`folder ${one.folder}`, typeof one.folder === 'string' && !/^[/\\]/.test(one.folder)], ['since', Number.isFinite(Date.parse(one.since))], ['run', !('run' in one) || typeof one.run === 'string']]),
+    ...runs.flatMap((one) => [[`waits_for ${one.waits_for}`, WAITS.includes(one.waits_for)], [`state ${one.state}`, ['starting', 'open', 'closed', 'failed', 'unknown'].includes(one.state)],
+      [`error ${one.error}`, !('error' in one) || ERRORS.includes(one.error)]]),
+    ...clis.flatMap((one) => [[`new_why ${one.new_why}`, one.new ? !('new_why' in one) : ['skips_permissions', 'not_supported', 'no_hub', 'off'].includes(one.new_why)],
+      ['booleans of a CLI', typeof one.new === 'boolean' && typeof one.resume === 'boolean'], [`skips_permissions ${one.skips_permissions}`, ['no', 'refused', 'allowed'].includes(one.skips_permissions)],
+      ['models', one.models.length <= 50 && one.models.every(({ id, label, efforts }) => /^[a-z0-9.\-_[\]]{1,60}$/.test(id) && label && Array.isArray(efforts))], ['default_efforts', Array.isArray(one.default_efforts)]]),
+    ...folders.map(({ id, label }) => [`folder ${label}`, /^[0-9A-Za-z._-]{1,60}$/.test(id) && !/^[/\\]/.test(label)]),
+    ['settings', typeof settings.remote_control === 'boolean' && ['seen', 'folders', 'no'].includes(settings.resume) && ['no', 'same-folder', 'folders'].includes(settings.new)],
+    ['gave_up', typeof gave_up === 'boolean']
+  ]
+  return rules.filter(([, good]) => !good).map(([what]) => what)
+}
+
 export class PlayedHub {
   agents = []
   commands = []
@@ -58,6 +80,9 @@ export class PlayedHub {
     this.#wake()
   }
 
+  /** What the real hub would not have understood in a report. @type {string[]} */
+  wrong = []
+
   #wake() {
     for (const end of this.#held) end()
   }
@@ -91,6 +116,7 @@ export class PlayedHub {
     }
     if (route === 'POST report') {
       if (this.noReports) return say(400, { error: { code: 'BAD_STATE', message: '' } })
+      this.wrong.push(...wrong(body))
       this.reports.push(body)
       this.commands = this.commands.filter((command) => !body.runs.some((one) => one.run === command.run && (command.do !== 'stop' || one.state === 'closed')))
       return say(200, {})

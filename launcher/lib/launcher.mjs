@@ -376,7 +376,7 @@ export class Launcher {
         const run = one.state === 'open' && runs.find((each) => each.agent_id === agent_id && each.state === 'open' && (each.worker ?? each.pid) === one.pid)
         const since = new Date(one.since).toISOString()
         const { id: folder_id, label: folder } = this.folders.one(one.cwd)
-        return [{ agent_id, state: one.state, since, folder, folder_id, waits_for: one.waits_for ?? (run && run.waits_for) ?? null, ...(run && { run: run.run }) }]
+        return [{ agent_id, state: one.state, since, folder, folder_id, waits_for: one.waits_for ?? (run ? run.waits_for : null) ?? null, ...(run && { run: run.run }) }]
       }),
       runs: runs
         .filter((run) => !isOver(run.state) || run.told !== run.state)
