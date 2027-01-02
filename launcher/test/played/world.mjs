@@ -29,7 +29,7 @@ export const ofTmux = { skip: !tmux && 'of tmux alone' }
 export const ofAgy = { skip: windows ? 'Antigravity is not opened there' : none }
 // npm leaves it so where no script of a package may run.
 if (own && process.platform === 'darwin') chmodSync(new URL(`../../node_modules/node-pty/prebuilds/darwin-${process.arch}/spawn-helper`, import.meta.url), 0o755)
-export const TIMES = { look: 100, settle: 3000, again: 500, watch: 50, late: 60_000, between: 20, chance: () => 0, pace: 0.02 }
+export const TIMES = { look: 100, settle: 3000, again: 500, watch: 50, refused: 3000, late: 60_000, between: 20, chance: () => 0, pace: 0.02 }
 
 export const PROGRAM = fileURLToPath(new URL('../../anser-launcher.mjs', import.meta.url))
 

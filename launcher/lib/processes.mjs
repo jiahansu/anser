@@ -7,7 +7,7 @@
 import { execFile } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { uptime } from 'node:os'
-import { mustTell, tell, unpacked } from './windows.mjs'
+import { mustTell, STEPS, tell, unpacked } from './windows.mjs'
 
 /** @typedef {{start: number | null, ticks?: string, ended: boolean}} Seen `start` null: the system answers, and keeps that to itself */
 
@@ -117,8 +117,9 @@ export async function self(pid = process.pid) {
   return { pid, start: now?.start ?? null, ...(now?.ticks !== undefined && { ticks: now.ticks }), ...(!now && { by: Date.now() }) }
 }
 
-/** Who started whom, of all that run now. @returns {Promise<Map<number, number>>} empty when nobody says it */
-export async function parents() {
+/** Who started whom, for these and those above them at least. Throws when nobody says it. @param {number[]} pids @returns {Promise<Map<number, number>>} */
+export async function parents(pids) {
+  if (!pids.length) return new Map()
   if (process.platform === 'linux') {
     return new Map(readdirSync('/proc').filter((name) => /^\d+$/.test(name)).flatMap((name) => {
       try {
@@ -130,7 +131,7 @@ export async function parents() {
     }))
   }
   if (process.platform === 'win32') {
-    const all = ((await tell('all')) ?? []).map((line) => line.split(' ').map(Number))
+    const all = (await mustTell('above', pids.join(','))).map((line) => line.split(' ').map(Number))
     const starts = new Map(all.map(([pid, , start]) => [pid, start]))
     // The number of one that has ended stays with its children, and may be another's by now: that one is younger.
     return new Map(all.filter(([, parent, start]) => (starts.get(parent) ?? Infinity) <= start).map(([pid, parent]) => [pid, parent]))
@@ -142,7 +143,7 @@ export async function parents() {
 /** How many steps it is below this one, 0 when it is the same; null: not below it. For a `claude` that is a script around the real one.
  * @param {number} pid @param {number} by @param {Map<number, number>} all @returns {number | null} */
 export function below(pid, by, all) {
-  for (let step = 0; step < 6 && pid > 1; step += 1) {
+  for (let step = 0; step < STEPS && pid > 1; step += 1) {
     if (pid === by) return step
     pid = all.get(pid) ?? 0
   }
@@ -163,6 +164,8 @@ export async function startedFor(session) {
       }
     })
   } else {
+    // Nothing else may get into what Windows is asked.
+    if (process.platform === 'win32' && !/^[0-9a-f-]{36}$/.test(session)) throw new Error('no id of a conversation')
     const told = process.platform === 'win32' ? await mustTell('with', session) : (await ask('/bin/ps', ['axww', '-o', 'pid=,command='])).out.split('\n')
     const lines = process.platform === 'win32' ? told.map((line) => line.replace(/ .*/, (text) => ` ${unpacked(text.trim()).replaceAll('"', '')}`)) : told
     all = lines.map((line) => /^\s*(\d+) (.*)$/.exec(line)).flatMap((match) => (match ? [[Number(match[1]), match[2].split(' ')]] : []))

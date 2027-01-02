@@ -6,7 +6,7 @@
  * PowerShell 7 where that one has started us. Its answers are ASCII; text comes in base64.
  *
  * When a process began is refused to us for those of other accounts, and a number of before a reboot is often one of theirs by now: WMI tells it,
- * but takes longer.
+ * but takes longer. It is asked for single processes only: asked for all, by several at once, it refuses everything for minutes ("Quota violation").
  */
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
@@ -23,6 +23,8 @@ export const powershell = () => inSystem('WindowsPowerShell', 'v1.0', 'powershel
 /** Without the modules of PowerShell 7. @param {NodeJS.ProcessEnv} [env] */
 export const plain = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([name]) => name.toLowerCase() !== 'psmodulepath'))
 
+/** How far up from a process its parents are looked at. */
+export const STEPS = 6
 const TEXT = '[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$t))'
 const SCRIPT = `
 $o = [Console]::Out
@@ -36,8 +38,13 @@ while ($null -ne ($l = [Console]::In.ReadLine())) {
         if (-not $s) { try { foreach ($p in ([wmisearcher]"select CreationDate from Win32_Process where ProcessId = $([int]$i)").Get()) { $w = $true; if ($p.CreationDate) { $s = [Management.ManagementDateTimeConverter]::ToDateTime($p.CreationDate) } } } catch { $w = $false } }
         if ($s) { $o.WriteLine("$i $(([DateTimeOffset]$s).ToUnixTimeMilliseconds())") } elseif ($w) { $o.WriteLine("$i -") }
       } }
-      'all' { foreach ($p in ([wmisearcher]'select ProcessId, ParentProcessId, CreationDate from Win32_Process').Get()) { if ($p.CreationDate) { $o.WriteLine("$($p.ProcessId) $($p.ParentProcessId) $(([DateTimeOffset][Management.ManagementDateTimeConverter]::ToDateTime($p.CreationDate)).ToUnixTimeMilliseconds())") } } }
-      'with' { foreach ($p in ([wmisearcher]'select ProcessId, CommandLine from Win32_Process').Get()) { $t = $p.CommandLine; if ($t -and $t.Contains($a[1])) { $o.WriteLine("$($p.ProcessId) $(${TEXT})") } } }
+      'above' { $h = @{}; foreach ($i in $a[1].Split(',')) { $n = [int]$i; for ($j = 0; $j -lt ${STEPS} -and $n -gt 0; $j++) {
+        if ($h.Contains($n)) { $n = $h[$n]; continue }
+        $u = 0
+        foreach ($p in ([wmisearcher]"select ProcessId, ParentProcessId, CreationDate from Win32_Process where ProcessId = $n").Get()) { if ($p.CreationDate) { $u = [int]$p.ParentProcessId; $o.WriteLine("$n $u $(([DateTimeOffset][Management.ManagementDateTimeConverter]::ToDateTime($p.CreationDate)).ToUnixTimeMilliseconds())") } }
+        $h[$n] = $u; $n = $u
+      } } }
+      'with' { foreach ($p in ([wmisearcher]"select ProcessId, CommandLine from Win32_Process where CommandLine like '%$($a[1])%'").Get()) { $t = $p.CommandLine; if ($t) { $o.WriteLine("$($p.ProcessId) $(${TEXT})") } } }
       'value' { $n = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($a[2])); $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($a[1]))); if ($k) { $t = $k.GetValue($n, $null, 'DoNotExpandEnvironmentNames'); if ($t -is [byte[]]) { $t = $t[0] }; if ($null -ne $t) { $o.WriteLine(${TEXT}) } } }
       'path' { $k = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment'); $k.SetValue('Path', [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($a[1])), 'ExpandString'); [Environment]::SetEnvironmentVariable('ANSER_LAUNCHER_TOLD', $null, 'User') }
     }
@@ -121,8 +128,11 @@ function next(own) {
   own.child.stdin.write(`${question.line}\n`)
 }
 
+/** Not told: asked a little later it may be. */
+export class Untold extends Error {}
+
 /** Throws with what Windows said against it. @param {string[]} words without spaces @returns {Promise<string[]>} */
-export const mustTell = (...words) => new Promise((done, fail) => put({ line: words.join(' '), done: (lines, why) => (lines ? done(lines) : fail(new Error(why))) }))
+export const mustTell = (...words) => new Promise((done, fail) => put({ line: words.join(' '), done: (lines, why) => (lines ? done(lines) : fail(new Untold(why))) }))
 
 /** @param {string[]} words @returns {Promise<string[] | null>} null: no answer, which is never "none" */
 export const tell = (...words) => mustTell(...words).catch(() => null)

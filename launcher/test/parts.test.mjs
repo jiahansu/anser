@@ -12,7 +12,8 @@ import { Home, nameOf } from '../lib/home.mjs'
 import { address, Hub, Patience, Refused } from '../lib/hub.mjs'
 import { judge } from '../lib/judge.mjs'
 import { isKey, lockName, makeKey, tagOf } from '../lib/key.mjs'
-import { ask, identify, parents, self } from '../lib/processes.mjs'
+import { ask, below, identify, parents, self, startedFor } from '../lib/processes.mjs'
+import { plain, powershell } from '../lib/windows.mjs'
 import { PlayedHub } from './played/hub.mjs'
 
 const ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7'
@@ -89,7 +90,8 @@ test('a lock holds off others while its holder lives, and only then', async (t) 
 
 test('a number of before a reboot is told from whatever has it now, also where that is none of ours', async (t) => {
   // Each that runs here, of whichever account.
-  const all = [...(await parents()).keys()].filter((pid) => pid > 0).slice(0, 300)
+  const list = async () => (await promisify(execFile)(powershell(), ['-NoProfile', '-NonInteractive', '-Command', '[Diagnostics.Process]::GetProcesses() | % { $_.Id }'], { env: plain() })).stdout.trim().split(/\s+/).map(Number)
+  const all = (process.platform === 'win32' ? await list() : [...(await parents([process.pid])).keys()]).filter((pid) => pid > 0).slice(0, 300)
   assert.ok(all.length > 5)
   const old = await identify(all.map((pid) => ({ pid, start: Date.now() - 4000 * 24 * 3600_000 })))
   assert.deepEqual([...new Set(old)], ['gone'])
@@ -139,6 +141,21 @@ test('on Windows a number whose time is refused is another account\'s, if it was
     const { out, err } = await ask(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, SystemRoot: system } })
     assert.deepEqual(out && JSON.parse(out), answers, `${says} ${err}`)
   }
+})
+
+test('who started whom, and which were started for a conversation', async (t) => {
+  const id = '0dd5fc2f-3a1e-4d0c-9a53-9b1b0a3f7c11'
+  const wait = 'setTimeout(() => {}, 60_000)'
+  // Each starts the next one.
+  const code = `const c = require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(wait)}, 'x', '--resume', '${id}'], { stdio: 'ignore' }); console.log(c.pid); ${wait}`
+  const child = spawn(process.execPath, ['-e', code])
+  t.after(() => child.kill('SIGKILL'))
+  const grandchild = Number(await new Promise((done) => child.stdout.once('data', (text) => done(String(text)))))
+  t.after(() => process.kill(grandchild, 'SIGKILL'))
+  const all = await parents([grandchild, /** @type {number} */ (child.pid)])
+  assert.deepEqual([below(grandchild, grandchild, all), below(grandchild, child.pid ?? 0, all), below(grandchild, process.pid, all), below(child.pid ?? 0, process.pid, all), below(process.pid, grandchild, all)], [0, 1, 2, 1, null])
+  assert.deepEqual(await startedFor(id), [grandchild])
+  assert.deepEqual(await startedFor(id.replace('0', '1')), [])
 })
 
 test('a process is the one that it was only with its time', async () => {

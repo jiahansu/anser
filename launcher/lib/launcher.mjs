@@ -10,6 +10,7 @@ import { Patience, Refused } from './hub.mjs'
 import { judge } from './judge.mjs'
 import { lockName, tagOf } from './key.mjs'
 import { below, identify, parents, self, startedFor } from './processes.mjs'
+import { Untold } from './windows.mjs'
 
 /**
  * @typedef {import('./judge.mjs').Known} Known
@@ -24,7 +25,7 @@ import { below, identify, parents, self, startedFor } from './processes.mjs'
  *   waits_for?: string | null, told?: RunState, ended?: number, chosen?: Chosen}} Run
  *   `worker`: the CLI itself, where its command is a script around it. `seen`: it has said once which conversation it holds. `away`: another one
  *   goes on there. `told`: the state that the hub has taken in
- * @typedef {{folder?: number, look: number, settle: number, again: number, watch: number, late: number, between: number, chance: () => number, pace: number}} Times
+ * @typedef {{folder?: number, look: number, settle: number, again: number, watch: number, refused: number, late: number, between: number, chance: () => number, pace: number}} Times
  *   `between`: the shortest time from one poll to the next, for a hub that answers at once again and again
  */
 
@@ -67,12 +68,15 @@ function odd({ name, join, model, effort, remote_control }) {
     (remote_control === undefined || typeof remote_control === 'boolean' ? undefined : 'remote_control')
 }
 
+const alive = (/** @type {Session[]} */ sessions) => sessions.flatMap(({ pid, process }) => (process === 'alive' ? pid : []))
+
 /** Its message is a word of the contract. */
 class Failed extends Error {
-  /** @param {string} word what the hub hears @param {string} [why] what only the log says */
-  constructor(word, why) {
+  /** @param {string} word what the hub hears @param {string} [why] what only the log says @param {boolean} [refused] by the system, which may tell it later */
+  constructor(word, why, refused = false) {
     super(word)
     this.why = why
+    this.refused = refused
   }
 }
 
@@ -120,7 +124,7 @@ export class Launcher {
     this.version = version
     this.log = log
     /** @type {Times} */
-    this.times = { look: 30_000, settle: 60_000, again: 3000, watch: 500, late: 60_000, between: 1000, chance: Math.random, pace: 1, ...times }
+    this.times = { look: 30_000, settle: 60_000, again: 3000, watch: 500, refused: 30_000, late: 60_000, between: 1000, chance: Math.random, pace: 1, ...times }
     /** @type {Record<string, Known>} */
     this.agents = readJson(home.path('seen.json'), {})
     /** @type {{mark: string | null, agents: import('./judge.mjs').Listed[]}} */
@@ -316,7 +320,7 @@ export class Launcher {
     if (direct.length || run.worker) return direct.find((one) => one.id === run.session) ?? direct[0]
     // Another conversation too: one that goes on there is not to be taken for none. The nearest: what it starts in turn is further below.
     let found, steps = Infinity
-    const all = sessions.length ? await parents() : new Map()
+    const all = await parents(alive(sessions)).catch(() => new Map())
     for (const one of sessions) {
       if (one.process !== 'alive' || (one.passing && one.id !== run.session) || ('cli' in one && run.cli && one.cli !== run.cli)) continue
       const step = below(one.pid, run.pid ?? 0, all)
@@ -742,17 +746,21 @@ export class Launcher {
   }
 
   /** What has just ended is still listed for a moment, on Windows above all: who closes and presses at once is not to be told that nobody knows.
+   * Where Windows refuses to tell, it does so for longer, and the more often it is asked.
    * @param {Run} run @returns {Promise<Partial<Run>>} */
   async #resume(run) {
-    const end = Date.now() + this.times.again
+    const since = Date.now()
+    let refused = false
     for (;;) {
       try {
         return await this.#reopen(run)
       } catch (error) {
-        if (!(error instanceof Failed) || error.message !== 'CANNOT_TELL' || Date.now() > end || this.#ending) throw error
+        if (!(error instanceof Failed) || error.message !== 'CANNOT_TELL' || this.#ending) throw error
+        refused = error.refused
+        if (Date.now() - since > (refused ? this.times.refused : this.times.again)) throw error
       }
       if (this.#stopping.has(run.run)) return { state: 'closed' }
-      await sleep(this.times.watch)
+      await sleep(refused ? this.times.refused / 6 : this.times.watch)
     }
   }
 
@@ -810,13 +818,9 @@ export class Launcher {
   /** The last look before the start: the conversation is open nowhere, neither as its CLI says nor in a terminal where it has not said so yet.
    * @param {Run} run @param {Known} agent @param {Cli} cli @returns {Promise<string>} a name for its terminal that is free */
   async #nameFor(run, agent, cli) {
-    let sessions, terminals
-    try {
-      sessions = await cli.sessions()
-      terminals = await this.place.list()
-    } catch (error) {
-      throw new Failed('CANNOT_TELL', /** @type {Error} */ (error).message)
-    }
+    const untold = (/** @type {Error} */ error) => { throw new Failed('CANNOT_TELL', `not known what runs: ${error.message}`, error instanceof Untold) }
+    const sessions = await cli.sessions().catch(untold)
+    const terminals = await this.place.list().catch(untold)
     const here = sessions.filter((one) => one.id === agent.session)
     if (here.some((one) => one.process === 'alive')) throw new Failed('ALREADY_OPEN')
     const unsure = here.find((one) => one.process === 'unknown')
@@ -826,8 +830,8 @@ export class Launcher {
     const silent = (/** @type {{run: string, pid: number}} */ { run: id, pid }) => id && !sessions.some((one) => one.pid === (this.runs[id]?.worker ?? pid) && one.process === 'alive')
     const asks = own.find(silent)
     if (asks) throw new Failed('CANNOT_TELL', `process ${asks.pid} in its terminal has not said which conversation it has`)
-    const started = await startedFor(agent.session).catch((error) => { throw new Failed('CANNOT_TELL', `not known what runs: ${error.message}`) })
-    const all = started.length ? await parents() : new Map()
+    const started = await startedFor(agent.session).catch(untold)
+    const all = started.length ? await parents(alive(sessions)).catch(untold) : new Map()
     // It goes on with another conversation by now. Else it still asks something, and no file says that this one is open.
     const on = (/** @type {number} */ pid) => sessions.some((one) => one.process === 'alive' && below(one.pid, pid, all) !== null)
     const silently = started.find((pid) => !on(pid))

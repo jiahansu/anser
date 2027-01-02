@@ -218,7 +218,7 @@ jobs:
   repeat:
     name: Again and again, machine ${{ matrix.machine }}
     runs-on: windows-11-arm
-    timeout-minutes: 50
+    timeout-minutes: 55
     strategy: { fail-fast: false, matrix: { machine: [1, 2] } }
     defaults: { run: { shell: bash, working-directory: launcher } }
     steps:
@@ -231,52 +231,11 @@ jobs:
         run: tzutil /s "Taipei Standard Time"
       - run: |
           bad=0
-          for round in 1 2 3 4 5; do
+          for round in 1 2 3 4 5 6 7 8; do
             echo "== round $round, $(date +%T)"
-            timeout 420 node --test --test-force-exit --test-timeout=180000 test/promises.test.mjs test/launcher.test.mjs > said.txt 2>&1 || { bad=$((bad + 1)); echo "round $round failed"; sed -n '/failing tests/,$p' said.txt; }
+            timeout 420 node --test --test-force-exit --test-timeout=180000 test/promises.test.mjs test/launcher.test.mjs test/parts.test.mjs > said.txt 2>&1 || { bad=$((bad + 1)); echo "round $round failed"; sed -n '/failing tests/,$p' said.txt; }
             grep -E '^ℹ (pass|fail|skipped|duration_ms)' said.txt || tail -n 40 said.txt
             echo "longer than 9 s:"; grep -E '^ *[✔✖].*\((9[0-9]{3}|[0-9]{5,})(\.[0-9]+)?ms\)' said.txt | sort -u || true
             echo "CANNOT_TELL in what was said:"; grep -nE 'CANNOT_TELL|PowerShell does not answer' said.txt | grep -v 'assert\.' | cut -c1-400 || true
           done
-          echo "$bad of 5 rounds failed"; [ "$bad" = 0 ]
-
-  # For a while only: the same for what Windows answers when several ask at once what runs. Not in a release.
-  probe:
-    name: ${{ matrix.on }}, asked by several what runs
-    runs-on: ${{ matrix.on }}
-    timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { on: [windows-2025, windows-11-arm] } }
-    steps:
-      - shell: powershell
-        run: |
-          $at = $env:RUNNER_TEMP; $mark = [Guid]::NewGuid().ToString()
-          $there = Start-Process -PassThru -WindowStyle Hidden powershell.exe "-NoProfile -Command Start-Sleep 1100 # $mark"
-          @'
-          param([string]$Way, [string]$Mark, [int]$Id, [string]$To)
-          $text = 'select ProcessId, CommandLine from Win32_Process'
-          $ways = @{
-            'with'  = { foreach ($p in ([wmisearcher]$text).Get()) { if ("$($p.CommandLine)".Contains($Mark)) { $script:seen += $p.ProcessId } } }
-            'all'   = { foreach ($p in ([wmisearcher]'select ProcessId, ParentProcessId, CreationDate from Win32_Process').Get()) { $script:seen += $p.ProcessId } }
-            'where' = { foreach ($p in ([wmisearcher]"$text where CommandLine like '%$Mark%'").Get()) { $script:seen += $p.ProcessId } }
-            'one'   = { foreach ($p in ([wmisearcher]"select CreationDate from Win32_Process where ProcessId = $Id").Get()) { if ($p.CreationDate) { $script:seen += $Id } } }
-          }
-          $until = (Get-Date).AddSeconds(60)
-          while ((Get-Date) -lt $until) {
-            $seen = @(); $clock = [Diagnostics.Stopwatch]::StartNew(); $said = 'found'
-            try { & $ways[$Way]; if ($seen -notcontains $Id) { $said = 'not found' } }
-            catch { $x = $_.Exception; while ($x.InnerException) { $x = $x.InnerException }; $said = "$($x.GetType().Name) $($x.ErrorCode) $($x.Message.Trim())" }
-            Add-Content -LiteralPath $To "$($clock.ElapsedMilliseconds)`t$said"
-          }
-          '@ | Set-Content "$at/asks.ps1"
-          foreach ($many in 1, 4, 12) {
-            foreach ($way in 'with', 'all', 'where', 'one') {
-              $files = 1..$many | ForEach-Object { "$at/$way-$many-$_.txt" }
-              $run = $files | ForEach-Object { Start-Process -PassThru -WindowStyle Hidden powershell.exe "-NoProfile -ExecutionPolicy Bypass -File `"$at/asks.ps1`" -Way $way -Mark $mark -Id $($there.Id) -To `"$_`"" }
-              $late = @($run | Where-Object { -not $_.WaitForExit(95000) }); $late | ForEach-Object { $_.Kill() }
-              $lines = @($files | Where-Object { Test-Path $_ } | ForEach-Object { Get-Content $_ } | ForEach-Object { $ms, $said = $_ -split "`t", 2; [pscustomobject]@{ ms = [int]$ms; said = $said } })
-              $ms = @($lines.ms | Sort-Object)
-              "$many at once, ${way}: asked $($lines.Count); ms: half $($ms[[int]($ms.Count / 2)]), longest $($ms[-1]), over 5 s: $(@($ms | Where-Object { $_ -gt 5000 }).Count), still without an answer: $($late.Count)"
-              $lines | Where-Object said -ne 'found' | Group-Object said | ForEach-Object { "    $($_.Count) times: $($_.Name), ms: $(($_.Group.ms | Select-Object -First 8) -join ', ')" }
-            }
-          }
-          $there.Kill(); exit 0
+          echo "$bad of 8 rounds failed"; [ "$bad" = 0 ]
