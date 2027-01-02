@@ -46,7 +46,7 @@ while ($null -ne ($l = [Console]::In.ReadLine())) {
   $o.Flush()
 }`
 
-/** @typedef {{line: string, done: (lines: string[] | null) => void, again?: boolean, timer?: NodeJS.Timeout}} Question `again`: one PowerShell has gone over it */
+/** @typedef {{line: string, done: (lines: string[] | null, why?: string) => void, again?: boolean, timer?: NodeJS.Timeout}} Question `again`: one PowerShell has gone over it */
 /** @typedef {{child: import('node:child_process').ChildProcessWithoutNullStreams, open: Question | null, waiting: Question[], idle?: NodeJS.Timeout, end: () => void}} Shell */
 /** @type {Shell | null} */
 let shell = null
@@ -65,7 +65,7 @@ function opened() {
       own.open = null
       for (const one of left) {
         clearTimeout(one.timer)
-        if (one.again) one.done(null)
+        if (one.again) one.done(null, 'PowerShell does not answer')
         else put({ ...one, again: true })
       }
     }
@@ -74,11 +74,11 @@ function opened() {
   let text = ''
   /** @type {string[]} */
   let lines = []
-  const answered = (/** @type {string[] | null} */ what) => {
+  const answered = (/** @type {string[] | null} */ what, /** @type {string} */ why = '') => {
     const { open } = own
     own.open = null
     clearTimeout(open?.timer)
-    open?.done(what)
+    open?.done(what, why)
     next(own)
   }
   child.stdout.setEncoding('latin1').on('data', (part) => {
@@ -86,7 +86,8 @@ function opened() {
     for (let end; (end = text.indexOf('\n')) >= 0; text = text.slice(end + 1)) {
       const line = text.slice(0, end).trim()
       if (line !== '.' && !line.startsWith('!')) lines.push(line)
-      else answered(line === '.' ? lines.splice(0) : (lines.splice(0), null))
+      else if (line === '.') answered(lines.splice(0))
+      else answered((lines.splice(0), null), unpacked(line.slice(2)).replace(/\s+/g, ' ').trim())
     }
   })
   child.stderr.resume()
@@ -120,8 +121,11 @@ function next(own) {
   own.child.stdin.write(`${question.line}\n`)
 }
 
-/** @param {string[]} words without spaces @returns {Promise<string[] | null>} null: no answer, which is never "none" */
-export const tell = (...words) => new Promise((done) => put({ line: words.join(' '), done }))
+/** Throws with what Windows said against it. @param {string[]} words without spaces @returns {Promise<string[]>} */
+export const mustTell = (...words) => new Promise((done, fail) => put({ line: words.join(' '), done: (lines, why) => (lines ? done(lines) : fail(new Error(why))) }))
+
+/** @param {string[]} words @returns {Promise<string[] | null>} null: no answer, which is never "none" */
+export const tell = (...words) => mustTell(...words).catch(() => null)
 
 /** @param {Question} question */
 function put(question) {

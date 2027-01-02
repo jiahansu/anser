@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { test } from 'node:test'
+import { promisify } from 'node:util'
 import { ClaudeCode } from '../lib/claude-code.mjs'
 import { lock, readJson, unlock, writeJson } from '../lib/files.mjs'
 import { Folders, labelOf } from '../lib/folders.mjs'
@@ -114,6 +115,16 @@ test('a PowerShell that hangs: asked once more, and then no answer, but never an
     const code = await new Promise((done) => child.once('close', done))
     assert.deepEqual([code, out.trim()], [0, answer], `${hangs} hang`)
   }
+})
+
+test('what Windows says against a question is kept, and the next one is answered', { skip: process.platform === 'win32' && 'played by a shell' }, async (t) => {
+  const system = folder(t)
+  const program = join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  mkdirSync(join(program, '..'), { recursive: true })
+  writeFileSync(program, `#!/bin/sh\nwhile read one line; do echo '1 2'; if [ $one = with ]; then echo '! ${Buffer.from('Nicht\r\ngefunden ').toString('base64')}'; else echo .; fi; done\n`, { mode: 0o755 })
+  const script = `import { mustTell, tell } from ${JSON.stringify(new URL('../lib/windows.mjs', import.meta.url).href)}; console.log(JSON.stringify([await mustTell('with', 'x').catch((error) => error.message), await tell('with', 'x'), await tell('all', 'x')]))`
+  const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, SystemRoot: system } })
+  assert.deepEqual(JSON.parse(stdout), ['Nicht gefunden', null, ['1 2']])
 })
 
 test('on Windows a number whose time is refused is another account\'s, if it was told once; without any answer nothing is known', { skip: process.platform === 'win32' && 'played by a shell' }, async (t) => {
