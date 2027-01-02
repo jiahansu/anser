@@ -311,7 +311,8 @@ The result is bound to the files and to the logo, not to the folder: `code` take
 `private/brand/`, and refuses it otherwise. The folder holds no key, but facts about the machine that ran the test: never into git. Without it,
 or in doubt: run the test in the checkout that deploys.
 
-The usual order: change, in-process suites, backend API test, commit, `code`, `up`, web end-to-end test.
+The usual order: change, in-process suites, backend API test, commit, `code`, `up`, web end-to-end test. A new version of Anser itself has a
+pull request between the commit and `code`: its checks pass first, then `main` moves to that commit (AGENTS.md).
 A feature added, changed or removed changes both plans and their test modules in the same commit.
 
 ## A logo of your own

@@ -4,6 +4,7 @@ FIRST run `deploy/private.sh`. It prints a folder ⇒ READ `AGENTS.md` in it bef
 - English: code, comments, commits, docs. Minimum tokens in comments, `AGENTS.md`, `CODE_MAP.md`: the rule, not the state; no counts, dates, restated pins or paths: cite the file.
 - `doc/architecture.md` = the contract: changed behaviour ⇒ changed there, SAME change. Decision taken or taken back ⇒ row in `doc/decisions.md`; undecided ⇒ its "Open", never written as decided.
 - Feature added/changed/removed ⇒ `doc/backend_api_test_plan.md`, `doc/e2e_test_plan.md` and their test modules, SAME change.
+- New version, a small one too ⇒ branch from `main`, pushed, pull request. ALL its checks passed, no new code alert, our own tests passed ⇒ `main` fast-forwarded to that very commit ⇒ deploy ⇒ tag, release. NEVER a push to `main` without that.
 - Deploy needs a passed backend API test of the same commit and logo: skill `backend-api-test`; web evidence: skill `e2e-web-test`.
 - UI text ⇒ vue-i18n key, never a literal in a component or script; add its `zh-TW`, `zh-CN` and `en` strings in the SAME change (`doc/glossary_zh-CN.md`).
 - MCP text (instructions, tool and argument descriptions, results, `next`, notes) ⇒ fewest tokens that carry the whole meaning. Shorten, never drop a rule; limits in tests go down, never up; reworded ⇒ tried with real CLIs.
