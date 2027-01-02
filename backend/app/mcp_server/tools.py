@@ -405,8 +405,8 @@ class Tools:
         to: Annotated[
             str,
             Field(
-                description='"all" (only what concerns everybody), "lead", an agent\'s id or name, '
-                '"user" (your own), or from.email of who wrote to you or in the group (a public agent: any user\'s address).'
+                description='"all" (only what concerns everybody), "lead", an agent\'s id or name, "user" (your own user), or '
+                "the from.email of a person who wrote to you or in the group (a public agent: any user's address)."
             ),
         ],
         group: Annotated[_NoText, _optional("Id (g-...) or name. Leave it out only for the private chat with a person.")] = None,
