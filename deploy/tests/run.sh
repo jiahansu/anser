@@ -164,8 +164,8 @@ print("; ".join(bad))' "$cache")
     grep -vE 'docker image prune -f --filter "\$OURS"|:[0-9]+:prune\(\) \{|:[0-9]+: +prune$|:[0-9]+:#|there 1800 prune |backup_target\.sh:[0-9]+: +prune\)')
   is "the scripts prune only images with the project's label, and remove no container, network or cache by hand" "" "$out"
   out=$(git -C "$ROOT" grep -n -i -E --untracked 'launchd|launchctl|filevault|pmset|sysadminctl|docker desktop|\.plist' -- . \
-    ':!doc/protocol_survey.md' ':!deploy/tests/run.sh' ':!*.lock' ':!*package-lock.json' | cut -c1-160)
-  is "the host is a Linux machine: nothing speaks of a mechanism of macOS" "" "$out"
+    ':!doc/protocol_survey.md' ':!deploy/tests/run.sh' ':!*.lock' ':!*package-lock.json' ':!launcher/' | cut -c1-160)
+  is "the host is a Linux machine: nothing but the launcher, which runs on its users' own, speaks of a mechanism of macOS" "" "$out"
 
   # The runbooks: what section 11 asks of them.
   has "DEPLOY.md: a look at the host first, the administrator's part, the reboot test before acceptance" \
