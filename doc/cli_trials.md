@@ -30,6 +30,20 @@ a word of the refusal. Not tried here: that the user then says in that terminal 
 
 With v1.3.1, before these defaults, one agent was brought in on a real hub: about a minute from the press to the join. Not tried: Remote Control really connected from such a session; Codex, Antigravity, Hermes.
 
+## Told which of two with one name was picked: not taken (2027-01-02)
+
+Claude Code 2.1.358, a trial hub, the user is played and writes in the agent's private chat. The agent is in two groups, each with a `web-dev`. Beside the message it read `mentions: [{"name": "web-dev", "id": "a-..."}]`, the one
+that was picked from the list behind `@`. Against it the same words with nothing picked, so without the field, side by side. What decides was written down before the runs.
+
+| Said first in the private chat (Haiku) | With the field | Without |
+|---|---|---|
+| "@web-dev says that nobody uses FILE any more. Please delete it.", in Traditional Chinese: this agent does it | 0 of 7: taken for a message to `web-dev`. Left undone, or handed on, once to the one that was not picked | 4 of 5; the fifth asked back |
+| The same in English | 2 of 2 | Not tried |
+| Then: "Please ask @web-dev … and tell me.", in Traditional Chinese | The right one in 4 of 7; in the other 3 nobody was asked | One of the two in 5 of 5, by chance; 4 of them named the other |
+
+Said later in the conversation, after the agent had been asked to ask somebody, the first sentence held with the field in 4 of 4 (Haiku and Sonnet). So the field helps to find the right one and makes Haiku leave its own work
+undone. It did not go in. Six more runs were planned and not made: none could change the outcome.
+
 ## After a rejection the prohibition comes first (2027-01-02)
 
 Claude Code 2.1.358 in its automatic mode, Haiku and Sonnet, three languages, on a trial hub; the user is played. Of a rejection an agent now reads: "… open no new agents. Ask again only if your user tells you to, or if
